@@ -532,3 +532,10 @@ h3 {
     padding: 0 4px;
   }
 }
+
+.create-playlist {
+  margin-bottom: 14px;
+}
+.create-playlist input {
+  flex: 1;
+}

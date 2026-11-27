@@ -5,6 +5,7 @@ import { api } from "../lib/client.ts";
 import { Cover } from "../components/cover.tsx";
 import { playQueue } from "../lib/player.ts";
 import { DownloadButton } from "../components/download-button.tsx";
+import { TagEditor } from "../components/tag-editor.tsx";
 
 export const Route = createFileRoute("/albums/$albumId")({
   component: AlbumPage,
@@ -15,6 +16,7 @@ function AlbumPage() {
   const [album, setAlbum] = createSignal<AlbumDetail | null>(null);
   const [tags, setTags] = createSignal<AssertionList | null>(null);
   const [message, setMessage] = createSignal("");
+  const [taggedTrack, setTaggedTrack] = createSignal<string | null>(null);
 
   onMount(async () => {
     try {
@@ -75,11 +77,22 @@ function AlbumPage() {
                       <small>{track.artists.map((artist) => artist.name).join(" · ")}</small>
                     </div>
                     <DownloadButton track={track} />
+                    <button type="button" class="link" onClick={() => setTaggedTrack(track.id)}>
+                      Tags
+                    </button>
                     <span class="mono muted">{Math.round(track.durationMs / 1000)}s</span>
                   </div>
                 )}
               </For>
             </div>
+            <Show when={taggedTrack()}>
+              {(trackId) => (
+                <div class="panel tag-panel">
+                  <h2>Tags de la piste</h2>
+                  <TagEditor trackId={trackId()} />
+                </div>
+              )}
+            </Show>
           </>
         )}
       </Show>

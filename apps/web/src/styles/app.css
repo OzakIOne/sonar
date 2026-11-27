@@ -539,3 +539,11 @@ h3 {
 .create-playlist input {
   flex: 1;
 }
+
+.tag-panel {
+  margin-top: 14px;
+}
+.tag-editor {
+  display: grid;
+  gap: 8px;
+}

@@ -61,6 +61,18 @@ function PlaylistPage() {
     }
   };
 
+  const mark = async (trackId: string, origin: "pin" | "exclusion") => {
+    try {
+      await api.playlists.addItem(params().playlistId, { trackId, origin });
+      await reload();
+      if (resolved() !== null) await resolve();
+    } catch (error) {
+      setMessage(
+        error instanceof SonarApiError ? `${error.code} — ${error.detail}` : "Action impossible",
+      );
+    }
+  };
+
   const remove = async (trackId: string) => {
     await api.playlists.removeItem(params().playlistId, trackId).catch(() => undefined);
     await reload();
@@ -165,6 +177,22 @@ function PlaylistPage() {
                     </div>
                     <span class="chip">{originLabel[item.origin] ?? item.origin}</span>
                     <DownloadButton track={item.track} />
+                    <Show when={detail().mode !== "manual" && resolved() === null}>
+                      <button
+                        type="button"
+                        class="link"
+                        onClick={() => void mark(item.track.id, "pin")}
+                      >
+                        Pin
+                      </button>
+                      <button
+                        type="button"
+                        class="link"
+                        onClick={() => void mark(item.track.id, "exclusion")}
+                      >
+                        Excl.
+                      </button>
+                    </Show>
                     <Show when={resolved() === null}>
                       <button type="button" class="link" onClick={() => void remove(item.track.id)}>
                         Retirer

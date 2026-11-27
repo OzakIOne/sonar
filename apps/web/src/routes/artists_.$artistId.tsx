@@ -5,7 +5,7 @@ import { api } from "../lib/client.ts";
 import { Cover } from "../components/cover.tsx";
 import { TagEditor } from "../components/tag-editor.tsx";
 
-export const Route = createFileRoute("/artists/$artistId")({
+export const Route = createFileRoute("/artists_/$artistId")({
   component: ArtistPage,
 });
 

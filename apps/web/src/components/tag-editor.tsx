@@ -29,7 +29,7 @@ export function TagEditor(props: { target: Target }) {
     try {
       const [views, list] = await Promise.all([
         listForTarget(props.target),
-        api.tags.list({ limit: 500, sort: "facet" }),
+        api.tags.list({ limit: 200, sort: "facet" }),
       ]);
       apply(views.items);
       setTags(list.items);

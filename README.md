@@ -31,6 +31,15 @@ Production : `pnpm --filter @sonar/web build`, puis `node apps/web/.output/serve
 
 Le shell S2 est fonctionnel (session, bibliothèque, albums, artistes, tags, playlists, console DSL, file, hors-ligne, découverte). Les écrans de la variante de layout restent à choisir : voir [docs/tickets/S2.md](docs/tickets/S2.md).
 
+## Tests de bout en bout
+
+```bash
+pnpm exec playwright install chromium   # une fois
+pnpm e2e
+```
+
+Playwright démarre le backend sur des fixtures neuves (base temporaire, scan réel) et le client, se connecte via l'UI, vérifie la lecture (MediaSession), l'album, les tags, les playlists et les onglets mobiles, puis écrit des captures dans `/tmp/sonar-e2e-shots`.
+
 ## Docker / OrbStack
 
 ```bash

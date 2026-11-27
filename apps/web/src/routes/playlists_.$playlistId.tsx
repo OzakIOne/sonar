@@ -7,7 +7,7 @@ import { playQueue } from "../lib/player.ts";
 import { focusPlaylist } from "../lib/inspector.ts";
 import { DownloadButton } from "../components/download-button.tsx";
 
-export const Route = createFileRoute("/playlists/$playlistId")({
+export const Route = createFileRoute("/playlists_/$playlistId")({
   component: PlaylistPage,
 });
 

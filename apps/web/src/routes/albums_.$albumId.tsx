@@ -7,7 +7,7 @@ import { playQueue } from "../lib/player.ts";
 import { DownloadButton } from "../components/download-button.tsx";
 import { TagEditor } from "../components/tag-editor.tsx";
 
-export const Route = createFileRoute("/albums/$albumId")({
+export const Route = createFileRoute("/albums_/$albumId")({
   component: AlbumPage,
 });
 

@@ -28,7 +28,7 @@ function TagsPage() {
   const load = async () => {
     try {
       const [page, facetList] = await Promise.all([
-        api.tags.list({ limit: 500, sort: "facet" }),
+        api.tags.list({ limit: 200, sort: "facet" }),
         api.tags.facets(),
       ]);
       setTags(page.items);

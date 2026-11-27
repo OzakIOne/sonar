@@ -10,6 +10,7 @@ export interface ServerConfigShape {
   readonly libraryDir: string;
   readonly inboxDir: string;
   readonly databasePath: string;
+  readonly acquisitionManifestPath: string;
   readonly cacheDir: string;
   readonly transcodeCacheBytes: number;
 }
@@ -31,6 +32,7 @@ export const serverConfigLayer = (
     libraryDir: process.env.SONAR_LIBRARY_DIR ?? "./data/library",
     inboxDir: process.env.SONAR_INBOX_DIR ?? "./data/inbox",
     databasePath: process.env.SONAR_DB_PATH ?? "./data/sonar.db",
+    acquisitionManifestPath: process.env.SONAR_ACQUISITION_MANIFEST ?? "",
     cacheDir: process.env.SONAR_CACHE_DIR ?? "./data/cache",
     transcodeCacheBytes: Number(process.env.SONAR_TRANSCODE_CACHE_BYTES ?? 2 * 1024 * 1024 * 1024),
     ...overrides,

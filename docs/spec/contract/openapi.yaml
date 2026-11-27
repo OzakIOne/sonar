@@ -2353,7 +2353,8 @@ components:
       enum: ["queued", "running", "succeeded", "failed", "canceled"]
     AcquisitionProvider:
       type: string
-      enum: ["qobuz", "deezer", "youtube"]
+      description: Remote acquisition providers plus the filesystem-backed `local` provider used for development and tests.
+      enum: ["qobuz", "deezer", "youtube", "local"]
     AcquisitionStatus:
       type: string
       enum: ["queued", "resolving", "downloading", "importing", "done", "failed", "canceled"]

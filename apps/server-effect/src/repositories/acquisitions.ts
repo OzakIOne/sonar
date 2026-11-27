@@ -1,0 +1,247 @@
+import { Effect, Option } from "effect";
+import { SqlClient } from "effect/sql";
+import { nowIso, uuidv7 } from "../ids.ts";
+
+export type AcquisitionProvider = "qobuz" | "deezer" | "youtube" | "local";
+export type AcquisitionStatus =
+  | "queued"
+  | "resolving"
+  | "downloading"
+  | "importing"
+  | "done"
+  | "failed"
+  | "canceled";
+
+export interface AcquisitionRequest {
+  readonly id: string;
+  readonly requestedBy: string;
+  readonly provider: AcquisitionProvider;
+  readonly providerId: string;
+  readonly query: string | null;
+  readonly title: string | null;
+  readonly artist: string | null;
+  readonly album: string | null;
+  readonly status: AcquisitionStatus;
+  readonly progress: number;
+  readonly jobId: string | null;
+  readonly trackId: string | null;
+  readonly errorCode: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+interface Row {
+  readonly id: string;
+  readonly requested_by: string;
+  readonly provider: AcquisitionProvider;
+  readonly provider_id: string;
+  readonly query: string | null;
+  readonly title: string | null;
+  readonly artist: string | null;
+  readonly album: string | null;
+  readonly status: AcquisitionStatus;
+  readonly progress: number;
+  readonly job_id: string | null;
+  readonly track_id: string | null;
+  readonly error_code: string | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+const toRequest = (row: Row): AcquisitionRequest => ({
+  id: row.id,
+  requestedBy: row.requested_by,
+  provider: row.provider,
+  providerId: row.provider_id,
+  query: row.query,
+  title: row.title,
+  artist: row.artist,
+  album: row.album,
+  status: row.status,
+  progress: row.progress,
+  jobId: row.job_id,
+  trackId: row.track_id,
+  errorCode: row.error_code,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+});
+
+const SELECT = `
+  SELECT id, requested_by, provider, provider_id, query, title, artist, album, status,
+         progress, job_id, track_id, error_code, created_at, updated_at
+  FROM acquisition_requests`;
+
+export const insertRequest = (input: {
+  readonly userId: string;
+  readonly provider: AcquisitionProvider;
+  readonly providerId: string;
+  readonly query: string | null;
+  readonly title: string;
+  readonly artist: string;
+  readonly album: string;
+  readonly jobId: string;
+}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const id = uuidv7();
+    const timestamp = nowIso();
+    yield* sql`
+      INSERT INTO acquisition_requests
+        (id, requested_by, provider, provider_id, query, title, artist, album, status, progress, job_id, created_at, updated_at)
+      VALUES (${id}, ${input.userId}, ${input.provider}, ${input.providerId}, ${input.query},
+        ${input.title}, ${input.artist}, ${input.album}, 'queued', 0, ${input.jobId}, ${timestamp}, ${timestamp})`;
+    return id;
+  });
+
+export const updateRequest = (
+  id: string,
+  input: {
+    readonly status?: AcquisitionStatus;
+    readonly progress?: number;
+    readonly trackId?: string | null;
+    readonly errorCode?: string | null;
+  },
+) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      UPDATE acquisition_requests SET
+        status = COALESCE(${input.status ?? null}, status),
+        progress = COALESCE(${input.progress ?? null}, progress),
+        track_id = COALESCE(${input.trackId === undefined ? null : input.trackId}, track_id),
+        error_code = COALESCE(${input.errorCode === undefined ? null : input.errorCode}, error_code),
+        updated_at = ${nowIso()}
+      WHERE id = ${id}`;
+  });
+
+export const getRequest = (id: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<Row>`${sql.literal(SELECT)} WHERE id = ${id}`;
+    return Option.map(Option.fromUndefinedOr(rows[0]), toRequest);
+  });
+
+export const listRequests = (input: {
+  readonly status: string | undefined;
+  readonly limit: number;
+  readonly offset: number;
+}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<Row>`
+      ${sql.literal(SELECT)}
+      WHERE (${input.status ?? null} IS NULL OR status = ${input.status ?? null})
+      ORDER BY created_at DESC, id DESC
+      LIMIT ${input.limit} OFFSET ${input.offset}`;
+    const total = yield* sql<{ total: number }>`
+      SELECT COUNT(*) AS total FROM acquisition_requests
+      WHERE (${input.status ?? null} IS NULL OR status = ${input.status ?? null})`;
+    return {
+      items: rows.map(toRequest),
+      total: total[0]?.total ?? 0,
+      limit: input.limit,
+      offset: input.offset,
+    };
+  });
+
+export const findDuplicateTrack = (input: {
+  readonly title: string;
+  readonly artist: string;
+  readonly durationMs: number;
+}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ id: string }>`
+      SELECT t.id FROM tracks t
+      WHERE t.title = ${input.title} COLLATE NOCASE
+        AND (${input.durationMs} = 0 OR ABS(t.duration_ms - ${input.durationMs}) <= 2000)
+        AND EXISTS (
+          SELECT 1 FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
+          WHERE ta.track_id = t.id AND a.name = ${input.artist} COLLATE NOCASE
+        )
+      LIMIT 1`;
+    return Option.fromUndefinedOr(rows[0]);
+  });
+
+export const findTrackBySourcePath = (sourcePath: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{
+      id: string;
+    }>`SELECT id FROM tracks WHERE source_path = ${sourcePath}`;
+    return Option.fromUndefinedOr(rows[0]);
+  });
+
+export const getJobId = (requestId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ job_id: string | null }>`
+      SELECT job_id FROM acquisition_requests WHERE id = ${requestId}`;
+    return Option.fromUndefinedOr(rows[0]);
+  });
+
+export const getIdempotency = (endpoint: string, key: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ response_body: string; status: number; created_at: string }>`
+      SELECT response_body, status, created_at FROM idempotency_keys
+      WHERE endpoint = ${endpoint} AND key = ${key}`;
+    return Option.map(Option.fromUndefinedOr(rows[0]), (row) => ({
+      status: row.status,
+      body: JSON.parse(row.response_body) as unknown,
+      createdAt: row.created_at,
+    }));
+  });
+
+export const putIdempotency = (input: {
+  readonly endpoint: string;
+  readonly key: string;
+  readonly requestHash: string;
+  readonly status: number;
+  readonly body: unknown;
+}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      INSERT OR REPLACE INTO idempotency_keys (endpoint, key, request_hash, response_body, status, created_at)
+      VALUES (${input.endpoint}, ${input.key}, ${input.requestHash}, ${JSON.stringify(input.body)}, ${input.status}, ${nowIso()})`;
+  });
+
+export const insertMediaCache = (input: {
+  readonly id: string;
+  readonly provider: string;
+  readonly providerId: string;
+  readonly path: string;
+  readonly sizeBytes: number;
+}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      INSERT OR REPLACE INTO media_cache (id, provider, provider_id, path, size_bytes, last_accessed_at, expires_at)
+      VALUES (${input.id}, ${input.provider}, ${input.providerId}, ${input.path}, ${input.sizeBytes}, ${nowIso()}, NULL)`;
+  });
+
+export const findMediaCache = (provider: string, providerId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ id: string; path: string; size_bytes: number }>`
+      SELECT id, path, size_bytes FROM media_cache WHERE provider = ${provider} AND provider_id = ${providerId}`;
+    return Option.fromUndefinedOr(rows[0]);
+  });
+
+export const listMediaCache = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  return yield* sql<{
+    id: string;
+    provider: string;
+    provider_id: string;
+    path: string;
+    size_bytes: number;
+  }>`
+    SELECT id, provider, provider_id, path, size_bytes FROM media_cache ORDER BY last_accessed_at DESC`;
+});
+
+export const clearMediaCache = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`DELETE FROM media_cache`;
+});

@@ -7,6 +7,13 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "db:migrate": "node src/cli/migrate.ts"
+  },
+  "dependencies": {
+    "@effect/platform-node": "4.1.7",
+    "@effect/sql-sqlite-node": "4.1.7",
+    "@sonar/contract": "workspace:*",
+    "effect": "4.1.7"
   }
 }

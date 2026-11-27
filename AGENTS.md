@@ -22,7 +22,7 @@ Chaque tranche suit cet ordre. Ne jamais sauter une étape parce que « c'est é
 ## Non négociables
 
 - **Contrat d'abord** : aucun code applicatif avant le gel de `docs/spec/contract/openapi.yaml`. Toute feature absente du contrat n'existe pas ; toute feature du contrat est couverte par la conformité.
-- **Source de vérité** : `docs/spec/01-domain.md` (sémantique), `openapi.yaml` (surface HTTP), `docs/spec/db-schema.sql` (schéma logique). En cas de conflit, 01-domain gagne, puis on corrige le reste dans le même commit.
+- **Source de vérité** : `docs/spec/01-domain.md` (sémantique), `openapi.yaml` (surface HTTP), `packages/contract/db/schema.sql` (schéma logique). En cas de conflit, 01-domain gagne, puis on corrige le reste dans le même commit.
 - **Deux backends, zéro code partagé** : `apps/server-effect` (TypeScript/Effect) et `apps/server-go` (fork Navidrome). Ils partagent le contrat et les tests de conformité, rien d'autre.
 - **Aucune donnée perdue** : toute migration est réversible ou sauvegardée. Une suppression d'utilisateur ou de bibliothèque est une porte à sens unique.
 - **Secrets hors du repo** : jamais dans un fichier, un test, un log. Le CLI `secret` (Bitwarden) est la seule source ; les alias connus sont `LASTFM_API_KEY`, `LASTFM_SHARED_SECRET`.

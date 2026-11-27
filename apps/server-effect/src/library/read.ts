@@ -556,3 +556,24 @@ export const libraryStats = Effect.gen(function* () {
     lastScanAt: scans[0]?.finished_at ?? null,
   };
 });
+
+export const tracksByIds = (ids: ReadonlyArray<string>, userId: string) =>
+  Effect.gen(function* () {
+    if (ids.length === 0) return [];
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<TrackRow>`
+      SELECT t.id, t.title, t.album_id, COALESCE(al.title, '') AS album_title,
+        t.track_no, t.disc_no, t.duration_ms, t.added_at, t.release_date, t.isrc, t.mbid,
+        t.path, t.format, t.bit_rate, t.sample_rate, t.channels, t.size_bytes, t.explicit,
+        t.version,
+        (SELECT COUNT(*) FROM plays p WHERE p.track_id = t.id AND p.user_id = ${userId}) AS play_count,
+        (SELECT MAX(p.played_at) FROM plays p WHERE p.track_id = t.id AND p.user_id = ${userId}) AS last_played_at
+      FROM tracks t LEFT JOIN albums al ON al.id = t.album_id
+      WHERE t.id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`;
+    const artists = yield* artistsForTracks(rows.map((row) => row.id));
+    const byId = new Map(rows.map((row) => [row.id, toTrack(row, artists.get(row.id) ?? [])]));
+    return ids.flatMap((id) => {
+      const track = byId.get(id);
+      return track === undefined ? [] : [track];
+    });
+  });

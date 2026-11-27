@@ -1,0 +1,200 @@
+import { randomUUID } from "node:crypto";
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Effect } from "effect";
+import { SqlClient } from "effect/sql";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { databaseLayer } from "../db/database.ts";
+import { runMigrations } from "../db/migrate.ts";
+import { createWebHandler } from "./app.ts";
+
+interface TestApp {
+  readonly handle: (request: Request) => Promise<Response>;
+  readonly dispose: () => Promise<void>;
+  readonly filename: string;
+  readonly cookie: string;
+  readonly csrf: string;
+}
+
+const readJson = async (response: Response): Promise<Record<string, unknown>> => {
+  const parsed: unknown = await response.json();
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error("expected an object");
+  }
+  return Object.fromEntries(Object.entries(parsed));
+};
+
+const request = (
+  method: string,
+  path: string,
+  options: { cookie?: string; csrf?: string; body?: unknown } = {},
+): Request => {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (options.cookie !== undefined) headers["cookie"] = options.cookie;
+  if (options.csrf !== undefined) headers["x-sonar-csrf"] = options.csrf;
+  const init: RequestInit = { method, headers };
+  if (options.body !== undefined) init.body = JSON.stringify(options.body);
+  return new Request(`http://localhost${path}`, init);
+};
+
+const seed = () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`INSERT INTO artists (id, name, sort_name, added_at, updated_at) VALUES
+      ('00000000-0000-7000-8000-000000000001', 'QB9', 'QB9', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`;
+    yield* sql`INSERT INTO albums (id, title, sort_title, year, added_at, updated_at) VALUES
+      ('00000000-0000-7000-8000-000000000010', 'Nuit Blanche', 'Nuit Blanche', 2023, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`;
+    yield* sql`INSERT INTO album_artists (album_id, artist_id, position, role) VALUES
+      ('00000000-0000-7000-8000-000000000010', '00000000-0000-7000-8000-000000000001', 0, 'primary')`;
+    yield* sql`INSERT INTO tracks (id, title, album_id, track_no, duration_ms, path, format, added_at, updated_at, release_date)
+      VALUES
+      ('00000000-0000-7000-8000-000000000100', 'Nuit Blanche', '00000000-0000-7000-8000-000000000010', 1, 1000, '/tmp/q1.flac', 'flac', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2023-05-21'),
+      ('00000000-0000-7000-8000-000000000101', 'Soleil', '00000000-0000-7000-8000-000000000010', 2, 2000, '/tmp/q2.flac', 'flac', '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z', '2023-05-21')`;
+    yield* sql`INSERT INTO track_artists (track_id, artist_id, position, role) VALUES
+      ('00000000-0000-7000-8000-000000000100', '00000000-0000-7000-8000-000000000001', 0, 'primary'),
+      ('00000000-0000-7000-8000-000000000101', '00000000-0000-7000-8000-000000000001', 0, 'primary')`;
+    yield* sql`INSERT INTO tags (id, facet_id, slug, name, created_at) VALUES
+      ('00000000-0000-7000-8000-000000000201', 'fct_genre', 'rap', 'Rap', '2026-01-01T00:00:00Z'),
+      ('00000000-0000-7000-8000-000000000202', 'fct_genre', 'rap-fr', 'Rap FR', '2026-01-01T00:00:00Z'),
+      ('00000000-0000-7000-8000-000000000203', 'fct_contexte', 'soiree', 'Soirée', '2026-01-01T00:00:00Z'),
+      ('00000000-0000-7000-8000-000000000204', 'fct_energie', 'energie-3', '3', '2026-01-01T00:00:00Z'),
+      ('00000000-0000-7000-8000-000000000205', 'fct_energie', 'energie-5', '5', '2026-01-01T00:00:00Z')`;
+    yield* sql`INSERT INTO tag_parents (child_id, parent_id) VALUES
+      ('00000000-0000-7000-8000-000000000202', '00000000-0000-7000-8000-000000000201')`;
+    yield* sql`INSERT INTO track_tags (track_id, tag_id, source, confidence, created_at, updated_at) VALUES
+      ('00000000-0000-7000-8000-000000000100', '00000000-0000-7000-8000-000000000202', 'manual', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
+      ('00000000-0000-7000-8000-000000000100', '00000000-0000-7000-8000-000000000203', 'manual', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`;
+    yield* sql`INSERT INTO album_tags (album_id, tag_id, source, confidence, created_at, updated_at) VALUES
+      ('00000000-0000-7000-8000-000000000010', '00000000-0000-7000-8000-000000000201', 'manual', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`;
+    yield* sql`INSERT INTO album_tags (album_id, tag_id, value_num, source, confidence, created_at, updated_at) VALUES
+      ('00000000-0000-7000-8000-000000000010', '00000000-0000-7000-8000-000000000205', 5, 'manual', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`;
+    yield* sql`INSERT INTO track_tags (track_id, tag_id, value_num, source, confidence, created_at, updated_at) VALUES
+      ('00000000-0000-7000-8000-000000000100', '00000000-0000-7000-8000-000000000204', 3, 'manual', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`;
+  });
+
+const createApp = async (): Promise<TestApp> => {
+  const filename = join(tmpdir(), `sonar-query-${randomUUID()}.db`);
+  await Effect.runPromise(Effect.provide(runMigrations, databaseLayer({ filename })));
+  await Effect.runPromise(Effect.provide(seed(), databaseLayer({ filename })));
+  const web = createWebHandler({ filename, secret: "test-secret" });
+  const setup = await web.handler(
+    request("POST", "/api/v1/auth/setup", {
+      body: { username: "owner", password: "correct horse" },
+    }),
+  );
+  const cookies = setup.headers.getSetCookie();
+  const cookie =
+    (cookies.find((value) => value.startsWith("sonar_session=")) ?? "").split(";")[0] ?? "";
+  const body = await readJson(setup);
+  return {
+    handle: web.handler,
+    dispose: web.dispose,
+    filename,
+    cookie,
+    csrf: String(body["csrfToken"]),
+  };
+};
+
+describe("query DSL", () => {
+  let app: TestApp;
+
+  beforeEach(async () => {
+    app = await createApp();
+  });
+
+  afterEach(async () => {
+    await app.dispose();
+    await rm(app.filename, { force: true });
+    await rm(`${app.filename}-wal`, { force: true });
+    await rm(`${app.filename}-shm`, { force: true });
+  });
+
+  const run = async (query: string, extra: Record<string, unknown> = {}) => {
+    const response = await app.handle(
+      request("POST", "/api/v1/query", {
+        cookie: app.cookie,
+        csrf: app.csrf,
+        body: { query, ...extra },
+      }),
+    );
+    return { status: response.status, body: await readJson(response) };
+  };
+
+  const titles = (body: Record<string, unknown>): ReadonlyArray<unknown> =>
+    (body["items"] as ReadonlyArray<Record<string, unknown>>).map((track) => track["title"]);
+
+  test("matches tags with parent substitution and inheritance", async () => {
+    const rap = await run("genre:rap");
+    expect(rap.status).toBe(200);
+    expect(titles(rap.body)).toEqual(expect.arrayContaining(["Nuit Blanche", "Soleil"]));
+
+    const rapFr = await run("genre:rap-fr");
+    expect(titles(rapFr.body)).toEqual(["Nuit Blanche"]);
+
+    const party = await run("contexte:soiree");
+    expect(titles(party.body)).toEqual(["Nuit Blanche"]);
+
+    const negated = await run("-genre:rap-fr");
+    expect(titles(negated.body)).toEqual(["Soleil"]);
+  });
+
+  test("applies scalar precedence in queries", async () => {
+    const high = await run("energie>=4");
+    expect(titles(high.body)).toEqual(["Soleil"]);
+
+    const low = await run("energie:3");
+    expect(titles(low.body)).toEqual(["Nuit Blanche"]);
+  });
+
+  test("supports text, dates, special filters and directives", async () => {
+    const text = await run("title:Soleil");
+    expect(titles(text.body)).toEqual(["Soleil"]);
+
+    const dated = await run("added>=2026-01-01");
+    expect(titles(dated.body)).toEqual(expect.arrayContaining(["Nuit Blanche", "Soleil"]));
+
+    const untagged = await run("special:untagged");
+    expect(titles(untagged.body)).toEqual([]);
+
+    const directed = await run("genre:rap sort:title limit:1");
+    expect((directed.body["items"] as ReadonlyArray<unknown>).length).toBe(1);
+    expect(directed.body["sort"]).toBe("title");
+
+    const range = await run("energie:1..3");
+    expect(titles(range.body)).toEqual(["Nuit Blanche"]);
+  });
+
+  test("rejects invalid queries with a position", async () => {
+    const unknown = await run("bogus:1");
+    expect(unknown.status).toBe(422);
+    expect(unknown.body["code"]).toBe("invalid_query");
+    expect(String(unknown.body["detail"])).toContain("position");
+
+    const broken = await run("(genre:rap");
+    expect(broken.status).toBe(422);
+  });
+
+  test("saves and reuses views", async () => {
+    const created = await app.handle(
+      request("POST", "/api/v1/views", {
+        cookie: app.cookie,
+        csrf: app.csrf,
+        body: { name: "Rap FR soirée", query: "genre:rap-fr contexte:soiree" },
+      }),
+    );
+    expect(created.status).toBe(201);
+    const view = await readJson(created);
+
+    const list = await app.handle(request("GET", "/api/v1/views", { cookie: app.cookie }));
+    expect((await readJson(list))["total"]).toBe(1);
+
+    const removed = await app.handle(
+      request("DELETE", `/api/v1/views/${String(view["id"])}`, {
+        cookie: app.cookie,
+        csrf: app.csrf,
+      }),
+    );
+    expect(removed.status).toBe(204);
+  });
+});

@@ -1,0 +1,102 @@
+import { Effect, Option } from "effect";
+import { SqlClient } from "effect/sql";
+import { nowIso, uuidv7 } from "../ids.ts";
+
+export interface SavedView {
+  readonly id: string;
+  readonly ownerId: string;
+  readonly name: string;
+  readonly query: string;
+  readonly sort: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+interface ViewRow {
+  readonly id: string;
+  readonly owner_id: string;
+  readonly name: string;
+  readonly query: string;
+  readonly sort: string | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+const toView = (row: ViewRow): SavedView => ({
+  id: row.id,
+  ownerId: row.owner_id,
+  name: row.name,
+  query: row.query,
+  sort: row.sort,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+});
+
+export const listViews = (ownerId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<ViewRow>`
+      SELECT id, owner_id, name, query, sort, created_at, updated_at
+      FROM saved_views WHERE owner_id = ${ownerId}
+      ORDER BY name COLLATE NOCASE`;
+    return rows.map(toView);
+  });
+
+export const getView = (ownerId: string, viewId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<ViewRow>`
+      SELECT id, owner_id, name, query, sort, created_at, updated_at
+      FROM saved_views WHERE id = ${viewId} AND owner_id = ${ownerId}`;
+    return Option.map(Option.fromUndefinedOr(rows[0]), toView);
+  });
+
+export const createView = (input: {
+  readonly ownerId: string;
+  readonly name: string;
+  readonly query: string;
+  readonly sort: string | null;
+}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const id = uuidv7();
+    const timestamp = nowIso();
+    yield* sql`
+      INSERT INTO saved_views (id, owner_id, name, query, sort, created_at, updated_at)
+      VALUES (${id}, ${input.ownerId}, ${input.name}, ${input.query}, ${input.sort}, ${timestamp}, ${timestamp})`;
+    const created = yield* getView(input.ownerId, id);
+    return created;
+  });
+
+export const updateView = (
+  ownerId: string,
+  viewId: string,
+  input: {
+    readonly name: string | undefined;
+    readonly query: string | undefined;
+    readonly sort: string | null | undefined;
+  },
+) =>
+  Effect.gen(function* () {
+    const existing = yield* getView(ownerId, viewId);
+    if (Option.isNone(existing)) return Option.none<SavedView>();
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      UPDATE saved_views SET
+        name = ${input.name ?? existing.value.name},
+        query = ${input.query ?? existing.value.query},
+        sort = ${input.sort === undefined ? existing.value.sort : input.sort},
+        updated_at = ${nowIso()}
+      WHERE id = ${viewId} AND owner_id = ${ownerId}`;
+    return yield* getView(ownerId, viewId);
+  });
+
+export const deleteView = (ownerId: string, viewId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ id: string }>`
+      SELECT id FROM saved_views WHERE id = ${viewId} AND owner_id = ${ownerId}`;
+    if (rows.length === 0) return false;
+    yield* sql`DELETE FROM saved_views WHERE id = ${viewId} AND owner_id = ${ownerId}`;
+    return true;
+  });

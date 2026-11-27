@@ -42,6 +42,10 @@ test("album, tags et page playlists", async ({ page }) => {
   await page.getByRole("link", { name: "Réglages" }).first().click();
   await expect(page.getByRole("heading", { name: "Réglages" })).toBeVisible();
   await page.screenshot({ path: `${shots}/settings.png` });
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Exporter la bibliothèque" }).click();
+  expect((await download).suggestedFilename()).toContain("sonar-export");
 });
 
 test("tags : création puis application à un album", async ({ page }) => {

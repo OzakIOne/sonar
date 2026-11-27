@@ -173,6 +173,8 @@ export const createClient = (options: ClientOptions) => {
     search: (query: { q: string; types?: string; limit?: number; offset?: number }) =>
       request<SearchResponse>({ method: "GET", path: "/api/v1/search", query }),
     stats: () => request<Schemas["LibraryStats"]>({ method: "GET", path: "/api/v1/library/stats" }),
+    export: () =>
+      request<Schemas["LibraryExport"]>({ method: "GET", path: "/api/v1/library/export" }),
   };
 
   const tags = {

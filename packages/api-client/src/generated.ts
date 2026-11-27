@@ -4,4604 +4,4582 @@
  */
 
 export interface paths {
-  "/api/v1/auth/status": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/auth/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report setup and session state.
+         * @description Public. `setupRequired` stays true until the first owner account exists, then it is false forever.
+         */
+        get: operations["getAuthStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Report setup and session state.
-     * @description Public. `setupRequired` stays true until the first owner account exists, then it is false forever.
-     */
-    get: operations["getAuthStatus"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/auth/setup": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/auth/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create the first owner account.
+         * @description Public and allowed once. Creates the owner, sets the httpOnly `sonar_session` cookie and returns the CSRF token. Once an owner exists it answers 409 `already_setup`. The CSRF header is accepted but not enforced before a session exists (bootstrap exemption).
+         */
+        post: operations["setupAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Create the first owner account.
-     * @description Public and allowed once. Creates the owner, sets the httpOnly `sonar_session` cookie and returns the CSRF token. Once an owner exists it answers 409 `already_setup`. The CSRF header is accepted but not enforced before a session exists (bootstrap exemption).
-     */
-    post: operations["setupAccount"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/auth/login": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open a session.
+         * @description Public. Sets the httpOnly `sonar_session` cookie and returns the current user with the CSRF token required by later mutations. The CSRF header is accepted but not enforced before a session exists (bootstrap exemption).
+         */
+        post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Open a session.
-     * @description Public. Sets the httpOnly `sonar_session` cookie and returns the current user with the CSRF token required by later mutations. The CSRF header is accepted but not enforced before a session exists (bootstrap exemption).
-     */
-    post: operations["login"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/auth/logout": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke the current session.
+         * @description Deletes the server-side session and clears the `sonar_session` cookie.
+         */
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Revoke the current session.
-     * @description Deletes the server-side session and clears the `sonar_session` cookie.
-     */
-    post: operations["logout"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/auth/me": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the current user and CSRF token.
+         * @description The returned `csrfToken` must be sent as `X-Sonar-CSRF` on every mutation.
+         */
+        get: operations["getMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update the current user profile or password.
+         * @description Partial update. Changing the password requires `currentPassword`. A stale `If-Unmodified-Since` answers 409 `stale_write`.
+         */
+        patch: operations["updateMe"];
+        trace?: never;
     };
-    /**
-     * Read the current user and CSRF token.
-     * @description The returned `csrfToken` must be sent as `X-Sonar-CSRF` on every mutation.
-     */
-    get: operations["getMe"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /**
-     * Update the current user profile or password.
-     * @description Partial update. Changing the password requires `currentPassword`. A stale `If-Unmodified-Since` answers 409 `stale_write`.
-     */
-    patch: operations["updateMe"];
-    trace?: never;
-  };
-  "/api/v1/users": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List accounts.
+         * @description v1 exposes a single owner account. Members are listed too once the family milestone lands.
+         */
+        get: operations["listUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * List accounts.
-     * @description v1 exposes a single owner account. Members are listed too once the family milestone lands.
-     */
-    get: operations["listUsers"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/library/stats": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/library/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read aggregate library counters.
+         * @description Computed on read. `lastScanAt` is null until the first successful scan.
+         */
+        get: operations["getLibraryStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Read aggregate library counters.
-     * @description Computed on read. `lastScanAt` is null until the first successful scan.
-     */
-    get: operations["getLibraryStats"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/library/scan": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/library/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export the rich metadata snapshot as JSON.
+         * @description Returns the portable export documented in `docs/spec/export.md`: facets, tags with aliases and parents, tracks, assertions with provenance, playlists and saved views. Audio files are not included.
+         */
+        get: operations["exportLibrary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Start an incremental or full library scan.
-     * @description Enqueues a `scan` job and answers 202 with it. The request body is optional. `Idempotency-Key` replays the same response for 24 hours for the same key and the same body. With `wait=true` the call blocks until the scan reaches a terminal state and returns that job. Owner only.
-     */
-    post: operations["startScan"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/artists": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/library/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start an incremental or full library scan.
+         * @description Enqueues a `scan` job and answers 202 with it. The request body is optional. `Idempotency-Key` replays the same response for 24 hours for the same key and the same body. With `wait=true` the call blocks until the scan reaches a terminal state and returns that job. Owner only.
+         */
+        post: operations["startScan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * List artists.
-     * @description Unknown sort values answer 422 `invalid_sort`.
-     */
-    get: operations["listArtists"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/artists/{artistId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/artists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List artists.
+         * @description Unknown sort values answer 422 `invalid_sort`.
+         */
+        get: operations["listArtists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Read one artist. */
-    get: operations["getArtist"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/albums": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/artists/{artistId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one artist. */
+        get: operations["getArtist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** List albums. */
-    get: operations["listAlbums"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/albums/{albumId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/albums": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List albums. */
+        get: operations["listAlbums"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Read one album with its tracks.
-     * @description The detail response embeds the album tracks ordered by disc number then track number.
-     */
-    get: operations["getAlbum"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/tracks": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/albums/{albumId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one album with its tracks.
+         * @description The detail response embeds the album tracks ordered by disc number then track number.
+         */
+        get: operations["getAlbum"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * List tracks.
-     * @description Filters compose with AND.
-     */
-    get: operations["listTracks"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/tracks/{trackId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List tracks.
+         * @description Filters compose with AND.
+         */
+        get: operations["listTracks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Read one track. */
-    get: operations["getTrack"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/search": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/tracks/{trackId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one track. */
+        get: operations["getTrack"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Search tracks, albums, artists and tags.
-     * @description One paginated sub-list per requested type; `limit` and `offset` apply to each type.
-     */
-    get: operations["search"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/facets": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search tracks, albums, artists and tags.
+         * @description One paginated sub-list per requested type; `limit` and `offset` apply to each type.
+         */
+        get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * List tag facets with their current values.
-     * @description Facets are typed columns, never string prefixes. Counts are computed over effective tags.
-     */
-    get: operations["listFacets"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/tags": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List tag facets with their current values.
+         * @description Facets are typed columns, never string prefixes. Counts are computed over effective tags.
+         */
+        get: operations["listFacets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** List tags. */
-    get: operations["listTags"];
-    put?: never;
-    /**
-     * Create a tag.
-     * @description Slug must be unique per facet; a duplicate answers 409 `slug_conflict`. Owner only.
-     */
-    post: operations["createTag"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/tags/{tagId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List tags. */
+        get: operations["listTags"];
+        put?: never;
+        /**
+         * Create a tag.
+         * @description Slug must be unique per facet; a duplicate answers 409 `slug_conflict`. Owner only.
+         */
+        post: operations["createTag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post?: never;
-    /**
-     * Delete a tag and its assertions.
-     * @description Cascades to every assertion targeting this tag (domain rule 7). Owner only.
-     */
-    delete: operations["deleteTag"];
-    options?: never;
-    head?: never;
-    /**
-     * Update a tag.
-     * @description Partial update of presentation fields. A stale `If-Unmodified-Since` answers 409 `stale_write`. Owner only.
-     */
-    patch: operations["updateTag"];
-    trace?: never;
-  };
-  "/api/v1/tags/{tagId}/aliases": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/tags/{tagId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a tag and its assertions.
+         * @description Cascades to every assertion targeting this tag (domain rule 7). Owner only.
+         */
+        delete: operations["deleteTag"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a tag.
+         * @description Partial update of presentation fields. A stale `If-Unmodified-Since` answers 409 `stale_write`. Owner only.
+         */
+        patch: operations["updateTag"];
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Add an alias to a tag.
-     * @description Aliases resolve at write time and at query time. Owner only.
-     */
-    post: operations["addTagAlias"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/tags/{tagId}/aliases/{alias}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/tags/{tagId}/aliases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add an alias to a tag.
+         * @description Aliases resolve at write time and at query time. Owner only.
+         */
+        post: operations["addTagAlias"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post?: never;
-    /** Remove an alias from a tag. */
-    delete: operations["removeTagAlias"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/tags/{tagId}/parents": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/tags/{tagId}/aliases/{alias}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove an alias from a tag. */
+        delete: operations["removeTagAlias"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    /**
-     * Replace the parents of a tag.
-     * @description Multi-parent tags substitute in search transitively. A cycle answers 409 `parent_cycle`. Owner only.
-     */
-    put: operations["replaceTagParents"];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/tags/{tagId}/tracks": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/tags/{tagId}/parents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the parents of a tag.
+         * @description Multi-parent tags substitute in search transitively. A cycle answers 409 `parent_cycle`. Owner only.
+         */
+        put: operations["replaceTagParents"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** List tracks effectively carrying a tag. */
-    get: operations["listTagTracks"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/tracks/{trackId}/tags": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/tags/{tagId}/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List tracks effectively carrying a tag. */
+        get: operations["listTagTracks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Read the effective tags of a track.
-     * @description Includes inherited album and artist assertions with their provenance.
-     */
-    get: operations["getTrackTags"];
-    /**
-     * Replace the manual assertions of a track.
-     * @description Replaces only `manual` assertions for this track; `auto` and `import` assertions are preserved. Owner only.
-     */
-    put: operations["replaceTrackTags"];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/albums/{albumId}/tags": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/tracks/{trackId}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the effective tags of a track.
+         * @description Includes inherited album and artist assertions with their provenance.
+         */
+        get: operations["getTrackTags"];
+        /**
+         * Replace the manual assertions of a track.
+         * @description Replaces only `manual` assertions for this track; `auto` and `import` assertions are preserved. Owner only.
+         */
+        put: operations["replaceTrackTags"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Read the effective tags of an album.
-     * @description Includes inherited artist assertions with their provenance.
-     */
-    get: operations["getAlbumTags"];
-    /**
-     * Replace the manual assertions of an album.
-     * @description Replaces only `manual` assertions for this album; `auto` and `import` assertions are preserved. Does not copy onto tracks. Owner only.
-     */
-    put: operations["replaceAlbumTags"];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/artists/{artistId}/tags": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/albums/{albumId}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the effective tags of an album.
+         * @description Includes inherited artist assertions with their provenance.
+         */
+        get: operations["getAlbumTags"];
+        /**
+         * Replace the manual assertions of an album.
+         * @description Replaces only `manual` assertions for this album; `auto` and `import` assertions are preserved. Does not copy onto tracks. Owner only.
+         */
+        put: operations["replaceAlbumTags"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Read the effective tags of an artist. */
-    get: operations["getArtistTags"];
-    /**
-     * Replace the manual assertions of an artist.
-     * @description Replaces only `manual` assertions for this artist; `auto` and `import` assertions are preserved. Owner only.
-     */
-    put: operations["replaceArtistTags"];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/tags/bulk": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/artists/{artistId}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the effective tags of an artist. */
+        get: operations["getArtistTags"];
+        /**
+         * Replace the manual assertions of an artist.
+         * @description Replaces only `manual` assertions for this artist; `auto` and `import` assertions are preserved. Owner only.
+         */
+        put: operations["replaceArtistTags"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Add and remove tags across many targets.
-     * @description Applies `add` and `remove` tag ids to every target. Replacement happens per target for the listed tag ids only; other manual assertions are untouched. Unknown tag or target ids answer 404, invalid combinations 422, and nothing is written. Owner only.
-     */
-    post: operations["bulkTag"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/playlists": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/tags/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add and remove tags across many targets.
+         * @description Applies `add` and `remove` tag ids to every target. Replacement happens per target for the listed tag ids only; other manual assertions are untouched. Unknown tag or target ids answer 404, invalid combinations 422, and nothing is written. Owner only.
+         */
+        post: operations["bulkTag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * List playlists.
-     * @description v1 returns the current user playlists; `ownerId` narrows explicitly.
-     */
-    get: operations["listPlaylists"];
-    put?: never;
-    /**
-     * Create a playlist.
-     * @description A playlist in `auto` or `hybrid` mode requires `rule`; otherwise 422 `invalid_playlist_mode`.
-     */
-    post: operations["createPlaylist"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/playlists/{playlistId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/playlists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List playlists.
+         * @description v1 returns the current user playlists; `ownerId` narrows explicitly.
+         */
+        get: operations["listPlaylists"];
+        put?: never;
+        /**
+         * Create a playlist.
+         * @description A playlist in `auto` or `hybrid` mode requires `rule`; otherwise 422 `invalid_playlist_mode`.
+         */
+        post: operations["createPlaylist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Read one playlist. */
-    get: operations["getPlaylist"];
-    put?: never;
-    post?: never;
-    /** Delete a playlist. */
-    delete: operations["deletePlaylist"];
-    options?: never;
-    head?: never;
-    /**
-     * Update a playlist.
-     * @description Partial update. Switching to `auto` or `hybrid` requires a `rule`; a stale `If-Unmodified-Since` answers 409 `stale_write`.
-     */
-    patch: operations["updatePlaylist"];
-    trace?: never;
-  };
-  "/api/v1/playlists/{playlistId}/items": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/playlists/{playlistId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one playlist. */
+        get: operations["getPlaylist"];
+        put?: never;
+        post?: never;
+        /** Delete a playlist. */
+        delete: operations["deletePlaylist"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a playlist.
+         * @description Partial update. Switching to `auto` or `hybrid` requires a `rule`; a stale `If-Unmodified-Since` answers 409 `stale_write`.
+         */
+        patch: operations["updatePlaylist"];
+        trace?: never;
     };
-    /**
-     * List resolved playlist items.
-     * @description In `auto` and `hybrid` modes the items are resolved from the rule, then exclusions and pins are applied.
-     */
-    get: operations["listPlaylistItems"];
-    put?: never;
-    /**
-     * Add an item to a playlist.
-     * @description `manual` playlists only accept origin `manual`. `auto` and `hybrid` accept `manual`, `pin` or `exclusion`; pins and exclusions are refused on manual playlists with 422 `invalid_playlist_mode`, and a pin that collides with an exclusion answers 409 `conflicting_item`.
-     */
-    post: operations["addPlaylistItem"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/playlists/{playlistId}/items/{trackId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/playlists/{playlistId}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List resolved playlist items.
+         * @description In `auto` and `hybrid` modes the items are resolved from the rule, then exclusions and pins are applied.
+         */
+        get: operations["listPlaylistItems"];
+        put?: never;
+        /**
+         * Add an item to a playlist.
+         * @description `manual` playlists only accept origin `manual`. `auto` and `hybrid` accept `manual`, `pin` or `exclusion`; pins and exclusions are refused on manual playlists with 422 `invalid_playlist_mode`, and a pin that collides with an exclusion answers 409 `conflicting_item`.
+         */
+        post: operations["addPlaylistItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post?: never;
-    /** Remove an item from a playlist. */
-    delete: operations["removePlaylistItem"];
-    options?: never;
-    head?: never;
-    /**
-     * Update a playlist item position or origin.
-     * @description Changing origin between pin and exclusion on a hybrid playlist is validated like an add.
-     */
-    patch: operations["updatePlaylistItem"];
-    trace?: never;
-  };
-  "/api/v1/playlists/{playlistId}/resolve": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/playlists/{playlistId}/items/{trackId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove an item from a playlist. */
+        delete: operations["removePlaylistItem"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a playlist item position or origin.
+         * @description Changing origin between pin and exclusion on a hybrid playlist is validated like an add.
+         */
+        patch: operations["updatePlaylistItem"];
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Resolve a playlist without persisting it.
-     * @description Runs the domain §5 resolution (rule, exclusions, pins) and returns the ordered content. An invalid rule answers 422 `invalid_query` with `position`. No body.
-     */
-    post: operations["resolvePlaylist"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/playlists/{playlistId}/freeze": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/playlists/{playlistId}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve a playlist without persisting it.
+         * @description Runs the domain §5 resolution (rule, exclusions, pins) and returns the ordered content. An invalid rule answers 422 `invalid_query` with `position`. No body.
+         */
+        post: operations["resolvePlaylist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Freeze a playlist into manual mode.
-     * @description Materializes the resolved content as manual items at their current positions, switches mode to `manual` and clears `rule`. Irreversible. Freezing an already-manual playlist is an idempotent no-op returning 200; an invalid auto or hybrid rule answers 422 `invalid_query`. No body.
-     */
-    post: operations["freezePlaylist"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/views": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/playlists/{playlistId}/freeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Freeze a playlist into manual mode.
+         * @description Materializes the resolved content as manual items at their current positions, switches mode to `manual` and clears `rule`. Irreversible. Freezing an already-manual playlist is an idempotent no-op returning 200; an invalid auto or hybrid rule answers 422 `invalid_query`. No body.
+         */
+        post: operations["freezePlaylist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** List saved views. */
-    get: operations["listViews"];
-    put?: never;
-    /**
-     * Save a named query.
-     * @description The query is validated before persisting; an invalid DSL answers 422 `invalid_query` with `position`.
-     */
-    post: operations["createView"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/views/{viewId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List saved views. */
+        get: operations["listViews"];
+        put?: never;
+        /**
+         * Save a named query.
+         * @description The query is validated before persisting; an invalid DSL answers 422 `invalid_query` with `position`.
+         */
+        post: operations["createView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post?: never;
-    /** Delete a saved view. */
-    delete: operations["deleteView"];
-    options?: never;
-    head?: never;
-    /** Update a saved view. */
-    patch: operations["updateView"];
-    trace?: never;
-  };
-  "/api/v1/query": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/views/{viewId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a saved view. */
+        delete: operations["deleteView"];
+        options?: never;
+        head?: never;
+        /** Update a saved view. */
+        patch: operations["updateView"];
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Execute a DSL query without persisting it.
-     * @description Validates and executes the textual DSL from domain §4. Invalid syntax answers 422 `invalid_query` with `position`. The request `limit` and `offset` override the DSL `limit:` directive; sorting comes from the DSL `sort:` directive. This POST is read-only but still requires the CSRF header.
-     */
-    post: operations["runQuery"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/stream/{trackId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Execute a DSL query without persisting it.
+         * @description Validates and executes the textual DSL from domain §4. Invalid syntax answers 422 `invalid_query` with `position`. The request `limit` and `offset` override the DSL `limit:` directive; sorting comes from the DSL `sort:` directive. This POST is read-only but still requires the CSRF header.
+         */
+        post: operations["runQuery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Stream a library track with byte ranges and on-the-fly transcode.
-     * @description Serves the original file or an AAC/Opus transcode. Answers 206 for a satisfiable `Range`, 200 otherwise. A strong ETag covers the file and the transcode parameters; an unsatisfiable range answers 416 with `Content-Range: bytes *\/<total>`.
-     */
-    get: operations["streamTrack"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    /**
-     * Read stream headers without a body.
-     * @description Returns the same headers as `GET /stream/{trackId}`, including `Accept-Ranges` and `ETag`, with an empty body.
-     */
-    head: operations["headTrack"];
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/download/{trackId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/stream/{trackId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream a library track with byte ranges and on-the-fly transcode.
+         * @description Serves the original file or an AAC/Opus transcode. Answers 206 for a satisfiable `Range`, 200 otherwise. A strong ETag covers the file and the transcode parameters; an unsatisfiable range answers 416 with `Content-Range: bytes *\/<total>`.
+         */
+        get: operations["streamTrack"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        /**
+         * Read stream headers without a body.
+         * @description Returns the same headers as `GET /stream/{trackId}`, including `Accept-Ranges` and `ETag`, with an empty body.
+         */
+        head: operations["headTrack"];
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Download the original file for offline playback.
-     * @description Serves the original file with `Content-Disposition: attachment`. Honours byte ranges exactly like the stream endpoint and answers 206 for a satisfiable `Range`.
-     */
-    get: operations["downloadTrack"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/cover/{kind}/{coverId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/download/{trackId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the original file for offline playback.
+         * @description Serves the original file with `Content-Disposition: attachment`. Honours byte ranges exactly like the stream endpoint and answers 206 for a satisfiable `Range`.
+         */
+        get: operations["downloadTrack"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Read a cached cover image.
-     * @description Returns derived cover bytes. The cache is derived from source files, never a source of truth. Send `Accept: application/json` to get the `Cover` metadata instead of the image, mainly for cache validation.
-     */
-    get: operations["getCover"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discover/search": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/cover/{kind}/{coverId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a cached cover image.
+         * @description Returns derived cover bytes. The cache is derived from source files, never a source of truth. Send `Accept: application/json` to get the `Cover` metadata instead of the image, mainly for cache validation.
+         */
+        get: operations["getCover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Search acquisition providers.
-     * @description Read-only remote search. Nothing is downloaded or queued; acquisition is always an explicit POST.
-     */
-    get: operations["discoverSearch"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/acquisition/requests": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/discover/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search acquisition providers.
+         * @description Read-only remote search. Nothing is downloaded or queued; acquisition is always an explicit POST.
+         */
+        get: operations["discoverSearch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** List acquisition requests. */
-    get: operations["listAcquisitionRequests"];
-    put?: never;
-    /**
-     * Request the acquisition of a remote track.
-     * @description Explicit acquisition only. Answers 202 with `{requestId, jobId}`. When the track already exists (ISRC, MBID or audio hash) it answers 200 with `errorCode: duplicate` and the existing `trackId`, without creating a job. `Idempotency-Key` replays the same response for 24 h. Owner only.
-     */
-    post: operations["createAcquisitionRequest"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/acquisition/requests/{requestId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/acquisition/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List acquisition requests. */
+        get: operations["listAcquisitionRequests"];
+        put?: never;
+        /**
+         * Request the acquisition of a remote track.
+         * @description Explicit acquisition only. Answers 202 with `{requestId, jobId}`. When the track already exists (ISRC, MBID or audio hash) it answers 200 with `errorCode: duplicate` and the existing `trackId`, without creating a job. `Idempotency-Key` replays the same response for 24 h. Owner only.
+         */
+        post: operations["createAcquisitionRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Read one acquisition request. */
-    get: operations["getAcquisitionRequest"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/acquisition/requests/{requestId}/cancel": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/acquisition/requests/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one acquisition request. */
+        get: operations["getAcquisitionRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Cancel an acquisition request.
-     * @description Allowed from `queued`, `resolving` and `downloading`. A terminal request answers 409 `invalid_state`. Owner only.
-     */
-    post: operations["cancelAcquisitionRequest"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/stream/remote/{provider}/{providerId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/acquisition/requests/{requestId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an acquisition request.
+         * @description Allowed from `queued`, `resolving` and `downloading`. A terminal request answers 409 `invalid_state`. Owner only.
+         */
+        post: operations["cancelAcquisitionRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Stream a non-owned track through the ephemeral cache.
-     * @description Fills the ephemeral LRU cache from the provider, then streams it with byte ranges. Nothing enters the library. Answers 409 `not_acquired` when the provider refuses and 504 `provider_timeout` when it does not answer in time.
-     */
-    get: operations["streamRemoteTrack"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/cache": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/stream/remote/{provider}/{providerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream a non-owned track through the ephemeral cache.
+         * @description Fills the ephemeral LRU cache from the provider, then streams it with byte ranges. Nothing enters the library. Answers 409 `not_acquired` when the provider refuses and 504 `provider_timeout` when it does not answer in time.
+         */
+        get: operations["streamRemoteTrack"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * List ephemeral cache entries.
-     * @description The cache is a bounded LRU of non-owned tracks, never part of the library. Owner only.
-     */
-    get: operations["listCache"];
-    put?: never;
-    post?: never;
-    /**
-     * Purge the ephemeral cache.
-     * @description Deletes cached remote entries and their files. The library is never touched. Owner only.
-     */
-    delete: operations["purgeCache"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/scrobbles": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/cache": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List ephemeral cache entries.
+         * @description The cache is a bounded LRU of non-owned tracks, never part of the library. Owner only.
+         */
+        get: operations["listCache"];
+        put?: never;
+        post?: never;
+        /**
+         * Purge the ephemeral cache.
+         * @description Deletes cached remote entries and their files. The library is never touched. Owner only.
+         */
+        delete: operations["purgeCache"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * List the current user plays.
-     * @description `from` and `to` are RFC 3339 instants and filter on `playedAt`.
-     */
-    get: operations["listScrobbles"];
-    put?: never;
-    /**
-     * Report a play that reached the scrobble threshold.
-     * @description The client reports once the server threshold is reached (50 percent of the duration or 4 minutes, whichever first). A `Play` is created even when the threshold is not reached, but the request answers 422 `below_threshold` and nothing is delivered. Delivery failures keep `scrobbled=false` and are retried; no scrobble is silently lost.
-     */
-    post: operations["createScrobble"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/settings/scrobbling": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/scrobbles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the current user plays.
+         * @description `from` and `to` are RFC 3339 instants and filter on `playedAt`.
+         */
+        get: operations["listScrobbles"];
+        put?: never;
+        /**
+         * Report a play that reached the scrobble threshold.
+         * @description The client reports once the server threshold is reached (50 percent of the duration or 4 minutes, whichever first). A `Play` is created even when the threshold is not reached, but the request answers 422 `below_threshold` and nothing is delivered. Delivery failures keep `scrobbled=false` and are retried; no scrobble is silently lost.
+         */
+        post: operations["createScrobble"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Read scrobbling status and connections.
-     * @description Never returns tokens, secrets or provider credentials.
-     */
-    get: operations["getScrobblingSettings"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /**
-     * Update scrobbling settings and the ListenBrainz token.
-     * @description `listenbrainzToken` is write-only: sending `null` clears it, sending a string replaces it. The response is the same safe status object and never echoes the token. Last.fm credentials stay in server env.
-     */
-    patch: operations["updateScrobblingSettings"];
-    trace?: never;
-  };
-  "/api/v1/lastfm/auth/start": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/settings/scrobbling": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read scrobbling status and connections.
+         * @description Never returns tokens, secrets or provider credentials.
+         */
+        get: operations["getScrobblingSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update scrobbling settings and the ListenBrainz token.
+         * @description `listenbrainzToken` is write-only: sending `null` clears it, sending a string replaces it. The response is the same safe status object and never echoes the token. Last.fm credentials stay in server env.
+         */
+        patch: operations["updateScrobblingSettings"];
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Start the Last.fm desktop auth flow.
-     * @description Returns the Last.fm authorization URL. A pending request is kept server-side per user. No body.
-     */
-    post: operations["startLastfmAuth"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/lastfm/auth/finish": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/lastfm/auth/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start the Last.fm desktop auth flow.
+         * @description Returns the Last.fm authorization URL. A pending request is kept server-side per user. No body.
+         */
+        post: operations["startLastfmAuth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Finish the Last.fm auth flow with the callback token.
-     * @description Exchanges the Last.fm token for a session key and links the current user. Answers 422 `invalid_token` for an unknown or expired token.
-     */
-    post: operations["finishLastfmAuth"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/lastfm/connection": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/lastfm/auth/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish the Last.fm auth flow with the callback token.
+         * @description Exchanges the Last.fm token for a session key and links the current user. Answers 422 `invalid_token` for an unknown or expired token.
+         */
+        post: operations["finishLastfmAuth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post?: never;
-    /**
-     * Unlink the Last.fm account.
-     * @description Removes the stored Last.fm session for the current user. Answers 404 when no connection exists.
-     */
-    delete: operations["disconnectLastfm"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/imports/ytmusic": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/lastfm/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unlink the Last.fm account.
+         * @description Removes the stored Last.fm session for the current user. Answers 404 when no connection exists.
+         */
+        delete: operations["disconnectLastfm"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Start a YouTube Music import.
-     * @description Owner only. Accepts captured ytmusicapi headers or a Takeout path, not both. Answers 202 with `{importId, jobId}`. Nothing is acquired automatically; unresolved entries land in the report.
-     */
-    post: operations["importYtmusic"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/imports": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/imports/ytmusic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a YouTube Music import.
+         * @description Owner only. Accepts captured ytmusicapi headers or a Takeout path, not both. Answers 202 with `{importId, jobId}`. Nothing is acquired automatically; unresolved entries land in the report.
+         */
+        post: operations["importYtmusic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** List YouTube Music import reports. */
-    get: operations["listImports"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/imports/{importId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List YouTube Music import reports. */
+        get: operations["listImports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Read one import report.
-     * @description Includes stats and unresolved entries with their reason. Tags created by the import are `custom/legacy-ytmusic` and `custom/legacy-playlist-<slug>`.
-     */
-    get: operations["getImport"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/jobs": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/imports/{importId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one import report.
+         * @description Includes stats and unresolved entries with their reason. Tags created by the import are `custom/legacy-ytmusic` and `custom/legacy-playlist-<slug>`.
+         */
+        get: operations["getImport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * List background jobs.
-     * @description Polling is supported and tested; SSE would be additive and is not part of v1.
-     */
-    get: operations["listJobs"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/jobs/{jobId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List background jobs.
+         * @description Polling is supported and tested; SSE would be additive and is not part of v1.
+         */
+        get: operations["listJobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Read one job. */
-    get: operations["getJob"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/health": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/jobs/{jobId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one job. */
+        get: operations["getJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Liveness and readiness probe.
-     * @description Public. Answers 200 when `status` is `ok` and 503 when it is `degraded`; the body shape is the same.
-     */
-    get: operations["getHealth"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/version": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Liveness and readiness probe.
+         * @description Public. Answers 200 when `status` is `ok` and 503 when it is `degraded`; the body shape is the same.
+         */
+        get: operations["getHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Read build and contract versions.
-     * @description Public. `contract` is `v1` for this frozen contract.
-     */
-    get: operations["getVersion"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/openapi.json": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read build and contract versions.
+         * @description Public. `contract` is `v1` for this frozen contract.
+         */
+        get: operations["getVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Read the contract served by the backend.
-     * @description Public. The served document must be identical to the frozen `openapi.yaml`.
-     */
-    get: operations["getOpenapiDocument"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
+    "/openapi.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the contract served by the backend.
+         * @description Public. The served document must be identical to the frozen `openapi.yaml`.
+         */
+        get: operations["getOpenapiDocument"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
-  schemas: {
-    /**
-     * @description Lowercase hyphenated UUIDv7. Opaque to clients; never a database integer.
-     * @example 018bcfe5-8f4a-7c3e-9b2a-4d5e6f7a8b9c
-     */
-    Uuid: string;
-    /**
-     * Format: date-time
-     * @description RFC 3339 UTC instant with a `Z` suffix, second precision.
-     * @example 2026-11-27T18:00:00Z
-     */
-    Timestamp: string;
-    /**
-     * Format: date
-     * @description Calendar release date, RFC 3339 full-date.
-     * @example 1998-04-20
-     */
-    ReleaseDate: string;
-    /** @description Assertion value. String for enum, text and date facets (dates as full-date strings), number for numeric facets such as energie and bpm, null for valueless tags. */
-    TagValue: string | number | null;
-    /** @enum {string} */
-    UserRole: "owner" | "member";
-    /** @enum {string} */
-    FacetName:
-      | "genre"
-      | "mood"
-      | "contexte"
-      | "energie"
-      | "langue"
-      | "epoque"
-      | "version"
-      | "bpm"
-      | "custom";
-    /**
-     * @description Exact `version` facet vocabulary from domain §6.
-     * @enum {string}
-     */
-    VersionFacet:
-      | "original"
-      | "remix"
-      | "live"
-      | "edit"
-      | "sped-up"
-      | "slowed"
-      | "instrumental"
-      | "acapella"
-      | "extended";
-    /**
-     * @description Exact `special:` vocabulary from domain §4; exposed through `QueryResult.special` for client builders and validators.
-     * @enum {string}
-     */
-    SpecialFilter: "untagged" | "explicit" | "favorite" | "downloaded" | "missing";
-    /** @enum {string} */
-    TagValueType: "enum" | "number" | "date" | "text";
-    /**
-     * @description Provenance of an assertion. Client writes are always forced to manual.
-     * @enum {string}
-     */
-    TagSource: "manual" | "auto" | "import";
-    /** @enum {string} */
-    TargetType: "track" | "album" | "artist";
-    /** @enum {string} */
-    PlaylistMode: "manual" | "auto" | "hybrid";
-    /**
-     * @description Manual order entry, forced pin, or forced exclusion. Pins and exclusions only exist in auto and hybrid modes.
-     * @enum {string}
-     */
-    PlaylistItemOrigin: "manual" | "pin" | "exclusion";
-    /** @enum {string} */
-    JobKind: "scan" | "acquire" | "import" | "transcode" | "backfill";
-    /** @enum {string} */
-    JobState: "queued" | "running" | "succeeded" | "failed" | "canceled";
-    /**
-     * @description Remote acquisition providers plus the filesystem-backed `local` provider used for development and tests.
-     * @enum {string}
-     */
-    AcquisitionProvider: "qobuz" | "deezer" | "youtube" | "local";
-    /** @enum {string} */
-    AcquisitionStatus:
-      | "queued"
-      | "resolving"
-      | "downloading"
-      | "importing"
-      | "done"
-      | "failed"
-      | "canceled";
-    /** @enum {string} */
-    AcquisitionErrorCode:
-      | "provider_unavailable"
-      | "not_found"
-      | "quality_rejected"
-      | "duplicate"
-      | "import_failed"
-      | "canceled";
-    /** @enum {string} */
-    ReleaseType: "album" | "single" | "ep" | "compilation" | "soundtrack" | "live";
-    /** @enum {string} */
-    TrackFormat: "flac" | "m4a" | "mp3" | "opus" | "ogg" | "wav";
-    /** @enum {string} */
-    PlaySource: "web" | "pwa" | "api";
-    /**
-     * @description Owner kind of a cover reference. Tracks reuse their album cover and have no own cover id.
-     * @enum {string}
-     */
-    CoverKind: "album" | "artist" | "playlist";
-    /** @enum {string} */
-    HealthStatus: "ok" | "degraded";
-    /** @enum {string} */
-    ComponentStatus: "ok" | "degraded" | "unavailable";
-    /** @enum {string} */
-    ImportSource: "ytmusic";
-    /** @constant */
-    ContractVersion: "v1";
-    /** @description RFC 9457 problem details. `code` is stable and tested. `errors` and `position` are optional extensions: bulk operations fill `errors`, `invalid_query` fills `position` with the zero-based character index. */
-    Problem: {
-      /**
-       * Format: uri-reference
-       * @example https://sonar.local/problems/invalid-query
-       */
-      type: string;
-      /** @example Invalid query */
-      title: string;
-      /** @example 422 */
-      status: number;
-      /** @example Unexpected token at position 12. */
-      detail: string;
-      /**
-       * Format: uri-reference
-       * @example /api/v1/query
-       */
-      instance: string;
-      /** @example invalid_query */
-      code: string;
-      errors?: components["schemas"]["Errors"];
-      /** @description Zero-based character index of the first invalid token, for `invalid_query`. */
-      position?: number;
-    };
-    ErrorDetail: {
-      /** @description Optional request path or field name. */
-      field?: string;
-      /** @example unknown_tag */
-      code: string;
-      /** @example Tag 018bcfe5-8f4a-7c3e-9b2a-4d5e6f7a8b9d does not exist. */
-      detail: string;
-    };
-    /** @description Field-level details for a failed request, attached as `Problem.errors`. */
-    Errors: components["schemas"]["ErrorDetail"][];
-    User: {
-      id: components["schemas"]["Uuid"];
-      username: string;
-      displayName: string;
-      role: components["schemas"]["UserRole"];
-      createdAt: components["schemas"]["Timestamp"];
-      /** @description Last authenticated request; null when never seen. */
-      lastSeenAt?: components["schemas"]["Timestamp"] | null;
-      scrobbling: components["schemas"]["ScrobblingStatus"];
-    };
-    /** @description Safe per-user scrobbling state. Tokens and provider secrets are never included. */
-    ScrobblingStatus: {
-      /** @description Master switch for outbound scrobbling for this user. */
-      enabled?: boolean;
-      lastfmConnected: boolean;
-      lastfmUsername?: string | null;
-      listenbrainzConnected: boolean;
-      listenbrainzUsername?: string | null;
-      /** @description Plays recorded with `scrobbled=false` awaiting delivery. */
-      pendingScrobbles?: number;
-      lastDeliveredAt?: components["schemas"]["Timestamp"] | null;
-    };
-    /** @description Lightweight artist credit embedded in albums and tracks. */
-    ArtistRef: {
-      id: components["schemas"]["Uuid"];
-      name: string;
-      /** @description Free-form credit role such as `main` or `featured`; null when unspecified. */
-      role?: string | null;
-    };
-    Artist: {
-      id: components["schemas"]["Uuid"];
-      name: string;
-      sortName: string;
-      mbid: string | null;
-      imageId: components["schemas"]["Uuid"] | null;
-      trackCount: number;
-      albumCount: number;
-      addedAt: components["schemas"]["Timestamp"];
-    };
-    Album: {
-      id: components["schemas"]["Uuid"];
-      title: string;
-      sortTitle: string;
-      year: number | null;
-      releaseDate: components["schemas"]["ReleaseDate"] | null;
-      releaseType: components["schemas"]["ReleaseType"];
-      mbid: string | null;
-      coverId: components["schemas"]["Uuid"] | null;
-      /** @description Computed from the album tracks. */
-      trackCount: number;
-      /** @description Computed sum of track durations. */
-      durationMs: number;
-      addedAt: components["schemas"]["Timestamp"];
-      artists: components["schemas"]["ArtistRef"][];
-    };
-    /** @description Album with its tracks, ordered by disc number then track number. */
-    AlbumDetail: components["schemas"]["Album"] & {
-      tracks: components["schemas"]["Track"][];
-    };
-    Track: {
-      id: components["schemas"]["Uuid"];
-      title: string;
-      albumId: components["schemas"]["Uuid"];
-      albumTitle: string;
-      artists: components["schemas"]["ArtistRef"][];
-      trackNo: number | null;
-      discNo: number | null;
-      durationMs: number;
-      addedAt: components["schemas"]["Timestamp"];
-      releaseDate: components["schemas"]["ReleaseDate"] | null;
-      isrc: string | null;
-      mbid: string | null;
-      /** @description Absolute server path in the managed tree. Informational only. */
-      path: string;
-      format: components["schemas"]["TrackFormat"];
-      /** @description Bits per second of the stored file. */
-      bitRate: number | null;
-      sampleRate: number | null;
-      channels: number | null;
-      sizeBytes: number;
-      explicit: boolean;
-      /** @description Effective play count for the requesting user. */
-      playCount: number;
-      lastPlayedAt: components["schemas"]["Timestamp"] | null;
-      /** @description Effective assertions with provenance, inheritance resolved at read time. */
-      tags: components["schemas"]["AssertionView"][];
-      /** @description Computed effective version facet (track beats album beats artist); null when untagged. */
-      version?: components["schemas"]["VersionFacet"] | null;
-    };
-    Tag: {
-      id: components["schemas"]["Uuid"];
-      facet: components["schemas"]["FacetName"];
-      /** @description Unique within the facet. */
-      slug: string;
-      /** @description Not unique; parents disambiguate. */
-      name: string;
-      color: string | null;
-      hidden: boolean;
-      valueType: components["schemas"]["TagValueType"];
-      /** @description Parent tag ids; multi-parent inheritance. */
-      parents: components["schemas"]["Uuid"][];
-      aliases: string[];
-      createdAt: components["schemas"]["Timestamp"];
-    };
-    /** @description Computed description of one typed facet column. */
-    Facet: {
-      name: components["schemas"]["FacetName"];
-      valueType: components["schemas"]["TagValueType"];
-      /** @description Multi-valued facets union their assertions; scalar facets take the most specific source. */
-      multiValued: boolean;
-      tagCount: number;
-      values?: components["schemas"]["FacetValue"][];
-    };
-    FacetValue: {
-      value: string;
-      count: number;
-      tagId?: components["schemas"]["Uuid"] | null;
-    };
-    /** @description Client-supplied assertion. `source` is forced to manual and `confidence` to 1 by the server; `auto` and `import` are server-only. */
-    AssertionInput: {
-      tagId: components["schemas"]["Uuid"];
-      value?: components["schemas"]["TagValue"];
-    };
-    /** @description Target an inherited assertion comes from. */
-    AssertionVia: {
-      type: components["schemas"]["TargetType"];
-      id: components["schemas"]["Uuid"];
-    };
-    /** @description Read form of an assertion with resolution metadata. */
-    AssertionView: {
-      tag: components["schemas"]["Tag"];
-      value: components["schemas"]["TagValue"];
-      source: components["schemas"]["TagSource"];
-      /** @description True when the assertion comes from the album or an artist and is resolved at read time. */
-      inherited: boolean;
-      /** @description Source target when `inherited` is true; null for direct assertions. */
-      via: components["schemas"]["AssertionVia"] | null;
-    };
-    Playlist: {
-      id: components["schemas"]["Uuid"];
-      ownerId: components["schemas"]["Uuid"];
-      name: string;
-      description: string | null;
-      mode: components["schemas"]["PlaylistMode"];
-      /** @description DSL rule; null for manual playlists, required for auto and hybrid. */
-      rule: string | null;
-      /** @description True once a freeze materialized the playlist into manual mode. */
-      frozen: boolean;
-      coverId: components["schemas"]["Uuid"] | null;
-      /** @description Computed resolved item count; never written by clients. */
-      itemCount: number;
-      /** @description Computed sum of resolved track durations. */
-      durationMs: number;
-      createdAt: components["schemas"]["Timestamp"];
-      updatedAt: components["schemas"]["Timestamp"];
-      /** @description Persisted ordering hint; `manual` keeps stored positions, a sort expression such as `-addedAt` orders auto and hybrid resolution. */
-      sortHint: string;
-    };
-    PlaylistItem: {
-      trackId: components["schemas"]["Uuid"];
-      /** @description Real-valued ordering position inside the playlist. */
-      position: number;
-      origin: components["schemas"]["PlaylistItemOrigin"];
-      addedAt: components["schemas"]["Timestamp"];
-      addedBy: components["schemas"]["Uuid"] | null;
-    };
-    /** @description Resolved playlist item with its track. */
-    PlaylistItemDetail: components["schemas"]["PlaylistItem"] & {
-      track: components["schemas"]["Track"];
-    };
-    /** @description New item. Origin defaults to manual; pins and exclusions are accepted only in auto and hybrid modes. */
-    PlaylistItemInput: {
-      trackId: components["schemas"]["Uuid"];
-      /** @description Real-valued position; appended at the end when omitted. */
-      position?: number;
-      origin?: components["schemas"]["PlaylistItemOrigin"];
-    };
-    PlaylistResolveResult: {
-      playlistId: components["schemas"]["Uuid"];
-      mode: components["schemas"]["PlaylistMode"];
-      items: components["schemas"]["PlaylistItemDetail"][];
-      itemCount: number;
-      durationMs: number;
-    };
-    SavedView: {
-      id: components["schemas"]["Uuid"];
-      ownerId: components["schemas"]["Uuid"];
-      name: string;
-      /** @description Canonical textual DSL from domain §4. */
-      query: string;
-      /** @description Optional default sort for the view, such as `-addedAt`. */
-      sort: string | null;
-      createdAt: components["schemas"]["Timestamp"];
-      updatedAt: components["schemas"]["Timestamp"];
-    };
-    Job: {
-      id: components["schemas"]["Uuid"];
-      kind: components["schemas"]["JobKind"];
-      state: components["schemas"]["JobState"];
-      progress: number;
-      message: string | null;
-      /** @description Job-specific input, free-form JSON. */
-      payload: {
-        [key: string]: unknown;
-      } | null;
-      /** @description Job-specific output, free-form JSON. */
-      result: {
-        [key: string]: unknown;
-      } | null;
-      createdAt: components["schemas"]["Timestamp"];
-      startedAt: components["schemas"]["Timestamp"] | null;
-      finishedAt: components["schemas"]["Timestamp"] | null;
-      /** @description Stable failure code when `state` is failed. */
-      errorCode: string | null;
-    };
-    AcquisitionRequest: {
-      id: components["schemas"]["Uuid"];
-      requestedBy: components["schemas"]["Uuid"];
-      provider: components["schemas"]["AcquisitionProvider"];
-      providerId: string;
-      /** @description Original free-text query when the user did not pick an exact remote result. */
-      query: string | null;
-      title: string | null;
-      artist: string | null;
-      album: string | null;
-      status: components["schemas"]["AcquisitionStatus"];
-      progress: number;
-      jobId: components["schemas"]["Uuid"] | null;
-      /** @description Set when `status` is done and the import produced a library track. */
-      trackId: components["schemas"]["Uuid"] | null;
-      errorCode: components["schemas"]["AcquisitionErrorCode"] | null;
-      createdAt: components["schemas"]["Timestamp"];
-      updatedAt: components["schemas"]["Timestamp"];
-    };
-    AcquisitionCreateRequest: {
-      provider: components["schemas"]["AcquisitionProvider"];
-      /** @description Provider-specific track id from `GET /discover/search`. */
-      providerId: string;
-      /** @description Optional original query for diagnostics. */
-      query?: string | null;
-    };
-    /** @description Accepted acquisition request with its queued job. */
-    AcquisitionAccepted: {
-      requestId: components["schemas"]["Uuid"];
-      jobId: components["schemas"]["Uuid"];
-    };
-    /** @description Deduplicated acquisition; the track already exists and no job was created. */
-    AcquisitionDuplicate: {
-      trackId: components["schemas"]["Uuid"];
-      /** @description Always `duplicate` on this response. */
-      errorCode: components["schemas"]["AcquisitionErrorCode"];
-    };
-    DiscoverResult: {
-      provider: components["schemas"]["AcquisitionProvider"];
-      providerId: string;
-      title: string;
-      artist: string;
-      album: string | null;
-      durationMs: number;
-      isrc: string | null;
-      year: number | null;
-      /** Format: uri */
-      coverUrl: string | null;
-      /** @description Provider quality summary such as `flac 16/44.1`. */
-      qualityHint: string | null;
-    };
-    /** @description Metadata for a derived cover image. The image bytes are served by the same path without `Accept: application/json`. */
-    Cover: {
-      id: components["schemas"]["Uuid"];
-      kind: components["schemas"]["CoverKind"];
-      /** @example image/jpeg */
-      mimeType: string;
-      width: number;
-      height: number;
-      sizeBytes: number;
-      etag: string;
-    };
-    /** @description Ephemeral remote cache entry; never part of the library. */
-    CacheEntry: {
-      id: components["schemas"]["Uuid"];
-      provider: components["schemas"]["AcquisitionProvider"];
-      providerId: string;
-      path: string;
-      sizeBytes: number;
-      lastAccessedAt: components["schemas"]["Timestamp"];
-      /** @description Cache expiry; null when the entry has no fixed expiry. */
-      expiresAt: components["schemas"]["Timestamp"] | null;
-    };
-    Play: {
-      id: components["schemas"]["Uuid"];
-      userId: components["schemas"]["Uuid"];
-      trackId: components["schemas"]["Uuid"];
-      playedAt: components["schemas"]["Timestamp"];
-      durationPlayedMs: number;
-      source: components["schemas"]["PlaySource"];
-      /** @description True once Last.fm or ListenBrainz delivery succeeded. */
-      scrobbled: boolean;
-    };
-    ImportStats: {
-      playlists: number;
-      tracks: number;
-      resolved: number;
-      skipped: number;
-    };
-    UnresolvedTrack: {
-      title: string;
-      artist: string;
-      album: string | null;
-      /** @description Free-form resolution failure reason, for example `not_found` or `ambiguous_match`. */
-      reason: string;
-    };
-    ImportReport: {
-      id: components["schemas"]["Uuid"];
-      source: components["schemas"]["ImportSource"];
-      /** @description Lifecycle state; implementations may only emit queued, running, succeeded or failed. */
-      status: components["schemas"]["JobState"];
-      stats: components["schemas"]["ImportStats"];
-      reportId: components["schemas"]["Uuid"];
-      unresolved: components["schemas"]["UnresolvedTrack"][];
-    };
-    /** @description Captured ytmusicapi headers or a Takeout path. Both are optional when the server has a configured source; sending both answers 400. */
-    ImportRequest: {
-      /** @description Captured ytmusicapi HTTP headers, write-only. */
-      headers?: {
-        [key: string]: string;
-      };
-      /** @description Server-side path to a YouTube Music Takeout export. */
-      takeoutPath?: string;
-    };
-    ImportAccepted: {
-      importId: components["schemas"]["Uuid"];
-      jobId: components["schemas"]["Uuid"];
-    };
-    Health: {
-      status: components["schemas"]["HealthStatus"];
-      version: string;
-      db: components["schemas"]["ComponentStatus"];
-      ffmpeg: components["schemas"]["ComponentStatus"];
-      /** @description Current ephemeral cache size in bytes. */
-      cacheBytes: number;
-      libraryTracks: number;
-    };
-    Version: {
-      /** @example 1.0.0 */
-      version: string;
-      /** @example 9f2c1a4 */
-      commit: string;
-      builtAt: components["schemas"]["Timestamp"];
-      contract: components["schemas"]["ContractVersion"];
-    };
-    AuthStatus: {
-      /** @description True until the first owner account exists. */
-      setupRequired: boolean;
-      authenticated: boolean;
-      /** @description Current user when the session cookie is valid. */
-      user?: components["schemas"]["User"] | null;
-    };
-    /** @description Current session payload. `csrfToken` is required on every mutation via `X-Sonar-CSRF`. */
-    Me: {
-      user: components["schemas"]["User"];
-      csrfToken: string;
-    };
-    LoginRequest: {
-      username: string;
-      password: string;
-    };
-    SetupRequest: {
-      username: string;
-      password: string;
-      displayName?: string;
-    };
-    /** @description Partial profile update. Changing the password requires `currentPassword`. */
-    UpdateMeRequest: {
-      displayName?: string;
-      currentPassword?: string;
-      newPassword?: string;
-    };
-    /** @description Optional scan scope; the whole library is scanned incrementally when empty. */
-    ScanRequest: {
-      /** @description Inbox-relative paths to scan; the full configured inbox when omitted. */
-      paths?: string[];
-      /**
-       * @description Ignore scan caches and re-read every file.
-       * @default false
-       */
-      full: boolean;
-    };
-    LibraryStats: {
-      tracks: number;
-      albums: number;
-      artists: number;
-      tags: number;
-      playlists: number;
-      totalBytes: number;
-      totalDurationMs: number;
-      /** @description Completion time of the last successful scan; null before the first scan. */
-      lastScanAt: components["schemas"]["Timestamp"] | null;
-    };
-    /** @description One paginated sub-list per type. `limit` and `offset` apply to each sub-list. */
-    SearchResponse: {
-      query: string;
-      tracks: components["schemas"]["TrackList"];
-      albums: components["schemas"]["AlbumList"];
-      artists: components["schemas"]["ArtistList"];
-      tags: components["schemas"]["TagList"];
-    };
-    /** @description Textual DSL from domain §4 plus optional pagination overrides. `limit` and `offset` override the DSL `limit:` directive; sorting stays in the DSL `sort:` directive. Allowed range is the §4 range (1-500). */
-    QueryRequest: {
-      query: string;
-      /** @default 200 */
-      limit: number;
-      /** @default 0 */
-      offset: number;
-    };
-    QueryResult: {
-      /** @description Executed DSL, normalized. */
-      query: string;
-      /** @description Resolved sort, for example `-addedAt`. */
-      sort: string;
-      items: components["schemas"]["Track"][];
-      total: number;
-      limit: number;
-      offset: number;
-      /** @description Special filters parsed from the DSL query. */
-      special?: components["schemas"]["SpecialFilter"][];
-    };
-    /** @description Full replacement of the `manual` assertions on one target. Server `auto` and `import` assertions stay untouched. */
-    TagWriteRequest: {
-      assertions: components["schemas"]["AssertionInput"][];
-    };
-    CreateTagRequest: {
-      facet: components["schemas"]["FacetName"];
-      slug: string;
-      name: string;
-      color?: string | null;
-      /** @default false */
-      hidden: boolean;
-      valueType?: components["schemas"]["TagValueType"];
-      parents?: components["schemas"]["Uuid"][];
-      aliases?: string[];
-    };
-    /** @description Partial update of presentation fields. Alias and parent sets have dedicated endpoints. */
-    UpdateTagRequest: {
-      name?: string;
-      color?: string | null;
-      hidden?: boolean;
-    };
-    AliasInput: {
-      alias: string;
-    };
-    ParentsInput: {
-      parents: components["schemas"]["Uuid"][];
-    };
-    TagBulkTarget: {
-      type: components["schemas"]["TargetType"];
-      id: components["schemas"]["Uuid"];
-    };
-    BulkTagRequest: {
-      targets: components["schemas"]["TagBulkTarget"][];
-      add: components["schemas"]["Uuid"][];
-      remove: components["schemas"]["Uuid"][];
-    };
-    BulkTagResult: {
-      /** @description Number of targets processed by the bulk call. Replaying the same request returns the same count and leaves effective tags unchanged. */
-      updated: number;
-    };
-    CreatePlaylistRequest: {
-      name: string;
-      description?: string | null;
-      mode?: components["schemas"]["PlaylistMode"];
-      /** @description Required for auto and hybrid modes; refused for manual mode. */
-      rule?: string | null;
-      coverId?: components["schemas"]["Uuid"] | null;
-      sortHint?: string;
-      items?: components["schemas"]["PlaylistItemInput"][];
-    };
-    UpdatePlaylistRequest: {
-      name?: string;
-      description?: string | null;
-      mode?: components["schemas"]["PlaylistMode"];
-      /** @description Required when switching to auto or hybrid. */
-      rule?: string | null;
-      coverId?: components["schemas"]["Uuid"] | null;
-      sortHint?: string;
-    };
-    UpdatePlaylistItemRequest: {
-      position?: number;
-      origin?: components["schemas"]["PlaylistItemOrigin"];
-    };
-    CreateViewRequest: {
-      name: string;
-      query: string;
-      sort?: string | null;
-    };
-    UpdateViewRequest: {
-      name?: string;
-      query?: string;
-      sort?: string | null;
-    };
-    ScrobbleRequest: {
-      trackId: components["schemas"]["Uuid"];
-      playedAt: components["schemas"]["Timestamp"];
-      durationPlayedMs: number;
-      source: components["schemas"]["PlaySource"];
-    };
-    /** @description Partial update. `listenbrainzToken` is write-only; `null` clears it. Secrets are never returned by any response. */
-    ScrobbleSettingsUpdate: {
-      enabled?: boolean;
-      listenbrainzToken?: string | null;
-    };
-    LastfmStart: {
-      /**
-       * Format: uri
-       * @description Last.fm authorization URL to open in the browser.
-       */
-      url: string;
-    };
-    LastfmFinish: {
-      /** @description Callback token returned by Last.fm. */
-      token: string;
-    };
-    CachePurgeResult: {
-      /** @description Number of cache entries deleted. */
-      purged: number;
-      freedBytes: number;
-    };
-    /** @description Shared list envelope. Every list response answers `{items, total, limit, offset}` where `total` counts the filtered result, `limit` defaults to 50 and never exceeds 200. */
-    List: {
-      items: unknown[];
-      total: number;
-      /** @default 50 */
-      limit: number;
-      /** @default 0 */
-      offset: number;
-    };
-    UserList: components["schemas"]["List"] & {
-      items: components["schemas"]["User"][];
-    };
-    ArtistList: components["schemas"]["List"] & {
-      items: components["schemas"]["Artist"][];
-    };
-    AlbumList: components["schemas"]["List"] & {
-      items: components["schemas"]["Album"][];
-    };
-    TrackList: components["schemas"]["List"] & {
-      items: components["schemas"]["Track"][];
-    };
-    TagList: components["schemas"]["List"] & {
-      items: components["schemas"]["Tag"][];
-    };
-    FacetList: components["schemas"]["List"] & {
-      items: components["schemas"]["Facet"][];
-    };
-    /** @description Effective assertions. Not paginated; `total` equals the number of returned items and `limit` equals `total`. */
-    AssertionViewList: components["schemas"]["List"] & {
-      items: components["schemas"]["AssertionView"][];
-    };
-    PlaylistList: components["schemas"]["List"] & {
-      items: components["schemas"]["Playlist"][];
-    };
-    PlaylistItemList: components["schemas"]["List"] & {
-      items: components["schemas"]["PlaylistItemDetail"][];
-    };
-    SavedViewList: components["schemas"]["List"] & {
-      items: components["schemas"]["SavedView"][];
-    };
-    JobList: components["schemas"]["List"] & {
-      items: components["schemas"]["Job"][];
-    };
-    AcquisitionRequestList: components["schemas"]["List"] & {
-      items: components["schemas"]["AcquisitionRequest"][];
-    };
-    DiscoverResultList: components["schemas"]["List"] & {
-      items: components["schemas"]["DiscoverResult"][];
-    };
-    CacheList: components["schemas"]["List"] & {
-      items: components["schemas"]["CacheEntry"][];
-    };
-    PlayList: components["schemas"]["List"] & {
-      items: components["schemas"]["Play"][];
-    };
-    ImportList: components["schemas"]["List"] & {
-      items: components["schemas"]["ImportReport"][];
-    };
-  };
-  responses: {
-    /** @description Malformed JSON or malformed parameters. `code=invalid_request`. */
-    BadRequest: {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        "application/problem+json": components["schemas"]["Problem"];
-      };
-    };
-    /** @description Missing, expired or revoked session cookie (`code=unauthenticated`), or rejected credentials on login (`code=invalid_credentials`). */
-    Unauthorized: {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        "application/problem+json": components["schemas"]["Problem"];
-      };
-    };
-    /** @description Authenticated but not allowed, usually a member writing owner-only state or a missing or invalid CSRF header. `code=forbidden` or `code=csrf_missing`. */
-    Forbidden: {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        "application/problem+json": components["schemas"]["Problem"];
-      };
-    };
-    /** @description Unknown resource or unknown route. `code=not_found` unless a specific code applies, such as `track_not_found`, `album_not_found`, `artist_not_found`, `tag_not_found`, `playlist_not_found` or `job_not_found`. */
-    NotFound: {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        "application/problem+json": components["schemas"]["Problem"];
-      };
-    };
-    /** @description State, concurrency or idempotency conflict. Stable codes include `stale_write`, `conflicting_item`, `invalid_state`, `already_setup`, `slug_conflict`, `parent_cycle` and `not_acquired`. */
-    Conflict: {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        "application/problem+json": components["schemas"]["Problem"];
-      };
-    };
-    /** @description Semantically invalid request. Stable codes include `invalid_query` (with `position`), `below_threshold`, `invalid_playlist_mode`, `invalid_sort` and `invalid_token`. */
-    UnprocessableEntity: {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        "application/problem+json": components["schemas"]["Problem"];
-      };
-    };
-    /** @description Rate limited. `code=rate_limited`; honour `Retry-After`. */
-    TooManyRequests: {
-      headers: {
-        /** @description Seconds to wait before retrying. */
-        "Retry-After"?: number;
-        [name: string]: unknown;
-      };
-      content: {
-        "application/problem+json": components["schemas"]["Problem"];
-      };
-    };
-    /** @description Unexpected server failure. `code=internal_error`. */
-    InternalServerError: {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        "application/problem+json": components["schemas"]["Problem"];
-      };
-    };
-    /** @description Unsatisfiable `Range`. `code=invalid_range`; `Content-Range` carries `bytes *\/<total>`. */
-    RangeNotSatisfiable: {
-      headers: {
-        /** @description Unsatisfied range in `bytes *\/<total>` form. */
-        "Content-Range"?: string;
-        [name: string]: unknown;
-      };
-      content: {
-        "application/problem+json": components["schemas"]["Problem"];
-      };
-    };
-    /** @description The remote provider did not answer before the deadline. `code=provider_timeout`. */
-    GatewayTimeout: {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        "application/problem+json": components["schemas"]["Problem"];
-      };
-    };
-    /** @description The supplied `If-None-Match` matches the current strong ETag; no body. */
-    NotModified: {
-      headers: {
-        /** @description Current strong validator. */
-        ETag?: string;
-        [name: string]: unknown;
-      };
-      content?: never;
-    };
-    /** @description Full audio body, `200` when no satisfiable range was requested. */
-    AudioFull: {
-      headers: {
-        /** @description Range support advertisement. */
-        "Accept-Ranges"?: "bytes";
-        /** @description Strong validator over file content plus transcode parameters. */
-        ETag?: string;
-        /** @description Streams are private and revalidated on every play. */
-        "Cache-Control"?: string;
-        /** @description Body length in bytes. */
-        "Content-Length"?: number;
-        /** @description Concrete audio media type negotiated from `format`. */
-        "Content-Type"?: string;
-        [name: string]: unknown;
-      };
-      content: {
-        "application/octet-stream": string;
-      };
-    };
-    /** @description Partial audio body for a satisfiable `Range`. */
-    AudioPartial: {
-      headers: {
-        /** @description Range support advertisement. */
-        "Accept-Ranges"?: "bytes";
-        /** @description Served range in `bytes start-end/total` form. */
-        "Content-Range"?: string;
-        /** @description Strong validator over file content plus transcode parameters. */
-        ETag?: string;
-        /** @description Streams are private and revalidated on every play. */
-        "Cache-Control"?: string;
-        /** @description Body length in bytes. */
-        "Content-Length"?: number;
-        /** @description Concrete audio media type negotiated from `format`. */
-        "Content-Type"?: string;
-        [name: string]: unknown;
-      };
-      content: {
-        "application/octet-stream": string;
-      };
-    };
-    /** @description Stream headers only, empty body. */
-    AudioHead: {
-      headers: {
-        /** @description Range support advertisement. */
-        "Accept-Ranges"?: "bytes";
-        /** @description Strong validator over file content plus transcode parameters. */
-        ETag?: string;
-        /** @description Streams are private and revalidated on every play. */
-        "Cache-Control"?: string;
-        /** @description Length the corresponding GET would send. */
-        "Content-Length"?: number;
-        /** @description Concrete audio media type negotiated from `format`. */
-        "Content-Type"?: string;
-        [name: string]: unknown;
-      };
-      content?: never;
-    };
-    /** @description Full original file as an attachment. */
-    DownloadFull: {
-      headers: {
-        /** @description Attachment filename for offline storage. */
-        "Content-Disposition"?: string;
-        /** @description Range support advertisement. */
-        "Accept-Ranges"?: "bytes";
-        /** @description Strong validator over the original file. */
-        ETag?: string;
-        /** @description Downloads are private. */
-        "Cache-Control"?: string;
-        /** @description Body length in bytes. */
-        "Content-Length"?: number;
-        /** @description Original audio media type. */
-        "Content-Type"?: string;
-        [name: string]: unknown;
-      };
-      content: {
-        "application/octet-stream": string;
-      };
-    };
-    /** @description Partial original file as an attachment for a satisfiable `Range`. */
-    DownloadPartial: {
-      headers: {
-        /** @description Attachment filename for offline storage. */
-        "Content-Disposition"?: string;
-        /** @description Range support advertisement. */
-        "Accept-Ranges"?: "bytes";
-        /** @description Served range in `bytes start-end/total` form. */
-        "Content-Range"?: string;
-        /** @description Strong validator over the original file. */
-        ETag?: string;
-        /** @description Downloads are private. */
-        "Cache-Control"?: string;
-        /** @description Body length in bytes. */
-        "Content-Length"?: number;
-        /** @description Original audio media type. */
-        "Content-Type"?: string;
-        [name: string]: unknown;
-      };
-      content: {
-        "application/octet-stream": string;
-      };
-    };
-  };
-  parameters: {
-    /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
-    Limit: number;
-    /** @description Zero-based offset into the filtered result. */
-    Offset: number;
-    /** @description CSRF token returned by `GET /auth/me`. */
-    CsrfToken: string;
-    /** @description Bootstrap exemption: accepted but not enforced before the first session exists, because no CSRF token can be issued yet. */
-    CsrfTokenBootstrap: string;
-    /** @description Same key plus same body replays the same response for 24 hours. */
-    IdempotencyKey: string;
-    /** @description HTTP-date precondition for optimistic concurrency. A stale value answers 409 `stale_write`. */
-    IfUnmodifiedSince: string;
-    /**
-     * @description Single byte range, for example `bytes=0-1023`. A satisfiable range answers 206.
-     * @example bytes=0-1023
-     */
-    RangeHeader: string;
-    /** @description Previously returned strong ETag. A matching value answers 304 with no body. */
-    IfNoneMatch: string;
-    /** @description Output format. Omitted means `original`; mobile clients send `aac` explicitly. `aac` targets 256 kbps and `opus` targets 160 kbps unless `maxBitrate` narrows it. */
-    StreamFormat: "original" | "aac" | "opus";
-    /** @description Bitrate ceiling in kbps for transcoded output. */
-    MaxBitrate: number;
-    /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-    ArtistSort:
-      | "name"
-      | "-name"
-      | "addedAt"
-      | "-addedAt"
-      | "trackCount"
-      | "-trackCount"
-      | "albumCount"
-      | "-albumCount";
-    /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-    AlbumSort:
-      | "title"
-      | "-title"
-      | "year"
-      | "-year"
-      | "addedAt"
-      | "-addedAt"
-      | "durationMs"
-      | "-durationMs";
-    /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-    TrackSort:
-      | "title"
-      | "-title"
-      | "artist"
-      | "-artist"
-      | "album"
-      | "-album"
-      | "addedAt"
-      | "-addedAt"
-      | "releaseDate"
-      | "-releaseDate"
-      | "durationMs"
-      | "-durationMs"
-      | "playCount"
-      | "-playCount";
-    /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-    TagSort: "name" | "-name" | "facet" | "-facet" | "createdAt" | "-createdAt";
-    /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-    PlaylistSort:
-      | "name"
-      | "-name"
-      | "createdAt"
-      | "-createdAt"
-      | "updatedAt"
-      | "-updatedAt"
-      | "itemCount"
-      | "-itemCount";
-    /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-    PlaylistItemSort: "position" | "-position" | "addedAt" | "-addedAt";
-    /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-    ViewSort: "name" | "-name" | "createdAt" | "-createdAt" | "updatedAt" | "-updatedAt";
-    /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-    JobSort: "createdAt" | "-createdAt" | "startedAt" | "-startedAt" | "finishedAt" | "-finishedAt";
-    /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-    AcquisitionSort: "createdAt" | "-createdAt" | "updatedAt" | "-updatedAt";
-    /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-    ScrobbleSort: "playedAt" | "-playedAt";
-    /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-    ImportSort: "createdAt" | "-createdAt";
-    /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-    CacheSort:
-      | "lastAccessedAt"
-      | "-lastAccessedAt"
-      | "sizeBytes"
-      | "-sizeBytes"
-      | "expiresAt"
-      | "-expiresAt";
-    ArtistIdParam: components["schemas"]["Uuid"];
-    AlbumIdParam: components["schemas"]["Uuid"];
-    TrackIdParam: components["schemas"]["Uuid"];
-    TagIdParam: components["schemas"]["Uuid"];
-    PlaylistIdParam: components["schemas"]["Uuid"];
-    ViewIdParam: components["schemas"]["Uuid"];
-    JobIdParam: components["schemas"]["Uuid"];
-    RequestIdParam: components["schemas"]["Uuid"];
-    ImportIdParam: components["schemas"]["Uuid"];
-  };
-  requestBodies: never;
-  headers: never;
-  pathItems: never;
+    schemas: {
+        /**
+         * @description Lowercase hyphenated UUIDv7. Opaque to clients; never a database integer.
+         * @example 018bcfe5-8f4a-7c3e-9b2a-4d5e6f7a8b9c
+         */
+        Uuid: string;
+        /**
+         * Format: date-time
+         * @description RFC 3339 UTC instant with a `Z` suffix, second precision.
+         * @example 2026-11-27T18:00:00Z
+         */
+        Timestamp: string;
+        /**
+         * Format: date
+         * @description Calendar release date, RFC 3339 full-date.
+         * @example 1998-04-20
+         */
+        ReleaseDate: string;
+        /** @description Assertion value. String for enum, text and date facets (dates as full-date strings), number for numeric facets such as energie and bpm, null for valueless tags. */
+        TagValue: string | number | null;
+        /** @enum {string} */
+        UserRole: "owner" | "member";
+        /** @enum {string} */
+        FacetName: "genre" | "mood" | "contexte" | "energie" | "langue" | "epoque" | "version" | "bpm" | "custom";
+        /**
+         * @description Exact `version` facet vocabulary from domain §6.
+         * @enum {string}
+         */
+        VersionFacet: "original" | "remix" | "live" | "edit" | "sped-up" | "slowed" | "instrumental" | "acapella" | "extended";
+        /**
+         * @description Exact `special:` vocabulary from domain §4; exposed through `QueryResult.special` for client builders and validators.
+         * @enum {string}
+         */
+        SpecialFilter: "untagged" | "explicit" | "favorite" | "downloaded" | "missing";
+        /** @enum {string} */
+        TagValueType: "enum" | "number" | "date" | "text";
+        /**
+         * @description Provenance of an assertion. Client writes are always forced to manual.
+         * @enum {string}
+         */
+        TagSource: "manual" | "auto" | "import";
+        /** @enum {string} */
+        TargetType: "track" | "album" | "artist";
+        /** @enum {string} */
+        PlaylistMode: "manual" | "auto" | "hybrid";
+        /**
+         * @description Manual order entry, forced pin, or forced exclusion. Pins and exclusions only exist in auto and hybrid modes.
+         * @enum {string}
+         */
+        PlaylistItemOrigin: "manual" | "pin" | "exclusion";
+        /** @enum {string} */
+        JobKind: "scan" | "acquire" | "import" | "transcode" | "backfill";
+        /** @enum {string} */
+        JobState: "queued" | "running" | "succeeded" | "failed" | "canceled";
+        /**
+         * @description Remote acquisition providers plus the filesystem-backed `local` provider used for development and tests.
+         * @enum {string}
+         */
+        AcquisitionProvider: "qobuz" | "deezer" | "youtube" | "local";
+        /** @enum {string} */
+        AcquisitionStatus: "queued" | "resolving" | "downloading" | "importing" | "done" | "failed" | "canceled";
+        /** @enum {string} */
+        AcquisitionErrorCode: "provider_unavailable" | "not_found" | "quality_rejected" | "duplicate" | "import_failed" | "canceled";
+        /** @enum {string} */
+        ReleaseType: "album" | "single" | "ep" | "compilation" | "soundtrack" | "live";
+        /** @enum {string} */
+        TrackFormat: "flac" | "m4a" | "mp3" | "opus" | "ogg" | "wav";
+        /** @enum {string} */
+        PlaySource: "web" | "pwa" | "api";
+        /**
+         * @description Owner kind of a cover reference. Tracks reuse their album cover and have no own cover id.
+         * @enum {string}
+         */
+        CoverKind: "album" | "artist" | "playlist";
+        /** @enum {string} */
+        HealthStatus: "ok" | "degraded";
+        /** @enum {string} */
+        ComponentStatus: "ok" | "degraded" | "unavailable";
+        /** @enum {string} */
+        ImportSource: "ytmusic";
+        /** @constant */
+        ContractVersion: "v1";
+        /** @description RFC 9457 problem details. `code` is stable and tested. `errors` and `position` are optional extensions: bulk operations fill `errors`, `invalid_query` fills `position` with the zero-based character index. */
+        Problem: {
+            /**
+             * Format: uri-reference
+             * @example https://sonar.local/problems/invalid-query
+             */
+            type: string;
+            /** @example Invalid query */
+            title: string;
+            /** @example 422 */
+            status: number;
+            /** @example Unexpected token at position 12. */
+            detail: string;
+            /**
+             * Format: uri-reference
+             * @example /api/v1/query
+             */
+            instance: string;
+            /** @example invalid_query */
+            code: string;
+            errors?: components["schemas"]["Errors"];
+            /** @description Zero-based character index of the first invalid token, for `invalid_query`. */
+            position?: number;
+        };
+        ErrorDetail: {
+            /** @description Optional request path or field name. */
+            field?: string;
+            /** @example unknown_tag */
+            code: string;
+            /** @example Tag 018bcfe5-8f4a-7c3e-9b2a-4d5e6f7a8b9d does not exist. */
+            detail: string;
+        };
+        /** @description Field-level details for a failed request, attached as `Problem.errors`. */
+        Errors: components["schemas"]["ErrorDetail"][];
+        User: {
+            id: components["schemas"]["Uuid"];
+            username: string;
+            displayName: string;
+            role: components["schemas"]["UserRole"];
+            createdAt: components["schemas"]["Timestamp"];
+            /** @description Last authenticated request; null when never seen. */
+            lastSeenAt?: components["schemas"]["Timestamp"] | null;
+            scrobbling: components["schemas"]["ScrobblingStatus"];
+        };
+        /** @description Safe per-user scrobbling state. Tokens and provider secrets are never included. */
+        ScrobblingStatus: {
+            /** @description Master switch for outbound scrobbling for this user. */
+            enabled?: boolean;
+            lastfmConnected: boolean;
+            lastfmUsername?: string | null;
+            listenbrainzConnected: boolean;
+            listenbrainzUsername?: string | null;
+            /** @description Plays recorded with `scrobbled=false` awaiting delivery. */
+            pendingScrobbles?: number;
+            lastDeliveredAt?: components["schemas"]["Timestamp"] | null;
+        };
+        /** @description Lightweight artist credit embedded in albums and tracks. */
+        ArtistRef: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            /** @description Free-form credit role such as `main` or `featured`; null when unspecified. */
+            role?: string | null;
+        };
+        Artist: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            sortName: string;
+            mbid: string | null;
+            imageId: components["schemas"]["Uuid"] | null;
+            trackCount: number;
+            albumCount: number;
+            addedAt: components["schemas"]["Timestamp"];
+        };
+        Album: {
+            id: components["schemas"]["Uuid"];
+            title: string;
+            sortTitle: string;
+            year: number | null;
+            releaseDate: components["schemas"]["ReleaseDate"] | null;
+            releaseType: components["schemas"]["ReleaseType"];
+            mbid: string | null;
+            coverId: components["schemas"]["Uuid"] | null;
+            /** @description Computed from the album tracks. */
+            trackCount: number;
+            /** @description Computed sum of track durations. */
+            durationMs: number;
+            addedAt: components["schemas"]["Timestamp"];
+            artists: components["schemas"]["ArtistRef"][];
+        };
+        /** @description Album with its tracks, ordered by disc number then track number. */
+        AlbumDetail: components["schemas"]["Album"] & {
+            tracks: components["schemas"]["Track"][];
+        };
+        Track: {
+            id: components["schemas"]["Uuid"];
+            title: string;
+            albumId: components["schemas"]["Uuid"];
+            albumTitle: string;
+            artists: components["schemas"]["ArtistRef"][];
+            trackNo: number | null;
+            discNo: number | null;
+            durationMs: number;
+            addedAt: components["schemas"]["Timestamp"];
+            releaseDate: components["schemas"]["ReleaseDate"] | null;
+            isrc: string | null;
+            mbid: string | null;
+            /** @description Absolute server path in the managed tree. Informational only. */
+            path: string;
+            format: components["schemas"]["TrackFormat"];
+            /** @description Bits per second of the stored file. */
+            bitRate: number | null;
+            sampleRate: number | null;
+            channels: number | null;
+            sizeBytes: number;
+            explicit: boolean;
+            /** @description Effective play count for the requesting user. */
+            playCount: number;
+            lastPlayedAt: components["schemas"]["Timestamp"] | null;
+            /** @description Effective assertions with provenance, inheritance resolved at read time. */
+            tags: components["schemas"]["AssertionView"][];
+            /** @description Computed effective version facet (track beats album beats artist); null when untagged. */
+            version?: components["schemas"]["VersionFacet"] | null;
+        };
+        Tag: {
+            id: components["schemas"]["Uuid"];
+            facet: components["schemas"]["FacetName"];
+            /** @description Unique within the facet. */
+            slug: string;
+            /** @description Not unique; parents disambiguate. */
+            name: string;
+            color: string | null;
+            hidden: boolean;
+            valueType: components["schemas"]["TagValueType"];
+            /** @description Parent tag ids; multi-parent inheritance. */
+            parents: components["schemas"]["Uuid"][];
+            aliases: string[];
+            createdAt: components["schemas"]["Timestamp"];
+        };
+        /** @description Computed description of one typed facet column. */
+        Facet: {
+            name: components["schemas"]["FacetName"];
+            valueType: components["schemas"]["TagValueType"];
+            /** @description Multi-valued facets union their assertions; scalar facets take the most specific source. */
+            multiValued: boolean;
+            tagCount: number;
+            values?: components["schemas"]["FacetValue"][];
+        };
+        FacetValue: {
+            value: string;
+            count: number;
+            tagId?: components["schemas"]["Uuid"] | null;
+        };
+        /** @description Client-supplied assertion. `source` is forced to manual and `confidence` to 1 by the server; `auto` and `import` are server-only. */
+        AssertionInput: {
+            tagId: components["schemas"]["Uuid"];
+            value?: components["schemas"]["TagValue"];
+        };
+        /** @description Target an inherited assertion comes from. */
+        AssertionVia: {
+            type: components["schemas"]["TargetType"];
+            id: components["schemas"]["Uuid"];
+        };
+        /** @description Read form of an assertion with resolution metadata. */
+        AssertionView: {
+            tag: components["schemas"]["Tag"];
+            value: components["schemas"]["TagValue"];
+            source: components["schemas"]["TagSource"];
+            /** @description True when the assertion comes from the album or an artist and is resolved at read time. */
+            inherited: boolean;
+            /** @description Source target when `inherited` is true; null for direct assertions. */
+            via: components["schemas"]["AssertionVia"] | null;
+        };
+        Playlist: {
+            id: components["schemas"]["Uuid"];
+            ownerId: components["schemas"]["Uuid"];
+            name: string;
+            description: string | null;
+            mode: components["schemas"]["PlaylistMode"];
+            /** @description DSL rule; null for manual playlists, required for auto and hybrid. */
+            rule: string | null;
+            /** @description True once a freeze materialized the playlist into manual mode. */
+            frozen: boolean;
+            coverId: components["schemas"]["Uuid"] | null;
+            /** @description Computed resolved item count; never written by clients. */
+            itemCount: number;
+            /** @description Computed sum of resolved track durations. */
+            durationMs: number;
+            createdAt: components["schemas"]["Timestamp"];
+            updatedAt: components["schemas"]["Timestamp"];
+            /** @description Persisted ordering hint; `manual` keeps stored positions, a sort expression such as `-addedAt` orders auto and hybrid resolution. */
+            sortHint: string;
+        };
+        PlaylistItem: {
+            trackId: components["schemas"]["Uuid"];
+            /** @description Real-valued ordering position inside the playlist. */
+            position: number;
+            origin: components["schemas"]["PlaylistItemOrigin"];
+            addedAt: components["schemas"]["Timestamp"];
+            addedBy: components["schemas"]["Uuid"] | null;
+        };
+        /** @description Resolved playlist item with its track. */
+        PlaylistItemDetail: components["schemas"]["PlaylistItem"] & {
+            track: components["schemas"]["Track"];
+        };
+        /** @description New item. Origin defaults to manual; pins and exclusions are accepted only in auto and hybrid modes. */
+        PlaylistItemInput: {
+            trackId: components["schemas"]["Uuid"];
+            /** @description Real-valued position; appended at the end when omitted. */
+            position?: number;
+            origin?: components["schemas"]["PlaylistItemOrigin"];
+        };
+        PlaylistResolveResult: {
+            playlistId: components["schemas"]["Uuid"];
+            mode: components["schemas"]["PlaylistMode"];
+            items: components["schemas"]["PlaylistItemDetail"][];
+            itemCount: number;
+            durationMs: number;
+        };
+        SavedView: {
+            id: components["schemas"]["Uuid"];
+            ownerId: components["schemas"]["Uuid"];
+            name: string;
+            /** @description Canonical textual DSL from domain §4. */
+            query: string;
+            /** @description Optional default sort for the view, such as `-addedAt`. */
+            sort: string | null;
+            createdAt: components["schemas"]["Timestamp"];
+            updatedAt: components["schemas"]["Timestamp"];
+        };
+        Job: {
+            id: components["schemas"]["Uuid"];
+            kind: components["schemas"]["JobKind"];
+            state: components["schemas"]["JobState"];
+            progress: number;
+            message: string | null;
+            /** @description Job-specific input, free-form JSON. */
+            payload: {
+                [key: string]: unknown;
+            } | null;
+            /** @description Job-specific output, free-form JSON. */
+            result: {
+                [key: string]: unknown;
+            } | null;
+            createdAt: components["schemas"]["Timestamp"];
+            startedAt: components["schemas"]["Timestamp"] | null;
+            finishedAt: components["schemas"]["Timestamp"] | null;
+            /** @description Stable failure code when `state` is failed. */
+            errorCode: string | null;
+        };
+        AcquisitionRequest: {
+            id: components["schemas"]["Uuid"];
+            requestedBy: components["schemas"]["Uuid"];
+            provider: components["schemas"]["AcquisitionProvider"];
+            providerId: string;
+            /** @description Original free-text query when the user did not pick an exact remote result. */
+            query: string | null;
+            title: string | null;
+            artist: string | null;
+            album: string | null;
+            status: components["schemas"]["AcquisitionStatus"];
+            progress: number;
+            jobId: components["schemas"]["Uuid"] | null;
+            /** @description Set when `status` is done and the import produced a library track. */
+            trackId: components["schemas"]["Uuid"] | null;
+            errorCode: components["schemas"]["AcquisitionErrorCode"] | null;
+            createdAt: components["schemas"]["Timestamp"];
+            updatedAt: components["schemas"]["Timestamp"];
+        };
+        AcquisitionCreateRequest: {
+            provider: components["schemas"]["AcquisitionProvider"];
+            /** @description Provider-specific track id from `GET /discover/search`. */
+            providerId: string;
+            /** @description Optional original query for diagnostics. */
+            query?: string | null;
+        };
+        /** @description Accepted acquisition request with its queued job. */
+        AcquisitionAccepted: {
+            requestId: components["schemas"]["Uuid"];
+            jobId: components["schemas"]["Uuid"];
+        };
+        /** @description Deduplicated acquisition; the track already exists and no job was created. */
+        AcquisitionDuplicate: {
+            trackId: components["schemas"]["Uuid"];
+            /** @description Always `duplicate` on this response. */
+            errorCode: components["schemas"]["AcquisitionErrorCode"];
+        };
+        DiscoverResult: {
+            provider: components["schemas"]["AcquisitionProvider"];
+            providerId: string;
+            title: string;
+            artist: string;
+            album: string | null;
+            durationMs: number;
+            isrc: string | null;
+            year: number | null;
+            /** Format: uri */
+            coverUrl: string | null;
+            /** @description Provider quality summary such as `flac 16/44.1`. */
+            qualityHint: string | null;
+        };
+        /** @description Metadata for a derived cover image. The image bytes are served by the same path without `Accept: application/json`. */
+        Cover: {
+            id: components["schemas"]["Uuid"];
+            kind: components["schemas"]["CoverKind"];
+            /** @example image/jpeg */
+            mimeType: string;
+            width: number;
+            height: number;
+            sizeBytes: number;
+            etag: string;
+        };
+        /** @description Ephemeral remote cache entry; never part of the library. */
+        CacheEntry: {
+            id: components["schemas"]["Uuid"];
+            provider: components["schemas"]["AcquisitionProvider"];
+            providerId: string;
+            path: string;
+            sizeBytes: number;
+            lastAccessedAt: components["schemas"]["Timestamp"];
+            /** @description Cache expiry; null when the entry has no fixed expiry. */
+            expiresAt: components["schemas"]["Timestamp"] | null;
+        };
+        Play: {
+            id: components["schemas"]["Uuid"];
+            userId: components["schemas"]["Uuid"];
+            trackId: components["schemas"]["Uuid"];
+            playedAt: components["schemas"]["Timestamp"];
+            durationPlayedMs: number;
+            source: components["schemas"]["PlaySource"];
+            /** @description True once Last.fm or ListenBrainz delivery succeeded. */
+            scrobbled: boolean;
+        };
+        ImportStats: {
+            playlists: number;
+            tracks: number;
+            resolved: number;
+            skipped: number;
+        };
+        UnresolvedTrack: {
+            title: string;
+            artist: string;
+            album: string | null;
+            /** @description Free-form resolution failure reason, for example `not_found` or `ambiguous_match`. */
+            reason: string;
+        };
+        ImportReport: {
+            id: components["schemas"]["Uuid"];
+            source: components["schemas"]["ImportSource"];
+            /** @description Lifecycle state; implementations may only emit queued, running, succeeded or failed. */
+            status: components["schemas"]["JobState"];
+            stats: components["schemas"]["ImportStats"];
+            reportId: components["schemas"]["Uuid"];
+            unresolved: components["schemas"]["UnresolvedTrack"][];
+        };
+        /** @description Captured ytmusicapi headers or a Takeout path. Both are optional when the server has a configured source; sending both answers 400. */
+        ImportRequest: {
+            /** @description Captured ytmusicapi HTTP headers, write-only. */
+            headers?: {
+                [key: string]: string;
+            };
+            /** @description Server-side path to a YouTube Music Takeout export. */
+            takeoutPath?: string;
+        };
+        ImportAccepted: {
+            importId: components["schemas"]["Uuid"];
+            jobId: components["schemas"]["Uuid"];
+        };
+        Health: {
+            status: components["schemas"]["HealthStatus"];
+            version: string;
+            db: components["schemas"]["ComponentStatus"];
+            ffmpeg: components["schemas"]["ComponentStatus"];
+            /** @description Current ephemeral cache size in bytes. */
+            cacheBytes: number;
+            libraryTracks: number;
+        };
+        Version: {
+            /** @example 1.0.0 */
+            version: string;
+            /** @example 9f2c1a4 */
+            commit: string;
+            builtAt: components["schemas"]["Timestamp"];
+            contract: components["schemas"]["ContractVersion"];
+        };
+        AuthStatus: {
+            /** @description True until the first owner account exists. */
+            setupRequired: boolean;
+            authenticated: boolean;
+            /** @description Current user when the session cookie is valid. */
+            user?: components["schemas"]["User"] | null;
+        };
+        /** @description Current session payload. `csrfToken` is required on every mutation via `X-Sonar-CSRF`. */
+        Me: {
+            user: components["schemas"]["User"];
+            csrfToken: string;
+        };
+        LoginRequest: {
+            username: string;
+            password: string;
+        };
+        SetupRequest: {
+            username: string;
+            password: string;
+            displayName?: string;
+        };
+        /** @description Partial profile update. Changing the password requires `currentPassword`. */
+        UpdateMeRequest: {
+            displayName?: string;
+            currentPassword?: string;
+            newPassword?: string;
+        };
+        /** @description Optional scan scope; the whole library is scanned incrementally when empty. */
+        ScanRequest: {
+            /** @description Inbox-relative paths to scan; the full configured inbox when omitted. */
+            paths?: string[];
+            /**
+             * @description Ignore scan caches and re-read every file.
+             * @default false
+             */
+            full: boolean;
+        };
+        LibraryExport: {
+            version: number;
+            exportedAt: components["schemas"]["Timestamp"];
+            facets: Record<string, never>[];
+            tags: Record<string, never>[];
+            tracks: Record<string, never>[];
+            assertions: Record<string, never>[];
+            playlists: Record<string, never>[];
+            views: Record<string, never>[];
+        };
+        LibraryStats: {
+            tracks: number;
+            albums: number;
+            artists: number;
+            tags: number;
+            playlists: number;
+            totalBytes: number;
+            totalDurationMs: number;
+            /** @description Completion time of the last successful scan; null before the first scan. */
+            lastScanAt: components["schemas"]["Timestamp"] | null;
+        };
+        /** @description One paginated sub-list per type. `limit` and `offset` apply to each sub-list. */
+        SearchResponse: {
+            query: string;
+            tracks: components["schemas"]["TrackList"];
+            albums: components["schemas"]["AlbumList"];
+            artists: components["schemas"]["ArtistList"];
+            tags: components["schemas"]["TagList"];
+        };
+        /** @description Textual DSL from domain §4 plus optional pagination overrides. `limit` and `offset` override the DSL `limit:` directive; sorting stays in the DSL `sort:` directive. Allowed range is the §4 range (1-500). */
+        QueryRequest: {
+            query: string;
+            /** @default 200 */
+            limit: number;
+            /** @default 0 */
+            offset: number;
+        };
+        QueryResult: {
+            /** @description Executed DSL, normalized. */
+            query: string;
+            /** @description Resolved sort, for example `-addedAt`. */
+            sort: string;
+            items: components["schemas"]["Track"][];
+            total: number;
+            limit: number;
+            offset: number;
+            /** @description Special filters parsed from the DSL query. */
+            special?: components["schemas"]["SpecialFilter"][];
+        };
+        /** @description Full replacement of the `manual` assertions on one target. Server `auto` and `import` assertions stay untouched. */
+        TagWriteRequest: {
+            assertions: components["schemas"]["AssertionInput"][];
+        };
+        CreateTagRequest: {
+            facet: components["schemas"]["FacetName"];
+            slug: string;
+            name: string;
+            color?: string | null;
+            /** @default false */
+            hidden: boolean;
+            valueType?: components["schemas"]["TagValueType"];
+            parents?: components["schemas"]["Uuid"][];
+            aliases?: string[];
+        };
+        /** @description Partial update of presentation fields. Alias and parent sets have dedicated endpoints. */
+        UpdateTagRequest: {
+            name?: string;
+            color?: string | null;
+            hidden?: boolean;
+        };
+        AliasInput: {
+            alias: string;
+        };
+        ParentsInput: {
+            parents: components["schemas"]["Uuid"][];
+        };
+        TagBulkTarget: {
+            type: components["schemas"]["TargetType"];
+            id: components["schemas"]["Uuid"];
+        };
+        BulkTagRequest: {
+            targets: components["schemas"]["TagBulkTarget"][];
+            add: components["schemas"]["Uuid"][];
+            remove: components["schemas"]["Uuid"][];
+        };
+        BulkTagResult: {
+            /** @description Number of targets processed by the bulk call. Replaying the same request returns the same count and leaves effective tags unchanged. */
+            updated: number;
+        };
+        CreatePlaylistRequest: {
+            name: string;
+            description?: string | null;
+            mode?: components["schemas"]["PlaylistMode"];
+            /** @description Required for auto and hybrid modes; refused for manual mode. */
+            rule?: string | null;
+            coverId?: components["schemas"]["Uuid"] | null;
+            sortHint?: string;
+            items?: components["schemas"]["PlaylistItemInput"][];
+        };
+        UpdatePlaylistRequest: {
+            name?: string;
+            description?: string | null;
+            mode?: components["schemas"]["PlaylistMode"];
+            /** @description Required when switching to auto or hybrid. */
+            rule?: string | null;
+            coverId?: components["schemas"]["Uuid"] | null;
+            sortHint?: string;
+        };
+        UpdatePlaylistItemRequest: {
+            position?: number;
+            origin?: components["schemas"]["PlaylistItemOrigin"];
+        };
+        CreateViewRequest: {
+            name: string;
+            query: string;
+            sort?: string | null;
+        };
+        UpdateViewRequest: {
+            name?: string;
+            query?: string;
+            sort?: string | null;
+        };
+        ScrobbleRequest: {
+            trackId: components["schemas"]["Uuid"];
+            playedAt: components["schemas"]["Timestamp"];
+            durationPlayedMs: number;
+            source: components["schemas"]["PlaySource"];
+        };
+        /** @description Partial update. `listenbrainzToken` is write-only; `null` clears it. Secrets are never returned by any response. */
+        ScrobbleSettingsUpdate: {
+            enabled?: boolean;
+            listenbrainzToken?: string | null;
+        };
+        LastfmStart: {
+            /**
+             * Format: uri
+             * @description Last.fm authorization URL to open in the browser.
+             */
+            url: string;
+        };
+        LastfmFinish: {
+            /** @description Callback token returned by Last.fm. */
+            token: string;
+        };
+        CachePurgeResult: {
+            /** @description Number of cache entries deleted. */
+            purged: number;
+            freedBytes: number;
+        };
+        /** @description Shared list envelope. Every list response answers `{items, total, limit, offset}` where `total` counts the filtered result, `limit` defaults to 50 and never exceeds 200. */
+        List: {
+            items: unknown[];
+            total: number;
+            /** @default 50 */
+            limit: number;
+            /** @default 0 */
+            offset: number;
+        };
+        UserList: components["schemas"]["List"] & {
+            items: components["schemas"]["User"][];
+        };
+        ArtistList: components["schemas"]["List"] & {
+            items: components["schemas"]["Artist"][];
+        };
+        AlbumList: components["schemas"]["List"] & {
+            items: components["schemas"]["Album"][];
+        };
+        TrackList: components["schemas"]["List"] & {
+            items: components["schemas"]["Track"][];
+        };
+        TagList: components["schemas"]["List"] & {
+            items: components["schemas"]["Tag"][];
+        };
+        FacetList: components["schemas"]["List"] & {
+            items: components["schemas"]["Facet"][];
+        };
+        /** @description Effective assertions. Not paginated; `total` equals the number of returned items and `limit` equals `total`. */
+        AssertionViewList: components["schemas"]["List"] & {
+            items: components["schemas"]["AssertionView"][];
+        };
+        PlaylistList: components["schemas"]["List"] & {
+            items: components["schemas"]["Playlist"][];
+        };
+        PlaylistItemList: components["schemas"]["List"] & {
+            items: components["schemas"]["PlaylistItemDetail"][];
+        };
+        SavedViewList: components["schemas"]["List"] & {
+            items: components["schemas"]["SavedView"][];
+        };
+        JobList: components["schemas"]["List"] & {
+            items: components["schemas"]["Job"][];
+        };
+        AcquisitionRequestList: components["schemas"]["List"] & {
+            items: components["schemas"]["AcquisitionRequest"][];
+        };
+        DiscoverResultList: components["schemas"]["List"] & {
+            items: components["schemas"]["DiscoverResult"][];
+        };
+        CacheList: components["schemas"]["List"] & {
+            items: components["schemas"]["CacheEntry"][];
+        };
+        PlayList: components["schemas"]["List"] & {
+            items: components["schemas"]["Play"][];
+        };
+        ImportList: components["schemas"]["List"] & {
+            items: components["schemas"]["ImportReport"][];
+        };
+    };
+    responses: {
+        /** @description Malformed JSON or malformed parameters. `code=invalid_request`. */
+        BadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Missing, expired or revoked session cookie (`code=unauthenticated`), or rejected credentials on login (`code=invalid_credentials`). */
+        Unauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Authenticated but not allowed, usually a member writing owner-only state or a missing or invalid CSRF header. `code=forbidden` or `code=csrf_missing`. */
+        Forbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Unknown resource or unknown route. `code=not_found` unless a specific code applies, such as `track_not_found`, `album_not_found`, `artist_not_found`, `tag_not_found`, `playlist_not_found` or `job_not_found`. */
+        NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description State, concurrency or idempotency conflict. Stable codes include `stale_write`, `conflicting_item`, `invalid_state`, `already_setup`, `slug_conflict`, `parent_cycle` and `not_acquired`. */
+        Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Semantically invalid request. Stable codes include `invalid_query` (with `position`), `below_threshold`, `invalid_playlist_mode`, `invalid_sort` and `invalid_token`. */
+        UnprocessableEntity: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Rate limited. `code=rate_limited`; honour `Retry-After`. */
+        TooManyRequests: {
+            headers: {
+                /** @description Seconds to wait before retrying. */
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Unexpected server failure. `code=internal_error`. */
+        InternalServerError: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Unsatisfiable `Range`. `code=invalid_range`; `Content-Range` carries `bytes *\/<total>`. */
+        RangeNotSatisfiable: {
+            headers: {
+                /** @description Unsatisfied range in `bytes *\/<total>` form. */
+                "Content-Range"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The remote provider did not answer before the deadline. `code=provider_timeout`. */
+        GatewayTimeout: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The supplied `If-None-Match` matches the current strong ETag; no body. */
+        NotModified: {
+            headers: {
+                /** @description Current strong validator. */
+                ETag?: string;
+                [name: string]: unknown;
+            };
+            content?: never;
+        };
+        /** @description Full audio body, `200` when no satisfiable range was requested. */
+        AudioFull: {
+            headers: {
+                /** @description Range support advertisement. */
+                "Accept-Ranges"?: "bytes";
+                /** @description Strong validator over file content plus transcode parameters. */
+                ETag?: string;
+                /** @description Streams are private and revalidated on every play. */
+                "Cache-Control"?: string;
+                /** @description Body length in bytes. */
+                "Content-Length"?: number;
+                /** @description Concrete audio media type negotiated from `format`. */
+                "Content-Type"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        /** @description Partial audio body for a satisfiable `Range`. */
+        AudioPartial: {
+            headers: {
+                /** @description Range support advertisement. */
+                "Accept-Ranges"?: "bytes";
+                /** @description Served range in `bytes start-end/total` form. */
+                "Content-Range"?: string;
+                /** @description Strong validator over file content plus transcode parameters. */
+                ETag?: string;
+                /** @description Streams are private and revalidated on every play. */
+                "Cache-Control"?: string;
+                /** @description Body length in bytes. */
+                "Content-Length"?: number;
+                /** @description Concrete audio media type negotiated from `format`. */
+                "Content-Type"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        /** @description Stream headers only, empty body. */
+        AudioHead: {
+            headers: {
+                /** @description Range support advertisement. */
+                "Accept-Ranges"?: "bytes";
+                /** @description Strong validator over file content plus transcode parameters. */
+                ETag?: string;
+                /** @description Streams are private and revalidated on every play. */
+                "Cache-Control"?: string;
+                /** @description Length the corresponding GET would send. */
+                "Content-Length"?: number;
+                /** @description Concrete audio media type negotiated from `format`. */
+                "Content-Type"?: string;
+                [name: string]: unknown;
+            };
+            content?: never;
+        };
+        /** @description Full original file as an attachment. */
+        DownloadFull: {
+            headers: {
+                /** @description Attachment filename for offline storage. */
+                "Content-Disposition"?: string;
+                /** @description Range support advertisement. */
+                "Accept-Ranges"?: "bytes";
+                /** @description Strong validator over the original file. */
+                ETag?: string;
+                /** @description Downloads are private. */
+                "Cache-Control"?: string;
+                /** @description Body length in bytes. */
+                "Content-Length"?: number;
+                /** @description Original audio media type. */
+                "Content-Type"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        /** @description Partial original file as an attachment for a satisfiable `Range`. */
+        DownloadPartial: {
+            headers: {
+                /** @description Attachment filename for offline storage. */
+                "Content-Disposition"?: string;
+                /** @description Range support advertisement. */
+                "Accept-Ranges"?: "bytes";
+                /** @description Served range in `bytes start-end/total` form. */
+                "Content-Range"?: string;
+                /** @description Strong validator over the original file. */
+                ETag?: string;
+                /** @description Downloads are private. */
+                "Cache-Control"?: string;
+                /** @description Body length in bytes. */
+                "Content-Length"?: number;
+                /** @description Original audio media type. */
+                "Content-Type"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+    };
+    parameters: {
+        /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+        Limit: number;
+        /** @description Zero-based offset into the filtered result. */
+        Offset: number;
+        /** @description CSRF token returned by `GET /auth/me`. */
+        CsrfToken: string;
+        /** @description Bootstrap exemption: accepted but not enforced before the first session exists, because no CSRF token can be issued yet. */
+        CsrfTokenBootstrap: string;
+        /** @description Same key plus same body replays the same response for 24 hours. */
+        IdempotencyKey: string;
+        /** @description HTTP-date precondition for optimistic concurrency. A stale value answers 409 `stale_write`. */
+        IfUnmodifiedSince: string;
+        /**
+         * @description Single byte range, for example `bytes=0-1023`. A satisfiable range answers 206.
+         * @example bytes=0-1023
+         */
+        RangeHeader: string;
+        /** @description Previously returned strong ETag. A matching value answers 304 with no body. */
+        IfNoneMatch: string;
+        /** @description Output format. Omitted means `original`; mobile clients send `aac` explicitly. `aac` targets 256 kbps and `opus` targets 160 kbps unless `maxBitrate` narrows it. */
+        StreamFormat: "original" | "aac" | "opus";
+        /** @description Bitrate ceiling in kbps for transcoded output. */
+        MaxBitrate: number;
+        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+        ArtistSort: "name" | "-name" | "addedAt" | "-addedAt" | "trackCount" | "-trackCount" | "albumCount" | "-albumCount";
+        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+        AlbumSort: "title" | "-title" | "year" | "-year" | "addedAt" | "-addedAt" | "durationMs" | "-durationMs";
+        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+        TrackSort: "title" | "-title" | "artist" | "-artist" | "album" | "-album" | "addedAt" | "-addedAt" | "releaseDate" | "-releaseDate" | "durationMs" | "-durationMs" | "playCount" | "-playCount";
+        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+        TagSort: "name" | "-name" | "facet" | "-facet" | "createdAt" | "-createdAt";
+        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+        PlaylistSort: "name" | "-name" | "createdAt" | "-createdAt" | "updatedAt" | "-updatedAt" | "itemCount" | "-itemCount";
+        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+        PlaylistItemSort: "position" | "-position" | "addedAt" | "-addedAt";
+        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+        ViewSort: "name" | "-name" | "createdAt" | "-createdAt" | "updatedAt" | "-updatedAt";
+        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+        JobSort: "createdAt" | "-createdAt" | "startedAt" | "-startedAt" | "finishedAt" | "-finishedAt";
+        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+        AcquisitionSort: "createdAt" | "-createdAt" | "updatedAt" | "-updatedAt";
+        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+        ScrobbleSort: "playedAt" | "-playedAt";
+        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+        ImportSort: "createdAt" | "-createdAt";
+        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+        CacheSort: "lastAccessedAt" | "-lastAccessedAt" | "sizeBytes" | "-sizeBytes" | "expiresAt" | "-expiresAt";
+        ArtistIdParam: components["schemas"]["Uuid"];
+        AlbumIdParam: components["schemas"]["Uuid"];
+        TrackIdParam: components["schemas"]["Uuid"];
+        TagIdParam: components["schemas"]["Uuid"];
+        PlaylistIdParam: components["schemas"]["Uuid"];
+        ViewIdParam: components["schemas"]["Uuid"];
+        JobIdParam: components["schemas"]["Uuid"];
+        RequestIdParam: components["schemas"]["Uuid"];
+        ImportIdParam: components["schemas"]["Uuid"];
+    };
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
 }
 export type $defs = Record<string, never>;
 export interface operations {
-  getAuthStatus: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Setup and session state. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AuthStatus"];
-        };
-      };
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  setupAccount: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Bootstrap exemption: accepted but not enforced before the first session exists, because no CSRF token can be issued yet. */
-        "X-Sonar-CSRF"?: components["parameters"]["CsrfTokenBootstrap"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["SetupRequest"];
-      };
-    };
-    responses: {
-      /** @description Owner account created, session cookie set. */
-      201: {
-        headers: {
-          /** @description httpOnly `sonar_session` cookie. */
-          "Set-Cookie"?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Me"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      409: components["responses"]["Conflict"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  login: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Bootstrap exemption: accepted but not enforced before the first session exists, because no CSRF token can be issued yet. */
-        "X-Sonar-CSRF"?: components["parameters"]["CsrfTokenBootstrap"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["LoginRequest"];
-      };
-    };
-    responses: {
-      /** @description Session opened. */
-      200: {
-        headers: {
-          /** @description httpOnly `sonar_session` cookie. */
-          "Set-Cookie"?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Me"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  logout: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Session revoked and cookie cleared. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  getMe: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Current user and CSRF token. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Me"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  updateMe: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-        /** @description HTTP-date precondition for optimistic concurrency. A stale value answers 409 `stale_write`. */
-        "If-Unmodified-Since"?: components["parameters"]["IfUnmodifiedSince"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["UpdateMeRequest"];
-      };
-    };
-    responses: {
-      /** @description Updated user and current CSRF token. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Me"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      409: components["responses"]["Conflict"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  listUsers: {
-    parameters: {
-      query?: {
-        /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
-        limit?: components["parameters"]["Limit"];
-        /** @description Zero-based offset into the filtered result. */
-        offset?: components["parameters"]["Offset"];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Account list. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["UserList"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  getLibraryStats: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Library counters. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["LibraryStats"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  startScan: {
-    parameters: {
-      query?: {
-        /** @description Block until the scan finishes and return the terminal job instead of a queued one. */
-        wait?: boolean;
-      };
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-        /** @description Same key plus same body replays the same response for 24 hours. */
-        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        "application/json": components["schemas"]["ScanRequest"];
-      };
-    };
-    responses: {
-      /** @description Scan completed before the call returned (`wait=true`). */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Job"];
-        };
-      };
-      /** @description Scan job accepted. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Job"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  listArtists: {
-    parameters: {
-      query?: {
-        /** @description Case- and accent-insensitive substring match on name. */
-        q?: string;
-        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-        sort?: components["parameters"]["ArtistSort"];
-        /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
-        limit?: components["parameters"]["Limit"];
-        /** @description Zero-based offset into the filtered result. */
-        offset?: components["parameters"]["Offset"];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Artist list. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ArtistList"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  getArtist: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        artistId: components["parameters"]["ArtistIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Artist detail. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Artist"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      404: components["responses"]["NotFound"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  listAlbums: {
-    parameters: {
-      query?: {
-        /** @description Case- and accent-insensitive substring match on title. */
-        q?: string;
-        /** @description Restrict to albums credited to this artist. */
-        artistId?: components["schemas"]["Uuid"];
-        /** @description Exact release year. */
-        year?: number;
-        releaseType?: components["schemas"]["ReleaseType"];
-        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-        sort?: components["parameters"]["AlbumSort"];
-        /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
-        limit?: components["parameters"]["Limit"];
-        /** @description Zero-based offset into the filtered result. */
-        offset?: components["parameters"]["Offset"];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Album list. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AlbumList"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  getAlbum: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        albumId: components["parameters"]["AlbumIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Album and its tracks. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AlbumDetail"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      404: components["responses"]["NotFound"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  listTracks: {
-    parameters: {
-      query?: {
-        /** @description Case- and accent-insensitive substring match on title. */
-        q?: string;
-        albumId?: components["schemas"]["Uuid"];
-        artistId?: components["schemas"]["Uuid"];
-        /** @description Tracks carrying this tag directly or through inheritance. */
-        tagId?: components["schemas"]["Uuid"];
-        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-        sort?: components["parameters"]["TrackSort"];
-        /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
-        limit?: components["parameters"]["Limit"];
-        /** @description Zero-based offset into the filtered result. */
-        offset?: components["parameters"]["Offset"];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Track list. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TrackList"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  getTrack: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        trackId: components["parameters"]["TrackIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Track detail with effective tags. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Track"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      404: components["responses"]["NotFound"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  search: {
-    parameters: {
-      query: {
-        /** @description Free-text query, matched case- and accent-insensitively. */
-        q: string;
-        /** @description Types to search. Defaults to all four. */
-        types?: ("track" | "album" | "artist" | "tag")[];
-        /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
-        limit?: components["parameters"]["Limit"];
-        /** @description Zero-based offset into the filtered result. */
-        offset?: components["parameters"]["Offset"];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Search results per type. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["SearchResponse"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  listFacets: {
-    parameters: {
-      query?: {
-        /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
-        limit?: components["parameters"]["Limit"];
-        /** @description Zero-based offset into the filtered result. */
-        offset?: components["parameters"]["Offset"];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Facet list. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["FacetList"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  listTags: {
-    parameters: {
-      query?: {
-        facet?: components["schemas"]["FacetName"];
-        /** @description Substring match on name, slug or alias. */
-        q?: string;
-        /** @description Filter on the hidden flag. Omit to return both. */
-        hidden?: boolean;
-        /** @description Direct children of this tag only. */
-        parentId?: components["schemas"]["Uuid"];
-        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-        sort?: components["parameters"]["TagSort"];
-        /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
-        limit?: components["parameters"]["Limit"];
-        /** @description Zero-based offset into the filtered result. */
-        offset?: components["parameters"]["Offset"];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Tag list. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TagList"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  createTag: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["CreateTagRequest"];
-      };
-    };
-    responses: {
-      /** @description Tag created. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Tag"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      409: components["responses"]["Conflict"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  deleteTag: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path: {
-        tagId: components["parameters"]["TagIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Tag deleted. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  updateTag: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-        /** @description HTTP-date precondition for optimistic concurrency. A stale value answers 409 `stale_write`. */
-        "If-Unmodified-Since"?: components["parameters"]["IfUnmodifiedSince"];
-      };
-      path: {
-        tagId: components["parameters"]["TagIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["UpdateTagRequest"];
-      };
-    };
-    responses: {
-      /** @description Updated tag. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Tag"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      409: components["responses"]["Conflict"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  addTagAlias: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path: {
-        tagId: components["parameters"]["TagIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AliasInput"];
-      };
-    };
-    responses: {
-      /** @description Tag with the new alias. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Tag"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      409: components["responses"]["Conflict"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  removeTagAlias: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path: {
-        tagId: components["parameters"]["TagIdParam"];
-        /** @description Alias string, URL-encoded. */
-        alias: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Alias removed. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  replaceTagParents: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path: {
-        tagId: components["parameters"]["TagIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["ParentsInput"];
-      };
-    };
-    responses: {
-      /** @description Tag with the new parent set. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Tag"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      409: components["responses"]["Conflict"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  listTagTracks: {
-    parameters: {
-      query?: {
-        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-        sort?: components["parameters"]["TrackSort"];
-        /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
-        limit?: components["parameters"]["Limit"];
-        /** @description Zero-based offset into the filtered result. */
-        offset?: components["parameters"]["Offset"];
-      };
-      header?: never;
-      path: {
-        tagId: components["parameters"]["TagIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Track list. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TrackList"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      404: components["responses"]["NotFound"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  getTrackTags: {
-    parameters: {
-      query?: {
-        /** @description Set false to return only assertions stored on the track itself. */
-        includeInherited?: boolean;
-      };
-      header?: never;
-      path: {
-        trackId: components["parameters"]["TrackIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Effective tag assertions. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AssertionViewList"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      404: components["responses"]["NotFound"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  replaceTrackTags: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path: {
-        trackId: components["parameters"]["TrackIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["TagWriteRequest"];
-      };
-    };
-    responses: {
-      /** @description Effective tag assertions after the write. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AssertionViewList"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  getAlbumTags: {
-    parameters: {
-      query?: {
-        /** @description Set false to return only assertions stored on the album itself. */
-        includeInherited?: boolean;
-      };
-      header?: never;
-      path: {
-        albumId: components["parameters"]["AlbumIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Effective tag assertions. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AssertionViewList"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      404: components["responses"]["NotFound"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  replaceAlbumTags: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path: {
-        albumId: components["parameters"]["AlbumIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["TagWriteRequest"];
-      };
-    };
-    responses: {
-      /** @description Effective tag assertions after the write. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AssertionViewList"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  getArtistTags: {
-    parameters: {
-      query?: {
-        /** @description Kept for symmetry; artists are the root of inheritance, so the response is identical. */
-        includeInherited?: boolean;
-      };
-      header?: never;
-      path: {
-        artistId: components["parameters"]["ArtistIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Effective tag assertions. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AssertionViewList"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      404: components["responses"]["NotFound"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  replaceArtistTags: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path: {
-        artistId: components["parameters"]["ArtistIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["TagWriteRequest"];
-      };
-    };
-    responses: {
-      /** @description Effective tag assertions after the write. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AssertionViewList"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  bulkTag: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["BulkTagRequest"];
-      };
-    };
-    responses: {
-      /** @description Number of updated target assertions. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["BulkTagResult"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  listPlaylists: {
-    parameters: {
-      query?: {
-        mode?: components["schemas"]["PlaylistMode"];
-        /** @description Substring match on name. */
-        q?: string;
-        ownerId?: components["schemas"]["Uuid"];
-        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-        sort?: components["parameters"]["PlaylistSort"];
-        /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
-        limit?: components["parameters"]["Limit"];
-        /** @description Zero-based offset into the filtered result. */
-        offset?: components["parameters"]["Offset"];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Playlist list. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["PlaylistList"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  createPlaylist: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["CreatePlaylistRequest"];
-      };
-    };
-    responses: {
-      /** @description Playlist created. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Playlist"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  getPlaylist: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        playlistId: components["parameters"]["PlaylistIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Playlist detail. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Playlist"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      404: components["responses"]["NotFound"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  deletePlaylist: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path: {
-        playlistId: components["parameters"]["PlaylistIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Playlist deleted. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  updatePlaylist: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-        /** @description HTTP-date precondition for optimistic concurrency. A stale value answers 409 `stale_write`. */
-        "If-Unmodified-Since"?: components["parameters"]["IfUnmodifiedSince"];
-      };
-      path: {
-        playlistId: components["parameters"]["PlaylistIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["UpdatePlaylistRequest"];
-      };
-    };
-    responses: {
-      /** @description Updated playlist. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Playlist"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      409: components["responses"]["Conflict"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  listPlaylistItems: {
-    parameters: {
-      query?: {
-        /** @description Restrict to stored manual items, pins or exclusions. */
-        origin?: components["schemas"]["PlaylistItemOrigin"];
-        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-        sort?: components["parameters"]["PlaylistItemSort"];
-        /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
-        limit?: components["parameters"]["Limit"];
-        /** @description Zero-based offset into the filtered result. */
-        offset?: components["parameters"]["Offset"];
-      };
-      header?: never;
-      path: {
-        playlistId: components["parameters"]["PlaylistIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Playlist items. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["PlaylistItemList"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      404: components["responses"]["NotFound"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  addPlaylistItem: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path: {
-        playlistId: components["parameters"]["PlaylistIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["PlaylistItemInput"];
-      };
-    };
-    responses: {
-      /** @description Item added. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["PlaylistItemDetail"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      409: components["responses"]["Conflict"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  removePlaylistItem: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path: {
-        playlistId: components["parameters"]["PlaylistIdParam"];
-        trackId: components["parameters"]["TrackIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Item removed. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  updatePlaylistItem: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-        /** @description HTTP-date precondition for optimistic concurrency. A stale value answers 409 `stale_write`. */
-        "If-Unmodified-Since"?: components["parameters"]["IfUnmodifiedSince"];
-      };
-      path: {
-        playlistId: components["parameters"]["PlaylistIdParam"];
-        trackId: components["parameters"]["TrackIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["UpdatePlaylistItemRequest"];
-      };
-    };
-    responses: {
-      /** @description Updated item. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["PlaylistItemDetail"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      409: components["responses"]["Conflict"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  resolvePlaylist: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path: {
-        playlistId: components["parameters"]["PlaylistIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Resolved playlist content. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["PlaylistResolveResult"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  freezePlaylist: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path: {
-        playlistId: components["parameters"]["PlaylistIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Frozen playlist. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Playlist"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  listViews: {
-    parameters: {
-      query?: {
-        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-        sort?: components["parameters"]["ViewSort"];
-        /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
-        limit?: components["parameters"]["Limit"];
-        /** @description Zero-based offset into the filtered result. */
-        offset?: components["parameters"]["Offset"];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Saved view list. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["SavedViewList"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  createView: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["CreateViewRequest"];
-      };
-    };
-    responses: {
-      /** @description Saved view created. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["SavedView"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  deleteView: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path: {
-        viewId: components["parameters"]["ViewIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Saved view deleted. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  updateView: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-        /** @description HTTP-date precondition for optimistic concurrency. A stale value answers 409 `stale_write`. */
-        "If-Unmodified-Since"?: components["parameters"]["IfUnmodifiedSince"];
-      };
-      path: {
-        viewId: components["parameters"]["ViewIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["UpdateViewRequest"];
-      };
-    };
-    responses: {
-      /** @description Updated saved view. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["SavedView"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      409: components["responses"]["Conflict"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  runQuery: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["QueryRequest"];
-      };
-    };
-    responses: {
-      /** @description Query result. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["QueryResult"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  streamTrack: {
-    parameters: {
-      query?: {
-        /** @description Output format. Omitted means `original`; mobile clients send `aac` explicitly. `aac` targets 256 kbps and `opus` targets 160 kbps unless `maxBitrate` narrows it. */
-        format?: components["parameters"]["StreamFormat"];
-        /** @description Bitrate ceiling in kbps for transcoded output. */
-        maxBitrate?: components["parameters"]["MaxBitrate"];
-      };
-      header?: {
-        /**
-         * @description Single byte range, for example `bytes=0-1023`. A satisfiable range answers 206.
-         * @example bytes=0-1023
-         */
-        Range?: components["parameters"]["RangeHeader"];
-        /** @description Previously returned strong ETag. A matching value answers 304 with no body. */
-        "If-None-Match"?: components["parameters"]["IfNoneMatch"];
-      };
-      path: {
-        trackId: components["parameters"]["TrackIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: components["responses"]["AudioFull"];
-      206: components["responses"]["AudioPartial"];
-      304: components["responses"]["NotModified"];
-      401: components["responses"]["Unauthorized"];
-      404: components["responses"]["NotFound"];
-      416: components["responses"]["RangeNotSatisfiable"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  headTrack: {
-    parameters: {
-      query?: {
-        /** @description Output format. Omitted means `original`; mobile clients send `aac` explicitly. `aac` targets 256 kbps and `opus` targets 160 kbps unless `maxBitrate` narrows it. */
-        format?: components["parameters"]["StreamFormat"];
-        /** @description Bitrate ceiling in kbps for transcoded output. */
-        maxBitrate?: components["parameters"]["MaxBitrate"];
-      };
-      header?: {
-        /**
-         * @description Single byte range, for example `bytes=0-1023`. A satisfiable range answers 206.
-         * @example bytes=0-1023
-         */
-        Range?: components["parameters"]["RangeHeader"];
-      };
-      path: {
-        trackId: components["parameters"]["TrackIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: components["responses"]["AudioHead"];
-      401: components["responses"]["Unauthorized"];
-      404: components["responses"]["NotFound"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  downloadTrack: {
-    parameters: {
-      query?: never;
-      header?: {
-        /**
-         * @description Single byte range, for example `bytes=0-1023`. A satisfiable range answers 206.
-         * @example bytes=0-1023
-         */
-        Range?: components["parameters"]["RangeHeader"];
-        /** @description Previously returned strong ETag. A matching value answers 304 with no body. */
-        "If-None-Match"?: components["parameters"]["IfNoneMatch"];
-      };
-      path: {
-        trackId: components["parameters"]["TrackIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: components["responses"]["DownloadFull"];
-      206: components["responses"]["DownloadPartial"];
-      304: components["responses"]["NotModified"];
-      401: components["responses"]["Unauthorized"];
-      404: components["responses"]["NotFound"];
-      416: components["responses"]["RangeNotSatisfiable"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  getCover: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Previously returned strong ETag. A matching value answers 304 with no body. */
-        "If-None-Match"?: components["parameters"]["IfNoneMatch"];
-      };
-      path: {
-        /** @description Owner kind of the cover reference. */
-        kind: components["schemas"]["CoverKind"];
-        coverId: components["schemas"]["Uuid"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Cover image bytes, or metadata for `Accept: application/json`. */
-      200: {
-        headers: {
-          /** @description Strong validator for the cached image. */
-          ETag?: string;
-          /** @description Covers are immutable per cover id. */
-          "Cache-Control"?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          "image/*": string;
-          "application/json": components["schemas"]["Cover"];
-        };
-      };
-      304: components["responses"]["NotModified"];
-      401: components["responses"]["Unauthorized"];
-      404: components["responses"]["NotFound"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  discoverSearch: {
-    parameters: {
-      query: {
-        /** @description Free-text query forwarded to every requested provider. */
-        q: string;
-        /** @description Comma-separated providers, in priority order. Defaults to `qobuz,deezer,youtube`. */
-        providers?: components["schemas"]["AcquisitionProvider"][];
-        /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
-        limit?: components["parameters"]["Limit"];
-        /** @description Zero-based offset into the filtered result. */
-        offset?: components["parameters"]["Offset"];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Remote search results. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DiscoverResultList"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  listAcquisitionRequests: {
-    parameters: {
-      query?: {
-        status?: components["schemas"]["AcquisitionStatus"];
-        provider?: components["schemas"]["AcquisitionProvider"];
-        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-        sort?: components["parameters"]["AcquisitionSort"];
-        /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
-        limit?: components["parameters"]["Limit"];
-        /** @description Zero-based offset into the filtered result. */
-        offset?: components["parameters"]["Offset"];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Acquisition request list. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AcquisitionRequestList"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  createAcquisitionRequest: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-        /** @description Same key plus same body replays the same response for 24 hours. */
-        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AcquisitionCreateRequest"];
-      };
-    };
-    responses: {
-      /** @description Track already exists; `trackId` points at it and no job was created. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AcquisitionDuplicate"];
-        };
-      };
-      /** @description Acquisition accepted and queued. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AcquisitionAccepted"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  getAcquisitionRequest: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        requestId: components["parameters"]["RequestIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Acquisition request detail. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AcquisitionRequest"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      404: components["responses"]["NotFound"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  cancelAcquisitionRequest: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path: {
-        requestId: components["parameters"]["RequestIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Canceled acquisition request. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AcquisitionRequest"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      409: components["responses"]["Conflict"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  streamRemoteTrack: {
-    parameters: {
-      query?: never;
-      header?: {
-        /**
-         * @description Single byte range, for example `bytes=0-1023`. A satisfiable range answers 206.
-         * @example bytes=0-1023
-         */
-        Range?: components["parameters"]["RangeHeader"];
-        /** @description Previously returned strong ETag. A matching value answers 304 with no body. */
-        "If-None-Match"?: components["parameters"]["IfNoneMatch"];
-      };
-      path: {
-        provider: components["schemas"]["AcquisitionProvider"];
-        /** @description Provider-specific track id, opaque. */
-        providerId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: components["responses"]["AudioFull"];
-      206: components["responses"]["AudioPartial"];
-      304: components["responses"]["NotModified"];
-      401: components["responses"]["Unauthorized"];
-      404: components["responses"]["NotFound"];
-      409: components["responses"]["Conflict"];
-      416: components["responses"]["RangeNotSatisfiable"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-      504: components["responses"]["GatewayTimeout"];
-    };
-  };
-  listCache: {
-    parameters: {
-      query?: {
-        provider?: components["schemas"]["AcquisitionProvider"];
-        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-        sort?: components["parameters"]["CacheSort"];
-        /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
-        limit?: components["parameters"]["Limit"];
-        /** @description Zero-based offset into the filtered result. */
-        offset?: components["parameters"]["Offset"];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Cache entry list. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["CacheList"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  purgeCache: {
-    parameters: {
-      query?: {
-        /** @description Purge only entries from this provider. Omit to purge everything. */
-        provider?: components["schemas"]["AcquisitionProvider"];
-      };
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Purge summary. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["CachePurgeResult"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  listScrobbles: {
-    parameters: {
-      query?: {
-        trackId?: components["schemas"]["Uuid"];
-        from?: components["schemas"]["Timestamp"];
-        to?: components["schemas"]["Timestamp"];
-        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-        sort?: components["parameters"]["ScrobbleSort"];
-        /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
-        limit?: components["parameters"]["Limit"];
-        /** @description Zero-based offset into the filtered result. */
-        offset?: components["parameters"]["Offset"];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Play list. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["PlayList"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  createScrobble: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["ScrobbleRequest"];
-      };
-    };
-    responses: {
-      /** @description Play recorded. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Play"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  getScrobblingSettings: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Scrobbling status without secrets. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ScrobblingStatus"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  updateScrobblingSettings: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-        /** @description HTTP-date precondition for optimistic concurrency. A stale value answers 409 `stale_write`. */
-        "If-Unmodified-Since"?: components["parameters"]["IfUnmodifiedSince"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["ScrobbleSettingsUpdate"];
-      };
-    };
-    responses: {
-      /** @description Updated scrobbling status without secrets. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ScrobblingStatus"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      409: components["responses"]["Conflict"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  startLastfmAuth: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Authorization URL. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["LastfmStart"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  finishLastfmAuth: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["LastfmFinish"];
-      };
-    };
-    responses: {
-      /** @description Updated scrobbling status without secrets. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ScrobblingStatus"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  disconnectLastfm: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Last.fm unlinked. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  importYtmusic: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description CSRF token returned by `GET /auth/me`. */
-        "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["ImportRequest"];
-      };
-    };
-    responses: {
-      /** @description Import accepted. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ImportAccepted"];
-        };
-      };
-      400: components["responses"]["BadRequest"];
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      409: components["responses"]["Conflict"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  listImports: {
-    parameters: {
-      query?: {
-        status?: components["schemas"]["JobState"];
-        source?: components["schemas"]["ImportSource"];
-        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-        sort?: components["parameters"]["ImportSort"];
-        /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
-        limit?: components["parameters"]["Limit"];
-        /** @description Zero-based offset into the filtered result. */
-        offset?: components["parameters"]["Offset"];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Import report list. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ImportList"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  getImport: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        importId: components["parameters"]["ImportIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Import report. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ImportReport"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Forbidden"];
-      404: components["responses"]["NotFound"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  listJobs: {
-    parameters: {
-      query?: {
-        state?: components["schemas"]["JobState"];
-        kind?: components["schemas"]["JobKind"];
-        /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
-        sort?: components["parameters"]["JobSort"];
-        /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
-        limit?: components["parameters"]["Limit"];
-        /** @description Zero-based offset into the filtered result. */
-        offset?: components["parameters"]["Offset"];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Job list. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["JobList"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      422: components["responses"]["UnprocessableEntity"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  getJob: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        jobId: components["parameters"]["JobIdParam"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Job detail. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Job"];
-        };
-      };
-      401: components["responses"]["Unauthorized"];
-      404: components["responses"]["NotFound"];
-      429: components["responses"]["TooManyRequests"];
-      500: components["responses"]["InternalServerError"];
-    };
-  };
-  getHealth: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Server healthy. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Health"];
-        };
-      };
-      /** @description Server degraded; see `db` and `ffmpeg`. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Health"];
-        };
-      };
-    };
-  };
-  getVersion: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Version information. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Version"];
-        };
-      };
-    };
-  };
-  getOpenapiDocument: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OpenAPI 3.1 document. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            [key: string]: unknown;
-          };
-        };
-      };
-    };
-  };
+    getAuthStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Setup and session state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthStatus"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    setupAccount: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Bootstrap exemption: accepted but not enforced before the first session exists, because no CSRF token can be issued yet. */
+                "X-Sonar-CSRF"?: components["parameters"]["CsrfTokenBootstrap"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupRequest"];
+            };
+        };
+        responses: {
+            /** @description Owner account created, session cookie set. */
+            201: {
+                headers: {
+                    /** @description httpOnly `sonar_session` cookie. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    login: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Bootstrap exemption: accepted but not enforced before the first session exists, because no CSRF token can be issued yet. */
+                "X-Sonar-CSRF"?: components["parameters"]["CsrfTokenBootstrap"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Session opened. */
+            200: {
+                headers: {
+                    /** @description httpOnly `sonar_session` cookie. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Session revoked and cookie cleared. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current user and CSRF token. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    updateMe: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+                /** @description HTTP-date precondition for optimistic concurrency. A stale value answers 409 `stale_write`. */
+                "If-Unmodified-Since"?: components["parameters"]["IfUnmodifiedSince"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMeRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated user and current CSRF token. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listUsers: {
+        parameters: {
+            query?: {
+                /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Zero-based offset into the filtered result. */
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Account list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getLibraryStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Library counters. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryStats"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    exportLibrary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Metadata export. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryExport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    startScan: {
+        parameters: {
+            query?: {
+                /** @description Block until the scan finishes and return the terminal job instead of a queued one. */
+                wait?: boolean;
+            };
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+                /** @description Same key plus same body replays the same response for 24 hours. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ScanRequest"];
+            };
+        };
+        responses: {
+            /** @description Scan completed before the call returned (`wait=true`). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Scan job accepted. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listArtists: {
+        parameters: {
+            query?: {
+                /** @description Case- and accent-insensitive substring match on name. */
+                q?: string;
+                /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+                sort?: components["parameters"]["ArtistSort"];
+                /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Zero-based offset into the filtered result. */
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Artist list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getArtist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artistId: components["parameters"]["ArtistIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Artist detail. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Artist"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listAlbums: {
+        parameters: {
+            query?: {
+                /** @description Case- and accent-insensitive substring match on title. */
+                q?: string;
+                /** @description Restrict to albums credited to this artist. */
+                artistId?: components["schemas"]["Uuid"];
+                /** @description Exact release year. */
+                year?: number;
+                releaseType?: components["schemas"]["ReleaseType"];
+                /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+                sort?: components["parameters"]["AlbumSort"];
+                /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Zero-based offset into the filtered result. */
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Album list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getAlbum: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                albumId: components["parameters"]["AlbumIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Album and its tracks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listTracks: {
+        parameters: {
+            query?: {
+                /** @description Case- and accent-insensitive substring match on title. */
+                q?: string;
+                albumId?: components["schemas"]["Uuid"];
+                artistId?: components["schemas"]["Uuid"];
+                /** @description Tracks carrying this tag directly or through inheritance. */
+                tagId?: components["schemas"]["Uuid"];
+                /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+                sort?: components["parameters"]["TrackSort"];
+                /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Zero-based offset into the filtered result. */
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Track list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getTrack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: components["parameters"]["TrackIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Track detail with effective tags. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Track"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    search: {
+        parameters: {
+            query: {
+                /** @description Free-text query, matched case- and accent-insensitively. */
+                q: string;
+                /** @description Types to search. Defaults to all four. */
+                types?: ("track" | "album" | "artist" | "tag")[];
+                /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Zero-based offset into the filtered result. */
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Search results per type. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listFacets: {
+        parameters: {
+            query?: {
+                /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Zero-based offset into the filtered result. */
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Facet list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacetList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listTags: {
+        parameters: {
+            query?: {
+                facet?: components["schemas"]["FacetName"];
+                /** @description Substring match on name, slug or alias. */
+                q?: string;
+                /** @description Filter on the hidden flag. Omit to return both. */
+                hidden?: boolean;
+                /** @description Direct children of this tag only. */
+                parentId?: components["schemas"]["Uuid"];
+                /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+                sort?: components["parameters"]["TagSort"];
+                /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Zero-based offset into the filtered result. */
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tag list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createTag: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTagRequest"];
+            };
+        };
+        responses: {
+            /** @description Tag created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tag"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    deleteTag: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                tagId: components["parameters"]["TagIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tag deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    updateTag: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+                /** @description HTTP-date precondition for optimistic concurrency. A stale value answers 409 `stale_write`. */
+                "If-Unmodified-Since"?: components["parameters"]["IfUnmodifiedSince"];
+            };
+            path: {
+                tagId: components["parameters"]["TagIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTagRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated tag. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tag"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    addTagAlias: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                tagId: components["parameters"]["TagIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AliasInput"];
+            };
+        };
+        responses: {
+            /** @description Tag with the new alias. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tag"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    removeTagAlias: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                tagId: components["parameters"]["TagIdParam"];
+                /** @description Alias string, URL-encoded. */
+                alias: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Alias removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    replaceTagParents: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                tagId: components["parameters"]["TagIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParentsInput"];
+            };
+        };
+        responses: {
+            /** @description Tag with the new parent set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tag"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listTagTracks: {
+        parameters: {
+            query?: {
+                /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+                sort?: components["parameters"]["TrackSort"];
+                /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Zero-based offset into the filtered result. */
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path: {
+                tagId: components["parameters"]["TagIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Track list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getTrackTags: {
+        parameters: {
+            query?: {
+                /** @description Set false to return only assertions stored on the track itself. */
+                includeInherited?: boolean;
+            };
+            header?: never;
+            path: {
+                trackId: components["parameters"]["TrackIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Effective tag assertions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssertionViewList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    replaceTrackTags: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                trackId: components["parameters"]["TrackIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Effective tag assertions after the write. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssertionViewList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getAlbumTags: {
+        parameters: {
+            query?: {
+                /** @description Set false to return only assertions stored on the album itself. */
+                includeInherited?: boolean;
+            };
+            header?: never;
+            path: {
+                albumId: components["parameters"]["AlbumIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Effective tag assertions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssertionViewList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    replaceAlbumTags: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                albumId: components["parameters"]["AlbumIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Effective tag assertions after the write. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssertionViewList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getArtistTags: {
+        parameters: {
+            query?: {
+                /** @description Kept for symmetry; artists are the root of inheritance, so the response is identical. */
+                includeInherited?: boolean;
+            };
+            header?: never;
+            path: {
+                artistId: components["parameters"]["ArtistIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Effective tag assertions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssertionViewList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    replaceArtistTags: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                artistId: components["parameters"]["ArtistIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Effective tag assertions after the write. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssertionViewList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    bulkTag: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkTagRequest"];
+            };
+        };
+        responses: {
+            /** @description Number of updated target assertions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkTagResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listPlaylists: {
+        parameters: {
+            query?: {
+                mode?: components["schemas"]["PlaylistMode"];
+                /** @description Substring match on name. */
+                q?: string;
+                ownerId?: components["schemas"]["Uuid"];
+                /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+                sort?: components["parameters"]["PlaylistSort"];
+                /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Zero-based offset into the filtered result. */
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Playlist list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createPlaylist: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePlaylistRequest"];
+            };
+        };
+        responses: {
+            /** @description Playlist created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Playlist"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getPlaylist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                playlistId: components["parameters"]["PlaylistIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Playlist detail. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Playlist"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    deletePlaylist: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                playlistId: components["parameters"]["PlaylistIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Playlist deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    updatePlaylist: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+                /** @description HTTP-date precondition for optimistic concurrency. A stale value answers 409 `stale_write`. */
+                "If-Unmodified-Since"?: components["parameters"]["IfUnmodifiedSince"];
+            };
+            path: {
+                playlistId: components["parameters"]["PlaylistIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePlaylistRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated playlist. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Playlist"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listPlaylistItems: {
+        parameters: {
+            query?: {
+                /** @description Restrict to stored manual items, pins or exclusions. */
+                origin?: components["schemas"]["PlaylistItemOrigin"];
+                /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+                sort?: components["parameters"]["PlaylistItemSort"];
+                /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Zero-based offset into the filtered result. */
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path: {
+                playlistId: components["parameters"]["PlaylistIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Playlist items. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistItemList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    addPlaylistItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                playlistId: components["parameters"]["PlaylistIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaylistItemInput"];
+            };
+        };
+        responses: {
+            /** @description Item added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistItemDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    removePlaylistItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                playlistId: components["parameters"]["PlaylistIdParam"];
+                trackId: components["parameters"]["TrackIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Item removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    updatePlaylistItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+                /** @description HTTP-date precondition for optimistic concurrency. A stale value answers 409 `stale_write`. */
+                "If-Unmodified-Since"?: components["parameters"]["IfUnmodifiedSince"];
+            };
+            path: {
+                playlistId: components["parameters"]["PlaylistIdParam"];
+                trackId: components["parameters"]["TrackIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePlaylistItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated item. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistItemDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    resolvePlaylist: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                playlistId: components["parameters"]["PlaylistIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resolved playlist content. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistResolveResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    freezePlaylist: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                playlistId: components["parameters"]["PlaylistIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Frozen playlist. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Playlist"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listViews: {
+        parameters: {
+            query?: {
+                /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+                sort?: components["parameters"]["ViewSort"];
+                /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Zero-based offset into the filtered result. */
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved view list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedViewList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createView: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateViewRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved view created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedView"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    deleteView: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                viewId: components["parameters"]["ViewIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved view deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    updateView: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+                /** @description HTTP-date precondition for optimistic concurrency. A stale value answers 409 `stale_write`. */
+                "If-Unmodified-Since"?: components["parameters"]["IfUnmodifiedSince"];
+            };
+            path: {
+                viewId: components["parameters"]["ViewIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateViewRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated saved view. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedView"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    runQuery: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QueryRequest"];
+            };
+        };
+        responses: {
+            /** @description Query result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueryResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    streamTrack: {
+        parameters: {
+            query?: {
+                /** @description Output format. Omitted means `original`; mobile clients send `aac` explicitly. `aac` targets 256 kbps and `opus` targets 160 kbps unless `maxBitrate` narrows it. */
+                format?: components["parameters"]["StreamFormat"];
+                /** @description Bitrate ceiling in kbps for transcoded output. */
+                maxBitrate?: components["parameters"]["MaxBitrate"];
+            };
+            header?: {
+                /**
+                 * @description Single byte range, for example `bytes=0-1023`. A satisfiable range answers 206.
+                 * @example bytes=0-1023
+                 */
+                Range?: components["parameters"]["RangeHeader"];
+                /** @description Previously returned strong ETag. A matching value answers 304 with no body. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatch"];
+            };
+            path: {
+                trackId: components["parameters"]["TrackIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["AudioFull"];
+            206: components["responses"]["AudioPartial"];
+            304: components["responses"]["NotModified"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            416: components["responses"]["RangeNotSatisfiable"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    headTrack: {
+        parameters: {
+            query?: {
+                /** @description Output format. Omitted means `original`; mobile clients send `aac` explicitly. `aac` targets 256 kbps and `opus` targets 160 kbps unless `maxBitrate` narrows it. */
+                format?: components["parameters"]["StreamFormat"];
+                /** @description Bitrate ceiling in kbps for transcoded output. */
+                maxBitrate?: components["parameters"]["MaxBitrate"];
+            };
+            header?: {
+                /**
+                 * @description Single byte range, for example `bytes=0-1023`. A satisfiable range answers 206.
+                 * @example bytes=0-1023
+                 */
+                Range?: components["parameters"]["RangeHeader"];
+            };
+            path: {
+                trackId: components["parameters"]["TrackIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["AudioHead"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    downloadTrack: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Single byte range, for example `bytes=0-1023`. A satisfiable range answers 206.
+                 * @example bytes=0-1023
+                 */
+                Range?: components["parameters"]["RangeHeader"];
+                /** @description Previously returned strong ETag. A matching value answers 304 with no body. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatch"];
+            };
+            path: {
+                trackId: components["parameters"]["TrackIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["DownloadFull"];
+            206: components["responses"]["DownloadPartial"];
+            304: components["responses"]["NotModified"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            416: components["responses"]["RangeNotSatisfiable"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getCover: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Previously returned strong ETag. A matching value answers 304 with no body. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatch"];
+            };
+            path: {
+                /** @description Owner kind of the cover reference. */
+                kind: components["schemas"]["CoverKind"];
+                coverId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cover image bytes, or metadata for `Accept: application/json`. */
+            200: {
+                headers: {
+                    /** @description Strong validator for the cached image. */
+                    ETag?: string;
+                    /** @description Covers are immutable per cover id. */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                    "application/json": components["schemas"]["Cover"];
+                };
+            };
+            304: components["responses"]["NotModified"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    discoverSearch: {
+        parameters: {
+            query: {
+                /** @description Free-text query forwarded to every requested provider. */
+                q: string;
+                /** @description Comma-separated providers, in priority order. Defaults to `qobuz,deezer,youtube`. */
+                providers?: components["schemas"]["AcquisitionProvider"][];
+                /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Zero-based offset into the filtered result. */
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Remote search results. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoverResultList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listAcquisitionRequests: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["AcquisitionStatus"];
+                provider?: components["schemas"]["AcquisitionProvider"];
+                /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+                sort?: components["parameters"]["AcquisitionSort"];
+                /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Zero-based offset into the filtered result. */
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Acquisition request list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquisitionRequestList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createAcquisitionRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+                /** @description Same key plus same body replays the same response for 24 hours. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcquisitionCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Track already exists; `trackId` points at it and no job was created. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquisitionDuplicate"];
+                };
+            };
+            /** @description Acquisition accepted and queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquisitionAccepted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getAcquisitionRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: components["parameters"]["RequestIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Acquisition request detail. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquisitionRequest"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    cancelAcquisitionRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                requestId: components["parameters"]["RequestIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canceled acquisition request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquisitionRequest"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    streamRemoteTrack: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Single byte range, for example `bytes=0-1023`. A satisfiable range answers 206.
+                 * @example bytes=0-1023
+                 */
+                Range?: components["parameters"]["RangeHeader"];
+                /** @description Previously returned strong ETag. A matching value answers 304 with no body. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatch"];
+            };
+            path: {
+                provider: components["schemas"]["AcquisitionProvider"];
+                /** @description Provider-specific track id, opaque. */
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["AudioFull"];
+            206: components["responses"]["AudioPartial"];
+            304: components["responses"]["NotModified"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            416: components["responses"]["RangeNotSatisfiable"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    listCache: {
+        parameters: {
+            query?: {
+                provider?: components["schemas"]["AcquisitionProvider"];
+                /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+                sort?: components["parameters"]["CacheSort"];
+                /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Zero-based offset into the filtered result. */
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cache entry list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CacheList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    purgeCache: {
+        parameters: {
+            query?: {
+                /** @description Purge only entries from this provider. Omit to purge everything. */
+                provider?: components["schemas"]["AcquisitionProvider"];
+            };
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Purge summary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CachePurgeResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listScrobbles: {
+        parameters: {
+            query?: {
+                trackId?: components["schemas"]["Uuid"];
+                from?: components["schemas"]["Timestamp"];
+                to?: components["schemas"]["Timestamp"];
+                /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+                sort?: components["parameters"]["ScrobbleSort"];
+                /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Zero-based offset into the filtered result. */
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Play list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createScrobble: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScrobbleRequest"];
+            };
+        };
+        responses: {
+            /** @description Play recorded. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Play"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getScrobblingSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scrobbling status without secrets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScrobblingStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    updateScrobblingSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+                /** @description HTTP-date precondition for optimistic concurrency. A stale value answers 409 `stale_write`. */
+                "If-Unmodified-Since"?: components["parameters"]["IfUnmodifiedSince"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScrobbleSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Updated scrobbling status without secrets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScrobblingStatus"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    startLastfmAuth: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorization URL. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LastfmStart"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    finishLastfmAuth: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LastfmFinish"];
+            };
+        };
+        responses: {
+            /** @description Updated scrobbling status without secrets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScrobblingStatus"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    disconnectLastfm: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Last.fm unlinked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    importYtmusic: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Import accepted. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportAccepted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listImports: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["JobState"];
+                source?: components["schemas"]["ImportSource"];
+                /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+                sort?: components["parameters"]["ImportSort"];
+                /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Zero-based offset into the filtered result. */
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Import report list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                importId: components["parameters"]["ImportIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Import report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportReport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listJobs: {
+        parameters: {
+            query?: {
+                state?: components["schemas"]["JobState"];
+                kind?: components["schemas"]["JobKind"];
+                /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
+                sort?: components["parameters"]["JobSort"];
+                /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Zero-based offset into the filtered result. */
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Job list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: components["parameters"]["JobIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Job detail. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server healthy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
+            /** @description Server degraded; see `db` and `ffmpeg`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    getVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Version information. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Version"];
+                };
+            };
+        };
+    };
+    getOpenapiDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OpenAPI 3.1 document. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
 }

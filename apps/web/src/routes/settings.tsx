@@ -45,6 +45,17 @@ function SettingsPage() {
     }
   };
 
+  const exportLibrary = async () => {
+    const dump = await api.library.export();
+    const blob = new Blob([JSON.stringify(dump, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `sonar-export-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   const connectLastfm = async () => {
     setMessage("");
     try {
@@ -82,6 +93,17 @@ function SettingsPage() {
       <Show when={notice().length > 0}>
         <p class="muted">{notice()}</p>
       </Show>
+
+      <h2>Données</h2>
+      <div class="panel">
+        <p class="muted">
+          Export JSON des facettes, tags, assertions, playlists et vues. Les fichiers audio ne sont
+          pas inclus.
+        </p>
+        <button type="button" class="primary" onClick={() => void exportLibrary()}>
+          Exporter la bibliothèque
+        </button>
+      </div>
 
       <h2>Navigation</h2>
       <div class="panel nav-list">

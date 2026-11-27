@@ -6,6 +6,8 @@ But : rendre les tags riches, les playlists et les vues **portables hors de sona
 SONAR_DATA_DIR=./data pnpm --filter @sonar/server-effect db:export [chemin.json]
 ```
 
+Le même document est disponible par HTTP : `GET /api/v1/library/export` (authentifié). L'écran Réglages → Données propose un bouton de téléchargement.
+
 Par défaut : `data/exports/sonar-export-<horodatage>.json`.
 
 ## Format (version 1)

@@ -3,6 +3,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
 import { requireSession } from "../auth/service.ts";
 import * as read from "../library/read.ts";
+import { exportLibrary } from "../library/export.ts";
 import { integerParam, limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
@@ -25,6 +26,20 @@ const requireUser = (request: HttpServerRequest.HttpServerRequest, config: Serve
   });
 
 const pathParam = (url: URL): string => url.pathname.slice(url.pathname.lastIndexOf("/") + 1);
+
+export const exportRoute = HttpRouter.add(
+  "GET",
+  "/api/v1/library/export",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const config = yield* ServerConfig;
+      yield* requireUser(request, config);
+      const payload = yield* exportLibrary();
+      return yield* HttpServerResponse.json(payload);
+    }),
+  ),
+);
 
 export const libraryStatsRoute = HttpRouter.add(
   "GET",
@@ -196,6 +211,7 @@ export const searchRoute = HttpRouter.add(
 );
 
 export const libraryRoutes = Layer.mergeAll(
+  exportRoute,
   libraryStatsRoute,
   listArtistsRoute,
   getArtistRoute,

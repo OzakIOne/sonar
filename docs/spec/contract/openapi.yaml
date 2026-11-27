@@ -218,6 +218,25 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/library/export:
+    get:
+      tags: [Library]
+      operationId: exportLibrary
+      summary: Export the rich metadata snapshot as JSON.
+      description: >
+        Returns the portable export documented in `docs/spec/export.md`:
+        facets, tags with aliases and parents, tracks, assertions with
+        provenance, playlists and saved views. Audio files are not included.
+      responses:
+        "200":
+          description: Metadata export.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LibraryExport" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+
   /api/v1/library/scan:
     post:
       tags: [Library]
@@ -3068,6 +3087,18 @@ components:
           type: boolean
           description: Ignore scan caches and re-read every file.
           default: false
+    LibraryExport:
+      type: object
+      required: [version, exportedAt, facets, tags, tracks, assertions, playlists, views]
+      properties:
+        version: { type: integer, minimum: 1 }
+        exportedAt: { $ref: "#/components/schemas/Timestamp" }
+        facets: { type: array, items: { type: object } }
+        tags: { type: array, items: { type: object } }
+        tracks: { type: array, items: { type: object } }
+        assertions: { type: array, items: { type: object } }
+        playlists: { type: array, items: { type: object } }
+        views: { type: array, items: { type: object } }
     LibraryStats:
       type: object
       required: [tracks, albums, artists, tags, playlists, totalBytes, totalDurationMs, lastScanAt]

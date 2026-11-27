@@ -181,6 +181,16 @@ await check("library: stats match the fixtures", async () => {
   assert(stats["artists"] === 4, `artists=${String(stats["artists"])}`);
 });
 
+await check("library: export carries rich metadata", async () => {
+  const exported = await call("GET", "/api/v1/library/export");
+  assert(exported.status === 200, `export answered ${exported.status}`);
+  expectSchema("exportLibrary", 200, exported.json);
+  const body = asRecord(exported.json);
+  assert(Number(body["version"]) === 1, "unexpected export version");
+  assert(asArray(body["tracks"]).length === 12, "export track count mismatch");
+  assert(asArray(body["facets"]).length >= 9, "export facets missing");
+});
+
 await check("library: pagination is stable", async () => {
   const response = await call("GET", "/api/v1/tracks?limit=5&offset=5&sort=title");
   assert(response.status === 200, `tracks answered ${response.status}`);

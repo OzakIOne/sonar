@@ -112,6 +112,8 @@ Passation et décisions en attente : [docs/handoff.md](docs/handoff.md).
 
 Conformance : **26/26** sur base neuve. Checks : `pnpm lint` 0 warning, `pnpm typecheck` 6/6, `pnpm test` 22 fichiers / 76 tests, `pnpm fmt:check` clean.
 
+> **CI et visibilité** : le dépôt est privé. GitHub Actions refuse de démarrer les jobs sur un repo privé tant que le billing du compte n'est pas réglé (« recent account payments have failed or your spending limit needs to be increased »). Les jobs ont tourné verts quand le repo était public ; en local, `pnpm check`, `pnpm e2e` et `pnpm e2e:pwa` restent la référence.
+
 ## Limites assumées
 
 - Providers distants (Qobuz, Deezer, YouTube) : interface prête, implémentations **non branchées** faute de credentials. Le provider `local` sert de démonstration et de test.

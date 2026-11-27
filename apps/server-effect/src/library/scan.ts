@@ -91,11 +91,11 @@ const chooseAvailablePath = (
     return yield* chooseAvailablePath(`${base} (${attempt})${extension}`, attempt + 1);
   });
 
-export const scanLibrary = (options: { readonly full?: boolean } = {}) =>
+export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?: string } = {}) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const config = yield* ServerConfig;
-    const jobId = yield* library.startJob("scan");
+    const jobId = options.jobId ?? (yield* library.startJob("scan"));
 
     const run = Effect.gen(function* () {
       yield* fs.makeDirectory(config.inboxDir, { recursive: true });

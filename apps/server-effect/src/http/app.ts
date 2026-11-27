@@ -6,19 +6,29 @@ import { databaseLayer } from "../db/database.ts";
 import { authRoutes } from "./auth-routes.ts";
 import { libraryRoutes } from "./library-routes.ts";
 import { mediaRoutes } from "./media-routes.ts";
+import { jobsRoutes } from "./jobs-routes.ts";
+import { systemRoutes } from "./system-routes.ts";
 
 export interface AppOptions {
   readonly filename: string;
   readonly secret?: string;
+  readonly config?: Partial<import("../auth/server-config.ts").ServerConfigShape>;
 }
 
 export const makeAppLayer = (options: AppOptions) =>
-  Layer.merge(Layer.merge(authRoutes, libraryRoutes), mediaRoutes).pipe(
+  Layer.merge(
+    Layer.merge(Layer.merge(authRoutes, libraryRoutes), mediaRoutes),
+    Layer.merge(jobsRoutes, systemRoutes),
+  ).pipe(
     HttpRouter.provideRequest(
       Layer.merge(
         Layer.merge(
           databaseLayer({ filename: options.filename }),
-          serverConfigLayer(options.secret === undefined ? undefined : { secret: options.secret }),
+          serverConfigLayer({
+            ...options.config,
+            databasePath: options.filename,
+            ...(options.secret === undefined ? {} : { secret: options.secret }),
+          }),
         ),
         Layer.merge(NodeHttpPlatform.layer, NodeFileSystem.layer),
       ),

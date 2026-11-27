@@ -1,0 +1,17 @@
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+
+export const createSessionToken = (): string => randomBytes(32).toString("base64url");
+
+export const hashToken = (token: string): string =>
+  createHash("sha256").update(token).digest("hex");
+
+export const deriveCsrfToken = (secret: string, token: string): string =>
+  createHmac("sha256", secret).update(token).digest("base64url");
+
+export const csrfMatches = (expected: string, received: string | undefined): boolean => {
+  if (received === undefined) return false;
+  const left = Buffer.from(expected);
+  const right = Buffer.from(received);
+  if (left.length !== right.length) return false;
+  return timingSafeEqual(left, right);
+};

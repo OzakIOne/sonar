@@ -6,6 +6,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { databaseLayer } from "./db/database.ts";
 import { runMigrations } from "./db/migrate.ts";
+import { recoverInterruptedJobs } from "./repositories/jobs.ts";
 import { makeAppLayer } from "./http/app.ts";
 
 const dataDirectory = resolve(process.env["SONAR_DATA_DIR"] ?? "./data");
@@ -19,7 +20,12 @@ const ServerLive = HttpRouter.serve(makeAppLayer({ filename })).pipe(
   Layer.provide(Layer.merge(NodeHttpPlatform.layer, NodeFileSystem.layer)),
 );
 
-Effect.runPromise(Effect.provide(runMigrations, databaseLayer({ filename })))
+Effect.runPromise(
+  Effect.provide(
+    Effect.andThen(runMigrations, recoverInterruptedJobs),
+    databaseLayer({ filename }),
+  ),
+)
   .then(() => {
     process.stdout.write(`sonar listening on http://${host}:${port}\n`);
     return Effect.runPromise(Layer.launch(ServerLive));

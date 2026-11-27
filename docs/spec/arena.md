@@ -64,8 +64,43 @@ Les commandes n'existent pas encore : elles sont livrées par S1-010 et devienne
 4. Backend perdant : branche archivée, tag `arena/loser`, plus de CI, README d'archive.
 5. Le contrat, la conformité et le client ne changent pas.
 
+## Résultats — backend A (Effect)
+
+Machine : MacBook Pro 14" M2 Pro, 16 Go, APFS, serveur local, Node 24.11, ffmpeg 7.x.
+Dataset : 10 000 pistes WAV générées (`pnpm arena:library`), 1 000 albums, 40 artistes, base neuve.
+Rapport brut : [arena-data/backend-a.json](arena-data/backend-a.json).
+
+| Métrique | Cible | Mesuré | Verdict |
+| --- | --- | --- | --- |
+| Conformité S1 | éliminatoire | 18/18 | passe |
+| Premier octet audio p95 | < 300 ms | 4,8 ms | passe |
+| Latence API p95 (10k) | < 50 ms | 14,2 ms | passe |
+| Scan à froid 10 000 | < 60 s | **146,7 s** | **échoue** (2,4×) |
+| Scan à chaud 10 000 | < 10 s | 0,51 s | passe |
+| RAM après scan | < 200 Mo | 246 Mo | limite |
+| Taille base (10k) | — | 13,5 Mo | — |
+| Débit stream | — | 3,18 Mo/s | non concluant : fichiers WAV de 1,7 Ko, dominé par l'overhead HTTP |
+
+Run de contrôle sur 2 000 pistes : scan froid 29,3 s, scan chaud 0,52 s, API p95 4,7 ms — cohérent en ms/piste (14,7 ms), la base ne s'effondre pas avec la taille.
+
+### Constats
+
+1. **Le scan à froid rate la cible** : 14,7 ms/piste. Coût probable : un `ffprobe` par fichier, ~8 requêtes SQL par piste, une tentative d'extraction de pochette ffmpeg par album, triggers FTS. Le profiling par phase n'est pas encore instrumenté — c'est l'objet de S1-011, pas une conclusion.
+2. **Le scan à chaud est excellent** : 0,05 ms/piste, l'index mtime+taille fait son travail.
+3. **API et stream sont largement sous les cibles** : le contrat média n'est pas le goulot.
+4. **La RAM est bruitée** : 246 Mo après scan 10k, 791 Mo après scan 2k. Mesurer au repos, pas juste après un pic, avant d'en tirer quoi que ce soit.
+5. **Bug d'architecture trouvé pendant la mesure** : un scan `?wait=true` était annulé quand le client coupait la requête (timeout HTTP), laissant un job `running` et des hardlinks orphelins. Corrigé : les scans tournent dans une fibre détachée, `wait=true` attend le job, et le démarrage marque les jobs orphelins `failed/interrupted`.
+
+## Décision
+
+- Backend A mesuré ; **backend B non démarré**, comparaison différée au moment où il existera.
+- Le protocole est validé par un run complet reproductible.
+- Aucune conclusion d'arène n'est tirée d'un seul backend.
+- Ouverture de **S1-011** : ramener le scan à froid 10k sous 60 s et la RAM au repos sous 200 Mo, avec mesures avant/après.
+
 ## Journal
 
 | Date | Événement | Commit |
 | --- | --- | --- |
-| 2026-11-27 | Protocole figé | à compléter |
+| 2026-11-27 | Protocole figé | contrat gelé |
+| 2026-11-27 | Mesures backend A (10k + 2k), correctif scan détaché | S1-010 |

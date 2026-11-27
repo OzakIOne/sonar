@@ -10,7 +10,9 @@
     "fmt:check": "oxfmt --check .",
     "check:contract": "ruby scripts/check-contract.rb",
     "conformance": "pnpm --filter @sonar/conformance run start",
-    "conformance:fixtures": "pnpm --filter @sonar/conformance run fixtures"
+    "conformance:fixtures": "pnpm --filter @sonar/conformance run fixtures",
+    "arena:bench": "pnpm --filter @sonar/conformance run bench",
+    "arena:library": "pnpm --filter @sonar/conformance run generate-library"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

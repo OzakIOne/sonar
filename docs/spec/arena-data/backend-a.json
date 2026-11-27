@@ -1,0 +1,30 @@
+{
+  "backend": "server-effect",
+  "measuredAt": "2026-11-27T19:35:09.868Z",
+  "baseUrl": "http://127.0.0.1:8101",
+  "library": {
+    "tracks": 10000,
+    "albums": 1000,
+    "artists": 40
+  },
+  "scan": {
+    "coldMillis": 146663,
+    "warmMillis": 512
+  },
+  "api": {
+    "samples": 60,
+    "p50Millis": 11.5,
+    "p95Millis": 14.2,
+    "maxMillis": 17.9
+  },
+  "stream": {
+    "firstByteSamples": 20,
+    "firstByteP50Millis": 0.7,
+    "firstByteP95Millis": 4.8,
+    "megabytesPerSecond": 3.18
+  },
+  "resources": {
+    "databaseBytes": 13524992,
+    "rssKb": 245952
+  }
+}

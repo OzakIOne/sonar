@@ -1,4 +1,5 @@
 import { Effect, FileSystem, Option, Result, Schema } from "effect";
+import { SqlClient } from "effect/sql";
 import { dirname, join } from "node:path";
 import { ServerConfig } from "../auth/server-config.ts";
 import { uuidv7 } from "../ids.ts";
@@ -110,6 +111,14 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
       let unchanged = 0;
       let duplicates = 0;
 
+      const coverAttempted = new Set<string>();
+      const candidates: Array<{
+        readonly file: string;
+        readonly size: number;
+        readonly mtime: number;
+        readonly previous: library.ExistingTrack | undefined;
+      }> = [];
+
       for (const file of files) {
         const info = yield* fs.stat(file);
         const size = Number(info.size);
@@ -127,87 +136,113 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
           continue;
         }
 
-        const format = formatOf(file);
-        if (format === null) continue;
-        const probe = yield* probeAudio(file);
-        const contentHash = yield* hashFile(file).pipe(
-          Effect.mapError((error) => new ScanError({ message: error.message, path: file })),
-        );
-
-        const duplicate = yield* library.findTrackByHash(contentHash);
-        if (Option.isSome(duplicate) && duplicate.value.id !== previous?.id) {
-          duplicates += 1;
-          continue;
-        }
-
-        const artistIds: string[] = [yield* library.findOrCreateArtist(probe.albumArtist)];
-        for (const name of probe.artists) {
-          artistIds.push(yield* library.findOrCreateArtist(name));
-        }
-        const albumId = yield* library.findOrCreateAlbum({
-          title: probe.album,
-          year: probe.year,
-          releaseDate: probe.releaseDate,
-          artistId: artistIds[0] ?? "",
-        });
-
-        yield* Effect.result(
-          ensureAlbumCover({ albumId, trackPath: file, cacheDir: config.cacheDir }),
-        );
-
-        const target =
-          previous === undefined
-            ? yield* chooseAvailablePath(
-                managedTrackPath({
-                  libraryDir: config.libraryDir,
-                  albumArtist: probe.albumArtist,
-                  year: probe.year,
-                  album: probe.album,
-                  trackNo: probe.trackNo,
-                  title: probe.title,
-                  sourcePath: file,
-                }),
-                1,
-              )
-            : previous.path;
-
-        yield* fs.makeDirectory(dirname(target), { recursive: true });
-        const alreadyLinked = yield* fs.exists(target);
-        if (!alreadyLinked) {
-          yield* linkOrCopy(file, target);
-        }
-
-        const track: library.TrackWrite = {
-          id: previous?.id ?? uuidv7(),
-          title: probe.title,
-          albumId,
-          trackNo: probe.trackNo,
-          discNo: probe.discNo,
-          durationMs: probe.durationMs,
-          path: target,
-          sourcePath: file,
-          sourceMtime: mtime,
-          sourceSize: size,
-          contentHash,
-          format,
-          bitRate: probe.bitRate,
-          sampleRate: probe.sampleRate,
-          channels: probe.channels,
-          sizeBytes: size,
-          isrc: probe.isrc,
-          mbid: probe.mbid,
-          releaseDate: probe.releaseDate,
-        };
-
-        if (previous === undefined) {
-          yield* library.insertTrack(track);
-          yield* library.insertTrackArtists(track.id, [...new Set(artistIds)]);
-          added += 1;
-        } else {
-          yield* library.updateTrack(track);
-          updated += 1;
-        }
+        if (formatOf(file) === null) continue;
+        candidates.push({ file, size, mtime, previous });
       }
+
+      const prepared = yield* Effect.forEach(
+        candidates,
+        (candidate) =>
+          Effect.gen(function* () {
+            const format = formatOf(candidate.file);
+            if (format === null) return null;
+            const probe = yield* probeAudio(candidate.file);
+            const contentHash = yield* hashFile(candidate.file).pipe(
+              Effect.mapError(
+                (error) => new ScanError({ message: error.message, path: candidate.file }),
+              ),
+            );
+            return { ...candidate, format, probe, contentHash };
+          }),
+        { concurrency: 16 },
+      );
+
+      const sql = yield* SqlClient.SqlClient;
+      const persist = Effect.gen(function* () {
+        for (const item of prepared) {
+          if (item === null) continue;
+          const { file, size, mtime, previous, format, probe, contentHash } = item;
+
+          const duplicate = yield* library.findTrackByHash(contentHash);
+          if (Option.isSome(duplicate) && duplicate.value.id !== previous?.id) {
+            duplicates += 1;
+            continue;
+          }
+
+          const artistIds: string[] = [yield* library.findOrCreateArtist(probe.albumArtist)];
+          for (const name of probe.artists) {
+            artistIds.push(yield* library.findOrCreateArtist(name));
+          }
+          const albumId = yield* library.findOrCreateAlbum({
+            title: probe.album,
+            year: probe.year,
+            releaseDate: probe.releaseDate,
+            artistId: artistIds[0] ?? "",
+          });
+
+          if (!coverAttempted.has(albumId)) {
+            coverAttempted.add(albumId);
+            yield* Effect.result(
+              ensureAlbumCover({ albumId, trackPath: file, cacheDir: config.cacheDir }),
+            );
+          }
+
+          const target =
+            previous === undefined
+              ? yield* chooseAvailablePath(
+                  managedTrackPath({
+                    libraryDir: config.libraryDir,
+                    albumArtist: probe.albumArtist,
+                    year: probe.year,
+                    album: probe.album,
+                    trackNo: probe.trackNo,
+                    title: probe.title,
+                    sourcePath: file,
+                  }),
+                  1,
+                )
+              : previous.path;
+
+          yield* fs.makeDirectory(dirname(target), { recursive: true });
+          const alreadyLinked = yield* fs.exists(target);
+          if (!alreadyLinked) {
+            yield* linkOrCopy(file, target);
+          }
+
+          const track: library.TrackWrite = {
+            id: previous?.id ?? uuidv7(),
+            title: probe.title,
+            albumId,
+            trackNo: probe.trackNo,
+            discNo: probe.discNo,
+            durationMs: probe.durationMs,
+            path: target,
+            sourcePath: file,
+            sourceMtime: mtime,
+            sourceSize: size,
+            contentHash,
+            format,
+            bitRate: probe.bitRate,
+            sampleRate: probe.sampleRate,
+            channels: probe.channels,
+            sizeBytes: size,
+            isrc: probe.isrc,
+            mbid: probe.mbid,
+            releaseDate: probe.releaseDate,
+          };
+
+          if (previous === undefined) {
+            yield* library.insertTrack(track);
+            yield* library.insertTrackArtists(track.id, [...new Set(artistIds)]);
+            added += 1;
+          } else {
+            yield* library.updateTrack(track);
+            updated += 1;
+          }
+        }
+      });
+
+      yield* sql.withTransaction(persist);
 
       const stale = existing.filter((track) => track.missing === 0 && !seen.has(track.source_path));
       const restored = existing.filter(

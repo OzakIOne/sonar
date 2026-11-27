@@ -8,6 +8,8 @@ export interface DatabaseOptions {
 export const databaseLayer = (options: DatabaseOptions) =>
   SqliteClient.layer({ filename: options.filename }).pipe(
     Layer.tap((context) =>
-      Context.get(context, SqliteClient.SqliteClient).unsafe("PRAGMA foreign_keys = ON"),
+      Context.get(context, SqliteClient.SqliteClient).unsafe(
+        "PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL",
+      ),
     ),
   );

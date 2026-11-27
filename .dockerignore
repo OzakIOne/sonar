@@ -1,0 +1,13 @@
+node_modules
+**/node_modules
+.git
+.jj
+data
+tmp
+report
+packages/conformance/fixtures
+packages/conformance/report
+coverage
+*.db
+*.db-wal
+*.db-shm

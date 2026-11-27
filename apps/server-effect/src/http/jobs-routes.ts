@@ -1,7 +1,7 @@
 import { NodeFileSystem } from "@effect/platform-node";
 import { Effect, Layer, Option, Result, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { ServerConfig, serverConfigLayer } from "../auth/server-config.ts";
+import { ServerConfig, serverConfigLayer, type ServerConfigShape } from "../auth/server-config.ts";
 import { databaseLayer } from "../db/database.ts";
 import { scanLibrary } from "../library/scan.ts";
 import * as jobs from "../repositories/jobs.ts";
@@ -56,6 +56,30 @@ export const getJobRoute = HttpRouter.add(
   ),
 );
 
+const launchScan = (config: ServerConfigShape, jobId: string, full: boolean) =>
+  Effect.forkDetach(
+    Effect.provide(
+      scanLibrary({ jobId, full }),
+      Layer.merge(
+        databaseLayer({ filename: config.databasePath }),
+        Layer.merge(serverConfigLayer(config), NodeFileSystem.layer),
+      ),
+    ),
+  );
+
+const waitForJob = (jobId: string) =>
+  Effect.gen(function* () {
+    for (let attempt = 0; attempt < 3600; attempt += 1) {
+      const job = yield* jobs.getJob(jobId);
+      if (Option.isSome(job)) {
+        const state = job.value.state;
+        if (state === "succeeded" || state === "failed" || state === "canceled") return job.value;
+      }
+      yield* Effect.sleep("500 millis");
+    }
+    return yield* Effect.fail(httpError(504, "scan_timeout", "Scan did not finish in time"));
+  });
+
 export const scanRoute = HttpRouter.add(
   "POST",
   "/api/v1/library/scan",
@@ -86,24 +110,18 @@ export const scanRoute = HttpRouter.add(
       }
 
       const jobId = yield* jobs.createScanJob("scan");
+      yield* launchScan(config, jobId, body.full === true);
 
       if (wait) {
-        yield* scanLibrary({ jobId, full: body.full === true });
-      } else {
-        const backgroundServices = Layer.merge(
-          databaseLayer({ filename: config.databasePath }),
-          Layer.merge(serverConfigLayer(config), NodeFileSystem.layer),
-        );
-        yield* Effect.forkDetach(
-          Effect.provide(scanLibrary({ jobId, full: body.full === true }), backgroundServices),
-        );
+        const finished = yield* waitForJob(jobId);
+        return yield* HttpServerResponse.json(finished);
       }
 
       const job = yield* jobs.getJob(jobId);
       if (Option.isNone(job)) {
         return yield* Effect.fail(httpError(500, "internal_error", "Job vanished after creation"));
       }
-      return yield* HttpServerResponse.json(job.value, { status: wait ? 200 : 202 });
+      return yield* HttpServerResponse.json(job.value, { status: 202 });
     }),
   ),
 );

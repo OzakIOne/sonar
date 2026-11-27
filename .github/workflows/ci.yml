@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -19,3 +20,52 @@ jobs:
       - run: pnpm test
       - run: pnpm fmt:check
       - run: ruby scripts/check-contract.rb
+
+  conformance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm conformance:fixtures
+      - name: Start backend
+        run: |
+          mkdir -p /tmp/sonar-ci/library /tmp/sonar-ci/cache
+          SONAR_DATA_DIR=/tmp/sonar-ci \
+          SONAR_DB_PATH=/tmp/sonar-ci/sonar.db \
+          SONAR_INBOX_DIR="$PWD/packages/conformance/fixtures/library" \
+          SONAR_LIBRARY_DIR=/tmp/sonar-ci/library \
+          SONAR_CACHE_DIR=/tmp/sonar-ci/cache \
+          SONAR_PORT=8080 \
+          nohup node apps/server-effect/src/main.ts > /tmp/sonar-ci/server.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/health > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/sonar-ci/server.log
+          exit 1
+      - run: SONAR_BASE_URL=http://127.0.0.1:8080 pnpm conformance
+      - if: failure()
+        run: cat /tmp/sonar-ci/server.log
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t sonar:ci .
+      - name: Smoke test the container
+        run: |
+          mkdir -p data/inbox data/library data/cache
+          docker run -d --name sonar -p 127.0.0.1:8080:8080 -v "$PWD/data:/data" sonar:ci
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/health > /dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8080/health
+          curl -fsS http://127.0.0.1:8080/version
+          docker logs sonar

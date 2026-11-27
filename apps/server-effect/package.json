@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "db:migrate": "node src/cli/migrate.ts",
     "library:scan": "node src/cli/scan.ts",
-    "server": "node src/main.ts"
+    "server": "node src/main.ts",
+    "db:backup": "node src/cli/backup.ts"
   },
   "dependencies": {
     "@effect/platform-node": "4.1.7",

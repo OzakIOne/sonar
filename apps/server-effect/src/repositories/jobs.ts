@@ -101,3 +101,10 @@ export const findRunningScan = Effect.gen(function* () {
 });
 
 export const createScanJob = startJob;
+
+export const recoverInterruptedJobs = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    UPDATE jobs SET state = 'failed', error_code = 'interrupted', finished_at = ${new Date().toISOString()}
+    WHERE state IN ('queued', 'running')`;
+});

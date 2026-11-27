@@ -29,6 +29,13 @@ export type Me = Schemas["Me"];
 export type SavedView = Schemas["SavedView"];
 export type PlaylistResolveResult = Schemas["PlaylistResolveResult"];
 
+export interface PlaylistItemsList {
+  readonly items: ReadonlyArray<PlaylistItemDetail>;
+  readonly total: number;
+  readonly limit: number;
+  readonly offset: number;
+}
+
 export interface AssertionList {
   readonly items: ReadonlyArray<AssertionView>;
   readonly total: number;
@@ -265,7 +272,7 @@ export const createClient = (options: ClientOptions) => {
     remove: (playlistId: string) =>
       request<void>({ method: "DELETE", path: `/api/v1/playlists/${playlistId}` }),
     items: (playlistId: string, query?: Query) =>
-      request<Schemas["PlaylistItemList"]>({
+      request<PlaylistItemsList>({
         method: "GET",
         path: `/api/v1/playlists/${playlistId}/items`,
         query,

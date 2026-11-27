@@ -44,6 +44,28 @@ test("album, tags et page playlists", async ({ page }) => {
   await page.screenshot({ path: `${shots}/settings.png` });
 });
 
+test("tags : création puis application à un album", async ({ page }) => {
+  await page.getByRole("link", { name: "Tags" }).first().click();
+  await expect(page.getByRole("heading", { name: "Tags" })).toBeVisible();
+  const create = page.locator("form").filter({ hasText: "Nouveau tag" });
+  await create.getByRole("combobox").selectOption("custom");
+  await create.getByPlaceholder("slug").fill(`e2e-${Date.now()}`);
+  await create.getByPlaceholder("nom").fill("E2E Album");
+  await create.getByPlaceholder("nom").press("Enter");
+  await expect(page.getByText(/E2E Album/).first()).toBeVisible();
+
+  await page.getByRole("link", { name: "Albums" }).first().click();
+  await page.locator(".card").first().click();
+  await expect(page.getByText(/Tags de l'album/)).toBeVisible();
+  const panel = page.locator(".tag-panel").first();
+  await panel.getByRole("combobox").selectOption({ label: "custom · E2E Album" });
+  await panel.getByRole("button", { name: "Ajouter" }).click();
+  await panel.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(panel.getByText(/Tags enregistrés/)).toBeVisible();
+  await expect(panel.getByText(/E2E Album/).first()).toBeVisible();
+  await page.screenshot({ path: `${shots}/album-tags.png` });
+});
+
 test("mobile : onglets et navigation", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await page.goto("/login");

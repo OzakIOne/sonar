@@ -1,5 +1,5 @@
-import { Show, createEffect, createSignal } from "solid-js";
-import type { PlaylistResolveResult } from "@sonar/api-client";
+import { For, Show, createEffect, createSignal } from "solid-js";
+import type { PlaylistItemDetail, PlaylistResolveResult } from "@sonar/api-client";
 import { SonarApiError } from "@sonar/api-client";
 import { api } from "../lib/client.ts";
 import { focusPlaylist, inspector } from "../lib/inspector.ts";
@@ -11,6 +11,16 @@ export function RuleEditor() {
   const [rule, setRule] = createSignal("");
   const [message, setMessage] = createSignal("");
   const [preview, setPreview] = createSignal<PlaylistResolveResult | null>(null);
+  const [pins, setPins] = createSignal<ReadonlyArray<PlaylistItemDetail>>([]);
+
+  const loadItems = async (playlistId: string) => {
+    try {
+      const items = await api.playlists.items(playlistId, { limit: 200 });
+      setPins(items.items.filter((item) => item.origin !== "manual"));
+    } catch {
+      setPins([]);
+    }
+  };
 
   createEffect(() => {
     const current = inspector.playlist();
@@ -19,7 +29,20 @@ export function RuleEditor() {
     setRule(current.rule ?? "");
     setPreview(null);
     setMessage("");
+    void loadItems(current.id);
   });
+
+  const removePinned = async (trackId: string) => {
+    const current = inspector.playlist();
+    if (current === null) return;
+    try {
+      await api.playlists.removeItem(current.id, trackId);
+      await loadItems(current.id);
+      setPreview(null);
+    } catch (error) {
+      setMessage(error instanceof SonarApiError ? `${error.code} — ${error.detail}` : "Échec");
+    }
+  };
 
   const save = async () => {
     const current = inspector.playlist();
@@ -99,6 +122,25 @@ export function RuleEditor() {
                 {example}
               </button>
             ))}
+          </div>
+
+          <h3>Pins et exclusions</h3>
+          <div class="chips">
+            <For each={pins()}>
+              {(item) => (
+                <button
+                  type="button"
+                  class="chip"
+                  data-kind={item.origin === "pin" ? "ctx" : "gen"}
+                  onClick={() => void removePinned(item.track.id)}
+                >
+                  {item.origin === "pin" ? "pin" : "excl."} · {item.track.title} ×
+                </button>
+              )}
+            </For>
+            <Show when={pins().length === 0}>
+              <span class="muted">Aucun pin ni exclusion.</span>
+            </Show>
           </div>
 
           <div class="actions">

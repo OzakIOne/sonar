@@ -1,0 +1,192 @@
+import { Effect, Layer, Schema } from "effect";
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
+import { requireSession } from "../auth/service.ts";
+import * as read from "../library/read.ts";
+import { integerParam, limitParam, offsetParam, textParam } from "./params.ts";
+import { httpError } from "./problem.ts";
+import { respond } from "./respond.ts";
+
+const urlOf = (request: HttpServerRequest.HttpServerRequest): URL =>
+  new URL(request.url, "http://localhost");
+
+const sessionOf = (request: HttpServerRequest.HttpServerRequest, config: ServerConfigShape) => {
+  const token = request.cookies[config.sessionCookie];
+  return token;
+};
+
+const requireUser = (request: HttpServerRequest.HttpServerRequest, config: ServerConfigShape) =>
+  Effect.gen(function* () {
+    const token = sessionOf(request, config);
+    if (token === undefined) {
+      return yield* Effect.fail(httpError(401, "unauthenticated", "Session cookie required"));
+    }
+    return yield* requireSession(token);
+  });
+
+const pathParam = (url: URL): string => url.pathname.slice(url.pathname.lastIndexOf("/") + 1);
+
+export const listArtistsRoute = HttpRouter.add(
+  "GET",
+  "/api/v1/artists",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const config = yield* ServerConfig;
+      yield* requireUser(request, config);
+      const params = urlOf(request).searchParams;
+      const q = textParam(params, "q");
+      const sort = textParam(params, "sort");
+      const limit = yield* limitParam(params);
+      const offset = yield* offsetParam(params);
+      const result = yield* read.listArtists({ q, sort, limit, offset });
+      return yield* HttpServerResponse.json(result);
+    }),
+  ),
+);
+
+export const getArtistRoute = HttpRouter.add(
+  "GET",
+  "/api/v1/artists/:artistId",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const config = yield* ServerConfig;
+      yield* requireUser(request, config);
+      const artist = yield* read.getArtist(pathParam(urlOf(request)));
+      return yield* HttpServerResponse.json(artist);
+    }),
+  ),
+);
+
+export const listAlbumsRoute = HttpRouter.add(
+  "GET",
+  "/api/v1/albums",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const config = yield* ServerConfig;
+      yield* requireUser(request, config);
+      const params = urlOf(request).searchParams;
+      const q = textParam(params, "q");
+      const artistId = textParam(params, "artistId");
+      const releaseType = textParam(params, "releaseType");
+      const year = yield* integerParam(params, "year");
+      const sort = textParam(params, "sort");
+      const limit = yield* limitParam(params);
+      const offset = yield* offsetParam(params);
+      const result = yield* read.listAlbums({
+        q,
+        artistId,
+        year,
+        releaseType,
+        sort,
+        limit,
+        offset,
+      });
+      return yield* HttpServerResponse.json(result);
+    }),
+  ),
+);
+
+export const getAlbumRoute = HttpRouter.add(
+  "GET",
+  "/api/v1/albums/:albumId",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const config = yield* ServerConfig;
+      const session = yield* requireUser(request, config);
+      const album = yield* read.getAlbum(pathParam(urlOf(request)), session.user.id);
+      return yield* HttpServerResponse.json(album);
+    }),
+  ),
+);
+
+export const listTracksRoute = HttpRouter.add(
+  "GET",
+  "/api/v1/tracks",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const config = yield* ServerConfig;
+      const session = yield* requireUser(request, config);
+      const params = urlOf(request).searchParams;
+      const q = textParam(params, "q");
+      const albumId = textParam(params, "albumId");
+      const artistId = textParam(params, "artistId");
+      const tagId = textParam(params, "tagId");
+      const sort = textParam(params, "sort");
+      const limit = yield* limitParam(params);
+      const offset = yield* offsetParam(params);
+      const result = yield* read.listTracks({
+        q,
+        albumId,
+        artistId,
+        tagId,
+        sort,
+        limit,
+        offset,
+        userId: session.user.id,
+      });
+      return yield* HttpServerResponse.json(result);
+    }),
+  ),
+);
+
+export const getTrackRoute = HttpRouter.add(
+  "GET",
+  "/api/v1/tracks/:trackId",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const config = yield* ServerConfig;
+      const session = yield* requireUser(request, config);
+      const track = yield* read.getTrack(pathParam(urlOf(request)), session.user.id);
+      return yield* HttpServerResponse.json(track);
+    }),
+  ),
+);
+
+const SearchTypes = Schema.Array(Schema.Literals(["track", "album", "artist", "tag"]));
+
+export const searchRoute = HttpRouter.add(
+  "GET",
+  "/api/v1/search",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const config = yield* ServerConfig;
+      const session = yield* requireUser(request, config);
+      const params = urlOf(request).searchParams;
+      const q = textParam(params, "q");
+      if (q === undefined) {
+        return yield* Effect.fail(httpError(422, "invalid_body", "q is required"));
+      }
+      const rawTypes = params.getAll("types");
+      const parsedTypes = yield* Schema.decodeUnknownEffect(SearchTypes)(rawTypes).pipe(
+        Effect.mapError(() => httpError(422, "invalid_body", "unknown search type")),
+      );
+      const limit = yield* limitParam(params);
+      const offset = yield* offsetParam(params);
+      const result = yield* read.search({
+        q,
+        types: parsedTypes,
+        limit,
+        offset,
+        userId: session.user.id,
+      });
+      return yield* HttpServerResponse.json(result);
+    }),
+  ),
+);
+
+export const libraryRoutes = Layer.mergeAll(
+  listArtistsRoute,
+  getArtistRoute,
+  listAlbumsRoute,
+  getAlbumRoute,
+  listTracksRoute,
+  getTrackRoute,
+  searchRoute,
+);

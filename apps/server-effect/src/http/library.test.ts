@@ -1,0 +1,195 @@
+import { randomUUID } from "node:crypto";
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Effect } from "effect";
+import { SqlClient } from "effect/sql";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { databaseLayer } from "../db/database.ts";
+import { runMigrations } from "../db/migrate.ts";
+import { createWebHandler } from "./app.ts";
+
+interface TestApp {
+  readonly handle: (request: Request) => Promise<Response>;
+  readonly dispose: () => Promise<void>;
+  readonly filename: string;
+  readonly cookie: string;
+}
+
+const readJsonObject = async (response: Response): Promise<Record<string, unknown>> => {
+  const parsed: unknown = await response.json();
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error("expected a JSON object");
+  }
+  return Object.fromEntries(Object.entries(parsed));
+};
+
+const asRecord = (value: unknown): Record<string, unknown> => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("expected an object");
+  }
+  return Object.fromEntries(Object.entries(value));
+};
+
+const asRecords = (value: unknown): ReadonlyArray<Record<string, unknown>> =>
+  Array.isArray(value) ? value.map(asRecord) : [];
+
+const request = (
+  method: string,
+  path: string,
+  options: { cookie?: string; body?: unknown } = {},
+): Request => {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (options.cookie !== undefined) headers["cookie"] = options.cookie;
+  const init: RequestInit = { method, headers };
+  if (options.body !== undefined) init.body = JSON.stringify(options.body);
+  return new Request(`http://localhost${path}`, init);
+};
+
+const sessionCookie = (response: Response): string => {
+  const cookies = response.headers.getSetCookie();
+  const session = cookies.find((cookie) => cookie.startsWith("sonar_session="));
+  if (session === undefined) throw new Error("missing sonar_session cookie");
+  return session.split(";")[0] ?? "";
+};
+
+const seed = () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`INSERT INTO artists (id, name, sort_name, added_at, updated_at) VALUES
+      ('00000000-0000-7000-8000-000000000001', 'Étienne', 'Etienne', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
+      ('00000000-0000-7000-8000-000000000002', 'Nekfeu', 'Nekfeu', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`;
+    yield* sql`INSERT INTO albums (id, title, sort_title, year, release_date, release_type, added_at, updated_at) VALUES
+      ('00000000-0000-7000-8000-000000000010', 'Nuit Blanche', 'Nuit Blanche', 2023, '2023-05-21', 'album', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`;
+    yield* sql`INSERT INTO album_artists (album_id, artist_id, position, role) VALUES
+      ('00000000-0000-7000-8000-000000000010', '00000000-0000-7000-8000-000000000001', 0, 'primary')`;
+    yield* sql`INSERT INTO tracks (id, title, album_id, track_no, disc_no, duration_ms, path, format, added_at, updated_at, size_bytes) VALUES
+      ('00000000-0000-7000-8000-000000000100', 'Nuit Blanche', '00000000-0000-7000-8000-000000000010', 1, 1, 1000, '/tmp/a.flac', 'flac', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 100),
+      ('00000000-0000-7000-8000-000000000101', 'Soleil', '00000000-0000-7000-8000-000000000010', 2, 1, 2000, '/tmp/b.flac', 'flac', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 200)`;
+    yield* sql`INSERT INTO track_artists (track_id, artist_id, position, role) VALUES
+      ('00000000-0000-7000-8000-000000000100', '00000000-0000-7000-8000-000000000001', 0, 'primary'),
+      ('00000000-0000-7000-8000-000000000101', '00000000-0000-7000-8000-000000000001', 0, 'primary'),
+      ('00000000-0000-7000-8000-000000000101', '00000000-0000-7000-8000-000000000002', 1, 'featured')`;
+  });
+
+const createApp = async (): Promise<TestApp> => {
+  const filename = join(tmpdir(), `sonar-library-${randomUUID()}.db`);
+  await Effect.runPromise(Effect.provide(runMigrations, databaseLayer({ filename })));
+  await Effect.runPromise(Effect.provide(seed(), databaseLayer({ filename })));
+  const web = createWebHandler({ filename, secret: "test-secret" });
+  const setup = await web.handler(
+    request("POST", "/api/v1/auth/setup", {
+      body: { username: "owner", password: "correct horse" },
+    }),
+  );
+  return { handle: web.handler, dispose: web.dispose, filename, cookie: sessionCookie(setup) };
+};
+
+describe("library read API", () => {
+  let app: TestApp;
+
+  beforeEach(async () => {
+    app = await createApp();
+  });
+
+  afterEach(async () => {
+    await app.dispose();
+    await rm(app.filename, { force: true });
+    await rm(`${app.filename}-wal`, { force: true });
+    await rm(`${app.filename}-shm`, { force: true });
+  });
+
+  test("requires a session", async () => {
+    const response = await app.handle(request("GET", "/api/v1/tracks"));
+    expect(response.status).toBe(401);
+  });
+
+  test("lists artists with counts and accent-insensitive search", async () => {
+    const all = await app.handle(request("GET", "/api/v1/artists", { cookie: app.cookie }));
+    const body = await readJsonObject(all);
+    expect(body["total"]).toBe(2);
+    const items = body["items"];
+    expect(Array.isArray(items)).toBe(true);
+
+    const filtered = await app.handle(
+      request("GET", "/api/v1/artists?q=etienne", { cookie: app.cookie }),
+    );
+    const filteredBody = await readJsonObject(filtered);
+    expect(filteredBody["total"]).toBe(1);
+    expect(asRecords(filteredBody["items"])[0]?.["name"]).toBe("Étienne");
+  });
+
+  test("lists albums with computed counts and artists", async () => {
+    const response = await app.handle(request("GET", "/api/v1/albums", { cookie: app.cookie }));
+    const body = await readJsonObject(response);
+    const items = asRecords(body["items"]);
+    expect(items[0]).toMatchObject({ title: "Nuit Blanche", trackCount: 2, durationMs: 3000 });
+    expect(asRecords(items[0]?.["artists"])[0]?.["name"]).toBe("Étienne");
+  });
+
+  test("returns album detail with ordered tracks", async () => {
+    const response = await app.handle(
+      request("GET", "/api/v1/albums/00000000-0000-7000-8000-000000000010", { cookie: app.cookie }),
+    );
+    const body = await readJsonObject(response);
+    const tracks = asRecords(body["tracks"]);
+    expect(tracks).toHaveLength(2);
+    expect(tracks[0]?.["title"]).toBe("Nuit Blanche");
+  });
+
+  test("paginates, sorts and validates track queries", async () => {
+    const page = await app.handle(
+      request("GET", "/api/v1/tracks?limit=1&sort=title", { cookie: app.cookie }),
+    );
+    const pageBody = await readJsonObject(page);
+    expect(pageBody["total"]).toBe(2);
+    expect(asRecords(pageBody["items"]).length).toBe(1);
+    expect(asRecords(pageBody["items"])[0]?.["title"]).toBe("Nuit Blanche");
+
+    const tooLarge = await app.handle(
+      request("GET", "/api/v1/tracks?limit=500", { cookie: app.cookie }),
+    );
+    expect(tooLarge.status).toBe(422);
+    expect(await readJsonObject(tooLarge)).toMatchObject({ code: "invalid_limit" });
+
+    const badSort = await app.handle(
+      request("GET", "/api/v1/tracks?sort=bogus", { cookie: app.cookie }),
+    );
+    expect(badSort.status).toBe(422);
+    expect(await readJsonObject(badSort)).toMatchObject({ code: "invalid_sort" });
+  });
+
+  test("reads one track and reports unknown ids", async () => {
+    const found = await app.handle(
+      request("GET", "/api/v1/tracks/00000000-0000-7000-8000-000000000101", {
+        cookie: app.cookie,
+      }),
+    );
+    const body = await readJsonObject(found);
+    expect(body).toMatchObject({ title: "Soleil", albumTitle: "Nuit Blanche", playCount: 0 });
+    expect(asRecords(body["artists"]).length).toBe(2);
+
+    const missing = await app.handle(
+      request("GET", "/api/v1/tracks/00000000-0000-7000-8000-000000000999", {
+        cookie: app.cookie,
+      }),
+    );
+    expect(missing.status).toBe(404);
+    expect(await readJsonObject(missing)).toMatchObject({ code: "track_not_found" });
+  });
+
+  test("searches tracks, albums and artists", async () => {
+    const response = await app.handle(
+      request("GET", "/api/v1/search?q=nuit", { cookie: app.cookie }),
+    );
+    const body = await readJsonObject(response);
+    expect(asRecord(body["tracks"])["total"]).toBe(1);
+    expect(asRecord(body["albums"])["total"]).toBe(1);
+
+    const accent = await app.handle(
+      request("GET", "/api/v1/search?q=etienne&types=artist", { cookie: app.cookie }),
+    );
+    const accentBody = await readJsonObject(accent);
+    expect(asRecord(accentBody["artists"])["total"]).toBe(1);
+  });
+});

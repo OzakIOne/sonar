@@ -3,6 +3,7 @@ import { HttpRouter } from "effect/http";
 import { serverConfigLayer } from "../auth/server-config.ts";
 import { databaseLayer } from "../db/database.ts";
 import { authRoutes } from "./auth-routes.ts";
+import { libraryRoutes } from "./library-routes.ts";
 
 export interface AppOptions {
   readonly filename: string;
@@ -10,7 +11,7 @@ export interface AppOptions {
 }
 
 export const makeAppLayer = (options: AppOptions) =>
-  authRoutes.pipe(
+  Layer.merge(authRoutes, libraryRoutes).pipe(
     HttpRouter.provideRequest(
       Layer.merge(
         databaseLayer({ filename: options.filename }),

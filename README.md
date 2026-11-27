@@ -95,6 +95,7 @@ Détails : [packages/conformance/README.md](packages/conformance/README.md).
 Exploitation (Tailscale, sauvegardes, restauration, pannes) : [docs/runbook.md](docs/runbook.md).
 
 Description fonctionnelle détaillée et captures : [docs/product.md](docs/product.md).
+Commandes et résultats de vérification : [docs/verification.md](docs/verification.md).
 
 ## État vérifié (2026-11-27)
 

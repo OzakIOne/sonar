@@ -92,7 +92,7 @@ sonar est un serveur musical auto-hébergé pour une personne (puis sa famille).
 
 - Providers distants non branchés ; acquisition limitée au provider local.
 - Pas d'import réseau YouTube Music (export uniquement), pas d'importeur d'export sonar.
-- Démarrage hors-ligne non testé automatiquement ; seule la lecture de pistes épinglées l'est.
+- Démarrage hors-ligne et lecture épinglée testés en production ; la navigation vers toutes les pages hors-ligne dépend des chunks visités auparavant.
 - Retirer un pin supprime toutes les lignes de cette piste dans la playlist.
 - Cinq onglets mobiles seulement ; le reste passe par les réglages.
 - Arène backend B : fork buildé, timebox non lancé.

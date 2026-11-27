@@ -70,7 +70,6 @@ Workflow `.github/workflows/ci.yml` : `check`, `conformance`, `e2e`, `docker`. D
 
 ## Ce qui n'est PAS couvert
 
-- Démarrage hors-ligne complet (service worker précaché généré et servi, non testé par un e2e).
 - Providers Qobuz/Deezer/YouTube (interfaces seules, `503 provider_unavailable`).
 - Import réseau YouTube Music (export JSON uniquement).
 - Arena backend B : build et démarrage vérifiés, timebox non lancé, conformité non tentée.

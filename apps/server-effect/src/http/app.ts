@@ -6,6 +6,7 @@ import { databaseLayer } from "../db/database.ts";
 import { authRoutes } from "./auth-routes.ts";
 import { libraryRoutes } from "./library-routes.ts";
 import { mediaRoutes } from "./media-routes.ts";
+import { tagRoutes } from "./tag-routes.ts";
 import { jobsRoutes } from "./jobs-routes.ts";
 import { systemRoutes } from "./system-routes.ts";
 
@@ -17,7 +18,7 @@ export interface AppOptions {
 
 export const makeAppLayer = (options: AppOptions) =>
   Layer.merge(
-    Layer.merge(Layer.merge(authRoutes, libraryRoutes), mediaRoutes),
+    Layer.merge(Layer.merge(authRoutes, libraryRoutes), Layer.merge(mediaRoutes, tagRoutes)),
     Layer.merge(jobsRoutes, systemRoutes),
   ).pipe(
     HttpRouter.provideRequest(

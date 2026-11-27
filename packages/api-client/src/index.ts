@@ -26,6 +26,7 @@ export type PlaylistList = Schemas["PlaylistList"];
 export type TagList = Schemas["TagList"];
 export type Me = Schemas["Me"];
 export type SavedView = Schemas["SavedView"];
+export type PlaylistResolveResult = Schemas["PlaylistResolveResult"];
 
 export interface AssertionList {
   readonly items: ReadonlyArray<AssertionView>;
@@ -240,6 +241,11 @@ export const createClient = (options: ClientOptions) => {
         method: "GET",
         path: `/api/v1/playlists/${playlistId}/items`,
         query,
+      }),
+    removeItem: (playlistId: string, trackId: string) =>
+      request<void>({
+        method: "DELETE",
+        path: `/api/v1/playlists/${playlistId}/items/${trackId}`,
       }),
     addItem: (
       playlistId: string,

@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/solid-router";
+import { Link, createFileRoute } from "@tanstack/solid-router";
 import { For, Show, createSignal, onMount } from "solid-js";
 import type { Playlist } from "@sonar/api-client";
 import { SonarApiError } from "@sonar/api-client";
@@ -44,7 +44,7 @@ function PlaylistsPage() {
         </Show>
         <For each={playlists()}>
           {(playlist) => (
-            <div class="row">
+            <Link to="/playlists/$playlistId" params={{ playlistId: playlist.id }} class="row">
               <span class="chip" data-kind={playlist.mode === "manual" ? "gen" : "ctx"}>
                 {modeLabel[playlist.mode] ?? playlist.mode}
               </span>
@@ -55,7 +55,7 @@ function PlaylistsPage() {
                 </small>
               </div>
               <span class="mono muted">{Math.round(playlist.durationMs / 1000)}s</span>
-            </div>
+            </Link>
           )}
         </For>
       </div>

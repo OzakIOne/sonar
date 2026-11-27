@@ -372,3 +372,10 @@ h2 {
 .download:disabled {
   opacity: 0.5;
 }
+
+.actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 12px 0;
+}

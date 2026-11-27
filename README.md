@@ -12,7 +12,7 @@ Prérequis : Node ≥ 24, pnpm 12, ffmpeg/ffprobe.
 
 ```bash
 pnpm install
-pnpm lint && pnpm typecheck && pnpm test && pnpm fmt:check
+pnpm check
 pnpm check:contract
 pnpm --filter @sonar/server-effect db:migrate
 pnpm --filter @sonar/server-effect server   # http://127.0.0.1:8080

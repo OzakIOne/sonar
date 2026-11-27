@@ -5,12 +5,10 @@ Dernière passe : 2026-11-27, macOS arm64, Node 24.11, pnpm 12.23, ffmpeg 8, Go 
 ## Contrôles locaux
 
 ```bash
-pnpm lint        # oxlint --type-check --type-aware — 0 warning
-pnpm typecheck   # 6 paquets — OK
-pnpm test        # 22 fichiers, 76 tests
-pnpm fmt:check   # oxfmt — clean
-pnpm check:contract  # Ruby — OK
+pnpm check       # lint + typecheck + tests + fmt + contrat — tout doit passer
 ```
+
+Dernier passage : 0 warning, 6 paquets OK, 22 fichiers / 76 tests, format clean, contrat OK.
 
 ## Conformance (juge du contrat)
 

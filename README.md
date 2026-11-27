@@ -97,6 +97,7 @@ Exploitation (Tailscale, sauvegardes, restauration, pannes) : [docs/runbook.md](
 
 Description fonctionnelle détaillée et captures : [docs/product.md](docs/product.md).
 Commandes et résultats de vérification : [docs/verification.md](docs/verification.md).
+Passation et décisions en attente : [docs/handoff.md](docs/handoff.md).
 
 ## État vérifié (2026-11-27)
 

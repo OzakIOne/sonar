@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>sonar — aperçu mobile</title>
+    <style>
+      body {
+        margin: 0;
+        background: #0b0c0e;
+        color: #8b919c;
+        font: 12px system-ui;
+        display: grid;
+        place-items: center;
+        min-height: 100vh;
+      }
+      .device {
+        width: 390px;
+        height: 780px;
+        border: 10px solid #22262c;
+        border-radius: 34px;
+        overflow: hidden;
+        background: #0b0c0e;
+      }
+      .device iframe {
+        width: 100%;
+        height: 100%;
+        border: 0;
+      }
+      p {
+        margin: 10px;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <div>
+      <div class="device"><iframe src="/login" title="sonar mobile"></iframe></div>
+      <p>viewport 390 × 780 — vérification de la console repliée</p>
+    </div>
+  </body>
+</html>

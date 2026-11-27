@@ -417,6 +417,7 @@ h3 {
 .console {
   display: grid;
   grid-template-columns: 170px minmax(0, 1fr) 300px;
+  align-content: start;
   min-height: calc(100vh - 46px);
 }
 .rail {

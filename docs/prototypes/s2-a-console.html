@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sonar — prototype A, console dense</title>
+<style>
+  :root{--bg:#0b0c0e;--surface:#14161a;--fg:#eceef2;--muted:#8b919c;--border:#262a31;--accent:#7c9cff;--warn:#e8b45c}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.4 -apple-system,"SF Pro Text",Inter,system-ui,sans-serif;height:100vh;display:flex;overflow:hidden}
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+  .rail{width:52px;border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;gap:14px;padding:14px 0;color:var(--muted);font-size:16px}
+  .rail .on{color:var(--fg)}
+  .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  header{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--border)}
+  header input{flex:1;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:7px 10px;color:var(--fg)}
+  .kbd{font-family:ui-monospace,Menlo,monospace;font-size:10px;color:var(--muted);border:1px solid var(--border);border-radius:4px;padding:1px 5px}
+  .body{flex:1;display:flex;min-height:0}
+  .list{flex:1;overflow:auto}
+  .head,.row{display:grid;grid-template-columns:34px 1fr 210px 90px 70px;gap:10px;align-items:center;padding:7px 14px;border-bottom:1px solid #1b1e23}
+  .head{font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);position:sticky;top:0;background:var(--bg);z-index:1}
+  .row{cursor:default;user-select:none}
+  .row:hover{background:#171a1f}
+  .row.sel{background:#1c2130;box-shadow:inset 2px 0 0 var(--accent)}
+  .row.playing .num{color:var(--accent)}
+  .num{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:var(--muted)}
+  .title{font-weight:560;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .title small{display:block;font-weight:400;color:var(--muted);font-size:11px}
+  .chips{display:flex;gap:4px;flex-wrap:nowrap;overflow:hidden}
+  .chip{font-size:10px;padding:2px 7px;border-radius:999px;border:1px solid var(--border);color:var(--muted);white-space:nowrap}
+  .chip.ctx{color:var(--warn);border-color:#4a3a1f;background:#241d10}
+  .chip.gen{color:var(--accent);border-color:#2b3a5f;background:#141a26}
+  .inspector{width:300px;border-left:1px solid var(--border);padding:16px;overflow:auto}
+  .inspector h2{font-size:13.5px;margin:0 0 2px}
+  .inspector .sub{color:var(--muted);font-size:11.5px;margin-bottom:14px}
+  .tags{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 18px}
+  .field{border-top:1px solid var(--border);padding-top:12px;margin-top:12px}
+  .field b{display:block;font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+  .rule{font-family:ui-monospace,Menlo,monospace;font-size:11px;line-height:1.8;color:var(--fg)}
+  .rule em{color:var(--accent);font-style:normal}
+  .note{color:var(--muted);font-size:10.5px;margin-top:6px}
+  footer{border-top:1px solid var(--border);padding:9px 14px;display:flex;gap:12px;align-items:center}
+  .play{width:28px;height:28px;border-radius:50%;background:var(--fg);color:#000;display:grid;place-items:center;font-size:11px}
+  .progress{flex:1;height:3px;background:var(--border);border-radius:2px;overflow:hidden;cursor:pointer}
+  .progress i{display:block;height:100%;width:0;background:var(--fg)}
+  .now{width:230px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .now small{color:var(--muted)}
+  .time{font-family:ui-monospace,Menlo,monospace;font-size:10.5px;color:var(--muted)}
+  .palette{position:fixed;inset:0;background:#000a;display:none;place-items:start center;padding-top:12vh;z-index:20}
+  .palette.on{display:grid}
+  .palette .box{width:520px;background:var(--bg);border:1px solid var(--border);border-radius:10px;box-shadow:0 30px 80px #000a;overflow:hidden}
+  .palette input{width:100%;background:transparent;border:0;border-bottom:1px solid var(--border);padding:12px 14px;color:var(--fg);font:inherit;outline:none}
+  .palette .item{display:flex;gap:8px;align-items:center;padding:8px 14px;font-size:12px;color:var(--muted)}
+  .palette .item.on{background:#1b2130;color:var(--fg)}
+  .palette .item .k{margin-left:auto;font-size:10px;color:var(--muted)}
+  #login{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:30}
+  #login form{width:300px;display:flex;flex-direction:column;gap:10px;background:var(--surface);border:1px solid var(--border);padding:22px;border-radius:10px}
+  #login input{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px 10px;color:var(--fg)}
+  #login button{background:var(--fg);color:#000;border-radius:6px;padding:9px;font-weight:600}
+  #login .hint{color:var(--muted);font-size:11px}
+  #login .err{color:#ff7a7a;font-size:11px;min-height:14px}
+</style>
+</head>
+<body>
+<div id="login">
+  <form id="loginForm">
+    <b>sonar · prototype A</b>
+    <span class="hint">Compte owner du serveur de démo</span>
+    <input id="username" placeholder="utilisateur" autocomplete="username">
+    <input id="password" type="password" placeholder="mot de passe" autocomplete="current-password">
+    <span class="err" id="loginError"></span>
+    <button type="submit">Entrer</button>
+  </form>
+</div>
+
+<div class="rail">
+  <span class="on">▤</span><span>⌕</span><span>♫</span><span>✦</span><span style="margin-top:auto">⚙</span>
+</div>
+
+<div class="main">
+  <header>
+    <input id="search" placeholder="filtrer la bibliothèque…">
+    <span class="kbd">/</span>
+    <span class="kbd">⌘K</span>
+    <span class="kbd">space</span>
+  </header>
+  <div class="body">
+    <div class="list">
+      <div class="head"><span>#</span><span>piste</span><span>tags (démo S3)</span><span>durée</span><span>ajout</span></div>
+      <div id="rows"></div>
+    </div>
+    <aside class="inspector">
+      <h2 id="insTitle">—</h2>
+      <div class="sub" id="insSub">sélectionne une piste</div>
+      <div class="tags" id="insTags"></div>
+      <div class="field">
+        <b>playlist hybride · démo</b>
+        <div class="rule" id="insRule">règle : <em>genre=rap-fr</em> ∧ <em>contexte=soirée</em><br>pins 3 · exclusions 1</div>
+      </div>
+      <div class="field">
+        <b>provenance (démo)</b>
+        <div class="rule">contexte=soirée · <em>manuel</em><br>genre=rap-fr · <em>album</em></div>
+        <div class="note">Les tags réels arrivent en S3. Ici, données de démonstration stables.</div>
+      </div>
+    </aside>
+  </div>
+  <footer>
+    <button class="play" id="play">▶</button>
+    <div class="progress" id="progress"><i></i></div>
+    <div class="now" id="now"><small>aucune lecture</small></div>
+    <span class="time" id="time">0:00 / 0:00</span>
+  </footer>
+</div>
+
+<div class="palette" id="palette">
+  <div class="box">
+    <input id="paletteInput" placeholder="tagger, ajouter à une playlist, filtrer…">
+    <div class="item on">contexte: soirée <span class="k">⏎</span></div>
+    <div class="item">genre: rap-fr <span class="k">⏎</span></div>
+    <div class="item">ajouter à « Rap FR soirée » <span class="k">⇥</span></div>
+    <div class="item">règle: énergie ≥ 3 <span class="k">⏎</span></div>
+  </div>
+</div>
+
+<audio id="audio"></audio>
+<script>
+const state = { tracks: [], index: 0 };
+const tagsFor = (track) => {
+  const seed = [...String(track.title)].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  const party = seed % 2 === 0;
+  return [{ label: "rap-fr", kind: "gen" }, ...(party ? [{ label: "soirée", kind: "ctx" }] : [])];
+};
+const fmt = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, "0")}`;
+const el = (id) => document.getElementById(id);
+
+async function api(path, options = {}) {
+  const response = await fetch(path, { credentials: "same-origin", ...options });
+  if (response.status === 401) throw new Error("unauthenticated");
+  return response;
+}
+
+async function login(username, password) {
+  const response = await fetch("/api/v1/auth/login", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "same-origin",
+    body: JSON.stringify({ username, password }),
+  });
+  if (!response.ok) throw new Error(`login ${response.status}`);
+  const body = await response.json();
+  window.__csrf = body.csrfToken;
+}
+
+async function load() {
+  const response = await api("/api/v1/tracks?limit=200&sort=album");
+  const body = await response.json();
+  state.tracks = body.items;
+  render();
+  select(0);
+}
+
+function render() {
+  const filter = el("search").value.toLowerCase();
+  const rows = el("rows");
+  rows.innerHTML = "";
+  state.tracks
+    .filter((track) => !filter || `${track.title} ${track.artists.map((a) => a.name).join(" ")} ${track.albumTitle}`.toLowerCase().includes(filter))
+    .forEach((track) => {
+      const row = document.createElement("div");
+      row.className = "row";
+      row.dataset.id = track.id;
+      const tags = tagsFor(track).map((tag) => `<span class="chip ${tag.kind}">${tag.label}</span>`).join("");
+      row.innerHTML = `<span class="num">${track.trackNo ?? "·"}</span>
+        <span class="title">${track.title}<small>${track.artists.map((a) => a.name).join(" · ")} — ${track.albumTitle}</small></span>
+        <span class="chips">${tags}</span>
+        <span class="num">${fmt(track.durationMs)}</span>
+        <span class="num">${String(track.addedAt ?? "").slice(5, 10)}</span>`;
+      row.addEventListener("click", () => { select(state.tracks.indexOf(track)); });
+      row.addEventListener("dblclick", () => { play(state.tracks.indexOf(track)); });
+      rows.appendChild(row);
+    });
+  renderSelection();
+}
+
+function select(index) {
+  if (index < 0 || index >= state.tracks.length) return;
+  state.index = index;
+  const track = state.tracks[index];
+  el("insTitle").textContent = track.title;
+  el("insSub").textContent = `${track.artists.map((a) => a.name).join(" · ")} — ${track.albumTitle}`;
+  el("insTags").innerHTML = tagsFor(track)
+    .map((tag) => `<span class="chip ${tag.kind}">${tag.label} ×</span>`)
+    .join("") + '<span class="chip">ajouter…</span>';
+  renderSelection();
+}
+
+function renderSelection() {
+  [...document.querySelectorAll(".row")].forEach((row) => {
+    const track = state.tracks[state.index];
+    row.classList.toggle("sel", track !== undefined && row.dataset.id === track.id);
+    row.classList.toggle("playing", track !== undefined && row.dataset.id === track.id && !el("audio").paused);
+  });
+}
+
+function play(index) {
+  const track = state.tracks[index];
+  if (track === undefined) return;
+  state.index = index;
+  const audio = el("audio");
+  const format = audio.canPlayType('audio/mp4; codecs="mp4a.40.2"') ? "aac" : "opus";
+  audio.src = `/api/v1/stream/${track.id}?format=${format}`;
+  audio.play();
+  el("now").innerHTML = `${track.title} <small>— ${track.artists.map((a) => a.name).join(" · ")}</small>`;
+  el("play").textContent = "❚❚";
+  renderSelection();
+}
+
+el("play").addEventListener("click", () => {
+  const audio = el("audio");
+  if (audio.paused) play(state.index);
+  else audio.pause();
+});
+el("audio").addEventListener("play", () => { el("play").textContent = "❚❚"; renderSelection(); });
+el("audio").addEventListener("pause", () => { el("play").textContent = "▶"; renderSelection(); });
+el("audio").addEventListener("timeupdate", () => {
+  const audio = el("audio");
+  const ratio = audio.duration ? audio.currentTime / audio.duration : 0;
+  el("progress").firstElementChild.style.width = `${Math.round(ratio * 100)}%`;
+  el("time").textContent = `${fmt(audio.currentTime * 1000)} / ${fmt((audio.duration || 0) * 1000)}`;
+});
+el("progress").addEventListener("click", (event) => {
+  const audio = el("audio");
+  if (!audio.duration) return;
+  const ratio = event.offsetX / el("progress").clientWidth;
+  audio.currentTime = ratio * audio.duration;
+});
+el("search").addEventListener("input", () => { render(); renderSelection(); });
+
+const palette = el("palette");
+const togglePalette = () => { palette.classList.toggle("on"); if (palette.classList.contains("on")) el("paletteInput").focus(); };
+document.addEventListener("keydown", (event) => {
+  if (event.key === "/" && document.activeElement !== el("search")) { event.preventDefault(); el("search").focus(); return; }
+  if (event.metaKey && event.key.toLowerCase() === "k") { event.preventDefault(); togglePalette(); return; }
+  if (event.key === "Escape") { palette.classList.remove("on"); el("search").blur(); return; }
+  if (palette.classList.contains("on")) return;
+  if (event.key === "ArrowDown") { event.preventDefault(); select(Math.min(state.index + 1, state.tracks.length - 1)); }
+  if (event.key === "ArrowUp") { event.preventDefault(); select(Math.max(state.index - 1, 0)); }
+  if (event.key === "Enter") { event.preventDefault(); play(state.index); }
+  if (event.key === " ") { event.preventDefault(); el("play").click(); }
+});
+palette.addEventListener("click", (event) => { if (event.target === palette) palette.classList.remove("on"); });
+
+el("loginForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  el("loginError").textContent = "";
+  try {
+    await login(el("username").value, el("password").value);
+    el("login").style.display = "none";
+    await load();
+  } catch (error) {
+    el("loginError").textContent = "Connexion refusée. Vérifie le compte owner.";
+  }
+});
+</script>
+</body>
+</html>

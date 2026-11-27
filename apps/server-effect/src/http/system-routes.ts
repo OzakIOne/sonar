@@ -3,12 +3,14 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { Effect, FileSystem, Layer, Result } from "effect";
-import { HttpRouter, HttpServerResponse } from "effect/http";
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { SqlClient } from "effect/sql";
 import { parse } from "yaml";
 import { ServerConfig } from "../auth/server-config.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
+
+const PROTOTYPES_ENABLED = process.env["SONAR_PROTOTYPES"] === "1";
 
 const VERSION = process.env["SONAR_VERSION"] ?? "1.0.0";
 const COMMIT = process.env["SONAR_COMMIT"] ?? "dev";
@@ -131,4 +133,45 @@ export const openapiRoute = HttpRouter.add(
   ),
 );
 
-export const systemRoutes = Layer.merge(healthRoute, Layer.merge(versionRoute, openapiRoute));
+const prototypeDirectory = (): string | null => {
+  if (!PROTOTYPES_ENABLED) return null;
+  let directory = process.cwd();
+  for (let depth = 0; depth < 8; depth += 1) {
+    const candidate = resolve(directory, "docs/prototypes");
+    if (existsSync(candidate)) return candidate;
+    const parent = resolve(directory, "..");
+    if (parent === directory) break;
+    directory = parent;
+  }
+  return null;
+};
+
+const prototypeRoute = HttpRouter.add(
+  "GET",
+  "/prototypes/*",
+  Effect.gen(function* () {
+    const root = prototypeDirectory();
+    if (root === null) return HttpServerResponse.empty({ status: 404 });
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const name = decodeURIComponent(
+      new URL(request.url, "http://localhost").pathname.replace("/prototypes/", ""),
+    );
+    if (name.length === 0 || name.includes("..") || name.includes("/")) {
+      return HttpServerResponse.empty({ status: 404 });
+    }
+    const path = resolve(root, name);
+    const content = yield* Effect.result(Effect.promise(() => readFile(path, "utf8")));
+    if (Result.isFailure(content)) return HttpServerResponse.empty({ status: 404 });
+    const contentType = name.endsWith(".css")
+      ? "text/css"
+      : name.endsWith(".js")
+        ? "text/javascript"
+        : "text/html; charset=utf-8";
+    return HttpServerResponse.text(content.success, { contentType });
+  }),
+);
+
+export const systemRoutes = Layer.merge(
+  healthRoute,
+  Layer.merge(versionRoute, Layer.merge(openapiRoute, prototypeRoute)),
+);

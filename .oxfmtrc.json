@@ -8,6 +8,7 @@
     "**/generated.ts",
     "**/routeTree.gen.ts",
     "test-results/**",
-    "playwright-report/**"
+    "playwright-report/**",
+    "apps/web/public/sw.js"
   ]
 }

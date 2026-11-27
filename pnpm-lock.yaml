@@ -238,6 +238,8 @@ importers:
 
   packages/contract: {}
 
+  packages/i18n: {}
+
 packages:
 
   '@borewit/text-codec@0.2.3':

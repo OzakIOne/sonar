@@ -53,11 +53,29 @@ function RootDocument(props: { children: Solid.JSX.Element }) {
             <Link to="/" activeOptions={{ exact: true }} activeProps={{ class: "active" }}>
               {t("nav.library")}
             </Link>
+            <Link to="/albums" activeProps={{ class: "active" }}>
+              Albums
+            </Link>
+            <Link to="/artists" activeProps={{ class: "active" }}>
+              Artistes
+            </Link>
             <Link to="/tags" activeProps={{ class: "active" }}>
               {t("nav.tags")}
             </Link>
             <Link to="/playlists" activeProps={{ class: "active" }}>
               {t("nav.playlists")}
+            </Link>
+            <Link to="/discover" activeProps={{ class: "active" }}>
+              Découvrir
+            </Link>
+            <Link to="/offline" activeProps={{ class: "active" }}>
+              Hors-ligne
+            </Link>
+            <Link to="/query" activeProps={{ class: "active" }}>
+              {t("nav.query")}
+            </Link>
+            <Link to="/queue" activeProps={{ class: "active" }}>
+              {t("nav.queue")}
             </Link>
             <Link to="/settings" activeProps={{ class: "active" }}>
               {t("nav.settings")}

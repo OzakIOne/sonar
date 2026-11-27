@@ -408,3 +408,8 @@ h3 {
 .danger {
   color: #ff7a7a;
 }
+
+.primary.small {
+  padding: 5px 10px;
+  font-size: 11px;
+}

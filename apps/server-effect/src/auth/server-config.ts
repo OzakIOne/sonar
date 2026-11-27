@@ -11,6 +11,9 @@ export interface ServerConfigShape {
   readonly inboxDir: string;
   readonly databasePath: string;
   readonly acquisitionManifestPath: string;
+  readonly lastfmApiKey: string | undefined;
+  readonly lastfmSharedSecret: string | undefined;
+  readonly scrobbleOffline: boolean;
   readonly cacheDir: string;
   readonly transcodeCacheBytes: number;
 }
@@ -33,6 +36,9 @@ export const serverConfigLayer = (
     inboxDir: process.env.SONAR_INBOX_DIR ?? "./data/inbox",
     databasePath: process.env.SONAR_DB_PATH ?? "./data/sonar.db",
     acquisitionManifestPath: process.env.SONAR_ACQUISITION_MANIFEST ?? "",
+    lastfmApiKey: process.env.SONAR_LASTFM_API_KEY ?? process.env.LASTFM_API_KEY,
+    lastfmSharedSecret: process.env.SONAR_LASTFM_SHARED_SECRET ?? process.env.LASTFM_SHARED_SECRET,
+    scrobbleOffline: process.env.SONAR_SCROBBLE_OFFLINE === "1",
     cacheDir: process.env.SONAR_CACHE_DIR ?? "./data/cache",
     transcodeCacheBytes: Number(process.env.SONAR_TRANSCODE_CACHE_BYTES ?? 2 * 1024 * 1024 * 1024),
     ...overrides,

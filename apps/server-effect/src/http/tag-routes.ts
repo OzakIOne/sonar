@@ -3,6 +3,7 @@ import { SqlClient } from "effect/sql";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
 import * as tags from "../repositories/tags.ts";
+import * as read from "../library/read.ts";
 import { requireCsrf, requireUser, sessionToken } from "./guards.ts";
 import { limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
@@ -318,6 +319,33 @@ const replaceArtistTagsRoute = assertionTargetRoute(
   "artist",
 );
 
+export const listTagTracksRoute = HttpRouter.add(
+  "GET",
+  "/api/v1/tags/:tagId/tracks",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const config = yield* ServerConfig;
+      const session = yield* requireUser(request, config);
+      const parts = pathParts(urlOf(request));
+      const tagId = parts[parts.length - 2] ?? "";
+      const tag = yield* tags.getTag(tagId);
+      if (Option.isNone(tag)) {
+        return yield* Effect.fail(httpError(404, "tag_not_found", "Unknown tag"));
+      }
+      const params = urlOf(request).searchParams;
+      const result = yield* read.listTracksForTag({
+        tagId,
+        sort: textParam(params, "sort"),
+        limit: yield* limitParam(params),
+        offset: yield* offsetParam(params),
+        userId: session.user.id,
+      });
+      return yield* HttpServerResponse.json(result);
+    }),
+  ),
+);
+
 export const bulkTagRoute = HttpRouter.add(
   "POST",
   "/api/v1/tags/bulk",
@@ -349,6 +377,7 @@ export const tagRoutes = Layer.mergeAll(
   addAliasRoute,
   removeAliasRoute,
   replaceParentsRoute,
+  listTagTracksRoute,
   trackTagsRoute,
   replaceTrackTagsRoute,
   albumTagsRoute,

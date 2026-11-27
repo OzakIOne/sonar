@@ -66,6 +66,8 @@ SONAR_BASE_URL=http://127.0.0.1:8080 pnpm conformance
 
 Détails : [packages/conformance/README.md](packages/conformance/README.md).
 
+Exploitation (Tailscale, sauvegardes, restauration, pannes) : [docs/runbook.md](docs/runbook.md).
+
 ## Arborescence
 
 ```

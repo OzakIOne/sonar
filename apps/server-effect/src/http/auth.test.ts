@@ -49,6 +49,14 @@ const sessionCookie = (response: Response): string => {
   return session.split(";")[0] ?? "";
 };
 
+const asRecord = (value: unknown): Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value))
+    : {};
+
+const asRecordArray = (value: unknown): ReadonlyArray<Record<string, unknown>> =>
+  Array.isArray(value) ? value.map(asRecord) : [];
+
 const csrfOf = (body: Record<string, unknown>): string => {
   const value = body["csrfToken"];
   if (typeof value !== "string") throw new Error("missing csrfToken");
@@ -132,6 +140,22 @@ describe("auth", () => {
     );
     expect(right.status).toBe(200);
     expect((await readJsonObject(right))["user"]).toMatchObject({ username: "owner" });
+  });
+
+  test("lists users for the owner", async () => {
+    const setup = await app.handle(
+      jsonRequest("POST", "/api/v1/auth/setup", {
+        body: { username: "owner", password: "correct horse" },
+      }),
+    );
+    const cookie = sessionCookie(setup);
+    const response = await app.handle(jsonRequest("GET", "/api/v1/users", { cookie }));
+    expect(response.status).toBe(200);
+    const body = await readJsonObject(response);
+    expect(body["total"]).toBe(1);
+    const items = asRecordArray(body["items"]);
+    expect(items[0]).toMatchObject({ username: "owner", role: "owner" });
+    expect(asRecord(items[0]?.["scrobbling"])["listenbrainzConnected"]).toBe(false);
   });
 
   test("requires the session cookie for me", async () => {

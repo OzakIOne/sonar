@@ -12,7 +12,10 @@ import {
 } from "../auth/service.ts";
 import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
 import { HttpError, httpError } from "./problem.ts";
+import { requireUser } from "./guards.ts";
+import { listUsers } from "../repositories/users.ts";
 import { respond } from "./respond.ts";
+import { limitParam, offsetParam } from "./params.ts";
 
 const SetupRequest = Schema.Struct({
   username: Schema.String,
@@ -194,6 +197,46 @@ export const updateMeRoute = HttpRouter.add(
   ),
 );
 
+export const listUsersRoute = HttpRouter.add(
+  "GET",
+  "/api/v1/users",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const config = yield* ServerConfig;
+      const session = yield* requireUser(request, config);
+      if (session.user.role !== "owner") {
+        return yield* Effect.fail(httpError(403, "forbidden", "Owner only"));
+      }
+      const url = new URL(request.url, "http://localhost");
+      const limit = yield* limitParam(url.searchParams);
+      const offset = yield* offsetParam(url.searchParams);
+      const listed = yield* listUsers({ limit, offset });
+      const items = listed.rows.map((row) => ({
+        id: row.id,
+        username: row.username,
+        displayName: row.display_name,
+        role: row.role,
+        createdAt: row.created_at,
+        lastSeenAt: row.last_seen_at,
+        scrobbling: {
+          enabled: row.scrobbling_enabled === 1,
+          lastfmConnected: row.lastfm_connected === 1,
+          lastfmUsername: row.lastfm_username,
+          listenbrainzConnected: row.listenbrainz_connected === 1,
+          listenbrainzUsername: null,
+        },
+      }));
+      return yield* HttpServerResponse.json({
+        items,
+        total: listed.total,
+        limit,
+        offset,
+      });
+    }),
+  ),
+);
+
 export const logoutRoute = HttpRouter.add(
   "POST",
   "/api/v1/auth/logout",
@@ -224,4 +267,5 @@ export const authRoutes = Layer.mergeAll(
   meRoute,
   updateMeRoute,
   logoutRoute,
+  listUsersRoute,
 );

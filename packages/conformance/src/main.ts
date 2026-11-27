@@ -384,6 +384,16 @@ await check("tags: precedence between track and album assertions", async () => {
     .filter((view) => asRecord(view["tag"])["facet"] === "genre")
     .map((view) => asRecord(view["tag"])["slug"]);
   assert(genres.includes("rap-fr") && genres.includes("rap"), "multi-valued inheritance failed");
+
+  const users = await call("GET", "/api/v1/users");
+  assert(users.status === 200, `users answered ${users.status}`);
+  expectSchema("listUsers", 200, users.json);
+  assert(Number(asRecord(users.json)["total"]) === 1, "expected the single owner account");
+
+  const tagTracks = await call("GET", `/api/v1/tags/${rapFrId}/tracks`);
+  assert(tagTracks.status === 200, `tag tracks answered ${tagTracks.status}`);
+  expectSchema("listTagTracks", 200, tagTracks.json);
+  assert(Number(asRecord(tagTracks.json)["total"]) >= 1, "tag tracks returned nothing");
 });
 
 await check("query: DSL applies precedence and parents", async () => {

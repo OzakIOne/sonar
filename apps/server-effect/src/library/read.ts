@@ -606,3 +606,21 @@ export const tracksByIds = (ids: ReadonlyArray<string>, userId: string) =>
       return track === undefined ? [] : [track];
     });
   });
+
+export const listTracksForTag = (input: {
+  readonly tagId: string;
+  readonly sort: string | undefined;
+  readonly limit: number;
+  readonly offset: number;
+  readonly userId: string;
+}) =>
+  queryTracks({
+    q: undefined,
+    albumId: undefined,
+    artistId: undefined,
+    tagId: input.tagId,
+    sort: input.sort,
+    limit: input.limit,
+    offset: input.offset,
+    userId: input.userId,
+  });

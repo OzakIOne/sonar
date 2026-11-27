@@ -260,6 +260,30 @@ describe("tags API", () => {
     expect(items.length).toBeGreaterThan(0);
   });
 
+  test("lists tracks effectively carrying a tag", async () => {
+    const rap = await readJson(await createTag({ facet: "genre", slug: "rap", name: "Rap" }));
+    await app.handle(
+      request("PUT", "/api/v1/tracks/00000000-0000-7000-8000-000000000100/tags", {
+        ...mutate(),
+        body: { assertions: [{ tagId: rap["id"], value: null }] },
+      }),
+    );
+    const listed = await app.handle(
+      request("GET", `/api/v1/tags/${String(rap["id"])}/tracks`, auth()),
+    );
+    expect(listed.status).toBe(200);
+    const body = await readJson(listed);
+    expect(body["total"]).toBe(1);
+    expect((body["items"] as ReadonlyArray<Record<string, unknown>>)[0]?.["title"]).toBe(
+      "Nuit Blanche",
+    );
+
+    const missing = await app.handle(
+      request("GET", "/api/v1/tags/00000000-0000-7000-8000-000000000999/tracks", auth()),
+    );
+    expect(missing.status).toBe(404);
+  });
+
   test("deletes a tag and its assertions", async () => {
     const rap = await readJson(await createTag({ facet: "genre", slug: "rap", name: "Rap" }));
     await app.handle(

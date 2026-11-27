@@ -4,6 +4,8 @@ Application musicale self-hosted : serveur chez soi, clients connectés, bibliot
 
 Le contrat HTTP gelé vit dans [docs/spec/contract/openapi.yaml](docs/spec/contract/openapi.yaml) ; les décisions dans [docs/spec/00-decisions.md](docs/spec/00-decisions.md). Le juge de l'arène (backend Effect vs fork Navidrome) est la suite de conformité.
 
+![Bibliothèque](docs/screens/library.png)
+
 ## Développement
 
 Prérequis : Node ≥ 24, pnpm 12, ffmpeg/ffprobe.
@@ -91,6 +93,8 @@ SONAR_BASE_URL=http://127.0.0.1:8080 pnpm conformance
 Détails : [packages/conformance/README.md](packages/conformance/README.md).
 
 Exploitation (Tailscale, sauvegardes, restauration, pannes) : [docs/runbook.md](docs/runbook.md).
+
+Description fonctionnelle détaillée et captures : [docs/product.md](docs/product.md).
 
 ## État vérifié (2026-11-27)
 

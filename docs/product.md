@@ -1,0 +1,96 @@
+# sonar — ce que l'application fait réellement
+
+Document de comportement, pas de promesse marketing. Il décrit ce qu'un utilisateur voit et ce que le serveur accepte, avec les limites constatées.
+
+## Le produit
+
+sonar est un serveur musical auto-hébergé pour une personne (puis sa famille). On y possède sa bibliothèque, on la tague plus finement qu'ailleurs, et on compose des playlists qui combinent règles et exceptions. Les fichiers restent sur le disque ; la base décrit les métadonnées riches.
+
+![Bibliothèque](screens/library.png)
+
+## Bibliothèque
+
+- Le scan importe les fichiers par **hardlink** dans l'arbre géré : aucun octet audio dupliqué, la source peut rester où elle est.
+- Chaque piste importée connaît son format, sa durée, son album, ses artistes, son ISRC/MBID quand ils existent, et son emplacement.
+- Le scan est incrémental : les fichiers disparus passent `missing`, les nouveaux apparaissent. Un scan interrompu est marqué `failed/interrupted` au redémarrage.
+- 10 000 pistes : scan froid ~8,5 s, chaud ~0,5 s (machine de développement, disque local).
+
+## Lecture
+
+- Le serveur sert le fichier avec `Range`, `ETag`, `HEAD` et `304` ; les réponses 206/416 sont testées.
+- Les formats non supportés par le navigateur sont transcodés en **AAC** (priorité) ou **Opus** dans un cache LRU borné.
+- Le client utilise un `<audio>` unique et **MediaSession** : titre, artiste, pochette, pause/play, précédent/suivant — y compris les boutons du casque et de l'écran verrouillé.
+- Pas de gapless, pas de crossfade : choix assumé (impossible en PWA), écrit dans l'ADR-0011.
+
+## Recherche, tri, filtres
+
+- Recherche insensible à la casse et aux accents sur titres, artistes et albums.
+- Filtres composables côté serveur : texte, album, artiste, tag, tri allowlisté (titre, artiste, album, ajout, date de sortie, durée, écoutes), pagination stable.
+- Le client ne filtre jamais lui-même : il envoie les paramètres et affiche la réponse.
+
+## Tags
+
+![Tags d'album](screens/album-tags.png)
+
+- Neuf facettes typées : genre, mood, contexte, énergie, langue, époque, version, bpm, custom.
+- Un tag peut avoir des **alias** (résolus en recherche) et des **parents multiples** (substitution transitive). Un cycle de parents est refusé avec `409 parent_cycle`.
+- Les assertions se posent sur une piste, un album ou un artiste, avec provenance `manual`, `auto` ou `import` et une confiance.
+- À la lecture : les valeurs scalaires suivent la précédence piste > album > artiste ; les facettes multiples font l'union. Chaque assertion héritée indique sa source.
+- Un tag « Rap FR » parent de « Rap » rend une recherche `genre:rap` trouvant les pistes rap-fr sans dupliquer les tags.
+- L'édition remplace uniquement les assertions **manuelles** ; `auto` et `import` ne sont jamais écrasés par l'UI.
+
+## Playlists
+
+![Panneau règle](screens/playlist-rule.png)
+
+- Trois modes : **manuelle** (ordre stocké), **automatique** (règle DSL), **hybride** (règle + pins + exclusions).
+- Le panneau de droite édite la règle : mode, DSL, exemples, aperçu de résolution non enregistré, pins et exclusions listés et retirables.
+- Une règle invalide renvoie `422 invalid_query` avec le détail ; un pin et une exclusion sur la même piste renvoient `409 conflicting_item`.
+- **Geler** matérialise le contenu en mode manuel : la règle disparaît, le contenu reste. Irréversible, signalé dans l'UI.
+
+## Découverte et acquisition
+
+- Recherche distante explicite ; **rien n'est téléchargé sans clic**.
+- Une demande passe par `queued → resolving → downloading → importing → done/failed/canceled`, avec un job suivi et une annulation coopérative.
+- Un morceau déjà possédé répond `200 duplicate` avec la piste existante, sans second téléchargement.
+- `Idempotency-Key` rejoue la même réponse pour la même demande.
+- Le cache éphémère sert les fichiers non possédés (Range, ETag) et se purge ; il n'entre jamais dans la bibliothèque.
+- Provider `local` pour le développement ; Qobuz/Deezer/YouTube sont des interfaces **non branchées** faute de credentials.
+
+## Hors-ligne
+
+![Hors-ligne](screens/offline.png)
+
+- Épingler une piste la télécharge via `/download/{id}` dans le Cache API du navigateur ; le lecteur préfère le blob local au réseau.
+- La page Hors-ligne montre l'espace utilisé, le quota, et permet de retirer une piste.
+- Sur iOS, Safari peut purger le stockage : l'écran l'écrit au lieu de promettre la persistance.
+- Le service worker précache le shell et les assets au build ; le démarrage hors-ligne complet n'est pas encore prouvé par un test automatisé.
+
+## Scrobble
+
+- Opt-in par utilisateur. Seuil : 50 % de la durée ou 4 minutes, au plus tôt.
+- Le play est toujours enregistré ; sous le seuil, la réponse est `422 below_threshold`.
+- Last.fm et ListenBrainz : outbox persistante, livraison détachée, signature Last.fm MD5, retry, `scrobbled=true` seulement après succès.
+- Les tokens sont chiffrés AES-256-GCM côté serveur et ne sont jamais renvoyés au client.
+
+## Import et export
+
+- Import YouTube Music depuis un export JSON : résolution ISRC puis titre+artiste ; le rapport liste les non-résolus (`not_found`, `ambiguous_match`).
+- Export JSON complet : facettes, tags (alias, parents), pistes, assertions avec provenance et confiance, playlists (règle incluse) et vues.
+- Disponible en CLI (`db:export`) et par HTTP (`GET /library/export`), avec bouton de téléchargement dans les réglages.
+- Pas d'importeur inverse à ce jour.
+
+## Comptes et sécurité
+
+- Un compte owner, mot de passe scrypt, sessions cookie httpOnly, CSRF sur toute mutation.
+- Destiné à un accès Tailscale-only : le conteneur publie uniquement `127.0.0.1`, aucune IP publique.
+- Les clés Last.fm restent côté serveur ; les tokens utilisateur sont chiffrés au repos.
+
+## Limites connues
+
+- Providers distants non branchés ; acquisition limitée au provider local.
+- Pas d'import réseau YouTube Music (export uniquement), pas d'importeur d'export sonar.
+- Démarrage hors-ligne non testé automatiquement ; seule la lecture de pistes épinglées l'est.
+- Retirer un pin supprime toutes les lignes de cette piste dans la playlist.
+- Cinq onglets mobiles seulement ; le reste passe par les réglages.
+- Arène backend B : fork buildé, timebox non lancé.

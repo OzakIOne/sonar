@@ -66,6 +66,32 @@ test("tags : création puis application à un album", async ({ page }) => {
   await page.screenshot({ path: `${shots}/album-tags.png` });
 });
 
+test("playlists : règle dans l'inspecteur, aperçu et pin", async ({ page }) => {
+  await page.getByRole("link", { name: "Playlists" }).first().click();
+  await expect(page.getByRole("heading", { name: "Playlists" })).toBeVisible();
+  const create = page.locator("form.create-playlist");
+  await create.getByPlaceholder("Nom de la playlist").fill("E2E Auto");
+  await create.getByRole("combobox").selectOption("auto");
+  await create.getByPlaceholder("règle DSL (auto/hybride)").fill("sort:title");
+  await create.getByPlaceholder("règle DSL (auto/hybride)").press("Enter");
+  await expect(page.getByText("E2E Auto")).toBeVisible();
+
+  await page.getByRole("link", { name: /E2E Auto/ }).click();
+  await expect(page.getByRole("heading", { name: "E2E Auto" })).toBeVisible();
+  const inspector = page.locator(".inspector");
+  await expect(inspector.getByText("E2E Auto")).toBeVisible();
+  await inspector.getByLabel("Règle DSL").fill("sort:-playCount");
+  await inspector.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(inspector.getByText("Règle enregistrée.")).toBeVisible();
+
+  await inspector.getByRole("button", { name: "Aperçu" }).click();
+  await expect(inspector.getByText(/non enregistré/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Pin" }).first().click();
+  await expect(inspector.getByText(/pin ·/)).toBeVisible();
+  await page.screenshot({ path: `${shots}/playlist-rule.png` });
+});
+
 test("mobile : onglets et navigation", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await page.goto("/login");

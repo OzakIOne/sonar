@@ -6,6 +6,7 @@ import * as library from "../repositories/library.ts";
 import { probeAudio } from "./ffprobe.ts";
 import { hashFile } from "./hash.ts";
 import { managedTrackPath } from "./paths.ts";
+import { ensureAlbumCover } from "../media/service.ts";
 
 export class ScanError extends Schema.TaggedError<ScanError>()("ScanError", {
   message: Schema.String,
@@ -149,6 +150,10 @@ export const scanLibrary = (options: { readonly full?: boolean } = {}) =>
           releaseDate: probe.releaseDate,
           artistId: artistIds[0] ?? "",
         });
+
+        yield* Effect.result(
+          ensureAlbumCover({ albumId, trackPath: file, cacheDir: config.cacheDir }),
+        );
 
         const target =
           previous === undefined

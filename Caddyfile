@@ -1,0 +1,25 @@
+{
+  auto_https off
+  admin off
+}
+
+:8080 {
+  handle /api/* {
+    reverse_proxy server:8080
+  }
+  handle /health {
+    reverse_proxy server:8080
+  }
+  handle /version {
+    reverse_proxy server:8080
+  }
+  handle /openapi.json {
+    reverse_proxy server:8080
+  }
+  handle /download/* {
+    reverse_proxy server:8080
+  }
+  handle {
+    reverse_proxy web:3000
+  }
+}

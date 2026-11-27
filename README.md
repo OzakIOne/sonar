@@ -49,9 +49,10 @@ cp .env.example .env        # change SONAR_SECRET
 mkdir -p data/inbox data/library data/cache
 docker compose up -d --build
 curl -s http://127.0.0.1:8080/health
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/login
 ```
 
-Le port est publié sur `127.0.0.1` : l'accès distant passe par Tailscale (`tailscale serve`), jamais par une IP publique.
+Trois services : `server` (API Effect), `web` (client TanStack Start), `caddy` (reverse proxy sur la **même origine**, indispensable pour les cookies de session). Seul Caddy publie un port, sur `127.0.0.1` : l'accès distant passe par Tailscale (`tailscale serve`), jamais par une IP publique.
 
 Image vérifiée le 2026-11-27 : build Docker OK, conteneur `/health` 200, `POST /auth/setup` 201, migrations au démarrage.
 

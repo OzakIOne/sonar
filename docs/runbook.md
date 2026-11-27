@@ -32,6 +32,8 @@ curl -fsS http://127.0.0.1:8080/version
 
 `/health` répond 503 si la base ou ffmpeg est indisponible. Premier démarrage : `GET /auth/status` → `setupRequired`, puis `POST /auth/setup`.
 
+Trois conteneurs : `server`, `web`, `caddy`. Caddy sert le client et proxifie `/api`, `/health`, `/version`, `/openapi.json` et `/download` vers le serveur — une seule origine, donc cookies de session valides.
+
 Le serveur marque au démarrage tout job `queued`/`running` comme `failed` code `interrupted` : un scan interrompu ne bloque plus la file.
 
 ## Sauvegarde

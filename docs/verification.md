@@ -52,6 +52,18 @@ curl -fsS http://127.0.0.1:8080/openapi.json
 
 Observé : build OK, `/health` 200, `/openapi.json` 200, `POST /auth/setup` 201.
 
+### Pile complète (serveur + client + reverse proxy)
+
+```bash
+docker compose up -d --build
+curl -s http://127.0.0.1:8080/health          # 200
+curl -s -o /dev/null -w "%{http_code}\n" \
+  http://127.0.0.1:8080/login                 # 200 (client)
+curl -s http://127.0.0.1:8080/openapi.json    # contrat
+```
+
+Observé sur la pile réelle : `health` 200, `login` 200 (rendu client), `openapi.json` 200, `POST /auth/setup` 201, `GET /auth/me` 200, scan 200, `GET /library/export` 200 — tout passe par Caddy, **une seule origine**, donc les cookies de session fonctionnent.
+
 ## CI
 
 Workflow `.github/workflows/ci.yml` : `check`, `conformance`, `e2e`, `docker`. Dernier run sur `main` : **4/4 success** (~1 min 20 s). Repo public pour éviter le blocage billing GitHub Actions.

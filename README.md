@@ -18,6 +18,19 @@ pnpm --filter @sonar/server-effect server   # http://127.0.0.1:8080
 
 Première utilisation : `GET /auth/status` renvoie `setupRequired: true`, puis `POST /auth/setup` crée l'owner. Le scan se déclenche par `POST /library/scan?wait=true` (session + `X-Sonar-CSRF`).
 
+## Client web
+
+```bash
+pnpm --filter @sonar/server-effect server      # backend sur 127.0.0.1:8080
+pnpm --filter @sonar/web dev                   # http://localhost:3000
+```
+
+En développement, `/sonar-api` est proxifié vers le backend par un middleware Vite (TanStack Start réserve `/api`). Pour pointer ailleurs : `SONAR_DEV_BACKEND=http://127.0.0.1:8080` et `VITE_SONAR_API_URL=/sonar-api`.
+
+Production : `pnpm --filter @sonar/web build`, puis `node apps/web/.output/server/index.mjs` derrière un reverse proxy qui sert l'app et `/api` sur la **même origine** (cookies de session). Aucun CORS n'est ouvert.
+
+Le shell S2 est fonctionnel (session, bibliothèque, albums, artistes, tags, playlists, console DSL, file, hors-ligne, découverte). Les écrans de la variante de layout restent à choisir : voir [docs/tickets/S2.md](docs/tickets/S2.md).
+
 ## Docker / OrbStack
 
 ```bash
@@ -68,11 +81,34 @@ Détails : [packages/conformance/README.md](packages/conformance/README.md).
 
 Exploitation (Tailscale, sauvegardes, restauration, pannes) : [docs/runbook.md](docs/runbook.md).
 
+## État vérifié (2026-11-27)
+
+| Tranche | État | Preuve |
+| --- | --- | --- |
+| S1 socle | fait | scan 10k pistes en 8,5 s à froid, 0,51 s à chaud ; p95 API 15,8 ms ; premier octet 3,3 ms |
+| S2 client | partiel : tout sauf le layout | 11 routes SSR en 200, build production, 76 tests |
+| S3 tags/playlists | fait | conformance : alias, cycle, précédence, héritage, DSL, playlists hybrides, gel |
+| S4 acquisition | local fait, providers réels bloqués | 26/26 conformance ; `503 provider_unavailable` sans credentials |
+| S5 intégrations | fait sauf réseau | scrobble signé testé avec faux serveur, import JSON, export, runbook |
+| Arène B | préparation faite, timebox bloqué | Navidrome v0.64.2 buildé, `/ping` 200, écarts documentés |
+
+Conformance : **26/26** sur base neuve. Checks : `pnpm lint` 0 warning, `pnpm typecheck` 6/6, `pnpm test` 22 fichiers / 76 tests, `pnpm fmt:check` clean.
+
+## Limites assumées
+
+- Providers distants (Qobuz, Deezer, YouTube) : interface prête, implémentations **non branchées** faute de credentials. Le provider `local` sert de démonstration et de test.
+- Import YouTube Music : format JSON documenté uniquement ; l'API `ytmusicapi` n'est pas branchée, les envois `headers` répondent `422 import_requires_export`.
+- Pas d'importeur inverse pour l'export JSON (sortie seulement).
+- Pas de gapless, pas de mode clair, pas de CarPlay natif ; ces choix sont des ADR, pas des oublis.
+- CI écrite mais **jamais exécutée** : pas de remote GitHub.
+- Arène backend B : buildée et mesurée en démarrage, timebox de six semaines non démarré.
+- Écrans de la variante A/B/C : spec rédigée, layout non choisi, donc non codés.
+
 ## Arborescence
 
 ```
 apps/server-effect/   backend A (Effect, SQLite, ffmpeg)
-apps/web/             client TanStack Start + Solid (S2)
+apps/web/             client TanStack Start + Solid (S2, shell fonctionnel)
 packages/contract/    schéma SQL canonique
 packages/conformance/ juge de l'arène
 docs/                 décisions, domaine, ADR, glossaire, tickets

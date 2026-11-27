@@ -99,7 +99,11 @@ export function TagEditor(props: { target: Target }) {
       </div>
 
       <div class="inline-form">
-        <select value={choice()} onChange={(event) => setChoice(event.currentTarget.value)}>
+        <select
+          aria-label="Tag"
+          value={choice()}
+          onChange={(event) => setChoice(event.currentTarget.value)}
+        >
           <option value="">Choisir un tag</option>
           <For each={tags().filter((tag) => !manual().includes(tag.id))}>
             {(tag) => (

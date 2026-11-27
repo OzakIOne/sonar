@@ -1,15 +1,18 @@
-import { createFileRoute, Link } from "@tanstack/solid-router";
-import { For, Show, createSignal, onMount } from "solid-js";
+import { createFileRoute, Link, useNavigate } from "@tanstack/solid-router";
+import { For, Show, createSignal } from "solid-js";
 import type { Artist } from "@sonar/api-client";
 import { api } from "../lib/client.ts";
+import { onCleanup, onMount } from "solid-js";
 
 export const Route = createFileRoute("/artists")({
   component: ArtistsPage,
 });
 
 function ArtistsPage() {
+  const navigate = useNavigate();
   const [artists, setArtists] = createSignal<ReadonlyArray<Artist>>([]);
   const [message, setMessage] = createSignal("");
+  const [selected, setSelected] = createSignal(-1);
 
   onMount(async () => {
     try {
@@ -17,6 +20,26 @@ function ArtistsPage() {
     } catch {
       setMessage("Connecte-toi pour voir les artistes.");
     }
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      if (event.key === "j" || event.key === "ArrowDown") {
+        event.preventDefault();
+        setSelected((index) => Math.min(artists().length - 1, index + 1));
+      }
+      if (event.key === "k" || event.key === "ArrowUp") {
+        event.preventDefault();
+        setSelected((index) => Math.max(0, index - 1));
+      }
+      if (event.key === "Enter" && selected() >= 0) {
+        const artist = artists()[selected()];
+        if (artist !== undefined) {
+          void navigate({ to: "/artists/$artistId", params: { artistId: artist.id } });
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    onCleanup(() => window.removeEventListener("keydown", onKey));
   });
 
   return (
@@ -29,7 +52,13 @@ function ArtistsPage() {
       <div class="grid">
         <For each={artists()}>
           {(artist) => (
-            <Link to="/artists/$artistId" params={{ artistId: artist.id }} class="card">
+            <Link
+              to="/artists/$artistId"
+              params={{ artistId: artist.id }}
+              class="card"
+              classList={{ selected: selected() === artists().indexOf(artist) }}
+              onClick={() => setSelected(artists().indexOf(artist))}
+            >
               <div class="cover placeholder" aria-hidden="true">
                 {artist.name.slice(0, 1)}
               </div>

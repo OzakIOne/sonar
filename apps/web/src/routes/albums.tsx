@@ -1,5 +1,5 @@
-import { createFileRoute, Link } from "@tanstack/solid-router";
-import { For, Show, createSignal, onMount } from "solid-js";
+import { createFileRoute, Link, useNavigate } from "@tanstack/solid-router";
+import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
 import type { Album } from "@sonar/api-client";
 import { api } from "../lib/client.ts";
 import { Cover } from "../components/cover.tsx";
@@ -9,8 +9,10 @@ export const Route = createFileRoute("/albums")({
 });
 
 function AlbumsPage() {
+  const navigate = useNavigate();
   const [albums, setAlbums] = createSignal<ReadonlyArray<Album>>([]);
   const [message, setMessage] = createSignal("");
+  const [selected, setSelected] = createSignal(-1);
 
   onMount(async () => {
     try {
@@ -18,6 +20,25 @@ function AlbumsPage() {
     } catch {
       setMessage("Connecte-toi pour voir les albums.");
     }
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      if (event.key === "j" || event.key === "ArrowDown") {
+        event.preventDefault();
+        setSelected((index) => Math.min(albums().length - 1, index + 1));
+      }
+      if (event.key === "k" || event.key === "ArrowUp") {
+        event.preventDefault();
+        setSelected((index) => Math.max(0, index - 1));
+      }
+      if (event.key === "Enter" && selected() >= 0) {
+        const album = albums()[selected()];
+        if (album !== undefined)
+          void navigate({ to: "/albums/$albumId", params: { albumId: album.id } });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    onCleanup(() => window.removeEventListener("keydown", onKey));
   });
 
   return (
@@ -30,7 +51,13 @@ function AlbumsPage() {
       <div class="grid">
         <For each={albums()}>
           {(album) => (
-            <Link to="/albums/$albumId" params={{ albumId: album.id }} class="card">
+            <Link
+              to="/albums/$albumId"
+              params={{ albumId: album.id }}
+              class="card"
+              classList={{ selected: selected() === albums().indexOf(album) }}
+              onClick={() => setSelected(albums().indexOf(album))}
+            >
               <Cover coverId={album.coverId} alt={album.title} />
               <span class="card-title">{album.title}</span>
               <small>

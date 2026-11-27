@@ -7,6 +7,7 @@ import { createTranslator } from "@sonar/i18n";
 import appCss from "../styles/app.css?url";
 import { PlayerBar } from "../components/player-bar.tsx";
 import { RuleEditor } from "../components/rule-editor.tsx";
+import { CommandPalette } from "../components/command-palette.tsx";
 import { bootstrapSession, session, signOut } from "../lib/session.ts";
 
 const t = createTranslator("fr");
@@ -101,6 +102,7 @@ function RootDocument(props: { children: Solid.JSX.Element }) {
             <RuleEditor />
           </aside>
         </div>
+        <CommandPalette />
         <PlayerBar />
         <Scripts />
       </body>

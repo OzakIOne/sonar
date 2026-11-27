@@ -547,3 +547,58 @@ h3 {
   display: grid;
   gap: 8px;
 }
+
+.palette-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: grid;
+  place-items: start center;
+  padding-top: 12vh;
+  z-index: 40;
+}
+.palette {
+  width: min(620px, 92vw);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+.palette input {
+  width: 100%;
+  background: var(--bg);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  padding: 12px 14px;
+  font-size: 13px;
+  color: var(--fg);
+  outline: none;
+}
+.palette-list {
+  max-height: 46vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.palette-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 14px;
+  text-align: left;
+  color: var(--fg);
+  font-size: 12px;
+}
+.palette-row.selected {
+  background: #1a1f29;
+}
+.palette-row .mono {
+  font-size: 10px;
+}
+
+.card.selected {
+  border-color: var(--accent);
+  background: var(--surface);
+}

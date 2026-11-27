@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build && node ../../scripts/build-sw.mjs",
+    "build": "vite build && node ../../scripts/build-sw.mjs && vite build",
     "start": "node .output/server/index.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json"

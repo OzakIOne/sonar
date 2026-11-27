@@ -64,7 +64,9 @@ sonar est un serveur musical auto-hébergé pour une personne (puis sa famille).
 - Épingler une piste la télécharge via `/download/{id}` dans le Cache API du navigateur ; le lecteur préfère le blob local au réseau.
 - La page Hors-ligne montre l'espace utilisé, le quota, et permet de retirer une piste.
 - Sur iOS, Safari peut purger le stockage : l'écran l'écrit au lieu de promettre la persistance.
-- Le service worker précache le shell et les assets au build ; le démarrage hors-ligne complet n'est pas encore prouvé par un test automatisé.
+- Le service worker précache le shell et les assets au build ; un test e2e production vérifie qu'une page se recharge **réseau coupé**.
+
+![Démarrage hors-ligne](screens/pwa-offline.png)
 
 ## Scrobble
 

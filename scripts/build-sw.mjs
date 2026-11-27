@@ -83,4 +83,5 @@ self.addEventListener("fetch", (event) => {
 `;
 
 await writeFile(join(root, "sw.js"), source);
+await writeFile(new URL("../apps/web/public/sw.js", import.meta.url).pathname, source);
 console.log(`service worker: ${manifest.length} entries, ${version}`);

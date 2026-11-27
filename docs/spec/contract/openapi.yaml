@@ -1,0 +1,3482 @@
+openapi: 3.1.0
+info:
+  title: Sonar API
+  version: 1.0.0
+  summary: Frozen HTTP contract for the Sonar self-hosted music server.
+  description: >
+    Frozen contract for sonar, the self-hosted music application. Every
+    operation lives under `/api/v1` except `GET /health`, `GET /version` and
+    `GET /openapi.json`, which stay at the server root. IDs are lowercase
+    UUIDv7 strings, timestamps are RFC 3339 UTC with a `Z` suffix, durations
+    are integer milliseconds and sizes are integer bytes. Lists use
+    `{items, total, limit, offset}` with a default limit of 50 and a maximum
+    of 200. Errors use `application/problem+json` and a stable `code`.
+    Mutations require the `X-Sonar-CSRF` header, except the two bootstrap
+    operations `POST /auth/setup` and `POST /auth/login`, which run before any
+    CSRF token can exist (documented on each operation). This file is derived
+    from `docs/spec/01-domain.md`; that document wins on divergence.
+servers:
+  - url: http://localhost:8080
+    description: Local or Tailscale-reachable server. The base URL is configurable, no operation assumes localhost.
+security:
+  - sonarSession: []
+tags:
+  - name: Auth
+    description: Accounts, sessions, the current user and the user directory.
+  - name: Library
+    description: Artists, albums, tracks, library statistics and full-text search.
+  - name: Tags
+    description: Facets, tags, aliases, parents, assertions and bulk tagging.
+  - name: Playlists
+    description: Manual, automatic and hybrid playlists, items, resolution and freeze.
+  - name: Views
+    description: Saved queries and ad-hoc query execution.
+  - name: Playback
+    description: Range streaming, transcoded streaming, download and cover images.
+  - name: Discovery
+    description: Remote provider search before an explicit acquisition.
+  - name: Acquisition
+    description: Explicit acquisition requests, remote streaming and the ephemeral cache.
+  - name: Scrobble
+    description: Play reporting, scrobble delivery settings and Last.fm linking.
+  - name: Import
+    description: YouTube Music playlist and liked-track import.
+  - name: Jobs
+    description: Background job introspection and polling.
+  - name: System
+    description: Health, version and the served contract.
+paths:
+  /api/v1/auth/status:
+    get:
+      tags: [Auth]
+      operationId: getAuthStatus
+      summary: Report setup and session state.
+      description: Public. `setupRequired` stays true until the first owner account exists, then it is false forever.
+      security: []
+      responses:
+        "200":
+          description: Setup and session state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthStatus" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/auth/setup:
+    post:
+      tags: [Auth]
+      operationId: setupAccount
+      summary: Create the first owner account.
+      description: >
+        Public and allowed once. Creates the owner, sets the httpOnly
+        `sonar_session` cookie and returns the CSRF token. Once an owner
+        exists it answers 409 `already_setup`. The CSRF header is accepted but
+        not enforced before a session exists (bootstrap exemption).
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfTokenBootstrap"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetupRequest" }
+      responses:
+        "201":
+          description: Owner account created, session cookie set.
+          headers:
+            Set-Cookie:
+              description: httpOnly `sonar_session` cookie.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: Open a session.
+      description: >
+        Public. Sets the httpOnly `sonar_session` cookie and returns the
+        current user with the CSRF token required by later mutations. The
+        CSRF header is accepted but not enforced before a session exists
+        (bootstrap exemption).
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfTokenBootstrap"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: Session opened.
+          headers:
+            Set-Cookie:
+              description: httpOnly `sonar_session` cookie.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: Revoke the current session.
+      description: Deletes the server-side session and clears the `sonar_session` cookie.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "204":
+          description: Session revoked and cookie cleared.
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      operationId: getMe
+      summary: Read the current user and CSRF token.
+      description: The returned `csrfToken` must be sent as `X-Sonar-CSRF` on every mutation.
+      responses:
+        "200":
+          description: Current user and CSRF token.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    patch:
+      tags: [Auth]
+      operationId: updateMe
+      summary: Update the current user profile or password.
+      description: Partial update. Changing the password requires `currentPassword`. A stale `If-Unmodified-Since` answers 409 `stale_write`.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IfUnmodifiedSince"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateMeRequest" }
+      responses:
+        "200":
+          description: Updated user and current CSRF token.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/users:
+    get:
+      tags: [Auth]
+      operationId: listUsers
+      summary: List accounts.
+      description: v1 exposes a single owner account. Members are listed too once the family milestone lands.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Account list.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/library/stats:
+    get:
+      tags: [Library]
+      operationId: getLibraryStats
+      summary: Read aggregate library counters.
+      description: Computed on read. `lastScanAt` is null until the first successful scan.
+      responses:
+        "200":
+          description: Library counters.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LibraryStats" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/library/scan:
+    post:
+      tags: [Library]
+      operationId: startScan
+      summary: Start an incremental or full library scan.
+      description: >
+        Enqueues a `scan` job and answers 202 with it. The request body is
+        optional. `Idempotency-Key` replays the same response for 24 hours for
+        the same key and the same body. With `wait=true` the call blocks until
+        the scan reaches a terminal state and returns that job. Owner only.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - name: wait
+          in: query
+          required: false
+          description: Block until the scan finishes and return the terminal job instead of a queued one.
+          schema: { type: boolean, default: false }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ScanRequest" }
+      responses:
+        "200":
+          description: Scan completed before the call returned (`wait=true`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "202":
+          description: Scan job accepted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/artists:
+    get:
+      tags: [Library]
+      operationId: listArtists
+      summary: List artists.
+      description: Unknown sort values answer 422 `invalid_sort`.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Case- and accent-insensitive substring match on name.
+          schema: { type: string, minLength: 1 }
+        - $ref: "#/components/parameters/ArtistSort"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Artist list.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArtistList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/artists/{artistId}:
+    get:
+      tags: [Library]
+      operationId: getArtist
+      summary: Read one artist.
+      parameters:
+        - $ref: "#/components/parameters/ArtistIdParam"
+      responses:
+        "200":
+          description: Artist detail.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Artist" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/albums:
+    get:
+      tags: [Library]
+      operationId: listAlbums
+      summary: List albums.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Case- and accent-insensitive substring match on title.
+          schema: { type: string, minLength: 1 }
+        - name: artistId
+          in: query
+          required: false
+          description: Restrict to albums credited to this artist.
+          schema: { $ref: "#/components/schemas/Uuid" }
+        - name: year
+          in: query
+          required: false
+          description: Exact release year.
+          schema: { type: integer, minimum: 1000, maximum: 9999 }
+        - name: releaseType
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/ReleaseType" }
+        - $ref: "#/components/parameters/AlbumSort"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Album list.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlbumList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/albums/{albumId}:
+    get:
+      tags: [Library]
+      operationId: getAlbum
+      summary: Read one album with its tracks.
+      description: The detail response embeds the album tracks ordered by disc number then track number.
+      parameters:
+        - $ref: "#/components/parameters/AlbumIdParam"
+      responses:
+        "200":
+          description: Album and its tracks.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlbumDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/tracks:
+    get:
+      tags: [Library]
+      operationId: listTracks
+      summary: List tracks.
+      description: Filters compose with AND.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Case- and accent-insensitive substring match on title.
+          schema: { type: string, minLength: 1 }
+        - name: albumId
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/Uuid" }
+        - name: artistId
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/Uuid" }
+        - name: tagId
+          in: query
+          required: false
+          description: Tracks carrying this tag directly or through inheritance.
+          schema: { $ref: "#/components/schemas/Uuid" }
+        - $ref: "#/components/parameters/TrackSort"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Track list.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TrackList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/tracks/{trackId}:
+    get:
+      tags: [Library]
+      operationId: getTrack
+      summary: Read one track.
+      parameters:
+        - $ref: "#/components/parameters/TrackIdParam"
+      responses:
+        "200":
+          description: Track detail with effective tags.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Track" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/search:
+    get:
+      tags: [Library]
+      operationId: search
+      summary: Search tracks, albums, artists and tags.
+      description: One paginated sub-list per requested type; `limit` and `offset` apply to each type.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Free-text query, matched case- and accent-insensitively.
+          schema: { type: string, minLength: 1 }
+        - name: types
+          in: query
+          required: false
+          description: Types to search. Defaults to all four.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: { type: string, enum: ["track", "album", "artist", "tag"] }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Search results per type.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SearchResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/facets:
+    get:
+      tags: [Tags]
+      operationId: listFacets
+      summary: List tag facets with their current values.
+      description: Facets are typed columns, never string prefixes. Counts are computed over effective tags.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Facet list.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FacetList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/tags:
+    get:
+      tags: [Tags]
+      operationId: listTags
+      summary: List tags.
+      parameters:
+        - name: facet
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/FacetName" }
+        - name: q
+          in: query
+          required: false
+          description: Substring match on name, slug or alias.
+          schema: { type: string, minLength: 1 }
+        - name: hidden
+          in: query
+          required: false
+          description: Filter on the hidden flag. Omit to return both.
+          schema: { type: boolean }
+        - name: parentId
+          in: query
+          required: false
+          description: Direct children of this tag only.
+          schema: { $ref: "#/components/schemas/Uuid" }
+        - $ref: "#/components/parameters/TagSort"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Tag list.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TagList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    post:
+      tags: [Tags]
+      operationId: createTag
+      summary: Create a tag.
+      description: Slug must be unique per facet; a duplicate answers 409 `slug_conflict`. Owner only.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateTagRequest" }
+      responses:
+        "201":
+          description: Tag created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tag" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/tags/{tagId}:
+    patch:
+      tags: [Tags]
+      operationId: updateTag
+      summary: Update a tag.
+      description: Partial update of presentation fields. A stale `If-Unmodified-Since` answers 409 `stale_write`. Owner only.
+      parameters:
+        - $ref: "#/components/parameters/TagIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IfUnmodifiedSince"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateTagRequest" }
+      responses:
+        "200":
+          description: Updated tag.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tag" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    delete:
+      tags: [Tags]
+      operationId: deleteTag
+      summary: Delete a tag and its assertions.
+      description: Cascades to every assertion targeting this tag (domain rule 7). Owner only.
+      parameters:
+        - $ref: "#/components/parameters/TagIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "204":
+          description: Tag deleted.
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/tags/{tagId}/aliases:
+    post:
+      tags: [Tags]
+      operationId: addTagAlias
+      summary: Add an alias to a tag.
+      description: Aliases resolve at write time and at query time. Owner only.
+      parameters:
+        - $ref: "#/components/parameters/TagIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AliasInput" }
+      responses:
+        "201":
+          description: Tag with the new alias.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tag" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/tags/{tagId}/aliases/{alias}:
+    delete:
+      tags: [Tags]
+      operationId: removeTagAlias
+      summary: Remove an alias from a tag.
+      parameters:
+        - $ref: "#/components/parameters/TagIdParam"
+        - name: alias
+          in: path
+          required: true
+          description: Alias string, URL-encoded.
+          schema: { type: string, minLength: 1 }
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "204":
+          description: Alias removed.
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/tags/{tagId}/parents:
+    put:
+      tags: [Tags]
+      operationId: replaceTagParents
+      summary: Replace the parents of a tag.
+      description: Multi-parent tags substitute in search transitively. A cycle answers 409 `parent_cycle`. Owner only.
+      parameters:
+        - $ref: "#/components/parameters/TagIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ParentsInput" }
+      responses:
+        "200":
+          description: Tag with the new parent set.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tag" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/tags/{tagId}/tracks:
+    get:
+      tags: [Tags]
+      operationId: listTagTracks
+      summary: List tracks effectively carrying a tag.
+      parameters:
+        - $ref: "#/components/parameters/TagIdParam"
+        - $ref: "#/components/parameters/TrackSort"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Track list.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TrackList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/tracks/{trackId}/tags:
+    get:
+      tags: [Tags]
+      operationId: getTrackTags
+      summary: Read the effective tags of a track.
+      description: Includes inherited album and artist assertions with their provenance.
+      parameters:
+        - $ref: "#/components/parameters/TrackIdParam"
+        - name: includeInherited
+          in: query
+          required: false
+          description: Set false to return only assertions stored on the track itself.
+          schema: { type: boolean, default: true }
+      responses:
+        "200":
+          description: Effective tag assertions.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssertionViewList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    put:
+      tags: [Tags]
+      operationId: replaceTrackTags
+      summary: Replace the manual assertions of a track.
+      description: Replaces only `manual` assertions for this track; `auto` and `import` assertions are preserved. Owner only.
+      parameters:
+        - $ref: "#/components/parameters/TrackIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TagWriteRequest" }
+      responses:
+        "200":
+          description: Effective tag assertions after the write.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssertionViewList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/albums/{albumId}/tags:
+    get:
+      tags: [Tags]
+      operationId: getAlbumTags
+      summary: Read the effective tags of an album.
+      description: Includes inherited artist assertions with their provenance.
+      parameters:
+        - $ref: "#/components/parameters/AlbumIdParam"
+        - name: includeInherited
+          in: query
+          required: false
+          description: Set false to return only assertions stored on the album itself.
+          schema: { type: boolean, default: true }
+      responses:
+        "200":
+          description: Effective tag assertions.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssertionViewList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    put:
+      tags: [Tags]
+      operationId: replaceAlbumTags
+      summary: Replace the manual assertions of an album.
+      description: Replaces only `manual` assertions for this album; `auto` and `import` assertions are preserved. Does not copy onto tracks. Owner only.
+      parameters:
+        - $ref: "#/components/parameters/AlbumIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TagWriteRequest" }
+      responses:
+        "200":
+          description: Effective tag assertions after the write.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssertionViewList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/artists/{artistId}/tags:
+    get:
+      tags: [Tags]
+      operationId: getArtistTags
+      summary: Read the effective tags of an artist.
+      parameters:
+        - $ref: "#/components/parameters/ArtistIdParam"
+        - name: includeInherited
+          in: query
+          required: false
+          description: Kept for symmetry; artists are the root of inheritance, so the response is identical.
+          schema: { type: boolean, default: true }
+      responses:
+        "200":
+          description: Effective tag assertions.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssertionViewList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    put:
+      tags: [Tags]
+      operationId: replaceArtistTags
+      summary: Replace the manual assertions of an artist.
+      description: Replaces only `manual` assertions for this artist; `auto` and `import` assertions are preserved. Owner only.
+      parameters:
+        - $ref: "#/components/parameters/ArtistIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TagWriteRequest" }
+      responses:
+        "200":
+          description: Effective tag assertions after the write.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssertionViewList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/tags/bulk:
+    post:
+      tags: [Tags]
+      operationId: bulkTag
+      summary: Add and remove tags across many targets.
+      description: >
+        Applies `add` and `remove` tag ids to every target. Replacement happens
+        per target for the listed tag ids only; other manual assertions are
+        untouched. Unknown tag or target ids answer 404, invalid combinations
+        422, and nothing is written. Owner only.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BulkTagRequest" }
+      responses:
+        "200":
+          description: Number of updated target assertions.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BulkTagResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/playlists:
+    get:
+      tags: [Playlists]
+      operationId: listPlaylists
+      summary: List playlists.
+      description: v1 returns the current user playlists; `ownerId` narrows explicitly.
+      parameters:
+        - name: mode
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/PlaylistMode" }
+        - name: q
+          in: query
+          required: false
+          description: Substring match on name.
+          schema: { type: string, minLength: 1 }
+        - name: ownerId
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/Uuid" }
+        - $ref: "#/components/parameters/PlaylistSort"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Playlist list.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlaylistList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    post:
+      tags: [Playlists]
+      operationId: createPlaylist
+      summary: Create a playlist.
+      description: A playlist in `auto` or `hybrid` mode requires `rule`; otherwise 422 `invalid_playlist_mode`.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreatePlaylistRequest" }
+      responses:
+        "201":
+          description: Playlist created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Playlist" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/playlists/{playlistId}:
+    get:
+      tags: [Playlists]
+      operationId: getPlaylist
+      summary: Read one playlist.
+      parameters:
+        - $ref: "#/components/parameters/PlaylistIdParam"
+      responses:
+        "200":
+          description: Playlist detail.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Playlist" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    patch:
+      tags: [Playlists]
+      operationId: updatePlaylist
+      summary: Update a playlist.
+      description: Partial update. Switching to `auto` or `hybrid` requires a `rule`; a stale `If-Unmodified-Since` answers 409 `stale_write`.
+      parameters:
+        - $ref: "#/components/parameters/PlaylistIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IfUnmodifiedSince"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdatePlaylistRequest" }
+      responses:
+        "200":
+          description: Updated playlist.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Playlist" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    delete:
+      tags: [Playlists]
+      operationId: deletePlaylist
+      summary: Delete a playlist.
+      parameters:
+        - $ref: "#/components/parameters/PlaylistIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "204":
+          description: Playlist deleted.
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/playlists/{playlistId}/items:
+    get:
+      tags: [Playlists]
+      operationId: listPlaylistItems
+      summary: List resolved playlist items.
+      description: In `auto` and `hybrid` modes the items are resolved from the rule, then exclusions and pins are applied.
+      parameters:
+        - $ref: "#/components/parameters/PlaylistIdParam"
+        - name: origin
+          in: query
+          required: false
+          description: Restrict to stored manual items, pins or exclusions.
+          schema: { $ref: "#/components/schemas/PlaylistItemOrigin" }
+        - $ref: "#/components/parameters/PlaylistItemSort"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Playlist items.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlaylistItemList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    post:
+      tags: [Playlists]
+      operationId: addPlaylistItem
+      summary: Add an item to a playlist.
+      description: >
+        `manual` playlists only accept origin `manual`. `auto` and `hybrid`
+        accept `manual`, `pin` or `exclusion`; pins and exclusions are refused
+        on manual playlists with 422 `invalid_playlist_mode`, and a pin that
+        collides with an exclusion answers 409 `conflicting_item`.
+      parameters:
+        - $ref: "#/components/parameters/PlaylistIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlaylistItemInput" }
+      responses:
+        "201":
+          description: Item added.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlaylistItemDetail" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/playlists/{playlistId}/items/{trackId}:
+    patch:
+      tags: [Playlists]
+      operationId: updatePlaylistItem
+      summary: Update a playlist item position or origin.
+      description: Changing origin between pin and exclusion on a hybrid playlist is validated like an add.
+      parameters:
+        - $ref: "#/components/parameters/PlaylistIdParam"
+        - $ref: "#/components/parameters/TrackIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IfUnmodifiedSince"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdatePlaylistItemRequest" }
+      responses:
+        "200":
+          description: Updated item.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlaylistItemDetail" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    delete:
+      tags: [Playlists]
+      operationId: removePlaylistItem
+      summary: Remove an item from a playlist.
+      parameters:
+        - $ref: "#/components/parameters/PlaylistIdParam"
+        - $ref: "#/components/parameters/TrackIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "204":
+          description: Item removed.
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/playlists/{playlistId}/resolve:
+    post:
+      tags: [Playlists]
+      operationId: resolvePlaylist
+      summary: Resolve a playlist without persisting it.
+      description: Runs the domain §5 resolution (rule, exclusions, pins) and returns the ordered content. An invalid rule answers 422 `invalid_query` with `position`. No body.
+      parameters:
+        - $ref: "#/components/parameters/PlaylistIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: Resolved playlist content.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlaylistResolveResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/playlists/{playlistId}/freeze:
+    post:
+      tags: [Playlists]
+      operationId: freezePlaylist
+      summary: Freeze a playlist into manual mode.
+      description: Materializes the resolved content as manual items at their current positions, switches mode to `manual` and clears `rule`. Irreversible. Freezing an already-manual playlist is an idempotent no-op returning 200; an invalid auto or hybrid rule answers 422 `invalid_query`. No body.
+      parameters:
+        - $ref: "#/components/parameters/PlaylistIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: Frozen playlist.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Playlist" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/views:
+    get:
+      tags: [Views]
+      operationId: listViews
+      summary: List saved views.
+      parameters:
+        - $ref: "#/components/parameters/ViewSort"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Saved view list.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedViewList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    post:
+      tags: [Views]
+      operationId: createView
+      summary: Save a named query.
+      description: The query is validated before persisting; an invalid DSL answers 422 `invalid_query` with `position`.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateViewRequest" }
+      responses:
+        "201":
+          description: Saved view created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedView" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/views/{viewId}:
+    patch:
+      tags: [Views]
+      operationId: updateView
+      summary: Update a saved view.
+      parameters:
+        - $ref: "#/components/parameters/ViewIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IfUnmodifiedSince"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateViewRequest" }
+      responses:
+        "200":
+          description: Updated saved view.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedView" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    delete:
+      tags: [Views]
+      operationId: deleteView
+      summary: Delete a saved view.
+      parameters:
+        - $ref: "#/components/parameters/ViewIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "204":
+          description: Saved view deleted.
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/query:
+    post:
+      tags: [Views]
+      operationId: runQuery
+      summary: Execute a DSL query without persisting it.
+      description: >
+        Validates and executes the textual DSL from domain §4. Invalid syntax
+        answers 422 `invalid_query` with `position`. The request `limit` and
+        `offset` override the DSL `limit:` directive; sorting comes from the DSL
+        `sort:` directive. This POST is read-only but still requires the CSRF
+        header.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QueryRequest" }
+      responses:
+        "200":
+          description: Query result.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QueryResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/stream/{trackId}:
+    get:
+      tags: [Playback]
+      operationId: streamTrack
+      summary: Stream a library track with byte ranges and on-the-fly transcode.
+      description: >
+        Serves the original file or an AAC/Opus transcode. Answers 206 for a
+        satisfiable `Range`, 200 otherwise. A strong ETag covers the file and
+        the transcode parameters; an unsatisfiable range answers 416 with
+        `Content-Range: bytes */<total>`.
+      parameters:
+        - $ref: "#/components/parameters/TrackIdParam"
+        - $ref: "#/components/parameters/RangeHeader"
+        - $ref: "#/components/parameters/IfNoneMatch"
+        - $ref: "#/components/parameters/StreamFormat"
+        - $ref: "#/components/parameters/MaxBitrate"
+      responses:
+        "304": { $ref: "#/components/responses/NotModified" }
+        "200": { $ref: "#/components/responses/AudioFull" }
+        "206": { $ref: "#/components/responses/AudioPartial" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    head:
+      tags: [Playback]
+      operationId: headTrack
+      summary: Read stream headers without a body.
+      description: Returns the same headers as `GET /stream/{trackId}`, including `Accept-Ranges` and `ETag`, with an empty body.
+      parameters:
+        - $ref: "#/components/parameters/TrackIdParam"
+        - $ref: "#/components/parameters/RangeHeader"
+        - $ref: "#/components/parameters/StreamFormat"
+        - $ref: "#/components/parameters/MaxBitrate"
+      responses:
+        "200": { $ref: "#/components/responses/AudioHead" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/download/{trackId}:
+    get:
+      tags: [Playback]
+      operationId: downloadTrack
+      summary: Download the original file for offline playback.
+      description: >
+        Serves the original file with `Content-Disposition: attachment`.
+        Honours byte ranges exactly like the stream endpoint and answers 206
+        for a satisfiable `Range`.
+      parameters:
+        - $ref: "#/components/parameters/TrackIdParam"
+        - $ref: "#/components/parameters/RangeHeader"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "304": { $ref: "#/components/responses/NotModified" }
+        "200": { $ref: "#/components/responses/DownloadFull" }
+        "206": { $ref: "#/components/responses/DownloadPartial" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/cover/{kind}/{coverId}:
+    get:
+      tags: [Playback]
+      operationId: getCover
+      summary: Read a cached cover image.
+      description: >
+        Returns derived cover bytes. The cache is derived from source files,
+        never a source of truth. Send `Accept: application/json` to get the
+        `Cover` metadata instead of the image, mainly for cache validation.
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          description: Owner kind of the cover reference.
+          schema: { $ref: "#/components/schemas/CoverKind" }
+        - name: coverId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Uuid" }
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "304": { $ref: "#/components/responses/NotModified" }
+        "200":
+          description: "Cover image bytes, or metadata for `Accept: application/json`."
+          headers:
+            ETag:
+              description: Strong validator for the cached image.
+              schema: { type: string }
+            Cache-Control:
+              description: Covers are immutable per cover id.
+              schema: { type: string, example: "private, max-age=86400" }
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+            application/json:
+              schema: { $ref: "#/components/schemas/Cover" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/discover/search:
+    get:
+      tags: [Discovery]
+      operationId: discoverSearch
+      summary: Search acquisition providers.
+      description: Read-only remote search. Nothing is downloaded or queued; acquisition is always an explicit POST.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Free-text query forwarded to every requested provider.
+          schema: { type: string, minLength: 1 }
+        - name: providers
+          in: query
+          required: false
+          description: Comma-separated providers, in priority order. Defaults to `qobuz,deezer,youtube`.
+          style: form
+          explode: false
+          schema:
+            type: array
+            items: { $ref: "#/components/schemas/AcquisitionProvider" }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Remote search results.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiscoverResultList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/acquisition/requests:
+    post:
+      tags: [Acquisition]
+      operationId: createAcquisitionRequest
+      summary: Request the acquisition of a remote track.
+      description: >
+        Explicit acquisition only. Answers 202 with `{requestId, jobId}`.
+        When the track already exists (ISRC, MBID or audio hash) it answers 200
+        with `errorCode: duplicate` and the existing `trackId`, without
+        creating a job. `Idempotency-Key` replays the same response for 24 h.
+        Owner only.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AcquisitionCreateRequest" }
+      responses:
+        "202":
+          description: Acquisition accepted and queued.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AcquisitionAccepted" }
+        "200":
+          description: Track already exists; `trackId` points at it and no job was created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AcquisitionDuplicate" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    get:
+      tags: [Acquisition]
+      operationId: listAcquisitionRequests
+      summary: List acquisition requests.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/AcquisitionStatus" }
+        - name: provider
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/AcquisitionProvider" }
+        - $ref: "#/components/parameters/AcquisitionSort"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Acquisition request list.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AcquisitionRequestList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/acquisition/requests/{requestId}:
+    get:
+      tags: [Acquisition]
+      operationId: getAcquisitionRequest
+      summary: Read one acquisition request.
+      parameters:
+        - $ref: "#/components/parameters/RequestIdParam"
+      responses:
+        "200":
+          description: Acquisition request detail.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AcquisitionRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/acquisition/requests/{requestId}/cancel:
+    post:
+      tags: [Acquisition]
+      operationId: cancelAcquisitionRequest
+      summary: Cancel an acquisition request.
+      description: Allowed from `queued`, `resolving` and `downloading`. A terminal request answers 409 `invalid_state`. Owner only.
+      parameters:
+        - $ref: "#/components/parameters/RequestIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: Canceled acquisition request.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AcquisitionRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/stream/remote/{provider}/{providerId}:
+    get:
+      tags: [Acquisition]
+      operationId: streamRemoteTrack
+      summary: Stream a non-owned track through the ephemeral cache.
+      description: >
+        Fills the ephemeral LRU cache from the provider, then streams it with
+        byte ranges. Nothing enters the library. Answers 409 `not_acquired`
+        when the provider refuses and 504 `provider_timeout` when it does not
+        answer in time.
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/AcquisitionProvider" }
+        - name: providerId
+          in: path
+          required: true
+          description: Provider-specific track id, opaque.
+          schema: { type: string, minLength: 1, maxLength: 255 }
+        - $ref: "#/components/parameters/RangeHeader"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "304": { $ref: "#/components/responses/NotModified" }
+        "200": { $ref: "#/components/responses/AudioFull" }
+        "206": { $ref: "#/components/responses/AudioPartial" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+        "504": { $ref: "#/components/responses/GatewayTimeout" }
+  /api/v1/cache:
+    get:
+      tags: [Acquisition]
+      operationId: listCache
+      summary: List ephemeral cache entries.
+      description: The cache is a bounded LRU of non-owned tracks, never part of the library. Owner only.
+      parameters:
+        - name: provider
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/AcquisitionProvider" }
+        - $ref: "#/components/parameters/CacheSort"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Cache entry list.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CacheList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    delete:
+      tags: [Acquisition]
+      operationId: purgeCache
+      summary: Purge the ephemeral cache.
+      description: Deletes cached remote entries and their files. The library is never touched. Owner only.
+      parameters:
+        - name: provider
+          in: query
+          required: false
+          description: Purge only entries from this provider. Omit to purge everything.
+          schema: { $ref: "#/components/schemas/AcquisitionProvider" }
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: Purge summary.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CachePurgeResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/scrobbles:
+    post:
+      tags: [Scrobble]
+      operationId: createScrobble
+      summary: Report a play that reached the scrobble threshold.
+      description: >
+        The client reports once the server threshold is reached (50 percent of
+        the duration or 4 minutes, whichever first). A `Play` is created even
+        when the threshold is not reached, but the request answers 422
+        `below_threshold` and nothing is delivered. Delivery failures keep
+        `scrobbled=false` and are retried; no scrobble is silently lost.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ScrobbleRequest" }
+      responses:
+        "201":
+          description: Play recorded.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Play" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    get:
+      tags: [Scrobble]
+      operationId: listScrobbles
+      summary: List the current user plays.
+      description: "`from` and `to` are RFC 3339 instants and filter on `playedAt`."
+      parameters:
+        - name: trackId
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/Uuid" }
+        - name: from
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/Timestamp" }
+        - name: to
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/Timestamp" }
+        - $ref: "#/components/parameters/ScrobbleSort"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Play list.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlayList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/settings/scrobbling:
+    get:
+      tags: [Scrobble]
+      operationId: getScrobblingSettings
+      summary: Read scrobbling status and connections.
+      description: Never returns tokens, secrets or provider credentials.
+      responses:
+        "200":
+          description: Scrobbling status without secrets.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScrobblingStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    patch:
+      tags: [Scrobble]
+      operationId: updateScrobblingSettings
+      summary: Update scrobbling settings and the ListenBrainz token.
+      description: >
+        `listenbrainzToken` is write-only: sending `null` clears it, sending a
+        string replaces it. The response is the same safe status object and
+        never echoes the token. Last.fm credentials stay in server env.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IfUnmodifiedSince"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ScrobbleSettingsUpdate" }
+      responses:
+        "200":
+          description: Updated scrobbling status without secrets.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScrobblingStatus" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/lastfm/auth/start:
+    post:
+      tags: [Scrobble]
+      operationId: startLastfmAuth
+      summary: Start the Last.fm desktop auth flow.
+      description: Returns the Last.fm authorization URL. A pending request is kept server-side per user. No body.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: Authorization URL.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LastfmStart" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/lastfm/auth/finish:
+    post:
+      tags: [Scrobble]
+      operationId: finishLastfmAuth
+      summary: Finish the Last.fm auth flow with the callback token.
+      description: Exchanges the Last.fm token for a session key and links the current user. Answers 422 `invalid_token` for an unknown or expired token.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LastfmFinish" }
+      responses:
+        "200":
+          description: Updated scrobbling status without secrets.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScrobblingStatus" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/lastfm/connection:
+    delete:
+      tags: [Scrobble]
+      operationId: disconnectLastfm
+      summary: Unlink the Last.fm account.
+      description: Removes the stored Last.fm session for the current user. Answers 404 when no connection exists.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "204":
+          description: Last.fm unlinked.
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/imports/ytmusic:
+    post:
+      tags: [Import]
+      operationId: importYtmusic
+      summary: Start a YouTube Music import.
+      description: >
+        Owner only. Accepts captured ytmusicapi headers or a Takeout path, not
+        both. Answers 202 with `{importId, jobId}`. Nothing is acquired
+        automatically; unresolved entries land in the report.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ImportRequest" }
+      responses:
+        "202":
+          description: Import accepted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportAccepted" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/imports:
+    get:
+      tags: [Import]
+      operationId: listImports
+      summary: List YouTube Music import reports.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/JobState" }
+        - name: source
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/ImportSource" }
+        - $ref: "#/components/parameters/ImportSort"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Import report list.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/imports/{importId}:
+    get:
+      tags: [Import]
+      operationId: getImport
+      summary: Read one import report.
+      description: Includes stats and unresolved entries with their reason. Tags created by the import are `custom/legacy-ytmusic` and `custom/legacy-playlist-<slug>`.
+      parameters:
+        - $ref: "#/components/parameters/ImportIdParam"
+      responses:
+        "200":
+          description: Import report.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportReport" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/jobs:
+    get:
+      tags: [Jobs]
+      operationId: listJobs
+      summary: List background jobs.
+      description: Polling is supported and tested; SSE would be additive and is not part of v1.
+      parameters:
+        - name: state
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/JobState" }
+        - name: kind
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/JobKind" }
+        - $ref: "#/components/parameters/JobSort"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Job list.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JobList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/jobs/{jobId}:
+    get:
+      tags: [Jobs]
+      operationId: getJob
+      summary: Read one job.
+      parameters:
+        - $ref: "#/components/parameters/JobIdParam"
+      responses:
+        "200":
+          description: Job detail.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /health:
+    get:
+      tags: [System]
+      operationId: getHealth
+      summary: Liveness and readiness probe.
+      description: Public. Answers 200 when `status` is `ok` and 503 when it is `degraded`; the body shape is the same.
+      security: []
+      responses:
+        "200":
+          description: Server healthy.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+        "503":
+          description: Server degraded; see `db` and `ffmpeg`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+  /version:
+    get:
+      tags: [System]
+      operationId: getVersion
+      summary: Read build and contract versions.
+      description: Public. `contract` is `v1` for this frozen contract.
+      security: []
+      responses:
+        "200":
+          description: Version information.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Version" }
+  /openapi.json:
+    get:
+      tags: [System]
+      operationId: getOpenapiDocument
+      summary: Read the contract served by the backend.
+      description: Public. The served document must be identical to the frozen `openapi.yaml`.
+      security: []
+      responses:
+        "200":
+          description: OpenAPI 3.1 document.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                description: OpenAPI 3.1.0 document matching the frozen contract.
+components:
+  securitySchemes:
+    sonarSession:
+      type: apiKey
+      in: cookie
+      name: sonar_session
+      description: >
+        httpOnly session cookie, Secure in production and SameSite=Lax.
+        Mutations additionally require the CSRF token from `GET /auth/me`
+        in the `X-Sonar-CSRF` header.
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`.
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    Offset:
+      name: offset
+      in: query
+      required: false
+      description: Zero-based offset into the filtered result.
+      schema: { type: integer, minimum: 0, default: 0 }
+    CsrfToken:
+      name: X-Sonar-CSRF
+      in: header
+      required: true
+      description: CSRF token returned by `GET /auth/me`.
+      schema: { type: string, minLength: 1 }
+    CsrfTokenBootstrap:
+      name: X-Sonar-CSRF
+      in: header
+      required: false
+      description: >
+        Bootstrap exemption: accepted but not enforced before the first
+        session exists, because no CSRF token can be issued yet.
+      schema: { type: string }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Same key plus same body replays the same response for 24 hours.
+      schema: { type: string, minLength: 1, maxLength: 255 }
+    IfUnmodifiedSince:
+      name: If-Unmodified-Since
+      in: header
+      required: false
+      description: HTTP-date precondition for optimistic concurrency. A stale value answers 409 `stale_write`.
+      schema: { type: string, example: "Fri, 27 Nov 2026 18:00:00 GMT" }
+    RangeHeader:
+      name: Range
+      in: header
+      required: false
+      description: Single byte range, for example `bytes=0-1023`. A satisfiable range answers 206.
+      schema: { type: string }
+      example: bytes=0-1023
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      description: Previously returned strong ETag. A matching value answers 304 with no body.
+      schema: { type: string }
+    StreamFormat:
+      name: format
+      in: query
+      required: false
+      description: >
+        Output format. Omitted means `original`; mobile clients send `aac`
+        explicitly. `aac` targets 256 kbps and `opus` targets 160 kbps unless
+        `maxBitrate` narrows it.
+      schema: { type: string, enum: ["original", "aac", "opus"] }
+    MaxBitrate:
+      name: maxBitrate
+      in: query
+      required: false
+      description: Bitrate ceiling in kbps for transcoded output.
+      schema: { type: integer, minimum: 64, maximum: 320 }
+    ArtistSort:
+      name: sort
+      in: query
+      required: false
+      description: Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`.
+      schema:
+        type: string
+        enum: ["name", "-name", "addedAt", "-addedAt", "trackCount", "-trackCount", "albumCount", "-albumCount"]
+        default: "name"
+    AlbumSort:
+      name: sort
+      in: query
+      required: false
+      description: Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`.
+      schema:
+        type: string
+        enum: ["title", "-title", "year", "-year", "addedAt", "-addedAt", "durationMs", "-durationMs"]
+        default: "-addedAt"
+    TrackSort:
+      name: sort
+      in: query
+      required: false
+      description: Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`.
+      schema:
+        type: string
+        enum: ["title", "-title", "artist", "-artist", "album", "-album", "addedAt", "-addedAt", "releaseDate", "-releaseDate", "durationMs", "-durationMs", "playCount", "-playCount"]
+        default: "-addedAt"
+    TagSort:
+      name: sort
+      in: query
+      required: false
+      description: Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`.
+      schema:
+        type: string
+        enum: ["name", "-name", "facet", "-facet", "createdAt", "-createdAt"]
+        default: "name"
+    PlaylistSort:
+      name: sort
+      in: query
+      required: false
+      description: Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`.
+      schema:
+        type: string
+        enum: ["name", "-name", "createdAt", "-createdAt", "updatedAt", "-updatedAt", "itemCount", "-itemCount"]
+        default: "-updatedAt"
+    PlaylistItemSort:
+      name: sort
+      in: query
+      required: false
+      description: Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`.
+      schema:
+        type: string
+        enum: ["position", "-position", "addedAt", "-addedAt"]
+        default: "position"
+    ViewSort:
+      name: sort
+      in: query
+      required: false
+      description: Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`.
+      schema:
+        type: string
+        enum: ["name", "-name", "createdAt", "-createdAt", "updatedAt", "-updatedAt"]
+        default: "name"
+    JobSort:
+      name: sort
+      in: query
+      required: false
+      description: Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`.
+      schema:
+        type: string
+        enum: ["createdAt", "-createdAt", "startedAt", "-startedAt", "finishedAt", "-finishedAt"]
+        default: "-createdAt"
+    AcquisitionSort:
+      name: sort
+      in: query
+      required: false
+      description: Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`.
+      schema:
+        type: string
+        enum: ["createdAt", "-createdAt", "updatedAt", "-updatedAt"]
+        default: "-createdAt"
+    ScrobbleSort:
+      name: sort
+      in: query
+      required: false
+      description: Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`.
+      schema:
+        type: string
+        enum: ["playedAt", "-playedAt"]
+        default: "-playedAt"
+    ImportSort:
+      name: sort
+      in: query
+      required: false
+      description: Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`.
+      schema:
+        type: string
+        enum: ["createdAt", "-createdAt"]
+        default: "-createdAt"
+    CacheSort:
+      name: sort
+      in: query
+      required: false
+      description: Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`.
+      schema:
+        type: string
+        enum: ["lastAccessedAt", "-lastAccessedAt", "sizeBytes", "-sizeBytes", "expiresAt", "-expiresAt"]
+        default: "lastAccessedAt"
+    ArtistIdParam:
+      name: artistId
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Uuid" }
+    AlbumIdParam:
+      name: albumId
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Uuid" }
+    TrackIdParam:
+      name: trackId
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Uuid" }
+    TagIdParam:
+      name: tagId
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Uuid" }
+    PlaylistIdParam:
+      name: playlistId
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Uuid" }
+    ViewIdParam:
+      name: viewId
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Uuid" }
+    JobIdParam:
+      name: jobId
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Uuid" }
+    RequestIdParam:
+      name: requestId
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Uuid" }
+    ImportIdParam:
+      name: importId
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Uuid" }
+  responses:
+    BadRequest:
+      description: Malformed JSON or malformed parameters. `code=invalid_request`.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Unauthorized:
+      description: "Missing, expired or revoked session cookie (`code=unauthenticated`), or rejected credentials on login (`code=invalid_credentials`)."
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Forbidden:
+      description: "Authenticated but not allowed, usually a member writing owner-only state or a missing or invalid CSRF header. `code=forbidden` or `code=csrf_missing`."
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotFound:
+      description: "Unknown resource or unknown route. `code=not_found` unless a specific code applies, such as `track_not_found`, `album_not_found`, `artist_not_found`, `tag_not_found`, `playlist_not_found` or `job_not_found`."
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Conflict:
+      description: >
+        State, concurrency or idempotency conflict. Stable codes include
+        `stale_write`, `conflicting_item`, `invalid_state`, `already_setup`,
+        `slug_conflict`, `parent_cycle` and `not_acquired`.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    UnprocessableEntity:
+      description: >
+        Semantically invalid request. Stable codes include `invalid_query`
+        (with `position`), `below_threshold`, `invalid_playlist_mode`,
+        `invalid_sort` and `invalid_token`.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    TooManyRequests:
+      description: Rate limited. `code=rate_limited`; honour `Retry-After`.
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying.
+          schema: { type: integer, minimum: 0 }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    InternalServerError:
+      description: Unexpected server failure. `code=internal_error`.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    RangeNotSatisfiable:
+      description: Unsatisfiable `Range`. `code=invalid_range`; `Content-Range` carries `bytes */<total>`.
+      headers:
+        Content-Range:
+          description: Unsatisfied range in `bytes */<total>` form.
+          schema: { type: string, example: "bytes */1048576" }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    GatewayTimeout:
+      description: The remote provider did not answer before the deadline. `code=provider_timeout`.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotModified:
+      description: The supplied `If-None-Match` matches the current strong ETag; no body.
+      headers:
+        ETag:
+          description: Current strong validator.
+          schema: { type: string }
+    AudioFull:
+      description: Full audio body, `200` when no satisfiable range was requested.
+      headers:
+        Accept-Ranges:
+          description: Range support advertisement.
+          schema: { type: string, enum: ["bytes"] }
+        ETag:
+          description: Strong validator over file content plus transcode parameters.
+          schema: { type: string }
+        Cache-Control:
+          description: Streams are private and revalidated on every play.
+          schema: { type: string, example: "private, max-age=0" }
+        Content-Length:
+          description: Body length in bytes.
+          schema: { type: integer, minimum: 0 }
+        Content-Type:
+          description: Concrete audio media type negotiated from `format`.
+          schema: { type: string, example: "audio/mp4" }
+      content:
+        application/octet-stream:
+          schema: { type: string, format: binary }
+    AudioPartial:
+      description: Partial audio body for a satisfiable `Range`.
+      headers:
+        Accept-Ranges:
+          description: Range support advertisement.
+          schema: { type: string, enum: ["bytes"] }
+        Content-Range:
+          description: Served range in `bytes start-end/total` form.
+          schema: { type: string, example: "bytes 0-1023/1048576" }
+        ETag:
+          description: Strong validator over file content plus transcode parameters.
+          schema: { type: string }
+        Cache-Control:
+          description: Streams are private and revalidated on every play.
+          schema: { type: string, example: "private, max-age=0" }
+        Content-Length:
+          description: Body length in bytes.
+          schema: { type: integer, minimum: 0 }
+        Content-Type:
+          description: Concrete audio media type negotiated from `format`.
+          schema: { type: string, example: "audio/mp4" }
+      content:
+        application/octet-stream:
+          schema: { type: string, format: binary }
+    AudioHead:
+      description: Stream headers only, empty body.
+      headers:
+        Accept-Ranges:
+          description: Range support advertisement.
+          schema: { type: string, enum: ["bytes"] }
+        ETag:
+          description: Strong validator over file content plus transcode parameters.
+          schema: { type: string }
+        Cache-Control:
+          description: Streams are private and revalidated on every play.
+          schema: { type: string, example: "private, max-age=0" }
+        Content-Length:
+          description: Length the corresponding GET would send.
+          schema: { type: integer, minimum: 0 }
+        Content-Type:
+          description: Concrete audio media type negotiated from `format`.
+          schema: { type: string, example: "audio/mp4" }
+    DownloadFull:
+      description: Full original file as an attachment.
+      headers:
+        Content-Disposition:
+          description: Attachment filename for offline storage.
+          schema: { type: string, example: "attachment; filename=\"01 - Track.flac\"" }
+        Accept-Ranges:
+          description: Range support advertisement.
+          schema: { type: string, enum: ["bytes"] }
+        ETag:
+          description: Strong validator over the original file.
+          schema: { type: string }
+        Cache-Control:
+          description: Downloads are private.
+          schema: { type: string, example: "private, max-age=0" }
+        Content-Length:
+          description: Body length in bytes.
+          schema: { type: integer, minimum: 0 }
+        Content-Type:
+          description: Original audio media type.
+          schema: { type: string, example: "audio/flac" }
+      content:
+        application/octet-stream:
+          schema: { type: string, format: binary }
+    DownloadPartial:
+      description: Partial original file as an attachment for a satisfiable `Range`.
+      headers:
+        Content-Disposition:
+          description: Attachment filename for offline storage.
+          schema: { type: string, example: "attachment; filename=\"01 - Track.flac\"" }
+        Accept-Ranges:
+          description: Range support advertisement.
+          schema: { type: string, enum: ["bytes"] }
+        Content-Range:
+          description: Served range in `bytes start-end/total` form.
+          schema: { type: string, example: "bytes 0-1023/1048576" }
+        ETag:
+          description: Strong validator over the original file.
+          schema: { type: string }
+        Cache-Control:
+          description: Downloads are private.
+          schema: { type: string, example: "private, max-age=0" }
+        Content-Length:
+          description: Body length in bytes.
+          schema: { type: integer, minimum: 0 }
+        Content-Type:
+          description: Original audio media type.
+          schema: { type: string, example: "audio/flac" }
+      content:
+        application/octet-stream:
+          schema: { type: string, format: binary }
+  schemas:
+    Uuid:
+      type: string
+      description: Lowercase hyphenated UUIDv7. Opaque to clients; never a database integer.
+      pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      examples: ["018bcfe5-8f4a-7c3e-9b2a-4d5e6f7a8b9c"]
+    Timestamp:
+      type: string
+      format: date-time
+      description: RFC 3339 UTC instant with a `Z` suffix, second precision.
+      pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+      examples: ["2026-11-27T18:00:00Z"]
+    ReleaseDate:
+      type: string
+      format: date
+      description: Calendar release date, RFC 3339 full-date.
+      examples: ["1998-04-20"]
+    TagValue:
+      description: >
+        Assertion value. String for enum, text and date facets (dates as
+        full-date strings), number for numeric facets such as energie and bpm,
+        null for valueless tags.
+      type: [string, number, "null"]
+    UserRole:
+      type: string
+      enum: ["owner", "member"]
+    FacetName:
+      type: string
+      enum: ["genre", "mood", "contexte", "energie", "langue", "epoque", "version", "bpm", "custom"]
+    VersionFacet:
+      type: string
+      description: Exact `version` facet vocabulary from domain §6.
+      enum: ["original", "remix", "live", "edit", "sped-up", "slowed", "instrumental", "acapella", "extended"]
+    SpecialFilter:
+      type: string
+      description: Exact `special:` vocabulary from domain §4; exposed through `QueryResult.special` for client builders and validators.
+      enum: ["untagged", "explicit", "favorite", "downloaded", "missing"]
+    TagValueType:
+      type: string
+      enum: ["enum", "number", "date", "text"]
+    TagSource:
+      type: string
+      description: Provenance of an assertion. Client writes are always forced to manual.
+      enum: ["manual", "auto", "import"]
+    TargetType:
+      type: string
+      enum: ["track", "album", "artist"]
+    PlaylistMode:
+      type: string
+      enum: ["manual", "auto", "hybrid"]
+    PlaylistItemOrigin:
+      type: string
+      description: Manual order entry, forced pin, or forced exclusion. Pins and exclusions only exist in auto and hybrid modes.
+      enum: ["manual", "pin", "exclusion"]
+    JobKind:
+      type: string
+      enum: ["scan", "acquire", "import", "transcode", "backfill"]
+    JobState:
+      type: string
+      enum: ["queued", "running", "succeeded", "failed", "canceled"]
+    AcquisitionProvider:
+      type: string
+      enum: ["qobuz", "deezer", "youtube"]
+    AcquisitionStatus:
+      type: string
+      enum: ["queued", "resolving", "downloading", "importing", "done", "failed", "canceled"]
+    AcquisitionErrorCode:
+      type: string
+      enum: ["provider_unavailable", "not_found", "quality_rejected", "duplicate", "import_failed", "canceled"]
+    ReleaseType:
+      type: string
+      enum: ["album", "single", "ep", "compilation", "soundtrack", "live"]
+    TrackFormat:
+      type: string
+      enum: ["flac", "m4a", "mp3", "opus", "ogg", "wav"]
+    PlaySource:
+      type: string
+      enum: ["web", "pwa", "api"]
+    CoverKind:
+      type: string
+      description: Owner kind of a cover reference. Tracks reuse their album cover and have no own cover id.
+      enum: ["album", "artist", "playlist"]
+    HealthStatus:
+      type: string
+      enum: ["ok", "degraded"]
+    ComponentStatus:
+      type: string
+      enum: ["ok", "degraded", "unavailable"]
+    ImportSource:
+      type: string
+      enum: ["ytmusic"]
+    ContractVersion:
+      type: string
+      const: "v1"
+    Problem:
+      type: object
+      description: >
+        RFC 9457 problem details. `code` is stable and tested. `errors` and
+        `position` are optional extensions: bulk operations fill `errors`,
+        `invalid_query` fills `position` with the zero-based character index.
+      required: [type, title, status, detail, instance, code]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          example: "https://sonar.local/problems/invalid-query"
+        title:
+          type: string
+          example: "Invalid query"
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+          example: 422
+        detail:
+          type: string
+          example: "Unexpected token at position 12."
+        instance:
+          type: string
+          format: uri-reference
+          example: "/api/v1/query"
+        code:
+          type: string
+          example: "invalid_query"
+        errors:
+          $ref: "#/components/schemas/Errors"
+        position:
+          type: integer
+          minimum: 0
+          description: Zero-based character index of the first invalid token, for `invalid_query`.
+    ErrorDetail:
+      type: object
+      required: [code, detail]
+      properties:
+        field:
+          type: string
+          description: Optional request path or field name.
+        code:
+          type: string
+          example: "unknown_tag"
+        detail:
+          type: string
+          example: "Tag 018bcfe5-8f4a-7c3e-9b2a-4d5e6f7a8b9d does not exist."
+    Errors:
+      type: array
+      description: Field-level details for a failed request, attached as `Problem.errors`.
+      items: { $ref: "#/components/schemas/ErrorDetail" }
+    User:
+      type: object
+      required: [id, username, displayName, role, createdAt, scrobbling]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        username: { type: string, minLength: 1, maxLength: 64 }
+        displayName: { type: string, minLength: 1, maxLength: 128 }
+        role: { $ref: "#/components/schemas/UserRole" }
+        createdAt: { $ref: "#/components/schemas/Timestamp" }
+        lastSeenAt:
+          description: Last authenticated request; null when never seen.
+          oneOf:
+            - { $ref: "#/components/schemas/Timestamp" }
+            - { type: "null" }
+        scrobbling: { $ref: "#/components/schemas/ScrobblingStatus" }
+    ScrobblingStatus:
+      type: object
+      description: Safe per-user scrobbling state. Tokens and provider secrets are never included.
+      required: [lastfmConnected, listenbrainzConnected]
+      properties:
+        enabled:
+          type: boolean
+          description: Master switch for outbound scrobbling for this user.
+        lastfmConnected: { type: boolean }
+        lastfmUsername:
+          type: [string, "null"]
+        listenbrainzConnected: { type: boolean }
+        listenbrainzUsername:
+          type: [string, "null"]
+        pendingScrobbles:
+          type: integer
+          minimum: 0
+          description: Plays recorded with `scrobbled=false` awaiting delivery.
+        lastDeliveredAt:
+          oneOf:
+            - { $ref: "#/components/schemas/Timestamp" }
+            - { type: "null" }
+    ArtistRef:
+      type: object
+      description: Lightweight artist credit embedded in albums and tracks.
+      required: [id, name]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        name: { type: string }
+        role:
+          type: [string, "null"]
+          description: Free-form credit role such as `main` or `featured`; null when unspecified.
+    Artist:
+      type: object
+      required: [id, name, sortName, mbid, imageId, trackCount, albumCount, addedAt]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        name: { type: string }
+        sortName: { type: string }
+        mbid:
+          oneOf:
+            - { type: string }
+            - { type: "null" }
+        imageId:
+          oneOf:
+            - { $ref: "#/components/schemas/Uuid" }
+            - { type: "null" }
+        trackCount: { type: integer, minimum: 0 }
+        albumCount: { type: integer, minimum: 0 }
+        addedAt: { $ref: "#/components/schemas/Timestamp" }
+    Album:
+      type: object
+      required: [id, title, sortTitle, year, releaseDate, releaseType, mbid, coverId, trackCount, durationMs, addedAt, artists]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        title: { type: string }
+        sortTitle: { type: string }
+        year:
+          type: [integer, "null"]
+          minimum: 1000
+          maximum: 9999
+        releaseDate:
+          oneOf:
+            - { $ref: "#/components/schemas/ReleaseDate" }
+            - { type: "null" }
+        releaseType: { $ref: "#/components/schemas/ReleaseType" }
+        mbid:
+          oneOf:
+            - { type: string }
+            - { type: "null" }
+        coverId:
+          oneOf:
+            - { $ref: "#/components/schemas/Uuid" }
+            - { type: "null" }
+        trackCount:
+          type: integer
+          minimum: 0
+          description: Computed from the album tracks.
+        durationMs:
+          type: integer
+          minimum: 0
+          description: Computed sum of track durations.
+        addedAt: { $ref: "#/components/schemas/Timestamp" }
+        artists:
+          type: array
+          items: { $ref: "#/components/schemas/ArtistRef" }
+    AlbumDetail:
+      description: Album with its tracks, ordered by disc number then track number.
+      allOf:
+        - { $ref: "#/components/schemas/Album" }
+        - type: object
+          required: [tracks]
+          properties:
+            tracks:
+              type: array
+              items: { $ref: "#/components/schemas/Track" }
+    Track:
+      type: object
+      required: [id, title, albumId, albumTitle, artists, trackNo, discNo, durationMs, addedAt, releaseDate, isrc, mbid, path, format, bitRate, sampleRate, channels, sizeBytes, explicit, playCount, lastPlayedAt, tags]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        title: { type: string }
+        albumId: { $ref: "#/components/schemas/Uuid" }
+        albumTitle: { type: string }
+        artists:
+          type: array
+          items: { $ref: "#/components/schemas/ArtistRef" }
+        trackNo:
+          type: [integer, "null"]
+          minimum: 1
+        discNo:
+          type: [integer, "null"]
+          minimum: 1
+        durationMs: { type: integer, minimum: 0 }
+        addedAt: { $ref: "#/components/schemas/Timestamp" }
+        releaseDate:
+          oneOf:
+            - { $ref: "#/components/schemas/ReleaseDate" }
+            - { type: "null" }
+        isrc:
+          type: [string, "null"]
+        mbid:
+          type: [string, "null"]
+        path:
+          type: string
+          description: Absolute server path in the managed tree. Informational only.
+        format: { $ref: "#/components/schemas/TrackFormat" }
+        bitRate:
+          type: [integer, "null"]
+          minimum: 0
+          description: Bits per second of the stored file.
+        sampleRate:
+          type: [integer, "null"]
+          minimum: 0
+        channels:
+          type: [integer, "null"]
+          minimum: 1
+        sizeBytes: { type: integer, minimum: 0 }
+        explicit: { type: boolean }
+        playCount:
+          type: integer
+          minimum: 0
+          description: Effective play count for the requesting user.
+        lastPlayedAt:
+          oneOf:
+            - { $ref: "#/components/schemas/Timestamp" }
+            - { type: "null" }
+        tags:
+          type: array
+          description: Effective assertions with provenance, inheritance resolved at read time.
+          items: { $ref: "#/components/schemas/AssertionView" }
+        version:
+          description: Computed effective version facet (track beats album beats artist); null when untagged.
+          oneOf:
+            - { $ref: "#/components/schemas/VersionFacet" }
+            - { type: "null" }
+    Tag:
+      type: object
+      required: [id, facet, slug, name, color, hidden, valueType, parents, aliases, createdAt]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        facet: { $ref: "#/components/schemas/FacetName" }
+        slug: { type: string, description: Unique within the facet. }
+        name: { type: string, description: Not unique; parents disambiguate. }
+        color:
+          type: [string, "null"]
+          pattern: "^#[0-9a-fA-F]{6}$"
+        hidden: { type: boolean }
+        valueType: { $ref: "#/components/schemas/TagValueType" }
+        parents:
+          type: array
+          description: Parent tag ids; multi-parent inheritance.
+          items: { $ref: "#/components/schemas/Uuid" }
+        aliases:
+          type: array
+          items: { type: string }
+        createdAt: { $ref: "#/components/schemas/Timestamp" }
+    Facet:
+      type: object
+      description: Computed description of one typed facet column.
+      required: [name, valueType, multiValued, tagCount]
+      properties:
+        name: { $ref: "#/components/schemas/FacetName" }
+        valueType: { $ref: "#/components/schemas/TagValueType" }
+        multiValued:
+          type: boolean
+          description: Multi-valued facets union their assertions; scalar facets take the most specific source.
+        tagCount: { type: integer, minimum: 0 }
+        values:
+          type: array
+          items: { $ref: "#/components/schemas/FacetValue" }
+    FacetValue:
+      type: object
+      required: [value, count]
+      properties:
+        value: { type: string }
+        count: { type: integer, minimum: 0 }
+        tagId:
+          oneOf:
+            - { $ref: "#/components/schemas/Uuid" }
+            - { type: "null" }
+    AssertionInput:
+      type: object
+      description: >
+        Client-supplied assertion. `source` is forced to manual and
+        `confidence` to 1 by the server; `auto` and `import` are server-only.
+      required: [tagId]
+      additionalProperties: false
+      properties:
+        tagId: { $ref: "#/components/schemas/Uuid" }
+        value: { $ref: "#/components/schemas/TagValue" }
+    AssertionVia:
+      type: object
+      description: Target an inherited assertion comes from.
+      required: [type, id]
+      properties:
+        type: { $ref: "#/components/schemas/TargetType" }
+        id: { $ref: "#/components/schemas/Uuid" }
+    AssertionView:
+      type: object
+      description: Read form of an assertion with resolution metadata.
+      required: [tag, value, source, inherited, via]
+      properties:
+        tag: { $ref: "#/components/schemas/Tag" }
+        value: { $ref: "#/components/schemas/TagValue" }
+        source: { $ref: "#/components/schemas/TagSource" }
+        inherited:
+          type: boolean
+          description: True when the assertion comes from the album or an artist and is resolved at read time.
+        via:
+          description: Source target when `inherited` is true; null for direct assertions.
+          oneOf:
+            - { $ref: "#/components/schemas/AssertionVia" }
+            - { type: "null" }
+    Playlist:
+      type: object
+      required: [id, ownerId, name, description, mode, rule, frozen, coverId, itemCount, durationMs, createdAt, updatedAt, sortHint]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        ownerId: { $ref: "#/components/schemas/Uuid" }
+        name: { type: string }
+        description:
+          type: [string, "null"]
+        mode: { $ref: "#/components/schemas/PlaylistMode" }
+        rule:
+          type: [string, "null"]
+          description: DSL rule; null for manual playlists, required for auto and hybrid.
+        frozen:
+          type: boolean
+          description: True once a freeze materialized the playlist into manual mode.
+        coverId:
+          oneOf:
+            - { $ref: "#/components/schemas/Uuid" }
+            - { type: "null" }
+        itemCount:
+          type: integer
+          minimum: 0
+          description: Computed resolved item count; never written by clients.
+        durationMs:
+          type: integer
+          minimum: 0
+          description: Computed sum of resolved track durations.
+        createdAt: { $ref: "#/components/schemas/Timestamp" }
+        updatedAt: { $ref: "#/components/schemas/Timestamp" }
+        sortHint:
+          type: string
+          description: Persisted ordering hint; `manual` keeps stored positions, a sort expression such as `-addedAt` orders auto and hybrid resolution.
+    PlaylistItem:
+      type: object
+      required: [trackId, position, origin, addedAt, addedBy]
+      properties:
+        trackId: { $ref: "#/components/schemas/Uuid" }
+        position:
+          type: number
+          description: Real-valued ordering position inside the playlist.
+        origin: { $ref: "#/components/schemas/PlaylistItemOrigin" }
+        addedAt: { $ref: "#/components/schemas/Timestamp" }
+        addedBy:
+          oneOf:
+            - { $ref: "#/components/schemas/Uuid" }
+            - { type: "null" }
+    PlaylistItemDetail:
+      description: Resolved playlist item with its track.
+      allOf:
+        - { $ref: "#/components/schemas/PlaylistItem" }
+        - type: object
+          required: [track]
+          properties:
+            track: { $ref: "#/components/schemas/Track" }
+    PlaylistItemInput:
+      type: object
+      description: New item. Origin defaults to manual; pins and exclusions are accepted only in auto and hybrid modes.
+      required: [trackId]
+      additionalProperties: false
+      properties:
+        trackId: { $ref: "#/components/schemas/Uuid" }
+        position:
+          type: number
+          description: Real-valued position; appended at the end when omitted.
+        origin: { $ref: "#/components/schemas/PlaylistItemOrigin" }
+    PlaylistResolveResult:
+      type: object
+      required: [playlistId, mode, items, itemCount, durationMs]
+      properties:
+        playlistId: { $ref: "#/components/schemas/Uuid" }
+        mode: { $ref: "#/components/schemas/PlaylistMode" }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/PlaylistItemDetail" }
+        itemCount: { type: integer, minimum: 0 }
+        durationMs: { type: integer, minimum: 0 }
+    SavedView:
+      type: object
+      required: [id, ownerId, name, query, sort, createdAt, updatedAt]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        ownerId: { $ref: "#/components/schemas/Uuid" }
+        name: { type: string }
+        query:
+          type: string
+          description: Canonical textual DSL from domain §4.
+        sort:
+          type: [string, "null"]
+          description: Optional default sort for the view, such as `-addedAt`.
+        createdAt: { $ref: "#/components/schemas/Timestamp" }
+        updatedAt: { $ref: "#/components/schemas/Timestamp" }
+    Job:
+      type: object
+      required: [id, kind, state, progress, message, payload, result, createdAt, startedAt, finishedAt, errorCode]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        kind: { $ref: "#/components/schemas/JobKind" }
+        state: { $ref: "#/components/schemas/JobState" }
+        progress:
+          type: number
+          minimum: 0
+          maximum: 1
+        message:
+          type: [string, "null"]
+        payload:
+          type: [object, "null"]
+          additionalProperties: true
+          description: Job-specific input, free-form JSON.
+        result:
+          type: [object, "null"]
+          additionalProperties: true
+          description: Job-specific output, free-form JSON.
+        createdAt: { $ref: "#/components/schemas/Timestamp" }
+        startedAt:
+          oneOf:
+            - { $ref: "#/components/schemas/Timestamp" }
+            - { type: "null" }
+        finishedAt:
+          oneOf:
+            - { $ref: "#/components/schemas/Timestamp" }
+            - { type: "null" }
+        errorCode:
+          type: [string, "null"]
+          description: Stable failure code when `state` is failed.
+    AcquisitionRequest:
+      type: object
+      required: [id, requestedBy, provider, providerId, query, title, artist, album, status, progress, jobId, trackId, errorCode, createdAt, updatedAt]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        requestedBy: { $ref: "#/components/schemas/Uuid" }
+        provider: { $ref: "#/components/schemas/AcquisitionProvider" }
+        providerId: { type: string }
+        query:
+          type: [string, "null"]
+          description: Original free-text query when the user did not pick an exact remote result.
+        title: { type: [string, "null"] }
+        artist: { type: [string, "null"] }
+        album: { type: [string, "null"] }
+        status: { $ref: "#/components/schemas/AcquisitionStatus" }
+        progress:
+          type: number
+          minimum: 0
+          maximum: 1
+        jobId:
+          oneOf:
+            - { $ref: "#/components/schemas/Uuid" }
+            - { type: "null" }
+        trackId:
+          description: Set when `status` is done and the import produced a library track.
+          oneOf:
+            - { $ref: "#/components/schemas/Uuid" }
+            - { type: "null" }
+        errorCode:
+          oneOf:
+            - { $ref: "#/components/schemas/AcquisitionErrorCode" }
+            - { type: "null" }
+        createdAt: { $ref: "#/components/schemas/Timestamp" }
+        updatedAt: { $ref: "#/components/schemas/Timestamp" }
+    AcquisitionCreateRequest:
+      type: object
+      required: [provider, providerId]
+      additionalProperties: false
+      properties:
+        provider: { $ref: "#/components/schemas/AcquisitionProvider" }
+        providerId:
+          type: string
+          minLength: 1
+          description: Provider-specific track id from `GET /discover/search`.
+        query:
+          type: [string, "null"]
+          description: Optional original query for diagnostics.
+    AcquisitionAccepted:
+      type: object
+      description: Accepted acquisition request with its queued job.
+      required: [requestId, jobId]
+      properties:
+        requestId: { $ref: "#/components/schemas/Uuid" }
+        jobId: { $ref: "#/components/schemas/Uuid" }
+    AcquisitionDuplicate:
+      type: object
+      description: Deduplicated acquisition; the track already exists and no job was created.
+      required: [trackId, errorCode]
+      properties:
+        trackId: { $ref: "#/components/schemas/Uuid" }
+        errorCode:
+          description: Always `duplicate` on this response.
+          $ref: "#/components/schemas/AcquisitionErrorCode"
+    DiscoverResult:
+      type: object
+      required: [provider, providerId, title, artist, album, durationMs, isrc, year, coverUrl, qualityHint]
+      properties:
+        provider: { $ref: "#/components/schemas/AcquisitionProvider" }
+        providerId: { type: string }
+        title: { type: string }
+        artist: { type: string }
+        album: { type: [string, "null"] }
+        durationMs: { type: integer, minimum: 1 }
+        isrc: { type: [string, "null"] }
+        year: { type: [integer, "null"] }
+        coverUrl:
+          type: [string, "null"]
+          format: uri
+        qualityHint:
+          type: [string, "null"]
+          description: Provider quality summary such as `flac 16/44.1`.
+    Cover:
+      type: object
+      description: "Metadata for a derived cover image. The image bytes are served by the same path without `Accept: application/json`."
+      required: [id, kind, mimeType, width, height, sizeBytes, etag]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        kind: { $ref: "#/components/schemas/CoverKind" }
+        mimeType: { type: string, example: "image/jpeg" }
+        width: { type: integer, minimum: 1 }
+        height: { type: integer, minimum: 1 }
+        sizeBytes: { type: integer, minimum: 0 }
+        etag: { type: string }
+    CacheEntry:
+      type: object
+      description: Ephemeral remote cache entry; never part of the library.
+      required: [id, provider, providerId, path, sizeBytes, lastAccessedAt, expiresAt]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        provider: { $ref: "#/components/schemas/AcquisitionProvider" }
+        providerId: { type: string }
+        path: { type: string }
+        sizeBytes: { type: integer, minimum: 0 }
+        lastAccessedAt: { $ref: "#/components/schemas/Timestamp" }
+        expiresAt:
+          description: Cache expiry; null when the entry has no fixed expiry.
+          oneOf:
+            - { $ref: "#/components/schemas/Timestamp" }
+            - { type: "null" }
+    Play:
+      type: object
+      required: [id, userId, trackId, playedAt, durationPlayedMs, source, scrobbled]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        userId: { $ref: "#/components/schemas/Uuid" }
+        trackId: { $ref: "#/components/schemas/Uuid" }
+        playedAt: { $ref: "#/components/schemas/Timestamp" }
+        durationPlayedMs: { type: integer, minimum: 0 }
+        source: { $ref: "#/components/schemas/PlaySource" }
+        scrobbled:
+          type: boolean
+          description: True once Last.fm or ListenBrainz delivery succeeded.
+    ImportStats:
+      type: object
+      required: [playlists, tracks, resolved, skipped]
+      properties:
+        playlists: { type: integer, minimum: 0 }
+        tracks: { type: integer, minimum: 0 }
+        resolved: { type: integer, minimum: 0 }
+        skipped: { type: integer, minimum: 0 }
+    UnresolvedTrack:
+      type: object
+      required: [title, artist, album, reason]
+      properties:
+        title: { type: string }
+        artist: { type: string }
+        album: { type: [string, "null"] }
+        reason:
+          type: string
+          description: Free-form resolution failure reason, for example `not_found` or `ambiguous_match`.
+    ImportReport:
+      type: object
+      required: [id, source, status, stats, reportId, unresolved]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        source: { $ref: "#/components/schemas/ImportSource" }
+        status:
+          description: Lifecycle state; implementations may only emit queued, running, succeeded or failed.
+          $ref: "#/components/schemas/JobState"
+        stats: { $ref: "#/components/schemas/ImportStats" }
+        reportId: { $ref: "#/components/schemas/Uuid" }
+        unresolved:
+          type: array
+          items: { $ref: "#/components/schemas/UnresolvedTrack" }
+    ImportRequest:
+      type: object
+      description: >
+        Captured ytmusicapi headers or a Takeout path. Both are optional when
+        the server has a configured source; sending both answers 400.
+      additionalProperties: false
+      properties:
+        headers:
+          type: object
+          additionalProperties: { type: string }
+          description: Captured ytmusicapi HTTP headers, write-only.
+        takeoutPath:
+          type: string
+          description: Server-side path to a YouTube Music Takeout export.
+    ImportAccepted:
+      type: object
+      required: [importId, jobId]
+      properties:
+        importId: { $ref: "#/components/schemas/Uuid" }
+        jobId: { $ref: "#/components/schemas/Uuid" }
+    Health:
+      type: object
+      required: [status, version, db, ffmpeg, cacheBytes, libraryTracks]
+      properties:
+        status: { $ref: "#/components/schemas/HealthStatus" }
+        version: { type: string }
+        db: { $ref: "#/components/schemas/ComponentStatus" }
+        ffmpeg: { $ref: "#/components/schemas/ComponentStatus" }
+        cacheBytes:
+          type: integer
+          minimum: 0
+          description: Current ephemeral cache size in bytes.
+        libraryTracks:
+          type: integer
+          minimum: 0
+    Version:
+      type: object
+      required: [version, commit, builtAt, contract]
+      properties:
+        version: { type: string, example: "1.0.0" }
+        commit: { type: string, example: "9f2c1a4" }
+        builtAt: { $ref: "#/components/schemas/Timestamp" }
+        contract: { $ref: "#/components/schemas/ContractVersion" }
+    AuthStatus:
+      type: object
+      required: [setupRequired, authenticated]
+      properties:
+        setupRequired:
+          type: boolean
+          description: True until the first owner account exists.
+        authenticated:
+          type: boolean
+        user:
+          description: Current user when the session cookie is valid.
+          oneOf:
+            - { $ref: "#/components/schemas/User" }
+            - { type: "null" }
+    Me:
+      type: object
+      description: Current session payload. `csrfToken` is required on every mutation via `X-Sonar-CSRF`.
+      required: [user, csrfToken]
+      properties:
+        user: { $ref: "#/components/schemas/User" }
+        csrfToken: { type: string, minLength: 1 }
+    LoginRequest:
+      type: object
+      required: [username, password]
+      additionalProperties: false
+      properties:
+        username: { type: string, minLength: 1, maxLength: 64 }
+        password: { type: string, minLength: 1, maxLength: 256 }
+    SetupRequest:
+      type: object
+      required: [username, password]
+      additionalProperties: false
+      properties:
+        username: { type: string, minLength: 1, maxLength: 64 }
+        password: { type: string, minLength: 1, maxLength: 256 }
+        displayName: { type: string, minLength: 1, maxLength: 128 }
+    UpdateMeRequest:
+      type: object
+      description: Partial profile update. Changing the password requires `currentPassword`.
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 128 }
+        currentPassword: { type: string, writeOnly: true, maxLength: 256 }
+        newPassword: { type: string, writeOnly: true, minLength: 1, maxLength: 256 }
+    ScanRequest:
+      type: object
+      description: Optional scan scope; the whole library is scanned incrementally when empty.
+      additionalProperties: false
+      properties:
+        paths:
+          type: array
+          description: Inbox-relative paths to scan; the full configured inbox when omitted.
+          items: { type: string }
+        full:
+          type: boolean
+          description: Ignore scan caches and re-read every file.
+          default: false
+    LibraryStats:
+      type: object
+      required: [tracks, albums, artists, tags, playlists, totalBytes, totalDurationMs, lastScanAt]
+      properties:
+        tracks: { type: integer, minimum: 0 }
+        albums: { type: integer, minimum: 0 }
+        artists: { type: integer, minimum: 0 }
+        tags: { type: integer, minimum: 0 }
+        playlists: { type: integer, minimum: 0 }
+        totalBytes: { type: integer, minimum: 0 }
+        totalDurationMs: { type: integer, minimum: 0 }
+        lastScanAt:
+          description: Completion time of the last successful scan; null before the first scan.
+          oneOf:
+            - { $ref: "#/components/schemas/Timestamp" }
+            - { type: "null" }
+    SearchResponse:
+      type: object
+      description: One paginated sub-list per type. `limit` and `offset` apply to each sub-list.
+      required: [query, tracks, albums, artists, tags]
+      properties:
+        query: { type: string }
+        tracks: { $ref: "#/components/schemas/TrackList" }
+        albums: { $ref: "#/components/schemas/AlbumList" }
+        artists: { $ref: "#/components/schemas/ArtistList" }
+        tags: { $ref: "#/components/schemas/TagList" }
+    QueryRequest:
+      type: object
+      description: >
+        Textual DSL from domain §4 plus optional pagination overrides. `limit`
+        and `offset` override the DSL `limit:` directive; sorting stays in the
+        DSL `sort:` directive. Allowed range is the §4 range (1-500).
+      required: [query]
+      additionalProperties: false
+      properties:
+        query: { type: string, minLength: 1 }
+        limit: { type: integer, minimum: 1, maximum: 500, default: 200 }
+        offset: { type: integer, minimum: 0, default: 0 }
+    QueryResult:
+      type: object
+      required: [query, sort, items, total, limit, offset]
+      properties:
+        query:
+          type: string
+          description: Executed DSL, normalized.
+        sort:
+          type: string
+          description: Resolved sort, for example `-addedAt`.
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Track" }
+        total: { type: integer, minimum: 0 }
+        limit: { type: integer, minimum: 1, maximum: 500 }
+        offset: { type: integer, minimum: 0 }
+        special:
+          type: array
+          description: Special filters parsed from the DSL query.
+          items: { $ref: "#/components/schemas/SpecialFilter" }
+    TagWriteRequest:
+      type: object
+      description: Full replacement of the `manual` assertions on one target. Server `auto` and `import` assertions stay untouched.
+      required: [assertions]
+      additionalProperties: false
+      properties:
+        assertions:
+          type: array
+          maxItems: 200
+          items: { $ref: "#/components/schemas/AssertionInput" }
+    CreateTagRequest:
+      type: object
+      required: [facet, slug, name]
+      additionalProperties: false
+      properties:
+        facet: { $ref: "#/components/schemas/FacetName" }
+        slug: { type: string, minLength: 1, maxLength: 128 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        color:
+          type: [string, "null"]
+          pattern: "^#[0-9a-fA-F]{6}$"
+        hidden: { type: boolean, default: false }
+        valueType: { $ref: "#/components/schemas/TagValueType" }
+        parents:
+          type: array
+          items: { $ref: "#/components/schemas/Uuid" }
+        aliases:
+          type: array
+          items: { type: string, minLength: 1 }
+    UpdateTagRequest:
+      type: object
+      description: Partial update of presentation fields. Alias and parent sets have dedicated endpoints.
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 128 }
+        color:
+          type: [string, "null"]
+          pattern: "^#[0-9a-fA-F]{6}$"
+        hidden: { type: boolean }
+    AliasInput:
+      type: object
+      required: [alias]
+      additionalProperties: false
+      properties:
+        alias: { type: string, minLength: 1, maxLength: 128 }
+    ParentsInput:
+      type: object
+      required: [parents]
+      additionalProperties: false
+      properties:
+        parents:
+          type: array
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/Uuid" }
+    TagBulkTarget:
+      type: object
+      required: [type, id]
+      additionalProperties: false
+      properties:
+        type: { $ref: "#/components/schemas/TargetType" }
+        id: { $ref: "#/components/schemas/Uuid" }
+    BulkTagRequest:
+      type: object
+      required: [targets, add, remove]
+      additionalProperties: false
+      properties:
+        targets:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items: { $ref: "#/components/schemas/TagBulkTarget" }
+        add:
+          type: array
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/Uuid" }
+        remove:
+          type: array
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/Uuid" }
+    BulkTagResult:
+      type: object
+      required: [updated]
+      properties:
+        updated:
+          type: integer
+          minimum: 0
+          description: Number of targets processed by the bulk call. Replaying the same request returns the same count and leaves effective tags unchanged.
+    CreatePlaylistRequest:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: [string, "null"], maxLength: 2000 }
+        mode: { $ref: "#/components/schemas/PlaylistMode" }
+        rule:
+          type: [string, "null"]
+          description: Required for auto and hybrid modes; refused for manual mode.
+        coverId:
+          oneOf:
+            - { $ref: "#/components/schemas/Uuid" }
+            - { type: "null" }
+        sortHint: { type: string }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/PlaylistItemInput" }
+    UpdatePlaylistRequest:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: [string, "null"], maxLength: 2000 }
+        mode: { $ref: "#/components/schemas/PlaylistMode" }
+        rule:
+          type: [string, "null"]
+          description: Required when switching to auto or hybrid.
+        coverId:
+          oneOf:
+            - { $ref: "#/components/schemas/Uuid" }
+            - { type: "null" }
+        sortHint: { type: string }
+    UpdatePlaylistItemRequest:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        position: { type: number }
+        origin: { $ref: "#/components/schemas/PlaylistItemOrigin" }
+    CreateViewRequest:
+      type: object
+      required: [name, query]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        query: { type: string, minLength: 1 }
+        sort: { type: [string, "null"] }
+    UpdateViewRequest:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        query: { type: string, minLength: 1 }
+        sort: { type: [string, "null"] }
+    ScrobbleRequest:
+      type: object
+      required: [trackId, playedAt, durationPlayedMs, source]
+      additionalProperties: false
+      properties:
+        trackId: { $ref: "#/components/schemas/Uuid" }
+        playedAt: { $ref: "#/components/schemas/Timestamp" }
+        durationPlayedMs: { type: integer, minimum: 0 }
+        source: { $ref: "#/components/schemas/PlaySource" }
+    ScrobbleSettingsUpdate:
+      type: object
+      description: >
+        Partial update. `listenbrainzToken` is write-only; `null` clears it.
+        Secrets are never returned by any response.
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        enabled: { type: boolean }
+        listenbrainzToken:
+          type: [string, "null"]
+          writeOnly: true
+          maxLength: 512
+    LastfmStart:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Last.fm authorization URL to open in the browser.
+    LastfmFinish:
+      type: object
+      required: [token]
+      additionalProperties: false
+      properties:
+        token:
+          type: string
+          minLength: 1
+          description: Callback token returned by Last.fm.
+    CachePurgeResult:
+      type: object
+      required: [purged, freedBytes]
+      properties:
+        purged:
+          type: integer
+          minimum: 0
+          description: Number of cache entries deleted.
+        freedBytes:
+          type: integer
+          minimum: 0
+    List:
+      type: object
+      description: >
+        Shared list envelope. Every list response answers
+        `{items, total, limit, offset}` where `total` counts the filtered
+        result, `limit` defaults to 50 and never exceeds 200.
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items: {}
+        total: { type: integer, minimum: 0 }
+        limit: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        offset: { type: integer, minimum: 0, default: 0 }
+    UserList:
+      allOf:
+        - { $ref: "#/components/schemas/List" }
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/User" }
+    ArtistList:
+      allOf:
+        - { $ref: "#/components/schemas/List" }
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/Artist" }
+    AlbumList:
+      allOf:
+        - { $ref: "#/components/schemas/List" }
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/Album" }
+    TrackList:
+      allOf:
+        - { $ref: "#/components/schemas/List" }
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/Track" }
+    TagList:
+      allOf:
+        - { $ref: "#/components/schemas/List" }
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/Tag" }
+    FacetList:
+      allOf:
+        - { $ref: "#/components/schemas/List" }
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/Facet" }
+    AssertionViewList:
+      description: Effective assertions. Not paginated; `total` equals the number of returned items and `limit` equals `total`.
+      allOf:
+        - { $ref: "#/components/schemas/List" }
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AssertionView" }
+    PlaylistList:
+      allOf:
+        - { $ref: "#/components/schemas/List" }
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/Playlist" }
+    PlaylistItemList:
+      allOf:
+        - { $ref: "#/components/schemas/List" }
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/PlaylistItemDetail" }
+    SavedViewList:
+      allOf:
+        - { $ref: "#/components/schemas/List" }
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/SavedView" }
+    JobList:
+      allOf:
+        - { $ref: "#/components/schemas/List" }
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/Job" }
+    AcquisitionRequestList:
+      allOf:
+        - { $ref: "#/components/schemas/List" }
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AcquisitionRequest" }
+    DiscoverResultList:
+      allOf:
+        - { $ref: "#/components/schemas/List" }
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/DiscoverResult" }
+    CacheList:
+      allOf:
+        - { $ref: "#/components/schemas/List" }
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/CacheEntry" }
+    PlayList:
+      allOf:
+        - { $ref: "#/components/schemas/List" }
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/Play" }
+    ImportList:
+      allOf:
+        - { $ref: "#/components/schemas/List" }
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/ImportReport" }

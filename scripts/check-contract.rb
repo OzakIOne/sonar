@@ -1,0 +1,122 @@
+#!/usr/bin/env ruby
+# Temporary contract gate until the Node-based checker lands in packages/contract (S1-001/S1-008).
+require "yaml"
+
+ROOT = File.expand_path("..", __dir__)
+CONTRACT = File.join(ROOT, "docs/spec/contract/openapi.yaml")
+
+EXPECTED = %w[
+  /api/v1/auth/status /api/v1/auth/setup /api/v1/auth/login /api/v1/auth/logout
+  /api/v1/auth/me /api/v1/users /api/v1/library/stats /api/v1/library/scan
+  /api/v1/artists /api/v1/artists/{artistId} /api/v1/albums /api/v1/albums/{albumId}
+  /api/v1/tracks /api/v1/tracks/{trackId} /api/v1/search /api/v1/facets /api/v1/tags
+  /api/v1/tags/{tagId} /api/v1/tags/{tagId}/aliases /api/v1/tags/{tagId}/aliases/{alias}
+  /api/v1/tags/{tagId}/parents /api/v1/tags/{tagId}/tracks /api/v1/tracks/{trackId}/tags
+  /api/v1/albums/{albumId}/tags /api/v1/artists/{artistId}/tags /api/v1/tags/bulk
+  /api/v1/playlists /api/v1/playlists/{playlistId} /api/v1/playlists/{playlistId}/items
+  /api/v1/playlists/{playlistId}/items/{trackId} /api/v1/playlists/{playlistId}/resolve
+  /api/v1/playlists/{playlistId}/freeze /api/v1/views /api/v1/views/{viewId} /api/v1/query
+  /api/v1/stream/{trackId} /api/v1/download/{trackId} /api/v1/cover/{kind}/{coverId}
+  /api/v1/discover/search /api/v1/acquisition/requests /api/v1/acquisition/requests/{requestId}
+  /api/v1/acquisition/requests/{requestId}/cancel /api/v1/stream/remote/{provider}/{providerId}
+  /api/v1/cache /api/v1/scrobbles /api/v1/settings/scrobbling /api/v1/lastfm/auth/start
+  /api/v1/lastfm/auth/finish /api/v1/lastfm/connection /api/v1/imports/ytmusic
+  /api/v1/imports /api/v1/imports/{importId} /api/v1/jobs /api/v1/jobs/{jobId}
+  /health /version /openapi.json
+].freeze
+
+ROOT_PATHS = %w[/health /version /openapi.json].freeze
+MUTATIONS = %w[post put patch delete].freeze
+
+errors = []
+warnings = []
+doc = begin
+  YAML.load_file(CONTRACT)
+rescue StandardError => e
+  puts "FAIL parse: #{e.message}"
+  exit 1
+end
+
+errors << "openapi != 3.1.0 (#{doc['openapi']})" unless doc["openapi"] == "3.1.0"
+errors << "info.title manquant" if doc.dig("info", "title").to_s.empty?
+errors << "info.version manquant" if doc.dig("info", "version").to_s.empty?
+
+paths = doc["paths"] || {}
+errors << "paths vide" if paths.empty?
+
+paths.each_key do |path|
+  if ROOT_PATHS.include?(path)
+    next
+  elsif !path.start_with?("/api/v1/")
+    errors << "chemin hors /api/v1: #{path}"
+  end
+end
+
+missing = EXPECTED - paths.keys
+extra = paths.keys - EXPECTED
+missing.each { |p| errors << "endpoint manquant: #{p}" }
+extra.each { |p| warnings << "endpoint non prévu: #{p}" }
+
+operation_ids = []
+operation_count = 0
+csrf_missing = []
+body_mutations_without_problem = []
+
+paths.each do |path, item|
+  item.each do |verb, op|
+    next unless MUTATIONS.include?(verb) || verb == "get" || verb == "head"
+    operation_count += 1
+    loc = "#{verb.upcase} #{path}"
+    errors << "#{loc}: operationId manquant" if op["operationId"].to_s.empty?
+    errors << "#{loc}: tags manquant" if Array(op["tags"]).empty?
+    errors << "#{loc}: summary manquant" if op["summary"].to_s.empty?
+    operation_ids << op["operationId"]
+    responses = op["responses"] || {}
+    errors << "#{loc}: aucune réponse 2xx" unless responses.keys.any? { |k| k.to_s.start_with?("2") }
+    if MUTATIONS.include?(verb) && !path.start_with?("/api/v1/auth/login", "/api/v1/auth/setup")
+      params = (op["parameters"] || []).map { |p| p["name"] || p.dig("$ref") }
+      csrf_missing << loc unless params.include?("X-Sonar-CSRF") || params.any? { |n| n.to_s.include?("Csrf") }
+    end
+    if MUTATIONS.include?(verb)
+      has_problem = responses.keys.any? { |k| k.to_s.start_with?("4") }
+      body_mutations_without_problem << loc unless has_problem
+    end
+  end
+end
+
+dupes = operation_ids.compact.group_by(&:itself).select { |_, v| v.size > 1 }.keys
+dupes.each { |id| errors << "operationId dupliqué: #{id}" }
+csrf_missing.each { |loc| warnings << "#{loc}: header X-Sonar-CSRF absent" }
+body_mutations_without_problem.each { |loc| warnings << "#{loc}: pas de réponse 4xx" }
+
+refs = []
+walk = lambda do |node|
+  case node
+  when Hash then node.each { |k, v| k == "$ref" && v.is_a?(String) ? refs << v : walk.call(v) }
+  when Array then node.each { |v| walk.call(v) }
+  end
+end
+walk.call(doc)
+
+resolve = lambda do |ref|
+  return nil unless ref.start_with?("#/")
+  ref.sub("#/", "").split("/").reduce(doc) do |acc, part|
+    part = part.gsub("~1", "/").gsub("~0", "~")
+    acc.is_a?(Hash) ? acc[part] : nil
+  end
+end
+
+refs.uniq.each { |ref| errors << "réf non résolue: #{ref}" if resolve.call(ref).nil? }
+
+schemas = doc.dig("components", "schemas") || {}
+used = refs.select { |r| r.start_with?("#/components/schemas/") }.map { |r| r.split("/").last }.uniq
+(schemas.keys - used).each { |s| warnings << "schéma non référencé: #{s}" }
+
+puts "paths=#{paths.size} operations=#{operation_count} schemas=#{schemas.size} refs=#{refs.uniq.size}"
+warnings.first(20).each { |w| puts "WARN #{w}" }
+unless errors.empty?
+  errors.first(40).each { |e| puts "ERROR #{e}" }
+  puts "FAIL #{errors.size} erreur(s)"
+  exit 1
+end
+puts "OK contrat valide"

@@ -1,0 +1,91 @@
+# Conformité — ce qui décide qu'un backend est valide
+
+La conformité est un **prérequis éliminatoire** de l'arène (ADR-0010). Elle ne teste pas des détails d'implémentation : elle teste le contrat observable par le client.
+
+## Emplacement
+
+```
+packages/conformance/
+  fixtures/library/        # 12 pistes, 3 albums, 4 artistes, 2 pochettes
+  fixtures/manifest.json   # ce que les fixtures contiennent exactement
+  src/                     # runner + validators + suites
+  report/                  # sortie JSON, jamais commitée
+```
+
+## Fixtures
+
+Générées par `pnpm conformance:fixtures` (ffmpeg) et versionnées en binaire :
+
+| Album | Année | Pistes | Particularités |
+| --- | --- | --- | --- |
+| `Nuit Blanche` | 2023 | 4 | `fr`, énergie 4, genres rap-fr |
+| `Salle Commune` | 2019 | 4 | `fr`, énergie 2, compilation |
+| `Late Night Drive` | 2025 | 4 | `en`, énergie 3, une piste `remix` dans le titre |
+
+Contraintes : durée 6–10 s, FLAC + un m4a, noms avec accents, un featuring `A & B`, une pochette PNG. Le manifeste fixe titres, artistes, durées, ISRC, tags attendus. Aucun test ne dépend d'un ID généré par le serveur : les IDs se récupèrent par l'API.
+
+## Démarrage d'un backend
+
+```bash
+SONAR_LIBRARY_ROOT=packages/conformance/fixtures/library \
+SONAR_DATA_DIR=$(mktemp -d) \
+SONAR_INBOX_DIR=$(mktemp -d) \
+SONAR_TEST_MODE=1 \
+pnpm --filter @sonar/server-effect start
+```
+
+`SONAR_TEST_MODE=1` autorise : scan synchrone sur `POST /library/scan?wait=1`, horloge injectable, providers d'acquisition remplacés par un faux provider local déterministe. **Aucun endpoint de test** n'est ajouté au contrat : le comportement testé est celui de production.
+
+## Matrice
+
+| Groupe | Cas | Attendu |
+| --- | --- | --- |
+| Contrat | `GET /openapi.json` | identique au fichier gelé (deep-equal JSON) |
+| Contrat | chaque réponse | valide contre le schéma OpenAPI (ajv) |
+| Auth | `/auth/status` avant setup | `setupRequired: true` |
+| Auth | `POST /auth/setup` deux fois | 409 `already_setup` |
+| Auth | `/auth/me` sans cookie | 401 `unauthenticated` |
+| Auth | mutation sans `X-Sonar-CSRF` | 403 `csrf_missing` |
+| Auth | login mauvais mot de passe | 401 `invalid_credentials` |
+| Bibliothèque | scan des fixtures | 12 pistes, 3 albums, 4 artistes, total cohérent |
+| Bibliothèque | pagination | `limit=5&offset=5`, `total=12`, pas de doublon |
+| Bibliothèque | tri inconnu | 422 `invalid_sort` |
+| Bibliothèque | piste inconnue | 404 `track_not_found`, problem+json |
+| Recherche | accents (`Nuit Blanche`) | trouve sans accent (`nuit blanche`) |
+| Recherche | `limit` > 200 | 422 `invalid_limit`, jamais 500 |
+| Stream | `Range: bytes=0-1023` | 206, `Content-Range`, `Content-Length` = 1024 |
+| Stream | `Range` invalide | 416, `Content-Range: bytes */size` |
+| Stream | `If-None-Match` sur `ETag` | 304 |
+| Stream | transcode `format=aac` | `Content-Type: audio/mp4`, `ETag` distinct de l'original |
+| Tags | facettes | 9 facettes, types conformes |
+| Tags | création tag + alias | alias résolu en écriture et en requête |
+| Tags | parent substitution | `genre:rap` trouve une piste taguée `rap-fr` |
+| Tags | précédence | tag piste écrase tag album pour `energie` |
+| Tags | union multi | `genre` piste + album = deux valeurs effectives |
+| Tags | écriture cliente `source=auto` | ignoré, forcé `manual` |
+| Tags | suppression tag | assertions supprimées, pas d'orphelin |
+| Tags | bulk | 3 cibles, `updated: 3`, idempotent |
+| Playlists | mode manuel | ordre = positions, `mode=auto` refusé sans règle (422) |
+| Playlists | mode auto | contenu = règle, exclusion retire, pin ajoute |
+| Playlists | exclusion + pin | 409 `conflicting_item` |
+| Playlists | freeze | mode devient `manual`, contenu identique, règle vidée |
+| Playlists | position | déplacement persiste après relecture |
+| Requêtes | DSL | 12 cas valides, 6 invalides avec `position` |
+| Requêtes | `special:untagged` | ne renvoie que les pistes sans tag effectif |
+| Acquisition | `POST` + `Idempotency-Key` | même réponse, un seul job |
+| Acquisition | piste déjà possédée | `duplicate` + `trackId` existant, pas de job |
+| Acquisition | provider qui échoue | `failed` + `errorCode`, état terminal, pas de retry infini |
+| Scrobble | `durationPlayedMs` sous seuil | 422 `below_threshold` |
+| Scrobble | seuil atteint | `Play` créé, `scrobbled=false` si service absent |
+| Jobs | progression | monotone, état terminal unique |
+| Erreurs | tout 4xx/5xx | `application/problem+json` + `code` stable |
+| Rate limit | 429 | `Retry-After` présent |
+
+Toute case de la matrice est un test nommé `NOM_DU_GROUPE > description` ; le rapport liste les échecs avec la requête et la réponse.
+
+## Règles
+
+- Un backend ne peut pas passer la conformité en désactivant des cas : les cas sont dans le repo, versionnés, et le runner refuse un filtre non déclaré.
+- Un cas qui ne peut pas passer pour une raison légitime devient un amendement de contrat (commit du contrat + ADR si porte à sens unique), jamais un `skip`.
+- Les tests de performance ne sont pas dans la conformité ; ils vivent dans `arena.md` et se mesurent séparément.
+- La CI exécute la conformité contre les deux backends à chaque PR touchant `apps/server-*` ou `packages/contract`.

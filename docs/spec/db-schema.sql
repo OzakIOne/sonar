@@ -1,0 +1,401 @@
+PRAGMA foreign_keys = ON;
+PRAGMA journal_mode = WAL;
+
+CREATE TABLE schema_migrations (
+  version INTEGER PRIMARY KEY,
+  applied_at TEXT NOT NULL
+);
+
+CREATE TABLE users (
+  id TEXT PRIMARY KEY,
+  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  display_name TEXT,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('owner', 'member')),
+  created_at TEXT NOT NULL,
+  last_seen_at TEXT
+);
+
+CREATE TABLE sessions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL,
+  last_used_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  user_agent TEXT,
+  ip TEXT
+);
+CREATE INDEX sessions_user ON sessions (user_id);
+CREATE INDEX sessions_expiry ON sessions (expires_at);
+
+CREATE TABLE user_settings (
+  user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+  scrobble_lastfm INTEGER NOT NULL DEFAULT 0,
+  scrobble_listenbrainz INTEGER NOT NULL DEFAULT 0,
+  listenbrainz_token_enc BLOB,
+  lastfm_session_enc BLOB,
+  lastfm_username TEXT,
+  offline_limit_bytes INTEGER,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE blobs (
+  id TEXT PRIMARY KEY,
+  sha256 TEXT NOT NULL UNIQUE,
+  mime TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  path TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE artists (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  sort_name TEXT NOT NULL,
+  mbid TEXT,
+  image_id TEXT REFERENCES blobs (id) ON DELETE SET NULL,
+  added_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX artists_mbid ON artists (mbid) WHERE mbid IS NOT NULL;
+CREATE INDEX artists_name ON artists (name COLLATE NOCASE);
+
+CREATE TABLE albums (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  sort_title TEXT NOT NULL,
+  year INTEGER,
+  release_date TEXT,
+  release_type TEXT NOT NULL DEFAULT 'album'
+    CHECK (release_type IN ('album', 'single', 'ep', 'compilation', 'soundtrack', 'live')),
+  mbid TEXT,
+  cover_id TEXT REFERENCES blobs (id) ON DELETE SET NULL,
+  added_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX albums_mbid ON albums (mbid) WHERE mbid IS NOT NULL;
+CREATE INDEX albums_title ON albums (sort_title COLLATE NOCASE);
+CREATE INDEX albums_year ON albums (year);
+
+CREATE TABLE album_artists (
+  album_id TEXT NOT NULL REFERENCES albums (id) ON DELETE CASCADE,
+  artist_id TEXT NOT NULL REFERENCES artists (id) ON DELETE CASCADE,
+  position INTEGER NOT NULL,
+  role TEXT NOT NULL DEFAULT 'primary',
+  PRIMARY KEY (album_id, artist_id)
+);
+CREATE INDEX album_artists_artist ON album_artists (artist_id);
+
+CREATE TABLE tracks (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  album_id TEXT REFERENCES albums (id) ON DELETE SET NULL,
+  track_no INTEGER,
+  disc_no INTEGER,
+  duration_ms INTEGER NOT NULL,
+  path TEXT NOT NULL UNIQUE,
+  content_hash TEXT,
+  format TEXT NOT NULL CHECK (format IN ('flac', 'm4a', 'mp3', 'opus', 'ogg', 'wav')),
+  bit_rate INTEGER,
+  sample_rate INTEGER,
+  channels INTEGER,
+  size_bytes INTEGER,
+  isrc TEXT,
+  mbid TEXT,
+  explicit INTEGER NOT NULL DEFAULT 0,
+  bpm REAL,
+  energy INTEGER CHECK (energy IS NULL OR (energy BETWEEN 1 AND 5)),
+  version TEXT NOT NULL DEFAULT 'original'
+    CHECK (version IN ('original', 'remix', 'live', 'edit', 'sped-up', 'slowed', 'instrumental', 'acapella', 'extended')),
+  language TEXT,
+  release_date TEXT,
+  added_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX tracks_isrc ON tracks (isrc) WHERE isrc IS NOT NULL;
+CREATE UNIQUE INDEX tracks_mbid ON tracks (mbid) WHERE mbid IS NOT NULL;
+CREATE INDEX tracks_album ON tracks (album_id);
+CREATE INDEX tracks_added ON tracks (added_at);
+CREATE INDEX tracks_release ON tracks (release_date);
+CREATE INDEX tracks_hash ON tracks (content_hash);
+
+CREATE TABLE track_artists (
+  track_id TEXT NOT NULL REFERENCES tracks (id) ON DELETE CASCADE,
+  artist_id TEXT NOT NULL REFERENCES artists (id) ON DELETE CASCADE,
+  position INTEGER NOT NULL,
+  role TEXT NOT NULL DEFAULT 'primary',
+  PRIMARY KEY (track_id, artist_id)
+);
+CREATE INDEX track_artists_artist ON track_artists (artist_id);
+
+CREATE TABLE facets (
+  id TEXT PRIMARY KEY,
+  key TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  value_type TEXT NOT NULL CHECK (value_type IN ('enum', 'number', 'date', 'text')),
+  multiple INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE tags (
+  id TEXT PRIMARY KEY,
+  facet_id TEXT NOT NULL REFERENCES facets (id) ON DELETE CASCADE,
+  slug TEXT NOT NULL,
+  name TEXT NOT NULL,
+  color TEXT,
+  hidden INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  UNIQUE (facet_id, slug)
+);
+CREATE INDEX tags_name ON tags (name COLLATE NOCASE);
+
+CREATE TABLE tag_aliases (
+  tag_id TEXT NOT NULL REFERENCES tags (id) ON DELETE CASCADE,
+  alias TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (tag_id, alias),
+  UNIQUE (alias)
+);
+CREATE INDEX tag_aliases_tag ON tag_aliases (tag_id);
+
+CREATE TABLE tag_parents (
+  child_id TEXT NOT NULL REFERENCES tags (id) ON DELETE CASCADE,
+  parent_id TEXT NOT NULL REFERENCES tags (id) ON DELETE CASCADE,
+  PRIMARY KEY (child_id, parent_id),
+  CHECK (child_id <> parent_id)
+);
+CREATE INDEX tag_parents_parent ON tag_parents (parent_id);
+
+CREATE TABLE track_tags (
+  track_id TEXT NOT NULL REFERENCES tracks (id) ON DELETE CASCADE,
+  tag_id TEXT NOT NULL REFERENCES tags (id) ON DELETE CASCADE,
+  value_text TEXT,
+  value_num REAL,
+  value_date TEXT,
+  source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'auto', 'import')),
+  confidence REAL NOT NULL DEFAULT 1.0 CHECK (confidence BETWEEN 0 AND 1),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (track_id, tag_id)
+);
+CREATE INDEX track_tags_tag ON track_tags (tag_id, track_id);
+
+CREATE TABLE album_tags (
+  album_id TEXT NOT NULL REFERENCES albums (id) ON DELETE CASCADE,
+  tag_id TEXT NOT NULL REFERENCES tags (id) ON DELETE CASCADE,
+  value_text TEXT,
+  value_num REAL,
+  value_date TEXT,
+  source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'auto', 'import')),
+  confidence REAL NOT NULL DEFAULT 1.0 CHECK (confidence BETWEEN 0 AND 1),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (album_id, tag_id)
+);
+CREATE INDEX album_tags_tag ON album_tags (tag_id, album_id);
+
+CREATE TABLE artist_tags (
+  artist_id TEXT NOT NULL REFERENCES artists (id) ON DELETE CASCADE,
+  tag_id TEXT NOT NULL REFERENCES tags (id) ON DELETE CASCADE,
+  value_text TEXT,
+  value_num REAL,
+  value_date TEXT,
+  source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'auto', 'import')),
+  confidence REAL NOT NULL DEFAULT 1.0 CHECK (confidence BETWEEN 0 AND 1),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (artist_id, tag_id)
+);
+CREATE INDEX artist_tags_tag ON artist_tags (tag_id, artist_id);
+
+CREATE TABLE playlists (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  description TEXT,
+  mode TEXT NOT NULL DEFAULT 'manual' CHECK (mode IN ('manual', 'auto', 'hybrid')),
+  rule TEXT,
+  frozen INTEGER NOT NULL DEFAULT 0,
+  cover_id TEXT REFERENCES blobs (id) ON DELETE SET NULL,
+  sort_hint TEXT NOT NULL DEFAULT 'manual',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  CHECK (mode = 'manual' OR rule IS NOT NULL)
+);
+CREATE INDEX playlists_owner ON playlists (owner_id);
+
+CREATE TABLE playlist_items (
+  playlist_id TEXT NOT NULL REFERENCES playlists (id) ON DELETE CASCADE,
+  track_id TEXT NOT NULL REFERENCES tracks (id) ON DELETE CASCADE,
+  position REAL NOT NULL,
+  origin TEXT NOT NULL DEFAULT 'manual' CHECK (origin IN ('manual', 'pin', 'exclusion')),
+  added_by TEXT REFERENCES users (id) ON DELETE SET NULL,
+  added_at TEXT NOT NULL,
+  PRIMARY KEY (playlist_id, track_id)
+);
+CREATE INDEX playlist_items_order ON playlist_items (playlist_id, position);
+CREATE INDEX playlist_items_track ON playlist_items (track_id);
+
+CREATE TABLE saved_views (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  query TEXT NOT NULL,
+  sort TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX saved_views_owner ON saved_views (owner_id);
+
+CREATE TABLE jobs (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('scan', 'acquire', 'import', 'transcode', 'backfill')),
+  state TEXT NOT NULL CHECK (state IN ('queued', 'running', 'succeeded', 'failed', 'canceled')),
+  progress REAL NOT NULL DEFAULT 0 CHECK (progress BETWEEN 0 AND 1),
+  message TEXT,
+  payload TEXT,
+  result TEXT,
+  error_code TEXT,
+  created_at TEXT NOT NULL,
+  started_at TEXT,
+  finished_at TEXT
+);
+CREATE INDEX jobs_state ON jobs (state, created_at);
+
+CREATE TABLE acquisition_requests (
+  id TEXT PRIMARY KEY,
+  requested_by TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  provider TEXT NOT NULL CHECK (provider IN ('qobuz', 'deezer', 'youtube')),
+  provider_id TEXT NOT NULL,
+  query TEXT,
+  title TEXT,
+  artist TEXT,
+  album TEXT,
+  status TEXT NOT NULL CHECK (status IN ('queued', 'resolving', 'downloading', 'importing', 'done', 'failed', 'canceled')),
+  progress REAL NOT NULL DEFAULT 0,
+  job_id TEXT REFERENCES jobs (id) ON DELETE SET NULL,
+  track_id TEXT REFERENCES tracks (id) ON DELETE SET NULL,
+  error_code TEXT,
+  idempotency_key TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX acquisition_idempotency ON acquisition_requests (idempotency_key)
+  WHERE idempotency_key IS NOT NULL;
+CREATE INDEX acquisition_status ON acquisition_requests (status, created_at);
+
+CREATE TABLE idempotency_keys (
+  endpoint TEXT NOT NULL,
+  key TEXT NOT NULL,
+  request_hash TEXT NOT NULL,
+  response_body TEXT NOT NULL,
+  status INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (endpoint, key)
+);
+
+CREATE TABLE plays (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  track_id TEXT NOT NULL REFERENCES tracks (id) ON DELETE CASCADE,
+  played_at TEXT NOT NULL,
+  duration_played_ms INTEGER NOT NULL,
+  source TEXT NOT NULL CHECK (source IN ('web', 'pwa', 'api')),
+  scrobbled INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX plays_user ON plays (user_id, played_at DESC);
+CREATE INDEX plays_track ON plays (track_id);
+
+CREATE TABLE scrobble_outbox (
+  play_id TEXT NOT NULL REFERENCES plays (id) ON DELETE CASCADE,
+  service TEXT NOT NULL CHECK (service IN ('lastfm', 'listenbrainz')),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  next_attempt_at TEXT,
+  delivered_at TEXT,
+  PRIMARY KEY (play_id, service)
+);
+CREATE INDEX scrobble_outbox_pending ON scrobble_outbox (delivered_at, next_attempt_at);
+
+CREATE TABLE imports (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  source TEXT NOT NULL CHECK (source IN ('ytmusic')),
+  status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'succeeded', 'failed')),
+  stats TEXT,
+  report TEXT,
+  job_id TEXT REFERENCES jobs (id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE media_cache (
+  id TEXT PRIMARY KEY,
+  provider TEXT NOT NULL,
+  provider_id TEXT NOT NULL,
+  path TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  last_accessed_at TEXT NOT NULL,
+  expires_at TEXT,
+  UNIQUE (provider, provider_id)
+);
+CREATE INDEX media_cache_lru ON media_cache (last_accessed_at);
+
+CREATE TABLE transcode_cache (
+  id TEXT PRIMARY KEY,
+  track_id TEXT NOT NULL REFERENCES tracks (id) ON DELETE CASCADE,
+  format TEXT NOT NULL,
+  bit_rate INTEGER,
+  path TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  etag TEXT NOT NULL,
+  last_accessed_at TEXT NOT NULL
+);
+CREATE INDEX transcode_cache_track ON transcode_cache (track_id, format, bit_rate);
+
+CREATE VIRTUAL TABLE tracks_fts USING fts5 (title, artists, album);
+
+CREATE TRIGGER tracks_fts_insert AFTER INSERT ON tracks BEGIN
+  INSERT INTO tracks_fts (rowid, title, artists, album)
+  VALUES (
+    new.rowid,
+    new.title,
+    coalesce((SELECT group_concat(a.name, ' ') FROM track_artists ta JOIN artists a ON a.id = ta.artist_id WHERE ta.track_id = new.id), ''),
+    coalesce((SELECT al.title FROM albums al WHERE al.id = new.album_id), '')
+  );
+END;
+
+CREATE TRIGGER tracks_fts_delete AFTER DELETE ON tracks BEGIN
+  DELETE FROM tracks_fts WHERE rowid = old.rowid;
+END;
+
+CREATE TRIGGER tracks_fts_update AFTER UPDATE OF title, album_id ON tracks BEGIN
+  UPDATE tracks_fts
+  SET title = new.title,
+      album = coalesce((SELECT al.title FROM albums al WHERE al.id = new.album_id), '')
+  WHERE rowid = new.rowid;
+END;
+
+CREATE TRIGGER track_artists_fts_insert AFTER INSERT ON track_artists BEGIN
+  UPDATE tracks_fts
+  SET artists = coalesce((SELECT group_concat(a.name, ' ') FROM track_artists ta JOIN artists a ON a.id = ta.artist_id WHERE ta.track_id = new.track_id), '')
+  WHERE rowid = (SELECT rowid FROM tracks WHERE id = new.track_id);
+END;
+
+CREATE TRIGGER track_artists_fts_delete AFTER DELETE ON track_artists BEGIN
+  UPDATE tracks_fts
+  SET artists = coalesce((SELECT group_concat(a.name, ' ') FROM track_artists ta JOIN artists a ON a.id = ta.artist_id WHERE ta.track_id = old.track_id), '')
+  WHERE rowid = (SELECT rowid FROM tracks WHERE id = old.track_id);
+END;
+
+INSERT INTO facets (id, key, name, value_type, multiple) VALUES
+  ('fct_genre', 'genre', 'Genre', 'enum', 1),
+  ('fct_mood', 'mood', 'Mood', 'enum', 1),
+  ('fct_contexte', 'contexte', 'Contexte', 'enum', 1),
+  ('fct_energie', 'energie', 'Énergie', 'number', 0),
+  ('fct_langue', 'langue', 'Langue', 'enum', 0),
+  ('fct_epoque', 'epoque', 'Époque', 'enum', 0),
+  ('fct_version', 'version', 'Version', 'enum', 0),
+  ('fct_bpm', 'bpm', 'BPM', 'number', 0),
+  ('fct_custom', 'custom', 'Custom', 'text', 1);

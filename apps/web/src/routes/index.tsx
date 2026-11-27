@@ -4,7 +4,7 @@ import type { Track } from "@sonar/api-client";
 import { SonarApiError } from "@sonar/api-client";
 import { createTranslator } from "@sonar/i18n";
 import { api } from "../lib/client.ts";
-import { playTrack } from "../lib/player.ts";
+import { playQueue } from "../lib/player.ts";
 
 const t = createTranslator("fr");
 
@@ -75,7 +75,7 @@ function LibraryPage() {
                   type="button"
                   class="play"
                   aria-label={`${t("player.play")} ${track.title}`}
-                  onClick={() => playTrack(track)}
+                  onClick={() => playQueue(tracks(), tracks().indexOf(track))}
                 >
                   ▶
                 </button>

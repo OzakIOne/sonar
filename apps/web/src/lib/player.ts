@@ -2,24 +2,60 @@ import { createSignal } from "solid-js";
 import type { Track } from "@sonar/api-client";
 import { api } from "./client.ts";
 
-const [current, setCurrent] = createSignal<Track | null>(null);
+const [queue, setQueue] = createSignal<ReadonlyArray<Track>>([]);
+const [index, setIndex] = createSignal(-1);
 const [playing, setPlaying] = createSignal(false);
 const [position, setPosition] = createSignal(0);
-const [duration, setDuration] = createSignal(0);
 const [scrobbled, setScrobbled] = createSignal(false);
 
-export const player = { current, playing, position, duration };
+const current = () => queue()[index()] ?? null;
 
-export const setDurationState = (value: number): void => {
-  setDuration(value);
-};
+export const player = { queue, index, current, playing, position };
 
-export const playTrack = (track: Track): void => {
-  setCurrent(track);
+export const playQueue = (tracks: ReadonlyArray<Track>, start: number): void => {
+  setQueue(tracks);
+  setIndex(start);
   setPosition(0);
-  setDuration(Math.round(track.durationMs / 1000));
   setScrobbled(false);
   setPlaying(true);
+};
+
+export const enqueue = (track: Track): void => {
+  setQueue((existing) => [...existing, track]);
+};
+
+export const removeAt = (position: number): void => {
+  setQueue((existing) => existing.filter((_, itemIndex) => itemIndex !== position));
+  setIndex((existing) => {
+    if (position < existing) return existing - 1;
+    if (position === existing) return Math.max(0, existing - 1);
+    return existing;
+  });
+};
+
+export const clearQueue = (): void => {
+  setQueue([]);
+  setIndex(-1);
+};
+
+export const next = (): boolean => {
+  const upcoming = index() + 1;
+  if (upcoming >= queue().length) return false;
+  setIndex(upcoming);
+  setPosition(0);
+  setScrobbled(false);
+  setPlaying(true);
+  return true;
+};
+
+export const previous = (): boolean => {
+  const earlier = index() - 1;
+  if (earlier < 0) return false;
+  setIndex(earlier);
+  setPosition(0);
+  setScrobbled(false);
+  setPlaying(true);
+  return true;
 };
 
 export const setPlayingState = (value: boolean): void => {

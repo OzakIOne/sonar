@@ -222,3 +222,7 @@ h1 {
 .link:hover {
   color: var(--fg);
 }
+
+.row.selected {
+  background: #1a1f29;
+}

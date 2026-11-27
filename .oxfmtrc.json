@@ -5,6 +5,7 @@
     "pnpm-lock.yaml",
     "packages/conformance/fixtures/**",
     "**/*.rb",
-    "**/generated.ts"
+    "**/generated.ts",
+    "**/routeTree.gen.ts"
   ]
 }

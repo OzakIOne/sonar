@@ -1,13 +1,14 @@
 import { Show, createEffect, onCleanup, onMount } from "solid-js";
 import { createTranslator } from "@sonar/i18n";
+import { api } from "../lib/client.ts";
 import {
+  next,
   player,
-  setDurationState,
+  previous,
   setPlayingState,
   setPositionState,
   streamUrlFor,
 } from "../lib/player.ts";
-import { api } from "../lib/client.ts";
 
 const t = createTranslator("fr");
 
@@ -23,22 +24,26 @@ export function PlayerBar() {
     }
   };
 
+  const skipNext = () => {
+    if (!next() && audio !== undefined) audio.pause();
+  };
+
   onMount(() => {
     audio = new Audio();
     audio.preload = "metadata";
     audio.addEventListener("play", () => setPlayingState(true));
     audio.addEventListener("pause", () => setPlayingState(false));
     audio.addEventListener("timeupdate", () => setPositionState(audio?.currentTime ?? 0));
-    audio.addEventListener("durationchange", () => {
-      const value = audio?.duration ?? 0;
-      if (Number.isFinite(value) && value > 0) setDurationState(value);
-    });
+    audio.addEventListener("ended", skipNext);
     const onKey = (event: KeyboardEvent) => {
-      if (event.code !== "Space") return;
       const target = event.target;
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
-      event.preventDefault();
-      toggle();
+      if (event.code === "Space") {
+        event.preventDefault();
+        toggle();
+      }
+      if (event.code === "ArrowRight" && event.altKey) skipNext();
+      if (event.code === "ArrowLeft" && event.altKey) previous();
     };
     window.addEventListener("keydown", onKey);
     onCleanup(() => {
@@ -64,6 +69,10 @@ export function PlayerBar() {
         void audio?.play();
       });
       navigator.mediaSession.setActionHandler("pause", () => audio?.pause());
+      navigator.mediaSession.setActionHandler("nexttrack", skipNext);
+      navigator.mediaSession.setActionHandler("previoustrack", () => {
+        previous();
+      });
     }
   });
 

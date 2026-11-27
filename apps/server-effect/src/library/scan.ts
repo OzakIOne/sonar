@@ -4,10 +4,10 @@ import { dirname, join } from "node:path";
 import { ServerConfig } from "../auth/server-config.ts";
 import { uuidv7 } from "../ids.ts";
 import * as library from "../repositories/library.ts";
-import { probeAudio } from "./ffprobe.ts";
+import { probeAudio } from "./metadata.ts";
 import { hashFile } from "./hash.ts";
 import { managedTrackPath } from "./paths.ts";
-import { ensureAlbumCover } from "../media/service.ts";
+import { storeCover } from "../media/service.ts";
 
 export class ScanError extends Schema.TaggedError<ScanError>()("ScanError", {
   message: Schema.String,
@@ -16,6 +16,14 @@ export class ScanError extends Schema.TaggedError<ScanError>()("ScanError", {
 
 export interface ScanSummary {
   readonly jobId: string;
+  readonly timings: {
+    readonly walkMillis: number;
+    readonly planMillis: number;
+    readonly probeMillis: number;
+    readonly persistMillis: number;
+    readonly missingMillis: number;
+    readonly totalMillis: number;
+  };
   readonly scanned: number;
   readonly added: number;
   readonly updated: number;
@@ -99,11 +107,23 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
     const jobId = options.jobId ?? (yield* library.startJob("scan"));
 
     const run = Effect.gen(function* () {
+      const startedAt = performance.now();
       yield* fs.makeDirectory(config.inboxDir, { recursive: true });
       yield* fs.makeDirectory(config.libraryDir, { recursive: true });
 
+      const walkStartedAt = performance.now();
       const files = yield* walkAudioFiles(config.inboxDir);
+      const walkMillis = Math.round(performance.now() - walkStartedAt);
+      const planStartedAt = performance.now();
       const existing = yield* library.listTracksBySource;
+      const hashes = yield* library.listHashes;
+      const hashIndex = new Map<string, string>();
+      for (const row of hashes) {
+        if (row.content_hash !== null) hashIndex.set(row.content_hash, row.id);
+      }
+      const artistCache = new Map<string, string>();
+      const albumCache = new Map<string, string>();
+      const createdDirectories = new Set<string>();
       const bySource = new Map(existing.map((track) => [track.source_path, track]));
       const seen = new Set<string>();
       let added = 0;
@@ -140,6 +160,8 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
         candidates.push({ file, size, mtime, previous });
       }
 
+      const planMillis = Math.round(performance.now() - planStartedAt);
+      const probeStartedAt = performance.now();
       const prepared = yield* Effect.forEach(
         candidates,
         (candidate) =>
@@ -156,35 +178,68 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
           }),
         { concurrency: 16 },
       );
+      const probeMillis = Math.round(performance.now() - probeStartedAt);
+
+      const artistIdOf = (name: string) =>
+        Effect.gen(function* () {
+          const cached = artistCache.get(name);
+          if (cached !== undefined) return cached;
+          const id = yield* library.findOrCreateArtist(name);
+          artistCache.set(name, id);
+          return id;
+        });
+
+      const albumIdOf = (
+        probe: {
+          readonly album: string;
+          readonly year: number | null;
+          readonly releaseDate: string | null;
+        },
+        artistId: string,
+      ) =>
+        Effect.gen(function* () {
+          const key = `${probe.album}\u0000${artistId}`;
+          const cached = albumCache.get(key);
+          if (cached !== undefined) return cached;
+          const album = yield* library.findOrCreateAlbum({
+            title: probe.album,
+            year: probe.year,
+            releaseDate: probe.releaseDate,
+            artistId,
+          });
+          albumCache.set(key, album);
+          return album;
+        });
 
       const sql = yield* SqlClient.SqlClient;
+      const persistStartedAt = performance.now();
       const persist = Effect.gen(function* () {
         for (const item of prepared) {
           if (item === null) continue;
           const { file, size, mtime, previous, format, probe, contentHash } = item;
 
-          const duplicate = yield* library.findTrackByHash(contentHash);
-          if (Option.isSome(duplicate) && duplicate.value.id !== previous?.id) {
+          const knownId = hashIndex.get(contentHash);
+          if (knownId !== undefined && knownId !== previous?.id) {
             duplicates += 1;
             continue;
           }
 
-          const artistIds: string[] = [yield* library.findOrCreateArtist(probe.albumArtist)];
+          const artistIds: string[] = [yield* artistIdOf(probe.albumArtist)];
           for (const name of probe.artists) {
-            artistIds.push(yield* library.findOrCreateArtist(name));
+            artistIds.push(yield* artistIdOf(name));
           }
-          const albumId = yield* library.findOrCreateAlbum({
-            title: probe.album,
-            year: probe.year,
-            releaseDate: probe.releaseDate,
-            artistId: artistIds[0] ?? "",
-          });
+          const albumId = yield* albumIdOf(probe, artistIds[0] ?? "");
 
-          if (!coverAttempted.has(albumId)) {
-            coverAttempted.add(albumId);
-            yield* Effect.result(
-              ensureAlbumCover({ albumId, trackPath: file, cacheDir: config.cacheDir }),
+          if (probe.picture !== null && !coverAttempted.has(albumId)) {
+            const stored = yield* Effect.result(
+              storeCover({
+                albumId,
+                mime: probe.picture.mime,
+                data: probe.picture.data,
+                cacheDir: config.cacheDir,
+              }),
             );
+            if (Result.isSuccess(stored)) coverAttempted.add(albumId);
           }
 
           const target =
@@ -203,7 +258,11 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
                 )
               : previous.path;
 
-          yield* fs.makeDirectory(dirname(target), { recursive: true });
+          const directory = dirname(target);
+          if (!createdDirectories.has(directory)) {
+            yield* fs.makeDirectory(directory, { recursive: true });
+            createdDirectories.add(directory);
+          }
           const alreadyLinked = yield* fs.exists(target);
           if (!alreadyLinked) {
             yield* linkOrCopy(file, target);
@@ -239,11 +298,14 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
             yield* library.updateTrack(track);
             updated += 1;
           }
+          hashIndex.set(contentHash, track.id);
         }
       });
 
       yield* sql.withTransaction(persist);
+      const persistMillis = Math.round(performance.now() - persistStartedAt);
 
+      const missingStartedAt = performance.now();
       const stale = existing.filter((track) => track.missing === 0 && !seen.has(track.source_path));
       const restored = existing.filter(
         (track) => track.missing === 1 && seen.has(track.source_path),
@@ -257,8 +319,17 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
         false,
       );
 
+      const missingMillis = Math.round(performance.now() - missingStartedAt);
       return {
         jobId,
+        timings: {
+          walkMillis,
+          planMillis,
+          probeMillis,
+          persistMillis,
+          missingMillis,
+          totalMillis: Math.round(performance.now() - startedAt),
+        },
         scanned: files.length,
         added,
         updated,

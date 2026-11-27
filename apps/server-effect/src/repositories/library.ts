@@ -20,6 +20,13 @@ export const listTracksBySource = Effect.gen(function* () {
   return rows;
 });
 
+export const listHashes = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql<{ id: string; content_hash: string | null }>`
+    SELECT id, content_hash FROM tracks WHERE content_hash IS NOT NULL`;
+  return rows;
+});
+
 export const findTrackByHash = (contentHash: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;

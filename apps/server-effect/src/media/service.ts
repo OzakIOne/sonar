@@ -1,6 +1,5 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { Effect, FileSystem, Option, Result } from "effect";
 import { join } from "node:path";
 import { httpError } from "../http/problem.ts";
@@ -36,9 +35,6 @@ const runFfmpeg = (args: ReadonlyArray<string>): Promise<void> =>
       },
     );
   });
-
-const sha256File = (path: string): string =>
-  createHash("sha256").update(readFileSync(path)).digest("hex");
 
 export const transcodeEtag = (
   contentHash: string,
@@ -140,55 +136,28 @@ export const ensureTranscode = (input: {
     };
   });
 
-export const ensureAlbumCover = (input: {
+export const storeCover = (input: {
   readonly albumId: string;
-  readonly trackPath: string;
+  readonly mime: string;
+  readonly data: Uint8Array;
   readonly cacheDir: string;
 }) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const existing = yield* media.getAlbumCoverId(input.albumId);
-    if (Option.isSome(existing) && existing.value.cover_id !== null) {
-      const blob = yield* media.findBlob(existing.value.cover_id);
-      if (Option.isSome(blob)) {
-        const present = yield* fs.exists(blob.value.path);
-        if (present) return Option.some(blob.value);
-      }
-    }
-
     const directory = join(input.cacheDir, "covers");
     yield* fs.makeDirectory(directory, { recursive: true });
-    const target = join(directory, `${input.albumId}.jpg`);
-    const temporary = temporaryOf(target);
-    const extracted = yield* Effect.result(
-      Effect.tryPromise({
-        try: () =>
-          runFfmpeg([
-            "-v",
-            "error",
-            "-y",
-            "-i",
-            input.trackPath,
-            "-an",
-            "-c:v",
-            "mjpeg",
-            "-q:v",
-            "2",
-            temporary,
-          ]),
-        catch: () => httpError(404, "cover_not_found", "No embedded cover art"),
-      }),
-    );
-    if (Result.isFailure(extracted)) return Option.none();
-    yield* fs.rename(temporary, target);
-
-    const info = yield* fs.stat(target);
+    const extension = input.mime === "image/png" ? "png" : "jpg";
+    const target = join(directory, `${input.albumId}.${extension}`);
+    const existed = yield* fs.exists(target);
+    if (!existed) {
+      yield* fs.writeFile(target, input.data);
+    }
     const blob: media.BlobRow = {
       id: uuidv7(),
-      mime: "image/jpeg",
-      size_bytes: Number(info.size),
+      mime: input.mime,
+      size_bytes: input.data.byteLength,
       path: target,
-      sha256: sha256File(target),
+      sha256: createHash("sha256").update(input.data).digest("hex"),
     };
     yield* media.insertBlob(blob);
     yield* media.setAlbumCover(input.albumId, blob.id);

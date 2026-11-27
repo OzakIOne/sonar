@@ -66,7 +66,12 @@ const authenticate = async (): Promise<boolean> => {
   return login.status === 200;
 };
 
-const scan = async (): Promise<number> => {
+interface ScanMeasurement {
+  readonly millis: number;
+  readonly timings: unknown;
+}
+
+const scan = async (): Promise<ScanMeasurement> => {
   const started = performance.now();
   const accepted = await api("POST", "/api/v1/library/scan", {});
   if (accepted.status !== 202) throw new Error(`scan answered ${accepted.status}`);
@@ -81,7 +86,15 @@ const scan = async (): Promise<number> => {
     const job = await api("GET", `/api/v1/jobs/${jobId}`);
     const body = job.json;
     const state = body !== null && typeof body === "object" && "state" in body ? body.state : null;
-    if (state === "succeeded") return Math.round(performance.now() - started);
+    if (state === "succeeded") {
+      const result =
+        body !== null && typeof body === "object" && "result" in body ? body.result : null;
+      const timings =
+        result !== null && typeof result === "object" && "timings" in result
+          ? (result as { timings?: unknown }).timings
+          : null;
+      return { millis: Math.round(performance.now() - started), timings };
+    }
     if (state === "failed" || state === "canceled") {
       throw new Error(`scan finished as ${String(state)}`);
     }
@@ -144,10 +157,13 @@ const stats = async (): Promise<{ tracks: number; albums: number; artists: numbe
 };
 
 const main = async (): Promise<void> => {
+  const idleRssKb = await processRssKb();
   if (!(await authenticate())) throw new Error("cannot authenticate against the backend");
   const counting = await stats();
-  const coldScanMillis = counting.tracks === 0 ? await scan() : null;
-  const warmScanMillis = coldScanMillis === null ? await scan() : await scan();
+  const coldScan = counting.tracks === 0 ? await scan() : null;
+  const warmScan = await scan();
+  const coldScanMillis = coldScan?.millis ?? null;
+  const warmScanMillis = warmScan.millis;
   const imported = await stats();
 
   const ids = await trackIds(20);
@@ -187,7 +203,12 @@ const main = async (): Promise<void> => {
     measuredAt: new Date().toISOString(),
     baseUrl,
     library: imported,
-    scan: { coldMillis: coldScanMillis, warmMillis: warmScanMillis },
+    scan: {
+      coldMillis: coldScanMillis,
+      warmMillis: warmScanMillis,
+      coldTimings: coldScan?.timings ?? null,
+      warmTimings: warmScan.timings,
+    },
     api: {
       samples: apiLatencies.length,
       p50Millis: percentile(apiLatencies, 0.5),
@@ -202,7 +223,8 @@ const main = async (): Promise<void> => {
     },
     resources: {
       databaseBytes,
-      rssKb: await processRssKb(),
+      idleRssKb,
+      postScanRssKb: await processRssKb(),
     },
   };
 

@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { serverConfigLayer } from "../auth/server-config.ts";
 import { databaseLayer } from "../db/database.ts";
 import { runMigrations } from "../db/migrate.ts";
-import { ensureAlbumCover } from "../media/service.ts";
+import { storeCover } from "../media/service.ts";
 import { createWebHandler } from "./app.ts";
 
 const exec = (file: string, args: ReadonlyArray<string>): Promise<unknown> =>
@@ -91,6 +91,20 @@ describe("media API", () => {
       "-y",
       audioPath,
     ]);
+    const coverPath = join(base, "cover.jpg");
+    await exec("ffmpeg", [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=red:s=64x64:d=1",
+      "-frames:v",
+      "1",
+      "-y",
+      coverPath,
+    ]);
+    const coverData = new Uint8Array(readFileSync(coverPath));
     size = readFileSync(audioPath).byteLength;
     const contentHash = createHash("sha256").update(readFileSync(audioPath)).digest("hex");
     etag = `"${contentHash}-original"`;
@@ -106,9 +120,10 @@ describe("media API", () => {
             ('00000000-0000-7000-8000-000000000010', 'Nuit Blanche', 'Nuit Blanche', 2023, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`;
           yield* sql`INSERT INTO tracks (id, title, album_id, track_no, disc_no, duration_ms, path, format, content_hash, added_at, updated_at, size_bytes) VALUES
             ('00000000-0000-7000-8000-000000000100', 'Nuit Blanche', '00000000-0000-7000-8000-000000000010', 1, 1, 1000, ${audioPath}, 'flac', ${contentHash}, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', ${size})`;
-          yield* ensureAlbumCover({
+          yield* storeCover({
             albumId: "00000000-0000-7000-8000-000000000010",
-            trackPath: audioPath,
+            mime: "image/jpeg",
+            data: coverData,
             cacheDir,
           });
         }),

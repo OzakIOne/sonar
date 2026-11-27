@@ -70,6 +70,70 @@ Machine : MacBook Pro 14" M2 Pro, 16 Go, APFS, serveur local, Node 24.11, ffmpeg
 Dataset : 10 000 pistes WAV générées (`pnpm arena:library`), 1 000 albums, 40 artistes, base neuve.
 Rapport brut : [arena-data/backend-a.json](arena-data/backend-a.json).
 
+### Après S1-011 (lecture des métadonnées en process, caches, transaction)
+
+| Métrique | Cible | Mesuré | Verdict |
+| --- | --- | --- | --- |
+| Conformité S1 | éliminatoire | 18/18 | passe |
+| Premier octet audio p95 | < 300 ms | 3,3 ms | passe |
+| Latence API p95 (10k) | < 50 ms | 15,8 ms | passe |
+| Scan à froid 10 000 | < 60 s | **8,5 s** | passe (7× sous la cible) |
+| Scan à chaud 10 000 | < 10 s | 0,51 s | passe |
+| RAM au repos | < 200 Mo | 192,6 Mo | passe |
+| RAM après scan | informatif | 364,8 Mo | pic non libéré, à surveiller |
+| Taille base (10k) | — | 13,5 Mo | — |
+| Débit stream | — | 2,77 Mo/s | non concluant : fichiers WAV de 1,7 Ko, dominé par l'overhead HTTP |
+
+Phases du scan à froid (job `result.timings`) : walk 70 ms, plan 188 ms, **probe 2 322 ms**, **persist 5 735 ms**, missing 0 ms — total 8 316 ms mesurés dans la fibre, 8 532 ms vus par le client.
+
+### Avant S1-011 (mesure initiale, même machine et même dataset)
+
+| Métrique | Avant | Après | Gain |
+| --- | --- | --- | --- |
+| Scan froid 10k | 146,7 s | 8,5 s | **×17** |
+| Scan chaud 10k | 0,51 s | 0,51 s | inchangé |
+| RAM au repos | non mesurée | 192,6 Mo | mesurée |
+| RAM après scan | 246 Mo | 365 Mo | pic plus haut (metadata en mémoire), repos sous la cible |
+
+### Constats
+
+1. **Le coût dominant était extérieur à SQLite** : un `ffprobe` par fichier (spawn de processus) et une tentative d'extraction de pochette ffmpeg par album. Remplacés par `music-metadata` en process et par l'écriture directe des pochettes embarquées. Probe : 10k fichiers en 2,3 s au lieu de ~70 s.
+2. **Le persist est maintenant le premier poste** (5,7 s) : requêtes par piste et triggers FTS. Une nouvelle passe pourra gagner encore, mais la cible est atteinte avec 7× de marge.
+3. **Le scan à chaud reste excellent** (0,3 s mesurés côté job, 0,5 s côté client).
+4. **La RAM au repos est sous la cible** (192,6 Mo) ; le pic post-scan à 365 Mo n'est pas libéré immédiatement. À surveiller en usage réel, pas à optimiser à l'aveugle.
+5. **La mesure a trouvé un bug d'architecture** : un scan `?wait=true` était annulé par la déconnexion du client (job `running` orphelin, hardlinks sans lignes). Corrigé : fibre détachée, attente par polling du job, récupération des jobs orphelins au démarrage.
+
+## Décision
+
+- Backend A mesuré et **dans les cibles** (scan froid, chaud, API, premier octet, RAM au repos).
+- **Backend B non démarré** : comparaison différée, aucune décision d'arène tirée d'un seul backend.
+- Le protocole est validé par deux runs complets reproductibles (avant/après).
+- S1-011 clos : cibles atteintes, profil publié.
+
+## Journal
+
+| Date | Événement | Commit |
+| --- | --- | --- |
+| 2026-11-27 | Protocole figé | contrat gelé |
+| 2026-11-27 | Mesures backend A (10k + 2k), correctif scan détaché | S1-010 |
+| 2026-11-27 | Optimisation scan : 146,7 s → 8,5 s, RAM au repos 192,6 Mo | S1-011 |
+
+## Décision
+
+À l'issue des 6 semaines :
+
+1. Rapport `docs/spec/arena.md` rempli, mesures et commandes incluses.
+2. Revue humaine : lecture du rapport, vérification d'un échantillon de mesures.
+3. Décision écrite dans un ADR : gagnant, score, écarts, risque principal du gagnant.
+4. Backend perdant : branche archivée, tag `arena/loser`, plus de CI, README d'archive.
+5. Le contrat, la conformité et le client ne changent pas.
+
+## Résultats — backend A (Effect)
+
+Machine : MacBook Pro 14" M2 Pro, 16 Go, APFS, serveur local, Node 24.11, ffmpeg 7.x.
+Dataset : 10 000 pistes WAV générées (`pnpm arena:library`), 1 000 albums, 40 artistes, base neuve.
+Rapport brut : [arena-data/backend-a.json](arena-data/backend-a.json).
+
 | Métrique | Cible | Mesuré | Verdict |
 | --- | --- | --- | --- |
 | Conformité S1 | éliminatoire | 18/18 | passe |

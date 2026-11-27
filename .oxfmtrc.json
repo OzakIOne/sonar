@@ -1,0 +1,9 @@
+{
+  "ignorePatterns": [
+    "docs/**",
+    "*.md",
+    "pnpm-lock.yaml",
+    "packages/conformance/fixtures/**",
+    "**/*.rb"
+  ]
+}

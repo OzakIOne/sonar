@@ -1,0 +1,25 @@
+{
+  "name": "sonar",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "oxlint --type-check --type-aware .",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "vitest run",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check .",
+    "check:contract": "ruby scripts/check-contract.rb"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "oxfmt": "^0.80.0",
+    "oxlint": "^1.95.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@12.23.0"
+}

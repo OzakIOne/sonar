@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+report/
+tmp/
+data/
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+*.db
+*.db-wal
+*.db-shm

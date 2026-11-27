@@ -7,6 +7,8 @@ export interface ServerConfigShape {
   readonly csrfCookie: string;
   readonly csrfHeader: string;
   readonly secureCookies: boolean;
+  readonly libraryDir: string;
+  readonly inboxDir: string;
 }
 
 export class ServerConfig extends Context.Service<ServerConfig, ServerConfigShape>()(
@@ -23,5 +25,7 @@ export const serverConfigLayer = (
     csrfCookie: "sonar_csrf",
     csrfHeader: "x-sonar-csrf",
     secureCookies: process.env.NODE_ENV === "production",
+    libraryDir: process.env.SONAR_LIBRARY_DIR ?? "./data/library",
+    inboxDir: process.env.SONAR_INBOX_DIR ?? "./data/inbox",
     ...overrides,
   });

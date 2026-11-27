@@ -90,7 +90,11 @@ CREATE TABLE tracks (
   disc_no INTEGER,
   duration_ms INTEGER NOT NULL,
   path TEXT NOT NULL UNIQUE,
+  source_path TEXT,
+  source_mtime INTEGER,
+  source_size INTEGER,
   content_hash TEXT,
+  missing INTEGER NOT NULL DEFAULT 0,
   format TEXT NOT NULL CHECK (format IN ('flac', 'm4a', 'mp3', 'opus', 'ogg', 'wav')),
   bit_rate INTEGER,
   sample_rate INTEGER,
@@ -114,6 +118,7 @@ CREATE INDEX tracks_album ON tracks (album_id);
 CREATE INDEX tracks_added ON tracks (added_at);
 CREATE INDEX tracks_release ON tracks (release_date);
 CREATE INDEX tracks_hash ON tracks (content_hash);
+CREATE INDEX tracks_source ON tracks (source_path);
 
 CREATE TABLE track_artists (
   track_id TEXT NOT NULL REFERENCES tracks (id) ON DELETE CASCADE,

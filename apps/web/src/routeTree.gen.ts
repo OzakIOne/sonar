@@ -14,6 +14,7 @@ import { Route as AlbumsRouteImport } from './routes/albums'
 import { Route as ArtistsRouteImport } from './routes/artists'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PlaylistsRouteImport } from './routes/playlists'
+import { Route as QueryRouteImport } from './routes/query'
 import { Route as QueueRouteImport } from './routes/queue'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TagsRouteImport } from './routes/tags'
@@ -43,6 +44,11 @@ const LoginRoute = LoginRouteImport.update({
 const PlaylistsRoute = PlaylistsRouteImport.update({
   id: '/playlists',
   path: '/playlists',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QueryRoute = QueryRouteImport.update({
+  id: '/query',
+  path: '/query',
   getParentRoute: () => rootRouteImport,
 } as any)
 const QueueRoute = QueueRouteImport.update({
@@ -77,6 +83,7 @@ export interface FileRoutesByFullPath {
   '/artists': typeof ArtistsRouteWithChildren
   '/login': typeof LoginRoute
   '/playlists': typeof PlaylistsRoute
+  '/query': typeof QueryRoute
   '/queue': typeof QueueRoute
   '/settings': typeof SettingsRoute
   '/tags': typeof TagsRoute
@@ -89,6 +96,7 @@ export interface FileRoutesByTo {
   '/artists': typeof ArtistsRouteWithChildren
   '/login': typeof LoginRoute
   '/playlists': typeof PlaylistsRoute
+  '/query': typeof QueryRoute
   '/queue': typeof QueueRoute
   '/settings': typeof SettingsRoute
   '/tags': typeof TagsRoute
@@ -102,6 +110,7 @@ export interface FileRoutesById {
   '/artists': typeof ArtistsRouteWithChildren
   '/login': typeof LoginRoute
   '/playlists': typeof PlaylistsRoute
+  '/query': typeof QueryRoute
   '/queue': typeof QueueRoute
   '/settings': typeof SettingsRoute
   '/tags': typeof TagsRoute
@@ -116,6 +125,7 @@ export interface FileRouteTypes {
     | '/artists'
     | '/login'
     | '/playlists'
+    | '/query'
     | '/queue'
     | '/settings'
     | '/tags'
@@ -128,6 +138,7 @@ export interface FileRouteTypes {
     | '/artists'
     | '/login'
     | '/playlists'
+    | '/query'
     | '/queue'
     | '/settings'
     | '/tags'
@@ -140,6 +151,7 @@ export interface FileRouteTypes {
     | '/artists'
     | '/login'
     | '/playlists'
+    | '/query'
     | '/queue'
     | '/settings'
     | '/tags'
@@ -153,6 +165,7 @@ export interface RootRouteChildren {
   ArtistsRoute: typeof ArtistsRouteWithChildren
   LoginRoute: typeof LoginRoute
   PlaylistsRoute: typeof PlaylistsRoute
+  QueryRoute: typeof QueryRoute
   QueueRoute: typeof QueueRoute
   SettingsRoute: typeof SettingsRoute
   TagsRoute: typeof TagsRoute
@@ -193,6 +206,13 @@ declare module '@tanstack/solid-router' {
       path: '/playlists'
       fullPath: '/playlists'
       preLoaderRoute: typeof PlaylistsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/query': {
+      id: '/query'
+      path: '/query'
+      fullPath: '/query'
+      preLoaderRoute: typeof QueryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/queue': {
@@ -261,6 +281,7 @@ const rootRouteChildren: RootRouteChildren = {
   ArtistsRoute: ArtistsRouteWithChildren,
   LoginRoute: LoginRoute,
   PlaylistsRoute: PlaylistsRoute,
+  QueryRoute: QueryRoute,
   QueueRoute: QueueRoute,
   SettingsRoute: SettingsRoute,
   TagsRoute: TagsRoute,

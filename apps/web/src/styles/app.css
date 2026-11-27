@@ -318,3 +318,46 @@ h1 {
   flex-wrap: wrap;
   margin-top: 8px;
 }
+
+.query {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.query input {
+  flex: 1;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 9px 10px;
+}
+.chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 8px 0 16px;
+}
+.chips .chip {
+  cursor: pointer;
+}
+.chips .chip:hover {
+  color: var(--fg);
+  border-color: var(--accent);
+}
+h2 {
+  font-size: 14px;
+  margin: 22px 0 10px;
+}
+.inline-form {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.inline-form input {
+  flex: 1;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 9px;
+}

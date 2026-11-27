@@ -25,6 +25,7 @@ export type ArtistList = Schemas["ArtistList"];
 export type PlaylistList = Schemas["PlaylistList"];
 export type TagList = Schemas["TagList"];
 export type Me = Schemas["Me"];
+export type SavedView = Schemas["SavedView"];
 
 export interface AssertionList {
   readonly items: ReadonlyArray<AssertionView>;

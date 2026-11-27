@@ -1,10 +1,11 @@
-import { createFileRoute } from "@tanstack/solid-router";
-import { For, Show, createSignal, onMount } from "solid-js";
-import type { Track } from "@sonar/api-client";
+import { createFileRoute, Link } from "@tanstack/solid-router";
+import { For, Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import type { Tag, Track } from "@sonar/api-client";
 import { SonarApiError } from "@sonar/api-client";
 import { createTranslator } from "@sonar/i18n";
 import { api } from "../lib/client.ts";
-import { playQueue } from "../lib/player.ts";
+import { player, playQueue } from "../lib/player.ts";
+import { bootstrapSession, session } from "../lib/session.ts";
 
 const t = createTranslator("fr");
 
@@ -12,27 +13,74 @@ export const Route = createFileRoute("/")({
   component: LibraryPage,
 });
 
+const sorts = [
+  { value: "-addedAt", label: "Récents" },
+  { value: "title", label: "Titre" },
+  { value: "artist", label: "Artiste" },
+  { value: "-playCount", label: "Écoutés" },
+] as const;
+
 function LibraryPage() {
   const [tracks, setTracks] = createSignal<ReadonlyArray<Track>>([]);
   const [total, setTotal] = createSignal(0);
   const [version, setVersion] = createSignal("—");
   const [state, setState] = createSignal<"loading" | "ready" | "signed-out" | "error">("loading");
   const [message, setMessage] = createSignal("");
+  const [query, setQuery] = createSignal("");
+  const [sort, setSort] = createSignal<string>("-addedAt");
+  const [tagId, setTagId] = createSignal("");
+  const [tags, setTags] = createSignal<ReadonlyArray<Tag>>([]);
+  const [touched, setTouched] = createSignal(false);
+  let searchInput: HTMLInputElement | undefined;
+
+  const load = async (params: {
+    q: string | undefined;
+    sort: string;
+    tagId: string | undefined;
+  }) => {
+    const page = await api.library.tracks({
+      q: params.q,
+      sort: params.sort,
+      tagId: params.tagId,
+      limit: 50,
+    });
+    setTracks(page.items);
+    setTotal(page.total);
+    setState("ready");
+  };
+
+  const refresh = () =>
+    load({
+      q: query().trim().length > 0 ? query().trim() : undefined,
+      sort: sort(),
+      tagId: tagId().length > 0 ? tagId() : undefined,
+    });
 
   onMount(async () => {
     try {
       const health = await api.system.version();
       setVersion(health.version);
-      const status = await api.auth.status();
-      if (!status.authenticated) {
+      await bootstrapSession();
+      if (session.user() === null) {
         setState("signed-out");
         return;
       }
-      const page = await api.library.tracks({ limit: 50, sort: "-addedAt" });
-      setTracks(page.items);
-      setTotal(page.total);
-      setState("ready");
+      setTags((await api.tags.list({ limit: 200, sort: "facet" })).items);
+      await refresh();
+      const onKey = (event: KeyboardEvent) => {
+        if (event.key !== "/") return;
+        const target = event.target;
+        if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+        event.preventDefault();
+        searchInput?.focus();
+      };
+      window.addEventListener("keydown", onKey);
+      onCleanup(() => window.removeEventListener("keydown", onKey));
     } catch (error) {
+      if (error instanceof SonarApiError && error.status === 401) {
+        setState("signed-out");
+        return;
+      }
       setState("error");
       setMessage(
         error instanceof SonarApiError ? `${error.code} — ${error.detail}` : "Erreur inattendue",
@@ -40,12 +88,27 @@ function LibraryPage() {
     }
   });
 
+  createEffect(() => {
+    const params = {
+      q: query().trim().length > 0 ? query().trim() : undefined,
+      sort: sort(),
+      tagId: tagId().length > 0 ? tagId() : undefined,
+    };
+    if (!touched() || state() !== "ready") return;
+    const timer = setTimeout(() => {
+      void load(params).catch((error: unknown) => {
+        setMessage(error instanceof SonarApiError ? `${error.code} — ${error.detail}` : "Erreur");
+      });
+    }, 180);
+    onCleanup(() => clearTimeout(timer));
+  });
+
   return (
     <section>
       <h1>{t("nav.library")}</h1>
       <p class="sub">
-        sonar <span class="mono">v{version()}</span> · squelette S2 sans choix de layout · {total()}{" "}
-        pistes
+        sonar <span class="mono">v{version()}</span> · {total()} pistes · <span class="kbd">/</span>{" "}
+        pour chercher
       </p>
 
       <Show when={state() === "loading"}>
@@ -54,11 +117,10 @@ function LibraryPage() {
 
       <Show when={state() === "signed-out"}>
         <div class="panel">
-          <p>{t("library.empty")}</p>
-          <p class="muted">
-            Connecte-toi via l'API (`POST /auth/login`) : l'écran de connexion arrive avec la
-            variante choisie.
-          </p>
+          <p>{t("auth.signIn")} pour accéder à la bibliothèque.</p>
+          <Link to="/login" class="primary inline">
+            {t("auth.signIn")}
+          </Link>
         </div>
       </Show>
 
@@ -67,15 +129,68 @@ function LibraryPage() {
       </Show>
 
       <Show when={state() === "ready"}>
+        <div class="filters">
+          <input
+            ref={(element) => {
+              searchInput = element;
+            }}
+            type="search"
+            placeholder={t("search.placeholder")}
+            value={query()}
+            onInput={(event) => {
+              setTouched(true);
+              setQuery(event.currentTarget.value);
+            }}
+            aria-label={t("nav.search")}
+          />
+          <select
+            value={sort()}
+            onChange={(event) => {
+              setTouched(true);
+              setSort(event.currentTarget.value);
+            }}
+            aria-label="Tri"
+          >
+            <For each={sorts}>
+              {(option) => <option value={option.value}>{option.label}</option>}
+            </For>
+          </select>
+          <select
+            value={tagId()}
+            onChange={(event) => {
+              setTouched(true);
+              setTagId(event.currentTarget.value);
+            }}
+            aria-label="Tag"
+          >
+            <option value="">Tous les tags</option>
+            <For each={tags()}>
+              {(tag) => (
+                <option value={tag.id}>
+                  {tag.facet} · {tag.name}
+                </option>
+              )}
+            </For>
+          </select>
+        </div>
+
+        <Show when={message().length > 0}>
+          <p class="error">{message()}</p>
+        </Show>
+
+        <Show when={tracks().length === 0}>
+          <p class="muted">{t("search.empty", { query: query() })}</p>
+        </Show>
+
         <div class="panel">
           <For each={tracks()}>
-            {(track) => (
+            {(track, position) => (
               <div class="row">
                 <button
                   type="button"
                   class="play"
                   aria-label={`${t("player.play")} ${track.title}`}
-                  onClick={() => playQueue(tracks(), tracks().indexOf(track))}
+                  onClick={() => playQueue(tracks(), position())}
                 >
                   ▶
                 </button>
@@ -93,6 +208,12 @@ function LibraryPage() {
             )}
           </For>
         </div>
+
+        <p>
+          <Link to="/queue" class="link">
+            {t("nav.queue")} ({player.queue().length})
+          </Link>
+        </p>
       </Show>
     </section>
   );

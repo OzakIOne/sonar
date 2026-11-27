@@ -70,7 +70,10 @@ export const scanRoute = HttpRouter.add(
       const url = urlOf(request);
       const wait = url.searchParams.get("wait") === "true";
       const payload = yield* Effect.result(request.json);
-      const bodyInput = Result.isSuccess(payload) ? payload.success : {};
+      const bodyInput =
+        Result.isSuccess(payload) && typeof payload.success === "object" && payload.success !== null
+          ? payload.success
+          : {};
       const body = yield* Schema.decodeUnknownEffect(ScanRequest)(bodyInput).pipe(
         Effect.mapError(() => httpError(400, "invalid_body", "Invalid scan request")),
       );

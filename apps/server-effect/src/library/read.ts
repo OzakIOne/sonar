@@ -532,3 +532,27 @@ export const existsTrack = (id: string) =>
     const rows = yield* sql<{ id: string }>`SELECT id FROM tracks WHERE id = ${id}`;
     return Option.fromUndefinedOr(rows[0]);
   });
+
+export const libraryStats = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const tracks = yield* sql<{ total: number; bytes: number; duration: number }>`
+    SELECT COUNT(*) AS total, COALESCE(SUM(size_bytes), 0) AS bytes,
+           COALESCE(SUM(duration_ms), 0) AS duration FROM tracks`;
+  const albums = yield* sql<{ total: number }>`SELECT COUNT(*) AS total FROM albums`;
+  const artists = yield* sql<{ total: number }>`SELECT COUNT(*) AS total FROM artists`;
+  const tags = yield* sql<{ total: number }>`SELECT COUNT(*) AS total FROM tags`;
+  const playlists = yield* sql<{ total: number }>`SELECT COUNT(*) AS total FROM playlists`;
+  const scans = yield* sql<{ finished_at: string | null }>`
+    SELECT finished_at FROM jobs WHERE kind = 'scan' AND state = 'succeeded'
+    ORDER BY finished_at DESC LIMIT 1`;
+  return {
+    tracks: tracks[0]?.total ?? 0,
+    albums: albums[0]?.total ?? 0,
+    artists: artists[0]?.total ?? 0,
+    tags: tags[0]?.total ?? 0,
+    playlists: playlists[0]?.total ?? 0,
+    totalBytes: tracks[0]?.bytes ?? 0,
+    totalDurationMs: tracks[0]?.duration ?? 0,
+    lastScanAt: scans[0]?.finished_at ?? null,
+  };
+});

@@ -26,6 +26,20 @@ const requireUser = (request: HttpServerRequest.HttpServerRequest, config: Serve
 
 const pathParam = (url: URL): string => url.pathname.slice(url.pathname.lastIndexOf("/") + 1);
 
+export const libraryStatsRoute = HttpRouter.add(
+  "GET",
+  "/api/v1/library/stats",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const config = yield* ServerConfig;
+      yield* requireUser(request, config);
+      const stats = yield* read.libraryStats;
+      return yield* HttpServerResponse.json(stats);
+    }),
+  ),
+);
+
 export const listArtistsRoute = HttpRouter.add(
   "GET",
   "/api/v1/artists",
@@ -182,6 +196,7 @@ export const searchRoute = HttpRouter.add(
 );
 
 export const libraryRoutes = Layer.mergeAll(
+  libraryStatsRoute,
   listArtistsRoute,
   getArtistRoute,
   listAlbumsRoute,

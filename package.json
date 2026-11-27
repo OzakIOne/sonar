@@ -8,7 +8,9 @@
     "test": "vitest run",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check .",
-    "check:contract": "ruby scripts/check-contract.rb"
+    "check:contract": "ruby scripts/check-contract.rb",
+    "conformance": "pnpm --filter @sonar/conformance run start",
+    "conformance:fixtures": "pnpm --filter @sonar/conformance run fixtures"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

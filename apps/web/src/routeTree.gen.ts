@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AlbumsRouteImport } from './routes/albums'
 import { Route as ArtistsRouteImport } from './routes/artists'
 import { Route as DiscoverRouteImport } from './routes/discover'
+import { Route as ImportsRouteImport } from './routes/imports'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OfflineRouteImport } from './routes/offline'
 import { Route as PlaylistsRouteImport } from './routes/playlists'
@@ -42,6 +43,11 @@ const ArtistsRoute = ArtistsRouteImport.update({
 const DiscoverRoute = DiscoverRouteImport.update({
   id: '/discover',
   path: '/discover',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ImportsRoute = ImportsRouteImport.update({
+  id: '/imports',
+  path: '/imports',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -100,6 +106,7 @@ export interface FileRoutesByFullPath {
   '/albums': typeof AlbumsRouteWithChildren
   '/artists': typeof ArtistsRouteWithChildren
   '/discover': typeof DiscoverRoute
+  '/imports': typeof ImportsRoute
   '/login': typeof LoginRoute
   '/offline': typeof OfflineRoute
   '/playlists': typeof PlaylistsRouteWithChildren
@@ -116,6 +123,7 @@ export interface FileRoutesByTo {
   '/albums': typeof AlbumsRouteWithChildren
   '/artists': typeof ArtistsRouteWithChildren
   '/discover': typeof DiscoverRoute
+  '/imports': typeof ImportsRoute
   '/login': typeof LoginRoute
   '/offline': typeof OfflineRoute
   '/playlists': typeof PlaylistsRouteWithChildren
@@ -133,6 +141,7 @@ export interface FileRoutesById {
   '/albums': typeof AlbumsRouteWithChildren
   '/artists': typeof ArtistsRouteWithChildren
   '/discover': typeof DiscoverRoute
+  '/imports': typeof ImportsRoute
   '/login': typeof LoginRoute
   '/offline': typeof OfflineRoute
   '/playlists': typeof PlaylistsRouteWithChildren
@@ -151,6 +160,7 @@ export interface FileRouteTypes {
     | '/albums'
     | '/artists'
     | '/discover'
+    | '/imports'
     | '/login'
     | '/offline'
     | '/playlists'
@@ -167,6 +177,7 @@ export interface FileRouteTypes {
     | '/albums'
     | '/artists'
     | '/discover'
+    | '/imports'
     | '/login'
     | '/offline'
     | '/playlists'
@@ -183,6 +194,7 @@ export interface FileRouteTypes {
     | '/albums'
     | '/artists'
     | '/discover'
+    | '/imports'
     | '/login'
     | '/offline'
     | '/playlists'
@@ -200,6 +212,7 @@ export interface RootRouteChildren {
   AlbumsRoute: typeof AlbumsRouteWithChildren
   ArtistsRoute: typeof ArtistsRouteWithChildren
   DiscoverRoute: typeof DiscoverRoute
+  ImportsRoute: typeof ImportsRoute
   LoginRoute: typeof LoginRoute
   OfflineRoute: typeof OfflineRoute
   PlaylistsRoute: typeof PlaylistsRouteWithChildren
@@ -237,6 +250,13 @@ declare module '@tanstack/solid-router' {
       path: '/discover'
       fullPath: '/discover'
       preLoaderRoute: typeof DiscoverRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/imports': {
+      id: '/imports'
+      path: '/imports'
+      fullPath: '/imports'
+      preLoaderRoute: typeof ImportsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -351,6 +371,7 @@ const rootRouteChildren: RootRouteChildren = {
   AlbumsRoute: AlbumsRouteWithChildren,
   ArtistsRoute: ArtistsRouteWithChildren,
   DiscoverRoute: DiscoverRoute,
+  ImportsRoute: ImportsRoute,
   LoginRoute: LoginRoute,
   OfflineRoute: OfflineRoute,
   PlaylistsRoute: PlaylistsRouteWithChildren,

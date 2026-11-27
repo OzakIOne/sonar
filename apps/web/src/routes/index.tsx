@@ -6,6 +6,7 @@ import { createTranslator } from "@sonar/i18n";
 import { api } from "../lib/client.ts";
 import { player, playQueue } from "../lib/player.ts";
 import { DownloadButton } from "../components/download-button.tsx";
+import { TagEditor } from "../components/tag-editor.tsx";
 import { bootstrapSession, session } from "../lib/session.ts";
 
 const t = createTranslator("fr");
@@ -33,6 +34,7 @@ function LibraryPage() {
   const [tags, setTags] = createSignal<ReadonlyArray<Tag>>([]);
   const [touched, setTouched] = createSignal(false);
   const [selected, setSelected] = createSignal(-1);
+  const [taggedTrack, setTaggedTrack] = createSignal<string | null>(null);
   let searchInput: HTMLInputElement | undefined;
 
   const load = async (params: {
@@ -219,6 +221,9 @@ function LibraryPage() {
                   </small>
                 </div>
                 <DownloadButton track={track} />
+                <button type="button" class="link" onClick={() => setTaggedTrack(track.id)}>
+                  Tags
+                </button>
                 <span class="chip" data-kind="gen">
                   {track.version ?? "—"}
                 </span>
@@ -227,6 +232,15 @@ function LibraryPage() {
             )}
           </For>
         </div>
+
+        <Show when={taggedTrack()}>
+          {(trackId) => (
+            <div class="panel tag-panel">
+              <h2>Tags de la piste</h2>
+              <TagEditor trackId={trackId()} />
+            </div>
+          )}
+        </Show>
 
         <p>
           <Link to="/queue" class="link">

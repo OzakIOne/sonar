@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/solid-router";
+import { Link, createFileRoute } from "@tanstack/solid-router";
 import { Show, createSignal, onMount } from "solid-js";
 import type { ScrobblingStatus } from "@sonar/api-client";
 import { SonarApiError } from "@sonar/api-client";
@@ -82,6 +82,16 @@ function SettingsPage() {
       <Show when={notice().length > 0}>
         <p class="muted">{notice()}</p>
       </Show>
+
+      <h2>Navigation</h2>
+      <div class="panel nav-list">
+        <Link to="/artists">Artistes</Link>
+        <Link to="/tags">Tags</Link>
+        <Link to="/query">Requête</Link>
+        <Link to="/queue">File d'attente</Link>
+        <Link to="/offline">Hors-ligne</Link>
+        <Link to="/imports">Imports</Link>
+      </div>
 
       <Show when={status()} fallback={<p class="muted">{t("player.loading")}</p>}>
         {(current) => (

@@ -104,6 +104,23 @@ function RootDocument(props: { children: Solid.JSX.Element }) {
         </div>
         <CommandPalette />
         <PlayerBar />
+        <nav class="tabs">
+          <Link to="/" activeOptions={{ exact: true }} activeProps={{ class: "active" }}>
+            {t("nav.library")}
+          </Link>
+          <Link to="/albums" activeProps={{ class: "active" }}>
+            Albums
+          </Link>
+          <Link to="/playlists" activeProps={{ class: "active" }}>
+            {t("nav.playlists")}
+          </Link>
+          <Link to="/discover" activeProps={{ class: "active" }}>
+            Découvrir
+          </Link>
+          <Link to="/settings" activeProps={{ class: "active" }}>
+            {t("nav.settings")}
+          </Link>
+        </nav>
         <Scripts />
       </body>
     </html>

@@ -215,3 +215,74 @@ export const writeSettings = (
         updated_at = ${nowIso()}
       WHERE user_id = ${userId}`;
   });
+
+export interface PendingScrobble {
+  readonly playId: string;
+  readonly service: "lastfm" | "listenbrainz";
+  readonly attempts: number;
+  readonly playedAt: string;
+  readonly title: string;
+  readonly artist: string;
+  readonly album: string | null;
+}
+
+export const pendingOutbox = (userId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{
+      play_id: string;
+      service: "lastfm" | "listenbrainz";
+      attempts: number;
+      played_at: string;
+      title: string;
+      album_title: string | null;
+      artist: string | null;
+      next_attempt_at: string | null;
+    }>`
+      SELECT o.play_id, o.service, o.attempts, o.next_attempt_at,
+             p.played_at, t.title, al.title AS album_title,
+             (SELECT MIN(a.name) FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
+              WHERE ta.track_id = t.id) AS artist
+      FROM scrobble_outbox o
+      JOIN plays p ON p.id = o.play_id
+      JOIN tracks t ON t.id = p.track_id
+      LEFT JOIN albums al ON al.id = t.album_id
+      WHERE p.user_id = ${userId} AND o.delivered_at IS NULL
+        AND (o.next_attempt_at IS NULL OR o.next_attempt_at <= ${nowIso()})
+      ORDER BY p.played_at ASC
+      LIMIT 50`;
+    return rows.map((row): PendingScrobble => ({
+      playId: row.play_id,
+      service: row.service,
+      attempts: row.attempts,
+      playedAt: row.played_at,
+      title: row.title,
+      artist: row.artist ?? "Unknown Artist",
+      album: row.album_title,
+    }));
+  });
+
+export const markOutboxAttempt = (playId: string, service: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      UPDATE scrobble_outbox SET attempts = attempts + 1,
+        next_attempt_at = ${new Date(Date.now() + 5 * 60 * 1000).toISOString().replace(".000Z", "Z")}
+      WHERE play_id = ${playId} AND service = ${service}`;
+  });
+
+export const markOutboxDelivered = (playId: string, service: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      UPDATE scrobble_outbox SET delivered_at = ${nowIso()}, attempts = attempts + 1, last_error = NULL
+      WHERE play_id = ${playId} AND service = ${service}`;
+    yield* sql`UPDATE plays SET scrobbled = 1 WHERE id = ${playId}`;
+  });
+
+export const markOutboxError = (playId: string, service: string, message: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      UPDATE scrobble_outbox SET last_error = ${message} WHERE play_id = ${playId} AND service = ${service}`;
+  });

@@ -14,6 +14,8 @@ export interface ServerConfigShape {
   readonly lastfmApiKey: string | undefined;
   readonly lastfmSharedSecret: string | undefined;
   readonly scrobbleOffline: boolean;
+  readonly listenbrainzApiUrl: string;
+  readonly lastfmApiUrl: string;
   readonly cacheDir: string;
   readonly transcodeCacheBytes: number;
 }
@@ -39,6 +41,8 @@ export const serverConfigLayer = (
     lastfmApiKey: process.env.SONAR_LASTFM_API_KEY ?? process.env.LASTFM_API_KEY,
     lastfmSharedSecret: process.env.SONAR_LASTFM_SHARED_SECRET ?? process.env.LASTFM_SHARED_SECRET,
     scrobbleOffline: process.env.SONAR_SCROBBLE_OFFLINE === "1",
+    listenbrainzApiUrl: process.env.SONAR_LISTENBRAINZ_URL ?? "https://api.listenbrainz.org",
+    lastfmApiUrl: process.env.SONAR_LASTFM_URL ?? "https://ws.audioscrobbler.com/2.0/",
     cacheDir: process.env.SONAR_CACHE_DIR ?? "./data/cache",
     transcodeCacheBytes: Number(process.env.SONAR_TRANSCODE_CACHE_BYTES ?? 2 * 1024 * 1024 * 1024),
     ...overrides,

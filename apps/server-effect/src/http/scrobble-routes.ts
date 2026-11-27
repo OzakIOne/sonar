@@ -1,7 +1,10 @@
+import { NodeFileSystem } from "@effect/platform-node";
 import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
+import { ServerConfig, serverConfigLayer, type ServerConfigShape } from "../auth/server-config.ts";
+import { databaseLayer } from "../db/database.ts";
 import * as scrobbles from "../repositories/scrobbles.ts";
+import { deliverForUser } from "../scrobble/delivery.ts";
 import {
   lastfmAuthorizeUrl,
   lastfmDisconnect,
@@ -58,7 +61,7 @@ export const createScrobbleRoute = HttpRouter.add(
       if (body.durationPlayedMs < 0) {
         return yield* Effect.fail(httpError(422, "invalid_body", "durationPlayedMs must be >= 0"));
       }
-      const play = yield* recordScrobble({
+      const recorded = yield* recordScrobble({
         userId: session.user.id,
         secret: config.secret,
         trackId: body.trackId,
@@ -66,7 +69,18 @@ export const createScrobbleRoute = HttpRouter.add(
         durationPlayedMs: body.durationPlayedMs,
         source: body.source,
       });
-      return yield* HttpServerResponse.json(play, { status: 201 });
+      if (recorded.queued > 0 && !config.scrobbleOffline) {
+        yield* Effect.forkDetach(
+          Effect.provide(
+            deliverForUser({ userId: session.user.id, config }),
+            Layer.merge(
+              databaseLayer({ filename: config.databasePath }),
+              Layer.merge(serverConfigLayer(config), NodeFileSystem.layer),
+            ),
+          ),
+        );
+      }
+      return yield* HttpServerResponse.json(recorded.play, { status: 201 });
     }),
   ),
 );

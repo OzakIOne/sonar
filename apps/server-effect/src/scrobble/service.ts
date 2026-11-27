@@ -120,12 +120,15 @@ export const recordScrobble = (input: {
       }
     }
     yield* scrobbles.queueOutbox(play.id, services);
-    return play;
+    return { play, queued: services.length };
   });
 
 const asString = (value: unknown): string => (typeof value === "string" ? value : "");
 
-const lastfmSignature = (params: Readonly<Record<string, string>>, secret: string): string => {
+export const lastfmSignature = (
+  params: Readonly<Record<string, string>>,
+  secret: string,
+): string => {
   const sorted = Object.keys(params)
     .sort()
     .map((key) => `${key}${params[key] ?? ""}`)

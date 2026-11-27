@@ -92,6 +92,30 @@ test("playlists : règle dans l'inspecteur, aperçu et pin", async ({ page }) =>
   await page.screenshot({ path: `${shots}/playlist-rule.png` });
 });
 
+test("hors-ligne : téléchargement puis lecture sans réseau", async ({ page, context }) => {
+  const first = page.locator(".row").first();
+  const expectedTitle = await first.locator(".title span").first().innerText();
+  const download = first.locator("button.download");
+  await download.click();
+  await expect(download).toHaveText("✓");
+
+  await context.setOffline(true);
+  try {
+    await first.getByRole("button", { name: /Lire / }).click();
+    await expect(page.locator(".player .title span").first()).toHaveText(expectedTitle);
+    const title = await page.evaluate(() => navigator.mediaSession.metadata?.title ?? "");
+    expect(title).toBe(expectedTitle);
+    await page.screenshot({ path: `${shots}/offline-player.png` });
+  } finally {
+    await context.setOffline(false);
+  }
+
+  await page.getByRole("link", { name: "Hors-ligne" }).first().click();
+  await expect(page.getByRole("heading", { name: "Hors-ligne" })).toBeVisible();
+  await expect(page.getByText(/utilisés/)).toBeVisible();
+  await page.screenshot({ path: `${shots}/offline.png` });
+});
+
 test("mobile : onglets et navigation", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await page.goto("/login");

@@ -42,6 +42,8 @@ curl -s http://127.0.0.1:8080/health
 
 Le port est publié sur `127.0.0.1` : l'accès distant passe par Tailscale (`tailscale serve`), jamais par une IP publique.
 
+Image vérifiée le 2026-11-27 : build Docker OK, conteneur `/health` 200, `POST /auth/setup` 201, migrations au démarrage.
+
 Un seul volume `/data` : inbox, bibliothèque et base doivent être sur le même système de fichiers pour que l'import par **hardlink** ne duplique rien.
 
 ## Sauvegarde et restauration

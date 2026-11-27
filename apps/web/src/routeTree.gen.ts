@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AlbumsRouteImport } from './routes/albums'
 import { Route as ArtistsRouteImport } from './routes/artists'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as OfflineRouteImport } from './routes/offline'
 import { Route as PlaylistsRouteImport } from './routes/playlists'
 import { Route as QueryRouteImport } from './routes/query'
 import { Route as QueueRouteImport } from './routes/queue'
@@ -39,6 +40,11 @@ const ArtistsRoute = ArtistsRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OfflineRoute = OfflineRouteImport.update({
+  id: '/offline',
+  path: '/offline',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PlaylistsRoute = PlaylistsRouteImport.update({
@@ -82,6 +88,7 @@ export interface FileRoutesByFullPath {
   '/albums': typeof AlbumsRouteWithChildren
   '/artists': typeof ArtistsRouteWithChildren
   '/login': typeof LoginRoute
+  '/offline': typeof OfflineRoute
   '/playlists': typeof PlaylistsRoute
   '/query': typeof QueryRoute
   '/queue': typeof QueueRoute
@@ -95,6 +102,7 @@ export interface FileRoutesByTo {
   '/albums': typeof AlbumsRouteWithChildren
   '/artists': typeof ArtistsRouteWithChildren
   '/login': typeof LoginRoute
+  '/offline': typeof OfflineRoute
   '/playlists': typeof PlaylistsRoute
   '/query': typeof QueryRoute
   '/queue': typeof QueueRoute
@@ -109,6 +117,7 @@ export interface FileRoutesById {
   '/albums': typeof AlbumsRouteWithChildren
   '/artists': typeof ArtistsRouteWithChildren
   '/login': typeof LoginRoute
+  '/offline': typeof OfflineRoute
   '/playlists': typeof PlaylistsRoute
   '/query': typeof QueryRoute
   '/queue': typeof QueueRoute
@@ -124,6 +133,7 @@ export interface FileRouteTypes {
     | '/albums'
     | '/artists'
     | '/login'
+    | '/offline'
     | '/playlists'
     | '/query'
     | '/queue'
@@ -137,6 +147,7 @@ export interface FileRouteTypes {
     | '/albums'
     | '/artists'
     | '/login'
+    | '/offline'
     | '/playlists'
     | '/query'
     | '/queue'
@@ -150,6 +161,7 @@ export interface FileRouteTypes {
     | '/albums'
     | '/artists'
     | '/login'
+    | '/offline'
     | '/playlists'
     | '/query'
     | '/queue'
@@ -164,6 +176,7 @@ export interface RootRouteChildren {
   AlbumsRoute: typeof AlbumsRouteWithChildren
   ArtistsRoute: typeof ArtistsRouteWithChildren
   LoginRoute: typeof LoginRoute
+  OfflineRoute: typeof OfflineRoute
   PlaylistsRoute: typeof PlaylistsRoute
   QueryRoute: typeof QueryRoute
   QueueRoute: typeof QueueRoute
@@ -199,6 +212,13 @@ declare module '@tanstack/solid-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/offline': {
+      id: '/offline'
+      path: '/offline'
+      fullPath: '/offline'
+      preLoaderRoute: typeof OfflineRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/playlists': {
@@ -280,6 +300,7 @@ const rootRouteChildren: RootRouteChildren = {
   AlbumsRoute: AlbumsRouteWithChildren,
   ArtistsRoute: ArtistsRouteWithChildren,
   LoginRoute: LoginRoute,
+  OfflineRoute: OfflineRoute,
   PlaylistsRoute: PlaylistsRoute,
   QueryRoute: QueryRoute,
   QueueRoute: QueueRoute,

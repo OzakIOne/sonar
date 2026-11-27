@@ -361,3 +361,14 @@ h2 {
   border-radius: 6px;
   padding: 8px 9px;
 }
+
+.download {
+  color: var(--muted);
+  width: 22px;
+}
+.download:hover {
+  color: var(--accent);
+}
+.download:disabled {
+  opacity: 0.5;
+}

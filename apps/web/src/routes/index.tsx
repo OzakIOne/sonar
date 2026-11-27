@@ -5,6 +5,7 @@ import { SonarApiError } from "@sonar/api-client";
 import { createTranslator } from "@sonar/i18n";
 import { api } from "../lib/client.ts";
 import { player, playQueue } from "../lib/player.ts";
+import { DownloadButton } from "../components/download-button.tsx";
 import { bootstrapSession, session } from "../lib/session.ts";
 
 const t = createTranslator("fr");
@@ -200,6 +201,7 @@ function LibraryPage() {
                     {track.artists.map((artist) => artist.name).join(" · ")} — {track.albumTitle}
                   </small>
                 </div>
+                <DownloadButton track={track} />
                 <span class="chip" data-kind="gen">
                   {track.version ?? "—"}
                 </span>

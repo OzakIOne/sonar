@@ -4,6 +4,7 @@ import type { AlbumDetail, AssertionList } from "@sonar/api-client";
 import { api } from "../lib/client.ts";
 import { Cover } from "../components/cover.tsx";
 import { playQueue } from "../lib/player.ts";
+import { DownloadButton } from "../components/download-button.tsx";
 
 export const Route = createFileRoute("/albums/$albumId")({
   component: AlbumPage,
@@ -73,6 +74,7 @@ function AlbumPage() {
                       <span>{track.title}</span>
                       <small>{track.artists.map((artist) => artist.name).join(" · ")}</small>
                     </div>
+                    <DownloadButton track={track} />
                     <span class="mono muted">{Math.round(track.durationMs / 1000)}s</span>
                   </div>
                 )}

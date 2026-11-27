@@ -55,9 +55,12 @@ export function PlayerBar() {
   createEffect(() => {
     const track = player.current();
     if (audio === undefined || track === null) return;
-    audio.src = streamUrlFor(track);
-    audio.load();
-    void audio.play().catch(() => setPlayingState(false));
+    void streamUrlFor(track).then((url) => {
+      if (audio === undefined) return;
+      audio.src = url;
+      audio.load();
+      void audio.play().catch(() => setPlayingState(false));
+    });
     if ("mediaSession" in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: track.title,

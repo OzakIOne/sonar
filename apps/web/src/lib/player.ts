@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import type { Track } from "@sonar/api-client";
 import { api } from "./client.ts";
+import { offline } from "./offline.ts";
 
 const [queue, setQueue] = createSignal<ReadonlyArray<Track>>([]);
 const [index, setIndex] = createSignal(-1);
@@ -80,4 +81,7 @@ export const setPositionState = (value: number): void => {
   }
 };
 
-export const streamUrlFor = (track: Track): string => api.urls.stream(track.id, { format: "aac" });
+export const streamUrlFor = async (track: Track): Promise<string> => {
+  const cached = await offline.streamUrl(track.id);
+  return cached ?? api.urls.stream(track.id, { format: "aac" });
+};

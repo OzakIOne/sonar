@@ -1,11 +1,12 @@
 /// <reference types="vite/client" />
 import { HeadContent, Link, Scripts, createRootRoute } from "@tanstack/solid-router";
+import { Show, onMount } from "solid-js";
 import type * as Solid from "solid-js";
 import { HydrationScript } from "solid-js/web";
-import { Show, onMount } from "solid-js";
-import appCss from "../styles/app.css?url";
 import { createTranslator } from "@sonar/i18n";
+import appCss from "../styles/app.css?url";
 import { PlayerBar } from "../components/player-bar.tsx";
+import { RuleEditor } from "../components/rule-editor.tsx";
 import { bootstrapSession, session, signOut } from "../lib/session.ts";
 
 const t = createTranslator("fr");
@@ -45,58 +46,62 @@ function RootDocument(props: { children: Solid.JSX.Element }) {
       </head>
       <body>
         <HeadContent />
-        <div class="app">
-          <nav class="nav">
+        <div class="console">
+          <aside class="rail">
             <Link to="/" class="brand">
               sonar
             </Link>
-            <Link to="/" activeOptions={{ exact: true }} activeProps={{ class: "active" }}>
-              {t("nav.library")}
-            </Link>
-            <Link to="/albums" activeProps={{ class: "active" }}>
-              Albums
-            </Link>
-            <Link to="/artists" activeProps={{ class: "active" }}>
-              Artistes
-            </Link>
-            <Link to="/tags" activeProps={{ class: "active" }}>
-              {t("nav.tags")}
-            </Link>
-            <Link to="/playlists" activeProps={{ class: "active" }}>
-              {t("nav.playlists")}
-            </Link>
-            <Link to="/discover" activeProps={{ class: "active" }}>
-              Découvrir
-            </Link>
-            <Link to="/offline" activeProps={{ class: "active" }}>
-              Hors-ligne
-            </Link>
-            <Link to="/query" activeProps={{ class: "active" }}>
-              {t("nav.query")}
-            </Link>
-            <Link to="/queue" activeProps={{ class: "active" }}>
-              {t("nav.queue")}
-            </Link>
-            <Link to="/settings" activeProps={{ class: "active" }}>
-              {t("nav.settings")}
-            </Link>
-            <span class="spacer" />
-            <Show when={session.user()} fallback={<Link to="/login">{t("auth.signIn")}</Link>}>
-              {(user) => (
-                <>
-                  <span class="mono muted">{user().username}</span>
-                  <button type="button" class="link" onClick={() => void signOut()}>
-                    {t("auth.signOut")}
-                  </button>
-                </>
-              )}
-            </Show>
-            <span class="kbd">/</span>
-            <span class="kbd">⌘K</span>
-          </nav>
+            <nav class="rail-nav">
+              <Link to="/" activeOptions={{ exact: true }} activeProps={{ class: "active" }}>
+                {t("nav.library")}
+              </Link>
+              <Link to="/albums" activeProps={{ class: "active" }}>
+                Albums
+              </Link>
+              <Link to="/artists" activeProps={{ class: "active" }}>
+                Artistes
+              </Link>
+              <Link to="/tags" activeProps={{ class: "active" }}>
+                {t("nav.tags")}
+              </Link>
+              <Link to="/playlists" activeProps={{ class: "active" }}>
+                {t("nav.playlists")}
+              </Link>
+              <Link to="/discover" activeProps={{ class: "active" }}>
+                Découvrir
+              </Link>
+              <Link to="/query" activeProps={{ class: "active" }}>
+                {t("nav.query")}
+              </Link>
+              <Link to="/queue" activeProps={{ class: "active" }}>
+                {t("nav.queue")}
+              </Link>
+              <Link to="/offline" activeProps={{ class: "active" }}>
+                Hors-ligne
+              </Link>
+              <Link to="/settings" activeProps={{ class: "active" }}>
+                {t("nav.settings")}
+              </Link>
+            </nav>
+            <div class="rail-footer">
+              <Show when={session.user()} fallback={<Link to="/login">{t("auth.signIn")}</Link>}>
+                {(user) => (
+                  <>
+                    <span class="mono muted">{user().username}</span>
+                    <button type="button" class="link" onClick={() => void signOut()}>
+                      {t("auth.signOut")}
+                    </button>
+                  </>
+                )}
+              </Show>
+            </div>
+          </aside>
           <main class="main">{props.children}</main>
-          <PlayerBar />
+          <aside class="inspector">
+            <RuleEditor />
+          </aside>
         </div>
+        <PlayerBar />
         <Scripts />
       </body>
     </html>

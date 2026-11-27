@@ -413,3 +413,122 @@ h3 {
   padding: 5px 10px;
   font-size: 11px;
 }
+
+.console {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr) 300px;
+  min-height: calc(100vh - 46px);
+}
+.rail {
+  border-right: 1px solid var(--border);
+  padding: 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rail .brand {
+  padding: 0 8px 12px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+.rail-nav {
+  display: flex;
+  flex-direction: column;
+}
+.rail-nav a {
+  padding: 5px 8px;
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.rail-nav a:hover {
+  color: var(--fg);
+  background: var(--surface);
+}
+.rail-nav a.active {
+  color: var(--fg);
+  background: #1a1f29;
+}
+.rail-footer {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 8px 0;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+}
+.inspector {
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  padding: 14px;
+  min-width: 0;
+}
+.inspector-body {
+  display: grid;
+  gap: 10px;
+}
+.inspector-body header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.inspector-body header strong {
+  font-size: 13px;
+}
+.inspector-empty {
+  display: grid;
+  gap: 6px;
+}
+.field {
+  display: grid;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.field select,
+.field textarea {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 7px 8px;
+  color: var(--fg);
+  font: inherit;
+}
+.field textarea {
+  resize: vertical;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 11px;
+}
+@media (max-width: 1080px) {
+  .console {
+    grid-template-columns: 170px minmax(0, 1fr);
+  }
+  .inspector {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .console {
+    grid-template-columns: 1fr;
+  }
+  .rail {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    flex-direction: row;
+    align-items: center;
+    overflow-x: auto;
+  }
+  .rail .brand {
+    padding: 0 10px 0 4px;
+  }
+  .rail-nav {
+    flex-direction: row;
+    gap: 2px;
+  }
+  .rail-footer {
+    margin: 0 0 0 auto;
+    border: 0;
+    padding: 0 4px;
+  }
+}

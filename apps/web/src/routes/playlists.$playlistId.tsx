@@ -4,6 +4,7 @@ import type { Playlist, PlaylistItemDetail, PlaylistResolveResult } from "@sonar
 import { SonarApiError } from "@sonar/api-client";
 import { api } from "../lib/client.ts";
 import { playQueue } from "../lib/player.ts";
+import { focusPlaylist } from "../lib/inspector.ts";
 import { DownloadButton } from "../components/download-button.tsx";
 
 export const Route = createFileRoute("/playlists/$playlistId")({
@@ -27,6 +28,7 @@ function PlaylistPage() {
     try {
       const detail = await api.playlists.get(params().playlistId);
       setPlaylist(detail);
+      focusPlaylist(detail);
       setItems((await api.playlists.items(detail.id, { limit: 200 })).items);
     } catch (error) {
       setMessage(

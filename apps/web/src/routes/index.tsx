@@ -32,6 +32,7 @@ function LibraryPage() {
   const [tagId, setTagId] = createSignal("");
   const [tags, setTags] = createSignal<ReadonlyArray<Tag>>([]);
   const [touched, setTouched] = createSignal(false);
+  const [selected, setSelected] = createSignal(-1);
   let searchInput: HTMLInputElement | undefined;
 
   const load = async (params: {
@@ -69,11 +70,27 @@ function LibraryPage() {
       setTags((await api.tags.list({ limit: 200, sort: "facet" })).items);
       await refresh();
       const onKey = (event: KeyboardEvent) => {
-        if (event.key !== "/") return;
         const target = event.target;
         if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
-        event.preventDefault();
-        searchInput?.focus();
+        if (event.key === "/") {
+          event.preventDefault();
+          searchInput?.focus();
+          return;
+        }
+        if (event.key === "j" || event.key === "ArrowDown") {
+          event.preventDefault();
+          setSelected((index) => Math.min(tracks().length - 1, index + 1));
+          return;
+        }
+        if (event.key === "k" || event.key === "ArrowUp") {
+          event.preventDefault();
+          setSelected((index) => Math.max(0, index - 1));
+          return;
+        }
+        if (event.key === "Enter" && selected() >= 0) {
+          event.preventDefault();
+          playQueue(tracks(), selected());
+        }
       };
       window.addEventListener("keydown", onKey);
       onCleanup(() => window.removeEventListener("keydown", onKey));
@@ -186,7 +203,7 @@ function LibraryPage() {
         <div class="panel">
           <For each={tracks()}>
             {(track, position) => (
-              <div class="row">
+              <div class="row" classList={{ selected: position() === selected() }}>
                 <button
                   type="button"
                   class="play"

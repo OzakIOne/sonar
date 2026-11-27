@@ -183,3 +183,42 @@ h1 {
   padding: 8px 12px;
   border-radius: 6px;
 }
+
+.player {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 18px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+.player .title {
+  flex: 1;
+  min-width: 0;
+}
+.player .title span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.player .title small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.play {
+  color: var(--muted);
+  width: 22px;
+}
+.play:hover {
+  color: var(--fg);
+}
+.link {
+  color: var(--muted);
+  font-size: 12px;
+}
+.link:hover {
+  color: var(--fg);
+}

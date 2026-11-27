@@ -2,9 +2,11 @@
 import { HeadContent, Link, Scripts, createRootRoute } from "@tanstack/solid-router";
 import type * as Solid from "solid-js";
 import { HydrationScript } from "solid-js/web";
-import { onMount } from "solid-js";
+import { Show, onMount } from "solid-js";
 import appCss from "../styles/app.css?url";
 import { createTranslator } from "@sonar/i18n";
+import { PlayerBar } from "../components/player-bar.tsx";
+import { bootstrapSession, session, signOut } from "../lib/session.ts";
 
 const t = createTranslator("fr");
 
@@ -30,6 +32,7 @@ export const Route = createRootRoute({
 
 function RootDocument(props: { children: Solid.JSX.Element }) {
   onMount(() => {
+    void bootstrapSession();
     if ("serviceWorker" in navigator && import.meta.env.PROD) {
       navigator.serviceWorker.register("/sw.js").catch(() => undefined);
     }
@@ -60,10 +63,21 @@ function RootDocument(props: { children: Solid.JSX.Element }) {
               {t("nav.settings")}
             </Link>
             <span class="spacer" />
+            <Show when={session.user()} fallback={<Link to="/login">{t("auth.signIn")}</Link>}>
+              {(user) => (
+                <>
+                  <span class="mono muted">{user().username}</span>
+                  <button type="button" class="link" onClick={() => void signOut()}>
+                    {t("auth.signOut")}
+                  </button>
+                </>
+              )}
+            </Show>
             <span class="kbd">/</span>
             <span class="kbd">⌘K</span>
           </nav>
           <main class="main">{props.children}</main>
+          <PlayerBar />
         </div>
         <Scripts />
       </body>

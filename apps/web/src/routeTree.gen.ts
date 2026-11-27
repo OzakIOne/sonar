@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from "./routes/__root";
 import { Route as IndexRouteImport } from "./routes/index";
+import { Route as LoginRouteImport } from "./routes/login";
 import { Route as PlaylistsRouteImport } from "./routes/playlists";
 import { Route as SettingsRouteImport } from "./routes/settings";
 import { Route as TagsRouteImport } from "./routes/tags";
@@ -17,6 +18,11 @@ import { Route as TagsRouteImport } from "./routes/tags";
 const IndexRoute = IndexRouteImport.update({
   id: "/",
   path: "/",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const LoginRoute = LoginRouteImport.update({
+  id: "/login",
+  path: "/login",
   getParentRoute: () => rootRouteImport,
 } as any);
 const PlaylistsRoute = PlaylistsRouteImport.update({
@@ -37,12 +43,14 @@ const TagsRoute = TagsRouteImport.update({
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute;
+  "/login": typeof LoginRoute;
   "/playlists": typeof PlaylistsRoute;
   "/settings": typeof SettingsRoute;
   "/tags": typeof TagsRoute;
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute;
+  "/login": typeof LoginRoute;
   "/playlists": typeof PlaylistsRoute;
   "/settings": typeof SettingsRoute;
   "/tags": typeof TagsRoute;
@@ -50,20 +58,22 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   "/": typeof IndexRoute;
+  "/login": typeof LoginRoute;
   "/playlists": typeof PlaylistsRoute;
   "/settings": typeof SettingsRoute;
   "/tags": typeof TagsRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
-  fullPaths: "/" | "/playlists" | "/settings" | "/tags";
+  fullPaths: "/" | "/login" | "/playlists" | "/settings" | "/tags";
   fileRoutesByTo: FileRoutesByTo;
-  to: "/" | "/playlists" | "/settings" | "/tags";
-  id: "__root__" | "/" | "/playlists" | "/settings" | "/tags";
+  to: "/" | "/login" | "/playlists" | "/settings" | "/tags";
+  id: "__root__" | "/" | "/login" | "/playlists" | "/settings" | "/tags";
   fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
+  LoginRoute: typeof LoginRoute;
   PlaylistsRoute: typeof PlaylistsRoute;
   SettingsRoute: typeof SettingsRoute;
   TagsRoute: typeof TagsRoute;
@@ -76,6 +86,13 @@ declare module "@tanstack/solid-router" {
       path: "/";
       fullPath: "/";
       preLoaderRoute: typeof IndexRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/login": {
+      id: "/login";
+      path: "/login";
+      fullPath: "/login";
+      preLoaderRoute: typeof LoginRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/playlists": {
@@ -104,6 +121,7 @@ declare module "@tanstack/solid-router" {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  LoginRoute: LoginRoute,
   PlaylistsRoute: PlaylistsRoute,
   SettingsRoute: SettingsRoute,
   TagsRoute: TagsRoute,

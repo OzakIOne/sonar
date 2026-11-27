@@ -210,6 +210,24 @@ export const createClient = (options: ClientOptions) => {
         path: `/api/v1/tracks/${trackId}/tags`,
         body: { assertions },
       }),
+    replaceForAlbum: (
+      albumId: string,
+      assertions: ReadonlyArray<{ tagId: string; value?: string | number | null }>,
+    ) =>
+      request<AssertionList>({
+        method: "PUT",
+        path: `/api/v1/albums/${albumId}/tags`,
+        body: { assertions },
+      }),
+    replaceForArtist: (
+      artistId: string,
+      assertions: ReadonlyArray<{ tagId: string; value?: string | number | null }>,
+    ) =>
+      request<AssertionList>({
+        method: "PUT",
+        path: `/api/v1/artists/${artistId}/tags`,
+        body: { assertions },
+      }),
     forAlbum: (albumId: string, includeInherited = true) =>
       request<AssertionList>({
         method: "GET",

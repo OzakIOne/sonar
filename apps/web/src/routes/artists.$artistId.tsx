@@ -3,6 +3,7 @@ import { For, Show, createSignal, onMount } from "solid-js";
 import type { Album, Artist } from "@sonar/api-client";
 import { api } from "../lib/client.ts";
 import { Cover } from "../components/cover.tsx";
+import { TagEditor } from "../components/tag-editor.tsx";
 
 export const Route = createFileRoute("/artists/$artistId")({
   component: ArtistPage,
@@ -38,6 +39,10 @@ function ArtistPage() {
             <p class="sub">
               {detail().albumCount} albums · {detail().trackCount} pistes
             </p>
+            <div class="panel tag-panel">
+              <h2>Tags de l'artiste</h2>
+              <TagEditor target={{ type: "artist", id: detail().id }} />
+            </div>
             <div class="grid">
               <For each={albums()}>
                 {(album) => (

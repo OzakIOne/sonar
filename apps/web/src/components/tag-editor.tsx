@@ -3,10 +3,12 @@ import type { AssertionView, Tag } from "@sonar/api-client";
 import { SonarApiError } from "@sonar/api-client";
 import { api } from "../lib/client.ts";
 
+type Target = { readonly type: "track" | "album" | "artist"; readonly id: string };
+
 const errorText = (error: unknown): string =>
   error instanceof SonarApiError ? `${error.code} — ${error.detail}` : "Échec";
 
-export function TagEditor(props: { trackId: string }) {
+export function TagEditor(props: { target: Target }) {
   const [assertions, setAssertions] = createSignal<ReadonlyArray<AssertionView>>([]);
   const [tags, setTags] = createSignal<ReadonlyArray<Tag>>([]);
   const [manual, setManual] = createSignal<ReadonlyArray<string>>([]);
@@ -26,7 +28,7 @@ export function TagEditor(props: { trackId: string }) {
   const load = async () => {
     try {
       const [views, list] = await Promise.all([
-        api.tags.forTrack(props.trackId),
+        listForTarget(props.target),
         api.tags.list({ limit: 500, sort: "facet" }),
       ]);
       apply(views.items);
@@ -40,8 +42,8 @@ export function TagEditor(props: { trackId: string }) {
     setMessage("");
     setNotice("");
     try {
-      const views = await api.tags.replaceForTrack(
-        props.trackId,
+      const views = await replaceForTarget(
+        props.target,
         manual().map((tagId) => ({ tagId, value: null })),
       );
       apply(views.items);
@@ -124,3 +126,18 @@ export function TagEditor(props: { trackId: string }) {
     </div>
   );
 }
+
+const listForTarget = (target: Target) => {
+  if (target.type === "album") return api.tags.forAlbum(target.id, false);
+  if (target.type === "artist") return api.tags.forArtist(target.id, false);
+  return api.tags.forTrack(target.id);
+};
+
+const replaceForTarget = (
+  target: Target,
+  assertions: ReadonlyArray<{ tagId: string; value: string | number | null }>,
+) => {
+  if (target.type === "album") return api.tags.replaceForAlbum(target.id, assertions);
+  if (target.type === "artist") return api.tags.replaceForArtist(target.id, assertions);
+  return api.tags.replaceForTrack(target.id, assertions);
+};

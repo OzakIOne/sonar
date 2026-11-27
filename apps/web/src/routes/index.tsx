@@ -237,7 +237,7 @@ function LibraryPage() {
           {(trackId) => (
             <div class="panel tag-panel">
               <h2>Tags de la piste</h2>
-              <TagEditor trackId={trackId()} />
+              <TagEditor target={{ type: "track", id: trackId() }} />
             </div>
           )}
         </Show>

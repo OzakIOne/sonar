@@ -59,6 +59,10 @@ function AlbumPage() {
                 </div>
               </div>
             </header>
+            <div class="panel tag-panel">
+              <h2>Tags de l'album</h2>
+              <TagEditor target={{ type: "album", id: detail().id }} />
+            </div>
             <div class="panel">
               <For each={detail().tracks}>
                 {(track, position) => (
@@ -89,7 +93,7 @@ function AlbumPage() {
               {(trackId) => (
                 <div class="panel tag-panel">
                   <h2>Tags de la piste</h2>
-                  <TagEditor trackId={trackId()} />
+                  <TagEditor target={{ type: "track", id: trackId() }} />
                 </div>
               )}
             </Show>

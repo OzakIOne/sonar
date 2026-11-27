@@ -92,6 +92,10 @@ pnpm --filter @sonar/server-effect start
 | Acquisition | demande explicite | 202 + job, état final `done`, piste importée et doublon détecté ensuite (200 `duplicate`) |
 | Acquisition | idempotence | deux POST avec la même `Idempotency-Key` renvoient le même `requestId` et ne créent qu'une demande |
 | Acquisition | cache éphémère | `stream/remote` sert le fichier, `cache` le liste au schéma du contrat, `DELETE` vide |
+| Scrobble | seuil | sous le seuil → 422 `below_threshold`, au seuil → 201 et `Play` listé |
+| Scrobble | réglages | token ListenBrainz accepté en écriture, **jamais** renvoyé ; `pendingScrobbles` ≥ 1 en mode hors-ligne |
+| Scrobble | Last.fm absent | `auth/start` sans clés serveur → 503 `lastfm_not_configured` |
+| Import | export YT Music | 2 résolus / 1 non résolu, playlist créée, rapport avec `unresolved[].reason` |
 
 Toute case de la matrice est un test nommé `NOM_DU_GROUPE > description` ; le rapport liste les échecs avec la requête et la réponse.
 

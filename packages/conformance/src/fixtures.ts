@@ -265,6 +265,30 @@ for (const [index, entry] of [
     file: path,
   });
 }
+const importRoot = resolve(import.meta.dirname, "../fixtures/import");
+await mkdir(importRoot, { recursive: true });
+const importPath = join(importRoot, "ytmusic-export.json");
+await writeFile(
+  importPath,
+  `${JSON.stringify(
+    {
+      playlists: [
+        {
+          name: "Conformance import",
+          tracks: [
+            { title: "Nuit Blanche", artist: "QB9", album: "Nuit Blanche", isrc: null },
+            { title: "Nuit Blanche (Remix)", artist: "QB9" },
+            { title: "Inconnu", artist: "Personne" },
+          ],
+        },
+      ],
+    },
+    null,
+    2,
+  )}\n`,
+);
+process.stdout.write(`generated import export ${importPath}\n`);
+
 const manifestPath = join(acquisitionRoot, "manifest.json");
 await writeFile(manifestPath, `${JSON.stringify(providerEntries, null, 2)}\n`);
 process.stdout.write(`generated ${tracks.length} fixtures in ${root}\n`);

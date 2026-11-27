@@ -561,6 +561,91 @@ await check("acquisition: idempotency and ephemeral cache", async () => {
   assert(asArray(asRecord(after.json)["items"]).length === 0, "cache not cleared");
 });
 
+await check("scrobble: threshold, settings and pending outbox", async () => {
+  const below = await call("POST", "/api/v1/scrobbles", {
+    mutate: true,
+    body: {
+      trackId,
+      playedAt: "2026-01-01T00:00:00Z",
+      durationPlayedMs: 1,
+      source: "pwa",
+    },
+  });
+  assert(below.status === 422, `below threshold answered ${below.status}`);
+  assert(asRecord(below.json)["code"] === "below_threshold", "wrong threshold code");
+
+  const settings = await call("PATCH", "/api/v1/settings/scrobbling", {
+    mutate: true,
+    body: { enabled: true, listenbrainzToken: "conformance-listenbrainz-token" },
+  });
+  assert(settings.status === 200, `settings answered ${settings.status}`);
+  expectSchema("updateScrobblingSettings", 200, settings.json);
+  assert(
+    !JSON.stringify(settings.json).includes("conformance-listenbrainz-token"),
+    "settings echoed the token",
+  );
+
+  const reached = await call("POST", "/api/v1/scrobbles", {
+    mutate: true,
+    body: {
+      trackId,
+      playedAt: "2026-01-01T00:00:01Z",
+      durationPlayedMs: 100_000,
+      source: "pwa",
+    },
+  });
+  assert(reached.status === 201, `scrobble answered ${reached.status}`);
+  expectSchema("createScrobble", 201, reached.json);
+
+  const status = await call("GET", "/api/v1/settings/scrobbling");
+  expectSchema("getScrobblingSettings", 200, status.json);
+  assert(
+    Number(asRecord(status.json)["pendingScrobbles"]) >= 1,
+    "offline delivery should leave the scrobble pending",
+  );
+
+  const lastfmStart = await call("POST", "/api/v1/lastfm/auth/start", { mutate: true });
+  assert(lastfmStart.status === 503, `lastfm start answered ${lastfmStart.status}`);
+  assert(asRecord(lastfmStart.json)["code"] === "lastfm_not_configured", "wrong lastfm error code");
+});
+
+await check("import: YouTube Music export resolves and reports", async () => {
+  const playlistsBefore = await call("GET", "/api/v1/playlists");
+  const beforeTotal = Number(asRecord(playlistsBefore.json)["total"]);
+
+  const exportPath = resolve(import.meta.dirname, "../fixtures/import/ytmusic-export.json");
+  const started = await call("POST", "/api/v1/imports/ytmusic", {
+    mutate: true,
+    body: { takeoutPath: exportPath },
+  });
+  assert(started.status === 202, `import answered ${started.status}`);
+  expectSchema("importYtmusic", 202, started.json);
+  const importId = asString(asRecord(started.json)["importId"]);
+
+  let report: Record<string, unknown> = {};
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const response = await call("GET", `/api/v1/imports/${importId}`);
+    report = asRecord(response.json);
+    const status = report["status"];
+    if (status === "succeeded" || status === "failed") break;
+    await new Promise((resolvePromise) => setTimeout(resolvePromise, 100));
+  }
+  expectSchema("getImport", 200, report);
+  assert(report["status"] === "succeeded", `import ended as ${String(report["status"])}`);
+  const stats = asRecord(report["stats"]);
+  assert(Number(stats["resolved"]) >= 2, `resolved=${String(stats["resolved"])}`);
+  assert(Number(stats["skipped"]) >= 1, `skipped=${String(stats["skipped"])}`);
+  const unresolved = asArray(report["unresolved"]).map(asRecord);
+  assert(unresolved.length >= 1, "unresolved list is empty");
+  assert(asString(asRecord(unresolved[0])["reason"]).length > 0, "missing unresolved reason");
+
+  const playlistsAfter = await call("GET", "/api/v1/playlists");
+  assert(
+    Number(asRecord(playlistsAfter.json)["total"]) === beforeTotal + 1,
+    "import did not create exactly one playlist",
+  );
+});
+
 await check("jobs: scan job is queryable", async () => {
   const list = await call("GET", "/api/v1/jobs");
   assert(list.status === 200, `jobs answered ${list.status}`);

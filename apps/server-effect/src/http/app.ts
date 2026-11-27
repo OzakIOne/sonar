@@ -11,6 +11,7 @@ import { queryRoutes } from "./query-routes.ts";
 import { playlistRoutes } from "./playlist-routes.ts";
 import { acquisitionRoutes } from "./acquisition-routes.ts";
 import { scrobbleRoutes } from "./scrobble-routes.ts";
+import { importRoutes } from "./import-routes.ts";
 import { jobsRoutes } from "./jobs-routes.ts";
 import { systemRoutes } from "./system-routes.ts";
 
@@ -28,7 +29,7 @@ export const makeAppLayer = (options: AppOptions) =>
         Layer.merge(mediaRoutes, tagRoutes),
         Layer.merge(
           Layer.merge(Layer.merge(queryRoutes, playlistRoutes), acquisitionRoutes),
-          scrobbleRoutes,
+          Layer.merge(scrobbleRoutes, importRoutes),
         ),
       ),
     ),

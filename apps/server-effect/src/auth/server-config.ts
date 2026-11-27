@@ -16,6 +16,7 @@ export interface ServerConfigShape {
   readonly scrobbleOffline: boolean;
   readonly listenbrainzApiUrl: string;
   readonly lastfmApiUrl: string;
+  readonly ytmusicImportPath: string;
   readonly cacheDir: string;
   readonly transcodeCacheBytes: number;
 }
@@ -43,6 +44,7 @@ export const serverConfigLayer = (
     scrobbleOffline: process.env.SONAR_SCROBBLE_OFFLINE === "1",
     listenbrainzApiUrl: process.env.SONAR_LISTENBRAINZ_URL ?? "https://api.listenbrainz.org",
     lastfmApiUrl: process.env.SONAR_LASTFM_URL ?? "https://ws.audioscrobbler.com/2.0/",
+    ytmusicImportPath: process.env.SONAR_YTMUSIC_IMPORT_PATH ?? "",
     cacheDir: process.env.SONAR_CACHE_DIR ?? "./data/cache",
     transcodeCacheBytes: Number(process.env.SONAR_TRANSCODE_CACHE_BYTES ?? 2 * 1024 * 1024 * 1024),
     ...overrides,

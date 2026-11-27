@@ -229,4 +229,43 @@ await writeFile(
   join(resolve(import.meta.dirname, "../fixtures"), "manifest.json"),
   `${JSON.stringify({ tracks: tracks.length, albums: 3, artists: 4 }, null, 2)}\n`,
 );
+
+const acquisitionRoot = resolve(import.meta.dirname, "../fixtures/acquisition");
+await mkdir(acquisitionRoot, { recursive: true });
+const providerEntries: Array<Record<string, unknown>> = [];
+for (const [index, entry] of [
+  { providerId: "conformance-acq-1", title: "Conformance Acquired", artist: "QB9" },
+  { providerId: "conformance-acq-2", title: "Conformance Second", artist: "QB9" },
+].entries()) {
+  const path = join(acquisitionRoot, `${entry.providerId}.flac`);
+  await run([
+    "-v",
+    "error",
+    "-f",
+    "lavfi",
+    "-i",
+    `sine=frequency=${600 + index * 60}:duration=1`,
+    "-c:a",
+    "flac",
+    "-metadata",
+    `title=${entry.title}`,
+    "-metadata",
+    `artist=${entry.artist}`,
+    "-metadata",
+    "album=Conformance Acquisition",
+    "-y",
+    path,
+  ]);
+  providerEntries.push({
+    providerId: entry.providerId,
+    title: entry.title,
+    artist: entry.artist,
+    album: "Conformance Acquisition",
+    durationMs: 1000,
+    file: path,
+  });
+}
+const manifestPath = join(acquisitionRoot, "manifest.json");
+await writeFile(manifestPath, `${JSON.stringify(providerEntries, null, 2)}\n`);
 process.stdout.write(`generated ${tracks.length} fixtures in ${root}\n`);
+process.stdout.write(`generated acquisition manifest ${manifestPath}\n`);

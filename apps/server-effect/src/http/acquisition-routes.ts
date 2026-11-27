@@ -219,7 +219,22 @@ export const cacheRoute = HttpRouter.add(
       yield* requireUser(request, config);
       const stats = yield* cacheStats(config);
       const entries = yield* acquisitions.listMediaCache;
-      return yield* HttpServerResponse.json({ ...stats, items: entries });
+      const items = entries.map((entry) => ({
+        id: entry.id,
+        provider: entry.provider,
+        providerId: entry.provider_id,
+        path: entry.path,
+        sizeBytes: entry.size_bytes,
+        lastAccessedAt: entry.last_accessed_at,
+        expiresAt: entry.expires_at,
+      }));
+      return yield* HttpServerResponse.json({
+        ...stats,
+        items,
+        total: items.length,
+        limit: items.length,
+        offset: 0,
+      });
     }),
   ),
 );

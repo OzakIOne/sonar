@@ -88,6 +88,10 @@ pnpm --filter @sonar/server-effect start
 | Playlists | modes | manuel ordonné ; auto résolu par règle ; hybride pins d'abord |
 | Playlists | conflit | pin + exclusion → `409 conflicting_item` |
 | Playlists | gel | mode `manual`, règle vidée, contenu matérialisé |
+| Acquisition | découverte locale | `discover/search` renvoie les entrées du manifeste ; `providers=qobuz` non configuré → 503 |
+| Acquisition | demande explicite | 202 + job, état final `done`, piste importée et doublon détecté ensuite (200 `duplicate`) |
+| Acquisition | idempotence | deux POST avec la même `Idempotency-Key` renvoient le même `requestId` et ne créent qu'une demande |
+| Acquisition | cache éphémère | `stream/remote` sert le fichier, `cache` le liste au schéma du contrat, `DELETE` vide |
 
 Toute case de la matrice est un test nommé `NOM_DU_GROUPE > description` ; le rapport liste les échecs avec la requête et la réponse.
 

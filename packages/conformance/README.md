@@ -10,9 +10,12 @@ Juge de l'arène (ADR-0010). Un backend qui ne passe pas toute la matrice ne peu
 
 ```bash
 pnpm conformance:fixtures
+mkdir -p /tmp/sonar-conformance/inbox
+cp -R packages/conformance/fixtures/library/. /tmp/sonar-conformance/inbox/
 SONAR_DB_PATH=/tmp/sonar-conformance/sonar.db \
 SONAR_DATA_DIR=/tmp/sonar-conformance \
-SONAR_INBOX_DIR="$PWD/packages/conformance/fixtures/library" \
+SONAR_INBOX_DIR=/tmp/sonar-conformance/inbox \
+SONAR_ACQUISITION_MANIFEST="$PWD/packages/conformance/fixtures/acquisition/manifest.json" \
 SONAR_LIBRARY_DIR=/tmp/sonar-conformance/library \
 SONAR_CACHE_DIR=/tmp/sonar-conformance/cache \
 SONAR_PORT=8080 \

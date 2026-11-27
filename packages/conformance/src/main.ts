@@ -33,6 +33,7 @@ const deepEqual = (left: unknown, right: unknown): boolean =>
 interface CallOptions {
   readonly body?: unknown;
   readonly mutate?: boolean;
+  readonly headers?: Readonly<Record<string, string>>;
 }
 
 interface CallResult {
@@ -48,6 +49,7 @@ const call = async (
   options: CallOptions = {},
 ): Promise<CallResult> => {
   const headers: Record<string, string> = {};
+  if (options.headers !== undefined) Object.assign(headers, options.headers);
   if (cookie.length > 0) headers["cookie"] = cookie;
   if (options.mutate === true && csrf.length > 0) headers["x-sonar-csrf"] = csrf;
   if (options.body !== undefined) headers["content-type"] = "application/json";
@@ -464,6 +466,99 @@ await check("playlists: manual, auto, hybrid, conflict and freeze", async () => 
   const listed = await call("GET", "/api/v1/playlists");
   expectSchema("listPlaylists", 200, listed.json);
   assert(Number(asRecord(listed.json)["total"]) === 3, "playlist list total");
+});
+
+const waitForAcquisition = async (requestId: string): Promise<Record<string, unknown>> => {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const response = await call("GET", `/api/v1/acquisition/requests/${requestId}`);
+    const body = asRecord(response.json);
+    const status = body["status"];
+    if (status === "done" || status === "failed" || status === "canceled") return body;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error("acquisition did not reach a terminal state");
+};
+
+await check("acquisition: local discovery and explicit request", async () => {
+  const discover = await call("GET", "/api/v1/discover/search?q=conformance");
+  assert(discover.status === 200, `discover answered ${discover.status}`);
+  expectSchema("discoverSearch", 200, discover.json);
+  const items = asArray(asRecord(discover.json)["items"]).map(asRecord);
+  assert(items.length >= 2, `expected two provider results, got ${items.length}`);
+
+  const unavailable = await call("GET", "/api/v1/discover/search?q=conformance&providers=qobuz");
+  assert(unavailable.status === 503, `qobuz discovery answered ${unavailable.status}`);
+
+  const created = await call("POST", "/api/v1/acquisition/requests", {
+    mutate: true,
+    body: { provider: "local", providerId: "conformance-acq-1" },
+  });
+  assert(created.status === 202, `acquisition answered ${created.status}`);
+  expectSchema("createAcquisitionRequest", 202, created.json);
+  const requestId = asString(asRecord(created.json)["requestId"]);
+  assert(requestId.length > 0, "missing request id");
+
+  const finished = await waitForAcquisition(requestId);
+  assert(finished["status"] === "done", `acquisition ended as ${String(finished["status"])}`);
+  const acquiredTrack = asString(finished["trackId"]);
+  assert(acquiredTrack.length > 0, "acquisition did not produce a track");
+
+  const duplicate = await call("POST", "/api/v1/acquisition/requests", {
+    mutate: true,
+    body: { provider: "local", providerId: "conformance-acq-1" },
+  });
+  assert(duplicate.status === 200, `duplicate answered ${duplicate.status}`);
+  assert(asRecord(duplicate.json)["errorCode"] === "duplicate", "wrong duplicate code");
+  assert(
+    asString(asRecord(duplicate.json)["trackId"]) === acquiredTrack,
+    "duplicate track mismatch",
+  );
+});
+
+await check("acquisition: idempotency and ephemeral cache", async () => {
+  const idempotent = { "Idempotency-Key": "conformance-idem" };
+  const first = await call("POST", "/api/v1/acquisition/requests", {
+    mutate: true,
+    headers: idempotent,
+    body: { provider: "local", providerId: "conformance-acq-2" },
+  });
+  assert(first.status === 202, `first idempotent answered ${first.status}`);
+  const requestId = asString(asRecord(first.json)["requestId"]);
+  await waitForAcquisition(requestId);
+
+  const before = await call("GET", "/api/v1/acquisition/requests");
+  const beforeTotal = Number(asRecord(before.json)["total"]);
+  const replay = await call("POST", "/api/v1/acquisition/requests", {
+    mutate: true,
+    headers: idempotent,
+    body: { provider: "local", providerId: "conformance-acq-2" },
+  });
+  assert(replay.status === 202, `idempotent replay answered ${replay.status}`);
+  assert(
+    String(asRecord(replay.json)["requestId"]) === requestId,
+    "idempotent replay changed request",
+  );
+  const afterList = await call("GET", "/api/v1/acquisition/requests");
+  assert(
+    Number(asRecord(afterList.json)["total"]) === beforeTotal,
+    "idempotent replay created a second request",
+  );
+
+  const remote = await fetch(`${baseUrl}/api/v1/stream/remote/local/conformance-acq-1`, {
+    headers: { cookie },
+  });
+  assert(remote.status === 200, `remote stream answered ${remote.status}`);
+  assert((await remote.arrayBuffer()).byteLength > 0, "remote stream was empty");
+
+  const cache = await call("GET", "/api/v1/cache");
+  assert(cache.status === 200, `cache answered ${cache.status}`);
+  expectSchema("listCache", 200, cache.json);
+  assert(asArray(asRecord(cache.json)["items"]).length >= 1, "cache is empty after remote stream");
+
+  const cleared = await call("DELETE", "/api/v1/cache", { mutate: true });
+  assert(cleared.status === 200, `cache purge answered ${cleared.status}`);
+  const after = await call("GET", "/api/v1/cache");
+  assert(asArray(asRecord(after.json)["items"]).length === 0, "cache not cleared");
 });
 
 await check("jobs: scan job is queryable", async () => {

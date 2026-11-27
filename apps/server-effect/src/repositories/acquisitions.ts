@@ -237,8 +237,11 @@ export const listMediaCache = Effect.gen(function* () {
     provider_id: string;
     path: string;
     size_bytes: number;
+    last_accessed_at: string;
+    expires_at: string | null;
   }>`
-    SELECT id, provider, provider_id, path, size_bytes FROM media_cache ORDER BY last_accessed_at DESC`;
+    SELECT id, provider, provider_id, path, size_bytes, last_accessed_at, expires_at
+    FROM media_cache ORDER BY last_accessed_at DESC`;
 });
 
 export const clearMediaCache = Effect.gen(function* () {

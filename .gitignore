@@ -18,3 +18,7 @@ data/
 .output/
 .nitro/
 .vinxi/
+
+test-results/
+playwright-report/
+blob-report/

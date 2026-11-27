@@ -6,6 +6,8 @@
     "packages/conformance/fixtures/**",
     "**/*.rb",
     "**/generated.ts",
-    "**/routeTree.gen.ts"
+    "**/routeTree.gen.ts",
+    "test-results/**",
+    "playwright-report/**"
   ]
 }

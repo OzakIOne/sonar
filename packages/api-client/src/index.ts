@@ -4,6 +4,7 @@ type Schemas = components["schemas"];
 export type User = Schemas["User"];
 export type Track = Schemas["Track"];
 export type Album = Schemas["Album"];
+export type AlbumDetail = Schemas["AlbumDetail"];
 export type Artist = Schemas["Artist"];
 export type Tag = Schemas["Tag"];
 export type AssertionView = Schemas["AssertionView"];
@@ -196,6 +197,18 @@ export const createClient = (options: ClientOptions) => {
         method: "PUT",
         path: `/api/v1/tracks/${trackId}/tags`,
         body: { assertions },
+      }),
+    forAlbum: (albumId: string, includeInherited = true) =>
+      request<AssertionList>({
+        method: "GET",
+        path: `/api/v1/albums/${albumId}/tags`,
+        query: { includeInherited },
+      }),
+    forArtist: (artistId: string, includeInherited = true) =>
+      request<AssertionList>({
+        method: "GET",
+        path: `/api/v1/artists/${artistId}/tags`,
+        query: { includeInherited },
       }),
     bulk: (body: {
       targets: ReadonlyArray<{ type: "track" | "album" | "artist"; id: string }>;

@@ -1,0 +1,86 @@
+import { createFileRoute } from "@tanstack/solid-router";
+import { For, Show, createSignal, onMount } from "solid-js";
+import type { AlbumDetail, AssertionList } from "@sonar/api-client";
+import { api } from "../lib/client.ts";
+import { Cover } from "../components/cover.tsx";
+import { playQueue } from "../lib/player.ts";
+
+export const Route = createFileRoute("/albums/$albumId")({
+  component: AlbumPage,
+});
+
+function AlbumPage() {
+  const params = Route.useParams();
+  const [album, setAlbum] = createSignal<AlbumDetail | null>(null);
+  const [tags, setTags] = createSignal<AssertionList | null>(null);
+  const [message, setMessage] = createSignal("");
+
+  onMount(async () => {
+    try {
+      const detail = await api.library.album(params().albumId);
+      setAlbum(detail);
+      setTags(await api.tags.forAlbum(detail.id, false));
+    } catch {
+      setMessage("Album introuvable ou session expirée.");
+    }
+  });
+
+  return (
+    <section>
+      <Show
+        when={album()}
+        fallback={<p class="muted">{message().length > 0 ? message() : "Chargement…"}</p>}
+      >
+        {(detail) => (
+          <>
+            <header class="detail">
+              <Cover coverId={detail().coverId} alt={detail().title} />
+              <div>
+                <h1>{detail().title}</h1>
+                <p class="sub">
+                  {detail()
+                    .artists.map((artist) => artist.name)
+                    .join(" · ")}
+                  {detail().year === null ? "" : ` · ${detail().year}`} · {detail().trackCount}{" "}
+                  pistes
+                </p>
+                <div class="tags">
+                  <For each={tags()?.items ?? []}>
+                    {(view) => (
+                      <span class="chip" data-kind={view.tag.facet === "contexte" ? "ctx" : "gen"}>
+                        {view.tag.name}
+                        <Show when={view.inherited}> · hérité</Show>
+                      </span>
+                    )}
+                  </For>
+                </div>
+              </div>
+            </header>
+            <div class="panel">
+              <For each={detail().tracks}>
+                {(track, position) => (
+                  <div class="row">
+                    <button
+                      type="button"
+                      class="play"
+                      aria-label={`Lire ${track.title}`}
+                      onClick={() => playQueue(detail().tracks, position())}
+                    >
+                      ▶
+                    </button>
+                    <span class="mono muted">{track.trackNo ?? position() + 1}</span>
+                    <div class="title">
+                      <span>{track.title}</span>
+                      <small>{track.artists.map((artist) => artist.name).join(" · ")}</small>
+                    </div>
+                    <span class="mono muted">{Math.round(track.durationMs / 1000)}s</span>
+                  </div>
+                )}
+              </For>
+            </div>
+          </>
+        )}
+      </Show>
+    </section>
+  );
+}

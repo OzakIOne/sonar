@@ -1,0 +1,47 @@
+# Glossaire — sonar
+
+Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent ces termes exactement. Un synonyme dans le code est un bug de vocabulaire.
+
+| Terme | Identifiant code | Définition |
+| --- | --- | --- |
+| Bibliothèque | `library` | Ensemble des pistes possédées et indexées. Une seule par serveur. |
+| Arbre géré | `managed tree` | Rangement canonique `/library/<AlbumArtist>/<Year> - <Album>/<NN> <Title>.<ext>`. |
+| Inbox | `inbox` | Dossier d'arrivée des fichiers téléchargés, avant import. Jamais consulté par le client. |
+| Piste | `track` | Un fichier audio possédé, avec ses métadonnées. |
+| Album | `album` | Regroupement de pistes ; porte des tags hérités. |
+| Artiste | `artist` | Créateur ; porte des tags hérités. Plusieurs artistes par piste (positions + rôle). |
+| Facette | `facet` | Axe de classement typé : genre, mood, contexte, énergie, langue, époque, version, bpm, custom. Une facette n'est jamais un préfixe de nom de tag. |
+| Tag | `tag` | Valeur d'une facette. Nom non unique, slug unique dans la facette. |
+| Alias | `tag_alias` | Nom alternatif d'un tag, résolu à l'écriture et à la lecture, jamais stocké sur une piste. |
+| Parent de tag | `tag_parents` | Lien multi-parents : les parents substituent en recherche, sans être copiés sur la piste. |
+| Assertion | `assertion` | Fait « ce tag s'applique à cette cible », avec valeur optionnelle, provenance, confiance. |
+| Provenance | `source` | `manual`, `auto`, `import`. Une écriture cliente est toujours `manual`. |
+| Héritage | `inherited` | Résolution à la requête des assertions d'album et d'artiste sur une piste. Jamais matérialisé. |
+| Précédence | `precedence` | Piste > album > artiste pour les facettes scalaires ; union pour les facettes multi-valuées. |
+| Tag effectif | `effective tags` | Union (dédupliquée) des assertions piste, album, artiste, plus les parents substitués. |
+| Playlist | `playlist` | Ensemble ordonné de pistes, possédé par un utilisateur. |
+| Mode manuel | `manual` | Contenu et ordre choisis à la main. Comportement YouTube Music. |
+| Mode auto | `auto` | Contenu produit par une règle, ordonné par le tri de la règle. |
+| Mode hybride | `hybrid` | Règle + pins + exclusions, ordre manuel partiel. |
+| Règle | `rule` | Requête DSL persistée qui pilote une playlist auto ou hybride. |
+| Pin | `pin` | Piste forcée présente dans une playlist auto/hybride. |
+| Exclusion | `exclusion` | Piste forcée absente, gagne sur la règle et sur un pin. |
+| Geler | `freeze` | Matérialiser le contenu résolu d'une playlist auto/hybride en manuel. Irréversible sans recréation. |
+| Vue sauvegardée | `saved view` | Requête DSL nommée, sans contenu matérialisé. |
+| Requête | `query` | Expression DSL : filtres, tri, limite. |
+| Résolution | `resolve` | Exécution d'une requête ou d'une règle, sans écriture. |
+| Acquisition | `acquisition` | Téléchargement explicite d'une piste non possédée, de la recherche à l'import. |
+| Demande d'acquisition | `acquisition request` | Objet d'état qui suit une acquisition. |
+| Cache éphémère | `media cache` | Fichiers temporaires permettant d'écouter du non-possédé sans l'importer. LRU, purgé. |
+| Transcodage | `transcode` | Conversion à la volée vers AAC/Opus pour le client. |
+| Job | `job` | Travail asynchrone suivi (scan, acquisition, import, transcodage, backfill). |
+| Scrobble | `scrobble` | Écoute déclarée à Last.fm/ListenBrainz après franchissement du seuil serveur. |
+| Stream local | `stream` | Lecture d'une piste possédée, avec support `Range`. |
+| Stream distant | `remote stream` | Lecture d'une piste non possédée via un provider, servie depuis le cache éphémère. |
+| Tranche | `slice` | Lot de travail livrable et vérifiable (S1…S6). |
+| Arène | `arena` | Comparaison timeboxée de deux backends derrière un contrat commun. |
+| Contrat | `contract` | Surface HTTP gelée (`openapi.yaml`) + sémantique du domaine. |
+| Conformité | `conformance` | Suite de tests HTTP qu'un backend doit passer intégralement. |
+| Porte à double sens | `two-way door` | Changement réversible sans migration ni perte de données. |
+| Porte à sens unique | `one-way door` | Changement coûteux à inverser : migration, format de fichier, surface publique. Revue humaine requise. |
+| Rétro | `retro` | Analyse des sessions et reviews pour corriger le système, pas seulement le code. |

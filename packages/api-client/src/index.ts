@@ -7,6 +7,7 @@ export type Album = Schemas["Album"];
 export type AlbumDetail = Schemas["AlbumDetail"];
 export type Artist = Schemas["Artist"];
 export type Tag = Schemas["Tag"];
+export type Facet = Schemas["Facet"];
 export type AssertionView = Schemas["AssertionView"];
 export type Playlist = Schemas["Playlist"];
 export type PlaylistItemDetail = Schemas["PlaylistItemDetail"];
@@ -183,6 +184,15 @@ export const createClient = (options: ClientOptions) => {
     update: (tagId: string, body: { name?: string; color?: string | null; hidden?: boolean }) =>
       request<Tag>({ method: "PATCH", path: `/api/v1/tags/${tagId}`, body }),
     remove: (tagId: string) => request<void>({ method: "DELETE", path: `/api/v1/tags/${tagId}` }),
+    addAlias: (tagId: string, alias: string) =>
+      request<Tag>({ method: "POST", path: `/api/v1/tags/${tagId}/aliases`, body: { alias } }),
+    removeAlias: (tagId: string, alias: string) =>
+      request<void>({
+        method: "DELETE",
+        path: `/api/v1/tags/${tagId}/aliases/${encodeURIComponent(alias)}`,
+      }),
+    replaceParents: (tagId: string, parents: ReadonlyArray<string>) =>
+      request<Tag>({ method: "PUT", path: `/api/v1/tags/${tagId}/parents`, body: { parents } }),
     tracks: (tagId: string, query?: Query) =>
       request<TrackList>({ method: "GET", path: `/api/v1/tags/${tagId}/tracks`, query }),
     forTrack: (trackId: string, includeInherited = true) =>

@@ -272,6 +272,7 @@ function TagsPage() {
             <h2>Nouveau tag</h2>
             <div class="inline-form">
               <select
+                aria-label="Facette"
                 value={newFacet()}
                 onChange={(event) => setNewFacet(event.currentTarget.value)}
               >

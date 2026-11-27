@@ -74,6 +74,7 @@ function PlaylistsPage() {
           onInput={(event) => setName(event.currentTarget.value)}
         />
         <select
+          aria-label="Mode"
           value={mode()}
           onChange={(event) => setMode(event.currentTarget.value as "manual" | "auto" | "hybrid")}
         >

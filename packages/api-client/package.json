@@ -1,0 +1,16 @@
+{
+  "name": "@sonar/api-client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "generate": "pnpm dlx --package=typescript@5.9.3 --package=openapi-typescript@7.13.0 openapi-typescript ../../docs/spec/contract/openapi.yaml -o src/generated.ts"
+  },
+  "dependencies": {
+    "effect": "4.1.7"
+  }
+}

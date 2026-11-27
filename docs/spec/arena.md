@@ -103,6 +103,24 @@ Phases du scan à froid (job `result.timings`) : walk 70 ms, plan 188 ms, **prob
 4. **La RAM au repos est sous la cible** (192,6 Mo) ; le pic post-scan à 365 Mo n'est pas libéré immédiatement. À surveiller en usage réel, pas à optimiser à l'aveugle.
 5. **La mesure a trouvé un bug d'architecture** : un scan `?wait=true` était annulé par la déconnexion du client (job `running` orphelin, hardlinks sans lignes). Corrigé : fibre détachée, attente par polling du job, récupération des jobs orphelins au démarrage.
 
+## Backend B — état de préparation
+
+Vérifié le 2026-11-27, pas supposé :
+
+| Étape | Résultat |
+| --- | --- |
+| Toolchain | Go 1.27.3 via `nix shell nixpkgs#go` (pas d'installation globale) |
+| Source | Navidrome **v0.64.2**, clone shallow 34 Mo |
+| Build | `go build -tags=netgo,sqlite_fts5 .` — 56 Mo, ~5 min à froid (cgo/sqlite) |
+| Démarrage | binaire + `navidrome.toml` pointant sur une copie des fixtures |
+| `GET /ping` | **200** |
+| `GET /rest/ping.view` | `openSubsonic: true`, erreur 40 sans identifiants — l'API Subsonic existe bien |
+| UI web embarquée | **404** : le build source n'embarque pas les assets de l'UI (le binaire de release le fait) |
+
+Écarts à combler pour que B soit comparable à A (détail dans `apps/server-go/README.md`) : couche REST `/api/v1` conforme au contrat, moteur de facettes/tags avec provenance et précédence, DSL, playlists hybrides (pins/exclusions/gel), sessions cookie + CSRF, acquisition/scrobble/import. **Ce n'est pas un adaptateur, c'est un fork substantiel.**
+
+Timebox 6 semaines : **pas démarré**. Démarrer avant d'avoir un remote GitHub et les six semaines réservées serait une fausse mesure.
+
 ## Décision
 
 - Backend A mesuré et **dans les cibles** (scan froid, chaud, API, premier octet, RAM au repos).

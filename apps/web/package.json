@@ -3,10 +3,24 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": {
-    ".": "./src/index.ts"
-  },
   "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "start": "node .output/server/index.mjs",
+    "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@sonar/api-client": "workspace:*",
+    "@sonar/i18n": "workspace:*",
+    "@tanstack/solid-router": "1.170.43",
+    "@tanstack/solid-start": "1.169.7",
+    "solid-js": "1.9.20"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "nitro": "^3.0.261103-rc",
+    "vite": "^8.4.0",
+    "vite-plugin-solid": "^2.11.11"
   }
 }

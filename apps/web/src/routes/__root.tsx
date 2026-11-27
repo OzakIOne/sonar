@@ -1,0 +1,72 @@
+/// <reference types="vite/client" />
+import { HeadContent, Link, Scripts, createRootRoute } from "@tanstack/solid-router";
+import type * as Solid from "solid-js";
+import { HydrationScript } from "solid-js/web";
+import { onMount } from "solid-js";
+import appCss from "../styles/app.css?url";
+import { createTranslator } from "@sonar/i18n";
+
+const t = createTranslator("fr");
+
+export const Route = createRootRoute({
+  head: () => ({
+    meta: [
+      { charset: "utf-8" },
+      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "theme-color", content: "#0b0c0e" },
+      { title: "sonar" },
+      { name: "description", content: "Musique auto-hébergée, tags et playlists sans compromis." },
+    ],
+    links: [
+      { rel: "stylesheet", href: appCss },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "icon", href: "/icon.svg", type: "image/svg+xml" },
+      { rel: "apple-touch-icon", href: "/icon.svg" },
+    ],
+  }),
+  shellComponent: RootDocument,
+  notFoundComponent: () => <p class="muted">Page introuvable.</p>,
+});
+
+function RootDocument(props: { children: Solid.JSX.Element }) {
+  onMount(() => {
+    if ("serviceWorker" in navigator && import.meta.env.PROD) {
+      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    }
+  });
+
+  return (
+    <html lang="fr">
+      <head>
+        <HydrationScript />
+      </head>
+      <body>
+        <HeadContent />
+        <div class="app">
+          <nav class="nav">
+            <Link to="/" class="brand">
+              sonar
+            </Link>
+            <Link to="/" activeOptions={{ exact: true }} activeProps={{ class: "active" }}>
+              {t("nav.library")}
+            </Link>
+            <Link to="/tags" activeProps={{ class: "active" }}>
+              {t("nav.tags")}
+            </Link>
+            <Link to="/playlists" activeProps={{ class: "active" }}>
+              {t("nav.playlists")}
+            </Link>
+            <Link to="/settings" activeProps={{ class: "active" }}>
+              {t("nav.settings")}
+            </Link>
+            <span class="spacer" />
+            <span class="kbd">/</span>
+            <span class="kbd">⌘K</span>
+          </nav>
+          <main class="main">{props.children}</main>
+        </div>
+        <Scripts />
+      </body>
+    </html>
+  );
+}

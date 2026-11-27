@@ -14,3 +14,7 @@ data/
 *.db-wal
 *.db-shm
 .arena/
+
+.output/
+.nitro/
+.vinxi/

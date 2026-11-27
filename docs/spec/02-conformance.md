@@ -80,6 +80,14 @@ pnpm --filter @sonar/server-effect start
 | Jobs | progression | monotone, état terminal unique |
 | Erreurs | tout 4xx/5xx | `application/problem+json` + `code` stable |
 | Rate limit | 429 | `Retry-After` présent |
+| Tags | création + alias | alias résolu en recherche (`q=rapfrancais`) |
+| Tags | parents | cycle refusé `409 parent_cycle`, substitution transitive en requête |
+| Tags | précédence | assertion piste gagne sur album pour une facette scalaire |
+| Tags | héritage multi | facette multi = union piste + album |
+| Requête | DSL | `energie>=4` respecte la précédence, `genre:rap` substitue les parents, `bogus:1` → 422 `invalid_query` |
+| Playlists | modes | manuel ordonné ; auto résolu par règle ; hybride pins d'abord |
+| Playlists | conflit | pin + exclusion → `409 conflicting_item` |
+| Playlists | gel | mode `manual`, règle vidée, contenu matérialisé |
 
 Toute case de la matrice est un test nommé `NOM_DU_GROUPE > description` ; le rapport liste les échecs avec la requête et la réponse.
 

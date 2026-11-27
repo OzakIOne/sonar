@@ -1,6 +1,11 @@
 import { Effect, Option } from "effect";
 import { SqlClient } from "effect/sql";
 import { httpError } from "../http/problem.ts";
+import {
+  effectiveAssertionsForTracks,
+  effectiveVersionOf,
+  type AssertionView,
+} from "../repositories/tags.ts";
 
 export interface ListResult<T> {
   readonly items: ReadonlyArray<T>;
@@ -63,7 +68,7 @@ export interface TrackDto {
   readonly explicit: boolean;
   readonly playCount: number;
   readonly lastPlayedAt: string | null;
-  readonly tags: ReadonlyArray<never>;
+  readonly tags: ReadonlyArray<AssertionView>;
   readonly version: string | null;
 }
 
@@ -206,7 +211,12 @@ const toAlbum = (row: AlbumRow, artists: ReadonlyArray<ArtistRefDto>): AlbumDto 
   artists,
 });
 
-const toTrack = (row: TrackRow, artists: ReadonlyArray<ArtistRefDto>): TrackDto => ({
+const toTrack = (
+  row: TrackRow,
+  artists: ReadonlyArray<ArtistRefDto>,
+  tags: ReadonlyArray<AssertionView>,
+  version: string | null,
+): TrackDto => ({
   id: row.id,
   title: row.title,
   albumId: row.album_id,
@@ -228,8 +238,8 @@ const toTrack = (row: TrackRow, artists: ReadonlyArray<ArtistRefDto>): TrackDto 
   explicit: row.explicit === 1,
   playCount: row.play_count,
   lastPlayedAt: row.last_played_at,
-  tags: [],
-  version: row.version,
+  tags,
+  version: version ?? row.version,
 });
 
 const artistsForAlbums = (albumIds: ReadonlyArray<string>) =>
@@ -436,8 +446,16 @@ const queryTracks = (input: {
         AND (${input.q ?? null} IS NULL OR t.rowid IN (
           SELECT rowid FROM tracks_fts WHERE tracks_fts MATCH ${fts ?? ""}))`;
     const artists = yield* artistsForTracks(rows.map((row) => row.id));
+    const effectiveTags = yield* effectiveAssertionsForTracks(rows.map((row) => row.id));
     return {
-      items: rows.map((row) => toTrack(row, artists.get(row.id) ?? [])),
+      items: rows.map((row) =>
+        toTrack(
+          row,
+          artists.get(row.id) ?? [],
+          effectiveTags.get(row.id) ?? [],
+          effectiveVersionOf(effectiveTags.get(row.id) ?? []),
+        ),
+      ),
       total: total[0]?.total ?? 0,
       limit: input.limit,
       offset: input.offset,
@@ -571,7 +589,18 @@ export const tracksByIds = (ids: ReadonlyArray<string>, userId: string) =>
       FROM tracks t LEFT JOIN albums al ON al.id = t.album_id
       WHERE t.id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`;
     const artists = yield* artistsForTracks(rows.map((row) => row.id));
-    const byId = new Map(rows.map((row) => [row.id, toTrack(row, artists.get(row.id) ?? [])]));
+    const effectiveTags = yield* effectiveAssertionsForTracks(rows.map((row) => row.id));
+    const byId = new Map(
+      rows.map((row) => [
+        row.id,
+        toTrack(
+          row,
+          artists.get(row.id) ?? [],
+          effectiveTags.get(row.id) ?? [],
+          effectiveVersionOf(effectiveTags.get(row.id) ?? []),
+        ),
+      ]),
+    );
     return ids.flatMap((id) => {
       const track = byId.get(id);
       return track === undefined ? [] : [track];

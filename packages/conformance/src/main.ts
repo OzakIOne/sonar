@@ -16,6 +16,8 @@ let cookie = "";
 let csrf = "";
 
 const asArray = (value: unknown): ReadonlyArray<unknown> => (Array.isArray(value) ? value : []);
+const asString = (value: unknown): string => (typeof value === "string" ? value : "");
+
 const asRecord = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value))
@@ -281,6 +283,187 @@ await check("cover: album art is served", async () => {
   const cover = await fetch(`${baseUrl}/api/v1/cover/album/${coverId}`, { headers: { cookie } });
   assert(cover.status === 200, `cover answered ${cover.status}`);
   assert(cover.headers.get("content-type")?.includes("image/") === true, "cover is not an image");
+});
+
+let albumId = "";
+let secondTrackId = "";
+
+await check("tags: create, alias and parent substitution", async () => {
+  const tracks = await call("GET", "/api/v1/tracks?limit=2");
+  const trackItems = asArray(asRecord(tracks.json)["items"]);
+  albumId = asString(asRecord(trackItems[0])["albumId"]);
+  secondTrackId = asString(asRecord(trackItems[1])["id"]);
+
+  const rap = await call("POST", "/api/v1/tags", {
+    mutate: true,
+    body: { facet: "genre", slug: "rap", name: "Rap" },
+  });
+  assert(rap.status === 201, `create rap answered ${rap.status}`);
+  expectSchema("createTag", 201, rap.json);
+  const rapId = String(asRecord(rap.json)["id"]);
+
+  const rapFr = await call("POST", "/api/v1/tags", {
+    mutate: true,
+    body: {
+      facet: "genre",
+      slug: "rap-fr",
+      name: "Rap FR",
+      parents: [rapId],
+      aliases: ["rapfrancais"],
+    },
+  });
+  assert(rapFr.status === 201, `create rap-fr answered ${rapFr.status}`);
+  const rapFrId = String(asRecord(rapFr.json)["id"]);
+
+  const byAlias = await call("GET", "/api/v1/tags?q=rapfrancais");
+  assert(Number(asRecord(byAlias.json)["total"]) === 1, "alias lookup failed");
+
+  const cycle = await call("PUT", `/api/v1/tags/${rapId}/parents`, {
+    mutate: true,
+    body: { parents: [rapFrId] },
+  });
+  assert(cycle.status === 409, `cycle answered ${cycle.status}`);
+  assert(asRecord(cycle.json)["code"] === "parent_cycle", "wrong cycle code");
+});
+
+await check("tags: precedence between track and album assertions", async () => {
+  const rap = await call("GET", "/api/v1/tags?facet=genre&q=rap");
+  const rapItems = asArray(asRecord(rap.json)["items"]);
+  const rapId = asString(
+    asRecord(rapItems.find((item) => asRecord(item)["slug"] === "rap") ?? {})["id"],
+  );
+  const rapFrId = asString(
+    asRecord(rapItems.find((item) => asRecord(item)["slug"] === "rap-fr") ?? {})["id"],
+  );
+
+  const energyLow = await call("POST", "/api/v1/tags", {
+    mutate: true,
+    body: { facet: "energie", slug: "energie-3", name: "3" },
+  });
+  const energyHigh = await call("POST", "/api/v1/tags", {
+    mutate: true,
+    body: { facet: "energie", slug: "energie-5", name: "5" },
+  });
+  const lowId = String(asRecord(energyLow.json)["id"]);
+  const highId = String(asRecord(energyHigh.json)["id"]);
+
+  const albumTags = await call("PUT", `/api/v1/albums/${albumId}/tags`, {
+    mutate: true,
+    body: {
+      assertions: [
+        { tagId: rapId, value: null },
+        { tagId: highId, value: 5 },
+      ],
+    },
+  });
+  assert(albumTags.status === 200, `album tags answered ${albumTags.status}`);
+  expectSchema("replaceAlbumTags", 200, albumTags.json);
+
+  const trackTags = await call("PUT", `/api/v1/tracks/${trackId}/tags`, {
+    mutate: true,
+    body: {
+      assertions: [
+        { tagId: rapFrId, value: null },
+        { tagId: lowId, value: 3 },
+      ],
+    },
+  });
+  assert(trackTags.status === 200, `track tags answered ${trackTags.status}`);
+  expectSchema("replaceTrackTags", 200, trackTags.json);
+
+  const effective = await call("GET", `/api/v1/tracks/${trackId}/tags`);
+  const effectiveBody = asRecord(effective.json);
+  expectSchema("getTrackTags", 200, effectiveBody);
+  const views = asArray(effectiveBody["items"]).map(asRecord);
+  const energies = views.filter((view) => asRecord(view["tag"])["facet"] === "energie");
+  assert(energies.length === 1, `expected one effective energie, got ${energies.length}`);
+  assert(energies[0]?.["value"] === 3, "track precedence failed");
+  const genres = views
+    .filter((view) => asRecord(view["tag"])["facet"] === "genre")
+    .map((view) => asRecord(view["tag"])["slug"]);
+  assert(genres.includes("rap-fr") && genres.includes("rap"), "multi-valued inheritance failed");
+});
+
+await check("query: DSL applies precedence and parents", async () => {
+  const high = await call("POST", "/api/v1/query", {
+    mutate: true,
+    body: { query: "energie>=4" },
+  });
+  assert(high.status === 200, `query answered ${high.status}`);
+  expectSchema("runQuery", 200, high.json);
+  const highItems = asArray(asRecord(high.json)["items"]).map(asRecord);
+  assert(
+    !highItems.some((item) => String(item["id"]) === trackId),
+    "track precedence ignored by query",
+  );
+
+  const rap = await call("POST", "/api/v1/query", {
+    mutate: true,
+    body: { query: "genre:rap" },
+  });
+  assert(Number(asRecord(rap.json)["total"]) >= 1, "parent substitution failed in query");
+
+  const invalid = await call("POST", "/api/v1/query", {
+    mutate: true,
+    body: { query: "bogus:1" },
+  });
+  assert(invalid.status === 422, `invalid query answered ${invalid.status}`);
+  assert(asRecord(invalid.json)["code"] === "invalid_query", "wrong query error code");
+});
+
+await check("playlists: manual, auto, hybrid, conflict and freeze", async () => {
+  const manual = await call("POST", "/api/v1/playlists", {
+    mutate: true,
+    body: { name: "Conformance manuelle", items: [{ trackId }, { trackId: secondTrackId }] },
+  });
+  assert(manual.status === 201, `manual playlist answered ${manual.status}`);
+  expectSchema("createPlaylist", 201, manual.json);
+  assert(Number(asRecord(manual.json)["itemCount"]) === 2, "manual item count");
+
+  const auto = await call("POST", "/api/v1/playlists", {
+    mutate: true,
+    body: { name: "Conformance auto", mode: "auto", rule: "genre:rap-fr" },
+  });
+  assert(auto.status === 201, `auto playlist answered ${auto.status}`);
+  const autoId = String(asRecord(auto.json)["id"]);
+  const resolvedAuto = await call("POST", `/api/v1/playlists/${autoId}/resolve`, { mutate: true });
+  assert(resolvedAuto.status === 200, `resolve answered ${resolvedAuto.status}`);
+  expectSchema("resolvePlaylist", 200, resolvedAuto.json);
+  assert(Number(asRecord(resolvedAuto.json)["itemCount"]) === 1, "auto rule resolution");
+
+  const hybrid = await call("POST", "/api/v1/playlists", {
+    mutate: true,
+    body: { name: "Conformance hybride", mode: "hybrid", rule: "genre:rap" },
+  });
+  const hybridId = String(asRecord(hybrid.json)["id"]);
+  const pinned = await call("POST", `/api/v1/playlists/${hybridId}/items`, {
+    mutate: true,
+    body: { trackId: secondTrackId, origin: "pin" },
+  });
+  assert(pinned.status === 201, `pin answered ${pinned.status}`);
+  const conflict = await call("POST", `/api/v1/playlists/${hybridId}/items`, {
+    mutate: true,
+    body: { trackId: secondTrackId, origin: "exclusion" },
+  });
+  assert(conflict.status === 409, `conflict answered ${conflict.status}`);
+  assert(asRecord(conflict.json)["code"] === "conflicting_item", "wrong conflict code");
+
+  const frozen = await call("POST", `/api/v1/playlists/${hybridId}/freeze`, { mutate: true });
+  assert(frozen.status === 200, `freeze answered ${frozen.status}`);
+  expectSchema("freezePlaylist", 200, frozen.json);
+  assert(asRecord(frozen.json)["mode"] === "manual", "freeze did not switch mode");
+  assert(asRecord(frozen.json)["rule"] === null, "freeze did not clear rule");
+
+  const invalidRule = await call("POST", "/api/v1/playlists", {
+    mutate: true,
+    body: { name: "Conformance cassée", mode: "auto", rule: "bogus:1" },
+  });
+  assert(invalidRule.status === 422, `invalid rule answered ${invalidRule.status}`);
+  assert(asRecord(invalidRule.json)["code"] === "invalid_query", "wrong rule error code");
+
+  const listed = await call("GET", "/api/v1/playlists");
+  expectSchema("listPlaylists", 200, listed.json);
+  assert(Number(asRecord(listed.json)["total"]) === 3, "playlist list total");
 });
 
 await check("jobs: scan job is queryable", async () => {

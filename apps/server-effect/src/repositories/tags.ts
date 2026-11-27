@@ -521,3 +521,83 @@ export const bulkTag = (input: {
     }
     return { updated: input.targets.length };
   });
+
+interface BulkAssertionRow {
+  readonly track_id: string;
+  readonly tag_id: string;
+  readonly value_text: string | null;
+  readonly value_num: number | null;
+  readonly value_date: string | null;
+  readonly source: TagSource;
+  readonly album_id?: string | null;
+  readonly artist_id?: string | null;
+}
+
+const viewFrom = (
+  row: BulkAssertionRow,
+  tags: Map<string, Tag>,
+  via: { readonly type: TargetType; readonly id: string } | null,
+): AssertionView | null => {
+  const tag = tags.get(row.tag_id);
+  if (tag === undefined) return null;
+  return {
+    tag,
+    value: valueOf(row),
+    source: row.source,
+    inherited: via !== null,
+    via,
+  };
+};
+
+export const effectiveAssertionsForTracks = (trackIds: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const result = new Map<string, AssertionView[]>();
+    if (trackIds.length === 0) return result;
+    const sql = yield* SqlClient.SqlClient;
+    const json = JSON.stringify(trackIds);
+
+    const direct = yield* sql<BulkAssertionRow>`
+      SELECT track_id, tag_id, value_text, value_num, value_date, source FROM track_tags
+      WHERE track_id IN (SELECT value FROM json_each(${json}))`;
+    const albumInherited = yield* sql<BulkAssertionRow>`
+      SELECT t.id AS track_id, at.tag_id, at.value_text, at.value_num, at.value_date, at.source,
+             t.album_id AS album_id
+      FROM tracks t JOIN album_tags at ON at.album_id = t.album_id
+      WHERE t.id IN (SELECT value FROM json_each(${json}))`;
+    const artistInherited = yield* sql<BulkAssertionRow>`
+      SELECT ta.track_id, at2.tag_id, at2.value_text, at2.value_num, at2.value_date, at2.source,
+             at2.artist_id AS artist_id
+      FROM track_artists ta JOIN artist_tags at2 ON at2.artist_id = ta.artist_id
+      WHERE ta.track_id IN (SELECT value FROM json_each(${json}))`;
+
+    const tagIds = [
+      ...new Set([...direct, ...albumInherited, ...artistInherited].map((row) => row.tag_id)),
+    ];
+    const tags = yield* loadTags(tagIds);
+
+    for (const trackId of trackIds) result.set(trackId, []);
+    for (const row of direct) {
+      const view = viewFrom(row, tags, null);
+      if (view !== null) result.get(row.track_id)?.push(view);
+    }
+    for (const row of albumInherited) {
+      const albumId = row.album_id ?? "";
+      const view = viewFrom(row, tags, { type: "album", id: albumId });
+      if (view !== null) result.get(row.track_id)?.push(view);
+    }
+    for (const row of artistInherited) {
+      const artistId = row.artist_id ?? "";
+      const view = viewFrom(row, tags, { type: "artist", id: artistId });
+      if (view !== null) result.get(row.track_id)?.push(view);
+    }
+    for (const [trackId, views] of result) {
+      result.set(trackId, [...applyPrecedence(views)]);
+    }
+    return result;
+  });
+
+export const effectiveVersionOf = (views: ReadonlyArray<AssertionView>): string | null => {
+  const version = views.find((view) => view.tag.facet === "version");
+  if (version === undefined) return null;
+  return typeof version.value === "string" ? version.value : null;
+};

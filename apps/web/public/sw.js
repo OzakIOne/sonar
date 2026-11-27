@@ -1,37 +1,9 @@
-const VERSION = "sonar-fec3c3acc815";
-const PRECACHE = [
-  "/",
-  "/assets/albums-zh_UjD4_.js",
-  "/assets/albums_._albumId-BgHesUTG.js",
-  "/assets/app-CQLJElFK.css",
-  "/assets/artists-CVAXs6FK.js",
-  "/assets/artists_._artistId-CoRHMGc0.js",
-  "/assets/cover-D_TZBAeT.js",
-  "/assets/discover-BjSqt1wy.js",
-  "/assets/download-button-D5Q8CEPw.js",
-  "/assets/imports-Ba6PjJZP.js",
-  "/assets/index-Dp2hjlFZ.js",
-  "/assets/login-Bj0b5Xlg.js",
-  "/assets/offline-D3M0F1Mm.js",
-  "/assets/playlists-v13L1NCh.js",
-  "/assets/playlists_._playlistId-DlN-nnN-.js",
-  "/assets/query-jRjKhgwn.js",
-  "/assets/queue-DAHswSyE.js",
-  "/assets/routes-DQ0dYUjD.js",
-  "/assets/settings-GpoLdGrT.js",
-  "/assets/tag-editor-CazTmtGs.js",
-  "/assets/tags-B3sxJt5F.js",
-  "/icon.svg",
-  "/manifest.webmanifest",
-  "/mobile-preview.html",
-];
+const VERSION = "sonar-864c4a5f5252";
+const PRECACHE = ["/","/assets/albums-BGQNBZWh.js","/assets/albums_._albumId-BuNTxc_N.js","/assets/app-CQLJElFK.css","/assets/artists-CqZWncwl.js","/assets/artists_._artistId-CeFckU4o.js","/assets/cover-CJe9KJql.js","/assets/discover-BnE-bj41.js","/assets/download-button-CSfg6WvE.js","/assets/imports-Cj-JAJUz.js","/assets/index-CFusivCk.js","/assets/login-idUXnUfw.js","/assets/offline-CHTf4l7j.js","/assets/playlists-B3H5T9Vh.js","/assets/playlists_._playlistId-BaI3FDD8.js","/assets/query-DZODSaMh.js","/assets/queue-CEevtIL1.js","/assets/routes-Dy6IrTnf.js","/assets/settings-DAp90SzV.js","/assets/tag-editor-BPONOMbB.js","/assets/tags-CPWHYFzu.js","/icon.svg","/manifest.webmanifest","/mobile-preview.html"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches
-      .open(VERSION)
-      .then((cache) => cache.addAll(PRECACHE))
-      .then(() => self.skipWaiting()),
+    caches.open(VERSION).then((cache) => cache.addAll(PRECACHE)).then(() => self.skipWaiting()),
   );
 });
 
@@ -39,9 +11,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) =>
-        Promise.all(keys.filter((key) => key !== VERSION).map((key) => caches.delete(key))),
-      )
+      .then((keys) => Promise.all(keys.filter((key) => key !== VERSION).map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
   );
 });
@@ -64,16 +34,10 @@ self.addEventListener("fetch", (event) => {
       fetch(request)
         .then((response) => {
           const copy = response.clone();
-          caches
-            .open(VERSION)
-            .then((cache) => cache.put(request, copy))
-            .catch(() => {});
+          caches.open(VERSION).then((cache) => cache.put(request, copy)).catch(() => {});
           return response;
         })
-        .catch(
-          async () =>
-            (await caches.match(request)) ?? (await caches.match("/")) ?? Response.error(),
-        ),
+        .catch(async () => (await caches.match(request)) ?? (await caches.match("/")) ?? Response.error()),
     );
     return;
   }
@@ -85,10 +49,7 @@ self.addEventListener("fetch", (event) => {
         fetch(request).then((response) => {
           if (response.ok) {
             const copy = response.clone();
-            caches
-              .open(VERSION)
-              .then((cache) => cache.put(request, copy))
-              .catch(() => {});
+            caches.open(VERSION).then((cache) => cache.put(request, copy)).catch(() => {});
           }
           return response;
         }),

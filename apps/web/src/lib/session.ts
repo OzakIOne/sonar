@@ -7,7 +7,14 @@ const [ready, setReady] = createSignal(false);
 
 export const session = { user, ready };
 
-export const bootstrapSession = async (): Promise<void> => {
+let bootstrap: Promise<void> | null = null;
+
+export const bootstrapSession = (): Promise<void> => {
+  bootstrap ??= loadSession();
+  return bootstrap;
+};
+
+const loadSession = async (): Promise<void> => {
   try {
     const me = await api.auth.me();
     setUser(me.user);

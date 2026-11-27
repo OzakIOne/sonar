@@ -17,6 +17,11 @@ const originLabel: Record<string, string> = {
   exclusion: "exclusion",
 };
 
+const originChip = (mode: string, origin: string): string => {
+  if (mode !== "manual" && origin === "manual") return "règle";
+  return originLabel[origin] ?? origin;
+};
+
 function PlaylistPage() {
   const params = Route.useParams();
   const [playlist, setPlaylist] = createSignal<Playlist | null>(null);
@@ -175,7 +180,7 @@ function PlaylistPage() {
                         {item.track.albumTitle}
                       </small>
                     </div>
-                    <span class="chip">{originLabel[item.origin] ?? item.origin}</span>
+                    <span class="chip">{originChip(detail().mode, item.origin)}</span>
                     <DownloadButton track={item.track} />
                     <Show when={detail().mode !== "manual" && resolved() === null}>
                       <button

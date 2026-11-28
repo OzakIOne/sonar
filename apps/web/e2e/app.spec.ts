@@ -7,10 +7,14 @@ test.beforeEach(async ({ page }) => {
   await page.getByLabel("Identifiant").fill("owner");
   await page.getByLabel("Mot de passe").fill("correct horse");
   await page.getByRole("button", { name: "Se connecter" }).click();
-  await expect(page.getByRole("heading", { name: "Bibliothèque" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Accueil" })).toBeVisible();
+  await expect(page.getByText("Nouveautés")).toBeVisible();
+  await page.screenshot({ path: `${shots}/home.png` });
 });
 
 test("bibliothèque, recherche et lecture", async ({ page }) => {
+  await page.getByRole("link", { name: "Bibliothèque" }).first().click();
+  await expect(page.getByRole("heading", { name: "Bibliothèque" })).toBeVisible();
   await expect(page.getByText(/12 pistes/)).toBeVisible();
   await page.screenshot({ path: `${shots}/library.png`, fullPage: false });
 
@@ -97,6 +101,8 @@ test("playlists : règle dans l'inspecteur, aperçu et pin", async ({ page }) =>
 });
 
 test("hors-ligne : téléchargement puis lecture sans réseau", async ({ page, context }) => {
+  await page.getByRole("link", { name: "Bibliothèque" }).first().click();
+  await expect(page.getByRole("heading", { name: "Bibliothèque" })).toBeVisible();
   const first = page.locator(".row").first();
   const expectedTitle = await first.locator(".title span").first().innerText();
   const download = first.locator("button.download");
@@ -137,6 +143,7 @@ test("mobile : onglets et navigation", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await page.goto("/");
   await expect(page.locator(".tabs")).toBeVisible();
-  await expect(page.getByText(/12 pistes/)).toBeVisible();
-  await page.screenshot({ path: `${shots}/mobile-library.png` });
+  await expect(page.getByRole("heading", { name: "Accueil" })).toBeVisible();
+  await expect(page.getByText(/12 pistes/).first()).toBeVisible();
+  await page.screenshot({ path: `${shots}/mobile-home.png` });
 });

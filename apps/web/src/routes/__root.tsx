@@ -54,6 +54,9 @@ function RootDocument(props: { children: Solid.JSX.Element }) {
             </Link>
             <nav class="rail-nav">
               <Link to="/" activeOptions={{ exact: true }} activeProps={{ class: "active" }}>
+                Accueil
+              </Link>
+              <Link to="/library" activeProps={{ class: "active" }}>
                 {t("nav.library")}
               </Link>
               <Link to="/albums" activeProps={{ class: "active" }}>
@@ -112,10 +115,10 @@ function RootDocument(props: { children: Solid.JSX.Element }) {
         <PlayerBar />
         <nav class="tabs">
           <Link to="/" activeOptions={{ exact: true }} activeProps={{ class: "active" }}>
-            {t("nav.library")}
+            Accueil
           </Link>
-          <Link to="/albums" activeProps={{ class: "active" }}>
-            Albums
+          <Link to="/library" activeProps={{ class: "active" }}>
+            {t("nav.library")}
           </Link>
           <Link to="/playlists" activeProps={{ class: "active" }}>
             {t("nav.playlists")}

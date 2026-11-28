@@ -1,103 +1,68 @@
-import { createFileRoute, Link } from "@tanstack/solid-router";
-import { For, Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
-import type { Tag, Track } from "@sonar/api-client";
+import { Link, createFileRoute, useNavigate } from "@tanstack/solid-router";
+import { For, Show, createSignal, onMount } from "solid-js";
+import type { Album, Artist, Playlist, Tag, Track } from "@sonar/api-client";
 import { SonarApiError } from "@sonar/api-client";
 import { createTranslator } from "@sonar/i18n";
 import { api } from "../lib/client.ts";
-import { player, playQueue } from "../lib/player.ts";
-import { isInteractiveTarget } from "../lib/keyboard.ts";
-import { DownloadButton } from "../components/download-button.tsx";
-import { TagEditor } from "../components/tag-editor.tsx";
+import { Cover } from "../components/cover.tsx";
+import { playQueue } from "../lib/player.ts";
 import { bootstrapSession, session } from "../lib/session.ts";
 
 const t = createTranslator("fr");
 
 export const Route = createFileRoute("/")({
-  component: LibraryPage,
+  component: HomePage,
 });
 
-const sorts = [
-  { value: "-addedAt", label: "Récents" },
-  { value: "title", label: "Titre" },
-  { value: "artist", label: "Artiste" },
-  { value: "-playCount", label: "Écoutés" },
-] as const;
+const uniqueTracks = async (limit: number): Promise<ReadonlyArray<Track>> => {
+  const plays = await api.scrobbles.list({ limit: 40 });
+  const ids: string[] = [];
+  for (const play of plays.items) {
+    if (!ids.includes(play.trackId)) ids.push(play.trackId);
+    if (ids.length >= limit) break;
+  }
+  const tracks = await Promise.all(ids.map((id) => api.library.track(id).catch(() => null)));
+  return tracks.filter((track): track is Track => track !== null);
+};
 
-function LibraryPage() {
-  const [tracks, setTracks] = createSignal<ReadonlyArray<Track>>([]);
-  const [total, setTotal] = createSignal(0);
-  const [version, setVersion] = createSignal("—");
+function HomePage() {
+  const navigate = useNavigate();
   const [state, setState] = createSignal<"loading" | "ready" | "signed-out" | "error">("loading");
   const [message, setMessage] = createSignal("");
   const [query, setQuery] = createSignal("");
-  const [sort, setSort] = createSignal<string>("-addedAt");
-  const [tagId, setTagId] = createSignal("");
-  const [tags, setTags] = createSignal<ReadonlyArray<Tag>>([]);
-  const [touched, setTouched] = createSignal(false);
-  const [selected, setSelected] = createSignal(-1);
-  const [taggedTrack, setTaggedTrack] = createSignal<string | null>(null);
-  let searchInput: HTMLInputElement | undefined;
-
-  const load = async (params: {
-    q: string | undefined;
-    sort: string;
-    tagId: string | undefined;
-  }) => {
-    const page = await api.library.tracks({
-      q: params.q,
-      sort: params.sort,
-      tagId: params.tagId,
-      limit: 50,
-    });
-    setTracks(page.items);
-    setTotal(page.total);
-    setState("ready");
-  };
-
-  const refresh = () =>
-    load({
-      q: query().trim().length > 0 ? query().trim() : undefined,
-      sort: sort(),
-      tagId: tagId().length > 0 ? tagId() : undefined,
-    });
+  const [recent, setRecent] = createSignal<ReadonlyArray<Track>>([]);
+  const [albums, setAlbums] = createSignal<ReadonlyArray<Album>>([]);
+  const [artists, setArtists] = createSignal<ReadonlyArray<Artist>>([]);
+  const [playlists, setPlaylists] = createSignal<ReadonlyArray<Playlist>>([]);
+  const [moods, setMoods] = createSignal<ReadonlyArray<Tag>>([]);
+  const [trackCount, setTrackCount] = createSignal(0);
 
   onMount(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (isInteractiveTarget(event.target)) return;
-      if (event.key === "/") {
-        event.preventDefault();
-        searchInput?.focus();
-        return;
-      }
-      if (event.key === "j" || event.key === "ArrowDown") {
-        event.preventDefault();
-        setSelected((index) => Math.min(tracks().length - 1, index + 1));
-        return;
-      }
-      if (event.key === "k" || event.key === "ArrowUp") {
-        event.preventDefault();
-        setSelected((index) => Math.max(0, index - 1));
-        return;
-      }
-      if (event.key === "Enter" && selected() >= 0) {
-        event.preventDefault();
-        playQueue(tracks(), selected());
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    onCleanup(() => window.removeEventListener("keydown", onKey));
-
     void (async () => {
       try {
-        const health = await api.system.version();
-        setVersion(health.version);
         await bootstrapSession();
         if (session.user() === null) {
           setState("signed-out");
           return;
         }
-        setTags((await api.tags.list({ limit: 200, sort: "facet" })).items);
-        await refresh();
+        const [stats, albumsPage, artistsPage, playlistsPage, tagsPage] = await Promise.all([
+          api.library.stats(),
+          api.library.albums({ limit: 12, sort: "-addedAt" }),
+          api.library.artists({ limit: 12, sort: "name" }),
+          api.playlists.list({ limit: 10, sort: "-updatedAt" }),
+          api.tags.list({ limit: 200, sort: "facet" }),
+        ]);
+        setTrackCount(stats.tracks);
+        setAlbums(albumsPage.items);
+        setArtists(artistsPage.items);
+        setPlaylists(playlistsPage.items);
+        setMoods(
+          tagsPage.items
+            .filter((tag) => tag.facet === "contexte" || tag.facet === "mood")
+            .slice(0, 10),
+        );
+        setRecent(await uniqueTracks(8).catch(() => []));
+        setState("ready");
       } catch (error) {
         if (error instanceof SonarApiError && error.status === 401) {
           setState("signed-out");
@@ -111,27 +76,18 @@ function LibraryPage() {
     })();
   });
 
-  createEffect(() => {
-    const params = {
-      q: query().trim().length > 0 ? query().trim() : undefined,
-      sort: sort(),
-      tagId: tagId().length > 0 ? tagId() : undefined,
-    };
-    if (!touched() || state() !== "ready") return;
-    const timer = setTimeout(() => {
-      void load(params).catch((error: unknown) => {
-        setMessage(error instanceof SonarApiError ? `${error.code} — ${error.detail}` : "Erreur");
-      });
-    }, 180);
-    onCleanup(() => clearTimeout(timer));
-  });
+  const submitSearch = (event: SubmitEvent) => {
+    event.preventDefault();
+    const value = query().trim();
+    void navigate({ to: "/library", search: value.length === 0 ? {} : { q: value } });
+  };
 
   return (
     <section>
-      <h1>{t("nav.library")}</h1>
+      <h1>Accueil</h1>
       <p class="sub">
-        sonar <span class="mono">v{version()}</span> · {total()} pistes · <span class="kbd">/</span>{" "}
-        pour chercher
+        {trackCount()} pistes dans la bibliothèque · {albums().length} albums récents ·{" "}
+        {playlists().length} playlists
       </p>
 
       <Show when={state() === "loading"}>
@@ -140,7 +96,7 @@ function LibraryPage() {
 
       <Show when={state() === "signed-out"}>
         <div class="panel">
-          <p>{t("auth.signIn")} pour accéder à la bibliothèque.</p>
+          <p>{t("auth.signIn")} pour afficher ton accueil.</p>
           <Link to="/login" class="primary inline">
             {t("auth.signIn")}
           </Link>
@@ -152,104 +108,132 @@ function LibraryPage() {
       </Show>
 
       <Show when={state() === "ready"}>
-        <div class="filters">
+        <form class="home-search" onSubmit={submitSearch}>
           <input
-            ref={(element) => {
-              searchInput = element;
-            }}
             type="search"
             placeholder={t("search.placeholder")}
             value={query()}
-            onInput={(event) => {
-              setTouched(true);
-              setQuery(event.currentTarget.value);
-            }}
+            onInput={(event) => setQuery(event.currentTarget.value)}
             aria-label={t("nav.search")}
           />
-          <select
-            value={sort()}
-            onChange={(event) => {
-              setTouched(true);
-              setSort(event.currentTarget.value);
-            }}
-            aria-label="Tri"
-          >
-            <For each={sorts}>
-              {(option) => <option value={option.value}>{option.label}</option>}
-            </For>
-          </select>
-          <select
-            value={tagId()}
-            onChange={(event) => {
-              setTouched(true);
-              setTagId(event.currentTarget.value);
-            }}
-            aria-label="Tag"
-          >
-            <option value="">Tous les tags</option>
-            <For each={tags()}>
-              {(tag) => (
-                <option value={tag.id}>
-                  {tag.facet} · {tag.name}
-                </option>
+          <button type="submit" class="primary">
+            Chercher
+          </button>
+        </form>
+
+        <Show when={moods().length > 0}>
+          <div class="chips home-moods">
+            <For each={moods()}>
+              {(mood) => (
+                <Link
+                  to="/library"
+                  search={{ tagId: mood.id }}
+                  class="chip"
+                  data-kind={mood.facet === "contexte" ? "ctx" : "gen"}
+                >
+                  {mood.name}
+                </Link>
               )}
             </For>
-          </select>
-        </div>
-
-        <Show when={message().length > 0}>
-          <p class="error">{message()}</p>
+          </div>
         </Show>
 
-        <Show when={tracks().length === 0}>
-          <p class="muted">{t("search.empty", { query: query() })}</p>
-        </Show>
-
-        <div class="panel">
-          <For each={tracks()}>
-            {(track, position) => (
-              <div class="row" classList={{ selected: position() === selected() }}>
-                <button
-                  type="button"
-                  class="play"
-                  aria-label={`${t("player.play")} ${track.title}`}
-                  onClick={() => playQueue(tracks(), position())}
-                >
-                  ▶
-                </button>
-                <div class="title">
-                  <span>{track.title}</span>
-                  <small>
-                    {track.artists.map((artist) => artist.name).join(" · ")} — {track.albumTitle}
-                  </small>
+        <Show when={recent().length > 0}>
+          <div class="section-head">
+            <h2>Réécouter</h2>
+            <span class="mono muted">ces derniers temps</span>
+          </div>
+          <div class="shelf">
+            <For each={recent()}>
+              {(track) => (
+                <div class="tile">
+                  <div class="tile-cover">
+                    <Cover coverId={track.coverId} alt={track.title} />
+                    <button
+                      type="button"
+                      class="tile-play"
+                      aria-label={`${t("player.play")} ${track.title}`}
+                      onClick={() => playQueue(recent(), recent().indexOf(track))}
+                    >
+                      ▶
+                    </button>
+                  </div>
+                  <span class="tile-title">{track.title}</span>
+                  <small>{track.artists.map((artist) => artist.name).join(" · ")}</small>
                 </div>
-                <DownloadButton track={track} />
-                <button type="button" class="link" onClick={() => setTaggedTrack(track.id)}>
-                  Tags
-                </button>
-                <span class="chip" data-kind="gen">
-                  {track.version ?? "—"}
-                </span>
-                <span class="mono muted">{Math.round(track.durationMs / 1000)}s</span>
-              </div>
-            )}
-          </For>
-        </div>
-
-        <Show keyed when={taggedTrack()}>
-          {(trackId) => (
-            <div class="panel tag-panel">
-              <h2>Tags de la piste</h2>
-              <TagEditor target={{ type: "track", id: trackId }} />
-            </div>
-          )}
+              )}
+            </For>
+          </div>
         </Show>
 
-        <p>
-          <Link to="/queue" class="link">
-            {t("nav.queue")} ({player.queue().length})
-          </Link>
-        </p>
+        <Show when={playlists().length > 0}>
+          <div class="section-head">
+            <h2>De votre bibliothèque</h2>
+            <Link to="/playlists" class="link">
+              Tout voir
+            </Link>
+          </div>
+          <div class="shelf">
+            <For each={playlists()}>
+              {(playlist) => (
+                <Link to="/playlists/$playlistId" params={{ playlistId: playlist.id }} class="tile">
+                  <div class="tile-cover placeholder" aria-hidden="true">
+                    ♪
+                  </div>
+                  <span class="tile-title">{playlist.name}</span>
+                  <small>
+                    {playlist.itemCount} pistes · {playlist.mode}
+                  </small>
+                </Link>
+              )}
+            </For>
+          </div>
+        </Show>
+
+        <Show when={albums().length > 0}>
+          <div class="section-head">
+            <h2>Nouveautés</h2>
+            <Link to="/albums" class="link">
+              Tout voir
+            </Link>
+          </div>
+          <div class="shelf">
+            <For each={albums()}>
+              {(album) => (
+                <Link to="/albums/$albumId" params={{ albumId: album.id }} class="tile">
+                  <Cover coverId={album.coverId} alt={album.title} />
+                  <span class="tile-title">{album.title}</span>
+                  <small>
+                    {album.artists.map((artist) => artist.name).join(" · ")}
+                    {album.year === null ? "" : ` · ${album.year}`}
+                  </small>
+                </Link>
+              )}
+            </For>
+          </div>
+        </Show>
+
+        <Show when={artists().length > 0}>
+          <div class="section-head">
+            <h2>Vos artistes</h2>
+            <Link to="/artists" class="link">
+              Tout voir
+            </Link>
+          </div>
+          <div class="shelf">
+            <For each={artists()}>
+              {(artist) => (
+                <Link to="/artists/$artistId" params={{ artistId: artist.id }} class="tile">
+                  <div class="tile-cover placeholder artist" aria-hidden="true">
+                    {artist.name.slice(0, 1)}
+                  </div>
+                  <span class="tile-title">{artist.name}</span>
+                  <small>{artist.albumCount} albums</small>
+                </Link>
+              )}
+            </For>
+          </div>
+        </Show>
       </Show>
     </section>
   );

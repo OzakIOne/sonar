@@ -38,7 +38,7 @@ pnpm e2e
 
 PWA (production) : `pnpm e2e:pwa` construit le client, démarre le serveur de production sur 3131, installe le service worker, coupe le réseau, recharge et vérifie que le shell s'affiche.
 
-22 tests : login UI, bibliothèque 12 pistes, recherche, lecture vérifiée par `navigator.mediaSession.metadata`, album + tags (création et application réelles), playlists (règle dans l'inspecteur, aperçu, pin), hors-ligne (téléchargement + lecture réseau coupé), mobile 390 px, accessibilité axe WCAG A/AA sur 11 pages desktop + 2 pages mobiles.
+21 tests : login UI, bibliothèque 12 pistes, recherche, lecture vérifiée par `navigator.mediaSession.metadata`, album + tags (création et application réelles), playlists (règle dans l'inspecteur, aperçu, pin), hors-ligne (téléchargement + lecture réseau coupé), mobile 390 px, accessibilité axe WCAG A/AA sur 11 pages desktop + 2 pages mobiles.
 
 Captures : `/tmp/sonar-e2e-shots` (curatées dans `docs/screens/`).
 

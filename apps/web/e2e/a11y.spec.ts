@@ -20,7 +20,7 @@ test.beforeEach(async ({ page }) => {
   await page.getByLabel("Identifiant").fill("owner");
   await page.getByLabel("Mot de passe").fill("correct horse");
   await page.getByRole("button", { name: "Se connecter" }).click();
-  await expect(page.getByRole("heading", { name: "Bibliothèque" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Accueil" })).toBeVisible();
 });
 
 test("accessibilité de l'écran de connexion", async ({ page }) => {

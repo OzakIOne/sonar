@@ -31,6 +31,13 @@ export type PluginInfo = Schemas["PluginInfo"];
 export type PluginActionResult = Schemas["PluginActionResult"];
 export type PlaylistResolveResult = Schemas["PlaylistResolveResult"];
 
+export interface TagListDto {
+  readonly items: ReadonlyArray<Tag>;
+  readonly total: number;
+  readonly limit: number;
+  readonly offset: number;
+}
+
 export interface PluginListDto {
   readonly items: ReadonlyArray<PluginInfo>;
   readonly total: number;
@@ -218,7 +225,7 @@ export const createClient = (options: ClientOptions) => {
 
   const tags = {
     facets: () => request<Schemas["FacetList"]>({ method: "GET", path: "/api/v1/facets" }),
-    list: (query?: Query) => request<TagList>({ method: "GET", path: "/api/v1/tags", query }),
+    list: (query?: Query) => request<TagListDto>({ method: "GET", path: "/api/v1/tags", query }),
     tag: (tagId: string) => request<Tag>({ method: "GET", path: `/api/v1/tags/${tagId}` }),
     create: (body: {
       facet: string;

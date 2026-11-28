@@ -8,6 +8,12 @@ sonar est un serveur musical auto-hébergé pour une personne (puis sa famille).
 
 ![Bibliothèque](screens/library.png)
 
+## Accueil
+
+![Accueil](screens/home.png)
+
+La page d'accueil rassemble la bibliothèque en rayons horizontaux : « Réécouter » (pistes récentes issues des écoutes), « De votre bibliothèque » (playlists), « Nouveautés » (albums récents) et « Vos artistes ». Une barre de recherche mène à la bibliothèque filtrée, et les tag de contexte/mood deviennent des raccourcis vers la bibliothèque filtrée. Aucune recommandation opaque : uniquement ce qui existe déjà dans la bibliothèque.
+
 ## Bibliothèque
 
 - Le scan importe les fichiers par **hardlink** dans l'arbre géré : aucun octet audio dupliqué, la source peut rester où elle est.

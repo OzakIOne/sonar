@@ -109,22 +109,28 @@ export const ensureTranscode = (input: {
     const temporary = temporaryOf(target);
     const codec =
       input.format === "aac" ? ["-c:a", "aac", "-movflags", "+faststart"] : ["-c:a", "libopus"];
-    yield* Effect.tryPromise({
-      try: () =>
-        runFfmpeg([
-          "-v",
-          "error",
-          "-y",
-          "-i",
-          input.sourcePath,
-          "-vn",
-          ...codec,
-          "-b:a",
-          `${input.bitrate}k`,
-          temporary,
-        ]),
-      catch: () => httpError(500, "transcode_failed", "ffmpeg could not transcode the track"),
-    });
+    const transcoded = yield* Effect.result(
+      Effect.tryPromise({
+        try: () =>
+          runFfmpeg([
+            "-v",
+            "error",
+            "-y",
+            "-i",
+            input.sourcePath,
+            "-vn",
+            ...codec,
+            "-b:a",
+            `${input.bitrate}k`,
+            temporary,
+          ]),
+        catch: () => httpError(500, "transcode_failed", "ffmpeg could not transcode the track"),
+      }),
+    );
+    if (Result.isFailure(transcoded)) {
+      yield* Effect.ignore(fs.remove(temporary));
+      return yield* Effect.fail(transcoded.failure);
+    }
     yield* fs.rename(temporary, target);
     yield* evict(directory, input.maxBytes);
     const info = yield* fs.stat(target);
@@ -171,6 +177,7 @@ export const coverDimensions = (path: string): Promise<{ width: number; height: 
     execFile(
       process.env["SONAR_FFPROBE"] ?? "ffprobe",
       ["-v", "quiet", "-print_format", "json", "-show_streams", path],
+      { timeout: 30000 },
       (error, stdout) => {
         if (error) {
           reject(error);

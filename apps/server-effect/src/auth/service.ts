@@ -1,4 +1,4 @@
-import { Effect, Option } from "effect";
+import { Clock, Effect, Option } from "effect";
 import { httpError } from "../http/problem.ts";
 import { nowIso, uuidv7 } from "../ids.ts";
 import * as sessions from "../repositories/sessions.ts";
@@ -138,16 +138,27 @@ export const setupAccount = (input: {
 const attempts = new Map<string, ReadonlyArray<number>>();
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 10;
+const MAX_KEYS = 1000;
 
-const isBlocked = (key: string): boolean => {
-  const now = Date.now();
+const evictOldest = (): void => {
+  if (attempts.size <= MAX_KEYS) return;
+  const oldest = [...attempts.entries()].sort((left, right) => {
+    const leftLast = left[1].at(-1) ?? 0;
+    const rightLast = right[1].at(-1) ?? 0;
+    return leftLast - rightLast;
+  });
+  for (const [key] of oldest.slice(0, attempts.size - MAX_KEYS)) attempts.delete(key);
+};
+
+const isBlocked = (key: string, now: number): boolean => {
   const recent = (attempts.get(key) ?? []).filter((at) => now - at < WINDOW_MS);
   attempts.set(key, recent);
   return recent.length >= MAX_ATTEMPTS;
 };
 
-const recordFailure = (key: string): void => {
-  attempts.set(key, [...(attempts.get(key) ?? []), Date.now()]);
+const recordFailure = (key: string, now: number): void => {
+  attempts.set(key, [...(attempts.get(key) ?? []), now]);
+  evictOldest();
 };
 
 export const resetLoginAttempts = (): void => {
@@ -162,19 +173,20 @@ export const loginAccount = (input: {
 }) =>
   Effect.gen(function* () {
     const key = `${input.ip ?? "unknown"}:${input.username.toLowerCase()}`;
-    if (isBlocked(key)) {
+    const now = yield* Clock.currentTimeMillis;
+    if (isBlocked(key, now)) {
       return yield* Effect.fail(httpError(429, "rate_limited", "Too many login attempts"));
     }
     const record = yield* users.findUserByUsername(input.username);
     if (Option.isNone(record)) {
-      recordFailure(key);
+      recordFailure(key, now);
       return yield* Effect.fail(
         httpError(401, "invalid_credentials", "Invalid username or password"),
       );
     }
     const valid = yield* verifyPassword(input.password, record.value.password_hash);
     if (!valid) {
-      recordFailure(key);
+      recordFailure(key, now);
       return yield* Effect.fail(
         httpError(401, "invalid_credentials", "Invalid username or password"),
       );

@@ -183,12 +183,18 @@ export const getJobId = (requestId: string) =>
 export const getIdempotency = (endpoint: string, key: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<{ response_body: string; status: number; created_at: string }>`
-      SELECT response_body, status, created_at FROM idempotency_keys
+    const rows = yield* sql<{
+      response_body: string;
+      status: number;
+      request_hash: string;
+      created_at: string;
+    }>`
+      SELECT response_body, status, request_hash, created_at FROM idempotency_keys
       WHERE endpoint = ${endpoint} AND key = ${key}`;
     return Option.map(Option.fromUndefinedOr(rows[0]), (row) => ({
       status: row.status,
       body: JSON.parse(row.response_body) as unknown,
+      requestHash: row.request_hash,
       createdAt: row.created_at,
     }));
   });

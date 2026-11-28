@@ -476,32 +476,43 @@ const compileNode = (
           };
         }
         if (node.op === ":" && node.values.length === 2) {
-          if (!numeric)
-            throw new QueryError({
-              message: "Intervalle réservé aux facettes numériques",
-              position: node.position,
-            });
+          if (!numeric) {
+            yield* Effect.fail(
+              new QueryError({
+                message: "Intervalle réservé aux facettes numériques",
+                position: node.position,
+              }),
+            );
+          }
           const start = Number(node.values[0]);
           const end = Number(node.values[1]);
           if (Number.isNaN(start) || Number.isNaN(end)) {
-            throw new QueryError({
-              message: "Intervalle numérique invalide",
-              position: node.position,
-            });
+            yield* Effect.fail(
+              new QueryError({
+                message: "Intervalle numérique invalide",
+                position: node.position,
+              }),
+            );
           }
           return {
             clause: `(${expression.clause}) BETWEEN ? AND ?`,
             params: [...expression.params, start, end],
           };
         }
-        if (!numeric)
-          throw new QueryError({
-            message: "Comparateur réservé aux facettes numériques",
-            position: node.position,
-          });
+        if (!numeric) {
+          yield* Effect.fail(
+            new QueryError({
+              message: "Comparateur réservé aux facettes numériques",
+              position: node.position,
+            }),
+          );
+        }
         const value = Number(node.values[0]);
-        if (Number.isNaN(value))
-          throw new QueryError({ message: "Valeur numérique invalide", position: node.position });
+        if (Number.isNaN(value)) {
+          yield* Effect.fail(
+            new QueryError({ message: "Valeur numérique invalide", position: node.position }),
+          );
+        }
         return {
           clause: `(${expression.clause}) ${compareOperator(node.op)} ?`,
           params: [...expression.params, value],
@@ -561,8 +572,11 @@ const compileNode = (
       }
       case "playcount": {
         const value = Number(node.value);
-        if (Number.isNaN(value))
-          throw new QueryError({ message: "playcount invalide", position: node.position });
+        if (Number.isNaN(value)) {
+          yield* Effect.fail(
+            new QueryError({ message: "playcount invalide", position: node.position }),
+          );
+        }
         return {
           clause: `(SELECT COUNT(*) FROM plays p WHERE p.track_id = t.id AND p.user_id = ?) ${compareOperator(node.op)} ?`,
           params: [context.userId, value],
@@ -656,24 +670,9 @@ export const runQuery = (input: {
     if (parsed.root !== null) {
       const compiled = yield* compileNode(parsed.root, { userId: input.userId }).pipe(
         Effect.mapError((error) =>
-          httpError(
-            422,
-            "invalid_query",
-            error instanceof QueryError
-              ? `${error.message} (position ${error.position})`
-              : "Requête invalide",
-          ),
-        ),
-        Effect.catchDefect((defect) =>
-          Effect.fail(
-            httpError(
-              422,
-              "invalid_query",
-              defect instanceof QueryError
-                ? `${defect.message} (position ${defect.position})`
-                : "Requête invalide",
-            ),
-          ),
+          error instanceof QueryError
+            ? httpError(422, "invalid_query", `${error.message} (position ${error.position})`)
+            : httpError(500, "internal_error", "Erreur interne de la requête"),
         ),
       );
       clause = compiled.clause;

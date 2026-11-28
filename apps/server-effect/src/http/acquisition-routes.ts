@@ -106,6 +106,11 @@ export const createRequestRoute = HttpRouter.add(
       if (idempotencyKey !== null) {
         const stored = yield* acquisitions.getIdempotency(endpoint, idempotencyKey);
         if (stored._tag === "Some") {
+          if (stored.value.requestHash !== requestHash) {
+            return yield* Effect.fail(
+              httpError(409, "idempotency_conflict", "Idempotency key reused with another body"),
+            );
+          }
           return yield* HttpServerResponse.json(stored.value.body, { status: stored.value.status });
         }
       }

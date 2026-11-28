@@ -15,6 +15,7 @@ const listenbrainzSubmit = (input: {
     try: async () => {
       const response = await fetch(`${input.baseUrl}/1/submit-listens`, {
         method: "POST",
+        signal: AbortSignal.timeout(10_000),
         headers: {
           "content-type": "application/json",
           Authorization: `Token ${input.token}`,
@@ -65,6 +66,7 @@ const lastfmScrobble = (input: {
       });
       const response = await fetch(input.baseUrl, {
         method: "POST",
+        signal: AbortSignal.timeout(10_000),
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body: body.toString(),
       });

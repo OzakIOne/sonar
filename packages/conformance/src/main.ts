@@ -604,6 +604,17 @@ await check("acquisition: idempotency and ephemeral cache", async () => {
     "idempotent replay created a second request",
   );
 
+  const conflict = await call("POST", "/api/v1/acquisition/requests", {
+    mutate: true,
+    headers: { "Idempotency-Key": "conformance-idem" },
+    body: { provider: "local", providerId: "conformance-acq-1" },
+  });
+  assert(conflict.status === 409, `idempotency conflict answered ${conflict.status}`);
+  assert(
+    asRecord(conflict.json)["code"] === "idempotency_conflict",
+    "wrong idempotency conflict code",
+  );
+
   const remote = await fetch(`${baseUrl}/api/v1/stream/remote/local/conformance-acq-1`, {
     headers: { cookie },
   });

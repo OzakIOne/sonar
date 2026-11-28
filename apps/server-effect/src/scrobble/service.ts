@@ -149,6 +149,7 @@ const lastfmCall = (
   };
   return fetch("https://ws.audioscrobbler.com/2.0/", {
     method: "POST",
+    signal: AbortSignal.timeout(10_000),
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(payload).toString(),
   }).then(async (response) => {

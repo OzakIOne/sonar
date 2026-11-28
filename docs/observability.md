@@ -35,9 +35,13 @@ Les workers détachés héritent du span parent quand ils sont lancés depuis un
 
 ## Export OTLP
 
+En local hors compose :
+
 ```bash
 SONAR_OTLP_ENDPOINT=http://127.0.0.1:4318
 ```
+
+Avec le compose fourni, le collecteur **Grafana otel-lgtm** est inclus : Grafana sur `http://127.0.0.1:3001`, OTLP HTTP sur `http://127.0.0.1:4318`. Le serveur pointe dessus par défaut (`http://otlp:4318` dans le réseau compose) ; les volumes `otel-data` conservent les signaux. Identifiants Grafana par défaut de l'image : `admin` / `admin` (à changer pour un usage partagé).
 
 `@effect/opentelemetry` exporte les trois signaux vers `/v1/traces`, `/v1/metrics` et `/v1/logs` (HTTP protobuf). Sans endpoint, aucune connexion réseau n'est ouverte. Un collecteur OpenTelemetry, Grafana Alloy ou un backend compatible OTLP peut consommer ces signaux.
 

@@ -304,11 +304,15 @@ export const resolvePlaylistRoute = HttpRouter.add(
       );
       if (Option.isNone(resolved)) return yield* Effect.fail(notFound);
       const plugins = yield* PluginHost;
-      yield* plugins.emit("playlist.resolved", {
-        playlistId: resolved.value.playlistId,
-        itemCount: resolved.value.itemCount,
-        userId: session.user.id,
-      });
+      yield* Effect.forkDetach(
+        plugins
+          .emit("playlist.resolved", {
+            playlistId: resolved.value.playlistId,
+            itemCount: resolved.value.itemCount,
+            userId: session.user.id,
+          })
+          .pipe(Effect.timeout("2 seconds"), Effect.ignore),
+      );
       return yield* HttpServerResponse.json(resolved.value);
     }),
   ),

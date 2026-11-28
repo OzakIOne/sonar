@@ -1,6 +1,5 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { Effect, FileSystem, Layer, Result } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
@@ -33,13 +32,19 @@ const findContractPath = (): string => {
 
 let contractCache: unknown = undefined;
 
-const readContract = (): Effect.Effect<unknown, ReturnType<typeof httpError>> =>
+const readContract = (): Effect.Effect<
+  unknown,
+  ReturnType<typeof httpError>,
+  FileSystem.FileSystem
+> =>
   Effect.gen(function* () {
     if (contractCache !== undefined) return contractCache;
-    const text = yield* Effect.tryPromise({
-      try: () => readFile(findContractPath(), "utf8"),
-      catch: () => httpError(500, "internal_error", "Cannot read the frozen contract"),
-    });
+    const fs = yield* FileSystem.FileSystem;
+    const text = yield* fs
+      .readFileString(findContractPath())
+      .pipe(
+        Effect.mapError(() => httpError(500, "internal_error", "Cannot read the frozen contract")),
+      );
     const parsed = yield* Effect.try({
       try: () => parse(text) as unknown,
       catch: () => httpError(500, "internal_error", "Cannot parse the frozen contract"),
@@ -160,7 +165,8 @@ const prototypeRoute = HttpRouter.add(
       return HttpServerResponse.empty({ status: 404 });
     }
     const path = resolve(root, name);
-    const content = yield* Effect.result(Effect.promise(() => readFile(path, "utf8")));
+    const fs = yield* FileSystem.FileSystem;
+    const content = yield* Effect.result(fs.readFileString(path));
     if (Result.isFailure(content)) return HttpServerResponse.empty({ status: 404 });
     const contentType = name.endsWith(".css")
       ? "text/css"

@@ -139,6 +139,7 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
         readonly previous: library.ExistingTrack | undefined;
       }> = [];
 
+      // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- stat order matches candidates
       for (const file of files) {
         const info = yield* fs.stat(file);
         const size = Number(info.size);
@@ -214,6 +215,7 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
       const sql = yield* SqlClient.SqlClient;
       const persistStartedAt = performance.now();
       const persist = Effect.gen(function* () {
+        // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- one transaction, ordered writes
         for (const item of prepared) {
           if (item === null) continue;
           const { file, size, mtime, previous, format, probe, contentHash } = item;
@@ -225,6 +227,7 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
           }
 
           const artistIds: string[] = [yield* artistIdOf(probe.albumArtist)];
+          // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- artist insertion order defines ids
           for (const name of probe.artists) {
             artistIds.push(yield* artistIdOf(name));
           }
@@ -319,13 +322,17 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
       const restored = existing.filter(
         (track) => track.missing === 1 && seen.has(track.source_path),
       );
-      yield* library.setMissing(
-        stale.map((track) => track.id),
-        true,
-      );
-      yield* library.setMissing(
-        restored.map((track) => track.id),
-        false,
+      yield* sql.withTransaction(
+        Effect.gen(function* () {
+          yield* library.setMissing(
+            stale.map((track) => track.id),
+            true,
+          );
+          yield* library.setMissing(
+            restored.map((track) => track.id),
+            false,
+          );
+        }),
       );
 
       const missingMillis = Math.round(performance.now() - missingStartedAt);

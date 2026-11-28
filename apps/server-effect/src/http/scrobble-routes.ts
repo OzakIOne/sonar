@@ -71,14 +71,18 @@ export const createScrobbleRoute = HttpRouter.add(
         source: body.source,
       });
       const plugins = yield* PluginHost;
-      yield* plugins.emit("play.recorded", {
-        playId: recorded.play.id,
-        trackId: recorded.play.trackId,
-        userId: session.user.id,
-        playedAt: recorded.play.playedAt,
-        durationPlayedMs: recorded.play.durationPlayedMs,
-        source: recorded.play.source,
-      });
+      yield* Effect.forkDetach(
+        plugins
+          .emit("play.recorded", {
+            playId: recorded.play.id,
+            trackId: recorded.play.trackId,
+            userId: session.user.id,
+            playedAt: recorded.play.playedAt,
+            durationPlayedMs: recorded.play.durationPlayedMs,
+            source: recorded.play.source,
+          })
+          .pipe(Effect.timeout("2 seconds"), Effect.ignore),
+      );
       if (recorded.queued > 0 && !config.scrobbleOffline) {
         const background = yield* BackgroundRuntime;
         yield* background.spawn(

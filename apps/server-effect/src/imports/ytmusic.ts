@@ -148,8 +148,10 @@ export const runYtmusicImport = (input: {
       let createdPlaylists = 0;
       const unresolved: imports.UnresolvedTrack[] = [];
 
+      // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- import order defines playlist positions
       for (const playlist of playlists) {
         const resolvedIds: string[] = [];
+        // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- unresolved list preserves source order
         for (const track of playlist.tracks) {
           trackCount += 1;
           const resolution = yield* findResolved(track);

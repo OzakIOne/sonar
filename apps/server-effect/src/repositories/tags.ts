@@ -194,29 +194,37 @@ export const createTag = (input: {
 }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const facetId = yield* facetIdOf(input.facet);
-    const existing = yield* sql<{ id: string }>`
-      SELECT id FROM tags WHERE facet_id = ${facetId} AND slug = ${input.slug}`;
-    if (existing.length > 0) {
-      return yield* Effect.fail(httpError(409, "slug_conflict", "Slug already used in this facet"));
-    }
     const id = uuidv7();
-    yield* sql`
-      INSERT INTO tags (id, facet_id, slug, name, color, hidden, created_at)
-      VALUES (${id}, ${facetId}, ${input.slug}, ${input.name}, ${input.color}, ${input.hidden ? 1 : 0}, ${nowIso()})`;
-    for (const alias of input.aliases) {
-      const duplicate = yield* sql<{
-        tag_id: string;
-      }>`SELECT tag_id FROM tag_aliases WHERE alias = ${alias} COLLATE NOCASE`;
-      if (duplicate.length > 0) {
-        return yield* Effect.fail(httpError(409, "alias_conflict", `Alias already used: ${alias}`));
-      }
-      yield* sql`INSERT INTO tag_aliases (tag_id, alias, created_at) VALUES (${id}, ${alias}, ${nowIso()})`;
-    }
-    for (const parent of input.parents) {
-      yield* sql`INSERT OR IGNORE INTO tag_parents (child_id, parent_id) VALUES (${id}, ${parent})`;
-    }
-    const created = yield* getTag(id);
+    const created = yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const facetId = yield* facetIdOf(input.facet);
+        const existing = yield* sql<{ id: string }>`
+          SELECT id FROM tags WHERE facet_id = ${facetId} AND slug = ${input.slug}`;
+        if (existing.length > 0) {
+          return yield* Effect.fail(
+            httpError(409, "slug_conflict", "Slug already used in this facet"),
+          );
+        }
+        yield* sql`
+          INSERT INTO tags (id, facet_id, slug, name, color, hidden, created_at)
+          VALUES (${id}, ${facetId}, ${input.slug}, ${input.name}, ${input.color}, ${input.hidden ? 1 : 0}, ${nowIso()})`;
+        for (const alias of input.aliases) {
+          const duplicate = yield* sql<{
+            tag_id: string;
+          }>`SELECT tag_id FROM tag_aliases WHERE alias = ${alias} COLLATE NOCASE`;
+          if (duplicate.length > 0) {
+            return yield* Effect.fail(
+              httpError(409, "alias_conflict", `Alias already used: ${alias}`),
+            );
+          }
+          yield* sql`INSERT INTO tag_aliases (tag_id, alias, created_at) VALUES (${id}, ${alias}, ${nowIso()})`;
+        }
+        for (const parent of input.parents) {
+          yield* sql`INSERT OR IGNORE INTO tag_parents (child_id, parent_id) VALUES (${id}, ${parent})`;
+        }
+        return yield* getTag(id);
+      }),
+    );
     if (Option.isNone(created)) {
       return yield* Effect.fail(httpError(500, "internal_error", "Tag vanished after creation"));
     }
@@ -297,17 +305,21 @@ const wouldCycle = (tagId: string, parents: ReadonlyArray<string>) =>
 export const replaceParents = (tagId: string, parents: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const existing = yield* getTag(tagId);
-    if (Option.isNone(existing)) return Option.none<Tag>();
-    const cycle = yield* wouldCycle(tagId, parents);
-    if (cycle) {
-      return yield* Effect.fail(httpError(409, "parent_cycle", "Parent set creates a cycle"));
-    }
-    yield* sql`DELETE FROM tag_parents WHERE child_id = ${tagId}`;
-    for (const parent of parents) {
-      yield* sql`INSERT OR IGNORE INTO tag_parents (child_id, parent_id) VALUES (${tagId}, ${parent})`;
-    }
-    return yield* getTag(tagId);
+    return yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const existing = yield* getTag(tagId);
+        if (Option.isNone(existing)) return Option.none<Tag>();
+        const cycle = yield* wouldCycle(tagId, parents);
+        if (cycle) {
+          return yield* Effect.fail(httpError(409, "parent_cycle", "Parent set creates a cycle"));
+        }
+        yield* sql`DELETE FROM tag_parents WHERE child_id = ${tagId}`;
+        for (const parent of parents) {
+          yield* sql`INSERT OR IGNORE INTO tag_parents (child_id, parent_id) VALUES (${tagId}, ${parent})`;
+        }
+        return yield* getTag(tagId);
+      }),
+    );
   });
 
 const assertionsTable = (target: TargetType): string =>
@@ -399,6 +411,8 @@ export const effectiveAssertions = (target: TargetType, id: string) =>
       }
       const artistRows = yield* sql<{ artist_id: string }>`
         SELECT artist_id FROM track_artists WHERE track_id = ${id}`;
+      // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- inheritance order is part of the result
+      // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- inheritance order is part of the result
       for (const artist of artistRows) {
         collected.push({
           rows: yield* readAssertions("artist", artist.artist_id),
@@ -410,6 +424,7 @@ export const effectiveAssertions = (target: TargetType, id: string) =>
     if (target === "album") {
       const artistRows = yield* sql<{ artist_id: string }>`
         SELECT artist_id FROM album_artists WHERE album_id = ${id}`;
+      // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- inheritance order is part of the result
       for (const artist of artistRows) {
         collected.push({
           rows: yield* readAssertions("artist", artist.artist_id),
@@ -511,20 +526,24 @@ export const bulkTag = (input: {
         return yield* Effect.fail(httpError(422, "unknown_tag", `Tag ${tagId} does not exist`));
       }
     }
-    for (const target of input.targets) {
-      const table = sql.literal(assertionsTable(target.type));
-      const column = sql.literal(targetColumn(target.type));
-      const timestamp = nowIso();
-      for (const tagId of input.add) {
-        yield* sql`
-          INSERT OR IGNORE INTO ${table}
-            (${column}, tag_id, source, confidence, created_at, updated_at)
-          VALUES (${target.id}, ${tagId}, 'manual', 1, ${timestamp}, ${timestamp})`;
-      }
-      for (const tagId of input.remove) {
-        yield* sql`DELETE FROM ${table} WHERE ${column} = ${target.id} AND tag_id = ${tagId}`;
-      }
-    }
+    yield* sql.withTransaction(
+      Effect.gen(function* () {
+        for (const target of input.targets) {
+          const table = sql.literal(assertionsTable(target.type));
+          const column = sql.literal(targetColumn(target.type));
+          const timestamp = nowIso();
+          for (const tagId of input.add) {
+            yield* sql`
+            INSERT OR IGNORE INTO ${table}
+              (${column}, tag_id, source, confidence, created_at, updated_at)
+            VALUES (${target.id}, ${tagId}, 'manual', 1, ${timestamp}, ${timestamp})`;
+          }
+          for (const tagId of input.remove) {
+            yield* sql`DELETE FROM ${table} WHERE ${column} = ${target.id} AND tag_id = ${tagId}`;
+          }
+        }
+      }),
+    );
     return { updated: input.targets.length };
   });
 

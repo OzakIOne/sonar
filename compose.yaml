@@ -9,7 +9,7 @@ services:
       SONAR_TRANSCODE_CACHE_BYTES: ${SONAR_TRANSCODE_CACHE_BYTES:-2147483648}
       SONAR_PLUGINS_DIR: /app/plugins
       SONAR_LOG_FORMAT: ${SONAR_LOG_FORMAT:-pretty}
-      SONAR_OTLP_ENDPOINT: ${SONAR_OTLP_ENDPOINT:-}
+      SONAR_OTLP_ENDPOINT: ${SONAR_OTLP_ENDPOINT:-http://otlp:4318}
     volumes:
       - ./data:/data
       - ./plugins:/app/plugins:ro
@@ -22,6 +22,16 @@ services:
       interval: 30s
       timeout: 5s
       start_period: 15s
+
+  otlp:
+    image: grafana/otel-lgtm:0.41.2
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:3000"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - otel-data:/data
 
   web:
     build:
@@ -42,3 +52,6 @@ services:
         condition: service_healthy
       web:
         condition: service_started
+
+volumes:
+  otel-data:

@@ -125,7 +125,10 @@ export const createAcquisitionRequest = (input: {
         jobId: null,
       } satisfies RequestOutcome;
     }
-    const { startJob } = yield* Effect.promise(() => import("../repositories/jobs.ts"));
+    const { startJob } = yield* Effect.tryPromise({
+      try: () => import("../repositories/jobs.ts"),
+      catch: () => httpError(500, "internal_error", "Cannot load the job repository"),
+    });
     const jobId = yield* startJob("acquire");
     const requestId = yield* acquisitions.insertRequest({
       userId: input.userId,

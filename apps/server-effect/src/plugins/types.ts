@@ -37,10 +37,7 @@ export interface PluginContext {
   readonly log: (message: string) => void;
 }
 
-export type PluginActionHandler = (
-  input: unknown,
-  context: PluginContext,
-) => unknown | Promise<unknown>;
+export type PluginActionHandler = (input: unknown, context: PluginContext) => unknown;
 
 export type PluginHookHandler = (
   payload: unknown,

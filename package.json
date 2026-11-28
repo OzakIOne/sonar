@@ -17,7 +17,8 @@
     "e2e:pwa": "bash scripts/e2e-pwa.sh",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm fmt:check && ruby scripts/check-contract.rb",
     "mcp": "pnpm --filter @sonar/mcp start",
-    "mcp:http": "pnpm --filter @sonar/mcp start:http"
+    "mcp:http": "pnpm --filter @sonar/mcp start:http",
+    "lint:effect": "oxlint --config tools/oxlint/effect-antislop.json apps/server-effect/src apps/mcp/src plugins"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.10.2",

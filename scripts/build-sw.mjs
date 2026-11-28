@@ -22,7 +22,8 @@ const assets = files
 const manifest = ["/", ...assets];
 const version = createHash("sha256").update(manifest.join("\n")).digest("hex").slice(0, 12);
 
-const source = `const VERSION = "sonar-${version}";
+const source = `const CACHE_PREFIX = "sonar-shell-";
+const VERSION = CACHE_PREFIX + "${version}";
 const PRECACHE = ${JSON.stringify(manifest)};
 
 self.addEventListener("install", (event) => {
@@ -35,7 +36,13 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== VERSION).map((key) => caches.delete(key))))
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key.startsWith(CACHE_PREFIX) && key !== VERSION)
+            .map((key) => caches.delete(key)),
+        ),
+      )
       .then(() => self.clients.claim()),
   );
 });
@@ -57,8 +64,10 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(VERSION).then((cache) => cache.put(request, copy)).catch(() => {});
+          if (response.ok && response.type === "basic") {
+            const copy = response.clone();
+            caches.open(VERSION).then((cache) => cache.put(request, copy)).catch(() => {});
+          }
           return response;
         })
         .catch(async () => (await caches.match(request)) ?? (await caches.match("/")) ?? Response.error()),

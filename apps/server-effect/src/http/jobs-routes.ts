@@ -5,7 +5,7 @@ import { ServerConfig, serverConfigLayer, type ServerConfigShape } from "../auth
 import { databaseLayer } from "../db/database.ts";
 import { scanLibrary } from "../library/scan.ts";
 import * as jobs from "../repositories/jobs.ts";
-import { requireCsrf, requireUser, sessionToken } from "./guards.ts";
+import { requireCsrf, requireOwner, requireUser, sessionToken } from "./guards.ts";
 import { limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
@@ -87,7 +87,7 @@ export const scanRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
+      yield* requireOwner(request, config);
       const token = sessionToken(request, config) ?? "";
       yield* requireCsrf(request, config, token);
 

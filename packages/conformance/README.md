@@ -16,6 +16,7 @@ SONAR_DB_PATH=/tmp/sonar-conformance/sonar.db \
 SONAR_DATA_DIR=/tmp/sonar-conformance \
 SONAR_INBOX_DIR=/tmp/sonar-conformance/inbox \
 SONAR_ACQUISITION_MANIFEST="$PWD/packages/conformance/fixtures/acquisition/manifest.json" \
+SONAR_IMPORT_DIR="$PWD/packages/conformance/fixtures/import" \
 SONAR_SCROBBLE_OFFLINE=1 \
 SONAR_LIBRARY_DIR=/tmp/sonar-conformance/library \
 SONAR_CACHE_DIR=/tmp/sonar-conformance/cache \

@@ -1,5 +1,7 @@
 # Review du projet par Gemini 4 Neon — 2026-11-28
 
+> **Corrections appliquées** : Lot A corrigé et couvert — voir [docs/tickets/lot-a.md](../tickets/lot-a.md).
+
 Deux reviewers indépendants, même modèle (Gemini 4 Neon via Antigravity), périmètres séparés : backend/contrat/sécurité et client/PWA/UX. Chaque finding a été confronté au code et, pour les plus graves, reproduit sur une instance réelle (fixtures, base neuve). Ce document ne reprend que ce qui est **vérifié** ou explicitement marqué « à vérifier ».
 
 ## Verdict

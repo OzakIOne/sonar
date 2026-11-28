@@ -499,6 +499,46 @@ const waitForAcquisition = async (requestId: string): Promise<Record<string, unk
   throw new Error("acquisition did not reach a terminal state");
 };
 
+await check("playlists: exclusion is accepted and removed from resolution", async () => {
+  const created = await call("POST", "/api/v1/playlists", {
+    mutate: true,
+    body: { name: "Exclusion conformance", mode: "auto", rule: "sort:title", sortHint: "manual" },
+  });
+  assert(created.status === 201, `playlist answered ${created.status}`);
+  const playlistId = asString(asRecord(created.json)["id"]);
+
+  const excluded = await call("POST", `/api/v1/playlists/${playlistId}/items`, {
+    mutate: true,
+    body: { trackId, origin: "exclusion" },
+  });
+  assert(excluded.status === 201, `exclusion answered ${excluded.status}`);
+  assert(asRecord(excluded.json)["origin"] === "exclusion", "wrong origin");
+
+  const resolved = await call("POST", `/api/v1/playlists/${playlistId}/resolve`, { mutate: true });
+  assert(resolved.status === 200, `resolve answered ${resolved.status}`);
+  const ids = asArray(asRecord(resolved.json)["items"]).map((item) =>
+    asString(asRecord(item)["trackId"]),
+  );
+  assert(!ids.includes(trackId), "excluded track is still resolved");
+});
+
+await check("query and sorting reject hostile input with 422", async () => {
+  const numeric = await call("POST", "/api/v1/query", {
+    mutate: true,
+    body: { query: "bpm>abc" },
+  });
+  assert(numeric.status === 422, `numeric query answered ${numeric.status}`);
+  assert(asRecord(numeric.json)["code"] === "invalid_query", "wrong numeric error code");
+
+  const prototypeSort = await call("GET", "/api/v1/tracks?sort=toString");
+  assert(prototypeSort.status === 422, `prototype sort answered ${prototypeSort.status}`);
+  assert(asRecord(prototypeSort.json)["code"] === "invalid_sort", "wrong sort error code");
+
+  const punctuation = await call("GET", "/api/v1/tracks?q=%21%21%21");
+  assert(punctuation.status === 200, `punctuation query answered ${punctuation.status}`);
+  assert(Number(asRecord(punctuation.json)["total"]) === 0, "punctuation query returned rows");
+});
+
 await check("acquisition: local discovery and explicit request", async () => {
   const discover = await call("GET", "/api/v1/discover/search?q=conformance");
   assert(discover.status === 200, `discover answered ${discover.status}`);

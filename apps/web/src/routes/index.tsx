@@ -5,6 +5,7 @@ import { SonarApiError } from "@sonar/api-client";
 import { createTranslator } from "@sonar/i18n";
 import { api } from "../lib/client.ts";
 import { player, playQueue } from "../lib/player.ts";
+import { isInteractiveTarget } from "../lib/keyboard.ts";
 import { DownloadButton } from "../components/download-button.tsx";
 import { TagEditor } from "../components/tag-editor.tsx";
 import { bootstrapSession, session } from "../lib/session.ts";
@@ -60,52 +61,54 @@ function LibraryPage() {
       tagId: tagId().length > 0 ? tagId() : undefined,
     });
 
-  onMount(async () => {
-    try {
-      const health = await api.system.version();
-      setVersion(health.version);
-      await bootstrapSession();
-      if (session.user() === null) {
-        setState("signed-out");
+  onMount(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (isInteractiveTarget(event.target)) return;
+      if (event.key === "/") {
+        event.preventDefault();
+        searchInput?.focus();
         return;
       }
-      setTags((await api.tags.list({ limit: 200, sort: "facet" })).items);
-      await refresh();
-      const onKey = (event: KeyboardEvent) => {
-        const target = event.target;
-        if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
-        if (event.key === "/") {
-          event.preventDefault();
-          searchInput?.focus();
-          return;
-        }
-        if (event.key === "j" || event.key === "ArrowDown") {
-          event.preventDefault();
-          setSelected((index) => Math.min(tracks().length - 1, index + 1));
-          return;
-        }
-        if (event.key === "k" || event.key === "ArrowUp") {
-          event.preventDefault();
-          setSelected((index) => Math.max(0, index - 1));
-          return;
-        }
-        if (event.key === "Enter" && selected() >= 0) {
-          event.preventDefault();
-          playQueue(tracks(), selected());
-        }
-      };
-      window.addEventListener("keydown", onKey);
-      onCleanup(() => window.removeEventListener("keydown", onKey));
-    } catch (error) {
-      if (error instanceof SonarApiError && error.status === 401) {
-        setState("signed-out");
+      if (event.key === "j" || event.key === "ArrowDown") {
+        event.preventDefault();
+        setSelected((index) => Math.min(tracks().length - 1, index + 1));
         return;
       }
-      setState("error");
-      setMessage(
-        error instanceof SonarApiError ? `${error.code} — ${error.detail}` : "Erreur inattendue",
-      );
-    }
+      if (event.key === "k" || event.key === "ArrowUp") {
+        event.preventDefault();
+        setSelected((index) => Math.max(0, index - 1));
+        return;
+      }
+      if (event.key === "Enter" && selected() >= 0) {
+        event.preventDefault();
+        playQueue(tracks(), selected());
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    onCleanup(() => window.removeEventListener("keydown", onKey));
+
+    void (async () => {
+      try {
+        const health = await api.system.version();
+        setVersion(health.version);
+        await bootstrapSession();
+        if (session.user() === null) {
+          setState("signed-out");
+          return;
+        }
+        setTags((await api.tags.list({ limit: 200, sort: "facet" })).items);
+        await refresh();
+      } catch (error) {
+        if (error instanceof SonarApiError && error.status === 401) {
+          setState("signed-out");
+          return;
+        }
+        setState("error");
+        setMessage(
+          error instanceof SonarApiError ? `${error.code} — ${error.detail}` : "Erreur inattendue",
+        );
+      }
+    })();
   });
 
   createEffect(() => {
@@ -233,11 +236,11 @@ function LibraryPage() {
           </For>
         </div>
 
-        <Show when={taggedTrack()}>
+        <Show keyed when={taggedTrack()}>
           {(trackId) => (
             <div class="panel tag-panel">
               <h2>Tags de la piste</h2>
-              <TagEditor target={{ type: "track", id: trackId() }} />
+              <TagEditor target={{ type: "track", id: trackId }} />
             </div>
           )}
         </Show>

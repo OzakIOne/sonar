@@ -58,10 +58,14 @@ const seed = () =>
 
 const createApp = async (): Promise<TestApp> => {
   const filename = join(base, "sonar.db");
-  await mkdir(base, { recursive: true });
+  await mkdir(join(base, "imports"), { recursive: true });
   await Effect.runPromise(Effect.provide(runMigrations, databaseLayer({ filename })));
   await Effect.runPromise(Effect.provide(seed(), databaseLayer({ filename })));
-  const web = createWebHandler({ filename, secret: "test-secret" });
+  const web = createWebHandler({
+    filename,
+    secret: "test-secret",
+    config: { importDir: join(base, "imports") },
+  });
   const setup = await web.handler(
     request("POST", "/api/v1/auth/setup", {
       body: { username: "owner", password: "correct horse" },
@@ -115,7 +119,7 @@ describe("YouTube Music import", () => {
   const mutate = () => ({ cookie: app.cookie, csrf: app.csrf });
 
   const writeExport = async (): Promise<string> => {
-    const path = join(base, "ytmusic-export.json");
+    const path = join(base, "imports", "ytmusic-export.json");
     await writeFile(
       path,
       JSON.stringify({
@@ -176,13 +180,20 @@ describe("YouTube Music import", () => {
     const missing = await app.handle(
       request("POST", "/api/v1/imports/ytmusic", {
         ...mutate(),
-        body: { takeoutPath: join(base, "nope.json") },
+        body: { takeoutPath: join(base, "imports", "nope.json") },
       }),
     );
-    expect(missing.status).toBe(202);
-    const missingBody = await readJson(missing);
-    const failed = await waitForImport(app, String(missingBody["importId"]));
-    expect(failed["status"]).toBe("failed");
+    expect(missing.status).toBe(422);
+    expect(await readJson(missing)).toMatchObject({ code: "import_source_missing" });
+
+    const outside = await app.handle(
+      request("POST", "/api/v1/imports/ytmusic", {
+        ...mutate(),
+        body: { takeoutPath: join(base, "ytmusic-export.json") },
+      }),
+    );
+    expect(outside.status).toBe(422);
+    expect(await readJson(outside)).toMatchObject({ code: "import_path_forbidden" });
 
     const both = await app.handle(
       request("POST", "/api/v1/imports/ytmusic", {

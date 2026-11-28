@@ -23,6 +23,18 @@ export const requireUser = (
     return { ...session, token };
   });
 
+export const requireOwner = (
+  request: HttpServerRequest.HttpServerRequest,
+  config: ServerConfigShape,
+) =>
+  Effect.gen(function* () {
+    const session = yield* requireUser(request, config);
+    if (session.user.role !== "owner") {
+      return yield* Effect.fail(httpError(403, "forbidden", "Owner only"));
+    }
+    return session;
+  });
+
 export const requireCsrf = (
   request: HttpServerRequest.HttpServerRequest,
   config: ServerConfigShape,

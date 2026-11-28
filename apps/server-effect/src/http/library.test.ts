@@ -157,6 +157,18 @@ describe("library read API", () => {
     );
     expect(badSort.status).toBe(422);
     expect(await readJsonObject(badSort)).toMatchObject({ code: "invalid_sort" });
+
+    const prototypeSort = await app.handle(
+      request("GET", "/api/v1/tracks?sort=toString", { cookie: app.cookie }),
+    );
+    expect(prototypeSort.status).toBe(422);
+    expect(await readJsonObject(prototypeSort)).toMatchObject({ code: "invalid_sort" });
+
+    const punctuation = await app.handle(
+      request("GET", "/api/v1/tracks?q=%21%21%21", { cookie: app.cookie }),
+    );
+    expect(punctuation.status).toBe(200);
+    expect((await readJsonObject(punctuation))["total"]).toBe(0);
   });
 
   test("reads one track and reports unknown ids", async () => {

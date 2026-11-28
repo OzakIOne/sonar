@@ -3,10 +3,12 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
+import { SqlClient } from "effect/sql";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { databaseLayer } from "../db/database.ts";
 import { runMigrations } from "../db/migrate.ts";
 import { createWebHandler } from "./app.ts";
+import { hashPassword } from "../auth/password.ts";
 
 interface TestApp {
   readonly handle: (request: Request) => Promise<Response>;
@@ -156,6 +158,54 @@ describe("auth", () => {
     const items = asRecordArray(body["items"]);
     expect(items[0]).toMatchObject({ username: "owner", role: "owner" });
     expect(asRecord(items[0]?.["scrobbling"])["listenbrainzConnected"]).toBe(false);
+  });
+
+  test("denies owner-only mutations to a member", async () => {
+    const setup = await app.handle(
+      jsonRequest("POST", "/api/v1/auth/setup", {
+        body: { username: "owner", password: "correct horse" },
+      }),
+    );
+    expect(setup.status).toBe(201);
+
+    const hash = await Effect.runPromise(hashPassword("member-password"));
+    await Effect.runPromise(
+      Effect.provide(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          yield* sql`INSERT INTO users (id, username, display_name, password_hash, role, created_at)
+            VALUES ('00000000-0000-7000-8000-00000000aaaa', 'member', 'member', ${hash}, 'member', '2026-01-01T00:00:00Z')`;
+        }),
+        databaseLayer({ filename: app.filename }),
+      ),
+    );
+
+    const login = await app.handle(
+      jsonRequest("POST", "/api/v1/auth/login", {
+        body: { username: "member", password: "member-password" },
+      }),
+    );
+    expect(login.status).toBe(200);
+    const cookie = sessionCookie(login);
+    const csrf = csrfOf(await readJsonObject(login));
+
+    const refused = await app.handle(
+      jsonRequest("POST", "/api/v1/tags", {
+        cookie,
+        csrf,
+        body: { facet: "custom", slug: "member-tag", name: "Member" },
+      }),
+    );
+    expect(refused.status).toBe(403);
+    expect(await readJsonObject(refused)).toMatchObject({ code: "forbidden" });
+
+    const scan = await app.handle(
+      jsonRequest("POST", "/api/v1/library/scan?wait=true", { cookie, csrf }),
+    );
+    expect(scan.status).toBe(403);
+
+    const readable = await app.handle(jsonRequest("GET", "/api/v1/tags", { cookie }));
+    expect(readable.status).toBe(200);
   });
 
   test("requires the session cookie for me", async () => {

@@ -63,6 +63,7 @@ export interface ClientOptions {
   readonly baseUrl: string;
   readonly fetch?: typeof fetch;
   readonly credentials?: "omit" | "same-origin" | "include";
+  readonly csrfCookieName?: string;
 }
 
 type Query = Readonly<Record<string, string | number | boolean | undefined | null>>;
@@ -76,6 +77,19 @@ const queryString = (query: Query | undefined): string => {
   }
   const serialized = params.toString();
   return serialized.length === 0 ? "" : `?${serialized}`;
+};
+
+const readCookie = (name: string): string | undefined => {
+  const doc: unknown = Reflect.get(globalThis, "document");
+  if (typeof doc !== "object" || doc === null) return undefined;
+  const cookie = Reflect.get(doc, "cookie");
+  if (typeof cookie !== "string") return undefined;
+  const prefix = `${name}=`;
+  for (const part of cookie.split(";")) {
+    const value = part.trim();
+    if (value.startsWith(prefix)) return decodeURIComponent(value.slice(prefix.length));
+  }
+  return undefined;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -97,6 +111,8 @@ export const createClient = (options: ClientOptions) => {
   const credentials = options.credentials ?? "same-origin";
   let csrfToken: string | undefined;
 
+  const csrfCookie = options.csrfCookieName ?? "sonar_csrf";
+
   const captureCsrf = (payload: unknown): void => {
     if (isRecord(payload) && typeof payload["csrfToken"] === "string") {
       csrfToken = payload["csrfToken"];
@@ -111,8 +127,9 @@ export const createClient = (options: ClientOptions) => {
   }): Promise<T> => {
     const headers: Record<string, string> = {};
     if (input.body !== undefined) headers["content-type"] = "application/json";
-    if (input.method !== "GET" && input.method !== "HEAD" && csrfToken !== undefined) {
-      headers["x-sonar-csrf"] = csrfToken;
+    if (input.method !== "GET" && input.method !== "HEAD") {
+      const token = csrfToken ?? readCookie(csrfCookie);
+      if (token !== undefined) headers["x-sonar-csrf"] = token;
     }
     const init: RequestInit = { method: input.method, headers, credentials };
     if (input.body !== undefined) init.body = JSON.stringify(input.body);
@@ -149,7 +166,10 @@ export const createClient = (options: ClientOptions) => {
       request<Me>({ method: "POST", path: "/api/v1/auth/setup", body }),
     login: (body: { username: string; password: string }) =>
       request<Me>({ method: "POST", path: "/api/v1/auth/login", body }),
-    logout: () => request<void>({ method: "POST", path: "/api/v1/auth/logout" }),
+    logout: async () => {
+      await request<void>({ method: "POST", path: "/api/v1/auth/logout" });
+      csrfToken = undefined;
+    },
     me: () => request<Me>({ method: "GET", path: "/api/v1/auth/me" }),
     updateMe: (body: { displayName?: string; currentPassword?: string; newPassword?: string }) =>
       request<Me>({ method: "PATCH", path: "/api/v1/auth/me", body }),

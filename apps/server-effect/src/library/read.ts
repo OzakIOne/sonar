@@ -51,6 +51,7 @@ export interface TrackDto {
   readonly title: string;
   readonly albumId: string;
   readonly albumTitle: string;
+  readonly coverId: string | null;
   readonly artists: ReadonlyArray<ArtistRefDto>;
   readonly trackNo: number | null;
   readonly discNo: number | null;
@@ -102,6 +103,7 @@ interface TrackRow {
   readonly title: string;
   readonly album_id: string;
   readonly album_title: string;
+  readonly cover_id: string | null;
   readonly track_no: number | null;
   readonly disc_no: number | null;
   readonly duration_ms: number;
@@ -178,7 +180,7 @@ const normalize = (value: string): string =>
 
 const sortClause = (table: Record<string, string>, sort: string | undefined, fallback: string) => {
   const key = sort ?? fallback;
-  const clause = table[key];
+  const clause = Object.hasOwn(table, key) ? table[key] : undefined;
   if (clause === undefined) {
     return Effect.fail(httpError(422, "invalid_sort", `Unknown sort value: ${key}`));
   }
@@ -221,6 +223,7 @@ const toTrack = (
   title: row.title,
   albumId: row.album_id,
   albumTitle: row.album_title,
+  coverId: row.cover_id,
   artists,
   trackNo: row.track_no,
   discNo: row.disc_no,
@@ -409,9 +412,12 @@ const queryTracks = (input: {
         ? { key: "albumOrder", clause: "t.disc_no ASC, t.track_no ASC" }
         : yield* sortClause(TRACK_SORTS, input.sort, "-addedAt");
     const { clause } = sorting;
-    const fts = input.q === undefined ? null : ftsQuery(input.q);
+    const fts = input.q === undefined ? null : ftsQuery(input.q) || null;
+    if (input.q !== undefined && fts === null) {
+      return { items: [], total: 0, limit: input.limit, offset: input.offset };
+    }
     const rows = yield* sql<TrackRow>`
-      SELECT t.id, t.title, t.album_id, COALESCE(al.title, '') AS album_title,
+      SELECT t.id, t.title, t.album_id, COALESCE(al.title, '') AS album_title, al.cover_id AS cover_id,
         t.track_no, t.disc_no, t.duration_ms, t.added_at, t.release_date, t.isrc, t.mbid,
         t.path, t.format, t.bit_rate, t.sample_rate, t.channels, t.size_bytes, t.explicit,
         t.version,
@@ -427,7 +433,7 @@ const queryTracks = (input: {
           UNION SELECT tr.id FROM tracks tr JOIN album_tags at ON at.album_id = tr.album_id WHERE at.tag_id = ${input.tagId ?? null}
           UNION SELECT tr.id FROM tracks tr JOIN track_artists ta ON ta.track_id = tr.id
             JOIN artist_tags at2 ON at2.artist_id = ta.artist_id WHERE at2.tag_id = ${input.tagId ?? null}))
-        AND (${input.q ?? null} IS NULL OR t.rowid IN (
+        AND (${fts ?? null} IS NULL OR t.rowid IN (
           SELECT rowid FROM tracks_fts WHERE tracks_fts MATCH ${fts ?? ""}))
       ORDER BY ${sql.unsafe(clause)}
       LIMIT ${input.limit} OFFSET ${input.offset}`;
@@ -443,7 +449,7 @@ const queryTracks = (input: {
           UNION SELECT tr.id FROM tracks tr JOIN album_tags at ON at.album_id = tr.album_id WHERE at.tag_id = ${input.tagId ?? null}
           UNION SELECT tr.id FROM tracks tr JOIN track_artists ta ON ta.track_id = tr.id
             JOIN artist_tags at2 ON at2.artist_id = ta.artist_id WHERE at2.tag_id = ${input.tagId ?? null}))
-        AND (${input.q ?? null} IS NULL OR t.rowid IN (
+        AND (${fts ?? null} IS NULL OR t.rowid IN (
           SELECT rowid FROM tracks_fts WHERE tracks_fts MATCH ${fts ?? ""}))`;
     const artists = yield* artistsForTracks(rows.map((row) => row.id));
     const effectiveTags = yield* effectiveAssertionsForTracks(rows.map((row) => row.id));
@@ -580,7 +586,7 @@ export const tracksByIds = (ids: ReadonlyArray<string>, userId: string) =>
     if (ids.length === 0) return [];
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<TrackRow>`
-      SELECT t.id, t.title, t.album_id, COALESCE(al.title, '') AS album_title,
+      SELECT t.id, t.title, t.album_id, COALESCE(al.title, '') AS album_title, al.cover_id AS cover_id,
         t.track_no, t.disc_no, t.duration_ms, t.added_at, t.release_date, t.isrc, t.mbid,
         t.path, t.format, t.bit_rate, t.sample_rate, t.channels, t.size_bytes, t.explicit,
         t.version,

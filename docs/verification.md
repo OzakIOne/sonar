@@ -8,7 +8,7 @@ Dernière passe : 2026-11-27, macOS arm64, Node 24.11, pnpm 12.23, ffmpeg 8, Go 
 pnpm check       # lint + typecheck + tests + fmt + contrat — tout doit passer
 ```
 
-Dernier passage : 0 warning, 6 paquets OK, 22 fichiers / 76 tests, format clean, contrat OK.
+Dernier passage : 0 warning, 6 paquets OK, 24 fichiers / 83 tests, format clean, contrat OK.
 
 ## Conformance (juge du contrat)
 
@@ -19,11 +19,12 @@ cp -R packages/conformance/fixtures/library/. /tmp/sonar-conf/inbox/
 SONAR_DATA_DIR=/tmp/sonar-conf SONAR_DB_PATH=/tmp/sonar-conf/sonar.db \
 SONAR_INBOX_DIR=/tmp/sonar-conf/inbox \
 SONAR_ACQUISITION_MANIFEST="$PWD/packages/conformance/fixtures/acquisition/manifest.json" \
+SONAR_IMPORT_DIR="$PWD/packages/conformance/fixtures/import" \
 SONAR_SCROBBLE_OFFLINE=1 \
 SONAR_LIBRARY_DIR=/tmp/sonar-conf/library SONAR_CACHE_DIR=/tmp/sonar-conf/cache \
 SONAR_PORT=8080 node apps/server-effect/src/main.ts
 
-SONAR_BASE_URL=http://127.0.0.1:8080 pnpm conformance   # 27/27
+SONAR_BASE_URL=http://127.0.0.1:8080 pnpm conformance   # 29/29
 ```
 
 Couvre : contrat servi = contrat gelé, auth/CSRF, scan/stats, pagination, stream (Range, HEAD, 304, 416), transcode, pochettes, tags/alias/parents/précédence, DSL, playlists (manuel/auto/hybride, conflit, gel), acquisition (découverte locale, doublon, idempotence, cache), scrobble (seuil, réglages sans fuite, outbox), import YouTube Music, export JSON, jobs, logout.
@@ -37,7 +38,7 @@ pnpm e2e
 
 PWA (production) : `pnpm e2e:pwa` construit le client, démarre le serveur de production sur 3131, installe le service worker, coupe le réseau, recharge et vérifie que le shell s'affiche.
 
-18 tests : login UI, bibliothèque 12 pistes, recherche, lecture vérifiée par `navigator.mediaSession.metadata`, album + tags (création et application réelles), playlists (règle dans l'inspecteur, aperçu, pin), hors-ligne (téléchargement + lecture réseau coupé), mobile 390 px, accessibilité axe WCAG A/AA sur 11 pages desktop + 2 pages mobiles.
+20 tests : login UI, bibliothèque 12 pistes, recherche, lecture vérifiée par `navigator.mediaSession.metadata`, album + tags (création et application réelles), playlists (règle dans l'inspecteur, aperçu, pin), hors-ligne (téléchargement + lecture réseau coupé), mobile 390 px, accessibilité axe WCAG A/AA sur 11 pages desktop + 2 pages mobiles.
 
 Captures : `/tmp/sonar-e2e-shots` (curatées dans `docs/screens/`).
 

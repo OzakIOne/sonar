@@ -30,6 +30,15 @@ export const signIn = async (input: { username: string; password: string }): Pro
   setUser(me.user);
 };
 
+export const signUp = async (input: {
+  username: string;
+  password: string;
+  displayName?: string;
+}): Promise<void> => {
+  const me = await api.auth.setup(input);
+  setUser(me.user);
+};
+
 export const signOut = async (): Promise<void> => {
   await api.auth.logout();
   setUser(null);

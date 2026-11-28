@@ -29,14 +29,21 @@ export const removeAt = (position: number): void => {
   setQueue((existing) => existing.filter((_, itemIndex) => itemIndex !== position));
   setIndex((existing) => {
     if (position < existing) return existing - 1;
-    if (position === existing) return Math.max(0, existing - 1);
+    if (position === existing)
+      return existing === 0 && queue().length === 0 ? -1 : Math.max(0, existing - 1);
     return existing;
   });
+  if (position === index() || queue().length === 0) {
+    setPosition(0);
+    setScrobbled(false);
+  }
 };
 
 export const clearQueue = (): void => {
   setQueue([]);
   setIndex(-1);
+  setPosition(0);
+  setScrobbled(false);
 };
 
 export const next = (): boolean => {

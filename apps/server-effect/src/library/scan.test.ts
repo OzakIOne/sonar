@@ -69,6 +69,75 @@ afterAll(async () => {
 });
 
 describe("library scan", () => {
+  test("relinks a replaced inbox file instead of serving stale audio", async () => {
+    const inboxDir = join(base, "relink-inbox");
+    const libraryDir = join(base, "relink-library");
+    const filename = join(base, "relink.db");
+    const { mkdir } = await import("node:fs/promises");
+    await mkdir(inboxDir, { recursive: true });
+
+    const source = join(inboxDir, "replace.flac");
+    await makeAudio(source, {
+      title: "Version une",
+      artist: "QB9",
+      album: "Relink",
+      albumArtist: "QB9",
+      track: 1,
+      date: "2024-01-01",
+      genre: "Rap FR",
+    });
+    await Effect.runPromise(Effect.provide(runMigrations, databaseLayer({ filename })));
+
+    const run = Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const sql = yield* SqlClient.SqlClient;
+      yield* scanLibrary();
+      const first = yield* sql<{ id: string; path: string; title: string }>`
+        SELECT id, path, title FROM tracks`;
+      const managedPath = first[0]?.path ?? "";
+
+      yield* fs.remove(source);
+      yield* Effect.tryPromise(() =>
+        makeAudio(source, {
+          title: "Version deux",
+          artist: "QB9",
+          album: "Relink",
+          albumArtist: "QB9",
+          track: 1,
+          date: "2024-01-01",
+          genre: "Rap FR",
+        }),
+      );
+      yield* scanLibrary();
+
+      const sourceInfo = yield* fs.stat(source);
+      const managedInfo = yield* fs.stat(managedPath);
+      const row = yield* sql<{ id: string; title: string }>`SELECT id, title FROM tracks`;
+      return {
+        title: row[0]?.title ?? "",
+        sameInode:
+          Option.getOrNull(sourceInfo.ino) === Option.getOrNull(managedInfo.ino) &&
+          sourceInfo.dev === managedInfo.dev,
+        sameId: row[0]?.id === first[0]?.id,
+      };
+    });
+
+    const result = await Effect.runPromise(
+      Effect.provide(
+        run,
+        Layer.mergeAll(
+          databaseLayer({ filename }),
+          serverConfigLayer({ inboxDir, libraryDir }),
+          NodeFileSystem.layer,
+        ),
+      ),
+    );
+
+    expect(result.title).toBe("Version deux");
+    expect(result.sameInode).toBe(true);
+    expect(result.sameId).toBe(true);
+  });
+
   test("imports, dedupes and tracks missing files", async () => {
     const inboxDir = join(base, "inbox");
     const libraryDir = join(base, "library");

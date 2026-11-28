@@ -1,12 +1,12 @@
 import { Effect, FileSystem, Option, Result, Schema } from "effect";
 import { SqlClient } from "effect/sql";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { ServerConfig } from "../auth/server-config.ts";
 import { uuidv7 } from "../ids.ts";
 import * as library from "../repositories/library.ts";
 import { probeAudio } from "./metadata.ts";
 import { hashFile } from "./hash.ts";
-import { managedTrackPath } from "./paths.ts";
+import { isInside, managedTrackPath } from "./paths.ts";
 import { storeCover } from "../media/service.ts";
 
 export class ScanError extends Schema.TaggedError<ScanError>()("ScanError", {
@@ -258,13 +258,22 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
                 )
               : previous.path;
 
+          if (!isInside(resolve(config.libraryDir), resolve(target))) {
+            return yield* Effect.fail(
+              new ScanError({ message: "Target path escapes the managed library", path: target }),
+            );
+          }
+
           const directory = dirname(target);
           if (!createdDirectories.has(directory)) {
             yield* fs.makeDirectory(directory, { recursive: true });
             createdDirectories.add(directory);
           }
-          const alreadyLinked = yield* fs.exists(target);
-          if (!alreadyLinked) {
+          if (previous !== undefined) {
+            const temporary = `${target}.tmp-${uuidv7()}`;
+            yield* linkOrCopy(file, temporary);
+            yield* fs.rename(temporary, target);
+          } else if (!(yield* fs.exists(target))) {
             yield* linkOrCopy(file, target);
           }
 

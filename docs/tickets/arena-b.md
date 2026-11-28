@@ -9,7 +9,7 @@
 | B-005 — DSL de requête | après B-002 |
 | B-006 — playlists hybrides (pins, exclusions, gel) | après B-002 |
 | B-007 — auth cookie + CSRF, jobs, acquisition/scrobble/import | après B-002 |
-| B-008 — conformité 26/26 + mesures d'arène | après B-003…B-007 |
+| B-008 — conformité 29/29 + mesures d'arène | après B-003…B-007 |
 
 ## B-001 — fait
 

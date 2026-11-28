@@ -9,8 +9,15 @@ const stripControlCharacters = (value: string): string =>
 
 export const sanitizeSegment = (value: string): string => {
   const cleaned = stripControlCharacters(value).replace(FORBIDDEN, "_").replace(/\s+/g, " ").trim();
-  return cleaned.length === 0 ? "Unknown" : cleaned;
+  const safe = cleaned
+    .replace(/^\.+$/, "Unknown")
+    .replace(/[. ]+$/, "")
+    .trim();
+  return safe.length === 0 ? "Unknown" : safe;
 };
+
+export const isInside = (root: string, candidate: string): boolean =>
+  candidate === root || candidate.startsWith(root.endsWith("/") ? root : `${root}/`);
 
 const pad = (value: number | null): string => String(value ?? 0).padStart(2, "0");
 

@@ -1,8 +1,9 @@
 import { createFileRoute, useNavigate } from "@tanstack/solid-router";
-import { Show, createSignal } from "solid-js";
+import { Show, createSignal, onMount } from "solid-js";
+import { api } from "../lib/client.ts";
 import { SonarApiError } from "@sonar/api-client";
 import { createTranslator } from "@sonar/i18n";
-import { signIn } from "../lib/session.ts";
+import { signIn, signUp } from "../lib/session.ts";
 
 const t = createTranslator("fr");
 
@@ -18,6 +19,20 @@ export const Route = createFileRoute("/login")({
 function LoginPage() {
   const navigate = useNavigate();
   const [error, setError] = createSignal("");
+  const [mode, setMode] = createSignal<"login" | "setup">("login");
+
+  onMount(() => {
+    void api.auth
+      .status()
+      .then((status) => {
+        if (status.setupRequired) {
+          setMode("setup");
+          return;
+        }
+        if (status.authenticated) void navigate({ to: "/" });
+      })
+      .catch(() => undefined);
+  });
 
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
@@ -26,20 +41,37 @@ function LoginPage() {
     const data = new FormData(form);
     setError("");
     try {
-      await signIn({
-        username: field(data, "username"),
-        password: field(data, "password"),
-      });
+      if (mode() === "setup") {
+        await signUp({
+          username: field(data, "username"),
+          password: field(data, "password"),
+        });
+      } else {
+        await signIn({
+          username: field(data, "username"),
+          password: field(data, "password"),
+        });
+      }
       await navigate({ to: "/" });
     } catch (caught) {
-      setError(caught instanceof SonarApiError ? caught.detail : t("auth.invalid"));
+      setError(
+        caught instanceof SonarApiError
+          ? caught.detail
+          : mode() === "setup"
+            ? "Création du compte impossible"
+            : t("auth.invalid"),
+      );
     }
   };
 
   return (
     <section>
-      <h1>{t("auth.signIn")}</h1>
-      <p class="sub">sonar — musique auto-hébergée.</p>
+      <h1>{mode() === "setup" ? "Créer le compte" : t("auth.signIn")}</h1>
+      <p class="sub">
+        {mode() === "setup"
+          ? "Premier démarrage : ce compte sera le propriétaire de l'instance."
+          : "sonar — musique auto-hébergée."}
+      </p>
       <form class="panel login" onSubmit={submit}>
         <label>
           Identifiant

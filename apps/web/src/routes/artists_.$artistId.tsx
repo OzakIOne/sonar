@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/solid-router";
-import { For, Show, createSignal, onMount } from "solid-js";
+import { For, Show, createEffect, createSignal } from "solid-js";
 import type { Album, Artist } from "@sonar/api-client";
 import { api } from "../lib/client.ts";
 import { Cover } from "../components/cover.tsx";
@@ -15,16 +15,26 @@ function ArtistPage() {
   const [albums, setAlbums] = createSignal<ReadonlyArray<Album>>([]);
   const [message, setMessage] = createSignal("");
 
-  onMount(async () => {
-    try {
-      const detail = await api.library.artist(params().artistId);
-      setArtist(detail);
-      setAlbums(
-        (await api.library.albums({ artistId: detail.id, limit: 200, sort: "-year" })).items,
-      );
-    } catch {
-      setMessage("Artiste introuvable ou session expirée.");
-    }
+  let lastId = "";
+
+  createEffect(() => {
+    const id = params().artistId;
+    if (id === lastId) return;
+    lastId = id;
+    setArtist(null);
+    setAlbums([]);
+    setMessage("");
+    void (async () => {
+      try {
+        const detail = await api.library.artist(id);
+        setArtist(detail);
+        setAlbums(
+          (await api.library.albums({ artistId: detail.id, limit: 200, sort: "-year" })).items,
+        );
+      } catch {
+        setMessage("Artiste introuvable ou session expirée.");
+      }
+    })();
   });
 
   return (

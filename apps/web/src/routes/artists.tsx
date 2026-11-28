@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/solid-router";
 import { For, Show, createSignal } from "solid-js";
 import type { Artist } from "@sonar/api-client";
 import { api } from "../lib/client.ts";
+import { isInteractiveTarget } from "../lib/keyboard.ts";
 import { onCleanup, onMount } from "solid-js";
 
 export const Route = createFileRoute("/artists")({
@@ -14,15 +15,16 @@ function ArtistsPage() {
   const [message, setMessage] = createSignal("");
   const [selected, setSelected] = createSignal(-1);
 
-  onMount(async () => {
-    try {
-      setArtists((await api.library.artists({ limit: 200, sort: "name" })).items);
-    } catch {
-      setMessage("Connecte-toi pour voir les artistes.");
-    }
+  onMount(() => {
+    void (async () => {
+      try {
+        setArtists((await api.library.artists({ limit: 200, sort: "name" })).items);
+      } catch {
+        setMessage("Connecte-toi pour voir les artistes.");
+      }
+    })();
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target;
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      if (isInteractiveTarget(event.target)) return;
       if (event.key === "j" || event.key === "ArrowDown") {
         event.preventDefault();
         setSelected((index) => Math.min(artists().length - 1, index + 1));

@@ -361,15 +361,21 @@ const viewsOf = (
   return views;
 };
 
+const sourceRank = (view: AssertionView): number => {
+  if (!view.inherited) return 0;
+  return view.via?.type === "album" ? 1 : 2;
+};
+
 const applyPrecedence = (views: ReadonlyArray<AssertionView>): ReadonlyArray<AssertionView> => {
-  const directScalar = new Set(
-    views
-      .filter((view) => !view.inherited && SCALAR_FACETS.has(view.tag.facet))
-      .map((view) => view.tag.facet),
-  );
+  const best = new Map<string, number>();
+  for (const view of views) {
+    if (!SCALAR_FACETS.has(view.tag.facet)) continue;
+    const rank = sourceRank(view);
+    const current = best.get(view.tag.facet);
+    if (current === undefined || rank < current) best.set(view.tag.facet, rank);
+  }
   return views.filter(
-    (view) =>
-      !(view.inherited && SCALAR_FACETS.has(view.tag.facet) && directScalar.has(view.tag.facet)),
+    (view) => !SCALAR_FACETS.has(view.tag.facet) || sourceRank(view) === best.get(view.tag.facet),
   );
 };
 

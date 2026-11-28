@@ -17,6 +17,7 @@ export interface ServerConfigShape {
   readonly listenbrainzApiUrl: string;
   readonly lastfmApiUrl: string;
   readonly ytmusicImportPath: string;
+  readonly importDir: string;
   readonly cacheDir: string;
   readonly transcodeCacheBytes: number;
 }
@@ -25,11 +26,22 @@ export class ServerConfig extends Context.Service<ServerConfig, ServerConfigShap
   "sonar/ServerConfig",
 ) {}
 
+const DEFAULT_SECRETS = new Set(["dev-secret-change-me", "change-me", "test-secret"]);
+
+const resolveSecret = (): string => {
+  const secret = process.env.SONAR_SECRET ?? "dev-secret-change-me";
+  const production = process.env.NODE_ENV === "production";
+  if (production && (DEFAULT_SECRETS.has(secret) || secret.length < 32)) {
+    throw new Error("SONAR_SECRET must be set to at least 32 characters in production");
+  }
+  return secret;
+};
+
 export const serverConfigLayer = (
   overrides?: Partial<ServerConfigShape>,
 ): Layer.Layer<ServerConfig> =>
   Layer.succeed(ServerConfig, {
-    secret: process.env.SONAR_SECRET ?? "dev-secret-change-me",
+    secret: resolveSecret(),
     sessionTtlMs: 30 * 24 * 60 * 60 * 1000,
     sessionCookie: "sonar_session",
     csrfCookie: "sonar_csrf",
@@ -45,6 +57,7 @@ export const serverConfigLayer = (
     listenbrainzApiUrl: process.env.SONAR_LISTENBRAINZ_URL ?? "https://api.listenbrainz.org",
     lastfmApiUrl: process.env.SONAR_LASTFM_URL ?? "https://ws.audioscrobbler.com/2.0/",
     ytmusicImportPath: process.env.SONAR_YTMUSIC_IMPORT_PATH ?? "",
+    importDir: process.env.SONAR_IMPORT_DIR ?? "./data/imports",
     cacheDir: process.env.SONAR_CACHE_DIR ?? "./data/cache",
     transcodeCacheBytes: Number(process.env.SONAR_TRANSCODE_CACHE_BYTES ?? 2 * 1024 * 1024 * 1024),
     ...overrides,

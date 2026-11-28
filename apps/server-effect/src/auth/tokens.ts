@@ -5,8 +5,11 @@ export const createSessionToken = (): string => randomBytes(32).toString("base64
 export const hashToken = (token: string): string =>
   createHash("sha256").update(token).digest("hex");
 
+const csrfKey = (secret: string): Buffer =>
+  createHash("sha256").update(`sonar-csrf\0${secret}`).digest();
+
 export const deriveCsrfToken = (secret: string, token: string): string =>
-  createHmac("sha256", secret).update(token).digest("base64url");
+  createHmac("sha256", csrfKey(secret)).update(token).digest("base64url");
 
 export const csrfMatches = (expected: string, received: string | undefined): boolean => {
   if (received === undefined) return false;

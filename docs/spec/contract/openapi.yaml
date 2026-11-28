@@ -2571,12 +2571,16 @@ components:
               items: { $ref: "#/components/schemas/Track" }
     Track:
       type: object
-      required: [id, title, albumId, albumTitle, artists, trackNo, discNo, durationMs, addedAt, releaseDate, isrc, mbid, path, format, bitRate, sampleRate, channels, sizeBytes, explicit, playCount, lastPlayedAt, tags]
+      required: [id, title, albumId, albumTitle, coverId, artists, trackNo, discNo, durationMs, addedAt, releaseDate, isrc, mbid, path, format, bitRate, sampleRate, channels, sizeBytes, explicit, playCount, lastPlayedAt, tags]
       properties:
         id: { $ref: "#/components/schemas/Uuid" }
         title: { type: string }
         albumId: { $ref: "#/components/schemas/Uuid" }
         albumTitle: { type: string }
+        coverId:
+          type: [string, "null"]
+          format: uuid
+          description: Cover blob of the album, or null when the album has no artwork.
         artists:
           type: array
           items: { $ref: "#/components/schemas/ArtistRef" }

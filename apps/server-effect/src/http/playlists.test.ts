@@ -176,6 +176,34 @@ describe("playlists", () => {
     expect(items[0]?.["origin"]).toBe("pin");
   });
 
+  test("adds a valid exclusion to an auto playlist", async () => {
+    const created = await create({
+      name: "Exclusions",
+      mode: "auto",
+      rule: "sort:title",
+      sortHint: "manual",
+    });
+    const playlistId = String(created.body["id"]);
+
+    const excluded = await app.handle(
+      request("POST", `/api/v1/playlists/${playlistId}/items`, {
+        ...mutate(),
+        body: { trackId: TRACK_A, origin: "exclusion" },
+      }),
+    );
+    expect(excluded.status).toBe(201);
+    expect(await readJson(excluded)).toMatchObject({ trackId: TRACK_A, origin: "exclusion" });
+
+    const resolved = await app.handle(
+      request("POST", `/api/v1/playlists/${playlistId}/resolve`, mutate()),
+    );
+    const body = await readJson(resolved);
+    const ids = (body["items"] as ReadonlyArray<Record<string, unknown>>).map(
+      (item) => item["trackId"],
+    );
+    expect(ids).not.toContain(TRACK_A);
+  });
+
   test("freezes a hybrid playlist into a manual copy", async () => {
     const created = await create({ name: "À geler", mode: "hybrid", rule: "genre:rap-fr" });
     const playlistId = String(created.body["id"]);

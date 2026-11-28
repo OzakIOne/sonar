@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/solid-router";
-import { For, Show, createSignal, onMount } from "solid-js";
+import { For, Show, createEffect, createSignal } from "solid-js";
 import type { Playlist, PlaylistItemDetail, PlaylistResolveResult } from "@sonar/api-client";
 import { SonarApiError } from "@sonar/api-client";
 import { api } from "../lib/client.ts";
@@ -83,7 +83,16 @@ function PlaylistPage() {
     await reload();
   };
 
-  onMount(() => {
+  let lastId = "";
+
+  createEffect(() => {
+    const id = params().playlistId;
+    if (id === lastId) return;
+    lastId = id;
+    setPlaylist(null);
+    setItems([]);
+    setResolved(null);
+    setMessage("");
     void reload();
   });
 

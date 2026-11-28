@@ -35,6 +35,14 @@ export interface BlobRow {
   readonly sha256: string;
 }
 
+export const findBlobBySha = (sha256: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows =
+      yield* sql<BlobRow>`SELECT id, mime, size_bytes, path, sha256 FROM blobs WHERE sha256 = ${sha256}`;
+    return Option.fromUndefinedOr(rows[0]);
+  });
+
 export const findBlob = (blobId: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;

@@ -16,7 +16,7 @@ import {
 import { databaseLayer } from "../db/database.ts";
 import { serveFile } from "../media/serve.ts";
 import * as acquisitions from "../repositories/acquisitions.ts";
-import { requireCsrf, requireUser, sessionToken } from "./guards.ts";
+import { requireCsrf, requireOwner, requireUser, sessionToken } from "./guards.ts";
 import { limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
@@ -42,7 +42,7 @@ const CreateRequest = Schema.Struct({
 
 const requireMutation = (request: HttpServerRequest.HttpServerRequest, config: ServerConfigShape) =>
   Effect.gen(function* () {
-    const session = yield* requireUser(request, config);
+    const session = yield* requireOwner(request, config);
     const token = sessionToken(request, config) ?? "";
     yield* requireCsrf(request, config, token);
     return session;

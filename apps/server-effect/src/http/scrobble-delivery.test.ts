@@ -226,7 +226,9 @@ describe("scrobble delivery", () => {
       expect(params.get("method")).toBe("track.scrobble");
       expect(params.get("sk")).toBe("session-key");
       const signature = params.get("api_sig") ?? "";
+      expect(params.get("format")).toBe("json");
       params.delete("api_sig");
+      params.delete("format");
       const expected = createHash("md5")
         .update(
           [...params.keys()]

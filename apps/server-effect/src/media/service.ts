@@ -160,8 +160,10 @@ export const storeCover = (input: {
       sha256: createHash("sha256").update(input.data).digest("hex"),
     };
     yield* media.insertBlob(blob);
-    yield* media.setAlbumCover(input.albumId, blob.id);
-    return Option.some(blob);
+    const stored = yield* media.findBlobBySha(blob.sha256);
+    const finalBlob = Option.isSome(stored) ? stored.value : blob;
+    yield* media.setAlbumCover(input.albumId, finalBlob.id);
+    return Option.some(finalBlob);
   });
 
 export const coverDimensions = (path: string): Promise<{ width: number; height: number }> =>

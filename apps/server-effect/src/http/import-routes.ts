@@ -1,3 +1,5 @@
+import { realpath } from "node:fs/promises";
+import { resolve, sep } from "node:path";
 import { NodeFileSystem } from "@effect/platform-node";
 import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
@@ -34,6 +36,37 @@ const requireOwnerMutation = (
     return session;
   });
 
+const withinImportRoot = (root: string, candidate: string): boolean =>
+  candidate === root || candidate.startsWith(`${root}${sep}`);
+
+const resolveImportPath = (config: ServerConfigShape, raw: string) =>
+  Effect.gen(function* () {
+    const root = resolve(config.importDir);
+    const target = resolve(raw);
+    if (!withinImportRoot(root, target)) {
+      return yield* Effect.fail(
+        httpError(422, "import_path_forbidden", "Import path must live under SONAR_IMPORT_DIR"),
+      );
+    }
+    const actual = yield* Effect.tryPromise({
+      try: () => realpath(target),
+      catch: () => httpError(422, "import_source_missing", "Import file is not readable"),
+    });
+    const realRootResult = yield* Effect.result(
+      Effect.tryPromise({
+        try: () => realpath(root),
+        catch: () => new Error("import root missing"),
+      }),
+    );
+    const realRoot = realRootResult._tag === "Success" ? realRootResult.success : root;
+    if (!withinImportRoot(realRoot, actual)) {
+      return yield* Effect.fail(
+        httpError(422, "import_path_forbidden", "Import path escapes SONAR_IMPORT_DIR"),
+      );
+    }
+    return actual;
+  });
+
 const ImportRequest = Schema.Struct({
   headers: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   takeoutPath: Schema.optional(Schema.String),
@@ -64,13 +97,14 @@ export const startImportRoute = HttpRouter.add(
           ),
         );
       }
-      const path =
+      const rawPath =
         body.takeoutPath ?? (config.ytmusicImportPath.length > 0 ? config.ytmusicImportPath : null);
-      if (path === null || path.length === 0) {
+      if (rawPath === null || rawPath.length === 0) {
         return yield* Effect.fail(
           httpError(422, "import_source_missing", "No import source configured"),
         );
       }
+      const path = yield* resolveImportPath(config, rawPath);
       const jobId = yield* startJob("import");
       const importId = yield* imports.insertImport({ userId: session.user.id, jobId });
       yield* Effect.forkDetach(

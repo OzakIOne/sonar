@@ -201,8 +201,9 @@ export const listPlaylists = (input: {
       "-updatedAt": "updated_at DESC",
     };
     const sortKey = input.sort ?? "-updatedAt";
-    const clause = sorts[sortKey];
-    if (clause === undefined) {
+    const clause = sorts[sortKey] ?? "";
+    const countsFirst = sortKey === "itemCount" || sortKey === "-itemCount";
+    if (!countsFirst && clause.length === 0) {
       return yield* Effect.fail(httpError(422, "invalid_sort", `Unknown sort value: ${sortKey}`));
     }
     const rows = yield* sql<PlaylistRow>`
@@ -395,11 +396,17 @@ export const addPlaylistItem = (input: {
     yield* sql`
       INSERT OR REPLACE INTO playlist_items (playlist_id, track_id, position, origin, added_by, added_at)
       VALUES (${input.playlistId}, ${input.trackId}, ${position}, ${input.origin}, ${input.ownerId}, ${timestamp})`;
-    const resolved = yield* getResolved(input.ownerId, input.playlistId);
-    if (Option.isNone(resolved)) return Option.none<PlaylistItemDetail>();
-    return Option.fromUndefinedOr(
-      resolved.value.items.find((item) => item.trackId === input.trackId),
-    );
+    const tracks = yield* tracksByIds([input.trackId], input.ownerId);
+    const track = tracks[0];
+    if (track === undefined) return Option.none<PlaylistItemDetail>();
+    return Option.some({
+      trackId: input.trackId,
+      position,
+      origin: input.origin,
+      addedAt: timestamp,
+      addedBy: input.ownerId,
+      track,
+    } satisfies PlaylistItemDetail);
   });
 
 export const updatePlaylistItem = (input: {
@@ -434,11 +441,17 @@ export const updatePlaylistItem = (input: {
       UPDATE playlist_items SET position = ${input.position ?? existing.position},
         origin = ${input.origin ?? existing.origin}
       WHERE playlist_id = ${input.playlistId} AND track_id = ${input.trackId}`;
-    const resolved = yield* getResolved(input.ownerId, input.playlistId);
-    if (Option.isNone(resolved)) return Option.none<PlaylistItemDetail>();
-    return Option.fromUndefinedOr(
-      resolved.value.items.find((item) => item.trackId === input.trackId),
-    );
+    const tracks = yield* tracksByIds([input.trackId], input.ownerId);
+    const track = tracks[0];
+    if (track === undefined) return Option.none<PlaylistItemDetail>();
+    return Option.some({
+      trackId: input.trackId,
+      position: input.position ?? existing.position,
+      origin: input.origin ?? existing.origin,
+      addedAt: existing.added_at,
+      addedBy: existing.added_by,
+      track,
+    } satisfies PlaylistItemDetail);
   });
 
 export const removePlaylistItem = (ownerId: string, playlistId: string, trackId: string) =>

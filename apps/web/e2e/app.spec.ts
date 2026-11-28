@@ -122,11 +122,7 @@ test("hors-ligne : téléchargement puis lecture sans réseau", async ({ page, c
 
 test("mobile : onglets et navigation", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
-  await page.goto("/login");
-  await page.screenshot({ path: `${shots}/mobile-login.png` });
-  await page.getByLabel("Identifiant").fill("owner");
-  await page.getByLabel("Mot de passe").fill("correct horse");
-  await page.getByRole("button", { name: "Se connecter" }).click();
+  await page.goto("/");
   await expect(page.locator(".tabs")).toBeVisible();
   await expect(page.getByText(/12 pistes/)).toBeVisible();
   await page.screenshot({ path: `${shots}/mobile-library.png` });

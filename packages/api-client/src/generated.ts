@@ -1368,6 +1368,11 @@ export interface components {
             title: string;
             albumId: components["schemas"]["Uuid"];
             albumTitle: string;
+            /**
+             * Format: uuid
+             * @description Cover blob of the album, or null when the album has no artwork.
+             */
+            coverId: string | null;
             artists: components["schemas"]["ArtistRef"][];
             trackNo: number | null;
             discNo: number | null;

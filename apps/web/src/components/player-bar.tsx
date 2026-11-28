@@ -1,6 +1,7 @@
 import { Show, createEffect, onCleanup, onMount } from "solid-js";
 import { createTranslator } from "@sonar/i18n";
 import { api } from "../lib/client.ts";
+import { isInteractiveTarget } from "../lib/keyboard.ts";
 import {
   next,
   player,
@@ -13,6 +14,8 @@ import {
 const t = createTranslator("fr");
 
 let audio: HTMLAudioElement | undefined;
+let objectUrl: string | undefined;
+let generation = 0;
 
 export function PlayerBar() {
   const toggle = () => {
@@ -36,8 +39,7 @@ export function PlayerBar() {
     audio.addEventListener("timeupdate", () => setPositionState(audio?.currentTime ?? 0));
     audio.addEventListener("ended", skipNext);
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target;
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      if (isInteractiveTarget(event.target)) return;
       if (event.code === "Space") {
         event.preventDefault();
         toggle();
@@ -54,19 +56,45 @@ export function PlayerBar() {
 
   createEffect(() => {
     const track = player.current();
-    if (audio === undefined || track === null) return;
+    generation += 1;
+    const token = generation;
+    if (audio === undefined) return;
+    if (track === null) {
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      if (objectUrl !== undefined) {
+        URL.revokeObjectURL(objectUrl);
+        objectUrl = undefined;
+      }
+      if ("mediaSession" in navigator) navigator.mediaSession.metadata = null;
+      return;
+    }
+    const previousUrl = objectUrl;
+    audio.pause();
     void streamUrlFor(track).then((url) => {
-      if (audio === undefined) return;
+      if (audio === undefined || token !== generation) {
+        if (url.startsWith("blob:")) URL.revokeObjectURL(url);
+        return;
+      }
+      if (previousUrl !== undefined && previousUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(previousUrl);
+      }
+      objectUrl = url.startsWith("blob:") ? url : undefined;
       audio.src = url;
       audio.load();
       void audio.play().catch(() => setPlayingState(false));
     });
     if ("mediaSession" in navigator) {
+      const artwork =
+        track.coverId === null
+          ? []
+          : [{ src: api.urls.cover("album", track.coverId), sizes: "512x512" }];
       navigator.mediaSession.metadata = new MediaMetadata({
         title: track.title,
         artist: track.artists.map((artist) => artist.name).join(" · "),
         album: track.albumTitle ?? "",
-        artwork: [{ src: api.urls.cover("album", track.albumId), sizes: "512x512" }],
+        artwork,
       });
       navigator.mediaSession.setActionHandler("play", () => {
         void audio?.play();

@@ -173,6 +173,13 @@ describe("query DSL", () => {
 
     const broken = await run("(genre:rap");
     expect(broken.status).toBe(422);
+
+    const numeric = await run("bpm>abc");
+    expect(numeric.status).toBe(422);
+    expect(numeric.body["code"]).toBe("invalid_query");
+
+    const range = await run("energie:1..x");
+    expect(range.status).toBe(422);
   });
 
   test("saves and reuses views", async () => {

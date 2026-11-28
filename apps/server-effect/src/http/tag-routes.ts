@@ -4,7 +4,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
 import * as tags from "../repositories/tags.ts";
 import * as read from "../library/read.ts";
-import { requireCsrf, requireUser, sessionToken } from "./guards.ts";
+import { requireCsrf, requireOwner, requireUser, sessionToken } from "./guards.ts";
 import { limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
@@ -52,7 +52,7 @@ const readJson = (request: HttpServerRequest.HttpServerRequest) =>
 
 const requireMutation = (request: HttpServerRequest.HttpServerRequest, config: ServerConfigShape) =>
   Effect.gen(function* () {
-    const session = yield* requireUser(request, config);
+    const session = yield* requireOwner(request, config);
     const token = sessionToken(request, config) ?? "";
     yield* requireCsrf(request, config, token);
     return session;

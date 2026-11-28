@@ -664,6 +664,17 @@ export const runQuery = (input: {
               : "Requête invalide",
           ),
         ),
+        Effect.catchDefect((defect) =>
+          Effect.fail(
+            httpError(
+              422,
+              "invalid_query",
+              defect instanceof QueryError
+                ? `${defect.message} (position ${defect.position})`
+                : "Requête invalide",
+            ),
+          ),
+        ),
       );
       clause = compiled.clause;
       params = compiled.params;

@@ -45,7 +45,7 @@ Playwright démarre le backend sur des fixtures neuves (base temporaire, scan r�
 ## Docker / OrbStack
 
 ```bash
-cp .env.example .env        # change SONAR_SECRET
+cp .env.example .env        # SONAR_SECRET >= 32 caractères, obligatoire en production
 mkdir -p data/inbox data/library data/cache
 docker compose up -d --build
 curl -s http://127.0.0.1:8080/health
@@ -104,13 +104,13 @@ Passation et décisions en attente : [docs/handoff.md](docs/handoff.md).
 | Tranche | État | Preuve |
 | --- | --- | --- |
 | S1 socle | fait | scan 10k pistes en 8,5 s à froid, 0,51 s à chaud ; p95 API 15,8 ms ; premier octet 3,3 ms |
-| S2 client | partiel : tout sauf le layout | 11 routes SSR en 200, build production, 76 tests |
+| S2 client | partiel : tout sauf le layout | 11 routes SSR en 200, build production, 83 tests |
 | S3 tags/playlists | fait | conformance : alias, cycle, précédence, héritage, DSL, playlists hybrides, gel |
-| S4 acquisition | local fait, providers réels bloqués | 26/26 conformance ; `503 provider_unavailable` sans credentials |
+| S4 acquisition | local fait, providers réels bloqués | 29/29 conformance ; `503 provider_unavailable` sans credentials |
 | S5 intégrations | fait sauf réseau | scrobble signé testé avec faux serveur, import JSON, export, runbook |
 | Arène B | préparation faite, timebox bloqué | Navidrome v0.64.2 buildé, `/ping` 200, écarts documentés |
 
-Conformance : **26/26** sur base neuve. Checks : `pnpm lint` 0 warning, `pnpm typecheck` 6/6, `pnpm test` 22 fichiers / 76 tests, `pnpm fmt:check` clean.
+Conformance : **29/29** sur base neuve. Checks : `pnpm lint` 0 warning, `pnpm typecheck` 6/6, `pnpm test` 24 fichiers / 83 tests, `pnpm fmt:check` clean.
 
 > **CI et visibilité** : le dépôt est privé. GitHub Actions refuse de démarrer les jobs sur un repo privé tant que le billing du compte n'est pas réglé (« recent account payments have failed or your spending limit needs to be increased »). Les jobs ont tourné verts quand le repo était public ; en local, `pnpm check`, `pnpm e2e` et `pnpm e2e:pwa` restent la référence.
 

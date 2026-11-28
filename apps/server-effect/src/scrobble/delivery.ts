@@ -57,10 +57,10 @@ const lastfmScrobble = (input: {
         timestamp: String(seconds(input.pending.playedAt)),
         sk: input.sessionKey,
         api_key: input.apiKey,
-        format: "json",
       };
       const body = new URLSearchParams({
         ...params,
+        format: "json",
         api_sig: lastfmSignature(params, input.sharedSecret),
       });
       const response = await fetch(input.baseUrl, {

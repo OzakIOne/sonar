@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
-const keyOf = (secret: string): Buffer => createHash("sha256").update(secret).digest();
+const keyOf = (secret: string): Buffer =>
+  createHash("sha256").update(`sonar-scrobble\0${secret}`).digest();
 
 export const encryptSecret = (secret: string, plaintext: string): string => {
   const key = keyOf(secret);

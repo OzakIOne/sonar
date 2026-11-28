@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/solid-router";
 import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
 import type { Album } from "@sonar/api-client";
 import { api } from "../lib/client.ts";
+import { isInteractiveTarget } from "../lib/keyboard.ts";
 import { Cover } from "../components/cover.tsx";
 
 export const Route = createFileRoute("/albums")({
@@ -14,15 +15,16 @@ function AlbumsPage() {
   const [message, setMessage] = createSignal("");
   const [selected, setSelected] = createSignal(-1);
 
-  onMount(async () => {
-    try {
-      setAlbums((await api.library.albums({ limit: 200, sort: "title" })).items);
-    } catch {
-      setMessage("Connecte-toi pour voir les albums.");
-    }
+  onMount(() => {
+    void (async () => {
+      try {
+        setAlbums((await api.library.albums({ limit: 200, sort: "title" })).items);
+      } catch {
+        setMessage("Connecte-toi pour voir les albums.");
+      }
+    })();
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target;
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      if (isInteractiveTarget(event.target)) return;
       if (event.key === "j" || event.key === "ArrowDown") {
         event.preventDefault();
         setSelected((index) => Math.min(albums().length - 1, index + 1));

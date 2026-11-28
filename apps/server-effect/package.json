@@ -23,6 +23,8 @@
     "yaml": "2.9.1"
   },
   "devDependencies": {
-    "@sonar/api-client": "workspace:*"
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@sonar/api-client": "workspace:*",
+    "@sonar/mcp": "workspace:*"
   }
 }

@@ -1,0 +1,19 @@
+{
+  "name": "@sonar/mcp",
+  "version": "0.0.0",
+  "private": true,
+  "bin": {
+    "sonar-mcp": "./src/main.ts"
+  },
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.ts",
+    "dev": "node --watch src/main.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@sonar/api-client": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

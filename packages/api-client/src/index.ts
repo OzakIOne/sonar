@@ -66,13 +66,19 @@ export interface ClientOptions {
   readonly csrfCookieName?: string;
 }
 
-type Query = Readonly<Record<string, string | number | boolean | undefined | null>>;
+type Query = Readonly<
+  Record<string, string | number | boolean | ReadonlyArray<string> | undefined | null>
+>;
 
 const queryString = (query: Query | undefined): string => {
   if (query === undefined) return "";
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     if (value === undefined || value === null) continue;
+    if (Array.isArray(value)) {
+      for (const entry of value) params.append(key, entry);
+      continue;
+    }
     params.set(key, String(value));
   }
   const serialized = params.toString();
@@ -190,8 +196,12 @@ export const createClient = (options: ClientOptions) => {
       request<ArtistList>({ method: "GET", path: "/api/v1/artists", query }),
     artist: (artistId: string) =>
       request<Artist>({ method: "GET", path: `/api/v1/artists/${artistId}` }),
-    search: (query: { q: string; types?: string; limit?: number; offset?: number }) =>
-      request<SearchResponse>({ method: "GET", path: "/api/v1/search", query }),
+    search: (query: {
+      q: string;
+      types?: ReadonlyArray<string>;
+      limit?: number;
+      offset?: number;
+    }) => request<SearchResponse>({ method: "GET", path: "/api/v1/search", query }),
     stats: () => request<Schemas["LibraryStats"]>({ method: "GET", path: "/api/v1/library/stats" }),
     export: () =>
       request<Schemas["LibraryExport"]>({ method: "GET", path: "/api/v1/library/export" }),
@@ -357,7 +367,7 @@ export const createClient = (options: ClientOptions) => {
   };
 
   const discovery = {
-    search: (query: { q: string; providers?: string; limit?: number }) =>
+    search: (query: { q: string; providers?: ReadonlyArray<string>; limit?: number }) =>
       request<Schemas["DiscoverResultList"]>({
         method: "GET",
         path: "/api/v1/discover/search",

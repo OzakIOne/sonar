@@ -8,7 +8,7 @@ Dernière passe : 2026-11-27, macOS arm64, Node 24.11, pnpm 12.23, ffmpeg 8, Go 
 pnpm check       # lint + typecheck + tests + fmt + contrat — tout doit passer
 ```
 
-Dernier passage : 0 warning, 6 paquets OK, 24 fichiers / 83 tests, format clean, contrat OK.
+Dernier passage : 0 warning, 6 paquets OK, 25 fichiers / 85 tests, format clean, contrat OK.
 
 ## Conformance (juge du contrat)
 

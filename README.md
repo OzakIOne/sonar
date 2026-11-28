@@ -42,6 +42,16 @@ pnpm e2e
 
 Playwright démarre le backend sur des fixtures neuves (base temporaire, scan réel) et le client, se connecte via l'UI, vérifie la lecture (MediaSession), l'album, les tags, les playlists, le hors-ligne, les onglets mobiles et l'accessibilité WCAG A/AA, puis écrit des captures dans `/tmp/sonar-e2e-shots`.
 
+## MCP (LLM)
+
+Le paquet `apps/mcp` expose sonar à un client MCP (Claude Desktop, DSH, etc.) : recherche, tags, playlists, DSL, acquisition explicite.
+
+```bash
+SONAR_URL=http://127.0.0.1:8080 SONAR_USERNAME=owner SONAR_PASSWORD='...' pnpm mcp
+```
+
+Détails, outils et configuration client : [apps/mcp/README.md](apps/mcp/README.md).
+
 ## Docker / OrbStack
 
 ```bash

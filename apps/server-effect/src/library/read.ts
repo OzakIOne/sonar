@@ -148,8 +148,10 @@ const ALBUM_SORTS: Record<string, string> = {
 const TRACK_SORTS: Record<string, string> = {
   title: "t.title COLLATE NOCASE ASC",
   "-title": "t.title COLLATE NOCASE DESC",
-  artist: "t.title COLLATE NOCASE ASC",
-  "-artist": "t.title COLLATE NOCASE DESC",
+  artist:
+    "(SELECT MIN(a.name) FROM track_artists ta JOIN artists a ON a.id = ta.artist_id WHERE ta.track_id = t.id) COLLATE NOCASE ASC",
+  "-artist":
+    "(SELECT MIN(a.name) FROM track_artists ta JOIN artists a ON a.id = ta.artist_id WHERE ta.track_id = t.id) COLLATE NOCASE DESC",
   album: "album_title COLLATE NOCASE ASC",
   "-album": "album_title COLLATE NOCASE DESC",
   addedAt: "t.added_at ASC",

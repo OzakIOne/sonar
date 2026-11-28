@@ -35,6 +35,7 @@ function LibraryPage() {
   const [tags, setTags] = createSignal<ReadonlyArray<Tag>>([]);
   const [touched, setTouched] = createSignal(false);
   const [selected, setSelected] = createSignal(-1);
+  const [loadingMore, setLoadingMore] = createSignal(false);
   const [taggedTrack, setTaggedTrack] = createSignal<string | null>(null);
   let searchInput: HTMLInputElement | undefined;
 
@@ -52,6 +53,24 @@ function LibraryPage() {
     setTracks(page.items);
     setTotal(page.total);
     setState("ready");
+  };
+
+  const loadMore = async () => {
+    if (loadingMore() || tracks().length >= total()) return;
+    setLoadingMore(true);
+    try {
+      const page = await api.library.tracks({
+        q: query().trim().length > 0 ? query().trim() : undefined,
+        sort: sort(),
+        tagId: tagId().length > 0 ? tagId() : undefined,
+        limit: 50,
+        offset: tracks().length,
+      });
+      setTracks((existing) => [...existing, ...page.items]);
+      setTotal(page.total);
+    } finally {
+      setLoadingMore(false);
+    }
   };
 
   const refresh = () =>
@@ -255,6 +274,19 @@ function LibraryPage() {
               <TagEditor target={{ type: "track", id: trackId }} />
             </div>
           )}
+        </Show>
+
+        <Show when={tracks().length < total()}>
+          <p>
+            <button
+              type="button"
+              class="primary small"
+              disabled={loadingMore()}
+              onClick={() => void loadMore()}
+            >
+              {loadingMore() ? "Chargement…" : `Charger la suite (${tracks().length}/${total()})`}
+            </button>
+          </p>
         </Show>
 
         <p>

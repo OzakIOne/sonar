@@ -17,6 +17,7 @@ import { Route as ImportsRouteImport } from './routes/imports'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OfflineRouteImport } from './routes/offline'
 import { Route as PlaylistsRouteImport } from './routes/playlists'
+import { Route as PluginsRouteImport } from './routes/plugins'
 import { Route as QueryRouteImport } from './routes/query'
 import { Route as QueueRouteImport } from './routes/queue'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -24,6 +25,7 @@ import { Route as TagsRouteImport } from './routes/tags'
 import { Route as AlbumsAlbumIdRouteImport } from './routes/albums_.$albumId'
 import { Route as ArtistsArtistIdRouteImport } from './routes/artists_.$artistId'
 import { Route as PlaylistsPlaylistIdRouteImport } from './routes/playlists_.$playlistId'
+import { Route as PluginsPluginIdRouteImport } from './routes/plugins_.$pluginId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -65,6 +67,11 @@ const PlaylistsRoute = PlaylistsRouteImport.update({
   path: '/playlists',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PluginsRoute = PluginsRouteImport.update({
+  id: '/plugins',
+  path: '/plugins',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const QueryRoute = QueryRouteImport.update({
   id: '/query',
   path: '/query',
@@ -100,6 +107,11 @@ const PlaylistsPlaylistIdRoute = PlaylistsPlaylistIdRouteImport.update({
   path: '/playlists/$playlistId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PluginsPluginIdRoute = PluginsPluginIdRouteImport.update({
+  id: '/plugins_/$pluginId',
+  path: '/plugins/$pluginId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -110,6 +122,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/offline': typeof OfflineRoute
   '/playlists': typeof PlaylistsRoute
+  '/plugins': typeof PluginsRoute
   '/query': typeof QueryRoute
   '/queue': typeof QueueRoute
   '/settings': typeof SettingsRoute
@@ -117,6 +130,7 @@ export interface FileRoutesByFullPath {
   '/albums/$albumId': typeof AlbumsAlbumIdRoute
   '/artists/$artistId': typeof ArtistsArtistIdRoute
   '/playlists/$playlistId': typeof PlaylistsPlaylistIdRoute
+  '/plugins/$pluginId': typeof PluginsPluginIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -127,6 +141,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/offline': typeof OfflineRoute
   '/playlists': typeof PlaylistsRoute
+  '/plugins': typeof PluginsRoute
   '/query': typeof QueryRoute
   '/queue': typeof QueueRoute
   '/settings': typeof SettingsRoute
@@ -134,6 +149,7 @@ export interface FileRoutesByTo {
   '/albums/$albumId': typeof AlbumsAlbumIdRoute
   '/artists/$artistId': typeof ArtistsArtistIdRoute
   '/playlists/$playlistId': typeof PlaylistsPlaylistIdRoute
+  '/plugins/$pluginId': typeof PluginsPluginIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -145,6 +161,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/offline': typeof OfflineRoute
   '/playlists': typeof PlaylistsRoute
+  '/plugins': typeof PluginsRoute
   '/query': typeof QueryRoute
   '/queue': typeof QueueRoute
   '/settings': typeof SettingsRoute
@@ -152,6 +169,7 @@ export interface FileRoutesById {
   '/albums_/$albumId': typeof AlbumsAlbumIdRoute
   '/artists_/$artistId': typeof ArtistsArtistIdRoute
   '/playlists_/$playlistId': typeof PlaylistsPlaylistIdRoute
+  '/plugins_/$pluginId': typeof PluginsPluginIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -164,6 +182,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/offline'
     | '/playlists'
+    | '/plugins'
     | '/query'
     | '/queue'
     | '/settings'
@@ -171,6 +190,7 @@ export interface FileRouteTypes {
     | '/albums/$albumId'
     | '/artists/$artistId'
     | '/playlists/$playlistId'
+    | '/plugins/$pluginId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -181,6 +201,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/offline'
     | '/playlists'
+    | '/plugins'
     | '/query'
     | '/queue'
     | '/settings'
@@ -188,6 +209,7 @@ export interface FileRouteTypes {
     | '/albums/$albumId'
     | '/artists/$artistId'
     | '/playlists/$playlistId'
+    | '/plugins/$pluginId'
   id:
     | '__root__'
     | '/'
@@ -198,6 +220,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/offline'
     | '/playlists'
+    | '/plugins'
     | '/query'
     | '/queue'
     | '/settings'
@@ -205,6 +228,7 @@ export interface FileRouteTypes {
     | '/albums_/$albumId'
     | '/artists_/$artistId'
     | '/playlists_/$playlistId'
+    | '/plugins_/$pluginId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -216,6 +240,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   OfflineRoute: typeof OfflineRoute
   PlaylistsRoute: typeof PlaylistsRoute
+  PluginsRoute: typeof PluginsRoute
   QueryRoute: typeof QueryRoute
   QueueRoute: typeof QueueRoute
   SettingsRoute: typeof SettingsRoute
@@ -223,6 +248,7 @@ export interface RootRouteChildren {
   AlbumsAlbumIdRoute: typeof AlbumsAlbumIdRoute
   ArtistsArtistIdRoute: typeof ArtistsArtistIdRoute
   PlaylistsPlaylistIdRoute: typeof PlaylistsPlaylistIdRoute
+  PluginsPluginIdRoute: typeof PluginsPluginIdRoute
 }
 
 declare module '@tanstack/solid-router' {
@@ -283,6 +309,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof PlaylistsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/plugins': {
+      id: '/plugins'
+      path: '/plugins'
+      fullPath: '/plugins'
+      preLoaderRoute: typeof PluginsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/query': {
       id: '/query'
       path: '/query'
@@ -332,6 +365,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof PlaylistsPlaylistIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/plugins_/$pluginId': {
+      id: '/plugins_/$pluginId'
+      path: '/plugins/$pluginId'
+      fullPath: '/plugins/$pluginId'
+      preLoaderRoute: typeof PluginsPluginIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -344,6 +384,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   OfflineRoute: OfflineRoute,
   PlaylistsRoute: PlaylistsRoute,
+  PluginsRoute: PluginsRoute,
   QueryRoute: QueryRoute,
   QueueRoute: QueueRoute,
   SettingsRoute: SettingsRoute,
@@ -351,6 +392,7 @@ const rootRouteChildren: RootRouteChildren = {
   AlbumsAlbumIdRoute: AlbumsAlbumIdRoute,
   ArtistsArtistIdRoute: ArtistsArtistIdRoute,
   PlaylistsPlaylistIdRoute: PlaylistsPlaylistIdRoute,
+  PluginsPluginIdRoute: PluginsPluginIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -2,6 +2,7 @@ import { Effect, Layer, Option, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
 import * as playlists from "../repositories/playlists.ts";
+import { PluginHost } from "../plugins/host.ts";
 import { requireCsrf, requireUser, sessionToken } from "./guards.ts";
 import { limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
@@ -302,6 +303,12 @@ export const resolvePlaylistRoute = HttpRouter.add(
         playlistIdOf(urlOf(request)),
       );
       if (Option.isNone(resolved)) return yield* Effect.fail(notFound);
+      const plugins = yield* PluginHost;
+      yield* plugins.emit("playlist.resolved", {
+        playlistId: resolved.value.playlistId,
+        itemCount: resolved.value.itemCount,
+        userId: session.user.id,
+      });
       return yield* HttpServerResponse.json(resolved.value);
     }),
   ),

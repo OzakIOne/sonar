@@ -1,0 +1,15 @@
+{
+  "id": "listening-stats",
+  "name": "Listening stats",
+  "version": "1.0.0",
+  "description": "Counts scrobbles received by sonar and exposes a summary action. Example plugin for the sonar plugin API.",
+  "apiVersion": 1,
+  "enabled": true,
+  "actions": [
+    {
+      "name": "summary",
+      "description": "Return the number of plays seen and the last track title."
+    },
+    { "name": "reset", "description": "Reset the counter and the last track." }
+  ]
+}

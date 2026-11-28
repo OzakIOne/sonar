@@ -24,7 +24,7 @@ SONAR_SCROBBLE_OFFLINE=1 \
 SONAR_LIBRARY_DIR=/tmp/sonar-conf/library SONAR_CACHE_DIR=/tmp/sonar-conf/cache \
 SONAR_PORT=8080 node apps/server-effect/src/main.ts
 
-SONAR_BASE_URL=http://127.0.0.1:8080 pnpm conformance   # 29/29
+SONAR_BASE_URL=http://127.0.0.1:8080 pnpm conformance   # 30/30
 ```
 
 Couvre : contrat servi = contrat gelé, auth/CSRF, scan/stats, pagination, stream (Range, HEAD, 304, 416), transcode, pochettes, tags/alias/parents/précédence, DSL, playlists (manuel/auto/hybride, conflit, gel), acquisition (découverte locale, doublon, idempotence, cache), scrobble (seuil, réglages sans fuite, outbox), import YouTube Music, export JSON, jobs, logout.
@@ -38,7 +38,7 @@ pnpm e2e
 
 PWA (production) : `pnpm e2e:pwa` construit le client, démarre le serveur de production sur 3131, installe le service worker, coupe le réseau, recharge et vérifie que le shell s'affiche.
 
-20 tests : login UI, bibliothèque 12 pistes, recherche, lecture vérifiée par `navigator.mediaSession.metadata`, album + tags (création et application réelles), playlists (règle dans l'inspecteur, aperçu, pin), hors-ligne (téléchargement + lecture réseau coupé), mobile 390 px, accessibilité axe WCAG A/AA sur 11 pages desktop + 2 pages mobiles.
+22 tests : login UI, bibliothèque 12 pistes, recherche, lecture vérifiée par `navigator.mediaSession.metadata`, album + tags (création et application réelles), playlists (règle dans l'inspecteur, aperçu, pin), hors-ligne (téléchargement + lecture réseau coupé), mobile 390 px, accessibilité axe WCAG A/AA sur 11 pages desktop + 2 pages mobiles.
 
 Captures : `/tmp/sonar-e2e-shots` (curatées dans `docs/screens/`).
 

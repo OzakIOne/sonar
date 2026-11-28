@@ -706,6 +706,13 @@ await check("import: YouTube Music export resolves and reports", async () => {
   );
 });
 
+await check("plugins: list is exposed", async () => {
+  const plugins = await call("GET", "/api/v1/plugins");
+  assert(plugins.status === 200, `plugins answered ${plugins.status}`);
+  expectSchema("listPlugins", 200, plugins.json);
+  assert(Array.isArray(asRecord(plugins.json)["items"]), "plugins items missing");
+});
+
 await check("jobs: scan job is queryable", async () => {
   const list = await call("GET", "/api/v1/jobs");
   assert(list.status === 200, `jobs answered ${list.status}`);

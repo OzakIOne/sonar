@@ -1,0 +1,114 @@
+import { Context, Effect } from "effect";
+import { httpError } from "../http/problem.ts";
+import type {
+  PluginActionHandler,
+  PluginActionInfo,
+  PluginContext,
+  PluginEventName,
+  PluginHookHandler,
+  PluginInfoDto,
+  PluginManifest,
+  PluginStorage,
+} from "./types.ts";
+
+export interface LoadedPlugin {
+  readonly manifest: PluginManifest;
+  readonly actions: Readonly<
+    Record<string, { readonly description: string; readonly handler: PluginActionHandler }>
+  >;
+  readonly hooks: Readonly<Partial<Record<PluginEventName, PluginHookHandler>>>;
+  readonly storage: PluginStorage;
+}
+
+export interface PluginHostShape {
+  readonly list: () => ReadonlyArray<PluginInfoDto>;
+  readonly run: (input: {
+    readonly pluginId: string;
+    readonly action: string;
+    readonly user: {
+      readonly id: string;
+      readonly username: string;
+      readonly role: "owner" | "member";
+    };
+    readonly input: unknown;
+  }) => Effect.Effect<unknown, import("../http/problem.ts").HttpError>;
+  readonly emit: (event: PluginEventName, payload: unknown) => Effect.Effect<void>;
+}
+
+export class PluginHost extends Context.Service<PluginHost, PluginHostShape>()(
+  "sonar/PluginHost",
+) {}
+
+const actionInfos = (actions: LoadedPlugin["actions"]): ReadonlyArray<PluginActionInfo> =>
+  Object.entries(actions).map(([name, action]) => ({ name, description: action.description }));
+
+export const makePluginHost = (
+  plugins: ReadonlyArray<LoadedPlugin>,
+  logger: (message: string) => void = (message) => process.stderr.write(`${message}\n`),
+): PluginHostShape => {
+  const byId = new Map(plugins.map((plugin) => [plugin.manifest.id, plugin]));
+
+  return {
+    list: () =>
+      plugins.map((plugin) => ({
+        id: plugin.manifest.id,
+        name: plugin.manifest.name,
+        version: plugin.manifest.version,
+        description: plugin.manifest.description,
+        enabled: true,
+        actions: actionInfos(plugin.actions),
+      })),
+    run: ({ pluginId, action, user, input }) =>
+      Effect.gen(function* () {
+        const plugin = byId.get(pluginId);
+        if (plugin === undefined) {
+          return yield* Effect.fail(httpError(404, "plugin_not_found", "Unknown plugin"));
+        }
+        const handler = plugin.actions[action]?.handler;
+        if (handler === undefined) {
+          return yield* Effect.fail(httpError(404, "action_not_found", "Unknown plugin action"));
+        }
+        const context: PluginContext = {
+          userId: user.id,
+          username: user.username,
+          role: user.role,
+          storage: plugin.storage,
+          log: (message) => logger(`[plugin ${pluginId}] ${message}`),
+        };
+        const result = yield* Effect.tryPromise({
+          try: async () => handler(input, context),
+          catch: (error) =>
+            httpError(
+              500,
+              "plugin_error",
+              `Plugin ${pluginId} failed: ${error instanceof Error ? error.message : "unknown error"}`,
+            ),
+        });
+        return result;
+      }),
+    emit: (event, payload) =>
+      Effect.gen(function* () {
+        for (const plugin of plugins) {
+          const hook = plugin.hooks[event];
+          if (hook === undefined) continue;
+          yield* Effect.result(
+            Effect.tryPromise({
+              try: async () =>
+                hook(payload, {
+                  storage: plugin.storage,
+                  log: (message) => logger(`[plugin ${plugin.manifest.id}] ${message}`),
+                }),
+              catch: (error) => {
+                logger(
+                  `[plugin ${plugin.manifest.id}] hook ${event} failed: ${error instanceof Error ? error.message : "unknown error"}`,
+                );
+                return error;
+              },
+            }),
+          );
+        }
+      }),
+  };
+};
+
+export const emptyPluginHost = (): PluginHostShape => makePluginHost([], () => undefined);

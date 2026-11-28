@@ -1,6 +1,6 @@
 const CACHE_PREFIX = "sonar-shell-";
-const VERSION = CACHE_PREFIX + "9c8fee738e46";
-const PRECACHE = ["/","/assets/albums-CNFOLGZi.js","/assets/albums_._albumId-BDu44dZH.js","/assets/app-CQLJElFK.css","/assets/artists-3NY3vLSB.js","/assets/artists_._artistId-Cg8vcO8K.js","/assets/cover-CUfyrwEj.js","/assets/discover-DGMlN9z8.js","/assets/download-button-XOn3TExV.js","/assets/imports-CezB42Bp.js","/assets/index-BF-Ka2mf.js","/assets/login-Dgy2RaeC.js","/assets/offline-Bh8O6ouy.js","/assets/playlists-BQhoEyFI.js","/assets/playlists_._playlistId-B7RBqtYY.js","/assets/query-d5Y1FrIw.js","/assets/queue-v-G9gapT.js","/assets/routes-BnO-wwV4.js","/assets/settings-C0NUSZa1.js","/assets/tag-editor-BBGt59R1.js","/assets/tags-DgtNAjtr.js","/icon.svg","/manifest.webmanifest","/mobile-preview.html"];
+const VERSION = CACHE_PREFIX + "fdbbf5463b83";
+const PRECACHE = ["/","/assets/albums-D1upCleR.js","/assets/albums_._albumId-DuJk-R9B.js","/assets/app-CQLJElFK.css","/assets/artists-AT4theXC.js","/assets/artists_._artistId-D1k3ceeT.js","/assets/cover-JXrak_E-.js","/assets/discover-BEnYbQqt.js","/assets/download-button-C4-uLXAy.js","/assets/imports-B_v-L4cd.js","/assets/index-B5Zrfq4S.js","/assets/login-PPjxapdR.js","/assets/offline-DRBruKA1.js","/assets/playlists-BebXx3s9.js","/assets/playlists_._playlistId-BYlYSmEI.js","/assets/plugins-nqexy6xe.js","/assets/plugins_._pluginId-ByqBQkVp.js","/assets/query-CLm0FlL1.js","/assets/queue-IfobBP9N.js","/assets/routes-UBcv7DJx.js","/assets/settings-CyfWDjO4.js","/assets/tag-editor-DWHzcLLj.js","/assets/tags-HcRQ-dVS.js","/icon.svg","/manifest.webmanifest","/mobile-preview.html"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

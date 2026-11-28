@@ -15,7 +15,7 @@ Point de reprise pour une session humaine ou un agent. Le produit est **utilisab
 | Tranche | État | Preuves |
 | --- | --- | --- |
 | S1 socle | fait | scan 10k 8,5 s / 0,5 s, API p95 15,8 ms, hardlink, stream Range/HEAD/304/416, transcode |
-| S2 client | fait (variante A, ADR-0012) | console 3 colonnes, panneau règle, clavier, 20 e2e + axe + PWA production, PWA précachée vérifiée hors-ligne en production |
+| S2 client | fait (variante A, ADR-0012) | console 3 colonnes, panneau règle, clavier, 22 e2e + axe + PWA production, PWA précachée vérifiée hors-ligne en production |
 | S3 tags/playlists | fait | conformance : alias, parents, précédence, héritage, DSL, hybride, pins, gel |
 | S4 acquisition | local fait, providers bloqués | demande explicite, doublon, idempotence, cache éphémère, `503 provider_unavailable` |
 | S5 intégrations | fait sauf réseau | scrobble signé (faux serveur), import JSON, export CLI+HTTP, runbook |
@@ -64,7 +64,7 @@ Pile complète : `docker compose up -d --build` puis http://127.0.0.1:8080.
 ## Dernière vérification
 
 - `pnpm check` : OK.
-- Conformance : 29/29.
+- Conformance : 30/30.
 - e2e : 18/18 + PWA 1/1.
 - Docker compose : health/login/openapi 200, setup/scan/export 200.
 - CI : 4/4 verts.

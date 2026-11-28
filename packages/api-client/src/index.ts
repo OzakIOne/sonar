@@ -27,7 +27,16 @@ export type PlaylistList = Schemas["PlaylistList"];
 export type TagList = Schemas["TagList"];
 export type Me = Schemas["Me"];
 export type SavedView = Schemas["SavedView"];
+export type PluginInfo = Schemas["PluginInfo"];
+export type PluginActionResult = Schemas["PluginActionResult"];
 export type PlaylistResolveResult = Schemas["PlaylistResolveResult"];
+
+export interface PluginListDto {
+  readonly items: ReadonlyArray<PluginInfo>;
+  readonly total: number;
+  readonly limit: number;
+  readonly offset: number;
+}
 
 export interface PlaylistItemsList {
   readonly items: ReadonlyArray<PlaylistItemDetail>;
@@ -409,6 +418,16 @@ export const createClient = (options: ClientOptions) => {
       request<ImportReport>({ method: "GET", path: `/api/v1/imports/${importId}` }),
   };
 
+  const plugins = {
+    list: () => request<PluginListDto>({ method: "GET", path: "/api/v1/plugins" }),
+    action: (pluginId: string, action: string, input: unknown = null) =>
+      request<Schemas["PluginActionResult"]>({
+        method: "POST",
+        path: `/api/v1/plugins/${encodeURIComponent(pluginId)}/actions/${encodeURIComponent(action)}`,
+        body: { input },
+      }),
+  };
+
   const jobs = {
     list: (query?: Query) =>
       request<Schemas["JobList"]>({ method: "GET", path: "/api/v1/jobs", query }),
@@ -439,6 +458,7 @@ export const createClient = (options: ClientOptions) => {
     discovery,
     acquisition,
     importApi,
+    plugins,
     jobs,
     urls,
     system,

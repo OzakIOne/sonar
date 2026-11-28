@@ -80,6 +80,12 @@ function RootDocument(props: { children: Solid.JSX.Element }) {
               <Link to="/offline" activeProps={{ class: "active" }}>
                 Hors-ligne
               </Link>
+              <Link to="/imports" activeProps={{ class: "active" }}>
+                Imports
+              </Link>
+              <Link to="/plugins" activeProps={{ class: "active" }}>
+                Plugins
+              </Link>
               <Link to="/settings" activeProps={{ class: "active" }}>
                 {t("nav.settings")}
               </Link>

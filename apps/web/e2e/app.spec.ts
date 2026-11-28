@@ -120,6 +120,19 @@ test("hors-ligne : téléchargement puis lecture sans réseau", async ({ page, c
   await page.screenshot({ path: `${shots}/offline.png` });
 });
 
+test("plugins : liste et page d'exemple", async ({ page }) => {
+  await page.getByRole("link", { name: "Plugins" }).first().click();
+  await expect(page.getByRole("heading", { name: "Plugins" })).toBeVisible();
+  await expect(page.getByText("Listening stats")).toBeVisible();
+  await page.screenshot({ path: `${shots}/plugins.png` });
+
+  await page.getByRole("link", { name: /Listening stats/ }).click();
+  await expect(page.getByRole("heading", { name: "Listening stats" })).toBeVisible();
+  await expect(page.getByText("Écoutes enregistrées")).toBeVisible();
+  await page.getByRole("button", { name: "Réinitialiser" }).click();
+  await page.screenshot({ path: `${shots}/plugin-detail.png` });
+});
+
 test("mobile : onglets et navigation", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await page.goto("/");

@@ -12,6 +12,8 @@ import { playlistRoutes } from "./playlist-routes.ts";
 import { acquisitionRoutes } from "./acquisition-routes.ts";
 import { scrobbleRoutes } from "./scrobble-routes.ts";
 import { importRoutes } from "./import-routes.ts";
+import { pluginRoutes } from "./plugin-routes.ts";
+import { emptyPluginHost, PluginHost, type PluginHostShape } from "../plugins/host.ts";
 import { jobsRoutes } from "./jobs-routes.ts";
 import { systemRoutes } from "./system-routes.ts";
 
@@ -19,6 +21,7 @@ export interface AppOptions {
   readonly filename: string;
   readonly secret?: string;
   readonly config?: Partial<import("../auth/server-config.ts").ServerConfigShape>;
+  readonly plugins?: PluginHostShape;
 }
 
 export const makeAppLayer = (options: AppOptions) =>
@@ -29,7 +32,7 @@ export const makeAppLayer = (options: AppOptions) =>
         Layer.merge(mediaRoutes, tagRoutes),
         Layer.merge(
           Layer.merge(Layer.merge(queryRoutes, playlistRoutes), acquisitionRoutes),
-          Layer.merge(scrobbleRoutes, importRoutes),
+          Layer.merge(Layer.merge(scrobbleRoutes, importRoutes), pluginRoutes),
         ),
       ),
     ),
@@ -45,7 +48,10 @@ export const makeAppLayer = (options: AppOptions) =>
             ...(options.secret === undefined ? {} : { secret: options.secret }),
           }),
         ),
-        Layer.merge(NodeHttpPlatform.layer, NodeFileSystem.layer),
+        Layer.merge(
+          Layer.merge(NodeHttpPlatform.layer, NodeFileSystem.layer),
+          Layer.succeed(PluginHost, options.plugins ?? emptyPluginHost()),
+        ),
       ),
     ),
   );

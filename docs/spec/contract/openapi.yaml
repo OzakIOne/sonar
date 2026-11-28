@@ -1727,6 +1727,62 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/plugins:
+    get:
+      tags: [Plugins]
+      operationId: listPlugins
+      summary: List installed plugins.
+      description: >
+        Plugins are trusted local modules loaded by the server from
+        `SONAR_PLUGINS_DIR`. The list is safe to display: it never contains code.
+      responses:
+        "200":
+          description: Installed plugins.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PluginList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/plugins/{pluginId}/actions/{action}:
+    post:
+      tags: [Plugins]
+      operationId: runPluginAction
+      summary: Run one plugin action.
+      description: >
+        Actions are declared by the plugin manifest and executed in-process.
+        The body is free-form `input`, validated by the plugin, not the server.
+        Owner-only for mutating actions is the plugin's responsibility; the
+        server authenticates the session and requires CSRF.
+      parameters:
+        - name: pluginId
+          in: path
+          required: true
+          schema: { type: string, pattern: "^[a-z0-9][a-z0-9-]{1,48}$" }
+        - name: action
+          in: path
+          required: true
+          schema: { type: string, pattern: "^[a-z][a-z0-9-]{0,48}$" }
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PluginActionRequest" }
+      responses:
+        "200":
+          description: Action result.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PluginActionResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+
   /api/v1/imports/ytmusic:
     post:
       tags: [Import]
@@ -3462,6 +3518,45 @@ components:
             items:
               type: array
               items: { $ref: "#/components/schemas/SavedView" }
+    PluginAction:
+      type: object
+      required: [name, description]
+      properties:
+        name: { type: string }
+        description: { type: string }
+    PluginInfo:
+      type: object
+      required: [id, name, version, description, enabled, actions]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        version: { type: string }
+        description: { type: string }
+        enabled: { type: boolean }
+        actions:
+          type: array
+          items: { $ref: "#/components/schemas/PluginAction" }
+    PluginList:
+      allOf:
+        - { $ref: "#/components/schemas/List" }
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/PluginInfo" }
+    PluginActionRequest:
+      type: object
+      properties:
+        input:
+          type: object
+          additionalProperties: true
+    PluginActionResult:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        result: {}
     JobList:
       allOf:
         - { $ref: "#/components/schemas/List" }

@@ -3,6 +3,7 @@ import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig, serverConfigLayer, type ServerConfigShape } from "../auth/server-config.ts";
 import { databaseLayer } from "../db/database.ts";
+import { PluginHost } from "../plugins/host.ts";
 import * as scrobbles from "../repositories/scrobbles.ts";
 import { deliverForUser } from "../scrobble/delivery.ts";
 import {
@@ -68,6 +69,15 @@ export const createScrobbleRoute = HttpRouter.add(
         playedAt: body.playedAt,
         durationPlayedMs: body.durationPlayedMs,
         source: body.source,
+      });
+      const plugins = yield* PluginHost;
+      yield* plugins.emit("play.recorded", {
+        playId: recorded.play.id,
+        trackId: recorded.play.trackId,
+        userId: session.user.id,
+        playedAt: recorded.play.playedAt,
+        durationPlayedMs: recorded.play.durationPlayedMs,
+        source: recorded.play.source,
       });
       if (recorded.queued > 0 && !config.scrobbleOffline) {
         yield* Effect.forkDetach(

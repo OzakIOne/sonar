@@ -1,0 +1,49 @@
+# Observabilité
+
+Le serveur Effect expose trois signaux : logs structurés, métriques et traces. Tout est désactivé par défaut sauf les logs d'accès.
+
+## Logs
+
+`SONAR_LOG_FORMAT=json` installe `Logger.consoleJson` ; `pretty` garde le format lisible. Chaque requête HTTP produit une ligne `http.request` avec :
+
+- `requestId` (repris de `x-request-id` ou généré en UUIDv7) ;
+- `method`, `path`, `status`, `durationMs` ;
+- `fiberId` et `spans` ajoutés par Effect.
+
+La réponse renvoie toujours `x-request-id`, ce qui permet de corréler un incident client avec les logs, les traces et les métriques.
+
+## Métriques
+
+| Nom | Type | Attributs |
+| --- | --- | --- |
+| `sonar_http_requests` | counter | `method`, `status` |
+| `sonar_http_request_duration_ms` | histogram | — |
+| `sonar_library_scans` | counter | — |
+| `sonar_library_scan_duration_ms` | histogram | — |
+| `sonar_scrobble_deliveries` | counter | — |
+
+## Traces
+
+Spans créés :
+
+- `http.request` pour chaque requête, avec `http.method`, `http.route`, `http.request_id` ;
+- `library.scan` autour d'un scan ;
+- `acquisition.run` autour d'une acquisition ;
+- `scrobble.deliver` autour de la livraison Last.fm/ListenBrainz.
+
+Les workers détachés héritent du span parent quand ils sont lancés depuis une requête ; les jobs longs gardent le `requestId` dans leurs logs.
+
+## Export OTLP
+
+```bash
+SONAR_OTLP_ENDPOINT=http://127.0.0.1:4318
+```
+
+`@effect/opentelemetry` exporte les trois signaux vers `/v1/traces`, `/v1/metrics` et `/v1/logs` (HTTP protobuf). Sans endpoint, aucune connexion réseau n'est ouverte. Un collecteur OpenTelemetry, Grafana Alloy ou un backend compatible OTLP peut consommer ces signaux.
+
+## Limites
+
+- Pas de Prometheus `/metrics` : l'export OTLP est le chemin supporté.
+- Pas d'échantillonnage configurable : le SDK garde le comportement par défaut.
+- Les hooks de plugin et les erreurs de plugin sont loggés avec le `requestId` ambiant mais n'ont pas encore de span dédié.
+- Les métriques sont exportées toutes les 15 secondes ; en cas d'arrêt brutal, les dernières valeurs peuvent être perdues.

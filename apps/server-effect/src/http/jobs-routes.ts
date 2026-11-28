@@ -1,8 +1,9 @@
-import { NodeFileSystem } from "@effect/platform-node";
 import { Effect, Layer, Option, Result, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { ServerConfig, serverConfigLayer, type ServerConfigShape } from "../auth/server-config.ts";
-import { databaseLayer } from "../db/database.ts";
+import { ServerConfig } from "../auth/server-config.ts";
+import { BackgroundRuntime } from "../background/runtime.ts";
+import { Duration, Metric } from "effect";
+import { scanDuration, scanRuns } from "../observability/metrics.ts";
 import { scanLibrary } from "../library/scan.ts";
 import * as jobs from "../repositories/jobs.ts";
 import { requireCsrf, requireOwner, requireUser, sessionToken } from "./guards.ts";
@@ -56,16 +57,18 @@ export const getJobRoute = HttpRouter.add(
   ),
 );
 
-const launchScan = (config: ServerConfigShape, jobId: string, full: boolean) =>
-  Effect.forkDetach(
-    Effect.provide(
-      scanLibrary({ jobId, full }),
-      Layer.merge(
-        databaseLayer({ filename: config.databasePath }),
-        Layer.merge(serverConfigLayer(config), NodeFileSystem.layer),
+const launchScan = (jobId: string, full: boolean) =>
+  Effect.gen(function* () {
+    const background = yield* BackgroundRuntime;
+    yield* background.spawn(
+      Effect.timed(scanLibrary({ jobId, full })).pipe(
+        Effect.withSpan("library.scan"),
+        Effect.tap(([duration]) => Metric.update(scanDuration, Duration.toMillis(duration))),
+        Effect.tap(() => Metric.update(scanRuns, 1)),
+        Effect.asVoid,
       ),
-    ),
-  );
+    );
+  });
 
 const waitForJob = (jobId: string) =>
   Effect.gen(function* () {
@@ -110,7 +113,7 @@ export const scanRoute = HttpRouter.add(
       }
 
       const jobId = yield* jobs.createScanJob("scan");
-      yield* launchScan(config, jobId, body.full === true);
+      yield* launchScan(jobId, body.full === true);
 
       if (wait) {
         const finished = yield* waitForJob(jobId);

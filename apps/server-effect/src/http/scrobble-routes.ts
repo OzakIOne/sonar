@@ -1,9 +1,9 @@
-import { NodeFileSystem } from "@effect/platform-node";
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Metric, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { ServerConfig, serverConfigLayer, type ServerConfigShape } from "../auth/server-config.ts";
-import { databaseLayer } from "../db/database.ts";
+import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
 import { PluginHost } from "../plugins/host.ts";
+import { BackgroundRuntime } from "../background/runtime.ts";
+import { scrobbleDeliveries } from "../observability/metrics.ts";
 import * as scrobbles from "../repositories/scrobbles.ts";
 import { deliverForUser } from "../scrobble/delivery.ts";
 import {
@@ -80,12 +80,12 @@ export const createScrobbleRoute = HttpRouter.add(
         source: recorded.play.source,
       });
       if (recorded.queued > 0 && !config.scrobbleOffline) {
-        yield* Effect.forkDetach(
-          Effect.provide(
-            deliverForUser({ userId: session.user.id, config }),
-            Layer.merge(
-              databaseLayer({ filename: config.databasePath }),
-              Layer.merge(serverConfigLayer(config), NodeFileSystem.layer),
+        const background = yield* BackgroundRuntime;
+        yield* background.spawn(
+          deliverForUser({ userId: session.user.id, config }).pipe(
+            Effect.withSpan("scrobble.deliver"),
+            Effect.tap((result) =>
+              Metric.update(scrobbleDeliveries, result.delivered + result.failed),
             ),
           ),
         );

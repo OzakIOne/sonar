@@ -6,3 +6,4 @@ minimumReleaseAgeExclude:
   - effect@4.1.7
   - "@effect/platform-node-shared@4.1.7"
   - "@effect/platform-node@4.1.7"
+  - "@effect/opentelemetry@4.1.7"

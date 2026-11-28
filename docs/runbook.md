@@ -18,6 +18,8 @@
 | `SONAR_ACQUISITION_MANIFEST` | manifeste du provider local | vide |
 | `SONAR_YTMUSIC_IMPORT_PATH` | export JSON par défaut | vide |
 | `SONAR_SCROBBLE_OFFLINE` | coupe la livraison réseau (tests) | `0` |
+| `SONAR_LOG_FORMAT` | logs Effect `pretty` ou `json` | `pretty` |
+| `SONAR_OTLP_ENDPOINT` | export OTLP HTTP (traces, métriques, logs) ; vide = désactivé | vide |
 | `LASTFM_API_KEY` / `LASTFM_SHARED_SECRET` | scrobble Last.fm | vide |
 
 Les secrets vivent dans le Secret Catalog (Bitwarden) : `secret get LASTFM_API_KEY`, jamais dans un fichier du repo.

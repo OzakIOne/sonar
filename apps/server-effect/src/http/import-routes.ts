@@ -1,10 +1,9 @@
 import { realpath } from "node:fs/promises";
 import { resolve, sep } from "node:path";
-import { NodeFileSystem } from "@effect/platform-node";
 import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { ServerConfig, serverConfigLayer, type ServerConfigShape } from "../auth/server-config.ts";
-import { databaseLayer } from "../db/database.ts";
+import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
+import { BackgroundRuntime } from "../background/runtime.ts";
 import { runYtmusicImport } from "../imports/ytmusic.ts";
 import * as imports from "../repositories/imports.ts";
 import { finishJob, startJob } from "../repositories/library.ts";
@@ -107,24 +106,14 @@ export const startImportRoute = HttpRouter.add(
       const path = yield* resolveImportPath(config, rawPath);
       const jobId = yield* startJob("import");
       const importId = yield* imports.insertImport({ userId: session.user.id, jobId });
-      yield* Effect.forkDetach(
-        Effect.provide(
-          Effect.gen(function* () {
-            const result = yield* Effect.result(
-              runYtmusicImport({ importId, path, userId: session.user.id }),
-            );
-            yield* finishJob(
-              jobId,
-              result._tag === "Success" ? "succeeded" : "failed",
-              result,
-              null,
-            );
-          }),
-          Layer.merge(
-            databaseLayer({ filename: config.databasePath }),
-            Layer.merge(serverConfigLayer(config), NodeFileSystem.layer),
-          ),
-        ),
+      const background = yield* BackgroundRuntime;
+      yield* background.spawn(
+        Effect.gen(function* () {
+          const result = yield* Effect.result(
+            runYtmusicImport({ importId, path, userId: session.user.id }),
+          );
+          yield* finishJob(jobId, result._tag === "Success" ? "succeeded" : "failed", result, null);
+        }),
       );
       return yield* HttpServerResponse.json({ importId, jobId }, { status: 202 });
     }),

@@ -1,15 +1,67 @@
-import { Effect, Result } from "effect";
-import { HttpServerResponse } from "effect/http";
+import { Duration, Effect, Metric, Result, Tracer } from "effect";
+import { HttpServerRequest, HttpServerResponse } from "effect/http";
+import { uuidv7 } from "../ids.ts";
+import { httpRequestDuration, httpRequests } from "../observability/metrics.ts";
 import { HttpError, httpError, problemResponse } from "./problem.ts";
+
+const statusOf = (error: unknown): number => (error instanceof HttpError ? error.status : 500);
 
 export const respond = <E, R>(
   effect: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
-): Effect.Effect<HttpServerResponse.HttpServerResponse, never, R> =>
+): Effect.Effect<
+  HttpServerResponse.HttpServerResponse,
+  never,
+  Exclude<R, Tracer.ParentSpan> | HttpServerRequest.HttpServerRequest
+> =>
   Effect.gen(function* () {
-    const result = yield* Effect.result(effect);
-    if (Result.isSuccess(result)) return result.success;
-    const error = result.failure;
-    if (error instanceof HttpError) return problemResponse(error);
-    yield* Effect.logError(error);
-    return problemResponse(httpError(500, "internal_error", "Unexpected server error"));
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const requestId = request.headers["x-request-id"] ?? uuidv7();
+    const method = request.method;
+    const path = new URL(request.url, "http://localhost").pathname;
+    const [duration, result] = yield* Effect.timed(
+      Effect.result(
+        effect.pipe(
+          Effect.withSpan("http.request", {
+            attributes: {
+              "http.method": method,
+              "http.route": path,
+              "http.request_id": requestId,
+            },
+          }),
+          Effect.annotateLogs({ requestId, method, path }),
+        ),
+      ),
+    );
+    let response: HttpServerResponse.HttpServerResponse;
+    let status: number;
+    if (Result.isSuccess(result)) {
+      response = result.success;
+      status = response.status;
+    } else {
+      const failure = result.failure;
+      status = statusOf(failure);
+      response = problemResponse(
+        failure instanceof HttpError
+          ? failure
+          : httpError(500, "internal_error", "Unexpected server error"),
+      );
+      if (!(failure instanceof HttpError)) {
+        yield* Effect.logError(failure).pipe(Effect.annotateLogs({ requestId, method, path }));
+      }
+    }
+    yield* Metric.update(
+      Metric.withAttributes(httpRequests, { method, status: String(status) }),
+      1,
+    );
+    yield* Metric.update(httpRequestDuration, Duration.toMillis(duration));
+    yield* Effect.logInfo("http.request").pipe(
+      Effect.annotateLogs({
+        requestId,
+        method,
+        path,
+        status,
+        durationMs: Math.round(Duration.toMillis(duration)),
+      }),
+    );
+    return HttpServerResponse.setHeader(response, "x-request-id", requestId);
   });

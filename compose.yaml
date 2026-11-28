@@ -8,6 +8,8 @@ services:
       SONAR_VERSION: ${SONAR_VERSION:-1.0.0}
       SONAR_TRANSCODE_CACHE_BYTES: ${SONAR_TRANSCODE_CACHE_BYTES:-2147483648}
       SONAR_PLUGINS_DIR: /app/plugins
+      SONAR_LOG_FORMAT: ${SONAR_LOG_FORMAT:-pretty}
+      SONAR_OTLP_ENDPOINT: ${SONAR_OTLP_ENDPOINT:-}
     volumes:
       - ./data:/data
       - ./plugins:/app/plugins:ro

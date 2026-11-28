@@ -1,7 +1,7 @@
-import { NodeFileSystem } from "@effect/platform-node";
 import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { ServerConfig, serverConfigLayer, type ServerConfigShape } from "../auth/server-config.ts";
+import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
+import { BackgroundRuntime } from "../background/runtime.ts";
 import { createHash } from "node:crypto";
 import { extname } from "node:path";
 import {
@@ -13,7 +13,6 @@ import {
   ensureRemoteCache,
   runAcquisition,
 } from "../acquisition/service.ts";
-import { databaseLayer } from "../db/database.ts";
 import { serveFile } from "../media/serve.ts";
 import * as acquisitions from "../repositories/acquisitions.ts";
 import { requireCsrf, requireOwner, requireUser, sessionToken } from "./guards.ts";
@@ -132,14 +131,9 @@ export const createRequestRoute = HttpRouter.add(
       if (outcome.requestId !== null && outcome.jobId !== null) {
         const requestId = outcome.requestId;
         const jobId = outcome.jobId;
-        yield* Effect.forkDetach(
-          Effect.provide(
-            runAcquisition({ requestId, jobId, config }),
-            Layer.merge(
-              databaseLayer({ filename: config.databasePath }),
-              Layer.merge(serverConfigLayer(config), NodeFileSystem.layer),
-            ),
-          ),
+        const background = yield* BackgroundRuntime;
+        yield* background.spawn(
+          runAcquisition({ requestId, jobId, config }).pipe(Effect.withSpan("acquisition.run")),
         );
       }
       return yield* HttpServerResponse.json(outcome.body, { status: outcome.status });

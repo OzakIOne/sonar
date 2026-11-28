@@ -3,8 +3,8 @@
 | Ticket | Statut |
 | --- | --- |
 | B-001 — vérifier toolchain, clone, build, démarrage | fait |
-| B-002 — remote GitHub + démarrage du timebox | bloqué : remote absent, décision humaine |
-| B-003 — couche REST conforme au contrat | après B-002 |
+| B-002 — fork + branche + timebox | fait le 2026-11-28 |
+| B-003 — couche REST conforme au contrat | en cours |
 | B-004 — moteur de tags (facettes, alias, parents, provenance, précédence) | après B-002 |
 | B-005 — DSL de requête | après B-002 |
 | B-006 — playlists hybrides (pins, exclusions, gel) | après B-002 |
@@ -22,3 +22,10 @@
 ## B-002 — bloqué
 
 Deux conditions manquantes : un remote GitHub pour porter la CI et le fork, et la réservation effective des six semaines. Démarrer sans elles produirait une comparaison bidon. L'écart fonctionnel est documenté dans `apps/server-go/README.md`.
+
+## B-002 — livré
+
+- Fork créé : https://github.com/OzakIOne/navidrome
+- Branche `sonar-arena-b` créée depuis Navidrome v0.64.2, plan `SONAR-ARENA.md` commité et poussé.
+- Timebox du **2026-11-28 au 2027-01-09** ; règlement et jalons dans `docs/spec/arena-b.md`.
+- B-003 démarre par le squelette REST `/api/v1` + auth/CSRF, sans toucher à l'API Subsonic.

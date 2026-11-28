@@ -20,7 +20,7 @@ Point de reprise pour une session humaine ou un agent. Le produit est **utilisab
 | S4 acquisition | local fait, providers bloqués | demande explicite, doublon, idempotence, cache éphémère, `503 provider_unavailable` |
 | S5 intégrations | fait sauf réseau | scrobble signé (faux serveur), import JSON, export CLI+HTTP, runbook |
 | Déploiement | fait | compose `server` + `web` + `caddy`, une origine, health/setup/scan/export vérifiés |
-| Arène B | préparation seule | Navidrome v0.64.2 buildé, `/ping` 200, écarts documentés ; timebox non lancé |
+| Arène B | lancée le 2026-11-28 | fork `OzakIOne/navidrome`, branche `sonar-arena-b`, timebox jusqu'au 2027-01-09 |
 
 ## Décisions en attente (bloquantes)
 

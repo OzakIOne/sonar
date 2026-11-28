@@ -60,7 +60,7 @@ Le paquet `apps/mcp` expose sonar à un client MCP (Claude Desktop, DSH, etc.) :
 SONAR_URL=http://127.0.0.1:8080 SONAR_USERNAME=owner SONAR_PASSWORD='...' pnpm mcp
 ```
 
-Détails, outils et configuration client : [apps/mcp/README.md](apps/mcp/README.md).
+Détails, outils et configuration client : [apps/mcp/README.md](apps/mcp/README.md). Mode HTTP avec token : `pnpm mcp:http` (voir le README).
 
 ## Docker / OrbStack
 
@@ -128,7 +128,7 @@ Passation et décisions en attente : [docs/handoff.md](docs/handoff.md).
 | S3 tags/playlists | fait | conformance : alias, cycle, précédence, héritage, DSL, playlists hybrides, gel |
 | S4 acquisition | local fait, providers réels bloqués | 29/29 conformance ; `503 provider_unavailable` sans credentials |
 | S5 intégrations | fait sauf réseau | scrobble signé testé avec faux serveur, import JSON, export, runbook |
-| Arène B | préparation faite, timebox bloqué | Navidrome v0.64.2 buildé, `/ping` 200, écarts documentés |
+| Arène B | lancée le 2026-11-28 | fork `OzakIOne/navidrome`, branche `sonar-arena-b`, timebox 6 semaines |
 
 Conformance : **30/30** sur base neuve. Checks : `pnpm lint` 0 warning, `pnpm typecheck` 6/6, `pnpm test` 24 fichiers / 88 tests, `pnpm fmt:check` clean.
 

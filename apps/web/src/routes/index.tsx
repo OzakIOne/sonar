@@ -36,6 +36,10 @@ function HomePage() {
   const [playlists, setPlaylists] = createSignal<ReadonlyArray<Playlist>>([]);
   const [moods, setMoods] = createSignal<ReadonlyArray<Tag>>([]);
   const [trackCount, setTrackCount] = createSignal(0);
+  const [fallbackTracks, setFallbackTracks] = createSignal<ReadonlyArray<Track>>([]);
+  const [moodShelves, setMoodShelves] = createSignal<
+    ReadonlyArray<{ readonly tag: Tag; readonly tracks: ReadonlyArray<Track> }>
+  >([]);
 
   onMount(() => {
     void (async () => {
@@ -61,7 +65,25 @@ function HomePage() {
             .filter((tag) => tag.facet === "contexte" || tag.facet === "mood")
             .slice(0, 10),
         );
-        setRecent(await uniqueTracks(8).catch(() => []));
+        const played = await uniqueTracks(8).catch(() => []);
+        setRecent(played);
+        if (played.length === 0) {
+          setFallbackTracks((await api.library.tracks({ limit: 8, sort: "-addedAt" })).items);
+        }
+        const moodTags = tagsPage.items
+          .filter((tag) => tag.facet === "contexte" || tag.facet === "mood")
+          .slice(0, 6);
+        const shelves = await Promise.all(
+          moodTags.map(async (tag) => ({
+            tag,
+            tracks: (
+              await api.library
+                .tracks({ tagId: tag.id, limit: 10 })
+                .catch(() => ({ items: [] as ReadonlyArray<Track> }))
+            ).items,
+          })),
+        );
+        setMoodShelves(shelves.filter((shelf) => shelf.tracks.length > 0));
         setState("ready");
       } catch (error) {
         if (error instanceof SonarApiError && error.status === 401) {
@@ -138,13 +160,15 @@ function HomePage() {
           </div>
         </Show>
 
-        <Show when={recent().length > 0}>
+        <Show when={recent().length > 0 || fallbackTracks().length > 0}>
           <div class="section-head">
-            <h2>Réécouter</h2>
-            <span class="mono muted">ces derniers temps</span>
+            <h2>{recent().length > 0 ? "Réécouter" : "Derniers ajouts"}</h2>
+            <Link to="/library" class="link">
+              Tout voir
+            </Link>
           </div>
           <div class="shelf">
-            <For each={recent()}>
+            <For each={recent().length > 0 ? recent() : fallbackTracks()}>
               {(track) => (
                 <div class="tile">
                   <div class="tile-cover">
@@ -153,7 +177,12 @@ function HomePage() {
                       type="button"
                       class="tile-play"
                       aria-label={`${t("player.play")} ${track.title}`}
-                      onClick={() => playQueue(recent(), recent().indexOf(track))}
+                      onClick={() =>
+                        playQueue(
+                          recent().length > 0 ? recent() : fallbackTracks(),
+                          (recent().length > 0 ? recent() : fallbackTracks()).indexOf(track),
+                        )
+                      }
                     >
                       ▶
                     </button>
@@ -166,13 +195,18 @@ function HomePage() {
           </div>
         </Show>
 
-        <Show when={playlists().length > 0}>
-          <div class="section-head">
-            <h2>De votre bibliothèque</h2>
-            <Link to="/playlists" class="link">
-              Tout voir
-            </Link>
-          </div>
+        <div class="section-head">
+          <h2>De votre bibliothèque</h2>
+          <Link to="/playlists" class="link">
+            Nouvelle playlist
+          </Link>
+        </div>
+        <Show
+          when={playlists().length > 0}
+          fallback={
+            <p class="muted">Aucune playlist pour l'instant — crée la première depuis Playlists.</p>
+          }
+        >
           <div class="shelf">
             <For each={playlists()}>
               {(playlist) => (
@@ -189,6 +223,40 @@ function HomePage() {
             </For>
           </div>
         </Show>
+
+        <For each={moodShelves()}>
+          {(shelf) => (
+            <>
+              <div class="section-head">
+                <h2>{shelf.tag.name}</h2>
+                <Link to="/library" search={{ tagId: shelf.tag.id }} class="link">
+                  Tout voir
+                </Link>
+              </div>
+              <div class="shelf">
+                <For each={shelf.tracks}>
+                  {(track) => (
+                    <div class="tile">
+                      <div class="tile-cover">
+                        <Cover coverId={track.coverId} alt={track.title} />
+                        <button
+                          type="button"
+                          class="tile-play"
+                          aria-label={`${t("player.play")} ${track.title}`}
+                          onClick={() => playQueue(shelf.tracks, shelf.tracks.indexOf(track))}
+                        >
+                          ▶
+                        </button>
+                      </div>
+                      <span class="tile-title">{track.title}</span>
+                      <small>{track.artists.map((artist) => artist.name).join(" · ")}</small>
+                    </div>
+                  )}
+                </For>
+              </div>
+            </>
+          )}
+        </For>
 
         <Show when={albums().length > 0}>
           <div class="section-head">

@@ -21,6 +21,34 @@ Variables :
 
 Le serveur écrit ses logs sur **stderr** ; stdout est réservé au protocole MCP. L'instance doit déjà avoir un owner (`POST /auth/setup` ou écran de connexion).
 
+## Mode HTTP (client distant, token)
+
+```bash
+SONAR_URL=http://127.0.0.1:8080 \
+SONAR_USERNAME=owner SONAR_PASSWORD='...' \
+SONAR_MCP_TOKEN='au moins 16 caractères' \
+SONAR_MCP_HTTP_PORT=8090 \
+pnpm --filter @sonar/mcp start:http
+```
+
+- endpoint : `POST http://127.0.0.1:8090/mcp` (Streamable HTTP, HTTP/JSON) ;
+- auth : `Authorization: Bearer <SONAR_MCP_TOKEN>` — un token absent ou faux répond **401** ;
+- sessions MCP : en-tête `mcp-session-id` renvoyé par `initialize`, à réutiliser pour les appels suivants ; session inconnue → **404** ;
+- écriture autorisée par défaut (création de tags, application de tags, playlists, acquisition explicite) : c'est le mode « modification par prompt LLM ». `SONAR_MCP_READ_ONLY=1` reste disponible pour un bot explorateur ;
+- `SONAR_MCP_HTTP_HOST` permet de choisir l'interface d'écoute (loopback par défaut ; Tailscale si voulu).
+
+Exemple minimal :
+
+```bash
+curl -i -X POST http://127.0.0.1:8090/mcp \
+  -H "Authorization: Bearer $SONAR_MCP_TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"0"}}}'
+```
+
+Vérifié en smoke : `initialize` 200, `tools/list` → **23 outils**, `create_tag` via HTTP 200, mauvais token → 401.
+
 ## Configuration client
 
 Exemple générique (Claude Desktop, DSH, autres clients MCP stdio) :

@@ -1,7 +1,8 @@
 import { request } from "@playwright/test";
 
 export default async function globalSetup(): Promise<void> {
-  const context = await request.newContext({ baseURL: "http://127.0.0.1:8080" });
+  const port = process.env["SONAR_E2E_BACKEND_PORT"] ?? "8080";
+  const context = await request.newContext({ baseURL: `http://127.0.0.1:${port}` });
   const status = await context.get("/api/v1/auth/status");
   const body = (await status.json()) as { setupRequired?: boolean };
   if (body.setupRequired === true) {

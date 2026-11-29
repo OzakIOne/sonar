@@ -1,6 +1,6 @@
 # ADR-0004 — Client TanStack Start v1 + Solid 1.9 épinglé
 
-Statut : accepté (2026-11-27)
+Statut : remplacé par [l’ADR-0013](0013-effect-ui.md) (2026-11-29).
 
 ## Contexte
 

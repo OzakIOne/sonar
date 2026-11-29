@@ -22,8 +22,8 @@ Non-objectifs : EQ/DSP, podcasts/audiobooks, social/partage public, multiroom, p
 
 ## 3. Stack client
 
-- TanStack Start **v1** + Solid, `solid-js` épinglé **1.9.x**. Jamais Solid 2, jamais Effect UI (framework Elm, pas de Solid, pas sur npm).
-- TanStack Query (adaptateur Solid), Tailwind 4, composants possédés (pas de kit dormant).
+- Effect UI (snapshot épinglé, voir [ADR-0013](../adr/0013-effect-ui.md)), Vite, composants et CSS maintenus dans Sonar.
+- Client HTTP généré depuis OpenAPI, indépendant de l’implémentation du backend.
 - PWA : `<audio>` + MediaSession, jamais WebAudio pour la lecture (iOS tue le WebAudio en arrière-plan). Premier octet audio servi par le backend, hors SSR.
 - **FR uniquement** au départ, toutes les chaînes derrière des clés i18n (EN ajouté plus tard sans refactor).
 - CarPlay : impossible en PWA. Nécessite une app iOS native + entitlement Apple → tranche S6+.

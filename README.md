@@ -27,9 +27,9 @@ pnpm --filter @sonar/server-effect server      # backend sur 127.0.0.1:8080
 pnpm --filter @sonar/web dev                   # http://localhost:3000
 ```
 
-En développement, `/sonar-api` est proxifié vers le backend par un middleware Vite (TanStack Start réserve `/api`). Pour pointer ailleurs : `SONAR_DEV_BACKEND=http://127.0.0.1:8080` et `VITE_SONAR_API_URL=/sonar-api`.
+Le client utilise Effect UI. En développement, Vite proxifie `/sonar-api` vers le backend. Pour changer le backend, renseigner `SONAR_DEV_BACKEND` ; le client garde `/sonar-api` par défaut.
 
-Production : `pnpm --filter @sonar/web build`, puis `node apps/web/.output/server/index.mjs` derrière un reverse proxy qui sert l'app et `/api` sur la **même origine** (cookies de session). Aucun CORS n'est ouvert.
+Production : `pnpm --filter @sonar/web build` génère le client statique et son service worker dans `apps/web/.output/public`. Servir ce répertoire avec repli sur `index.html` pour les navigations ; Docker Compose configure Caddy pour servir le client et `/api` sur la **même origine** (cookies de session). Aucun CORS n'est ouvert.
 
 Le shell S2 est fonctionnel (session, bibliothèque, albums, artistes, tags, playlists, console DSL, file, hors-ligne, découverte). Les écrans de la variante de layout restent à choisir : voir [docs/tickets/S2.md](docs/tickets/S2.md).
 

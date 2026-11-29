@@ -35,20 +35,18 @@ Chaque tranche suit cet ordre. Ne jamais sauter une étape parce que « c'est é
 | --- | --- |
 | Backend A | TypeScript, Effect 4.x, Node ≥ 22, SQLite (WAL), ffmpeg |
 | Backend B | Go, fork Navidrome, même contrat |
-| Client | TanStack Start v1, Solid 1.9.x **épinglé**, TanStack Query, Tailwind 4 |
+| Client | Effect UI (snapshot épinglé), Vite, CSS Sonar |
 | Tests | Vitest, suite de conformité HTTP pilotée par le contrat |
 | Lint/format | Oxlint type-aware + Oxfmt |
 | Emballage | pnpm 12, monorepo |
 | Déploiement | docker compose (OrbStack sur Mac), mode natif pour le dev |
 
-### Solid — garde-fous
+### Effect UI — garde-fous
 
-La doc officielle de TanStack Start pour Solid est dérivée du React. Donc :
-
-- Interdit : `useState`, `useEffect`, `useMemo`, props drilling, règles de hooks React, `React.*`.
-- Autorité : `createSignal`, `createStore`, `createResource`, `createEffect`, `Show`, `For`, `Index`, `onMount`, `batch`.
-- Interdit : `solid-js` 2.x, `@tanstack/*-start` hors v1 stable, Effect UI.
-- Toute intégration non documentée côté Solid se prouve par un test qui tourne, sinon elle n'entre pas.
+- Les transitions de `Model` sont pures ; les effets passent par les commandes, requêtes, abonnements et montages du runtime.
+- Le client parle aux backends via `@sonar/api-client`, pas via les services de `server-effect`.
+- Les composants avec un brouillon ou des requêtes associés à une entité sont identifiés par la clé de cette entité.
+- Vérifier les API dans la documentation du snapshot installé, puis dans un test qui tourne.
 
 ### Effect — garde-fous
 

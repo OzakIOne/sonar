@@ -1,4 +1,6 @@
-# S2 — client web (TanStack Start + Solid)
+# S2 — client web
+
+Pile actuelle : [Effect UI et Vite](../../adr/0013-effect-ui.md). Les exigences ci-dessous sont indépendantes du moteur de rendu.
 
 Statut : **spécification rédigée, décision de layout en attente**. Aucun code de client avant que la variante soit choisie dans `docs/tickets/S2.md`.
 

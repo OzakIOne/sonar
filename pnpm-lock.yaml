@@ -294,6 +294,12 @@ importers:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560
         version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.1.7)
+      '@effect/ui-devtools':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@df04560
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@df04560(@effect/platform-node@4.1.7(effect@4.1.7)(redis@6.4.0(@opentelemetry/api@1.10.0)))(@effect/ui-kit@https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@df04560(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.1.7))(effect@4.1.7))(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.1.7))(effect@4.1.7)
+      '@effect/ui-kit':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@df04560
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@df04560(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.1.7))(effect@4.1.7)
       '@sonar/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
@@ -304,6 +310,9 @@ importers:
         specifier: 4.1.7
         version: 4.1.7
     devDependencies:
+      '@effect/platform-node':
+        specifier: 4.1.7
+        version: 4.1.7(effect@4.1.7)(redis@6.4.0(@opentelemetry/api@1.10.0))
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
@@ -390,6 +399,26 @@ packages:
     resolution: {integrity: sha512-xefsa1OXteTe4zJBFt0ze0B0lE7kHq6OYtyqqgACv8CzwEhuGw/0HDLrms3FbEr2ZDJn8t+HGtUQAjO5dvfcpA==}
     peerDependencies:
       effect: ^4.1.7
+
+  '@effect/ui-devtools@https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@df04560':
+    resolution: {integrity: sha512-Yzug292IDLyD6+WAAsFqKT68ztBw3T/sYwcVAjtuRqADVwXXyyodjJoh4bh8p31xdid9YOceljfR8V19gJKUsg==, tarball: https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@df04560}
+    version: 0.0.0
+    hasBin: true
+    peerDependencies:
+      '@effect/platform-node': ^4.1.4
+      '@effect/ui': ^0.0.0
+      '@effect/ui-kit': ^0.0.0
+      effect: ^4.1.4
+    peerDependenciesMeta:
+      '@effect/platform-node':
+        optional: true
+
+  '@effect/ui-kit@https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@df04560':
+    resolution: {integrity: sha512-gcbhHOSc6puhEV9VCSl7XJ1S8ekCYbwuEspvifc0Fdy/9zepQEUXtv1R6CgTnpfr88m5jT6xRd4SqiY2mjbjuw==, tarball: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@df04560}
+    version: 0.0.0
+    peerDependencies:
+      '@effect/ui': ^0.0.0
+      effect: ^4.1.6
 
   '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560':
     resolution: {integrity: sha512-eAKpq/rTdpWW/9GgYbCzUratv9rYV2ViQ8GEdi381GPhJStdy/LoQC41lPCE/XtaWIqO7wT07IBlckZiJX+6yQ==, tarball: https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560}
@@ -1901,6 +1930,19 @@ snapshots:
 
   '@effect/sql-sqlite-node@4.1.7(effect@4.1.7)':
     dependencies:
+      effect: 4.1.7
+
+  '@effect/ui-devtools@https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@df04560(@effect/platform-node@4.1.7(effect@4.1.7)(redis@6.4.0(@opentelemetry/api@1.10.0)))(@effect/ui-kit@https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@df04560(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.1.7))(effect@4.1.7))(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.1.7))(effect@4.1.7)':
+    dependencies:
+      '@effect/ui': https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.1.7)
+      '@effect/ui-kit': https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@df04560(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.1.7))(effect@4.1.7)
+      effect: 4.1.7
+    optionalDependencies:
+      '@effect/platform-node': 4.1.7(effect@4.1.7)(redis@6.4.0(@opentelemetry/api@1.10.0))
+
+  '@effect/ui-kit@https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@df04560(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.1.7))(effect@4.1.7)':
+    dependencies:
+      '@effect/ui': https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.1.7)
       effect: 4.1.7
 
   '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.1.7)':

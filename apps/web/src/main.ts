@@ -14,8 +14,14 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
   void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
 }
 
+const devTools = import.meta.env.DEV
+  ? await import("@effect/ui-devtools").then((module) =>
+      module.DevTools.layer({ position: "BottomRight" }),
+    )
+  : Layer.empty;
+
 BrowserHost.mount(App, Router.props(AppRoute), container).pipe(
-  Layer.provide(Layer.merge(BrowserRouter.layer({ routes: AppRoute }), Query.layer())),
+  Layer.provide(Layer.mergeAll(BrowserRouter.layer({ routes: AppRoute }), Query.layer(), devTools)),
   Layer.launch,
   Effect.runFork,
 );

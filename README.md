@@ -29,6 +29,8 @@ pnpm --filter @sonar/web dev                   # http://localhost:3000
 
 Le client utilise Effect UI. En développement, Vite proxifie `/sonar-api` vers le backend. Pour changer le backend, renseigner `SONAR_DEV_BACKEND` ; le client garde `/sonar-api` par défaut.
 
+En développement uniquement, Effect UI DevTools inspecte l'application : bouton dans le coin bas droit (timeline des messages, modèle, chaîne causale, time travel). Le serveur MCP qui l'accompagne écoute sur `http://127.0.0.1:4785/mcp` et démarre avec `pnpm --filter @sonar/web dev` ; `.mcp.json` le déclare pour les agents qui lisent ce fichier. Ses outils `list_sessions`, `list_instances`, `get_state`, `diff_state`, `find_instances`, `dispatch` et `wait` permettent de lire et piloter la page ouverte. Le port est fixé dans `apps/web/vite.config.ts` (`DevToolsVite.plugin({ port: 4785 })`).
+
 Production : `pnpm --filter @sonar/web build` génère le client statique et son service worker dans `apps/web/.output/public`. Servir ce répertoire avec repli sur `index.html` pour les navigations ; Docker Compose configure Caddy pour servir le client et `/api` sur la **même origine** (cookies de session). Aucun CORS n'est ouvert.
 
 Le shell S2 est fonctionnel (session, bibliothèque, albums, artistes, tags, playlists, console DSL, file, hors-ligne, découverte). Les écrans de la variante de layout restent à choisir : voir [docs/tickets/S2.md](docs/tickets/S2.md).

@@ -1,3 +1,4 @@
+import { DevToolsVite } from "@effect/ui-devtools/node";
 import { request as httpRequest } from "node:http";
 import { defineConfig, type Plugin } from "vite";
 
@@ -40,5 +41,5 @@ export default defineConfig({
   server: { port: 3000 },
   resolve: { tsconfigPaths: true },
   build: { outDir: ".output/public" },
-  plugins: [backendProxy(backend)],
+  plugins: [backendProxy(backend), DevToolsVite.plugin({ port: 4785, dispatch: true })],
 });

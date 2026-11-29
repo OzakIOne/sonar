@@ -22,15 +22,9 @@ COPY scripts/build-sw.mjs scripts/build-sw.mjs
 
 RUN pnpm --filter @sonar/web build
 
-FROM node:24-bookworm-slim
+FROM caddy:2-alpine
 
-WORKDIR /app
-COPY --from=build /app/apps/web/.output ./.output
-
-ENV NODE_ENV=production \
-    PORT=3000 \
-    HOST=0.0.0.0
+COPY --from=build /app/apps/web/.output/public /srv
+COPY apps/web/Caddyfile /etc/caddy/Caddyfile
 
 EXPOSE 3000
-
-CMD ["node", ".output/server/index.mjs"]

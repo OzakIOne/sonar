@@ -1,11 +1,15 @@
-import { createSignal } from "solid-js";
 import type { User } from "@sonar/api-client";
 import { api } from "./client.ts";
+import { makeState } from "./state.ts";
 
-const [user, setUser] = createSignal<User | null>(null);
-const [ready, setReady] = createSignal(false);
+const state = makeState<{ readonly user: User | null; readonly ready: boolean }>({
+  user: null,
+  ready: false,
+});
 
-export const session = { user, ready };
+export const session = { changes: state.changes };
+
+const setUser = (user: User | null): void => state.set({ user, ready: true });
 
 let bootstrap: Promise<void> | null = null;
 
@@ -17,11 +21,9 @@ export const bootstrapSession = (): Promise<void> => {
 const loadSession = async (): Promise<void> => {
   try {
     const me = await api.auth.me();
-    setUser(me.user);
+    if (!state.get().ready) setUser(me.user);
   } catch {
-    setUser(null);
-  } finally {
-    setReady(true);
+    if (!state.get().ready) setUser(null);
   }
 };
 

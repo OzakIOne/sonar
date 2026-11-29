@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { readdir, writeFile } from "node:fs/promises";
+import { readFile, readdir, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { join, relative } from "node:path";
 
-const root = new URL("../apps/web/.output/public", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../apps/web/.output/public", import.meta.url));
 const walk = async (dir) => {
   const entries = await readdir(dir, { withFileTypes: true });
   const files = [];
@@ -14,13 +15,21 @@ const walk = async (dir) => {
   return files;
 };
 
-const files = await walk(root);
-const assets = files
-  .filter((path) => !path.endsWith("sw.js"))
-  .map((path) => `/${relative(root, path)}`)
-  .filter((path) => !path.includes("favicon"));
-const manifest = ["/", ...assets];
-const version = createHash("sha256").update(manifest.join("\n")).digest("hex").slice(0, 12);
+const files = (await walk(root))
+  .map((path) => relative(root, path))
+  .filter((path) => path !== "sw.js" && path !== "mobile-preview.html")
+  .sort();
+const manifest = files.map((path) => `/${path}`);
+const hash = createHash("sha256");
+for (const path of files) {
+  hash.update(JSON.stringify(path));
+  hash.update(
+    createHash("sha256")
+      .update(await readFile(join(root, path)))
+      .digest(),
+  );
+}
+const version = hash.digest("hex").slice(0, 12);
 
 const source = `const CACHE_PREFIX = "sonar-shell-";
 const VERSION = CACHE_PREFIX + "${version}";
@@ -28,7 +37,7 @@ const PRECACHE = ${JSON.stringify(manifest)};
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(VERSION).then((cache) => cache.addAll(PRECACHE)).then(() => self.skipWaiting()),
+    caches.open(VERSION).then((cache) => cache.addAll(PRECACHE)),
   );
 });
 
@@ -52,6 +61,7 @@ const bypass = (url) =>
   url.pathname.startsWith("/sonar-api/") ||
   url.pathname === "/health" ||
   url.pathname === "/version" ||
+  url.pathname === "/openapi.json" ||
   url.pathname.startsWith("/download/");
 
 self.addEventListener("fetch", (event) => {
@@ -62,35 +72,20 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response.ok && response.type === "basic") {
-            const copy = response.clone();
-            caches.open(VERSION).then((cache) => cache.put(request, copy)).catch(() => {});
-          }
-          return response;
-        })
-        .catch(async () => (await caches.match(request)) ?? (await caches.match("/")) ?? Response.error()),
+      fetch(request).catch(async () =>
+        (await caches.match("/index.html", { cacheName: VERSION })) ?? Response.error(),
+      ),
     );
     return;
   }
 
-  event.respondWith(
-    caches.match(request).then(
-      (cached) =>
-        cached ??
-        fetch(request).then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(VERSION).then((cache) => cache.put(request, copy)).catch(() => {});
-          }
-          return response;
-        }),
-    ),
-  );
+  if (PRECACHE.includes(url.pathname)) {
+    event.respondWith(
+      caches.match(url.pathname, { cacheName: VERSION, ignoreVary: true }).then((cached) => cached ?? fetch(request)),
+    );
+  }
 });
 `;
 
 await writeFile(join(root, "sw.js"), source);
-await writeFile(new URL("../apps/web/public/sw.js", import.meta.url).pathname, source);
 console.log(`service worker: ${manifest.length} entries, ${version}`);

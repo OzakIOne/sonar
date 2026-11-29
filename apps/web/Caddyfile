@@ -1,0 +1,20 @@
+{
+	auto_https off
+	admin off
+}
+
+:3000 {
+	root * /srv
+	@documents {
+		method GET HEAD
+		header Accept *text/html*
+		not path /assets/* /api/* /sonar-api/* /download/* /health /version /openapi.json /sw.js /manifest.webmanifest /icon.svg /favicon.ico
+	}
+	handle @documents {
+		try_files {path} /index.html
+		file_server
+	}
+	handle {
+		file_server
+	}
+}

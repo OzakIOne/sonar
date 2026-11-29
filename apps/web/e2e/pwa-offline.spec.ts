@@ -1,21 +1,15 @@
 import { expect, test } from "@playwright/test";
 
-const base = process.env["PWA_BASE_URL"];
-
-test.skip(base === undefined, "requires a production server through e2e:pwa");
-
-test("PWA : le shell démarre hors-ligne depuis le précache", async ({ page, context }) => {
-  await page.goto(`${base}/login`);
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready;
-  });
-  await page.waitForTimeout(800);
+test("PWA : recharge le shell et ouvre une route inédite hors ligne", async ({ page, context }) => {
+  await page.goto("/login");
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 
   await context.setOffline(true);
   try {
     await page.reload();
-    await expect(page.getByText("sonar").first()).toBeVisible();
-    await page.screenshot({ path: "/tmp/sonar-e2e-shots/pwa-offline.png" });
+    await expect(page.getByRole("link", { name: "sonar", exact: true })).toBeVisible();
+    await page.goto("/offline");
+    await expect(page.getByRole("heading", { name: /hors.ligne/i })).toBeVisible();
   } finally {
     await context.setOffline(false);
   }

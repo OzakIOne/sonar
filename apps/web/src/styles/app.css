@@ -446,6 +446,61 @@ h2 {
   gap: 8px;
   margin-bottom: 10px;
 }
+.ui-select {
+  min-height: 36px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+.ui-select:hover {
+  border-color: var(--muted);
+}
+.ui-select:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .ui-select {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+}
+@supports (appearance: base-select) {
+  .ui-select,
+  .ui-select::picker(select) {
+    appearance: base-select;
+  }
+  .ui-select::picker(select) {
+    margin-top: 4px;
+    padding: 4px;
+    border: 1px solid var(--input);
+    border-radius: var(--radius);
+    background: var(--card);
+    color: var(--fg);
+    box-shadow: 0 8px 24px #0006;
+  }
+  .ui-select::picker-icon {
+    color: var(--muted);
+  }
+  .ui-select option {
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: calc(var(--radius) - 4px);
+  }
+  .ui-select option:hover,
+  .ui-select option:focus-visible {
+    background: #252a35;
+  }
+  .ui-select option::checkmark {
+    color: var(--accent);
+  }
+}
 .inline-form input {
   flex: 1;
   background: var(--bg);
@@ -651,7 +706,14 @@ h3 {
   padding-top: 12vh;
   z-index: 40;
 }
+.palette-dismiss {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: transparent;
+}
 .palette {
+  position: relative;
   width: min(620px, 92vw);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -667,7 +729,10 @@ h3 {
   padding: 12px 14px;
   font-size: 13px;
   color: var(--fg);
-  outline: none;
+}
+.palette input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 .palette-list {
   max-height: 46vh;

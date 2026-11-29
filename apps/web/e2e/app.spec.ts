@@ -32,10 +32,14 @@ test("bibliothèque, recherche et lecture", async ({ page }) => {
   const play = page.getByRole("button", { name: /Lire / }).first();
   await play.click();
   await expect(page.locator(".player")).toBeVisible();
-  await page.waitForTimeout(2500);
-  const metadata = await page.evaluate(() => navigator.mediaSession.metadata?.title ?? "");
-  expect(metadata.length).toBeGreaterThan(0);
+  const title = await page.locator(".player .title span").innerText();
+  await expect.poll(() => page.evaluate(() => navigator.mediaSession.metadata?.title)).toBe(title);
   await page.screenshot({ path: `${shots}/player.png` });
+
+  await page.getByRole("link", { name: "File d'attente" }).first().click();
+  await expect(page.getByRole("heading", { name: "File d'attente" })).toBeVisible();
+  await expect(page.locator(".player .title span")).toHaveText(title);
+  await expect.poll(() => page.evaluate(() => navigator.mediaSession.metadata?.title)).toBe(title);
 });
 
 test("album, tags et page playlists", async ({ page }) => {
@@ -64,7 +68,11 @@ test("tags : création puis application à un album", async ({ page }) => {
   await page.getByRole("link", { name: "Tags" }).first().click();
   await expect(page.getByRole("heading", { name: "Tags" })).toBeVisible();
   const create = page.locator("form").filter({ hasText: "Nouveau tag" });
-  await create.getByRole("combobox").selectOption("custom");
+  const facet = create.getByRole("combobox", { name: "Facette" });
+  await facet.selectOption("bpm");
+  await expect(facet).toHaveValue("bpm");
+  await expect(facet).toHaveCSS("appearance", "base-select");
+  await facet.selectOption("custom");
   await create.getByPlaceholder("slug").fill(`e2e-${Date.now()}`);
   await create.getByPlaceholder("nom").fill("E2E Album");
   await create.getByPlaceholder("nom").press("Enter");
@@ -145,6 +153,27 @@ test("plugins : liste et page d'exemple", async ({ page }) => {
   await expect(page.getByText("Écoutes enregistrées")).toBeVisible();
   await page.getByRole("button", { name: "Réinitialiser" }).click();
   await page.screenshot({ path: `${shots}/plugin-detail.png` });
+});
+
+test("la palette rend le focus à la recherche et navigue au clavier", async ({ page }) => {
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("region", { name: "Palette de commandes" });
+  const search = palette.getByRole("textbox", { name: "Recherche" });
+  await expect(search).toBeFocused();
+  await search.fill("albums");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/\/albums$/);
+  await expect(palette).toBeHidden();
+});
+
+test("la déconnexion revient à la connexion sans données de session", async ({ page }) => {
+  await page.getByRole("link", { name: "Bibliothèque" }).first().click();
+  await expect(page.getByText(/12 pistes/)).toBeVisible();
+  await page.getByRole("button", { name: "Se déconnecter" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByLabel("Identifiant")).toBeVisible();
+  await page.goto("/library");
+  await expect(page.getByText(/12 pistes/)).toHaveCount(0);
 });
 
 test("mobile : onglets et navigation", async ({ page }) => {

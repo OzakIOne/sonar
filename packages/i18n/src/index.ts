@@ -2,6 +2,14 @@ export type Locale = "fr" | "en";
 
 export const catalogs = {
   fr: {
+    "nav.home": "Accueil",
+    "nav.albums": "Albums",
+    "nav.artists": "Artistes",
+    "nav.discover": "Découvrir",
+    "nav.offline": "Hors-ligne",
+    "nav.imports": "Imports",
+    "nav.plugins": "Plugins",
+    "nav.notFound": "Page introuvable.",
     "nav.library": "Bibliothèque",
     "nav.search": "Recherche",
     "nav.playlists": "Playlists",
@@ -37,9 +45,18 @@ export const catalogs = {
     "error.retry": "Réessayer",
     "auth.signIn": "Se connecter",
     "auth.signOut": "Se déconnecter",
+    "auth.signOutFailed": "Déconnexion impossible.",
     "auth.invalid": "Identifiants refusés.",
   },
   en: {
+    "nav.home": "Home",
+    "nav.albums": "Albums",
+    "nav.artists": "Artists",
+    "nav.discover": "Discover",
+    "nav.offline": "Offline",
+    "nav.imports": "Imports",
+    "nav.plugins": "Plugins",
+    "nav.notFound": "Page not found.",
     "nav.library": "Library",
     "nav.search": "Search",
     "nav.playlists": "Playlists",
@@ -75,6 +92,7 @@ export const catalogs = {
     "error.retry": "Retry",
     "auth.signIn": "Sign in",
     "auth.signOut": "Sign out",
+    "auth.signOutFailed": "Could not sign out.",
     "auth.invalid": "Credentials rejected.",
   },
 } as const satisfies Record<Locale, Record<string, string>>;

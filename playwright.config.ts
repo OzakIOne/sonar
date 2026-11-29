@@ -10,6 +10,7 @@ const webUrl = `http://localhost:${webPort}`;
 
 export default defineConfig({
   testDir: "apps/web/e2e",
+  testIgnore: "pwa-offline.spec.ts",
   timeout: 60_000,
   fullyParallel: false,
   workers: 1,

@@ -1,8 +1,5 @@
 import { request as httpRequest } from "node:http";
-import { tanstackStart } from "@tanstack/solid-start/plugin/vite";
-import { nitro } from "nitro/vite";
 import { defineConfig, type Plugin } from "vite";
-import viteSolid from "vite-plugin-solid";
 
 const backend = process.env["SONAR_DEV_BACKEND"] ?? "http://127.0.0.1:8080";
 
@@ -42,5 +39,6 @@ const backendProxy = (target: string): Plugin => ({
 export default defineConfig({
   server: { port: 3000 },
   resolve: { tsconfigPaths: true },
-  plugins: [backendProxy(backend), tanstackStart(), viteSolid({ ssr: true }), nitro()],
+  build: { outDir: ".output/public" },
+  plugins: [backendProxy(backend)],
 });

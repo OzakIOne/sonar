@@ -1,91 +1,136 @@
-import { createSignal } from "solid-js";
 import type { Track } from "@sonar/api-client";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import * as Stream from "effect/Stream";
 import { api } from "./client.ts";
 import { offline } from "./offline.ts";
 
-const [queue, setQueue] = createSignal<ReadonlyArray<Track>>([]);
-const [index, setIndex] = createSignal(-1);
-const [playing, setPlaying] = createSignal(false);
-const [position, setPosition] = createSignal(0);
-const [scrobbled, setScrobbled] = createSignal(false);
+interface PlayerState {
+  readonly queue: ReadonlyArray<Track>;
+  readonly index: number;
+  readonly playing: boolean;
+  readonly position: number;
+  readonly scrobbled: boolean;
+}
 
-const current = () => queue()[index()] ?? null;
+const initialState: PlayerState = {
+  queue: [],
+  index: -1,
+  playing: false,
+  position: 0,
+  scrobbled: false,
+};
 
-export const player = { queue, index, current, playing, position };
+const stateAtom = Atom.make(initialState).pipe(Atom.keepAlive);
+
+const currentOf = (state: PlayerState): Track | null => state.queue[state.index] ?? null;
+
+const playerRegistry = AtomRegistry.make();
+const folded = stateAtom.pipe(Atom.map(currentOf));
+playerRegistry.mount(stateAtom);
+
+const read = (): PlayerState => playerRegistry.get(stateAtom);
+
+const write = (update: (state: PlayerState) => PlayerState): void => {
+  playerRegistry.update(stateAtom, update);
+};
+
+const restart = (state: PlayerState, index: number): PlayerState => ({
+  ...state,
+  index,
+  position: 0,
+  scrobbled: false,
+  playing: true,
+});
+
+const completeScrobble = (track: Track, value: number): void => {
+  void api.scrobbles
+    .create({
+      trackId: track.id,
+      playedAt: new Date().toISOString(),
+      durationPlayedMs: Math.round(value * 1000),
+      source: "pwa",
+    })
+    .catch(() => undefined);
+};
+
+const snapshots = (): Stream.Stream<PlayerState> =>
+  AtomRegistry.toStream(playerRegistry, stateAtom);
+
+export const player = {
+  queue: (): ReadonlyArray<Track> => read().queue,
+  index: (): number => read().index,
+  current: (): Track | null => playerRegistry.get(folded),
+  playing: (): boolean => read().playing,
+  position: (): number => read().position,
+  changes: snapshots,
+  states: (): Stream.Stream<Track | null> => AtomRegistry.toStream(playerRegistry, folded),
+};
 
 export const playQueue = (tracks: ReadonlyArray<Track>, start: number): void => {
-  setQueue(tracks);
-  setIndex(start);
-  setPosition(0);
-  setScrobbled(false);
-  setPlaying(true);
+  write((state) => restart({ ...state, queue: [...tracks] }, start));
 };
 
 export const enqueue = (track: Track): void => {
-  setQueue((existing) => [...existing, track]);
+  write((state) => ({ ...state, queue: [...state.queue, track] }));
 };
 
 export const removeAt = (position: number): void => {
-  setQueue((existing) => existing.filter((_, itemIndex) => itemIndex !== position));
-  setIndex((existing) => {
-    if (position < existing) return existing - 1;
-    if (position === existing)
-      return existing === 0 && queue().length === 0 ? -1 : Math.max(0, existing - 1);
-    return existing;
+  write((state) => {
+    const queue = state.queue.filter((_, itemIndex) => itemIndex !== position);
+    const index =
+      position < state.index
+        ? state.index - 1
+        : position === state.index
+          ? queue.length === 0
+            ? -1
+            : Math.max(0, state.index - 1)
+          : state.index;
+    if (position !== state.index && queue.length > 0) return { ...state, queue, index };
+    return {
+      ...restart(state, index),
+      queue,
+      playing: queue.length === 0 ? false : state.playing,
+    };
   });
-  if (position === index() || queue().length === 0) {
-    setPosition(0);
-    setScrobbled(false);
-  }
 };
 
 export const clearQueue = (): void => {
-  setQueue([]);
-  setIndex(-1);
-  setPosition(0);
-  setScrobbled(false);
+  write((state) => ({ ...state, queue: [], index: -1, position: 0, scrobbled: false }));
 };
 
 export const next = (): boolean => {
-  const upcoming = index() + 1;
-  if (upcoming >= queue().length) return false;
-  setIndex(upcoming);
-  setPosition(0);
-  setScrobbled(false);
-  setPlaying(true);
+  const state = read();
+  const upcoming = state.index + 1;
+  if (upcoming >= state.queue.length) return false;
+  write((current) => restart(current, upcoming));
   return true;
 };
 
 export const previous = (): boolean => {
-  const earlier = index() - 1;
+  const state = read();
+  const earlier = state.index - 1;
   if (earlier < 0) return false;
-  setIndex(earlier);
-  setPosition(0);
-  setScrobbled(false);
-  setPlaying(true);
+  write((current) => restart(current, earlier));
   return true;
 };
 
 export const setPlayingState = (value: boolean): void => {
-  setPlaying(value);
+  write((state) => (state.playing === value ? state : { ...state, playing: value }));
 };
 
 export const setPositionState = (value: number): void => {
-  setPosition(value);
-  const track = current();
-  if (track === null || scrobbled()) return;
-  const threshold = Math.min(240, track.durationMs / 2000);
-  if (value >= threshold) {
-    setScrobbled(true);
-    void api.scrobbles
-      .create({
-        trackId: track.id,
-        playedAt: new Date().toISOString(),
-        durationPlayedMs: Math.round(value * 1000),
-        source: "pwa",
-      })
-      .catch(() => undefined);
-  }
+  const state = read();
+  if (state.position === value) return;
+  const track = currentOf(state);
+  const crossed =
+    track !== null && !state.scrobbled && value >= Math.min(240, track.durationMs / 2000);
+  write((current) => ({
+    ...current,
+    position: value,
+    scrobbled: current.scrobbled || crossed,
+  }));
+  if (crossed) completeScrobble(track, value);
 };
 
 export const streamUrlFor = async (track: Track): Promise<string> => {

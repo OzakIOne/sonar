@@ -1,10 +1,7 @@
-import { createSignal } from "solid-js";
 import type { Playlist } from "@sonar/api-client";
+import { makeState } from "./state.ts";
 
-const [playlist, setPlaylist] = createSignal<Playlist | null>(null);
+const state = makeState<Playlist | null>(null);
 
-export const inspector = { playlist };
-
-export const focusPlaylist = (value: Playlist | null): void => {
-  setPlaylist(value);
-};
+export const inspector = { playlist: state.get, changes: state.changes };
+export const focusPlaylist = state.set;

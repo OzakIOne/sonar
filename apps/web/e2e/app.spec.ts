@@ -12,6 +12,14 @@ test.beforeEach(async ({ page }) => {
   await page.screenshot({ path: `${shots}/home.png` });
 });
 
+test("la recherche d’accueil ouvre la bibliothèque au clavier", async ({ page }) => {
+  const search = page.getByRole("searchbox", { name: "Recherche" });
+  await search.fill("nuit");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/\/library\?q=nuit/);
+  await expect(page.getByText(/Nuit Blanche/).first()).toBeVisible();
+});
+
 test("bibliothèque, recherche et lecture", async ({ page }) => {
   await page.getByRole("link", { name: "Bibliothèque" }).first().click();
   await expect(page.getByRole("heading", { name: "Bibliothèque" })).toBeVisible();
@@ -144,6 +152,8 @@ test("mobile : onglets et navigation", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".tabs")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Accueil" })).toBeVisible();
-  await expect(page.getByText(/12 pistes/).first()).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Recherche" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Chercher" })).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.screenshot({ path: `${shots}/mobile-home.png` });
 });

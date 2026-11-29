@@ -1,8 +1,17 @@
 import { createFileRoute, useNavigate } from "@tanstack/solid-router";
 import { Show, createSignal, onMount } from "solid-js";
-import { api } from "../lib/client.ts";
 import { SonarApiError } from "@sonar/api-client";
 import { createTranslator } from "@sonar/i18n";
+import { Button } from "../components/ui/button.tsx";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "../components/ui/card.tsx";
+import { Input } from "../components/ui/input.tsx";
+import { api } from "../lib/client.ts";
 import { signIn, signUp } from "../lib/session.ts";
 
 const t = createTranslator("fr");
@@ -12,11 +21,7 @@ const field = (data: FormData, name: string): string => {
   return typeof value === "string" ? value : "";
 };
 
-export const Route = createFileRoute("/login")({
-  component: LoginPage,
-});
-
-function LoginPage() {
+const LoginPage = () => {
   const navigate = useNavigate();
   const [error, setError] = createSignal("");
   const [mode, setMode] = createSignal<"login" | "setup">("login");
@@ -65,29 +70,43 @@ function LoginPage() {
   };
 
   return (
-    <section>
-      <h1>{mode() === "setup" ? "Créer le compte" : t("auth.signIn")}</h1>
-      <p class="sub">
-        {mode() === "setup"
-          ? "Premier démarrage : ce compte sera le propriétaire de l'instance."
-          : "sonar — musique auto-hébergée."}
-      </p>
-      <form class="panel login" onSubmit={submit}>
-        <label>
-          Identifiant
-          <input name="username" autocomplete="username" required autofocus />
-        </label>
-        <label>
-          Mot de passe
-          <input name="password" type="password" autocomplete="current-password" required />
-        </label>
-        <button type="submit" class="primary">
-          {t("auth.signIn")}
-        </button>
-        <Show when={error().length > 0}>
-          <p class="error">{error()}</p>
-        </Show>
-      </form>
-    </section>
+    <Card class="login-panel">
+      <CardHeader>
+        <CardTitle as="h1">{mode() === "setup" ? "Créer le compte" : t("auth.signIn")}</CardTitle>
+        <CardDescription>
+          {mode() === "setup"
+            ? "Premier démarrage : ce compte sera le propriétaire de l'instance."
+            : "sonar — musique auto-hébergée."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form class="login-form" onSubmit={submit}>
+          <div class="login-field">
+            <label for="login-username">Identifiant</label>
+            <Input id="login-username" name="username" autocomplete="username" required autofocus />
+          </div>
+          <div class="login-field">
+            <label for="login-password">Mot de passe</label>
+            <Input
+              id="login-password"
+              name="password"
+              type="password"
+              autocomplete={mode() === "setup" ? "new-password" : "current-password"}
+              required
+            />
+          </div>
+          <Show when={error().length > 0}>
+            <p class="error" role="alert">
+              {error()}
+            </p>
+          </Show>
+          <Button type="submit">{t("auth.signIn")}</Button>
+        </form>
+      </CardContent>
+    </Card>
   );
-}
+};
+
+export const Route = createFileRoute("/login")({
+  component: LoginPage,
+});

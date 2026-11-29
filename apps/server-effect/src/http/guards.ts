@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { Effect } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { deriveCsrfToken, csrfMatches } from "../auth/tokens.ts";
@@ -48,6 +49,45 @@ export const requireCsrf = (
         httpError(403, "csrf_missing", "X-Sonar-CSRF header is missing or invalid"),
       );
     }
+  });
+
+const apiTokenOwner = {
+  id: "api-token",
+  username: "api-token",
+  role: "owner",
+} satisfies {
+  readonly id: string;
+  readonly username: string;
+  readonly role: "owner";
+};
+
+const hasValidApiToken = (
+  request: HttpServerRequest.HttpServerRequest,
+  config: ServerConfigShape,
+): boolean => {
+  if (config.apiToken.length === 0) return false;
+  const header = request.headers["authorization"];
+  if (header === undefined) return false;
+  const separator = header.indexOf(" ");
+  if (separator < 1) return false;
+  if (header.slice(0, separator).toLowerCase() !== "bearer") return false;
+  const received = Buffer.from(header.slice(separator + 1));
+  const expected = Buffer.from(config.apiToken);
+  if (received.length !== expected.length) return false;
+  return timingSafeEqual(received, expected);
+};
+
+export const requireOwnerMutation = (
+  request: HttpServerRequest.HttpServerRequest,
+  config: ServerConfigShape,
+) =>
+  Effect.gen(function* () {
+    if (hasValidApiToken(request, config)) {
+      return { user: apiTokenOwner, token: "" };
+    }
+    const session = yield* requireOwner(request, config);
+    yield* requireCsrf(request, config, session.token);
+    return { user: session.user, token: session.token };
   });
 
 export const serverConfigOf = ServerConfig;

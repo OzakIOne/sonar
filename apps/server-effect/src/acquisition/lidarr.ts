@@ -1,0 +1,375 @@
+import { Effect, Option, Schema } from "effect";
+import type { ServerConfigShape } from "../auth/server-config.ts";
+import { httpError } from "../http/problem.ts";
+import type { DiscoverResult } from "./providers.ts";
+
+const TIMEOUT_MS = 15_000;
+
+const Statistics = Schema.Struct({
+  trackCount: Schema.optional(Schema.Number),
+  trackFileCount: Schema.optional(Schema.Number),
+});
+
+const AlbumResource = Schema.Struct({
+  id: Schema.optional(Schema.Number),
+  title: Schema.optional(Schema.String),
+  foreignAlbumId: Schema.optional(Schema.String),
+  albumType: Schema.optional(Schema.String),
+  releaseDate: Schema.optional(Schema.String),
+  duration: Schema.optional(Schema.Number),
+  monitored: Schema.optional(Schema.Boolean),
+  foreignArtistId: Schema.optional(Schema.String),
+  artist: Schema.optional(
+    Schema.Struct({
+      artistName: Schema.optional(Schema.String),
+      foreignArtistId: Schema.optional(Schema.String),
+    }),
+  ),
+  statistics: Schema.optional(Statistics),
+});
+
+const ArtistResource = Schema.Struct({
+  id: Schema.optional(Schema.Number),
+  artistName: Schema.optional(Schema.String),
+  foreignArtistId: Schema.optional(Schema.String),
+  monitored: Schema.optional(Schema.Boolean),
+});
+
+const AlbumList = Schema.Array(AlbumResource);
+const ArtistList = Schema.Array(ArtistResource);
+
+const ProfileList = Schema.Array(
+  Schema.Struct({
+    id: Schema.optional(Schema.Number),
+    name: Schema.optional(Schema.String),
+  }),
+);
+
+const RootFolderList = Schema.Array(
+  Schema.Struct({
+    id: Schema.optional(Schema.Number),
+    path: Schema.optional(Schema.String),
+  }),
+);
+
+export interface LidarrAlbum {
+  readonly foreignAlbumId: string;
+  readonly title: string;
+  readonly artist: string;
+  readonly foreignArtistId: string;
+  readonly albumType: string;
+  readonly year: number | null;
+  readonly durationMs: number;
+  readonly monitored: boolean;
+  readonly trackCount: number;
+  readonly trackFileCount: number;
+  readonly albumId: number | null;
+}
+
+export interface LidarrAlbumState {
+  readonly trackCount: number;
+  readonly trackFileCount: number;
+  readonly albumId: number | null;
+}
+
+export const lidarrConfigured = (config: ServerConfigShape): boolean =>
+  config.lidarrUrl.length > 0 && config.lidarrApiKey.length > 0;
+
+const unreachable = () => httpError(503, "provider_unavailable", "Lidarr is unreachable");
+
+const call = (config: ServerConfigShape, path: string, init?: RequestInit) =>
+  Effect.gen(function* () {
+    const response = yield* Effect.tryPromise({
+      try: () =>
+        fetch(`${config.lidarrUrl}${path}`, {
+          ...init,
+          headers: {
+            "X-Api-Key": config.lidarrApiKey,
+            accept: "application/json",
+            "content-type": "application/json",
+          },
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        }),
+      catch: unreachable,
+    });
+    if (!response.ok) {
+      return yield* Effect.fail(
+        httpError(503, "provider_unavailable", `Lidarr returned HTTP ${response.status}`),
+      );
+    }
+    const payload: unknown = yield* Effect.tryPromise({
+      try: () => response.json(),
+      catch: unreachable,
+    });
+    return payload;
+  });
+
+const invalidPayload = () =>
+  httpError(503, "provider_unavailable", "Lidarr returned an invalid payload");
+
+const decodeAlbums = (payload: unknown) =>
+  Schema.decodeUnknownEffect(AlbumList)(payload).pipe(Effect.mapError(invalidPayload));
+
+const decodeArtists = (payload: unknown) =>
+  Schema.decodeUnknownEffect(ArtistList)(payload).pipe(Effect.mapError(invalidPayload));
+
+const decodeProfiles = (payload: unknown) =>
+  Schema.decodeUnknownEffect(ProfileList)(payload).pipe(Effect.mapError(invalidPayload));
+
+const decodeRootFolders = (payload: unknown) =>
+  Schema.decodeUnknownEffect(RootFolderList)(payload).pipe(Effect.mapError(invalidPayload));
+
+const decodeAlbumRecord = (payload: unknown) =>
+  Schema.decodeUnknownEffect(Schema.Record(Schema.String, Schema.Unknown))(payload).pipe(
+    Effect.mapError(invalidPayload),
+  );
+
+const toAlbum = (resource: Schema.Schema.Type<typeof AlbumResource>): LidarrAlbum | null => {
+  const foreignAlbumId = resource.foreignAlbumId;
+  const title = resource.title;
+  if (foreignAlbumId === undefined || title === undefined) return null;
+  const artist = resource.artist?.artistName ?? resource.artist?.foreignArtistId ?? "";
+  const foreignArtistId = resource.foreignArtistId ?? resource.artist?.foreignArtistId ?? "";
+  const year =
+    resource.releaseDate === undefined ? null : Number(resource.releaseDate.slice(0, 4)) || null;
+  return {
+    foreignAlbumId,
+    title,
+    artist,
+    foreignArtistId,
+    albumType: resource.albumType ?? "album",
+    year,
+    durationMs: resource.duration ?? 0,
+    monitored: resource.monitored === true,
+    trackCount: resource.statistics?.trackCount ?? 0,
+    trackFileCount: resource.statistics?.trackFileCount ?? 0,
+    albumId: resource.id === undefined || resource.id <= 0 ? null : resource.id,
+  };
+};
+
+const lookup = (config: ServerConfigShape, term: string) =>
+  Effect.gen(function* () {
+    const payload = yield* call(config, `/api/v1/album/lookup?term=${encodeURIComponent(term)}`);
+    const resources = yield* decodeAlbums(payload);
+    return resources.flatMap((resource): ReadonlyArray<LidarrAlbum> => {
+      const album = toAlbum(resource);
+      return album === null ? [] : [album];
+    });
+  });
+
+export const searchAlbums = (input: {
+  readonly config: ServerConfigShape;
+  readonly query: string;
+  readonly limit: number;
+}) =>
+  Effect.gen(function* () {
+    if (!lidarrConfigured(input.config)) {
+      return yield* Effect.fail(httpError(503, "provider_unavailable", "lidarr is not configured"));
+    }
+    const albums = yield* lookup(input.config, input.query);
+    return albums.slice(0, input.limit);
+  });
+
+export const discoverWithLidarr = (input: {
+  readonly config: ServerConfigShape;
+  readonly query: string;
+  readonly limit: number;
+}) =>
+  Effect.gen(function* () {
+    const albums = yield* searchAlbums(input);
+    return albums.map((album): DiscoverResult => ({
+      provider: "lidarr",
+      providerId: album.foreignAlbumId,
+      title: album.title,
+      artist: album.artist,
+      album: album.title,
+      durationMs: album.durationMs,
+      isrc: null,
+      year: album.year,
+      coverUrl: null,
+      qualityHint: album.albumType,
+    }));
+  });
+
+export const findAlbum = (input: {
+  readonly config: ServerConfigShape;
+  readonly foreignAlbumId: string;
+}) =>
+  Effect.gen(function* () {
+    if (!lidarrConfigured(input.config)) {
+      return yield* Effect.fail(httpError(503, "provider_unavailable", "lidarr is not configured"));
+    }
+    const albums = yield* lookup(input.config, `mbid:${input.foreignAlbumId}`);
+    const album = albums.find((candidate) => candidate.foreignAlbumId === input.foreignAlbumId);
+    if (album === undefined) {
+      return yield* Effect.fail(httpError(404, "not_found", "Unknown Lidarr album"));
+    }
+    return album;
+  });
+
+export const albumState = (input: {
+  readonly config: ServerConfigShape;
+  readonly foreignAlbumId: string;
+}) =>
+  Effect.gen(function* () {
+    const album = yield* findAlbum(input);
+    return {
+      trackCount: album.trackCount,
+      trackFileCount: album.trackFileCount,
+      albumId: album.albumId,
+    } satisfies LidarrAlbumState;
+  });
+
+const firstPositive = (values: ReadonlyArray<number>): number | null =>
+  values.find((value) => value > 0) ?? null;
+
+const resolveQualityProfile = (config: ServerConfigShape) =>
+  Effect.gen(function* () {
+    if (config.lidarrQualityProfileId > 0) return config.lidarrQualityProfileId;
+    const payload = yield* call(config, "/api/v1/qualityprofile");
+    const profiles = yield* decodeProfiles(payload);
+    const id = firstPositive(
+      profiles.flatMap((profile) => (profile.id === undefined ? [] : [profile.id])),
+    );
+    if (id === null) {
+      return yield* Effect.fail(
+        httpError(503, "provider_unavailable", "Lidarr has no quality profile"),
+      );
+    }
+    return id;
+  });
+
+const resolveMetadataProfile = (config: ServerConfigShape) =>
+  Effect.gen(function* () {
+    if (config.lidarrMetadataProfileId > 0) return config.lidarrMetadataProfileId;
+    const payload = yield* call(config, "/api/v1/metadataprofile");
+    const profiles = yield* decodeProfiles(payload);
+    const id = firstPositive(
+      profiles.flatMap((profile) => (profile.id === undefined ? [] : [profile.id])),
+    );
+    if (id === null) {
+      return yield* Effect.fail(
+        httpError(503, "provider_unavailable", "Lidarr has no metadata profile"),
+      );
+    }
+    return id;
+  });
+
+const resolveRootFolder = (config: ServerConfigShape) =>
+  Effect.gen(function* () {
+    if (config.lidarrRootFolder.length > 0) return config.lidarrRootFolder;
+    const payload = yield* call(config, "/api/v1/rootfolder");
+    const folders = yield* decodeRootFolders(payload);
+    const path = folders.flatMap((folder) => (folder.path === undefined ? [] : [folder.path]))[0];
+    if (path === undefined) {
+      return yield* Effect.fail(
+        httpError(503, "provider_unavailable", "Lidarr has no root folder"),
+      );
+    }
+    return path;
+  });
+
+const listArtists = (config: ServerConfigShape) =>
+  Effect.gen(function* () {
+    const payload = yield* call(config, "/api/v1/artist");
+    return yield* decodeArtists(payload);
+  });
+
+const addArtist = (input: { readonly config: ServerConfigShape; readonly album: LidarrAlbum }) =>
+  Effect.gen(function* () {
+    const qualityProfileId = yield* resolveQualityProfile(input.config);
+    const metadataProfileId = yield* resolveMetadataProfile(input.config);
+    const rootFolderPath = yield* resolveRootFolder(input.config);
+    return yield* call(input.config, "/api/v1/artist", {
+      method: "POST",
+      body: JSON.stringify({
+        foreignArtistId: input.album.foreignArtistId,
+        artistName: input.album.artist,
+        qualityProfileId,
+        metadataProfileId,
+        rootFolderPath,
+        monitored: true,
+        monitorNewItems: "none",
+        addOptions: {
+          monitor: "specificAlbum",
+          albumsToMonitor: [input.album.foreignAlbumId],
+          searchForMissingAlbums: true,
+        },
+      }),
+    });
+  });
+
+const albumFromArtist = (input: {
+  readonly config: ServerConfigShape;
+  readonly artistId: number;
+  readonly foreignAlbumId: string;
+}) =>
+  Effect.gen(function* () {
+    const payload = yield* call(input.config, `/api/v1/album?artistId=${input.artistId}`);
+    const albums = yield* decodeAlbums(payload);
+    const album = albums.flatMap((resource) => {
+      const parsed = toAlbum(resource);
+      return parsed === null ? [] : [parsed];
+    });
+    return Option.fromUndefinedOr(
+      album.find((candidate) => candidate.foreignAlbumId === input.foreignAlbumId),
+    );
+  });
+
+const searchCommand = (input: { readonly config: ServerConfigShape; readonly albumId: number }) =>
+  call(input.config, "/api/v1/command", {
+    method: "POST",
+    body: JSON.stringify({ name: "AlbumSearch", albumIds: [input.albumId] }),
+  });
+
+const monitorAlbum = (input: { readonly config: ServerConfigShape; readonly albumId: number }) =>
+  Effect.gen(function* () {
+    const payload = yield* call(input.config, `/api/v1/album/${input.albumId}`);
+    const resource = yield* decodeAlbumRecord(payload);
+    yield* call(input.config, `/api/v1/album/${input.albumId}`, {
+      method: "PUT",
+      body: JSON.stringify({ ...resource, monitored: true }),
+    });
+  });
+
+export const startAlbumAcquisition = (input: {
+  readonly config: ServerConfigShape;
+  readonly foreignAlbumId: string;
+}) =>
+  Effect.gen(function* () {
+    const album = yield* findAlbum(input);
+    const artists = yield* listArtists(input.config);
+    const artist = artists.find((candidate) => candidate.foreignArtistId === album.foreignArtistId);
+    if (artist === undefined) {
+      yield* addArtist({ config: input.config, album });
+      const added = yield* findAlbum(input);
+      if (added.albumId === null) {
+        return yield* Effect.fail(
+          httpError(503, "provider_unavailable", "Lidarr did not create the album"),
+        );
+      }
+      yield* searchCommand({ config: input.config, albumId: added.albumId });
+      return added.albumId;
+    }
+    if (artist.id === undefined || artist.id <= 0) {
+      return yield* Effect.fail(httpError(503, "provider_unavailable", "Lidarr artist is invalid"));
+    }
+    const existing = yield* albumFromArtist({
+      config: input.config,
+      artistId: artist.id,
+      foreignAlbumId: input.foreignAlbumId,
+    });
+    if (Option.isNone(existing)) {
+      return yield* Effect.fail(
+        httpError(503, "provider_unavailable", "Lidarr artist is missing the album"),
+      );
+    }
+    if (existing.value.albumId === null) {
+      return yield* Effect.fail(httpError(503, "provider_unavailable", "Lidarr album is invalid"));
+    }
+    if (!existing.value.monitored) {
+      yield* monitorAlbum({ config: input.config, albumId: existing.value.albumId });
+    }
+    yield* searchCommand({ config: input.config, albumId: existing.value.albumId });
+    return existing.value.albumId;
+  });

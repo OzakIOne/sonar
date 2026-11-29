@@ -13,6 +13,13 @@ import {
   type DiscoverResult,
   type ProviderName,
 } from "./providers.ts";
+import {
+  albumState,
+  discoverWithLidarr,
+  findAlbum,
+  lidarrConfigured,
+  startAlbumAcquisition,
+} from "./lidarr.ts";
 
 const manifestOf = (config: ServerConfigShape): string =>
   config.acquisitionManifestPath.length > 0
@@ -22,6 +29,11 @@ const manifestOf = (config: ServerConfigShape): string =>
 const localUnavailable = () =>
   httpError(503, "provider_unavailable", "Local acquisition provider is not configured");
 
+const configuredDefaults = (config: ServerConfigShape): ReadonlyArray<ProviderName> => [
+  ...(config.acquisitionManifestPath.length > 0 ? (["local"] as const) : []),
+  ...(lidarrConfigured(config) ? (["lidarr"] as const) : []),
+];
+
 export const discover = (input: {
   readonly query: string;
   readonly providers: ReadonlyArray<ProviderName> | undefined;
@@ -29,20 +41,19 @@ export const discover = (input: {
   readonly config: ServerConfigShape;
 }) =>
   Effect.gen(function* () {
-    const wanted = input.providers ?? ["local", "qobuz", "deezer", "youtube"];
+    const wanted: ReadonlyArray<ProviderName> = input.providers ?? configuredDefaults(input.config);
     if (input.providers !== undefined) {
-      const unconfigured = wanted.find((provider) => provider !== "local");
-      if (unconfigured !== undefined) {
+      for (const provider of wanted) {
+        if (provider === "local") continue;
+        if (provider === "lidarr" && lidarrConfigured(input.config)) continue;
         return yield* Effect.fail(
-          httpError(503, "provider_unavailable", `${unconfigured} is not configured`),
+          httpError(503, "provider_unavailable", `${provider} is not configured`),
         );
       }
     }
     const results: DiscoverResult[] = [];
     if (wanted.includes("local")) {
-      if (input.config.acquisitionManifestPath.length === 0) {
-        if (wanted.length === 1) return yield* Effect.fail(localUnavailable());
-      } else {
+      if (input.config.acquisitionManifestPath.length > 0) {
         results.push(
           ...(yield* discoverWithLocalProvider({
             query: input.query,
@@ -50,7 +61,18 @@ export const discover = (input: {
             manifestPath: input.config.acquisitionManifestPath,
           })),
         );
+      } else if (wanted.length === 1) {
+        return yield* Effect.fail(localUnavailable());
       }
+    }
+    if (wanted.includes("lidarr") && lidarrConfigured(input.config)) {
+      results.push(
+        ...(yield* discoverWithLidarr({
+          config: input.config,
+          query: input.query,
+          limit: input.limit,
+        })),
+      );
     }
     return results.slice(0, input.limit);
   });
@@ -103,6 +125,48 @@ export const createAcquisitionRequest = (input: {
   readonly config: ServerConfigShape;
 }) =>
   Effect.gen(function* () {
+    if (input.provider === "lidarr") {
+      const album = yield* findAlbum({
+        config: input.config,
+        foreignAlbumId: input.providerId,
+      });
+      const existing = yield* acquisitions.findAlbumByTitleAndArtist({
+        title: album.title,
+        artist: album.artist,
+      });
+      if (existing._tag === "Some") {
+        const track = yield* acquisitions.findFirstTrackOfAlbum(existing.value.id);
+        if (track._tag === "Some") {
+          return {
+            status: 200,
+            body: { trackId: track.value.id, errorCode: "duplicate" },
+            requestId: null,
+            jobId: null,
+          } satisfies RequestOutcome;
+        }
+      }
+      const { startJob } = yield* Effect.tryPromise({
+        try: () => import("../repositories/jobs.ts"),
+        catch: () => httpError(500, "internal_error", "Cannot load the job repository"),
+      });
+      const jobId = yield* startJob("acquire");
+      const requestId = yield* acquisitions.insertRequest({
+        userId: input.userId,
+        provider: input.provider,
+        providerId: input.providerId,
+        query: input.query,
+        title: album.title,
+        artist: album.artist,
+        album: album.title,
+        jobId,
+      });
+      return {
+        status: 202,
+        body: { requestId, jobId },
+        requestId,
+        jobId,
+      } satisfies RequestOutcome;
+    }
     if (input.provider !== "local") {
       return yield* Effect.fail(
         httpError(503, "provider_unavailable", `${input.provider} is not configured`),
@@ -154,6 +218,66 @@ const isCanceled = (requestId: string) =>
     return current._tag === "Some" && current.value.status === "canceled";
   });
 
+const LIDARR_POLL_INTERVAL_MS = 5_000;
+const LIDARR_DEADLINE_MS = 30 * 60 * 1000;
+
+const runLidarrRequest = (input: {
+  readonly requestId: string;
+  readonly jobId: string;
+  readonly config: ServerConfigShape;
+  readonly providerId: string;
+}) =>
+  Effect.gen(function* () {
+    yield* acquisitions.updateRequest(input.requestId, { status: "resolving", progress: 0.1 });
+    const album = yield* findAlbum({ config: input.config, foreignAlbumId: input.providerId });
+    yield* acquisitions.updateRequest(input.requestId, { status: "downloading", progress: 0.3 });
+    yield* startAlbumAcquisition({
+      config: input.config,
+      foreignAlbumId: input.providerId,
+    });
+    const deadline = Date.now() + LIDARR_DEADLINE_MS;
+    let state = yield* albumState({
+      config: input.config,
+      foreignAlbumId: input.providerId,
+    });
+    while (
+      state.trackFileCount === 0 ||
+      (state.trackCount > 0 && state.trackFileCount < state.trackCount)
+    ) {
+      if (yield* isCanceled(input.requestId)) {
+        yield* finishJob(input.jobId, "canceled", null, "canceled");
+        return;
+      }
+      if (Date.now() > deadline) {
+        return yield* Effect.fail(
+          httpError(503, "provider_unavailable", "Lidarr did not import the album in time"),
+        );
+      }
+      yield* Effect.sleep(`${LIDARR_POLL_INTERVAL_MS} millis`);
+      state = yield* albumState({
+        config: input.config,
+        foreignAlbumId: input.providerId,
+      });
+    }
+    yield* acquisitions.updateRequest(input.requestId, { status: "importing", progress: 0.6 });
+    yield* scanLibrary();
+    const track = yield* acquisitions.findTrackByAlbumAndArtist({
+      album: album.title,
+      artist: album.artist,
+    });
+    if (track._tag === "None") {
+      return yield* Effect.fail(
+        httpError(500, "import_failed", "Lidarr import was not found in the library"),
+      );
+    }
+    yield* acquisitions.updateRequest(input.requestId, {
+      status: "done",
+      progress: 1,
+      trackId: track.value.id,
+    });
+    yield* finishJob(input.jobId, "succeeded", { trackId: track.value.id }, null);
+  });
+
 export const runAcquisition = (input: {
   readonly requestId: string;
   readonly jobId: string;
@@ -173,6 +297,15 @@ export const runAcquisition = (input: {
       const request = current.value;
       if (request.status === "canceled") {
         yield* finishJob(input.jobId, "canceled", null, "canceled");
+        return;
+      }
+      if (request.provider === "lidarr") {
+        yield* runLidarrRequest({
+          requestId: input.requestId,
+          jobId: input.jobId,
+          config: input.config,
+          providerId: request.providerId,
+        });
         return;
       }
       const entry = yield* localEntryById(request.providerId, manifestOf(input.config));

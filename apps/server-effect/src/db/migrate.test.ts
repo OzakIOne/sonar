@@ -20,7 +20,10 @@ describe("initial migration", () => {
       Effect.provide(program, databaseLayer({ filename: ":memory:" })),
     );
 
-    expect(result.applied.map(([id, name]) => [id, name])).toEqual([[1, "initial_schema"]]);
+    expect(result.applied.map(([id, name]) => [id, name])).toEqual([
+      [1, "initial_schema"],
+      [2, "lidarr_provider"],
+    ]);
     expect(result.facets.map((facet) => facet.key)).toEqual([
       "bpm",
       "contexte",

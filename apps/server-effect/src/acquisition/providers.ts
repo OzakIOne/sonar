@@ -4,7 +4,7 @@ import { basename, join } from "node:path";
 import { httpError } from "../http/problem.ts";
 import { uuidv7 } from "../ids.ts";
 
-export type ProviderName = "qobuz" | "deezer" | "youtube" | "local";
+export type ProviderName = "qobuz" | "deezer" | "youtube" | "local" | "lidarr";
 
 export interface DiscoverResult {
   readonly provider: ProviderName;

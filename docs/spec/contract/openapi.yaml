@@ -2428,8 +2428,8 @@ components:
       enum: ["queued", "running", "succeeded", "failed", "canceled"]
     AcquisitionProvider:
       type: string
-      description: Remote acquisition providers plus the filesystem-backed `local` provider used for development and tests.
-      enum: ["qobuz", "deezer", "youtube", "local"]
+      description: Remote acquisition providers plus the filesystem-backed `local` provider used for development and tests, and `lidarr` which delegates acquisition to a Lidarr instance.
+      enum: ["qobuz", "deezer", "youtube", "local", "lidarr"]
     AcquisitionStatus:
       type: string
       enum: ["queued", "resolving", "downloading", "importing", "done", "failed", "canceled"]

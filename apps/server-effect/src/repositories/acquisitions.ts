@@ -2,7 +2,7 @@ import { Effect, Option } from "effect";
 import { SqlClient } from "effect/sql";
 import { nowIso, uuidv7 } from "../ids.ts";
 
-export type AcquisitionProvider = "qobuz" | "deezer" | "youtube" | "local";
+export type AcquisitionProvider = "qobuz" | "deezer" | "youtube" | "local" | "lidarr";
 export type AcquisitionStatus =
   | "queued"
   | "resolving"
@@ -160,6 +160,49 @@ export const findDuplicateTrack = (input: {
           WHERE ta.track_id = t.id AND a.name = ${input.artist} COLLATE NOCASE
         )
       LIMIT 1`;
+    return Option.fromUndefinedOr(rows[0]);
+  });
+
+export const findAlbumByTitleAndArtist = (input: {
+  readonly title: string;
+  readonly artist: string;
+}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ id: string }>`
+      SELECT al.id FROM albums al
+      WHERE al.title = ${input.title} COLLATE NOCASE
+        AND EXISTS (
+          SELECT 1 FROM album_artists aa JOIN artists a ON a.id = aa.artist_id
+          WHERE aa.album_id = al.id AND a.name = ${input.artist} COLLATE NOCASE
+        )
+      LIMIT 1`;
+    return Option.fromUndefinedOr(rows[0]);
+  });
+
+export const findFirstTrackOfAlbum = (albumId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ id: string }>`
+      SELECT id FROM tracks WHERE album_id = ${albumId}
+      ORDER BY disc_no, track_no LIMIT 1`;
+    return Option.fromUndefinedOr(rows[0]);
+  });
+
+export const findTrackByAlbumAndArtist = (input: {
+  readonly album: string;
+  readonly artist: string;
+}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ id: string }>`
+      SELECT t.id FROM tracks t JOIN albums al ON al.id = t.album_id
+      WHERE al.title = ${input.album} COLLATE NOCASE
+        AND EXISTS (
+          SELECT 1 FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
+          WHERE ta.track_id = t.id AND a.name = ${input.artist} COLLATE NOCASE
+        )
+      ORDER BY t.added_at DESC LIMIT 1`;
     return Option.fromUndefinedOr(rows[0]);
   });
 

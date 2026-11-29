@@ -14,4 +14,43 @@ const initialSchema = Effect.gen(function* () {
   }
 });
 
-export const migrations = { "1_initial_schema": initialSchema };
+const lidarrProvider = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql.unsafe(`
+    CREATE TABLE acquisition_requests_lidarr (
+      id TEXT PRIMARY KEY,
+      requested_by TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      provider TEXT NOT NULL CHECK (provider IN ('qobuz', 'deezer', 'youtube', 'local', 'lidarr')),
+      provider_id TEXT NOT NULL,
+      query TEXT,
+      title TEXT,
+      artist TEXT,
+      album TEXT,
+      status TEXT NOT NULL CHECK (status IN ('queued', 'resolving', 'downloading', 'importing', 'done', 'failed', 'canceled')),
+      progress REAL NOT NULL DEFAULT 0,
+      job_id TEXT REFERENCES jobs (id) ON DELETE SET NULL,
+      track_id TEXT REFERENCES tracks (id) ON DELETE SET NULL,
+      error_code TEXT,
+      idempotency_key TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`);
+  yield* sql.unsafe(`
+    INSERT INTO acquisition_requests_lidarr
+      (id, requested_by, provider, provider_id, query, title, artist, album, status,
+       progress, job_id, track_id, error_code, idempotency_key, created_at, updated_at)
+    SELECT id, requested_by, provider, provider_id, query, title, artist, album, status,
+       progress, job_id, track_id, error_code, idempotency_key, created_at, updated_at
+    FROM acquisition_requests`);
+  yield* sql.unsafe("DROP TABLE acquisition_requests");
+  yield* sql.unsafe("ALTER TABLE acquisition_requests_lidarr RENAME TO acquisition_requests");
+  yield* sql.unsafe(`
+    CREATE UNIQUE INDEX acquisition_idempotency ON acquisition_requests (idempotency_key)
+      WHERE idempotency_key IS NOT NULL`);
+  yield* sql.unsafe("CREATE INDEX acquisition_status ON acquisition_requests (status, created_at)");
+});
+
+export const migrations = {
+  "1_initial_schema": initialSchema,
+  "2_lidarr_provider": lidarrProvider,
+};

@@ -1283,10 +1283,10 @@ export interface components {
         /** @enum {string} */
         JobState: "queued" | "running" | "succeeded" | "failed" | "canceled";
         /**
-         * @description Remote acquisition providers plus the filesystem-backed `local` provider used for development and tests.
+         * @description Remote acquisition providers plus the filesystem-backed `local` provider used for development and tests, and `lidarr` which delegates acquisition to a Lidarr instance.
          * @enum {string}
          */
-        AcquisitionProvider: "qobuz" | "deezer" | "youtube" | "local";
+        AcquisitionProvider: "qobuz" | "deezer" | "youtube" | "local" | "lidarr";
         /** @enum {string} */
         AcquisitionStatus: "queued" | "resolving" | "downloading" | "importing" | "done" | "failed" | "canceled";
         /** @enum {string} */

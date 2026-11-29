@@ -265,7 +265,7 @@ CREATE INDEX jobs_state ON jobs (state, created_at);
 CREATE TABLE acquisition_requests (
   id TEXT PRIMARY KEY,
   requested_by TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-  provider TEXT NOT NULL CHECK (provider IN ('qobuz', 'deezer', 'youtube', 'local')),
+  provider TEXT NOT NULL CHECK (provider IN ('qobuz', 'deezer', 'youtube', 'local', 'lidarr')),
   provider_id TEXT NOT NULL,
   query TEXT,
   title TEXT,

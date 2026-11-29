@@ -11,6 +11,12 @@ export interface ServerConfigShape {
   readonly inboxDir: string;
   readonly databasePath: string;
   readonly acquisitionManifestPath: string;
+  readonly apiToken: string;
+  readonly lidarrUrl: string;
+  readonly lidarrApiKey: string;
+  readonly lidarrRootFolder: string;
+  readonly lidarrQualityProfileId: number;
+  readonly lidarrMetadataProfileId: number;
   readonly lastfmApiKey: string | undefined;
   readonly lastfmSharedSecret: string | undefined;
   readonly scrobbleOffline: boolean;
@@ -75,6 +81,24 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
         new Error("SONAR_SECRET must be set to at least 32 characters in production"),
       );
     }
+    const apiToken =
+      overrides?.apiToken ?? (yield* Config.String("SONAR_API_TOKEN").pipe(Config.withDefault("")));
+    if (apiToken.length > 0 && apiToken.length < 24) {
+      return yield* Effect.fail(
+        new Error("SONAR_API_TOKEN must be at least 24 characters when set"),
+      );
+    }
+    const lidarrUrl =
+      overrides?.lidarrUrl ??
+      (yield* Config.String("SONAR_LIDARR_URL").pipe(Config.withDefault("")));
+    const lidarrApiKey =
+      overrides?.lidarrApiKey ??
+      (yield* Config.String("SONAR_LIDARR_API_KEY").pipe(Config.withDefault("")));
+    if (lidarrUrl.length > 0 !== lidarrApiKey.length > 0) {
+      return yield* Effect.fail(
+        new Error("SONAR_LIDARR_URL and SONAR_LIDARR_API_KEY must be set together"),
+      );
+    }
     return {
       secret: effectiveSecret,
       sessionTtlMs: 30 * 24 * 60 * 60 * 1000,
@@ -88,6 +112,18 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
       acquisitionManifestPath: yield* Config.String("SONAR_ACQUISITION_MANIFEST").pipe(
         Config.withDefault(""),
       ),
+      apiToken,
+      lidarrUrl: lidarrUrl.replace(/\/+$/, ""),
+      lidarrApiKey,
+      lidarrRootFolder:
+        overrides?.lidarrRootFolder ??
+        (yield* Config.String("SONAR_LIDARR_ROOT_FOLDER").pipe(Config.withDefault(""))),
+      lidarrQualityProfileId:
+        overrides?.lidarrQualityProfileId ??
+        (yield* Config.Int("SONAR_LIDARR_QUALITY_PROFILE_ID").pipe(Config.withDefault(0))),
+      lidarrMetadataProfileId:
+        overrides?.lidarrMetadataProfileId ??
+        (yield* Config.Int("SONAR_LIDARR_METADATA_PROFILE_ID").pipe(Config.withDefault(0))),
       lastfmApiKey:
         overrides?.lastfmApiKey ??
         (yield* optionalString("SONAR_LASTFM_API_KEY")) ??

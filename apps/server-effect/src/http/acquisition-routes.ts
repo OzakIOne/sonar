@@ -31,7 +31,7 @@ const readJson = (request: HttpServerRequest.HttpServerRequest) =>
     return parsed._tag === "Failure" ? null : parsed.success;
   });
 
-const PROVIDERS = ["qobuz", "deezer", "youtube", "local"] as const;
+const PROVIDERS = ["qobuz", "deezer", "youtube", "local", "lidarr"] as const;
 const ProviderName = Schema.Literals(PROVIDERS);
 const CreateRequest = Schema.Struct({
   provider: ProviderName,

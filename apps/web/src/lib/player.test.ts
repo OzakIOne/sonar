@@ -3,6 +3,7 @@ import type { Track } from "@sonar/api-client";
 import {
   advance,
   clearQueue,
+  cycleRate,
   cycleRepeat,
   enqueue,
   enqueueNext,
@@ -12,6 +13,7 @@ import {
   player,
   previous,
   removeAt,
+  setRate,
   setVolume,
   toggleMute,
   toggleShuffle,
@@ -175,6 +177,25 @@ test("removing the current track keeps a valid position", () => {
   expect(player.queue().map((item) => item.id)).toEqual(["a", "c"]);
   expect(player.current()?.id).toBe("c");
   expect(player.index()).toBe(1);
+});
+
+test("the playback rate cycles through the allowed speeds", () => {
+  reset();
+  expect(player.rate()).toBe(1);
+  setRate(2);
+  expect(player.rate()).toBe(2);
+  cycleRate();
+  expect(player.rate()).toBe(0.75);
+  cycleRate();
+  expect(player.rate()).toBe(1);
+});
+
+test("an unsupported playback rate falls back to normal speed", () => {
+  reset();
+  setRate(3);
+  expect(player.rate()).toBe(1);
+  setRate(1.25);
+  expect(player.rate()).toBe(1.25);
 });
 
 test("volume clamps between silence and full scale", () => {

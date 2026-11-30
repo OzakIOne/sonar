@@ -3,6 +3,7 @@ import { Story } from "@effect/ui/testing";
 import { Effect } from "effect";
 import { expect, test } from "vitest";
 import {
+  CyclePlaybackRate,
   JumpToQueuePosition,
   PlayerBar,
   PlayerBarMessage,
@@ -29,6 +30,7 @@ const reading = (overrides: Record<string, unknown> = {}) =>
     buffered: 60,
     volume: 0.5,
     muted: false,
+    rate: 1,
     shuffle: false,
     repeat: "off",
     upNext: [
@@ -41,6 +43,9 @@ const reading = (overrides: Record<string, unknown> = {}) =>
       },
     ],
     queueLength: 3,
+    currentIndex: 1,
+    queueRemainingMs: 360_000,
+    nextTitle: "Deuxième",
     ...overrides,
   });
 
@@ -169,6 +174,51 @@ test("player bar: an error state offers a retry and it runs the command", async 
         expect(s.model.status).toBe("error");
         s.send(PlayerBarMessage.ClickedRetry()).expectExact(RetryStream);
         s.resolve(RetryStream, Component.noop);
+      }),
+    ),
+  );
+});
+
+test("player bar: the rate button cycles the playback speed", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* Story.make(PlayerBar, {});
+        s.send(reading()).expectNone();
+        s.send(reading({ rate: 1.5 })).expectNone();
+        expect(s.model.rate).toBe(1.5);
+        s.send(PlayerBarMessage.ClickedRate()).expectExact(CyclePlaybackRate);
+        s.resolve(CyclePlaybackRate, Component.noop);
+      }),
+    ),
+  );
+});
+
+test("player bar: the duration toggles between elapsed and remaining", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* Story.make(PlayerBar, {});
+        s.send(reading()).expectNone();
+        expect(s.model.showRemaining).toBe(false);
+        s.send(PlayerBarMessage.ClickedDuration()).expectNone();
+        expect(s.model.showRemaining).toBe(true);
+        s.send(PlayerBarMessage.ClickedDuration()).expectNone();
+        expect(s.model.showRemaining).toBe(false);
+      }),
+    ),
+  );
+});
+
+test("player bar: a read carries the queue position and the next title", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* Story.make(PlayerBar, {});
+        s.send(reading({ currentIndex: 2, queueLength: 9, nextTitle: "Troisième" })).expectNone();
+        expect(s.model.currentIndex).toBe(2);
+        expect(s.model.queueLength).toBe(9);
+        expect(s.model.nextTitle).toBe("Troisième");
       }),
     ),
   );

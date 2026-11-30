@@ -21,6 +21,7 @@ export interface PlayerState {
   readonly buffered: number;
   readonly volume: number;
   readonly muted: boolean;
+  readonly rate: number;
   readonly shuffle: boolean;
   readonly repeat: RepeatMode;
   readonly scrobbled: boolean;
@@ -28,6 +29,11 @@ export interface PlayerState {
 
 const VOLUME_KEY = "sonar.player.volume";
 const MUTED_KEY = "sonar.player.muted";
+const RATE_KEY = "sonar.player.rate";
+const SHUFFLE_KEY = "sonar.player.shuffle";
+const REPEAT_KEY = "sonar.player.repeat";
+
+const RATES: ReadonlyArray<number> = [1, 1.25, 1.5, 1.75, 2, 0.75];
 
 const identityOrder = (length: number): ReadonlyArray<number> =>
   Array.from({ length }, (_, index) => index);
@@ -49,6 +55,8 @@ const shuffledOrder = (length: number, first: number): ReadonlyArray<number> => 
 ];
 
 const clampVolume = (value: number): number => Math.min(1, Math.max(0, value));
+
+const clampRate = (value: number): number => (RATES.includes(value) ? value : 1);
 
 const storedValue = (key: string): string | null => {
   if (typeof localStorage === "undefined") return null;
@@ -77,6 +85,20 @@ const storedVolume = (): number => {
 
 const storedMuted = (): boolean => storedValue(MUTED_KEY) === "true";
 
+const storedShuffle = (): boolean => storedValue(SHUFFLE_KEY) === "true";
+
+const storedRepeat = (): RepeatMode => {
+  const raw = storedValue(REPEAT_KEY);
+  return raw === "all" || raw === "one" ? raw : "off";
+};
+
+const storedRate = (): number => {
+  const raw = storedValue(RATE_KEY);
+  if (raw === null) return 1;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? clampRate(parsed) : 1;
+};
+
 const initialState: PlayerState = {
   queue: [],
   order: [],
@@ -87,8 +109,9 @@ const initialState: PlayerState = {
   buffered: 0,
   volume: storedVolume(),
   muted: storedMuted(),
-  shuffle: false,
-  repeat: "off",
+  rate: storedRate(),
+  shuffle: storedShuffle(),
+  repeat: storedRepeat(),
   scrobbled: false,
 };
 
@@ -136,10 +159,11 @@ const markPlaying = (value: boolean): void => {
   mediaSession.playbackState = value ? "playing" : "paused";
 };
 
-const applyVolume = (state: PlayerState): void => {
+const applyOutput = (state: PlayerState): void => {
   if (audio === undefined) return;
   audio.volume = state.volume;
   audio.muted = state.muted;
+  audio.playbackRate = state.rate;
 };
 
 const releaseSource = (): void => {
@@ -275,7 +299,7 @@ const bindMediaSession = (): void => {
   mediaSession.setActionHandler("play", playElement);
   mediaSession.setActionHandler("pause", stop);
   mediaSession.setActionHandler("nexttrack", () => {
-    if (!next()) stop();
+    next();
   });
   mediaSession.setActionHandler("previoustrack", () => {
     if (!previous()) seekTo(0);
@@ -299,6 +323,7 @@ const bindAudio = (): HTMLAudioElement | undefined => {
   created.preload = "metadata";
   created.volume = read().volume;
   created.muted = read().muted;
+  created.playbackRate = read().rate;
   created.addEventListener("play", () => markPlaying(true));
   created.addEventListener("playing", () => {
     setStatus("ready");
@@ -362,7 +387,7 @@ const load = (track: Track): void => {
     source = url;
     element.src = url;
     element.load();
-    applyVolume(read());
+    applyOutput(read());
     void element.play().catch(() => markPlaying(false));
   });
   const mediaSession = mediaSessionOf();
@@ -402,6 +427,7 @@ export const player = {
   buffered: (): number => read().buffered,
   volume: (): number => read().volume,
   muted: (): boolean => read().muted,
+  rate: (): number => read().rate,
   shuffle: (): boolean => read().shuffle,
   repeat: (): RepeatMode => read().repeat,
   changes: snapshots,
@@ -548,6 +574,7 @@ export const toggleShuffle = (): void => {
       cursor: 0,
     };
   });
+  persist(SHUFFLE_KEY, String(read().shuffle));
 };
 
 export const cycleRepeat = (): void => {
@@ -555,20 +582,33 @@ export const cycleRepeat = (): void => {
     ...state,
     repeat: state.repeat === "off" ? "all" : state.repeat === "all" ? "one" : "off",
   }));
+  persist(REPEAT_KEY, read().repeat);
 };
 
 export const setVolume = (value: number): void => {
   const volume = clampVolume(value);
   persist(VOLUME_KEY, String(volume));
   write((state) => ({ ...state, volume, muted: volume > 0 ? false : state.muted }));
-  applyVolume(read());
+  applyOutput(read());
 };
 
 export const toggleMute = (): void => {
   const muted = !read().muted;
   persist(MUTED_KEY, String(muted));
   write((state) => ({ ...state, muted }));
-  applyVolume(read());
+  applyOutput(read());
+};
+
+export const setRate = (value: number): void => {
+  const rate = clampRate(value);
+  persist(RATE_KEY, String(rate));
+  write((state) => ({ ...state, rate }));
+  applyOutput(read());
+};
+
+export const cycleRate = (): void => {
+  const current = RATES.indexOf(read().rate);
+  setRate(RATES[(current + 1) % RATES.length] ?? 1);
 };
 
 export const togglePlay = (): void => {

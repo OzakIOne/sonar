@@ -32,13 +32,13 @@ test("bibliothèque, recherche et lecture", async ({ page }) => {
   const play = page.getByRole("button", { name: /Lire / }).first();
   await play.click();
   await expect(page.locator(".player")).toBeVisible();
-  const title = await page.locator(".player .title span").innerText();
+  const title = await page.locator(".player-title").innerText();
   await expect.poll(() => page.evaluate(() => navigator.mediaSession.metadata?.title)).toBe(title);
   await page.screenshot({ path: `${shots}/player.png` });
 
   await page.getByRole("link", { name: "File d'attente" }).first().click();
   await expect(page.getByRole("heading", { name: "File d'attente" })).toBeVisible();
-  await expect(page.locator(".player .title span")).toHaveText(title);
+  await expect(page.locator(".player-title")).toHaveText(title);
   await expect.poll(() => page.evaluate(() => navigator.mediaSession.metadata?.title)).toBe(title);
 });
 
@@ -128,7 +128,7 @@ test("hors-ligne : téléchargement puis lecture sans réseau", async ({ page, c
   await context.setOffline(true);
   try {
     await first.getByRole("button", { name: /Lire / }).click();
-    await expect(page.locator(".player .title span").first()).toHaveText(expectedTitle);
+    await expect(page.locator(".player-title").first()).toHaveText(expectedTitle);
     const title = await page.evaluate(() => navigator.mediaSession.metadata?.title ?? "");
     expect(title).toBe(expectedTitle);
     await page.screenshot({ path: `${shots}/offline-player.png` });

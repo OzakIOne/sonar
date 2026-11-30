@@ -17,7 +17,7 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
 
 const devTools = import.meta.env.DEV
   ? await import("@effect/ui-devtools").then((module) =>
-      module.DevTools.layer({ position: "BottomRight" }),
+      module.DevTools.layer({ position: "TopRight" }),
     )
   : Layer.empty;
 

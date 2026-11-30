@@ -1,6 +1,21 @@
 import { expect, test } from "vitest";
 import type { Track } from "@sonar/api-client";
-import { clearQueue, enqueue, next, playQueue, player, previous, removeAt } from "./player.ts";
+import {
+  advance,
+  clearQueue,
+  cycleRepeat,
+  enqueue,
+  enqueueNext,
+  jumpTo,
+  next,
+  playQueue,
+  player,
+  previous,
+  removeAt,
+  setVolume,
+  toggleMute,
+  toggleShuffle,
+} from "./player.ts";
 
 const track = (id: string, title: string): Track =>
   ({
@@ -60,4 +75,118 @@ test("enqueue appends and clear empties", () => {
   clearQueue();
   expect(player.queue()).toEqual([]);
   expect(player.current()).toBeNull();
+});
+
+const reset = (): void => {
+  clearQueue();
+  if (player.shuffle()) toggleShuffle();
+  while (player.repeat() !== "off") cycleRepeat();
+};
+
+test("shuffle keeps the current track and visits the queue once", () => {
+  reset();
+  const a = track("a", "A");
+  const b = track("b", "B");
+  const c = track("c", "C");
+  playQueue([a, b, c], 1);
+  toggleShuffle();
+  expect(player.shuffle()).toBe(true);
+  expect(player.current()?.id).toBe("b");
+  const visited = [player.current()?.id];
+  while (next()) visited.push(player.current()?.id);
+  expect(new Set(visited)).toEqual(new Set(["a", "b", "c"]));
+  toggleShuffle();
+  expect(player.shuffle()).toBe(false);
+  expect(player.current()?.id).toBe(visited.at(-1));
+});
+
+test("shuffle off restores queue order from the current track", () => {
+  reset();
+  const a = track("a", "A");
+  const b = track("b", "B");
+  const c = track("c", "C");
+  playQueue([a, b, c], 0);
+  toggleShuffle();
+  toggleShuffle();
+  expect(player.index()).toBe(0);
+  expect(next()).toBe(true);
+  expect(player.current()?.id).toBe("b");
+});
+
+test("repeat all wraps the queue and repeat one restarts the track", () => {
+  reset();
+  const a = track("a", "A");
+  const b = track("b", "B");
+  playQueue([a, b], 1);
+  expect(next()).toBe(false);
+  cycleRepeat();
+  expect(player.repeat()).toBe("all");
+  expect(next()).toBe(true);
+  expect(player.current()?.id).toBe("a");
+  expect(previous()).toBe(true);
+  expect(player.current()?.id).toBe("b");
+  cycleRepeat();
+  expect(player.repeat()).toBe("one");
+  expect(advance()).toBe("restart");
+  expect(player.current()?.id).toBe("b");
+  expect(player.position()).toBe(0);
+});
+
+test("advance stops at the end of the queue without repeat", () => {
+  reset();
+  playQueue([track("a", "A")], 0);
+  expect(advance()).toBe("stopped");
+  expect(player.playing()).toBe(false);
+});
+
+test("enqueueNext inserts before the upcoming track", () => {
+  reset();
+  const a = track("a", "A");
+  const c = track("c", "C");
+  playQueue([a, c], 0);
+  enqueueNext(track("b", "B"));
+  expect(player.queue().map((item) => item.id)).toEqual(["a", "c", "b"]);
+  expect(next()).toBe(true);
+  expect(player.current()?.id).toBe("b");
+  expect(next()).toBe(true);
+  expect(player.current()?.id).toBe("c");
+});
+
+test("jumpTo plays a queue position directly", () => {
+  reset();
+  const a = track("a", "A");
+  const b = track("b", "B");
+  const c = track("c", "C");
+  playQueue([a, b, c], 0);
+  jumpTo(2);
+  expect(player.index()).toBe(2);
+  expect(player.current()?.id).toBe("c");
+  jumpTo(0);
+  expect(player.current()?.id).toBe("a");
+});
+
+test("removing the current track keeps a valid position", () => {
+  reset();
+  const a = track("a", "A");
+  const b = track("b", "B");
+  const c = track("c", "C");
+  playQueue([a, b, c], 1);
+  removeAt(1);
+  expect(player.queue().map((item) => item.id)).toEqual(["a", "c"]);
+  expect(player.current()?.id).toBe("c");
+  expect(player.index()).toBe(1);
+});
+
+test("volume clamps between silence and full scale", () => {
+  reset();
+  setVolume(0.4);
+  expect(player.volume()).toBe(0.4);
+  setVolume(2);
+  expect(player.volume()).toBe(1);
+  setVolume(-1);
+  expect(player.volume()).toBe(0);
+  toggleMute();
+  expect(player.muted()).toBe(true);
+  setVolume(0.3);
+  expect(player.muted()).toBe(false);
 });

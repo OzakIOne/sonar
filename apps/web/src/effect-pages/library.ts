@@ -351,7 +351,7 @@ export const LibraryPageNoDeps = Html.component({
             h.p(`${translate("auth.signIn")} pour accéder à la bibliothèque.`),
             h.a
               .attr("href", "/login")
-              .class("primary", "inline")
+              .class("btn btn-primary inline")
               .children(translate("auth.signIn")),
           ),
       phase === "error" &&
@@ -454,7 +454,7 @@ export const LibraryPageNoDeps = Html.component({
         h.p(
           h.button
             .attr("type", "button")
-            .class("primary", "small")
+            .class("btn btn-primary btn-sm")
             .disabled(more === "Loading")
             .on("click", LibraryPageMessage.ClickedLoadMore())
             .children(

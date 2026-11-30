@@ -107,7 +107,7 @@ const ImportsPageNoDeps = ImportsPageDef.make({
             .on("input", ({ value }) => ImportsPageMessage.UpdatedPath({ path: value })),
           h.button
             .attr("type", "submit")
-            .class("primary")
+            .class("btn btn-primary")
             .disabled(h.isRunning(StartImport))
             .children("Importer"),
         ),

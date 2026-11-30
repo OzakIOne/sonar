@@ -146,7 +146,7 @@ const PluginDetailPageNoDeps = PluginDetailPageDef.make({
                 ),
                 h.button
                   .attr("type", "button")
-                  .class("primary small")
+                  .class("btn btn-primary btn-sm")
                   .on("click", PluginDetailPageMessage.ClickedRun())
                   .children("Exécuter"),
               ),

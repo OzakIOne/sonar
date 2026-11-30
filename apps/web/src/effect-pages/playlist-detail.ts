@@ -350,7 +350,7 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
       h.div.class("actions").children(
         h.button
           .attr("type", "button")
-          .class("primary")
+          .class("btn btn-primary")
           .disabled(items.length === 0)
           .on("click", PlaylistDetailMessage.ClickedPlay({ index: 0 }))
           .children("Lire"),

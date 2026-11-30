@@ -391,7 +391,7 @@ export const TagsPage = TagsPageDef.make({
                     .on("input", ({ value }) => TagsMessage.UpdatedColor({ color: value })),
                   h.button
                     .attr("type", "button")
-                    .class("primary")
+                    .class("btn btn-primary")
                     .on("click", TagsMessage.ClickedSave())
                     .children("Enregistrer"),
                 ),
@@ -432,7 +432,7 @@ export const TagsPage = TagsPageDef.make({
                 ),
                 h.div.class("inline-form").children(
                   h.select
-                    .class("ui-select")
+                    .class("select")
                     .attr("aria-label", "Choisir un parent")
                     .value(model.parentId)
                     .on("change", ({ value }) => TagsMessage.UpdatedParentId({ parentId: value }))
@@ -467,7 +467,7 @@ export const TagsPage = TagsPageDef.make({
               h.h2("Nouveau tag"),
               h.div.class("inline-form").children(
                 h.select
-                  .class("ui-select")
+                  .class("select")
                   .attr("name", "facet")
                   .attr("aria-label", "Facette")
                   .value(model.newFacet)
@@ -485,7 +485,7 @@ export const TagsPage = TagsPageDef.make({
                   .attr("placeholder", "nom")
                   .value(model.newName)
                   .on("input", ({ value }) => TagsMessage.UpdatedNewName({ name: value })),
-                h.button.attr("type", "submit").class("primary").children("Créer"),
+                h.button.attr("type", "submit").class("btn btn-primary").children("Créer"),
               ),
             ),
         ),

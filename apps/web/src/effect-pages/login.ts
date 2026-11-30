@@ -190,7 +190,7 @@ const LoginPageNoDeps = LoginPageDef.make({
                 h.div.class("login-field").children(
                   h.label.attr("for", fieldIds.username.input).children("Identifiant"),
                   h.input
-                    .class("ui-input")
+                    .class("input input-lg")
                     .attrs({
                       "data-slot": "input",
                       id: fieldIds.username.input,
@@ -217,7 +217,7 @@ const LoginPageNoDeps = LoginPageDef.make({
                 h.div.class("login-field").children(
                   h.label.attr("for", fieldIds.password.input).children("Mot de passe"),
                   h.input
-                    .class("ui-input")
+                    .class("input input-lg")
                     .attrs({
                       "data-slot": "input",
                       id: fieldIds.password.input,
@@ -243,7 +243,7 @@ const LoginPageNoDeps = LoginPageDef.make({
                     .attr("role", "alert")
                     .children(model.error),
                 h.button
-                  .class("ui-button ui-button--default")
+                  .class("btn btn-primary btn-lg")
                   .attrs({ "data-slot": "button", "data-variant": "default", type: "submit" })
                   .disabled(h.isRunning(SubmitCredentials))
                   .children(t("auth.signIn")),

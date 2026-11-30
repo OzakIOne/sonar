@@ -88,7 +88,7 @@ const ListeningStatsNoDeps = ListeningStatsDef.make({
         .children(
           h.button
             .attr("type", "button")
-            .class("primary small")
+            .class("btn btn-primary btn-sm")
             .on("click", ListeningStatsMessage.ClickedReset())
             .children("Réinitialiser"),
         ),

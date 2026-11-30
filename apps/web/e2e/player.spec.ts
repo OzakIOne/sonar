@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("la barre de lecture pilote piste, modes, volume et position", async ({ page }) => {
-  await page.getByRole("link", { name: "Bibliothèque" }).first().click();
+  await page.getByRole("link", { name: "Morceaux" }).first().click();
   await expect(page.getByRole("heading", { name: "Bibliothèque" })).toBeVisible();
   await page.getByRole("button", { name: /Lire / }).first().click();
 
@@ -122,7 +122,8 @@ test("la barre de lecture pilote piste, modes, volume et position", async ({ pag
   await page.keyboard.press("Escape");
   await expect(helpPanel).toBeHidden();
 
-  await page.getByRole("link", { name: "File d'attente" }).first().click();
+  await page.keyboard.press("g");
+  await page.keyboard.press("f");
   await expect(page.getByRole("heading", { name: "File d'attente" })).toBeVisible();
   const rows = page.locator(".panel .row");
   await expect(rows.first()).toBeVisible();

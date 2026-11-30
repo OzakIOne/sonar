@@ -1,0 +1,121 @@
+.login-panel {
+  max-width: 420px;
+  margin: clamp(18px, 8dvh, 72px) auto 0;
+}
+.login-form {
+  display: grid;
+  gap: var(--space-4);
+}
+.login-field {
+  display: grid;
+  gap: var(--space-1-5);
+  font-weight: var(--weight-medium);
+}
+.login-form .error {
+  margin: 0;
+}
+
+.home-hero {
+  display: grid;
+  margin-bottom: var(--space-3);
+  padding: clamp(16px, 4vw, 28px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(
+    125deg,
+    color-mix(in oklab, var(--accent) 16%, var(--surface-2)),
+    var(--surface-2) 65%
+  );
+}
+.home-hero h1 {
+  font-size: var(--text-xl);
+}
+.home-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  width: min(100%, 540px);
+}
+.home-search-label {
+  grid-column: 1 / -1;
+  font-weight: var(--weight-medium);
+}
+.home-moods {
+  margin-bottom: var(--space-2);
+}
+.home-moods .chip {
+  min-height: var(--control-md);
+  padding-inline: var(--space-3);
+}
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: var(--space-6) 0 var(--space-3);
+}
+.section-head h2 {
+  margin: 0;
+}
+.section-head a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+}
+.shelf {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: clamp(132px, 22vw, 166px);
+  gap: var(--space-4);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--space-1);
+  padding: var(--space-1) var(--space-1) var(--space-2);
+}
+.shelf > * {
+  scroll-snap-align: start;
+}
+
+.detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-5);
+  margin-bottom: var(--space-5);
+}
+.detail .cover {
+  width: 160px;
+}
+.detail h1 {
+  margin: 0;
+}
+
+.query {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+.query :where(input) {
+  flex: 1 1 14rem;
+}
+
+.queue-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+.nav-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.nav-list a {
+  color: var(--accent);
+  font-size: var(--text-xs);
+}

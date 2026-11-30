@@ -227,7 +227,7 @@ export const TagEditor = TagEditorDef.make({
       ),
       h.div.class("inline-form").children(
         h.select
-          .class("ui-select")
+          .class("select")
           .attr("aria-label", "Tag")
           .value(model.choice)
           .on("change", ({ value }) => TagEditorMessage.UpdatedChoice({ choice: value }))
@@ -244,7 +244,7 @@ export const TagEditor = TagEditorDef.make({
           .children("Ajouter"),
         h.button
           .attr("type", "button")
-          .class("primary", "small")
+          .class("btn btn-primary btn-sm")
           .on("click", TagEditorMessage.ClickedSave())
           .children("Enregistrer"),
       ),

@@ -21,7 +21,7 @@ test("la recherche d’accueil ouvre la bibliothèque au clavier", async ({ page
 });
 
 test("bibliothèque, recherche et lecture", async ({ page }) => {
-  await page.getByRole("link", { name: "Bibliothèque" }).first().click();
+  await page.getByRole("link", { name: "Morceaux" }).first().click();
   await expect(page.getByRole("heading", { name: "Bibliothèque" })).toBeVisible();
   await expect(page.getByText(/12 pistes/)).toBeVisible();
   await page.screenshot({ path: `${shots}/library.png`, fullPage: false });
@@ -36,7 +36,8 @@ test("bibliothèque, recherche et lecture", async ({ page }) => {
   await expect.poll(() => page.evaluate(() => navigator.mediaSession.metadata?.title)).toBe(title);
   await page.screenshot({ path: `${shots}/player.png` });
 
-  await page.getByRole("link", { name: "File d'attente" }).first().click();
+  await page.keyboard.press("g");
+  await page.keyboard.press("f");
   await expect(page.getByRole("heading", { name: "File d'attente" })).toBeVisible();
   await expect(page.locator(".player-title")).toHaveText(title);
   await expect.poll(() => page.evaluate(() => navigator.mediaSession.metadata?.title)).toBe(title);
@@ -117,7 +118,7 @@ test("playlists : règle dans l'inspecteur, aperçu et pin", async ({ page }) =>
 });
 
 test("hors-ligne : téléchargement puis lecture sans réseau", async ({ page, context }) => {
-  await page.getByRole("link", { name: "Bibliothèque" }).first().click();
+  await page.getByRole("link", { name: "Morceaux" }).first().click();
   await expect(page.getByRole("heading", { name: "Bibliothèque" })).toBeVisible();
   const first = page.locator(".row").first();
   const expectedTitle = await first.locator(".title span").first().innerText();
@@ -143,7 +144,7 @@ test("hors-ligne : téléchargement puis lecture sans réseau", async ({ page, c
 });
 
 test("plugins : liste et page d'exemple", async ({ page }) => {
-  await page.getByRole("link", { name: "Plugins" }).first().click();
+  await page.goto("/plugins");
   await expect(page.getByRole("heading", { name: "Plugins" })).toBeVisible();
   await expect(page.getByText("Listening stats")).toBeVisible();
   await page.screenshot({ path: `${shots}/plugins.png` });
@@ -167,7 +168,7 @@ test("la palette rend le focus à la recherche et navigue au clavier", async ({ 
 });
 
 test("la déconnexion revient à la connexion sans données de session", async ({ page }) => {
-  await page.getByRole("link", { name: "Bibliothèque" }).first().click();
+  await page.getByRole("link", { name: "Morceaux" }).first().click();
   await expect(page.getByText(/12 pistes/)).toBeVisible();
   await page.getByRole("button", { name: "Se déconnecter" }).click();
   await expect(page).toHaveURL(/\/login$/);
@@ -177,7 +178,7 @@ test("la déconnexion revient à la connexion sans données de session", async (
 });
 
 test("la bibliothèque garde le focus et l'URL quand on tape une recherche", async ({ page }) => {
-  await page.getByRole("link", { name: "Bibliothèque" }).first().click();
+  await page.getByRole("link", { name: "Morceaux" }).first().click();
   const search = page.getByRole("searchbox");
   await search.pressSequentially("nuit");
   await expect(search).toBeFocused();

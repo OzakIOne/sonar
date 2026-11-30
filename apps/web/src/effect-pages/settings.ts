@@ -252,7 +252,7 @@ const SettingsPageNoDeps = SettingsPageDef.make({
               "Export JSON des facettes, tags, assertions, playlists et vues. Les fichiers audio ne sont pas inclus.",
             ),
           h.button
-            .class("primary")
+            .class("btn btn-primary")
             .attr("type", "button")
             .on("click", SettingsPageMessage.ClickedExport())
             .children("Exporter la bibliothèque"),
@@ -282,7 +282,7 @@ const SettingsPageNoDeps = SettingsPageDef.make({
                   h.small("Active l'envoi vers les services connectés."),
                 ),
               h.button
-                .class("primary")
+                .class("btn btn-primary")
                 .attr("type", "button")
                 .on("click", SettingsPageMessage.ClickedToggleScrobbling())
                 .children(current.enabled === true ? "Désactiver" : "Activer"),
@@ -336,7 +336,7 @@ const SettingsPageNoDeps = SettingsPageDef.make({
                     SettingsPageMessage.UpdatedToken({ token: Redacted.make(value) }),
                   )
                   .on("blur", () => SettingsPageMessage.BlurredToken()),
-                h.button.attr("type", "submit").class("primary").children("Enregistrer"),
+                h.button.attr("type", "submit").class("btn btn-primary").children("Enregistrer"),
                 current.listenbrainzConnected &&
                   h.button
                     .attr("type", "button")
@@ -380,7 +380,7 @@ const SettingsPageNoDeps = SettingsPageDef.make({
                       ),
                     h.button
                       .attr("type", "button")
-                      .class("primary")
+                      .class("btn btn-primary")
                       .on("click", SettingsPageMessage.ClickedConnectLastfm())
                       .children("Connecter Last.fm"),
                   ],

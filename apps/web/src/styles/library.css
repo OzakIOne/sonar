@@ -1,0 +1,7 @@
+.tag-panel {
+  margin-top: var(--space-4);
+}
+.tag-editor {
+  display: grid;
+  gap: var(--space-2);
+}

@@ -317,7 +317,7 @@ const QueryPageNoDeps = QueryPageDef.make({
             h.p("Connecte-toi pour exécuter des requêtes."),
             h.a
               .attr("href", "/login")
-              .class("primary", "inline")
+              .class("btn btn-primary inline")
               .children(translate("auth.signIn")),
           ),
       !signedOut &&
@@ -338,7 +338,7 @@ const QueryPageNoDeps = QueryPageDef.make({
                   preventDefault: true,
                 },
               ),
-            h.button.attr("type", "submit").class("primary").children("Exécuter"),
+            h.button.attr("type", "submit").class("btn btn-primary").children("Exécuter"),
             h.span.class("muted", "mono").children("⌘↩"),
           ),
       !signedOut &&
@@ -408,7 +408,10 @@ const QueryPageNoDeps = QueryPageDef.make({
               .attr("placeholder", "Nom de la vue")
               .value(model.viewName)
               .on("input", ({ value }) => QueryMessage.UpdatedViewName({ viewName: value })),
-            h.button.attr("type", "submit").class("primary").children("Sauvegarder la requête"),
+            h.button
+              .attr("type", "submit")
+              .class("btn btn-primary")
+              .children("Sauvegarder la requête"),
           ),
       !signedOut &&
         h.div.class("panel").children(

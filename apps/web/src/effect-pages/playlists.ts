@@ -135,7 +135,7 @@ export const PlaylistsPage = PlaylistsPageDef.make({
             .value(model.rule)
             .disabled(model.mode === "manual")
             .on("input", ({ value }) => PlaylistsMessage.UpdatedRule({ rule: value })),
-          h.button.attr("type", "submit").class("primary").children("Créer"),
+          h.button.attr("type", "submit").class("btn btn-primary").children("Créer"),
         ),
       h.div.class("panel").children(
         AsyncResult.match(h.queries.playlists, {

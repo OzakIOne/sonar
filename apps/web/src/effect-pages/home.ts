@@ -176,7 +176,7 @@ const HomePageNoDeps = HomePageDef.make({
                   .attr("for", "home-search-input")
                   .children(t("nav.search")),
                 h.input
-                  .class("ui-input")
+                  .class("input input-lg")
                   .attrs({
                     "data-slot": "input",
                     id: "home-search-input",
@@ -187,7 +187,7 @@ const HomePageNoDeps = HomePageDef.make({
                   .value(model.query)
                   .on("input", ({ value }) => HomePageMessage.UpdatedQuery({ query: value })),
                 h.button
-                  .class("ui-button ui-button--default")
+                  .class("btn btn-primary btn-lg")
                   .attrs({ "data-slot": "button", "data-variant": "default", type: "submit" })
                   .children("Chercher"),
               )
@@ -206,7 +206,10 @@ const HomePageNoDeps = HomePageDef.make({
                 .attrs({ "data-slot": "card-content" })
                 .children(
                   h.p(`${t("auth.signIn")} pour afficher ton accueil.`),
-                  h.a.class("primary inline").attr("href", "/login").children(t("auth.signIn")),
+                  h.a
+                    .class("btn btn-primary inline")
+                    .attr("href", "/login")
+                    .children(t("auth.signIn")),
                 ),
             )
         : false,

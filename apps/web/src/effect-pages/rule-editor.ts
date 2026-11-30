@@ -307,7 +307,7 @@ export const RuleEditor = RuleEditorDef.make({
         .children(
           h.button
             .attr("type", "button")
-            .class("primary", "small")
+            .class("btn btn-primary btn-sm")
             .on("click", RuleEditorMessage.ClickedSave())
             .children("Enregistrer"),
           h.button

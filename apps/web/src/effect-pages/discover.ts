@@ -310,7 +310,7 @@ const DiscoverPageNoDeps = Html.component({
             .attr("aria-label", "Recherche distante")
             .value(model.query)
             .on("input", ({ value }) => DiscoverPageMessage.UpdatedQuery({ query: value })),
-          h.button.attr("type", "submit").class("primary").children("Chercher"),
+          h.button.attr("type", "submit").class("btn btn-primary").children("Chercher"),
         ),
       model.message.length > 0 &&
         h.p.class(successMessage ? "muted" : "error").children(model.message),
@@ -331,7 +331,7 @@ const DiscoverPageNoDeps = Html.component({
               h.span.class("mono", "muted").children(secondsOf(result.durationMs)),
               h.button
                 .attr("type", "button")
-                .class("primary", "small")
+                .class("btn btn-primary btn-sm")
                 .disabled(model.busy.length > 0)
                 .on("click", DiscoverPageMessage.ClickedAcquire({ providerId: result.providerId }))
                 .children(model.busy === result.providerId ? "…" : "Acquérir"),

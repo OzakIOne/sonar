@@ -4,11 +4,21 @@ import { libraryCatalog } from "./catalogs/library.ts";
 import { playerCatalog } from "./catalogs/player.ts";
 import { queueCatalog } from "./catalogs/queue.ts";
 import { tagsCatalog } from "./catalogs/tags.ts";
+import { trackCatalog } from "./catalogs/track.ts";
 import { playlistCatalog } from "./catalogs/playlist.ts";
+import { rulesCatalog } from "./catalogs/rules.ts";
 import { offlineCatalog } from "./catalogs/offline.ts";
 import { settingsCatalog } from "./catalogs/settings.ts";
 import { errorCatalog } from "./catalogs/error.ts";
 import { authCatalog } from "./catalogs/auth.ts";
+import { homeCatalog } from "./catalogs/home.ts";
+import { albumsCatalog } from "./catalogs/albums.ts";
+import { artistsCatalog } from "./catalogs/artists.ts";
+import { discoverCatalog } from "./catalogs/discover.ts";
+import { taxonomyCatalog } from "./catalogs/taxonomy.ts";
+import { importsCatalog } from "./catalogs/imports.ts";
+import { pluginsCatalog } from "./catalogs/plugins.ts";
+import { paletteCatalog } from "./catalogs/palette.ts";
 import { countCatalog } from "./catalogs/count.ts";
 import { uiCatalog } from "./catalogs/ui.ts";
 import type { Locale } from "./define-catalog.ts";
@@ -23,11 +33,21 @@ export const catalogs = {
     ...playerCatalog.fr,
     ...queueCatalog.fr,
     ...tagsCatalog.fr,
+    ...trackCatalog.fr,
     ...playlistCatalog.fr,
+    ...rulesCatalog.fr,
     ...offlineCatalog.fr,
     ...settingsCatalog.fr,
     ...errorCatalog.fr,
     ...authCatalog.fr,
+    ...homeCatalog.fr,
+    ...albumsCatalog.fr,
+    ...artistsCatalog.fr,
+    ...discoverCatalog.fr,
+    ...taxonomyCatalog.fr,
+    ...importsCatalog.fr,
+    ...pluginsCatalog.fr,
+    ...paletteCatalog.fr,
     ...countCatalog.fr,
     ...uiCatalog.fr,
   },
@@ -38,11 +58,21 @@ export const catalogs = {
     ...playerCatalog.en,
     ...queueCatalog.en,
     ...tagsCatalog.en,
+    ...trackCatalog.en,
     ...playlistCatalog.en,
+    ...rulesCatalog.en,
     ...offlineCatalog.en,
     ...settingsCatalog.en,
     ...errorCatalog.en,
     ...authCatalog.en,
+    ...homeCatalog.en,
+    ...albumsCatalog.en,
+    ...artistsCatalog.en,
+    ...discoverCatalog.en,
+    ...taxonomyCatalog.en,
+    ...importsCatalog.en,
+    ...pluginsCatalog.en,
+    ...paletteCatalog.en,
     ...countCatalog.en,
     ...uiCatalog.en,
   },

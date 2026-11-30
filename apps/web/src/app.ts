@@ -234,7 +234,8 @@ export const App = Html.component({
   view: (h, model) => {
     const { route, username, signOutFailed, inspectorCollapsed, moreOpen } = model;
     const path = AppRoute.printPath(route);
-    const hasInspector = route._tag === "Playlist";
+    const inspectorPlaylistId = route._tag === "Playlist" ? route.params.playlistId : null;
+    const hasInspector = inspectorPlaylistId !== null;
     const icon = (paths: ReadonlyArray<string>) =>
       h.svg
         .class("icon")
@@ -388,7 +389,7 @@ export const App = Html.component({
     });
 
     const inspector =
-      hasInspector &&
+      inspectorPlaylistId !== null &&
       h.aside
         .class("inspector")
         .attr("aria-label", t("nav.inspector"))
@@ -411,7 +412,7 @@ export const App = Html.component({
             .class("inspector-content")
             .attr("id", "inspector-content")
             .attr("hidden", inspectorCollapsed ? "" : undefined)
-            .children(RuleEditor(h, {})),
+            .children(RuleEditor(h, { key: inspectorPlaylistId })),
         );
 
     const moreActive = moreItems.some((item) => isActive(path, item));
@@ -487,6 +488,7 @@ export const App = Html.component({
       );
 
     return h.div.class("shell").children(
+      CommandPalette(h, {}),
       h.div
         .class("console")
         .attr("data-inspector", hasInspector ? (inspectorCollapsed ? "closed" : "open") : "none")
@@ -497,7 +499,6 @@ export const App = Html.component({
           inspector,
           h.div.class("dock").children(PlayerBar(h, {}), tabs),
         ),
-      CommandPalette(h, {}),
       ToastRegion(h, {}),
       NavigationGuard(h, {}),
     );

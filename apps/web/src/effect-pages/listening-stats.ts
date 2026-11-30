@@ -1,12 +1,27 @@
 import { Command, Component, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
+import { createTranslator } from "@sonar/i18n";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { api } from "../lib/client.ts";
+import { ShowToast } from "../lib/toast.ts";
+import { LinkButton, LoadError, PageHead, SkeletonRows } from "./page-kit.ts";
 import { ListeningSummaryQuery, fetchFailure } from "./queries.ts";
+
+const t = createTranslator("fr");
+
+const formatTimestamp = (iso: string): string => {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat("fr-FR", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+};
 
 export const ListeningStatsMessage = UiSchema.TaggedEnum({
   ClickedReset: {},
+  ClickedRetry: {},
   CompletedReset: {},
   FailedReset: {},
 });
@@ -30,35 +45,57 @@ class ResetListeningStats extends Command.Service<ResetListeningStats>()(
   );
 }
 
+class RetryListeningStats extends Command.Service<RetryListeningStats>()(
+  "sonar/web/RetryListeningStats",
+  {
+    args: {},
+    invalidates: () => [ListeningSummaryQuery.entry({})],
+  },
+) {
+  static readonly layer = this.toLayer(() => Effect.void);
+}
+
 const ListeningStatsDef = Html.component({
   name: "ListeningStats",
   restore: false,
-  model: Schema.Struct({ message: Schema.String }),
+  model: Schema.Struct({}),
   message: ListeningStatsMessage,
   queries: { summary: { query: ListeningSummaryQuery, args: () => ({}) } },
 });
 
 const ListeningStatsNoDeps = ListeningStatsDef.make({
-  init: () => ({ message: "" }),
+  init: () => ({}),
   update: {
     ClickedReset: ($) => $.run(ResetListeningStats.make({})),
-    CompletedReset: ($) => $.evolve({ message: "" }),
-    FailedReset: ($) => $.evolve({ message: "Réinitialisation impossible" }),
+    ClickedRetry: ($) => $.run(RetryListeningStats.make({})),
+    CompletedReset: ($) => $.model,
+    FailedReset: ($) =>
+      $.run(ShowToast.make({ message: t("plugins.stats.resetFailed"), tone: "danger" })),
   },
-  view: (h, model) =>
-    h.section(
-      h.h1("Listening stats"),
-      h.p
-        .class("sub")
-        .children(
-          "Plugin d'exemple : il compte les scrobbles reçus via le hook ",
-          h.span.class("mono").children("play.recorded"),
-          ".",
-        ),
-      model.message.length > 0 ? h.p.class("error").children(model.message) : false,
+  view: (h) => {
+    const plays = AsyncResult.isSuccess(h.queries.summary) ? h.queries.summary.value.plays : 0;
+    return h.section(
+      PageHead(h, {
+        title: t("plugins.stats.title"),
+        meta: t("plugins.stats.intro"),
+        actions: [
+          LinkButton(h, { href: "/plugins", label: t("plugins.back"), primary: false }),
+          plays > 0 &&
+            h.button
+              .attr("type", "button")
+              .class("btn btn-secondary btn-sm")
+              .disabled(h.isRunning(ResetListeningStats))
+              .on("click", ListeningStatsMessage.ClickedReset())
+              .children(t("plugins.stats.reset")),
+        ],
+      }),
       AsyncResult.match(h.queries.summary, {
-        onInitial: () => false,
-        onFailure: () => h.p.class("error").children("Plugin indisponible"),
+        onInitial: () => SkeletonRows(h, 3),
+        onFailure: () =>
+          LoadError(h, {
+            message: t("plugins.stats.loadFailed"),
+            retry: ListeningStatsMessage.ClickedRetry(),
+          }),
         onSuccess: ({ value }) =>
           h.div
             .class("panel")
@@ -66,35 +103,41 @@ const ListeningStatsNoDeps = ListeningStatsDef.make({
               h.div
                 .class("row")
                 .children(
-                  h.span.class("title").children("Écoutes enregistrées"),
+                  h.span.class("title").children(t("plugins.stats.plays")),
                   h.span.class("mono").children(String(value.plays)),
                 ),
-              h.div
-                .class("row")
-                .children(
-                  h.span.class("title").children("Dernière piste"),
-                  h.span.class("mono").children(value.lastTitle ?? "—"),
-                ),
-              h.div
-                .class("row")
-                .children(
-                  h.span.class("title").children("Dernière mise à jour"),
-                  h.span.class("mono").children(value.updatedAt ?? "—"),
-                ),
+              value.plays > 0 &&
+                h.div
+                  .class("row")
+                  .children(
+                    h.span.class("title").children(t("plugins.stats.lastTrack")),
+                    h.span.class("muted").children(value.lastTitle ?? t("plugins.stats.none")),
+                  ),
+              value.plays > 0 &&
+                h.div
+                  .class("row")
+                  .children(
+                    h.span.class("title").children(t("plugins.stats.updatedAt")),
+                    h.span
+                      .class("muted")
+                      .children(
+                        value.updatedAt === null
+                          ? t("plugins.stats.none")
+                          : formatTimestamp(value.updatedAt),
+                      ),
+                  ),
             ),
       }),
-      h
-        .p()
-        .children(
-          h.button
-            .attr("type", "button")
-            .class("btn btn-primary btn-sm")
-            .on("click", ListeningStatsMessage.ClickedReset())
-            .children("Réinitialiser"),
-        ),
-    ),
+    );
+  },
 });
 
 export const ListeningStats = ListeningStatsNoDeps.pipe(
-  Component.provide(Layer.merge(ResetListeningStats.layer, ListeningSummaryQuery.layer)),
+  Component.provide(
+    Layer.mergeAll(
+      ResetListeningStats.layer,
+      RetryListeningStats.layer,
+      ListeningSummaryQuery.layer,
+    ),
+  ),
 );

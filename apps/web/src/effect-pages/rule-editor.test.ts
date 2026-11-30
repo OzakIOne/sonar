@@ -1,7 +1,12 @@
-import { Story } from "@effect/ui/testing";
+import { Component } from "@effect/ui";
+import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
+import { Locator, Story } from "@effect/ui/testing";
 import { Effect } from "effect";
 import { expect, test } from "vitest";
+import { FocusPlaylist, focusPlaylist } from "../lib/inspector.ts";
+import { ShowToast } from "../lib/toast.ts";
 import { ListPinned, RuleEditor, RuleEditorMessage, SaveRule } from "./rule-editor.ts";
+import { QueryFailure } from "./run-query.ts";
 
 const playlist = {
   id: "p1",
@@ -19,37 +24,39 @@ const playlist = {
   sortHint: "manual",
 };
 
+const track = {
+  id: "t1",
+  title: "Nuit Blanche",
+  albumId: "a1",
+  albumTitle: "NB",
+  coverId: null,
+  artists: [{ id: "ar1", name: "QB9" }],
+  trackNo: 1,
+  discNo: null,
+  durationMs: 180_000,
+  addedAt: "",
+  releaseDate: null,
+  isrc: null,
+  mbid: null,
+  path: "/x",
+  format: "flac" as const,
+  bitRate: null,
+  sampleRate: null,
+  channels: null,
+  sizeBytes: 1,
+  explicit: false,
+  playCount: 0,
+  lastPlayedAt: null,
+  tags: [],
+};
+
 const pinned = {
   trackId: "t1",
   position: 1,
   origin: "pin" as const,
   addedAt: "",
   addedBy: null,
-  track: {
-    id: "t1",
-    title: "Nuit Blanche",
-    albumId: "a1",
-    albumTitle: "NB",
-    coverId: null,
-    artists: [{ id: "ar1", name: "QB9" }],
-    trackNo: 1,
-    discNo: null,
-    durationMs: 1000,
-    addedAt: "",
-    releaseDate: null,
-    isrc: null,
-    mbid: null,
-    path: "/x",
-    format: "flac" as const,
-    bitRate: null,
-    sampleRate: null,
-    channels: null,
-    sizeBytes: 1,
-    explicit: false,
-    playCount: 0,
-    lastPlayedAt: null,
-    tags: [],
-  },
+  track,
 };
 
 test("focused playlist seeds mode, rule and reloads pins", async () => {
@@ -62,26 +69,31 @@ test("focused playlist seeds mode, rule and reloads pins", async () => {
         expect(s.model.rule).toBe("sort:title");
         s.expectExact(ListPinned);
         s.resolve(ListPinned, RuleEditorMessage.SucceededListPinned({ pinned: [pinned] }));
+        s.keepPending("preview");
         expect(s.model.pinned).toHaveLength(1);
         s.send(RuleEditorMessage.UpdatedRule({ rule: "sort:-playCount" }));
+        s.keepPending("preview");
         expect(s.model.rule).toBe("sort:-playCount");
       }),
     ),
   );
 });
 
-test("save sends manual-null rule only for non-manual modes and focuses the result", async () => {
+test("save sends modified rule and emits a success toast", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* Story.make(RuleEditor, {});
         s.send(RuleEditorMessage.FocusedPlaylist({ playlist }));
         s.resolve(ListPinned, RuleEditorMessage.SucceededListPinned({ pinned: [] }));
+        s.keepPending("preview");
+        s.send(RuleEditorMessage.UpdatedRule({ rule: "genre:rap-fr" }));
+        s.keepPending("preview");
         s.send(RuleEditorMessage.ClickedSave()).expectExact(SaveRule);
         expect(s.pending[0]?.command.args).toEqual({
           playlistId: "p1",
           mode: "auto",
-          rule: "sort:title",
+          rule: "genre:rap-fr",
         });
         s.resolve(
           SaveRule,
@@ -89,26 +101,29 @@ test("save sends manual-null rule only for non-manual modes and focuses the resu
             playlist: { ...playlist, rule: "genre:rap-fr" },
           }),
         );
-        expect(s.model.message).toBe("Règle enregistrée.");
+        s.expectExact(FocusPlaylist, ShowToast);
+        expect(s.pending[1]?.command.args).toEqual({
+          message: "Règle enregistrée",
+          tone: "success",
+        });
+        s.resolve(FocusPlaylist, Component.noop);
+        s.resolve(ShowToast, Component.noop);
         expect(s.model.rule).toBe("genre:rap-fr");
       }),
     ),
   );
+  focusPlaylist(null);
 });
 
-test("manual mode saves a null rule", async () => {
+test("switching an auto playlist to manual saves a null rule", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* Story.make(RuleEditor, {});
-        s.send(
-          RuleEditorMessage.FocusedPlaylist({
-            playlist: { ...playlist, mode: "manual", rule: null },
-          }),
-        );
+        s.send(RuleEditorMessage.FocusedPlaylist({ playlist }));
         s.resolve(ListPinned, RuleEditorMessage.SucceededListPinned({ pinned: [] }));
-        expect(s.model.mode).toBe("manual");
-        expect(s.model.rule).toBe("");
+        s.keepPending("preview");
+        s.send(RuleEditorMessage.UpdatedMode({ mode: "manual" }));
         s.send(RuleEditorMessage.ClickedSave()).expectExact(SaveRule);
         expect(s.pending[0]?.command.args).toEqual({
           playlistId: "p1",
@@ -121,9 +136,17 @@ test("manual mode saves a null rule", async () => {
             playlist: { ...playlist, mode: "manual", rule: null },
           }),
         );
+        s.expectExact(FocusPlaylist, ShowToast);
+        expect(s.pending[1]?.command.args).toEqual({
+          message: "Playlist passée en manuelle",
+          tone: "success",
+        });
+        s.resolve(FocusPlaylist, Component.noop);
+        s.resolve(ShowToast, Component.noop);
       }),
     ),
   );
+  focusPlaylist(null);
 });
 
 test("a refocus of the same playlist reloads pins without discarding the draft", async () => {
@@ -133,15 +156,14 @@ test("a refocus of the same playlist reloads pins without discarding the draft",
         const s = yield* Story.make(RuleEditor, {});
         s.send(RuleEditorMessage.FocusedPlaylist({ playlist }));
         s.resolve(ListPinned, RuleEditorMessage.SucceededListPinned({ pinned: [] }));
+        s.keepPending("preview");
         s.send(RuleEditorMessage.UpdatedRule({ rule: "sort:-playCount" }));
+        s.keepPending("preview");
         s.send(RuleEditorMessage.UpdatedMode({ mode: "hybrid" }));
-        expect(s.model.rule).toBe("sort:-playCount");
-        // The detail page republishes the same playlist after a pin.
         s.send(RuleEditorMessage.FocusedPlaylist({ playlist }));
         expect(s.model.rule).toBe("sort:-playCount");
         expect(s.model.mode).toBe("hybrid");
         s.expectExact(ListPinned);
-        expect(s.pending[0]?.command.args).toEqual({ playlistId: "p1" });
         s.resolve(ListPinned, RuleEditorMessage.SucceededListPinned({ pinned: [pinned] }));
         expect(s.model.pinned).toHaveLength(1);
         expect(s.model.rule).toBe("sort:-playCount");
@@ -150,14 +172,22 @@ test("a refocus of the same playlist reloads pins without discarding the draft",
   );
 });
 
-test("focusing a different playlist resets the draft to that playlist", async () => {
+test("focusing a different playlist or discarding draft resets back to saved values", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* Story.make(RuleEditor, {});
         s.send(RuleEditorMessage.FocusedPlaylist({ playlist }));
         s.resolve(ListPinned, RuleEditorMessage.SucceededListPinned({ pinned: [] }));
+        s.keepPending("preview");
         s.send(RuleEditorMessage.UpdatedRule({ rule: "draft" }));
+        s.keepPending("preview");
+        s.send(RuleEditorMessage.DiscardedDraft());
+        s.keepPending("preview");
+        expect(s.model.rule).toBe("sort:title");
+
+        s.send(RuleEditorMessage.UpdatedRule({ rule: "draft-2" }));
+        s.keepPending("preview");
         s.send(
           RuleEditorMessage.FocusedPlaylist({
             playlist: { ...playlist, id: "p2", rule: "genre:pop", mode: "manual" },
@@ -170,4 +200,63 @@ test("focusing a different playlist resets the draft to that playlist", async ()
       }),
     ),
   );
+});
+
+test("scene: draft rule preview displays count and duration, and renders invalid_query position inline", async () => {
+  focusPlaylist(playlist);
+  try {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const s = yield* HtmlScene.make(RuleEditor, {});
+          s.keepPending("preview")
+            .type(HtmlLocator.role("textbox", { name: "Règle" }), "genre:chill")
+            .loaded("preview", {
+              query: "genre:chill",
+              sort: "-addedAt",
+              items: [track, { ...track, id: "t2", durationMs: 240_000 }],
+              total: 2,
+              limit: 500,
+              offset: 0,
+            })
+            .expect(Locator.text("La règle trouve 2 pistes · 7 min"))
+            .toHaveText("La règle trouve 2 pistes · 7 min")
+            .type(HtmlLocator.role("textbox", { name: "Règle" }), "genre:((")
+            .loadFailed(
+              "preview",
+              new QueryFailure({
+                code: "invalid_query",
+                detail: "Prédicat invalide (position 6)",
+                status: 422,
+                position: 6,
+              }),
+            )
+            .expect(Locator.text("Requête invalide au caractère 7."))
+            .toHaveText("Requête invalide au caractère 7.");
+        }),
+      ),
+    );
+  } finally {
+    focusPlaylist(null);
+  }
+});
+
+test("scene: manual playlist offers conversion CTA to automatic mode", async () => {
+  focusPlaylist({ ...playlist, mode: "manual", rule: null });
+  try {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const s = yield* HtmlScene.make(RuleEditor, {});
+          s.expect(HtmlLocator.role("button", { name: "Passer en automatique" }))
+            .toExist()
+            .click(HtmlLocator.role("button", { name: "Passer en automatique" }))
+            .expect(HtmlLocator.role("textbox", { name: "Règle" }))
+            .toExist();
+        }),
+      ),
+    );
+  } finally {
+    focusPlaylist(null);
+  }
 });

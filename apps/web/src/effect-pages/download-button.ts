@@ -1,7 +1,10 @@
 import { Command, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Option, Schema, Stream } from "effect";
+import { createTranslator } from "@sonar/i18n";
 import { offline, OfflineTrack } from "../lib/offline.ts";
+
+const t = createTranslator("fr");
 
 const DownloadButtonMessage = UiSchema.TaggedEnum({
   ChangedDownload: { downloaded: Schema.Boolean },
@@ -10,11 +13,19 @@ const DownloadButtonMessage = UiSchema.TaggedEnum({
   CompletedDownload: {},
 });
 
+export const toggleOffline = (options: {
+  readonly track: typeof OfflineTrack.Type;
+  readonly remove: boolean;
+}): Effect.Effect<void, unknown> =>
+  Effect.tryPromise(() =>
+    options.remove ? offline.remove(options.track.id) : offline.download(options.track),
+  );
+
 const ToggleDownload = Command.make(
   "ToggleDownload",
   { args: { track: OfflineTrack, remove: Schema.Boolean } },
   ({ track, remove }) =>
-    Effect.tryPromise(() => (remove ? offline.remove(track.id) : offline.download(track))).pipe(
+    toggleOffline({ track, remove }).pipe(
       Effect.match({
         onSuccess: DownloadButtonMessage.CompletedDownload,
         onFailure: DownloadButtonMessage.FailedDownload,
@@ -61,8 +72,11 @@ export const DownloadButton = Html.component({
     h.button
       .attr("type", "button")
       .class("download")
-      .attr("aria-label", model.downloaded ? "Retirer du hors-ligne" : "Garder hors-ligne")
-      .attr("title", model.failed ? "Le stockage hors-ligne a échoué" : undefined)
+      .attr(
+        "aria-label",
+        t(model.downloaded ? "track.menu.removeOffline" : "track.menu.keepOffline"),
+      )
+      .attr("title", model.failed ? t("track.toast.offlineFailed") : undefined)
       .disabled(h.isRunning(ToggleDownload))
       .on("click", DownloadButtonMessage.ClickedToggle())
       .children(model.failed ? "!" : model.downloaded ? "✓" : "⤓"),

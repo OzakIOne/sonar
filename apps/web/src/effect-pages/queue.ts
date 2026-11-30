@@ -1,79 +1,122 @@
-import { Command, Component, Subscription, UiSchema } from "@effect/ui";
+import { Command, Component, Mount, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import type { Track } from "@sonar/api-client";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema, Stream } from "effect";
+import { countLabel, formatDuration, formatTotalDuration } from "../lib/format.ts";
 import {
   clearQueue,
   cycleRepeat,
   jumpTo,
+  move,
+  moveToNext,
   player,
   removeAt,
   toggleShuffle,
   type PlayerState,
   type RepeatMode,
 } from "../lib/player.ts";
+import { CoverArt } from "./cover-art.ts";
 
 const t = createTranslator("fr");
 
 const Repeat = Schema.Literals(["off", "all", "one"]);
 
 const QueueRow = Schema.Struct({
+  key: Schema.String,
+  orderIndex: Schema.Number,
   position: Schema.Number,
   trackId: Schema.String,
   title: Schema.String,
   artists: Schema.String,
+  albumId: Schema.NullOr(Schema.String),
+  albumTitle: Schema.NullOr(Schema.String),
+  coverId: Schema.NullOr(Schema.String),
   durationMs: Schema.Number,
 });
 
-type QueueRow = typeof QueueRow.Type;
+export type QueueRow = typeof QueueRow.Type;
 
-const QueuePageMessage = UiSchema.TaggedEnum({
+export const QueuePageMessage = UiSchema.TaggedEnum({
   ReadQueue: {
     rows: Schema.Array(QueueRow),
-    index: Schema.Number,
+    cursor: Schema.Number,
     playing: Schema.Boolean,
     shuffle: Schema.Boolean,
     repeat: Repeat,
   },
   ClickedPlay: { position: Schema.Number },
+  ClickedMove: {
+    from: Schema.Number,
+    to: Schema.Number,
+    key: Schema.String,
+    title: Schema.String,
+    keepFocus: Schema.Boolean,
+  },
+  ClickedPlayNext: { from: Schema.Number, title: Schema.String },
   ClickedRemove: { position: Schema.Number },
   ClickedClear: {},
   ClickedShuffle: {},
   ClickedRepeat: {},
+  CompletedFocus: {},
 });
 
-type QueueModel = {
+interface QueueSnapshot {
   readonly rows: ReadonlyArray<QueueRow>;
-  readonly index: number;
+  readonly cursor: number;
   readonly playing: boolean;
   readonly shuffle: boolean;
   readonly repeat: RepeatMode;
+}
+
+const icon = <Msg>(h: Html.H<Msg>, paths: ReadonlyArray<string>) =>
+  h.svg
+    .class("icon")
+    .attr("aria-hidden", "true")
+    .attrs({
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": "2",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+    })
+    .children(paths.map((d) => h.path.attr("d", d)));
+
+const arrowUpIcon = ["m18 15-6-6-6 6"];
+const arrowDownIcon = ["m6 9 6 6 6-6"];
+const closeIcon = ["m18 6-12 12", "m6 6 12 12"];
+
+const queueRows = (state: PlayerState): ReadonlyArray<QueueRow> => {
+  const seen = new Map<string, number>();
+  return state.order.flatMap((position, orderIndex) => {
+    const track = state.queue[position];
+    if (track === undefined) return [];
+    const occurrence = seen.get(track.id) ?? 0;
+    seen.set(track.id, occurrence + 1);
+    return [
+      {
+        key: `${track.id}:${occurrence}`,
+        orderIndex,
+        position,
+        trackId: track.id,
+        title: track.title,
+        artists: track.artists.map((artist) => artist.name).join(" · "),
+        albumId: track.albumId ?? null,
+        albumTitle: track.albumTitle ?? null,
+        coverId: track.coverId,
+        durationMs: track.durationMs,
+      },
+    ];
+  });
 };
 
-const clock = (durationMs: number): string => {
-  const total = Math.max(0, Math.round(durationMs / 1000));
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
-};
-
-const queueRows = (tracks: ReadonlyArray<Track>): ReadonlyArray<QueueRow> =>
-  tracks.map((track, position) => ({
-    position,
-    trackId: track.id,
-    title: track.title,
-    artists: track.artists.map((artist) => artist.name).join(" · "),
-    durationMs: track.durationMs,
-  }));
-
-const snapshotOf = (state: PlayerState): QueueModel => ({
-  rows: queueRows(state.queue),
-  index: state.order[state.cursor] ?? -1,
+const snapshotOf = (state: PlayerState): QueueSnapshot => ({
+  rows: queueRows(state),
+  cursor: state.cursor,
   playing: state.playing,
   shuffle: state.shuffle,
   repeat: state.repeat,
 });
-
-const snapshot = (): QueueModel => snapshotOf(player.state());
 
 const sameModel = (before: PlayerState, after: PlayerState): boolean =>
   before.queue === after.queue &&
@@ -83,16 +126,16 @@ const sameModel = (before: PlayerState, after: PlayerState): boolean =>
   before.shuffle === after.shuffle &&
   before.repeat === after.repeat;
 
-const ReadQueueOf = (model: QueueModel) =>
+const readQueueMessage = (state: QueueSnapshot) =>
   QueuePageMessage.ReadQueue({
-    rows: model.rows,
-    index: model.index,
-    playing: model.playing,
-    shuffle: model.shuffle,
-    repeat: model.repeat,
+    rows: state.rows,
+    cursor: state.cursor,
+    playing: state.playing,
+    shuffle: state.shuffle,
+    repeat: state.repeat,
   });
 
-const PlayAt = Command.make(
+export const PlayFromQueue = Command.make(
   "PlayFromQueue",
   { args: { position: Schema.Number } },
   ({ position }) =>
@@ -102,7 +145,27 @@ const PlayAt = Command.make(
     }),
 );
 
-const RemoveAt = Command.make(
+export const MoveInQueue = Command.make(
+  "MoveInQueue",
+  { args: { from: Schema.Number, to: Schema.Number } },
+  ({ from, to }) =>
+    Effect.sync(() => {
+      move(from, to);
+      return Component.noop;
+    }),
+);
+
+export const MoveToNextInQueue = Command.make(
+  "MoveToNextInQueue",
+  { args: { from: Schema.Number } },
+  ({ from }) =>
+    Effect.sync(() => {
+      moveToNext(from);
+      return Component.noop;
+    }),
+);
+
+export const RemoveFromQueue = Command.make(
   "RemoveFromQueue",
   { args: { position: Schema.Number } },
   ({ position }) =>
@@ -112,25 +175,35 @@ const RemoveAt = Command.make(
     }),
 );
 
-const ClearQueue = Command.make("ClearQueue", {}, () =>
+export const ClearQueue = Command.make("ClearQueue", {}, () =>
   Effect.sync(() => {
     clearQueue();
     return Component.noop;
   }),
 );
 
-const ToggleShuffleMode = Command.make("ToggleQueueShuffle", {}, () =>
+export const ToggleQueueShuffle = Command.make("ToggleQueueShuffle", {}, () =>
   Effect.sync(() => {
     toggleShuffle();
     return Component.noop;
   }),
 );
 
-const CycleRepeatMode = Command.make("CycleQueueRepeat", {}, () =>
+export const CycleQueueRepeat = Command.make("CycleQueueRepeat", {}, () =>
   Effect.sync(() => {
     cycleRepeat();
     return Component.noop;
   }),
+);
+
+export const FocusQueueRow = Mount.make(
+  "FocusQueueRow",
+  { args: { orderIndex: Schema.Number } },
+  (element: HTMLElement) =>
+    Effect.sync(() => {
+      element.focus();
+      return QueuePageMessage.CompletedFocus();
+    }),
 );
 
 const repeatLabel = (mode: RepeatMode): string =>
@@ -142,87 +215,336 @@ const repeatLabel = (mode: RepeatMode): string =>
 
 const queueChanges = player
   .changes()
-  .pipe(Stream.changesWith(sameModel), Stream.map(snapshotOf), Stream.map(ReadQueueOf));
+  .pipe(Stream.changesWith(sameModel), Stream.map(snapshotOf), Stream.map(readQueueMessage));
+
+const coverOf = <Msg>(h: Html.H<Msg>, row: QueueRow) =>
+  CoverArt(h, {
+    kind: "album",
+    id: row.albumId ?? row.trackId,
+    coverId: row.coverId,
+    title: row.albumTitle ?? row.title,
+    size: "sm",
+  });
+
+const FocusTarget = Schema.NullOr(
+  Schema.Struct({
+    key: Schema.String,
+    orderIndex: Schema.Number,
+  }),
+);
 
 export const QueuePage = Html.component({
   name: "QueuePage",
   model: Schema.Struct({
     rows: Schema.Array(QueueRow),
-    index: Schema.Number,
+    cursor: Schema.Number,
     playing: Schema.Boolean,
     shuffle: Schema.Boolean,
     repeat: Repeat,
+    announcement: Schema.String,
+    focusTarget: FocusTarget,
   }),
   message: QueuePageMessage,
 }).make({
-  init: snapshot,
+  init: () => ({
+    ...snapshotOf(player.state()),
+    announcement: "",
+    focusTarget: null,
+  }),
   update: ($, message) =>
     QueuePageMessage.match(message, {
-      ReadQueue: ({ rows, index, playing, shuffle, repeat }) => ({
-        rows,
-        index,
-        playing,
-        shuffle,
-        repeat,
-      }),
-      ClickedPlay: ({ position }) => $.run(PlayAt.make({ position })),
-      ClickedRemove: ({ position }) => $.run(RemoveAt.make({ position })),
-      ClickedClear: () => $.run(ClearQueue.make()),
-      ClickedShuffle: () => $.run(ToggleShuffleMode.make()),
-      ClickedRepeat: () => $.run(CycleRepeatMode.make()),
+      ReadQueue: ({ rows, cursor, playing, shuffle, repeat }) =>
+        $.evolve({ rows, cursor, playing, shuffle, repeat }),
+      ClickedPlay: ({ position }) => $.run(PlayFromQueue.make({ position })),
+      ClickedMove: ({ from, to, key, title, keepFocus }) => {
+        const minIndex = $.model.cursor + 1;
+        const maxIndex = $.model.rows.length - 1;
+        if (from === to || from < minIndex || to < minIndex || from > maxIndex || to > maxIndex) {
+          return $.model;
+        }
+        return $.evolve({
+          announcement: t("queue.moved", { title, index: to - $.model.cursor }),
+          focusTarget: keepFocus ? { key, orderIndex: to } : null,
+        }).run(MoveInQueue.make({ from, to }));
+      },
+      ClickedPlayNext: ({ from, title }) => {
+        if (from === $.model.cursor || from < 0 || from >= $.model.rows.length) return $.model;
+        return $.evolve({
+          announcement: t("queue.moved", { title, index: 1 }),
+          focusTarget: null,
+        }).run(MoveToNextInQueue.make({ from }));
+      },
+      ClickedRemove: ({ position }) => $.run(RemoveFromQueue.make({ position })),
+      ClickedClear: () => $.evolve({ announcement: "", focusTarget: null }).run(ClearQueue.make()),
+      ClickedShuffle: () => $.run(ToggleQueueShuffle.make()),
+      ClickedRepeat: () => $.run(CycleQueueRepeat.make()),
+      CompletedFocus: () => $.evolve({ focusTarget: null }),
     }),
   subscriptions: () => [Subscription.make("queue", queueChanges)],
-  view: (h, model) =>
-    h.section.children(
-      h.h1.children(t("nav.queue")),
-      h.p.class("sub").children(t("player.shortcuts")),
-      h.div.class("queue-toolbar").children(
-        h.button
-          .attr("type", "button")
-          .class("link", model.shuffle && "active")
-          .attr("aria-pressed", model.shuffle ? "true" : "false")
-          .on("click", QueuePageMessage.ClickedShuffle())
-          .children(t("player.shuffle")),
-        h.button
-          .attr("type", "button")
-          .class("link", model.repeat !== "off" && "active")
-          .attr("aria-pressed", model.repeat !== "off" ? "true" : "false")
-          .on("click", QueuePageMessage.ClickedRepeat())
-          .children(repeatLabel(model.repeat)),
-        h.button
-          .attr("type", "button")
-          .class("link")
-          .on("click", QueuePageMessage.ClickedClear())
-          .children("Vider la file"),
+  view: (h, model) => {
+    const totalSeconds =
+      model.rows.reduce((total, row) => total + Math.max(0, row.durationMs), 0) / 1000;
+    const current = model.cursor >= 0 ? (model.rows[model.cursor] ?? null) : null;
+    const upNext = model.cursor >= 0 ? model.rows.slice(model.cursor + 1) : model.rows;
+    const history = model.cursor > 0 ? model.rows.slice(0, model.cursor) : [];
+
+    const playButton = (row: QueueRow) =>
+      h.button
+        .attr("type", "button")
+        .class("title", "row-play")
+        .attr("aria-label", `${t("queue.play")} ${row.title}`)
+        .on("click", QueuePageMessage.ClickedPlay({ position: row.position }))
+        .children(
+          h.span.class("queue-row-title").children(row.title),
+          h.small.children(row.artists),
+        );
+
+    const removeButton = (row: QueueRow) =>
+      h.button
+        .attr("type", "button")
+        .class("btn", "btn-ghost", "btn-icon", "btn-sm", "queue-action-remove")
+        .attr("aria-label", t("queue.remove", { title: row.title }))
+        .attr("title", t("queue.remove", { title: row.title }))
+        .on("click", QueuePageMessage.ClickedRemove({ position: row.position }))
+        .children(icon(h, closeIcon));
+
+    const playNextButton = (row: QueueRow) =>
+      h.button
+        .attr("type", "button")
+        .class("btn", "btn-ghost", "btn-sm", "queue-play-next")
+        .attr("aria-label", t("queue.playNextLabel", { title: row.title }))
+        .on("click", QueuePageMessage.ClickedPlayNext({ from: row.orderIndex, title: row.title }))
+        .children(t("queue.playNext"));
+
+    return h.section.class("queue-page").children(
+      h.span
+        .class("visually-hidden")
+        .attr("role", "status")
+        .attr("aria-live", "polite")
+        .children(model.announcement),
+      h.header.class("page-head").children(
+        h.div.children(
+          h.h1.children(t("nav.queue")),
+          model.rows.length > 0 &&
+            h.p.children(
+              `${countLabel({ count: model.rows.length, noun: "tracks" })} · ${formatTotalDuration(totalSeconds)}`,
+            ),
+        ),
+        model.rows.length > 0 &&
+          h.div.class("page-actions").children(
+            h.button
+              .attr("type", "button")
+              .class("btn", "btn-secondary", "btn-sm", model.shuffle && "queue-toggle--active")
+              .attr("aria-pressed", model.shuffle ? "true" : "false")
+              .on("click", QueuePageMessage.ClickedShuffle())
+              .children(t("player.shuffle")),
+            h.button
+              .attr("type", "button")
+              .class(
+                "btn",
+                "btn-secondary",
+                "btn-sm",
+                model.repeat !== "off" && "queue-toggle--active",
+              )
+              .attr("aria-pressed", model.repeat !== "off" ? "true" : "false")
+              .on("click", QueuePageMessage.ClickedRepeat())
+              .children(repeatLabel(model.repeat)),
+            h.button
+              .attr("type", "button")
+              .class("btn", "btn-ghost", "btn-sm")
+              .on("click", QueuePageMessage.ClickedClear())
+              .children(t("queue.clear")),
+          ),
       ),
       model.rows.length === 0
-        ? h.p.class("muted").children(t("queue.empty"))
-        : h.div.class("panel").children(
-            model.rows.map((row) =>
-              h.div
-                .key(`${row.trackId}:${row.position}`)
-                .class("row", row.position === model.index && "selected")
+        ? h.div
+            .class("empty-state")
+            .children(
+              h.h2.children(t("queue.emptyTitle")),
+              h.p.children(t("queue.emptyHint")),
+              h.a
+                .class("btn", "btn-primary")
+                .attr("href", "/library")
+                .children(t("queue.emptyAction")),
+            )
+        : [
+            current !== null &&
+              h.section
+                .key("current")
+                .class("queue-section")
+                .attr("aria-labelledby", "queue-current-heading")
                 .children(
-                  h.span.class("mono", "muted").children(String(row.position + 1)),
-                  h.button
-                    .attr("type", "button")
-                    .class("title", "row-play")
-                    .attr("aria-label", `${t("queue.play")} ${row.title}`)
-                    .on("click", QueuePageMessage.ClickedPlay({ position: row.position }))
-                    .children(h.span.children(row.title), h.small.children(row.artists)),
-                  row.position === model.index
-                    ? h.span
-                        .class("chip", model.playing && "chip--live")
-                        .children(model.playing ? t("queue.nowPlaying") : t("player.pause"))
-                    : h.span.attr("hidden", ""),
-                  h.span.class("mono", "muted").children(clock(row.durationMs)),
-                  h.button
-                    .attr("type", "button")
-                    .class("link")
-                    .on("click", QueuePageMessage.ClickedRemove({ position: row.position }))
-                    .children("Retirer"),
+                  h.h2
+                    .class("queue-section-title")
+                    .attr("id", "queue-current-heading")
+                    .children(t("queue.current")),
+                  h.div
+                    .class("queue-list")
+                    .attr("role", "list")
+                    .children(
+                      h.div
+                        .key(current.key)
+                        .class("row", "queue-row", "queue-row--current", "selected")
+                        .attr("role", "listitem")
+                        .attr("aria-current", "true")
+                        .children(
+                          coverOf(h, current),
+                          playButton(current),
+                          h.span
+                            .class("chip", "queue-status", model.playing && "chip--live")
+                            .children(
+                              h.span
+                                .class("eq")
+                                .attrs({
+                                  "data-playing": model.playing ? "true" : "false",
+                                  "aria-hidden": "true",
+                                })
+                                .children(h.i(), h.i(), h.i()),
+                              model.playing ? t("queue.nowPlaying") : t("queue.paused"),
+                            ),
+                          h.span
+                            .class("mono", "muted", "queue-duration")
+                            .children(formatDuration(current.durationMs / 1000)),
+                          h.div.class("queue-row-actions").children(removeButton(current)),
+                        ),
+                    ),
                 ),
-            ),
-          ),
-    ),
+            upNext.length > 0 &&
+              h.section
+                .key("up-next")
+                .class("queue-section")
+                .attr("aria-labelledby", "queue-upnext-heading")
+                .children(
+                  h.h2
+                    .class("queue-section-title")
+                    .attr("id", "queue-upnext-heading")
+                    .children(t("queue.upNext", { count: upNext.length })),
+                  h.div
+                    .class("queue-list")
+                    .attr("role", "list")
+                    .children(
+                      upNext.map((row, index) => {
+                        const canMoveUp = row.orderIndex > model.cursor + 1;
+                        const canMoveDown = row.orderIndex < model.rows.length - 1;
+                        const rowBase = h.div
+                          .key(row.key)
+                          .class("row", "queue-row")
+                          .attr("role", "listitem")
+                          .attr("tabindex", "0")
+                          .on(
+                            "keydown",
+                            ({ key, alt, ctrl, meta, shift }) => {
+                              if (!alt || ctrl || meta || shift) return undefined;
+                              if (key === "ArrowUp") {
+                                return QueuePageMessage.ClickedMove({
+                                  from: row.orderIndex,
+                                  to: row.orderIndex - 1,
+                                  key: row.key,
+                                  title: row.title,
+                                  keepFocus: true,
+                                });
+                              }
+                              if (key === "ArrowDown") {
+                                return QueuePageMessage.ClickedMove({
+                                  from: row.orderIndex,
+                                  to: row.orderIndex + 1,
+                                  key: row.key,
+                                  title: row.title,
+                                  keepFocus: true,
+                                });
+                              }
+                              return undefined;
+                            },
+                            { preventDefault: true },
+                          );
+                        const element =
+                          model.focusTarget !== null &&
+                          model.focusTarget.key === row.key &&
+                          model.focusTarget.orderIndex === row.orderIndex
+                            ? rowBase.onMount(FocusQueueRow({ orderIndex: row.orderIndex }))
+                            : rowBase;
+                        return element.children(
+                          h.span.class("mono", "muted", "queue-index").children(String(index + 1)),
+                          coverOf(h, row),
+                          playButton(row),
+                          h.span
+                            .class("mono", "muted", "queue-duration")
+                            .children(formatDuration(row.durationMs / 1000)),
+                          h.div.class("queue-row-actions").children(
+                            canMoveUp && playNextButton(row),
+                            h.button
+                              .attr("type", "button")
+                              .class("btn", "btn-ghost", "btn-icon", "btn-sm")
+                              .disabled(!canMoveUp)
+                              .attr("aria-label", t("queue.moveUp", { title: row.title }))
+                              .attr("title", t("queue.moveUp", { title: row.title }))
+                              .on(
+                                "click",
+                                QueuePageMessage.ClickedMove({
+                                  from: row.orderIndex,
+                                  to: row.orderIndex - 1,
+                                  key: row.key,
+                                  title: row.title,
+                                  keepFocus: false,
+                                }),
+                              )
+                              .children(icon(h, arrowUpIcon)),
+                            h.button
+                              .attr("type", "button")
+                              .class("btn", "btn-ghost", "btn-icon", "btn-sm")
+                              .disabled(!canMoveDown)
+                              .attr("aria-label", t("queue.moveDown", { title: row.title }))
+                              .attr("title", t("queue.moveDown", { title: row.title }))
+                              .on(
+                                "click",
+                                QueuePageMessage.ClickedMove({
+                                  from: row.orderIndex,
+                                  to: row.orderIndex + 1,
+                                  key: row.key,
+                                  title: row.title,
+                                  keepFocus: false,
+                                }),
+                              )
+                              .children(icon(h, arrowDownIcon)),
+                            removeButton(row),
+                          ),
+                        );
+                      }),
+                    ),
+                ),
+            history.length > 0 &&
+              h.section
+                .key("history")
+                .class("queue-section", "queue-section--history")
+                .attr("aria-labelledby", "queue-history-heading")
+                .children(
+                  h.h2
+                    .class("queue-section-title")
+                    .attr("id", "queue-history-heading")
+                    .children(t("queue.history")),
+                  h.div
+                    .class("queue-list")
+                    .attr("role", "list")
+                    .children(
+                      history.map((row) =>
+                        h.div
+                          .key(row.key)
+                          .class("row", "queue-row", "queue-row--history")
+                          .attr("role", "listitem")
+                          .children(
+                            coverOf(h, row),
+                            playButton(row),
+                            h.span
+                              .class("mono", "muted", "queue-duration")
+                              .children(formatDuration(row.durationMs / 1000)),
+                            h.div
+                              .class("queue-row-actions")
+                              .children(playNextButton(row), removeButton(row)),
+                          ),
+                      ),
+                    ),
+                ),
+          ],
+    );
+  },
 });

@@ -1,9 +1,10 @@
 import { Command, Component, Subscription, UiSchema } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
+import { Drawer } from "@effect/ui-kit";
 import type { Track } from "@sonar/api-client";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema, Stream } from "effect";
-import { api } from "../lib/client.ts";
+import { countLabel, formatDuration, formatTotalDuration } from "../lib/format.ts";
 import {
   cycleRate,
   cycleRepeat,
@@ -23,27 +24,43 @@ import {
   type PlayerState,
   type RepeatMode,
 } from "../lib/player.ts";
+import {
+  goShortcuts,
+  hasOpenDialog,
+  isApple,
+  listShortcuts,
+  navigationShortcuts,
+  playerActionOf,
+  playerShortcuts,
+  type Shortcut,
+} from "../lib/shortcuts.ts";
+import { CoverArt } from "./cover-art.ts";
 
 const t = createTranslator("fr");
 
 const Repeat = Schema.Literals(["off", "all", "one"]);
 const Status = Schema.Literals(["idle", "loading", "ready", "error"]);
+const PanelVia = Schema.Literals(["pointer", "keyboard"]);
 
 const VolumeStep = 0.05;
 const SkipSeconds = 10;
 const UpNextLimit = 12;
 
+const ArtistLink = Schema.Struct({ id: Schema.String, name: Schema.String });
+
 const NowPlaying = Schema.NullOr(
   Schema.Struct({
     trackId: Schema.String,
     title: Schema.String,
-    artists: Schema.String,
+    artists: Schema.Array(ArtistLink),
     albumId: Schema.NullOr(Schema.String),
     albumTitle: Schema.NullOr(Schema.String),
     coverId: Schema.NullOr(Schema.String),
     durationMs: Schema.Number,
   }),
 );
+
+type NowPlayingTrack = NonNullable<typeof NowPlaying.Type>;
 
 const UpNextEntry = Schema.Struct({
   position: Schema.Number,
@@ -85,6 +102,8 @@ export const PlayerBarMessage = UiSchema.TaggedEnum({
   ClickedHelp: {},
   ClickedPanelClose: {},
   ClickedDuration: {},
+  RequestedOpenSheet: {},
+  RequestedCloseSheet: {},
   SeekedBackward: {},
   SeekedForward: {},
   StartedScrub: { seconds: Schema.Number },
@@ -103,7 +122,7 @@ const nowPlaying = (track: Track | null): typeof NowPlaying.Type =>
     : {
         trackId: track.id,
         title: track.title,
-        artists: track.artists.map((artist) => artist.name).join(" · "),
+        artists: track.artists.map((artist) => ({ id: artist.id, name: artist.name })),
         albumId: track.albumId ?? null,
         albumTitle: track.albumTitle ?? null,
         coverId: track.coverId,
@@ -135,18 +154,9 @@ const queueRemainingOf = (state: PlayerState): number =>
 const nextTrackOf = (state: PlayerState): string | null =>
   state.queue[state.order[state.cursor + 1] ?? -1]?.title ?? null;
 
-const clock = (seconds: number): string => {
-  const total = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
-  const minutes = Math.floor(total / 60);
-  if (minutes < 60) return `${minutes}:${String(total % 60).padStart(2, "0")}`;
-  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}:${String(
-    total % 60,
-  ).padStart(2, "0")}`;
-};
-
-const percent = (value: number, total: number): number => {
+const fraction = (value: number, total: number): number => {
   if (!Number.isFinite(value) || !Number.isFinite(total) || total <= 0) return 0;
-  return Math.min(100, Math.max(0, (value / total) * 100));
+  return Math.min(1, Math.max(0, value / total));
 };
 
 const restartOrPrevious = (): void => {
@@ -187,11 +197,6 @@ const volumeHighIcon = [
 ];
 const muteIcon = ["M11 5 6 9H2v6h4l5 4V5z", "m22 9-6 6", "m16 9 6 6"];
 const queueIcon = ["M8 6h13M8 12h13M8 18h13", "M3 6h.01M3 12h.01M3 18h.01"];
-const noteIcon = [
-  "M9 18V5l12-2v13",
-  "M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
-  "M21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
-];
 const rewindIcon = ["M11 19 3 12l8-7v14z", "M21 19l-8-7 8-7v14z"];
 const forwardIcon = ["m13 5 8 7-8 7V5z", "M3 5l8 7-8 7V5z"];
 const helpIcon = [
@@ -200,6 +205,7 @@ const helpIcon = [
   "M12 17h.01",
 ];
 const closeIcon = ["m18 6-12 12", "m6 6 12 12"];
+const chevronDownIcon = ["m6 9 6 6 6-6"];
 const errorIcon = ["M12 8v5", "M12 16h.01", "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"];
 
 const volumeIconOf = (muted: boolean, volume: number): ReadonlyArray<string> =>
@@ -216,6 +222,15 @@ const rateNumber = (rate: number): string =>
   Number.isInteger(rate) ? String(rate) : String(rate).replace(".", ",");
 
 const rateLabel = (rate: number): string => `${rateNumber(rate)}×`;
+
+const capLabel = (cap: string): string => {
+  if (cap === "Mod") return isApple ? "⌘" : "Ctrl";
+  if (cap === "Alt") return isApple ? "⌥" : "Alt";
+  if (cap === "Space") return t("player.key.space");
+  if (cap === "Escape") return t("player.key.escape");
+  if (cap === "Enter") return t("player.key.enter");
+  return cap;
+};
 
 const TogglePlayback = Command.make("TogglePlayback", {}, () =>
   Effect.sync(() => {
@@ -348,21 +363,7 @@ const shortcutOf = (key: {
   readonly defaultPrevented: boolean;
 }): string | undefined => {
   if (key.defaultPrevented || key.editable || key.ctrl || key.meta || key.repeat) return undefined;
-  if (key.key === " ") return "space";
-  if (key.alt && key.key === "ArrowRight") return "next";
-  if (key.alt && key.key === "ArrowLeft") return "previous";
-  if (key.alt && key.key === "ArrowUp") return "louder";
-  if (key.alt && key.key === "ArrowDown") return "quieter";
-  if (key.alt) return undefined;
-  if (key.key === "Escape") return "escape";
-  if (key.key === "?") return "help";
-  const plain = key.key.toLowerCase();
-  if (plain === "m") return "mute";
-  if (plain === "s") return "shuffle";
-  if (plain === "r") return "repeat";
-  if (plain === "f") return "queue";
-  if (plain === "v") return "rate";
-  return undefined;
+  return playerActionOf(key);
 };
 
 const changeMessage = (state: PlayerState): PlayerEvents => {
@@ -395,6 +396,89 @@ const statusLabel = (status: PlaybackStatus, playing: boolean): string => {
   return playing ? t("player.pause") : t("player.play");
 };
 
+const albumHref = (track: NowPlayingTrack): string | null =>
+  track.albumId === null ? null : `/albums/${track.albumId}`;
+
+const coverOf = <Msg>(h: Html.H<Msg>, track: NowPlayingTrack, size: "sm" | "lg") =>
+  CoverArt(h, {
+    kind: "album",
+    id: track.albumId ?? track.trackId,
+    coverId: track.coverId,
+    title: track.albumTitle ?? track.title,
+    size,
+  });
+
+const artistsText = (track: NowPlayingTrack): string =>
+  track.artists.map((artist) => artist.name).join(" · ");
+
+const keyCaps = <Msg>(h: Html.H<Msg>, combo: ReadonlyArray<string>) =>
+  combo.map((cap) => h.kbd.class("kbd").children(capLabel(cap)));
+
+const shortcutRow = <Msg>(h: Html.H<Msg>, shortcut: Shortcut) =>
+  h.div
+    .class("shortcut-row")
+    .children(
+      h.dt.children(
+        shortcut.combos.flatMap((combo, index) =>
+          index === 0
+            ? keyCaps(h, combo)
+            : [
+                h.span.class("shortcut-or").attr("aria-hidden", "true").children("/"),
+                ...keyCaps(h, combo),
+              ],
+        ),
+      ),
+      h.dd.children(t(shortcut.label)),
+    );
+
+const goRow = <Msg>(h: Html.H<Msg>, shortcut: (typeof goShortcuts)[number]) =>
+  h.div
+    .key(`g-${shortcut.key}`)
+    .class("shortcut-row")
+    .children(
+      h.dt.children(
+        h.kbd.class("kbd").children("G"),
+        h.span.class("shortcut-then").children(t("player.help.then")),
+        h.kbd.class("kbd").children(shortcut.key.toUpperCase()),
+      ),
+      h.dd.children(t("player.help.go", { place: t(shortcut.place) })),
+    );
+
+const shortcutGroup = <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly title: string;
+    readonly rows: ReadonlyArray<ReturnType<typeof shortcutRow<Msg>>>;
+  },
+) =>
+  h.section
+    .class("shortcut-group")
+    .children(
+      h.h3.class("shortcut-group-title").children(options.title),
+      h.dl.children(options.rows),
+    );
+
+const helpContent = <Msg>(h: Html.H<Msg>) =>
+  h.div.class("shortcut-columns").children(
+    shortcutGroup(h, {
+      title: t("player.help.playback"),
+      rows: playerShortcuts.map((shortcut) => shortcutRow(h, shortcut).key(shortcut.action)),
+    }),
+    h.div.class("shortcut-stack").children(
+      shortcutGroup(h, {
+        title: t("player.help.navigation"),
+        rows: [
+          ...navigationShortcuts.map((shortcut) => shortcutRow(h, shortcut).key(shortcut.label)),
+          ...goShortcuts.map((shortcut) => goRow(h, shortcut)),
+        ],
+      }),
+      shortcutGroup(h, {
+        title: t("player.help.lists"),
+        rows: listShortcuts.map((shortcut) => shortcutRow(h, shortcut).key(shortcut.label)),
+      }),
+    ),
+  );
+
 export const PlayerBar = Html.component({
   name: "PlayerBar",
   model: Schema.Struct({
@@ -417,6 +501,8 @@ export const PlayerBar = Html.component({
     showRemaining: Schema.Boolean,
     queueOpen: Schema.Boolean,
     helpOpen: Schema.Boolean,
+    panelVia: PanelVia,
+    sheetOpen: Schema.Boolean,
   }),
   message: PlayerBarMessage,
   restore: false,
@@ -443,6 +529,8 @@ export const PlayerBar = Html.component({
       showRemaining: false,
       queueOpen: false,
       helpOpen: false,
+      panelVia: "pointer" as const,
+      sheetOpen: false,
     };
   },
   update: ($, message) =>
@@ -451,6 +539,7 @@ export const PlayerBar = Html.component({
         $.evolve({
           ...played,
           scrub: played.track?.trackId === $.model.track?.trackId ? $.model.scrub : null,
+          sheetOpen: played.track === null ? false : $.model.sheetOpen,
         }),
       ClickedToggle: () => $.run(TogglePlayback.make()),
       ClickedNext: () => $.run(SkipNext.make()),
@@ -460,10 +549,14 @@ export const PlayerBar = Html.component({
       ClickedMute: () => $.run(ToggleMuteOutput.make()),
       ClickedRate: () => $.run(CyclePlaybackRate.make()),
       ClickedRetry: () => $.run(RetryStream.make()),
-      ClickedQueue: () => $.evolve({ queueOpen: !$.model.queueOpen, helpOpen: false }),
-      ClickedHelp: () => $.evolve({ helpOpen: !$.model.helpOpen, queueOpen: false }),
+      ClickedQueue: () =>
+        $.evolve({ queueOpen: !$.model.queueOpen, helpOpen: false, panelVia: "pointer" }),
+      ClickedHelp: () =>
+        $.evolve({ helpOpen: !$.model.helpOpen, queueOpen: false, panelVia: "pointer" }),
       ClickedPanelClose: () => $.evolve({ queueOpen: false, helpOpen: false }),
       ClickedDuration: () => $.evolve({ showRemaining: !$.model.showRemaining }),
+      RequestedOpenSheet: () => $.evolve({ sheetOpen: true, queueOpen: false, helpOpen: false }),
+      RequestedCloseSheet: () => $.evolve({ sheetOpen: false }),
       SeekedBackward: () => $.run(SeekBySeconds.make({ delta: -SkipSeconds })),
       SeekedForward: () => $.run(SeekBySeconds.make({ delta: SkipSeconds })),
       StartedScrub: ({ seconds }) => $.evolve({ scrub: seconds }),
@@ -477,18 +570,20 @@ export const PlayerBar = Html.component({
         key === "escape"
           ? $.evolve({ queueOpen: false, helpOpen: false })
           : key === "queue"
-            ? $.evolve({ queueOpen: !$.model.queueOpen, helpOpen: false })
+            ? $.evolve({ queueOpen: !$.model.queueOpen, helpOpen: false, panelVia: "keyboard" })
             : key === "help"
-              ? $.evolve({ helpOpen: !$.model.helpOpen, queueOpen: false })
+              ? $.evolve({ helpOpen: !$.model.helpOpen, queueOpen: false, panelVia: "keyboard" })
               : $.run(RunShortcut.make({ key })),
     }),
-  subscriptions: () => [
+  subscriptions: ({ model }) => [
     Subscription.make("player", playerFeed()),
     HtmlSubscription.onDocument(
       "keydown",
       (key) => {
+        if (key.modal || hasOpenDialog()) return undefined;
         const shortcut = shortcutOf(key);
         if (shortcut === undefined) return undefined;
+        if (shortcut === "escape" && !model.queueOpen && !model.helpOpen) return undefined;
         return PlayerBarMessage.PressedShortcut({ key: shortcut });
       },
       { preventDefault: true },
@@ -497,45 +592,355 @@ export const PlayerBar = Html.component({
   view: (h, model) => {
     const track = model.track;
     if (track === null) return h.span.attr("hidden", "");
-    const durationMs = Math.max(track.durationMs, 1000);
-    const duration = durationMs / 1000;
+    const duration = Math.max(track.durationMs, 1000) / 1000;
     const shown = model.scrub ?? model.position;
+    const played = fraction(shown, duration);
     const effectiveVolume = model.muted ? 0 : model.volume;
     const hasNext = model.nextTitle !== null || model.repeat !== "off";
     const nextLabel =
       model.nextTitle === null ? t("player.next") : t("player.nextUp", { title: model.nextTitle });
-    const cover =
-      track.coverId === null
-        ? h.div
-            .class("player-cover", "player-cover--empty")
-            .attr("aria-hidden", "true")
-            .children(icon(h, noteIcon))
-        : h.img.class("player-cover").attrs({
-            src: api.urls.cover("album", track.coverId),
-            alt: t("player.cover"),
-            loading: "lazy",
-          });
-    const playButton =
+    const album = albumHref(track);
+    const queueLabel =
+      model.currentIndex > 0
+        ? `${t("player.queue", { count: model.queueLength })} · ${t("player.position", {
+            index: model.currentIndex,
+            total: model.queueLength,
+          })}`
+        : t("player.queue", { count: model.queueLength });
+
+    const playButton = (extra: string | false) =>
       model.status === "error"
         ? h.button
             .attr("type", "button")
-            .class("player-btn", "player-btn--play", "player-btn--error")
+            .class("player-btn", "player-btn--play", "player-btn--error", extra)
             .attr("aria-label", t("player.retry"))
             .attr("title", t("player.retry"))
             .on("click", PlayerBarMessage.ClickedRetry())
             .children(icon(h, errorIcon))
         : h.button
             .attr("type", "button")
-            .class("player-btn", "player-btn--play", model.status === "loading" && "loading")
+            .class("player-btn", "player-btn--play", model.status === "loading" && "loading", extra)
             .attr("aria-label", model.playing ? t("player.pause") : t("player.play"))
             .attr("title", model.playing ? t("player.pause") : t("player.play"))
             .attr("aria-keyshortcuts", "Space")
             .on("click", PlayerBarMessage.ClickedToggle())
             .children(icon(h, model.playing ? pauseIcon : playIcon));
-    const durationLabel =
-      model.showRemaining && Number.isFinite(duration)
-        ? `-${clock(Math.max(0, duration - shown))}`
-        : clock(duration);
+
+    const nextButton = (extra: string | false) =>
+      h.button
+        .attr("type", "button")
+        .class("player-btn", "player-btn--step", extra)
+        .attr("aria-disabled", hasNext ? "false" : "true")
+        .attr("aria-label", nextLabel)
+        .attr("aria-keyshortcuts", "Alt+ArrowRight")
+        .attr("title", nextLabel)
+        .on("click", PlayerBarMessage.ClickedNext())
+        .children(icon(h, nextIcon));
+
+    const transport = h.div.class("player-transport").children(
+      h.button
+        .attr("type", "button")
+        .class("player-btn", "player-btn--mode", model.shuffle && "active")
+        .attr("aria-pressed", model.shuffle ? "true" : "false")
+        .attr("aria-label", t("player.shuffle"))
+        .attr("aria-keyshortcuts", "S")
+        .attr("title", t("player.shuffle"))
+        .on("click", PlayerBarMessage.ClickedShuffle())
+        .children(icon(h, shuffleIcon)),
+      h.button
+        .attr("type", "button")
+        .class("player-btn", "player-btn--step")
+        .attr("aria-label", t("player.previous"))
+        .attr("aria-keyshortcuts", "Alt+ArrowLeft")
+        .attr("title", t("player.previous"))
+        .on("click", PlayerBarMessage.ClickedPrevious())
+        .children(icon(h, previousIcon)),
+      h.button
+        .attr("type", "button")
+        .class("player-btn", "player-btn--skip")
+        .attr("aria-label", t("player.seekBack"))
+        .attr("title", t("player.seekBack"))
+        .on("click", PlayerBarMessage.SeekedBackward())
+        .children(icon(h, rewindIcon)),
+      playButton(false),
+      h.button
+        .attr("type", "button")
+        .class("player-btn", "player-btn--skip")
+        .attr("aria-label", t("player.seekForward"))
+        .attr("title", t("player.seekForward"))
+        .on("click", PlayerBarMessage.SeekedForward())
+        .children(icon(h, forwardIcon)),
+      nextButton(false),
+      h.button
+        .attr("type", "button")
+        .class("player-btn", "player-btn--mode", model.repeat !== "off" && "active")
+        .attr("aria-pressed", model.repeat !== "off" ? "true" : "false")
+        .attr("aria-label", repeatLabel(model.repeat))
+        .attr("aria-keyshortcuts", "R")
+        .attr("title", repeatLabel(model.repeat))
+        .on("click", PlayerBarMessage.ClickedRepeat())
+        .children(
+          icon(h, repeatIcon),
+          model.repeat === "one"
+            ? h.span.class("player-badge").attr("aria-hidden", "true").children("1")
+            : h.span.attr("hidden", ""),
+        ),
+    );
+
+    const timeline = h.div.class("player-timeline").children(
+      h.span.class("player-time").children(formatDuration(shown)),
+      h.div.class("player-seek-bar").children(
+        h.div
+          .class("player-seek-track")
+          .attr("aria-hidden", "true")
+          .children(
+            h.div
+              .class("player-seek-buffer")
+              .style({ transform: `scaleX(${fraction(model.buffered, duration)})` }),
+            h.div.class("player-seek-played").style({ transform: `scaleX(${played})` }),
+          ),
+        h.div
+          .class("player-seek-rail")
+          .attr("aria-hidden", "true")
+          .style({ transform: `translateX(${played * 100}%)` })
+          .children(h.div.class("player-seek-thumb")),
+        h.input
+          .class("player-range", "player-range--overlay")
+          .attr("type", "range")
+          .attr("min", "0")
+          .attr("max", String(Math.round(duration)))
+          .attr("step", "1")
+          .attr("data-swipe-ignore", "")
+          .attr("aria-label", t("player.seek"))
+          .attr("aria-valuetext", `${formatDuration(shown)} / ${formatDuration(duration)}`)
+          .value(String(Math.min(Math.round(shown), Math.round(duration))))
+          .on("input", ({ value }) => PlayerBarMessage.StartedScrub({ seconds: Number(value) }))
+          .on("change", ({ value }) => PlayerBarMessage.CommittedScrub({ seconds: Number(value) })),
+      ),
+      h.button
+        .attr("type", "button")
+        .class("player-time", "player-time--duration")
+        .attr("aria-label", model.showRemaining ? t("player.elapsed") : t("player.remaining"))
+        .attr("title", model.showRemaining ? t("player.elapsed") : t("player.remaining"))
+        .on("click", PlayerBarMessage.ClickedDuration())
+        .children(
+          model.showRemaining
+            ? `-${formatDuration(Math.max(0, duration - shown))}`
+            : formatDuration(duration),
+        ),
+    );
+
+    const rateButton = h.button
+      .attr("type", "button")
+      .class("player-btn", "player-btn--rate", model.rate !== 1 && "active")
+      .attr("aria-label", t("player.rateValue", { value: rateNumber(model.rate) }))
+      .attr("aria-keyshortcuts", "V")
+      .attr("title", t("player.rate"))
+      .on("click", PlayerBarMessage.ClickedRate())
+      .children(rateLabel(model.rate));
+
+    const volumeGroup = h.div.class("player-volume-group").children(
+      h.button
+        .attr("type", "button")
+        .class("player-btn", model.muted && "active")
+        .attr("aria-pressed", model.muted ? "true" : "false")
+        .attr("aria-label", model.muted ? t("player.unmute") : t("player.mute"))
+        .attr("aria-keyshortcuts", "M")
+        .attr("title", model.muted ? t("player.unmute") : t("player.mute"))
+        .on("click", PlayerBarMessage.ClickedMute())
+        .children(icon(h, volumeIconOf(model.muted, model.volume))),
+      h.input
+        .class("player-range", "player-volume")
+        .attr("type", "range")
+        .attr("min", "0")
+        .attr("max", "1")
+        .attr("step", "0.01")
+        .attr("aria-label", t("player.volume"))
+        .attr(
+          "aria-valuetext",
+          t("player.volumeValue", { value: Math.round(effectiveVolume * 100) }),
+        )
+        .attr("title", t("player.volumeValue", { value: Math.round(effectiveVolume * 100) }))
+        .value(String(effectiveVolume))
+        .on("input", ({ value }) => PlayerBarMessage.ChangedVolume({ volume: Number(value) })),
+    );
+
+    const byline = h.div.class("player-byline").children(
+      track.artists.flatMap((artist, index) => [
+        index > 0 ? h.span.class("player-sep").attr("aria-hidden", "true").children("·") : null,
+        h.a
+          .key(artist.id)
+          .class("player-artist")
+          .attr("href", `/artists/${artist.id}`)
+          .attr("title", t("player.openArtist", { name: artist.name }))
+          .children(artist.name),
+      ]),
+      track.albumTitle === null
+        ? null
+        : album === null
+          ? h.span.class("player-album").attr("title", track.albumTitle).children(track.albumTitle)
+          : h.a
+              .class("player-album")
+              .attr("href", album)
+              .attr("title", t("player.openAlbum", { title: track.albumTitle }))
+              .children(track.albumTitle),
+    );
+
+    const now = h.div.class("player-now").children(
+      album === null
+        ? h.span.class("player-cover").children(coverOf(h, track, "sm"))
+        : h.a
+            .class("player-cover")
+            .attr("href", album)
+            .attr("aria-label", t("player.openAlbum", { title: track.albumTitle ?? track.title }))
+            .children(coverOf(h, track, "sm")),
+      h.div.class("player-meta").children(
+        album === null
+          ? h.span.class("player-title").attr("title", track.title).children(track.title)
+          : h.a
+              .class("player-title")
+              .attr("href", album)
+              .attr("title", t("player.openAlbum", { title: track.albumTitle ?? track.title }))
+              .children(track.title),
+        byline,
+      ),
+    );
+
+    const side = h.div.class("player-side").children(
+      rateButton,
+      h.button
+        .attr("type", "button")
+        .class("player-btn", model.queueOpen && "active")
+        .attr("aria-expanded", model.queueOpen ? "true" : "false")
+        .attr("aria-label", queueLabel)
+        .attr("aria-keyshortcuts", "F")
+        .attr("title", queueLabel)
+        .on("click", PlayerBarMessage.ClickedQueue())
+        .children(
+          icon(h, queueIcon),
+          h.span
+            .class("player-btn-badge")
+            .attr("aria-hidden", "true")
+            .children(String(model.queueLength)),
+        ),
+      h.button
+        .attr("type", "button")
+        .class("player-btn", "player-btn--help", model.helpOpen && "active")
+        .attr("aria-expanded", model.helpOpen ? "true" : "false")
+        .attr("aria-label", t("player.shortcutsTitle"))
+        .attr("aria-keyshortcuts", "?")
+        .attr("title", t("player.shortcutsTitle"))
+        .on("click", PlayerBarMessage.ClickedHelp())
+        .children(icon(h, helpIcon)),
+      h.span.class("player-divider").attr("aria-hidden", "true"),
+      volumeGroup,
+    );
+
+    const mini = Drawer(h, {
+      props: { open: model.sheetOpen, swipeDirection: "down" },
+      onEmit: {
+        RequestedOpen: () => PlayerBarMessage.RequestedOpenSheet(),
+        RequestedClose: () => PlayerBarMessage.RequestedCloseSheet(),
+        Settled: () => undefined,
+        Snapped: () => undefined,
+      },
+      view: (sheet) =>
+        h.div.class("player-mini").children(
+          h.div
+            .class("player-mini-progress")
+            .attr("aria-hidden", "true")
+            .children(
+              h.div.class("player-mini-progress-fill").style({ transform: `scaleX(${played})` }),
+            ),
+          sheet
+            .trigger(
+              h.button
+                .attr("type", "button")
+                .class("player-mini-open")
+                .attr("aria-label", t("player.openNowPlaying", { title: track.title })),
+            )
+            .children(
+              coverOf(h, track, "sm"),
+              h.span
+                .class("player-mini-meta")
+                .children(
+                  h.span.class("player-mini-title").children(track.title),
+                  h.span.class("player-mini-artists").children(artistsText(track)),
+                ),
+            ),
+          playButton("player-btn--mini"),
+          nextButton("player-btn--mini-next"),
+          sheet
+            .portal(h.dialog.class("player-sheet-dialog"))
+            ?.children(
+              sheet.backdrop(h.div.class("player-sheet-backdrop")),
+              sheet
+                .viewport(h.div.class("player-sheet-viewport"))
+                .children(
+                  sheet
+                    .popup(h.div.class("player-sheet"))
+                    .children(
+                      h.div.class("player-sheet-grabber").attr("aria-hidden", "true"),
+                      h.div
+                        .class("player-sheet-head")
+                        .children(
+                          sheet
+                            .close(
+                              h.button
+                                .attr("type", "button")
+                                .class("player-btn")
+                                .attr("aria-label", t("player.closeNowPlaying")),
+                            )
+                            .children(icon(h, chevronDownIcon)),
+                          sheet
+                            .title(h.h2.class("player-sheet-title"))
+                            .children(t("player.nowPlaying")),
+                          h.a
+                            .class("player-btn")
+                            .attr("href", "/queue")
+                            .attr("aria-label", t("player.openQueue"))
+                            .on("click", PlayerBarMessage.RequestedCloseSheet())
+                            .children(icon(h, queueIcon)),
+                        ),
+                      h.div.class("player-sheet-cover").children(coverOf(h, track, "lg")),
+                      h.div
+                        .class("player-sheet-meta")
+                        .children(
+                          album === null
+                            ? h.p.class("player-sheet-track").children(track.title)
+                            : h.a
+                                .class("player-sheet-track")
+                                .attr("href", album)
+                                .on("click", PlayerBarMessage.RequestedCloseSheet())
+                                .children(track.title),
+                          h.p
+                            .class("player-sheet-artists")
+                            .children(
+                              track.artists.flatMap((artist, index) => [
+                                index > 0
+                                  ? h.span
+                                      .class("player-sep")
+                                      .attr("aria-hidden", "true")
+                                      .children("·")
+                                  : null,
+                                h.a
+                                  .key(artist.id)
+                                  .class("player-sheet-artist")
+                                  .attr("href", `/artists/${artist.id}`)
+                                  .on("click", PlayerBarMessage.RequestedCloseSheet())
+                                  .children(artist.name),
+                              ]),
+                            ),
+                        ),
+                      timeline,
+                      transport,
+                      h.div.class("player-sheet-tools").children(rateButton, volumeGroup),
+                    ),
+                ),
+            ),
+        ),
+    });
+
     return h.footer.class("player").children(
       h.span
         .class("visually-hidden")
@@ -546,193 +951,16 @@ export const PlayerBar = Html.component({
             ? `${t("player.position", { index: model.currentIndex, total: model.queueLength })} — ${track.title} — ${statusLabel(model.status, model.playing)}`
             : `${track.title} — ${statusLabel(model.status, model.playing)}`,
         ),
-      h.div.class("player-now").children(
-        cover,
-        h.div.class("player-meta").children(
-          h.span.class("player-title").attr("title", track.title).children(track.title),
-          h.div.class("player-byline").children(
-            h.small.class("player-artists").children(track.artists),
-            track.albumId === null
-              ? h.span.attr("hidden", "")
-              : h.a
-                  .class("player-album")
-                  .attr("href", `/albums/${track.albumId}`)
-                  .children(track.albumTitle ?? ""),
-          ),
-          model.queueLength > 1
-            ? h.span
-                .class("player-position")
-                .attr(
-                  "title",
-                  t("player.position", { index: model.currentIndex, total: model.queueLength }),
-                )
-                .children(`${model.currentIndex} / ${model.queueLength}`)
-            : h.span.attr("hidden", ""),
-        ),
-      ),
-      h.div.class("player-center").children(
-        h.div.class("player-transport").children(
-          h.button
-            .attr("type", "button")
-            .class("player-btn", "player-btn--mode", model.shuffle && "active")
-            .attr("aria-pressed", model.shuffle ? "true" : "false")
-            .attr("aria-label", t("player.shuffle"))
-            .attr("aria-keyshortcuts", "S")
-            .attr("title", t("player.shuffle"))
-            .on("click", PlayerBarMessage.ClickedShuffle())
-            .children(icon(h, shuffleIcon)),
-          h.button
-            .attr("type", "button")
-            .class("player-btn", "player-btn--step")
-            .attr("aria-label", t("player.previous"))
-            .attr("aria-keyshortcuts", "Alt+ArrowLeft")
-            .attr("title", t("player.previous"))
-            .on("click", PlayerBarMessage.ClickedPrevious())
-            .children(icon(h, previousIcon)),
-          h.button
-            .attr("type", "button")
-            .class("player-btn", "player-btn--skip")
-            .attr("aria-label", t("player.seekBack"))
-            .attr("title", t("player.seekBack"))
-            .on("click", PlayerBarMessage.SeekedBackward())
-            .children(icon(h, rewindIcon)),
-          playButton,
-          h.button
-            .attr("type", "button")
-            .class("player-btn", "player-btn--skip")
-            .attr("aria-label", t("player.seekForward"))
-            .attr("title", t("player.seekForward"))
-            .on("click", PlayerBarMessage.SeekedForward())
-            .children(icon(h, forwardIcon)),
-          h.button
-            .attr("type", "button")
-            .class("player-btn", "player-btn--step")
-            .attr("aria-disabled", hasNext ? "false" : "true")
-            .attr("aria-label", nextLabel)
-            .attr("aria-keyshortcuts", "Alt+ArrowRight")
-            .attr("title", nextLabel)
-            .on("click", PlayerBarMessage.ClickedNext())
-            .children(icon(h, nextIcon)),
-          h.button
-            .attr("type", "button")
-            .class("player-btn", "player-btn--mode", model.repeat !== "off" && "active")
-            .attr("aria-pressed", model.repeat !== "off" ? "true" : "false")
-            .attr("aria-label", repeatLabel(model.repeat))
-            .attr("aria-keyshortcuts", "R")
-            .attr("title", repeatLabel(model.repeat))
-            .on("click", PlayerBarMessage.ClickedRepeat())
-            .children(
-              icon(h, repeatIcon),
-              model.repeat === "one"
-                ? h.span.class("player-badge").attr("aria-hidden", "true").children("1")
-                : h.span.attr("hidden", ""),
-            ),
-        ),
-        h.div.class("player-timeline").children(
-          h.span.class("player-time").children(clock(shown)),
-          h.div.class("player-seek-bar").children(
-            h.div
-              .class("player-seek-track")
-              .attr("aria-hidden", "true")
-              .children(
-                h.div
-                  .class("player-seek-buffer")
-                  .style({ width: `${percent(model.buffered, duration)}%` }),
-                h.div.class("player-seek-played").style({ width: `${percent(shown, duration)}%` }),
-                h.div.class("player-seek-thumb").style({ left: `${percent(shown, duration)}%` }),
-              ),
-            h.input
-              .class("player-range", "player-range--overlay")
-              .attr("type", "range")
-              .attr("min", "0")
-              .attr("max", String(Math.round(duration)))
-              .attr("step", "1")
-              .attr("aria-label", t("player.seek"))
-              .attr("aria-valuetext", `${clock(shown)} / ${clock(duration)}`)
-              .value(String(Math.min(Math.round(shown), Math.round(duration))))
-              .on("input", ({ value }) => PlayerBarMessage.StartedScrub({ seconds: Number(value) }))
-              .on("change", ({ value }) =>
-                PlayerBarMessage.CommittedScrub({ seconds: Number(value) }),
-              ),
-          ),
-          h.button
-            .attr("type", "button")
-            .class("player-time", "player-time--duration")
-            .attr("aria-label", model.showRemaining ? t("player.elapsed") : t("player.remaining"))
-            .attr("title", model.showRemaining ? t("player.elapsed") : t("player.remaining"))
-            .on("click", PlayerBarMessage.ClickedDuration())
-            .children(durationLabel),
-        ),
-      ),
-      h.div.class("player-side").children(
-        h.div.class("player-tools").children(
-          h.button
-            .attr("type", "button")
-            .class("player-btn", "player-btn--rate", model.rate !== 1 && "active")
-            .attr("aria-label", t("player.rateValue", { value: rateNumber(model.rate) }))
-            .attr("aria-keyshortcuts", "V")
-            .attr("title", t("player.rate"))
-            .on("click", PlayerBarMessage.ClickedRate())
-            .children(rateLabel(model.rate)),
-          h.button
-            .attr("type", "button")
-            .class("player-btn", model.queueOpen && "active")
-            .attr("aria-expanded", model.queueOpen ? "true" : "false")
-            .attr("aria-label", t("player.queue", { count: model.queueLength }))
-            .attr("aria-keyshortcuts", "F")
-            .attr("title", t("player.queue", { count: model.queueLength }))
-            .on("click", PlayerBarMessage.ClickedQueue())
-            .children(
-              icon(h, queueIcon),
-              h.span
-                .class("player-btn-badge")
-                .attr("aria-hidden", "true")
-                .children(String(model.queueLength)),
-            ),
-          h.button
-            .attr("type", "button")
-            .class("player-btn", model.helpOpen && "active")
-            .attr("aria-expanded", model.helpOpen ? "true" : "false")
-            .attr("aria-label", t("player.shortcutsTitle"))
-            .attr("aria-keyshortcuts", "?")
-            .attr("title", t("player.shortcutsTitle"))
-            .on("click", PlayerBarMessage.ClickedHelp())
-            .children(icon(h, helpIcon)),
-        ),
-        h.div.class("player-volume-group").children(
-          h.button
-            .attr("type", "button")
-            .class("player-btn", model.muted && "active")
-            .attr("aria-pressed", model.muted ? "true" : "false")
-            .attr("aria-label", model.muted ? t("player.unmute") : t("player.mute"))
-            .attr("aria-keyshortcuts", "M")
-            .attr("title", model.muted ? t("player.unmute") : t("player.mute"))
-            .on("click", PlayerBarMessage.ClickedMute())
-            .children(icon(h, volumeIconOf(model.muted, model.volume))),
-          h.input
-            .class("player-range", "player-volume")
-            .attr("type", "range")
-            .attr("min", "0")
-            .attr("max", "1")
-            .attr("step", "0.01")
-            .attr("aria-label", t("player.volume"))
-            .attr(
-              "aria-valuetext",
-              t("player.volumeValue", { value: Math.round(effectiveVolume * 100) }),
-            )
-            .value(String(effectiveVolume))
-            .on("input", ({ value }) => PlayerBarMessage.ChangedVolume({ volume: Number(value) })),
-          h.span
-            .class("player-volume-value")
-            .attr("title", t("player.volumeValue", { value: Math.round(effectiveVolume * 100) }))
-            .children(`${Math.round(effectiveVolume * 100)}%`),
-        ),
-      ),
+      now,
+      h.div.class("player-center").children(transport, timeline),
+      side,
+      mini,
       model.queueOpen
         ? h.div
             .class("player-panel", "player-panel--queue")
             .attr("role", "dialog")
             .attr("aria-label", t("player.upNext"))
+            .attr("data-via", model.panelVia)
             .children(
               h.div
                 .class("player-panel-head")
@@ -745,18 +973,17 @@ export const PlayerBar = Html.component({
                     .on("click", PlayerBarMessage.ClickedPanelClose())
                     .children(icon(h, closeIcon)),
                 ),
-              h.p.class("player-panel-summary").children(
-                t("player.queueSummary", {
-                  count: model.queueLength,
-                  time: clock(model.queueRemainingMs / 1000),
-                }),
-              ),
+              h.p
+                .class("player-panel-summary")
+                .children(
+                  `${countLabel({ count: Math.max(0, model.queueLength - model.currentIndex), noun: "tracks" })} · ${formatTotalDuration(model.queueRemainingMs / 1000)}`,
+                ),
               model.upNext.length === 0
                 ? h.p.class("player-panel-empty").children(t("queue.empty"))
                 : h.ol.class("player-panel-list").children(
                     model.upNext.map((entry) =>
                       h.li
-                        .key(entry.trackId)
+                        .key(`${entry.trackId}:${entry.position}`)
                         .class("player-panel-row")
                         .children(
                           h.button
@@ -770,7 +997,7 @@ export const PlayerBar = Html.component({
                             ),
                           h.span
                             .class("player-panel-time")
-                            .children(clock(entry.durationMs / 1000)),
+                            .children(formatDuration(entry.durationMs / 1000)),
                           h.button
                             .attr("type", "button")
                             .class("player-panel-remove")
@@ -791,6 +1018,7 @@ export const PlayerBar = Html.component({
             .class("player-panel", "player-panel--help")
             .attr("role", "dialog")
             .attr("aria-label", t("player.shortcutsTitle"))
+            .attr("data-via", model.panelVia)
             .children(
               h.div
                 .class("player-panel-head")
@@ -803,7 +1031,7 @@ export const PlayerBar = Html.component({
                     .on("click", PlayerBarMessage.ClickedPanelClose())
                     .children(icon(h, closeIcon)),
                 ),
-              h.p.class("player-panel-text").children(t("player.shortcuts")),
+              helpContent(h),
             )
         : h.span.attr("hidden", ""),
     );

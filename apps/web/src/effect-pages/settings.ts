@@ -1,35 +1,67 @@
-import { Command, Component, UiSchema, Validation } from "@effect/ui";
+import { Command, Component, Query, Router, Subscription, UiSchema, Validation } from "@effect/ui";
 import { Html, HtmlFiles } from "@effect/ui/html";
-import type { MessageKey } from "@sonar/i18n";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Layer, Option, Redacted, Schema } from "effect";
+import { Effect, Layer, Option, Redacted, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
+import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
-import { ApiFailure, ScrobblingSettings, apiFailure, settingsLayer } from "./queries.ts";
+import { session, signOut } from "../lib/session.ts";
+import { ShowToast } from "../lib/toast.ts";
+import { LoadError, PageHead, SkeletonRows } from "./page-kit.ts";
+import {
+  ApiFailure,
+  ScrobblingSettings,
+  apiFailure,
+  fetchFailure,
+  settingsLayer,
+} from "./queries.ts";
 
 const t = createTranslator("fr");
 
-const translate = (key: MessageKey): string => t(key);
+const VersionSchema = Schema.Struct({ version: Schema.String });
 
-const errorText = (error: ApiFailure, fallback: string): string =>
-  error.status === 0 ? fallback : `${error.code} — ${error.detail}`;
+class ServerVersion extends Query.Service<ServerVersion>()("sonar/web/ServerVersion", {
+  args: {},
+  success: VersionSchema,
+  error: ApiFailure,
+  staleTime: "Infinity",
+}) {
+  static readonly layer = this.toLayer(() =>
+    fetchFailure(() => api.system.version()).pipe(
+      Effect.flatMap((data) => Schema.decodeUnknownEffect(VersionSchema)(data)),
+      Effect.mapError((error) =>
+        error instanceof ApiFailure
+          ? error
+          : new ApiFailure({ code: "invalid_response", detail: error.message, status: 0 }),
+      ),
+    ),
+  );
+}
 
-const tooLong = (field: string, max: number) => `${field} vaut au plus ${max} caractères.`;
+class RetrySettings extends Command.Service<RetrySettings>()("sonar/web/RetrySettings", {
+  args: {},
+  invalidates: () => [ScrobblingSettings.entry({})],
+}) {
+  static readonly layer = this.toLayer(() => Effect.void);
+}
+
+const formatTimestamp = (iso: string): string => {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat("fr-FR", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+};
 
 export const ScrobblingValidation = Validation.make(
   {
     token: {
       value: Schema.Redacted(Schema.String),
-      required: "Colle ton token ListenBrainz.",
+      required: t("settings.listenbrainz.required"),
       rules: [
-        [
-          (token) => Redacted.value(token).trim().length > 0,
-          "Le token ListenBrainz ne peut pas être vide.",
-        ],
-        [
-          (token) => Redacted.value(token).trim().length <= 512,
-          () => tooLong("Le token ListenBrainz", 512),
-        ],
+        [(token) => Redacted.value(token).trim().length > 0, t("settings.listenbrainz.blank")],
+        [(token) => Redacted.value(token).trim().length <= 512, t("settings.listenbrainz.tooLong")],
       ],
     },
   },
@@ -37,6 +69,10 @@ export const ScrobblingValidation = Validation.make(
 );
 
 export const SettingsPageMessage = UiSchema.TaggedEnum({
+  ChangedSession: { username: Schema.NullOr(Schema.String) },
+  ClickedSignOut: {},
+  SignedOut: {},
+  FailedSignOut: {},
   UpdatedToken: { token: Schema.Redacted(Schema.String) },
   BlurredToken: {},
   SubmittedToken: {},
@@ -45,14 +81,25 @@ export const SettingsPageMessage = UiSchema.TaggedEnum({
   ClickedConnectLastfm: {},
   ClickedDisconnectLastfm: {},
   ClickedExport: {},
+  ClickedRetry: {},
   SucceededSaveScrobbling: {},
-  FailedSaveScrobbling: { message: Schema.String },
+  FailedSaveScrobbling: {},
   CompletedLastfmStart: {},
-  FailedConnectLastfm: { message: Schema.String },
-  FailedDisconnectLastfm: { message: Schema.String },
-  FailedExport: { message: Schema.String },
+  LastfmUnavailable: {},
+  FailedConnectLastfm: {},
+  FailedDisconnectLastfm: {},
+  FailedExport: {},
   CompletedExport: {},
 });
+
+const SignOutCommand = Command.make("SettingsSignOut", {}, () =>
+  Effect.tryPromise(signOut).pipe(
+    Effect.match({
+      onSuccess: () => SettingsPageMessage.SignedOut(),
+      onFailure: () => SettingsPageMessage.FailedSignOut(),
+    }),
+  ),
+);
 
 export class SaveScrobblingSettings extends Command.Service<SaveScrobblingSettings>()(
   "sonar/web/SaveScrobblingSettings",
@@ -81,10 +128,7 @@ export class SaveScrobblingSettings extends Command.Service<SaveScrobblingSettin
     }).pipe(
       Effect.match({
         onSuccess: () => SettingsPageMessage.SucceededSaveScrobbling(),
-        onFailure: (error) =>
-          SettingsPageMessage.FailedSaveScrobbling({
-            message: errorText(error, "Échec de l'enregistrement"),
-          }),
+        onFailure: () => SettingsPageMessage.FailedSaveScrobbling(),
       }),
     ),
   );
@@ -105,9 +149,9 @@ export class ConnectLastfm extends Command.Service<ConnectLastfm>()("sonar/web/C
           return SettingsPageMessage.CompletedLastfmStart();
         },
         onFailure: (error) =>
-          SettingsPageMessage.FailedConnectLastfm({
-            message: errorText(error, "Connexion Last.fm impossible"),
-          }),
+          error.code === "lastfm_not_configured" || error.status === 503
+            ? SettingsPageMessage.LastfmUnavailable()
+            : SettingsPageMessage.FailedConnectLastfm(),
       }),
     ),
   );
@@ -128,10 +172,7 @@ export class DisconnectLastfm extends Command.Service<DisconnectLastfm>()(
     }).pipe(
       Effect.match({
         onSuccess: () => SettingsPageMessage.SucceededSaveScrobbling(),
-        onFailure: (error) =>
-          SettingsPageMessage.FailedDisconnectLastfm({
-            message: errorText(error, "Déconnexion Last.fm impossible"),
-          }),
+        onFailure: () => SettingsPageMessage.FailedDisconnectLastfm(),
       }),
     ),
   );
@@ -159,43 +200,73 @@ export class ExportLibrary extends Command.Service<ExportLibrary>()("sonar/web/E
       ),
       Effect.match({
         onSuccess: () => SettingsPageMessage.CompletedExport(),
-        onFailure: (error) =>
-          SettingsPageMessage.FailedExport({
-            message: errorText(error, "Export impossible"),
-          }),
+        onFailure: () => SettingsPageMessage.FailedExport(),
       }),
     ),
   );
 }
 
-const PageLink = <M>(h: Html.H<M>, href: string, label: string) =>
-  h.a.attr("href", href).children(label);
+const Chevron = <Msg>(h: Html.H<Msg>) =>
+  h.svg
+    .class("icon settings-link-chevron")
+    .attrs({
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": "2",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+      "aria-hidden": "true",
+    })
+    .children(h.path.attr("d", "m9 18 6-6-6-6"));
+
+const SettingsLinkRow = <Msg>(
+  h: Html.H<Msg>,
+  options: { readonly href: string; readonly title: string; readonly hint: string },
+) =>
+  h.a
+    .class("row settings-link-row")
+    .attr("href", options.href)
+    .children(
+      h.div.class("title").children(h.span(options.title), h.small(options.hint)),
+      Chevron(h),
+    );
 
 const SettingsPageDef = Html.component({
   name: "SettingsPage",
   model: Schema.Struct({
+    username: Schema.NullOr(Schema.String),
     form: ScrobblingValidation.State,
-    message: Schema.String,
-    notice: Schema.String,
+    lastfmUnavailable: Schema.Boolean,
   }),
   message: SettingsPageMessage,
   restore: false,
-  queries: { status: { query: ScrobblingSettings, args: () => ({}) } },
+  queries: {
+    status: { query: ScrobblingSettings, args: () => ({}) },
+    version: { query: ServerVersion, args: () => ({}) },
+  },
 });
 
 const SettingsPageNoDeps = SettingsPageDef.make({
   init: () => ({
+    username: null,
     form: ScrobblingValidation.init({ token: Redacted.make("") }),
-    message: "",
-    notice: "",
+    lastfmUnavailable: false,
   }),
   update: {
+    ChangedSession: ($, { username }) => $.evolve({ username }),
+    ClickedSignOut: ($) => $.run(SignOutCommand.make()),
+    SignedOut: ($) => $.run(Router.push(AppRoute, AppRoute.Login()).pipe(Command.asNoop)),
+    FailedSignOut: ($) =>
+      $.run(ShowToast.make({ message: t("auth.signOutFailed"), tone: "danger" })),
     UpdatedToken: ($, { token }) => ({
       ...$.model,
       form: ScrobblingValidation.change($.model.form, "token", token),
-      message: "",
     }),
-    BlurredToken: ($) => ({ ...$.model, form: ScrobblingValidation.blur($.model.form, "token") }),
+    BlurredToken: ($) => ({
+      ...$.model,
+      form: ScrobblingValidation.blur($.model.form, "token"),
+    }),
     SubmittedToken: ($) => {
       const form = ScrobblingValidation.submit($.model.form);
       return Option.match(ScrobblingValidation.validate(form).value, {
@@ -217,176 +288,288 @@ const SettingsPageNoDeps = SettingsPageDef.make({
     ClickedConnectLastfm: ($) => $.run(ConnectLastfm.make()),
     ClickedDisconnectLastfm: ($) => $.run(DisconnectLastfm.make()),
     ClickedExport: ($) => $.run(ExportLibrary.make()),
-    SucceededSaveScrobbling: ($) => ({
-      ...$.model,
-      form: ScrobblingValidation.init({ token: Redacted.make("") }),
-      message: "",
-      notice: "Enregistré.",
-    }),
+    ClickedRetry: ($) => $.run(RetrySettings.make({})),
+    SucceededSaveScrobbling: ($) =>
+      $.evolve({ form: ScrobblingValidation.init({ token: Redacted.make("") }) }).run(
+        ShowToast.make({ message: t("settings.saved"), tone: "success" }),
+      ),
     CompletedExport: ($) => $.model,
     CompletedLastfmStart: ($) => $.model,
-    FailedSaveScrobbling: ($, { message }) => $.evolve({ message, notice: "" }),
-    FailedConnectLastfm: ($, { message }) => $.evolve({ message, notice: "" }),
-    FailedDisconnectLastfm: ($, { message }) => $.evolve({ message, notice: "" }),
-    FailedExport: ($, { message }) => $.evolve({ message, notice: "" }),
+    LastfmUnavailable: ($) => $.evolve({ lastfmUnavailable: true }),
+    FailedSaveScrobbling: ($) =>
+      $.run(ShowToast.make({ message: t("settings.saveFailed"), tone: "danger" })),
+    FailedConnectLastfm: ($) =>
+      $.run(ShowToast.make({ message: t("settings.lastfm.connectFailed"), tone: "danger" })),
+    FailedDisconnectLastfm: ($) =>
+      $.run(ShowToast.make({ message: t("settings.lastfm.disconnectFailed"), tone: "danger" })),
+    FailedExport: ($) =>
+      $.run(ShowToast.make({ message: t("settings.library.exportFailed"), tone: "danger" })),
   },
+  subscriptions: () => [
+    Subscription.make(
+      "settings-session",
+      session.changes.pipe(
+        Stream.map(({ user }) =>
+          SettingsPageMessage.ChangedSession({ username: user?.username ?? null }),
+        ),
+      ),
+    ),
+  ],
   view: (h, model) => {
     const tokenField = ScrobblingValidation.validate(model.form).fields.token;
     const tokenErrors = tokenField._tag === "Invalid" ? tokenField.errors : [];
+    const versionText = AsyncResult.match(h.queries.version, {
+      onInitial: () => "…",
+      onFailure: () => t("settings.about.unknown"),
+      onSuccess: ({ value }) => `v${value.version}`,
+    });
+
     return h.section(
-      h.h1(translate("nav.settings")),
-      h.p
-        .class("sub")
-        .children(
-          "Le scrobble est opt-in. Les tokens sont chiffrés côté serveur et ne sont jamais renvoyés au client.",
-        ),
-      model.message.length > 0 && h.p.class("error").children(model.message),
-      model.notice.length > 0 && h.p.class("muted").children(model.notice),
-      h.h2("Données"),
-      h.div
-        .class("panel")
-        .children(
-          h.p
-            .class("muted")
-            .children(
-              "Export JSON des facettes, tags, assertions, playlists et vues. Les fichiers audio ne sont pas inclus.",
-            ),
-          h.button
-            .class("btn btn-primary")
-            .attr("type", "button")
-            .on("click", SettingsPageMessage.ClickedExport())
-            .children("Exporter la bibliothèque"),
-        ),
-      h.h2("Navigation"),
-      h.div
-        .class("panel nav-list")
-        .children(
-          PageLink(h, "/artists", "Artistes"),
-          PageLink(h, "/tags", "Tags"),
-          PageLink(h, "/query", "Requête"),
-          PageLink(h, "/queue", "File d'attente"),
-          PageLink(h, "/offline", "Hors-ligne"),
-          PageLink(h, "/imports", "Imports"),
-        ),
-      AsyncResult.match(h.queries.status, {
-        onInitial: () => h.p.class("muted").children(translate("player.loading")),
-        onFailure: () => h.p.class("error").children("Réglages indisponibles"),
-        onSuccess: ({ value: current }) => [
-          h.h2("Scrobble"),
+      PageHead(h, { title: t("settings.title") }),
+      h.div.class("settings-stack").children(
+        h.div
+          .class("settings-section")
+          .children(
+            h.h2(t("settings.account")),
+            h.div
+              .class("panel")
+              .children(
+                h.div
+                  .class("row")
+                  .children(
+                    h.div
+                      .class("title")
+                      .children(
+                        h.span(
+                          model.username === null
+                            ? t("settings.account")
+                            : t("settings.account.signedInAs", { name: model.username }),
+                        ),
+                        h.small(t("settings.account.hint")),
+                      ),
+                    h.button
+                      .attr("type", "button")
+                      .class("btn btn-danger btn-sm")
+                      .on("click", SettingsPageMessage.ClickedSignOut())
+                      .children(t("auth.signOut")),
+                  ),
+              ),
+          ),
+        h.div.class("settings-section").children(
+          h.h2(t("settings.playback")),
           h.div.class("panel").children(
-            h.div.class("row").children(
-              h.div
-                .class("title")
-                .children(
-                  h.span(translate("settings.scrobbling")),
-                  h.small("Active l'envoi vers les services connectés."),
-                ),
-              h.button
-                .class("btn btn-primary")
-                .attr("type", "button")
-                .on("click", SettingsPageMessage.ClickedToggleScrobbling())
-                .children(current.enabled === true ? "Désactiver" : "Activer"),
+            SettingsLinkRow(h, {
+              href: "/queue",
+              title: t("settings.playback.queue"),
+              hint: t("settings.playback.queueHint"),
+            }),
+          ),
+        ),
+        h.div.class("settings-section").children(
+          h.div
+            .class("settings-section-head")
+            .children(
+              h.h2(t("settings.scrobbling")),
+              h.p.class("muted").children(t("settings.scrobbling.hint")),
             ),
+          AsyncResult.match(h.queries.status, {
+            onInitial: () => SkeletonRows(h, 3),
+            onFailure: () =>
+              LoadError(h, {
+                message: t("settings.loadFailed"),
+                retry: SettingsPageMessage.ClickedRetry(),
+              }),
+            onSuccess: ({ value: current }) => {
+              const pending = current.pendingScrobbles ?? 0;
+              return h.div.class("settings-cards").children(
+                h.div.class("panel").children(
+                  h.div.class("row").children(
+                    h.div
+                      .class("title")
+                      .children(
+                        h.span(t("settings.scrobbling.toggle")),
+                        h.small(t("settings.scrobbling.toggleHint")),
+                      ),
+                    h.span
+                      .class("chip")
+                      .attr("data-kind", current.enabled === true ? "gen" : "ctx")
+                      .children(
+                        current.enabled === true
+                          ? t("settings.scrobbling.on")
+                          : t("settings.scrobbling.off"),
+                      ),
+                    h.button
+                      .class("btn btn-secondary btn-sm")
+                      .attr("type", "button")
+                      .on("click", SettingsPageMessage.ClickedToggleScrobbling())
+                      .children(
+                        current.enabled === true
+                          ? t("settings.scrobbling.disable")
+                          : t("settings.scrobbling.enable"),
+                      ),
+                  ),
+                  h.div.class("row").children(
+                    h.div.class("title").children(
+                      h.span(t("settings.scrobbling.pending")),
+                      h.small(
+                        current.lastDeliveredAt == null
+                          ? t("settings.scrobbling.neverSent")
+                          : t("settings.scrobbling.lastSent", {
+                              date: formatTimestamp(current.lastDeliveredAt),
+                            }),
+                      ),
+                    ),
+                    pending > 0 && h.span.class("chip").children(String(pending)),
+                  ),
+                ),
+                h.form
+                  .class("panel settings-subpanel")
+                  .attr("novalidate", "")
+                  .on("submit", SettingsPageMessage.SubmittedToken())
+                  .children(
+                    h.h3("ListenBrainz"),
+                    h.p
+                      .class("muted")
+                      .attr("id", "listenbrainz-hint")
+                      .children(
+                        current.listenbrainzConnected
+                          ? t("settings.listenbrainz.connected")
+                          : t("settings.listenbrainz.missing"),
+                      ),
+                    h.div.class("inline-form").children(
+                      h.input
+                        .class("input")
+                        .attr("type", "password")
+                        .attrs({
+                          id: "listenbrainz-token",
+                          placeholder: t("settings.listenbrainz.token"),
+                          "aria-label": t("settings.listenbrainz.token"),
+                          autocomplete: "off",
+                          "aria-invalid": tokenField._tag === "Invalid" ? "true" : undefined,
+                          "aria-describedby":
+                            tokenErrors.length === 0
+                              ? "listenbrainz-hint"
+                              : "listenbrainz-hint listenbrainz-token-error",
+                        })
+                        .value(Redacted.value(tokenField.value))
+                        .on("input", ({ value }) =>
+                          SettingsPageMessage.UpdatedToken({ token: Redacted.make(value) }),
+                        )
+                        .on("blur", () => SettingsPageMessage.BlurredToken()),
+                      h.button
+                        .attr("type", "submit")
+                        .class("btn btn-primary")
+                        .children(t("settings.listenbrainz.save")),
+                      current.listenbrainzConnected &&
+                        h.button
+                          .attr("type", "button")
+                          .class("btn btn-ghost btn-sm")
+                          .on("click", SettingsPageMessage.ClickedClearToken())
+                          .children(t("settings.listenbrainz.clear")),
+                    ),
+                    tokenErrors.length > 0 &&
+                      h.ul
+                        .class("field-error")
+                        .attr("id", "listenbrainz-token-error")
+                        .children(
+                          tokenErrors.map((message, index) =>
+                            h.li.key(String(index)).children(message),
+                          ),
+                        ),
+                  ),
+                h.div.class("panel settings-subpanel").children(
+                  h.h3("Last.fm"),
+                  current.lastfmConnected
+                    ? h.div.class("row").children(
+                        h.div.class("title").children(
+                          h.span(
+                            t("settings.lastfm.connectedAs", {
+                              name: current.lastfmUsername ?? "Last.fm",
+                            }),
+                          ),
+                        ),
+                        h.button
+                          .attr("type", "button")
+                          .class("btn btn-ghost btn-sm")
+                          .on("click", SettingsPageMessage.ClickedDisconnectLastfm())
+                          .children(t("settings.lastfm.disconnect")),
+                      )
+                    : model.lastfmUnavailable
+                      ? h.p.class("muted").children(t("settings.lastfm.unavailable"))
+                      : [
+                          h.p.class("muted").children(t("settings.lastfm.hint")),
+                          h.div
+                            .class("actions")
+                            .children(
+                              h.button
+                                .attr("type", "button")
+                                .class("btn btn-secondary")
+                                .disabled(h.isRunning(ConnectLastfm))
+                                .on("click", SettingsPageMessage.ClickedConnectLastfm())
+                                .children(t("settings.lastfm.connect")),
+                            ),
+                        ],
+                ),
+              );
+            },
+          }),
+        ),
+        h.div.class("settings-section").children(
+          h.h2(t("settings.library")),
+          h.div.class("panel").children(
+            SettingsLinkRow(h, {
+              href: "/imports",
+              title: t("settings.library.imports"),
+              hint: t("settings.library.importsHint"),
+            }),
+            SettingsLinkRow(h, {
+              href: "/offline",
+              title: t("settings.library.offline"),
+              hint: t("settings.library.offlineHint"),
+            }),
             h.div
               .class("row")
               .children(
                 h.div
                   .class("title")
                   .children(
-                    h.span("En attente"),
-                    h.small(
-                      current.lastDeliveredAt == null
-                        ? "Aucun envoi réussi pour l'instant."
-                        : `Dernier envoi : ${current.lastDeliveredAt}`,
-                    ),
+                    h.span(t("settings.library.export")),
+                    h.small(t("settings.library.exportHint")),
                   ),
-                h.span.class("mono").children(String(current.pendingScrobbles ?? 0)),
+                h.button
+                  .class("btn btn-secondary btn-sm")
+                  .attr("type", "button")
+                  .on("click", SettingsPageMessage.ClickedExport())
+                  .children(t("settings.library.exportAction")),
               ),
           ),
-          h.h2("ListenBrainz"),
-          h.form
-            .class("panel")
-            .attr("novalidate", "")
-            .on("submit", SettingsPageMessage.SubmittedToken())
-            .children(
-              h.p
-                .class("muted")
-                .attr("id", "listenbrainz-hint")
-                .children(
-                  current.listenbrainzConnected
-                    ? "Token enregistré. Coller un nouveau token le remplace."
-                    : "Aucun token. Colle ton token ListenBrainz (profil → API).",
-                ),
-              h.div.class("inline-form").children(
-                h.input
-                  .attr("type", "password")
-                  .attrs({
-                    id: "listenbrainz-token",
-                    placeholder: "Token ListenBrainz",
-                    "aria-label": "Token ListenBrainz",
-                    autocomplete: "off",
-                    "aria-invalid": tokenField._tag === "Invalid" ? "true" : undefined,
-                    "aria-describedby":
-                      tokenErrors.length === 0
-                        ? "listenbrainz-hint"
-                        : "listenbrainz-hint listenbrainz-token-error",
-                  })
-                  .value(Redacted.value(tokenField.value))
-                  .on("input", ({ value }) =>
-                    SettingsPageMessage.UpdatedToken({ token: Redacted.make(value) }),
-                  )
-                  .on("blur", () => SettingsPageMessage.BlurredToken()),
-                h.button.attr("type", "submit").class("btn btn-primary").children("Enregistrer"),
-                current.listenbrainzConnected &&
-                  h.button
-                    .attr("type", "button")
-                    .class("link")
-                    .on("click", SettingsPageMessage.ClickedClearToken())
-                    .children("Effacer"),
-              ),
-              tokenErrors.length > 0 &&
-                h.ul
-                  .class("field-error")
-                  .attr("id", "listenbrainz-token-error")
+        ),
+        h.div.class("settings-section").children(
+          h.h2(t("settings.extensions")),
+          h.div.class("panel").children(
+            SettingsLinkRow(h, {
+              href: "/plugins",
+              title: t("settings.extensions.plugins"),
+              hint: t("settings.extensions.pluginsHint"),
+            }),
+          ),
+        ),
+        h.div
+          .class("settings-section")
+          .children(
+            h.h2(t("settings.about")),
+            h.div
+              .class("panel")
+              .children(
+                h.div
+                  .class("row settings-about-row")
                   .children(
-                    tokenErrors.map((message, index) => h.li.key(String(index)).children(message)),
+                    h.span.class("title").children(t("settings.about.version")),
+                    h.span.class("mono muted").children(versionText),
                   ),
-            ),
-          h.h2("Last.fm"),
-          h.div
-            .class("panel")
-            .children(
-              current.lastfmConnected
-                ? h.div
-                    .class("row")
-                    .children(
-                      h.div
-                        .class("title")
-                        .children(
-                          h.span(current.lastfmUsername ?? "Last.fm"),
-                          h.small("Session chiffrée côté serveur."),
-                        ),
-                      h.button
-                        .attr("type", "button")
-                        .class("link")
-                        .on("click", SettingsPageMessage.ClickedDisconnectLastfm())
-                        .children("Déconnecter"),
-                    )
-                : [
-                    h.p
-                      .class("muted")
-                      .children(
-                        "Clés serveur requises (`LASTFM_API_KEY`, `LASTFM_SHARED_SECRET`). Sans elles, l'API répond `503 lastfm_not_configured`.",
-                      ),
-                    h.button
-                      .attr("type", "button")
-                      .class("btn btn-primary")
-                      .on("click", SettingsPageMessage.ClickedConnectLastfm())
-                      .children("Connecter Last.fm"),
-                  ],
-            ),
-        ],
-      }),
+              ),
+          ),
+      ),
     );
   },
 });
@@ -396,6 +579,8 @@ const settingsCommandLayer = Layer.mergeAll(
   ConnectLastfm.layer,
   DisconnectLastfm.layer,
   ExportLibrary.layer,
+  ServerVersion.layer,
+  RetrySettings.layer,
 );
 
 export const SettingsPage = SettingsPageNoDeps.pipe(

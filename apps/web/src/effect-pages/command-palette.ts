@@ -6,12 +6,15 @@ import { Effect, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
-import { playQueue } from "../lib/player.ts";
+import { next, playQueue, togglePlay, toggleShuffle } from "../lib/player.ts";
+import { goShortcuts } from "../lib/shortcuts.ts";
+import { confirmNavigation } from "./navigation-guard.ts";
 import { ApiFailure, fetchFailure } from "./queries.ts";
 import { Track } from "./schemas.ts";
 
 const t = createTranslator("fr");
 const SequenceWindow = "700 millis";
+
 const SearchResults = Schema.Struct({
   tracks: Schema.Array(Track),
   albums: Schema.Array(
@@ -42,22 +45,105 @@ class SearchLibrary extends Query.Service<SearchLibrary>()("commandPalette/Searc
   );
 }
 
-const destinations = [
-  { key: "l", route: () => AppRoute.Library(), label: () => t("nav.library") },
-  { key: "a", route: () => AppRoute.Albums(), label: () => t("nav.albums") },
-  { key: "r", route: () => AppRoute.Artists(), label: () => t("nav.artists") },
-  { key: "t", route: () => AppRoute.Tags(), label: () => t("nav.tags") },
-  { key: "p", route: () => AppRoute.Playlists(), label: () => t("nav.playlists") },
-  { key: "d", route: () => AppRoute.Discover(), label: () => t("nav.discover") },
-  { key: "q", route: () => AppRoute.Query(), label: () => t("nav.query") },
-  { key: "f", route: () => AppRoute.Queue(), label: () => t("nav.queue") },
-  { key: "o", route: () => AppRoute.Offline(), label: () => t("nav.offline") },
-  { key: "s", route: () => AppRoute.Settings(), label: () => t("nav.settings") },
-] as const;
+type PlayerActionId = "togglePlay" | "next" | "shuffle";
 
-const destinationOf = (key: string) => destinations.find((destination) => destination.key === key);
+interface PaletteActionItem {
+  readonly kind: "action";
+  readonly id: string;
+  readonly label: string;
+  readonly hint: string;
+  readonly playerAction?: PlayerActionId;
+  readonly route?: typeof AppRoute.Type;
+}
 
-const Message = UiSchema.TaggedEnum({
+interface PaletteRouteItem {
+  readonly kind: "route";
+  readonly id: string;
+  readonly label: string;
+  readonly hint: string;
+  readonly route: typeof AppRoute.Type;
+}
+
+interface PaletteTrackItem {
+  readonly kind: "track";
+  readonly id: string;
+  readonly label: string;
+  readonly hint: string;
+  readonly track: typeof Track.Type;
+}
+
+type PaletteRow = PaletteActionItem | PaletteRouteItem | PaletteTrackItem;
+
+interface PaletteSection {
+  readonly id: string;
+  readonly title: string;
+  readonly items: ReadonlyArray<PaletteRow>;
+}
+
+const actionsList = (): ReadonlyArray<PaletteActionItem> => [
+  {
+    kind: "action",
+    id: "toggle-play",
+    label: t("palette.action.togglePlay"),
+    hint: t("player.key.space"),
+    playerAction: "togglePlay",
+  },
+  {
+    kind: "action",
+    id: "next-track",
+    label: t("palette.action.next"),
+    hint: "Alt+→",
+    playerAction: "next",
+  },
+  {
+    kind: "action",
+    id: "toggle-shuffle",
+    label: t("palette.action.shuffle"),
+    hint: "s",
+    playerAction: "shuffle",
+  },
+  {
+    kind: "action",
+    id: "new-playlist",
+    label: t("palette.action.newPlaylist"),
+    hint: "g p",
+    route: AppRoute.Playlists(),
+  },
+  {
+    kind: "action",
+    id: "go-queue",
+    label: t("palette.action.queue"),
+    hint: "g f",
+    route: AppRoute.Queue(),
+  },
+  {
+    kind: "action",
+    id: "go-imports",
+    label: t("palette.action.imports"),
+    hint: "g i",
+    route: AppRoute.Imports(),
+  },
+  {
+    kind: "action",
+    id: "go-plugins",
+    label: t("palette.action.plugins"),
+    hint: "g x",
+    route: AppRoute.Plugins(),
+  },
+  {
+    kind: "action",
+    id: "go-settings",
+    label: t("palette.action.settings"),
+    hint: "g s",
+    route: AppRoute.Settings(),
+  },
+];
+
+const goToDestinations = goShortcuts.filter((shortcut) => shortcut.paletteGoTo);
+
+const destinationOf = (key: string) => goShortcuts.find((destination) => destination.key === key);
+
+export const CommandPaletteMessage = UiSchema.TaggedEnum({
   PressedPaletteToggle: {},
   PressedEscape: {},
   PressedSequenceStart: {},
@@ -70,64 +156,111 @@ const Message = UiSchema.TaggedEnum({
   HoveredRow: { index: Schema.Number },
   PickedRow: { index: Schema.Number },
   PickedRoute: { route: AppRoute },
+  BlockedNavigation: { href: Schema.String },
 });
 
 const closed = () => ({ open: false, query: "", selected: 0, pendingPrefix: false });
-const FocusPalette = Mount.make("FocusPalette", {}, (input: HTMLInputElement) =>
+const opened = () => ({ open: true, query: "", selected: 0, pendingPrefix: false });
+
+export const FocusPalette = Mount.make("FocusPalette", {}, (input: HTMLInputElement) =>
   Effect.sync(() => input.focus()).pipe(Effect.as(Component.noop)),
 );
+
 const PlayTrack = Command.make("PlayPaletteTrack", { args: { track: Track } }, ({ track }) =>
   Effect.sync(() => playQueue([track], 0)).pipe(Effect.as(Component.noop)),
 );
+
+export const RunPlayerAction = Command.make(
+  "RunPalettePlayerAction",
+  { args: { action: Schema.Literals(["togglePlay", "next", "shuffle"]) } },
+  ({ action }) =>
+    Effect.sync(() => {
+      if (action === "togglePlay") togglePlay();
+      else if (action === "next") next();
+      else toggleShuffle();
+      return Component.noop;
+    }),
+);
+
+export const ConfirmBlockedNavigation = Command.make(
+  "ConfirmBlockedNavigation",
+  { args: { href: Schema.String } },
+  ({ href }) => confirmNavigation(href).pipe(Effect.as(Component.noop)),
+);
+
 const EndSequenceWindow = Command.make("EndSequenceWindow", {}, () =>
   Effect.sleep(SequenceWindow).pipe(
-    Effect.as(Message.SettledPalette()),
+    Effect.as(CommandPaletteMessage.SettledPalette()),
     Effect.ensuring(Effect.void),
   ),
 );
 
-const rowsOf = (
+const sectionsOf = (
   query: string,
   result: AsyncResult.AsyncResult<typeof SearchResults.Type, ApiFailure>,
-) => {
+): ReadonlyArray<PaletteSection> => {
   const matched = AsyncResult.isSuccess(result) ? result.value : noResults;
   const needle = query.trim().toLowerCase();
-  return [
-    ...destinations
-      .filter((destination) => destination.label().toLowerCase().includes(needle))
-      .map((destination) => ({
-        kind: "route" as const,
-        id: destination.key,
-        label: destination.label(),
-        hint: `g ${destination.key}`,
-        route: destination.route(),
-      })),
-    ...matched.tracks.map((track) => ({
-      kind: "track" as const,
-      id: track.id,
-      label: track.title,
-      hint: track.artists.map((artist) => artist.name).join(" · "),
-      track,
-    })),
-    ...matched.albums.map((album) => ({
-      kind: "route" as const,
-      id: album.id,
-      label: album.title,
-      hint: `album · ${album.year ?? ""}`,
-      route: AppRoute.Album({ params: { albumId: album.id } }),
-    })),
-    ...matched.artists.map((artist) => ({
-      kind: "route" as const,
-      id: artist.id,
-      label: artist.name,
-      hint: "artiste",
-      route: AppRoute.Artist({ params: { artistId: artist.id } }),
-    })),
+
+  const actions = actionsList().filter((item) => item.label.toLowerCase().includes(needle));
+  const routes: ReadonlyArray<PaletteRouteItem> = goToDestinations
+    .filter(
+      (destination) =>
+        t(destination.place).toLowerCase().includes(needle) ||
+        (destination.keywords ?? []).some((keyword) => t(keyword).toLowerCase().includes(needle)),
+    )
+    .map((destination) => ({
+      kind: "route",
+      id: `go-${destination.key}`,
+      label: t(destination.place),
+      hint: `g ${destination.key}`,
+      route: destination.route(),
+    }));
+  const tracks: ReadonlyArray<PaletteTrackItem> = matched.tracks.map((track) => ({
+    kind: "track",
+    id: track.id,
+    label: track.title,
+    hint: track.artists.map((artist) => artist.name).join(" · "),
+    track,
+  }));
+  const albums: ReadonlyArray<PaletteRouteItem> = matched.albums.map((album) => ({
+    kind: "route",
+    id: `album-${album.id}`,
+    label: album.title,
+    hint:
+      album.year === null ? t("palette.hint.album") : `${t("palette.hint.album")} · ${album.year}`,
+    route: AppRoute.Album({ params: { albumId: album.id } }),
+  }));
+  const artists: ReadonlyArray<PaletteRouteItem> = matched.artists.map((artist) => ({
+    kind: "route",
+    id: `artist-${artist.id}`,
+    label: artist.name,
+    hint: t("palette.hint.artist"),
+    route: AppRoute.Artist({ params: { artistId: artist.id } }),
+  }));
+
+  const sections: Array<PaletteSection> = [
+    { id: "actions", title: t("palette.section.actions"), items: actions },
+    { id: "goTo", title: t("palette.section.goTo"), items: routes },
+    { id: "tracks", title: t("palette.section.tracks"), items: tracks },
+    { id: "albums", title: t("palette.section.albums"), items: albums },
+    { id: "artists", title: t("palette.section.artists"), items: artists },
   ];
+
+  return sections.filter((section) => section.items.length > 0);
 };
 
+const flatRowsOf = (sections: ReadonlyArray<PaletteSection>): ReadonlyArray<PaletteRow> =>
+  sections.flatMap((section) => section.items);
+
 const routeCommand = (route: typeof AppRoute.Type) =>
-  Router.push(AppRoute, route).pipe(Command.asNoop);
+  Router.push(AppRoute, route).pipe(
+    Command.map((outcome) =>
+      outcome === "blocked"
+        ? CommandPaletteMessage.BlockedNavigation({ href: AppRoute.printPath(route) })
+        : Component.noop,
+    ),
+  );
 
 const isGoKey = (key: {
   key: string;
@@ -148,7 +281,7 @@ export const CommandPalette = Html.component({
     selected: Schema.Number,
     pendingPrefix: Schema.Boolean,
   }),
-  message: Message,
+  message: CommandPaletteMessage,
   restore: false,
   queries: {
     results: {
@@ -162,7 +295,7 @@ export const CommandPalette = Html.component({
   .make({
     init: closed,
     update: {
-      PressedPaletteToggle: ($) => $.evolve($.model.open ? closed() : { open: true }),
+      PressedPaletteToggle: ($) => $.evolve($.model.open ? closed() : opened()),
       PressedEscape: ($) => ($.model.open ? $.evolve(closed()) : $.model),
       PressedSequenceStart: ($) =>
         $.evolve({ pendingPrefix: true }).run(EndSequenceWindow.make({})),
@@ -172,24 +305,33 @@ export const CommandPalette = Html.component({
           ? $.evolve({ pendingPrefix: false })
           : $.evolve(closed()).run(routeCommand(destination.route()));
       },
-      RequestedOpenPalette: ($) => $.evolve({ open: true }),
+      RequestedOpenPalette: ($) => $.evolve(opened()),
       RequestedClosePalette: () => closed(),
       SettledPalette: ($) => $.evolve({ pendingPrefix: false }),
       MovedSelection: ($, { delta }) => {
-        const lastIndex = Math.max(0, rowsOf($.model.query, $.queries.results).length - 1);
+        const rows = flatRowsOf(sectionsOf($.model.query, $.queries.results));
+        const lastIndex = Math.max(0, rows.length - 1);
         return $.evolve({ selected: Math.max(0, Math.min(lastIndex, $.model.selected + delta)) });
       },
       UpdatedQuery: ($, { query }) => $.evolve({ query, selected: 0 }),
       HoveredRow: ($, { index }) => $.evolve({ selected: index }),
       PickedRow: ($, { index }) => {
-        const row = rowsOf($.model.query, $.queries.results)[index];
-        if (!row) return $.model;
+        const row = flatRowsOf(sectionsOf($.model.query, $.queries.results))[index];
+        if (row === undefined) return $.model;
         const finish = $.evolve(closed());
-        return row.kind === "track"
-          ? finish.run(PlayTrack.make({ track: row.track }))
-          : finish.run(routeCommand(row.route));
+        if (row.kind === "track") {
+          return finish.run(PlayTrack.make({ track: row.track }));
+        }
+        if (row.kind === "action") {
+          if (row.playerAction !== undefined) {
+            return finish.run(RunPlayerAction.make({ action: row.playerAction }));
+          }
+          return row.route === undefined ? finish : finish.run(routeCommand(row.route));
+        }
+        return finish.run(routeCommand(row.route));
       },
       PickedRoute: ($, { route }) => $.evolve(closed()).run(routeCommand(route)),
+      BlockedNavigation: ($, { href }) => $.run(ConfirmBlockedNavigation.make({ href })),
     },
     subscriptions: ({ model }) => [
       HtmlSubscription.onDocument(
@@ -197,69 +339,93 @@ export const CommandPalette = Html.component({
         (key) => {
           if (key.defaultPrevented || key.composing) return undefined;
           if ((key.ctrl || key.meta) && !key.alt && key.key.toLowerCase() === "k") {
-            return Message.PressedPaletteToggle();
+            return CommandPaletteMessage.PressedPaletteToggle();
           }
           if (model.open) {
             if (key.ctrl || key.meta || key.alt) return undefined;
-            if (key.key === "Escape") return Message.PressedEscape();
-            if (key.key === "ArrowDown") return Message.MovedSelection({ delta: 1 });
-            if (key.key === "ArrowUp") return Message.MovedSelection({ delta: -1 });
-            if (key.key === "Enter") return Message.PickedRow({ index: model.selected });
+            if (key.key === "Escape") return CommandPaletteMessage.PressedEscape();
+            if (key.key === "ArrowDown") return CommandPaletteMessage.MovedSelection({ delta: 1 });
+            if (key.key === "ArrowUp") return CommandPaletteMessage.MovedSelection({ delta: -1 });
+            if (key.key === "Enter")
+              return CommandPaletteMessage.PickedRow({ index: model.selected });
             return undefined;
           }
           if (key.editable || key.repeat) return undefined;
           if (!isPlainKey(key)) return undefined;
           if (model.pendingPrefix) {
             return isGoKey(key)
-              ? Message.PressedSequenceStep({ key: "g", armed: false })
-              : Message.PressedSequenceStep({ key: key.key.toLowerCase(), armed: true });
+              ? CommandPaletteMessage.PressedSequenceStep({ key: "g", armed: false })
+              : CommandPaletteMessage.PressedSequenceStep({
+                  key: key.key.toLowerCase(),
+                  armed: true,
+                });
           }
-          return isGoKey(key) ? Message.PressedSequenceStart() : undefined;
+          return isGoKey(key) ? CommandPaletteMessage.PressedSequenceStart() : undefined;
         },
         { preventDefault: true },
       ),
     ],
     view: (h, model) => {
+      const sections = sectionsOf(model.query, h.queries.results);
+      let cursor = 0;
+
       const dialog = Dialog(h, {
         props: { open: model.open },
         onEmit: {
-          RequestedOpen: ({ triggerId }) => Message.RequestedOpenPalette({ triggerId }),
-          RequestedClose: ({ reason }) => Message.RequestedClosePalette({ reason }),
-          Settled: () => Message.SettledPalette(),
+          RequestedOpen: ({ triggerId }) =>
+            CommandPaletteMessage.RequestedOpenPalette({ triggerId }),
+          RequestedClose: ({ reason }) => CommandPaletteMessage.RequestedClosePalette({ reason }),
+          Settled: () => CommandPaletteMessage.SettledPalette(),
         },
         view: (paletteDialog) => {
           const portal = paletteDialog.portal(h.dialog);
           if (portal === undefined) return h.span.attr("hidden", "");
           const backdrop = paletteDialog.backdrop(h.div.class("palette-backdrop"));
           return portal.children(
-            backdrop?.on("click", Message.PressedEscape()),
+            backdrop?.on("click", CommandPaletteMessage.PressedEscape()),
             paletteDialog
               .viewport(h.div.class("palette-viewport").attr("role", "presentation"))
               .children(
                 paletteDialog
                   .popup(h.div.class("palette"))
                   .attr("role", "region")
-                  .attr("aria-label", "Palette de commandes")
+                  .attr("aria-label", t("palette.label"))
                   .children(
                     h.input
                       .attr("aria-label", t("nav.search"))
                       .onMount(FocusPalette())
-                      .attr("placeholder", "Aller à… ou chercher un titre, un album, un artiste")
+                      .attr("placeholder", t("palette.placeholder"))
                       .value(model.query)
-                      .on("input", ({ value }) => Message.UpdatedQuery({ query: value })),
-                    h.div.class("palette-list").children(
-                      rowsOf(model.query, h.queries.results).map((row, index) =>
-                        h.button
-                          .key(`${row.kind}:${row.id}`)
-                          .attr("type", "button")
-                          .class("palette-row", index === model.selected && "selected")
-                          .on("mouseenter", Message.HoveredRow({ index }))
-                          .on("click", Message.PickedRow({ index }))
-                          .children(
-                            h.span(row.label),
-                            h.span.class("mono muted").children(row.hint),
-                          ),
+                      .on("input", ({ value }) =>
+                        CommandPaletteMessage.UpdatedQuery({ query: value }),
                       ),
+                    h.div.class("palette-list").children(
+                      sections.length === 0 && model.query.trim().length > 0
+                        ? h.p
+                            .class("palette-empty")
+                            .children(t("palette.empty", { query: model.query.trim() }))
+                        : sections.map((section) =>
+                            h.div
+                              .key(section.id)
+                              .class("palette-group")
+                              .children(
+                                h.div.class("palette-group-label").children(section.title),
+                                section.items.map((row) => {
+                                  const index = cursor;
+                                  cursor += 1;
+                                  return h.button
+                                    .key(`${row.kind}:${row.id}`)
+                                    .attr("type", "button")
+                                    .class("palette-row", index === model.selected && "selected")
+                                    .on("mouseenter", CommandPaletteMessage.HoveredRow({ index }))
+                                    .on("click", CommandPaletteMessage.PickedRow({ index }))
+                                    .children(
+                                      h.span(row.label),
+                                      h.span.class("mono muted").children(row.hint),
+                                    );
+                                }),
+                              ),
+                          ),
                     ),
                   ),
               ),

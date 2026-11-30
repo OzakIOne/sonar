@@ -1,7 +1,10 @@
 import type { Track } from "@sonar/api-client";
+import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import { Track as TrackSchema } from "../effect-pages/schemas.ts";
 import { api } from "./client.ts";
 import { offline } from "./offline.ts";
 
@@ -32,6 +35,8 @@ const MUTED_KEY = "sonar.player.muted";
 const RATE_KEY = "sonar.player.rate";
 const SHUFFLE_KEY = "sonar.player.shuffle";
 const REPEAT_KEY = "sonar.player.repeat";
+const QUEUE_KEY = "sonar.player.queue";
+const QUEUE_SAVE_DELAY_MS = 1000;
 
 const RATES: ReadonlyArray<number> = [1, 1.25, 1.5, 1.75, 2, 0.75];
 
@@ -76,6 +81,15 @@ const persist = (key: string, value: string): void => {
   }
 };
 
+const forget = (key: string): void => {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    return;
+  }
+};
+
 const storedVolume = (): number => {
   const raw = storedValue(VOLUME_KEY);
   if (raw === null) return 1;
@@ -99,20 +113,67 @@ const storedRate = (): number => {
   return Number.isFinite(parsed) ? clampRate(parsed) : 1;
 };
 
+const StoredQueue = Schema.fromJsonString(
+  Schema.Struct({
+    tracks: Schema.Array(Schema.Unknown),
+    order: Schema.Array(Schema.Number),
+    cursor: Schema.Number,
+    position: Schema.Number,
+  }),
+);
+
+const decodeStoredQueue = Schema.decodeUnknownOption(StoredQueue);
+const decodeTrack = Schema.decodeUnknownOption(TrackSchema);
+
+type RestoredQueue = Pick<PlayerState, "queue" | "order" | "cursor" | "position">;
+
+const emptyQueue: RestoredQueue = { queue: [], order: [], cursor: -1, position: 0 };
+
+const isPermutation = (order: ReadonlyArray<number>, length: number): boolean =>
+  order.length === length && new Set(order).size === length;
+
+const storedQueue = (): RestoredQueue => {
+  const raw = storedValue(QUEUE_KEY);
+  if (raw === null) return emptyQueue;
+  const stored = decodeStoredQueue(raw);
+  if (Option.isNone(stored)) return emptyQueue;
+  const decoded = stored.value.tracks.map((candidate) => decodeTrack(candidate));
+  const queue: Array<Track> = [];
+  const renumbered = decoded.map((candidate) => {
+    if (Option.isNone(candidate)) return -1;
+    queue.push(candidate.value);
+    return queue.length - 1;
+  });
+  if (queue.length === 0) return emptyQueue;
+  const kept = stored.value.order.flatMap((index) => {
+    const next = renumbered[index] ?? -1;
+    return next < 0 ? [] : [next];
+  });
+  const order = isPermutation(kept, queue.length) ? kept : identityOrder(queue.length);
+  const current = renumbered[stored.value.order[stored.value.cursor] ?? -1] ?? -1;
+  const cursor = order.indexOf(current);
+  if (cursor < 0) return { queue, order, cursor: 0, position: 0 };
+  return { queue, order, cursor, position: Math.max(0, stored.value.position) };
+};
+
+const scrobbleThreshold = (track: Track): number => Math.min(240, track.durationMs / 2000);
+
+const restored = storedQueue();
+
 const initialState: PlayerState = {
-  queue: [],
-  order: [],
-  cursor: -1,
+  ...restored,
   playing: false,
   status: "idle",
-  position: 0,
   buffered: 0,
   volume: storedVolume(),
   muted: storedMuted(),
   rate: storedRate(),
   shuffle: storedShuffle(),
   repeat: storedRepeat(),
-  scrobbled: false,
+  scrobbled: (() => {
+    const track = restored.queue[restored.order[restored.cursor] ?? -1];
+    return track !== undefined && restored.position >= scrobbleThreshold(track);
+  })(),
 };
 
 const stateAtom = Atom.make(initialState).pipe(Atom.keepAlive);
@@ -121,8 +182,51 @@ playerRegistry.mount(stateAtom);
 
 const read = (): PlayerState => playerRegistry.get(stateAtom);
 
+let queueSave: ReturnType<typeof setTimeout> | undefined;
+
+const saveQueue = (): void => {
+  queueSave = undefined;
+  const state = read();
+  if (state.queue.length === 0) {
+    forget(QUEUE_KEY);
+    return;
+  }
+  persist(
+    QUEUE_KEY,
+    JSON.stringify({
+      tracks: state.queue,
+      order: state.order,
+      cursor: state.cursor,
+      position: state.position,
+    }),
+  );
+};
+
+const scheduleQueueSave = (): void => {
+  if (queueSave !== undefined || typeof localStorage === "undefined") return;
+  queueSave = setTimeout(saveQueue, QUEUE_SAVE_DELAY_MS);
+};
+
+const flushQueueSave = (): void => {
+  if (queueSave === undefined) return;
+  clearTimeout(queueSave);
+  saveQueue();
+};
+
+if (typeof window !== "undefined") window.addEventListener("pagehide", flushQueueSave);
+
 const write = (update: (state: PlayerState) => PlayerState): void => {
+  const before = read();
   playerRegistry.update(stateAtom, update);
+  const after = read();
+  if (
+    before.queue !== after.queue ||
+    before.order !== after.order ||
+    before.cursor !== after.cursor ||
+    before.position !== after.position
+  ) {
+    scheduleQueueSave();
+  }
   syncAudio();
 };
 
@@ -144,7 +248,8 @@ const at = (state: PlayerState, order: ReadonlyArray<number>, cursor: number): P
 let audio: HTMLAudioElement | undefined;
 let source: string | undefined;
 let generation = 0;
-let loadedTrackId: string | null = null;
+let loadedTrackId: string | null = currentOf(initialState)?.id ?? null;
+let awaitingSource = loadedTrackId !== null;
 
 const mediaSessionOf = (): MediaSession | undefined => {
   if (typeof navigator === "undefined") return undefined;
@@ -203,8 +308,7 @@ const recordPosition = (value: number): void => {
   const state = read();
   if (state.position === value) return;
   const track = currentOf(state);
-  const crossed =
-    track !== null && !state.scrobbled && value >= Math.min(240, track.durationMs / 2000);
+  const crossed = track !== null && !state.scrobbled && value >= scrobbleThreshold(track);
   write((current) => ({ ...current, position: value, scrobbled: current.scrobbled || crossed }));
   if (crossed && track !== null) completeScrobble(track, value);
   updateMediaPosition(value);
@@ -232,6 +336,11 @@ const setStatus = (status: PlaybackStatus): void => {
 };
 
 const playElement = (): void => {
+  const track = currentOf(read());
+  if (awaitingSource && track !== null) {
+    load(track, read().position);
+    return;
+  }
   const element = audio;
   if (element === undefined) return;
   void element.play().catch(() => markPlaying(false));
@@ -360,6 +469,7 @@ const bindAudio = (): HTMLAudioElement | undefined => {
 
 const silence = (): void => {
   generation += 1;
+  awaitingSource = false;
   const element = audio;
   if (element === undefined) return;
   element.pause();
@@ -371,9 +481,10 @@ const silence = (): void => {
   if (mediaSession !== undefined) mediaSession.metadata = null;
 };
 
-const load = (track: Track): void => {
+const load = (track: Track, startAt = 0): void => {
   const element = bindAudio();
   generation += 1;
+  awaitingSource = false;
   const token = generation;
   if (element === undefined) return;
   element.pause();
@@ -386,13 +497,22 @@ const load = (track: Track): void => {
     releaseSource();
     source = url;
     element.src = url;
+    if (startAt > 0) {
+      element.addEventListener(
+        "loadedmetadata",
+        () => {
+          if (token === generation) element.currentTime = startAt;
+        },
+        { once: true },
+      );
+    }
     element.load();
     applyOutput(read());
     void element.play().catch(() => markPlaying(false));
   });
   const mediaSession = mediaSessionOf();
   if (mediaSession !== undefined) mediaSession.metadata = metadata(track);
-  updateMediaPosition(0);
+  updateMediaPosition(startAt);
 };
 
 const syncAudio = (): void => {
@@ -622,12 +742,44 @@ export const seekTo = (value: number): void => {
   const target = Math.max(0, value);
   recordPosition(target);
   const element = audio;
-  if (element === undefined) return;
+  if (element === undefined || awaitingSource) return;
   element.currentTime = target;
 };
 
 export const seekBy = (delta: number): void => {
   const element = audio;
-  if (element === undefined) return;
+  if (element === undefined || awaitingSource) {
+    seekTo(read().position + delta);
+    return;
+  }
   seekTo(element.currentTime + delta);
+};
+
+const reordered = <A>(items: ReadonlyArray<A>, from: number, to: number): ReadonlyArray<A> => {
+  const next = [...items];
+  const [moved] = next.splice(from, 1);
+  if (moved === undefined) return items;
+  next.splice(to, 0, moved);
+  return next;
+};
+
+export const move = (from: number, to: number): void => {
+  write((state) => {
+    const last = state.order.length - 1;
+    if (from === to || from < 0 || to < 0 || from > last || to > last) return state;
+    const playOrder = reordered(state.order, from, to);
+    const cursor = playOrder.indexOf(queueIndexOf(state));
+    if (state.shuffle) return { ...state, order: playOrder, cursor };
+    const queue = playOrder.flatMap((index) => {
+      const track = state.queue[index];
+      return track === undefined ? [] : [track];
+    });
+    return { ...state, queue, order: identityOrder(queue.length), cursor };
+  });
+};
+
+export const moveToNext = (from: number): void => {
+  const cursor = read().cursor;
+  if (from === cursor) return;
+  move(from, from < cursor ? cursor : cursor + 1);
 };

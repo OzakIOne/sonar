@@ -1,9 +1,18 @@
-import { Component, Query, UiSchema } from "@effect/ui";
+import { Command, Component, Head, Query, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
+import { createTranslator } from "@sonar/i18n";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { api } from "../lib/client.ts";
-import { TagEditor } from "./tag-editor.ts";
+import { countLabel, formatTotalDuration } from "../lib/format.ts";
+import { CoverArt } from "./cover-art.ts";
+import { LoadError } from "./page-kit.ts";
+import { ApiFailure, fetchFailure } from "./queries.ts";
+import { Track } from "./schemas.ts";
+import { TagEditor, trackTagsInvalidation } from "./tag-editor.ts";
+import { albumHref, CollectionActions, TrackList } from "./track-list.ts";
+
+const t = createTranslator("fr");
 
 const artistRef = Schema.Struct({
   id: Schema.String,
@@ -37,25 +46,23 @@ const ArtistSchema = Schema.Struct({
   addedAt: Schema.String,
 });
 
-const coverUrl = (coverId: string): string => api.urls.cover("album", coverId);
-
-const Cover = <Msg>(
-  h: Html.H<Msg>,
-  props: { readonly coverId: string | null; readonly alt: string },
-) =>
-  props.coverId === null
-    ? h.div.class("cover", "placeholder").attr("aria-hidden", "true").children("♪")
-    : h.img.class("cover").attrs({ src: coverUrl(props.coverId), alt: props.alt, loading: "lazy" });
-
-const albumHref = (albumId: string): string => `/albums/${albumId}`;
+const decodeWith =
+  <Decoded extends Schema.Top>(schema: Decoded) =>
+  (value: unknown) =>
+    Schema.decodeUnknownEffect(schema)(value).pipe(
+      Effect.mapError(
+        (issue) => new ApiFailure({ code: "invalid_response", detail: issue.message, status: 0 }),
+      ),
+    );
 
 export class GetArtist extends Query.Service<GetArtist>()("catalogue/GetArtist", {
   args: { id: Schema.String },
   success: ArtistSchema,
+  error: ApiFailure,
   staleTime: "30 seconds",
 }) {
   static readonly layer = this.toLayer(({ id }) =>
-    Effect.promise(() => api.library.artist(id)).pipe(Effect.orDie),
+    fetchFailure(() => api.library.artist(id)).pipe(Effect.flatMap(decodeWith(ArtistSchema))),
   );
 }
 
@@ -64,30 +71,85 @@ export class ListArtistAlbums extends Query.Service<ListArtistAlbums>()(
   {
     args: { artistId: Schema.String, limit: Schema.Number, sort: Schema.String },
     success: Schema.Struct({ items: Schema.Array(AlbumSchema) }),
+    error: ApiFailure,
     staleTime: "30 seconds",
   },
 ) {
   static readonly layer = this.toLayer(({ artistId, limit, sort }) =>
-    Effect.promise(() => api.library.albums({ artistId, limit, sort })).pipe(
-      Effect.flatMap((page) => Schema.decodeUnknownEffect(Schema.Array(AlbumSchema))(page.items)),
+    fetchFailure(() => api.library.albums({ artistId, limit, sort })).pipe(
+      Effect.flatMap((page) => decodeWith(Schema.Array(AlbumSchema))(page.items)),
       Effect.map((items) => ({ items })),
-      Effect.orDie,
     ),
   );
 }
 
+export class ListArtistTracks extends Query.Service<ListArtistTracks>()(
+  "catalogue/ListArtistTracks",
+  {
+    args: { artistId: Schema.String, limit: Schema.Number, sort: Schema.String },
+    success: Schema.Struct({ items: Schema.Array(Track) }),
+    error: ApiFailure,
+    staleTime: "30 seconds",
+    tags: [trackTagsInvalidation],
+  },
+) {
+  static readonly layer = this.toLayer(({ artistId, limit, sort }) =>
+    fetchFailure(() => api.library.tracks({ artistId, limit, sort })).pipe(
+      Effect.flatMap((page) => decodeWith(Schema.Array(Track))(page.items)),
+      Effect.map((items) => ({ items })),
+    ),
+  );
+}
+
+class RetryArtistTracks extends Command.Service<RetryArtistTracks>()(
+  "catalogue/RetryArtistTracks",
+  {
+    args: { artistId: Schema.String },
+    invalidates: ({ artistId }) => [
+      ListArtistTracks.entry({ artistId, limit: 200, sort: "-playCount" }),
+    ],
+  },
+) {
+  static readonly layer = this.toLayer(() => Effect.void);
+}
+
 export const ArtistDetailPageMessage = UiSchema.TaggedEnum({
   LoadedArtist: {},
+  ClickedRetryTracks: {},
 });
 
-export const ArtistDetailPageModel = Schema.Struct({
-  message: Schema.String,
-});
+export const ArtistDetailPageModel = Schema.Struct({});
 
 export const ArtistDetailPageProps = Schema.Struct({ artistId: Schema.String });
 
+const skeletonRows = <Msg>(h: Html.H<Msg>) =>
+  h.div
+    .class("skeleton-list")
+    .attr("aria-hidden", "true")
+    .children(Array.from({ length: 6 }, () => h.div.class("skeleton", "skeleton-row")));
+
+const loadingView = <Msg>(h: Html.H<Msg>) =>
+  h.section
+    .class("detail-page")
+    .attr("aria-busy", "true")
+    .children(
+      h.div
+        .class("page-head", "detail-head")
+        .children(
+          h.div.class("skeleton", "detail-cover-skeleton", "detail-cover-skeleton--round"),
+          h.div
+            .class("detail-head-body")
+            .children(
+              h.div.class("skeleton", "skeleton-text", "detail-title-skeleton"),
+              h.div.class("skeleton", "skeleton-text", "detail-meta-skeleton"),
+            ),
+        ),
+      skeletonRows(h),
+    );
+
 const ArtistDetailPageNoDeps = Html.component({
   name: "ArtistDetailPage",
+  restore: false,
   props: ArtistDetailPageProps,
   model: ArtistDetailPageModel,
   message: ArtistDetailPageMessage,
@@ -97,48 +159,134 @@ const ArtistDetailPageNoDeps = Html.component({
       query: ListArtistAlbums,
       args: ({ props }) => ({ artistId: props.artistId, limit: 200, sort: "-year" }),
     },
+    tracks: {
+      query: ListArtistTracks,
+      args: ({ props }) => ({ artistId: props.artistId, limit: 200, sort: "-playCount" }),
+    },
   },
 }).make({
-  init: () => ({ message: "" }),
+  init: () => ({}),
   update: {
     LoadedArtist: ($) => $.model,
+    ClickedRetryTracks: ($) => $.run(RetryArtistTracks.make({ artistId: $.props.artistId })),
   },
+  head: ({ queries }) =>
+    AsyncResult.isSuccess(queries.artist)
+      ? [Head.title(`${queries.artist.value.name} · sonar`)]
+      : [],
   view: (h) => {
     const artist = h.queries.artist;
     if (AsyncResult.isFailure(artist)) {
-      return h.section(h.p.class("muted").children("Artiste introuvable ou session expirée."));
+      return h.section
+        .class("detail-page")
+        .children(
+          h.div
+            .class("empty-state")
+            .children(
+              h.strong(t("library.artist.notFound")),
+              h.a
+                .attr("href", "/artists")
+                .class("btn", "btn-secondary")
+                .children(t("library.artist.back")),
+            ),
+        );
     }
     if (!AsyncResult.isSuccess(artist)) {
-      return h.section(h.p.class("muted").children("Chargement…"));
+      return loadingView(h);
     }
     const detail = artist.value;
     const albums = AsyncResult.isSuccess(h.queries.albums) ? h.queries.albums.value.items : [];
-    return h.section(
-      h.h1(detail.name),
-      h.p.class("sub").children(`${detail.albumCount} albums · ${detail.trackCount} pistes`),
-      h.div.class("panel", "tag-panel").children(
-        h.h2("Tags de l'artiste"),
+    const tracksResult = h.queries.tracks;
+    const tracks = AsyncResult.isSuccess(tracksResult) ? tracksResult.value.items : [];
+    const totalDurationSec =
+      tracks.length > 0 ? tracks.reduce((sum, track) => sum + track.durationMs, 0) / 1000 : 0;
+    const metaParts = [
+      detail.albumCount > 0 ? countLabel({ count: detail.albumCount, noun: "albums" }) : undefined,
+      countLabel({ count: detail.trackCount, noun: "tracks" }),
+      totalDurationSec > 0 ? formatTotalDuration(totalDurationSec) : undefined,
+    ].filter((part): part is string => part !== undefined);
+
+    return h.section.class("detail-page").children(
+      h.header.class("page-head", "detail-head").children(
+        CoverArt(h, {
+          kind: "artist",
+          id: detail.id,
+          coverId: detail.imageId,
+          title: detail.name,
+          size: "lg",
+          shape: "round",
+          alt: detail.name,
+        }),
+        h.div.class("detail-head-body").children(
+          h.h1.class("detail-title").children(detail.name),
+          h.p.class("detail-meta").children(metaParts.join(" · ")),
+          CollectionActions(h, {
+            key: `artist-actions-${detail.id}`,
+            props: { tracks: [...tracks] },
+          }),
+        ),
+      ),
+      h.h2(t("library.artist.tracks")),
+      AsyncResult.isFailure(tracksResult)
+        ? LoadError(h, {
+            message: t("library.error"),
+            retry: ArtistDetailPageMessage.ClickedRetryTracks(),
+          })
+        : !AsyncResult.isSuccess(tracksResult)
+          ? skeletonRows(h)
+          : tracks.length === 0
+            ? h.div.class("empty-state").children(h.p(t("library.artist.empty")))
+            : TrackList(h, {
+                key: `artist-tracks-${detail.id}`,
+                props: { tracks: [...tracks], label: detail.name, showAlbum: true },
+              }),
+      albums.length > 0 && [
+        h.h2(t("library.artist.albums")),
+        h.div.class("grid").children(
+          albums.map((album) => {
+            const albumMeta = [
+              album.year !== null ? String(album.year) : undefined,
+              countLabel({ count: album.trackCount, noun: "tracks" }),
+            ]
+              .filter((part): part is string => part !== undefined)
+              .join(" · ");
+            return h.a
+              .key(album.id)
+              .attr("href", albumHref(album.id))
+              .class("card")
+              .children(
+                CoverArt(h, {
+                  kind: "album",
+                  id: album.id,
+                  coverId: album.coverId,
+                  title: album.title,
+                  size: "md",
+                  alt: album.title,
+                }),
+                h.span.class("card-title").children(album.title),
+                h.small(albumMeta),
+              );
+          }),
+        ),
+      ],
+      h.section.class("panel", "tag-panel").children(
+        h.h2.class("tag-panel-title").children(t("library.artist.tags")),
         TagEditor(h, {
-          key: detail.id,
+          key: `artist-tags-${detail.id}`,
           props: { target: { type: "artist" as const, id: detail.id } },
         }),
-      ),
-      h.div.class("grid").children(
-        albums.map((album) =>
-          h.a
-            .attr("href", albumHref(album.id))
-            .class("card")
-            .children(
-              Cover(h, { coverId: album.coverId, alt: album.title }),
-              h.span.class("card-title").children(album.title),
-              h.small(`${album.year ?? ""} · ${album.trackCount} pistes`),
-            ),
-        ),
       ),
     );
   },
 });
 
 export const ArtistDetailPage = ArtistDetailPageNoDeps.pipe(
-  Component.provide(Layer.merge(GetArtist.layer, ListArtistAlbums.layer)),
+  Component.provide(
+    Layer.mergeAll(
+      GetArtist.layer,
+      ListArtistAlbums.layer,
+      ListArtistTracks.layer,
+      RetryArtistTracks.layer,
+    ),
+  ),
 );

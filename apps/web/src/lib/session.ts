@@ -19,6 +19,11 @@ export const bootstrapSession = (): Promise<void> => {
 
 const loadSession = async (): Promise<void> => {
   try {
+    const status = await api.auth.status();
+    if (!status.authenticated) {
+      if (!state.get().ready) setUser(null);
+      return;
+    }
     const me = await api.auth.me();
     if (!state.get().ready) setUser(me.user);
   } catch {

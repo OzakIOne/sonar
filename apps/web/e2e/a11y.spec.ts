@@ -40,7 +40,7 @@ test("accessibilité de l'écran de connexion", async ({ page }) => {
 
 test("accessibilité du détail d'album", async ({ page }) => {
   await page.goto("/albums");
-  await page.locator(".card").first().click();
+  await page.locator(".album-tile a").first().click();
   await expect(page.getByText(/Tags de l'album/)).toBeVisible();
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
   const serious = results.violations.filter(

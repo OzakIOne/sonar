@@ -1,5 +1,6 @@
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import type { Track } from "@sonar/api-client";
+import type { Track as TrackSchema } from "../effect-pages/schemas.ts";
 import {
   advance,
   clearQueue,
@@ -8,6 +9,8 @@ import {
   enqueue,
   enqueueNext,
   jumpTo,
+  move,
+  moveToNext,
   next,
   playQueue,
   player,
@@ -19,30 +22,32 @@ import {
   toggleShuffle,
 } from "./player.ts";
 
-const track = (id: string, title: string): Track =>
-  ({
-    id,
-    title,
-    albumId: "album-1",
-    albumTitle: "Nuit Blanche",
-    artists: [{ id: "artist-1", name: "QB9" }],
-    trackNo: 1,
-    discNo: null,
-    durationMs: 1000,
-    bitRate: null,
-    sampleRate: null,
-    channels: null,
-    format: "flac",
-    isrc: null,
-    mbid: null,
-    tags: [],
-    version: null,
-    favorite: false,
-    downloaded: true,
-    missing: false,
-    addedAt: "2026-01-01T00:00:00Z",
-    updatedAt: "2026-01-01T00:00:00Z",
-  }) as unknown as Track;
+const track = (id: string, title: string): Track => ({
+  id,
+  title,
+  albumId: "album-1",
+  albumTitle: "Nuit Blanche",
+  coverId: null,
+  artists: [{ id: "artist-1", name: "QB9" }],
+  trackNo: 1,
+  discNo: null,
+  durationMs: 1000,
+  addedAt: "2026-01-01T00:00:00Z",
+  releaseDate: null,
+  isrc: null,
+  mbid: null,
+  path: `/music/${id}.flac`,
+  format: "flac",
+  bitRate: null,
+  sampleRate: null,
+  channels: null,
+  sizeBytes: 1,
+  explicit: false,
+  playCount: 0,
+  lastPlayedAt: null,
+  tags: [],
+  version: null,
+});
 
 test("plays a queue and moves through it", () => {
   const a = track("a", "A");
@@ -196,6 +201,204 @@ test("an unsupported playback rate falls back to normal speed", () => {
   expect(player.rate()).toBe(1);
   setRate(1.25);
   expect(player.rate()).toBe(1.25);
+});
+
+const ids = (tracks: ReadonlyArray<{ readonly id: string }>): ReadonlyArray<string> =>
+  tracks.map((item) => item.id);
+
+test("move reorders the upcoming tracks and keeps the current one", () => {
+  reset();
+  playQueue([track("a", "A"), track("b", "B"), track("c", "C"), track("d", "D")], 0);
+  move(3, 1);
+  expect(ids(player.queue())).toEqual(["a", "d", "b", "c"]);
+  expect(player.current()?.id).toBe("a");
+  expect(next()).toBe(true);
+  expect(player.current()?.id).toBe("d");
+});
+
+test("moving the current track keeps it playing at its new place", () => {
+  reset();
+  playQueue([track("a", "A"), track("b", "B"), track("c", "C"), track("d", "D")], 1);
+  move(1, 3);
+  expect(ids(player.queue())).toEqual(["a", "c", "d", "b"]);
+  expect(player.current()?.id).toBe("b");
+  expect(player.state().cursor).toBe(3);
+  expect(next()).toBe(false);
+});
+
+test("move ignores positions outside the queue", () => {
+  reset();
+  playQueue([track("a", "A"), track("b", "B")], 0);
+  move(0, 5);
+  move(-1, 0);
+  expect(ids(player.queue())).toEqual(["a", "b"]);
+});
+
+test("move in shuffle reorders the play order without losing the current track", () => {
+  reset();
+  playQueue([track("a", "A"), track("b", "B"), track("c", "C"), track("d", "D")], 0);
+  toggleShuffle();
+  const upcoming = player.state().order[3];
+  move(3, 1);
+  expect(player.current()?.id).toBe("a");
+  expect(player.state().order[1]).toBe(upcoming);
+  expect(next()).toBe(true);
+  expect(player.index()).toBe(upcoming);
+  toggleShuffle();
+});
+
+test("moveToNext puts a played or later track right after the current one", () => {
+  reset();
+  playQueue([track("a", "A"), track("b", "B"), track("c", "C"), track("d", "D")], 2);
+  moveToNext(0);
+  expect(ids(player.queue())).toEqual(["b", "c", "a", "d"]);
+  expect(player.current()?.id).toBe("c");
+  moveToNext(3);
+  expect(ids(player.queue())).toEqual(["b", "c", "d", "a"]);
+  expect(next()).toBe(true);
+  expect(player.current()?.id).toBe("d");
+});
+
+const storedTrack = (id: string): typeof TrackSchema.Type => ({
+  id,
+  title: `Titre ${id}`,
+  albumId: "album-1",
+  albumTitle: "Nuit Blanche",
+  coverId: null,
+  artists: [{ id: "artist-1", name: "QB9" }],
+  trackNo: 1,
+  discNo: null,
+  durationMs: 200_000,
+  addedAt: "2026-01-01T00:00:00Z",
+  releaseDate: null,
+  isrc: null,
+  mbid: null,
+  path: `/music/${id}.flac`,
+  format: "flac",
+  bitRate: null,
+  sampleRate: null,
+  channels: null,
+  sizeBytes: 1,
+  explicit: false,
+  playCount: 0,
+  lastPlayedAt: null,
+  tags: [],
+});
+
+const memoryStorage = (): Storage => {
+  const values = new Map<string, string>();
+  return {
+    get length() {
+      return values.size;
+    },
+    clear: () => values.clear(),
+    getItem: (key) => values.get(key) ?? null,
+    key: (index) => [...values.keys()][index] ?? null,
+    removeItem: (key) => {
+      values.delete(key);
+    },
+    setItem: (key, value) => {
+      values.set(key, value);
+    },
+  };
+};
+
+const QueueKey = "sonar.player.queue";
+
+const reload = async (storage: Storage) => {
+  vi.stubGlobal("localStorage", storage);
+  vi.resetModules();
+  return import("./player.ts");
+};
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+test("the queue survives a reload, paused at the saved position", async () => {
+  vi.useFakeTimers();
+  const storage = memoryStorage();
+  const before = await reload(storage);
+  before.playQueue([storedTrack("a"), storedTrack("b"), storedTrack("c")], 1);
+  before.seekTo(42);
+  expect(storage.getItem(QueueKey)).toBeNull();
+  vi.advanceTimersByTime(1000);
+  expect(storage.getItem(QueueKey)).not.toBeNull();
+
+  const after = await reload(storage);
+  expect(ids(after.player.queue())).toEqual(["a", "b", "c"]);
+  expect(after.player.current()?.id).toBe("b");
+  expect(after.player.position()).toBe(42);
+  expect(after.player.playing()).toBe(false);
+  expect(after.player.status()).toBe("idle");
+});
+
+test("a reload keeps a reordered queue", async () => {
+  vi.useFakeTimers();
+  const storage = memoryStorage();
+  const before = await reload(storage);
+  before.playQueue([storedTrack("a"), storedTrack("b"), storedTrack("c")], 0);
+  before.move(2, 1);
+  vi.advanceTimersByTime(1000);
+
+  const after = await reload(storage);
+  expect(ids(after.player.queue())).toEqual(["a", "c", "b"]);
+  expect(after.player.current()?.id).toBe("a");
+});
+
+test("clearing the queue forgets the saved queue", async () => {
+  vi.useFakeTimers();
+  const storage = memoryStorage();
+  const before = await reload(storage);
+  before.playQueue([storedTrack("a")], 0);
+  vi.advanceTimersByTime(1000);
+  before.clearQueue();
+  vi.advanceTimersByTime(1000);
+  expect(storage.getItem(QueueKey)).toBeNull();
+});
+
+test("a saved queue drops the entries that are no longer valid tracks", async () => {
+  const storage = memoryStorage();
+  storage.setItem(
+    QueueKey,
+    JSON.stringify({
+      tracks: [storedTrack("a"), { id: "broken" }, storedTrack("c")],
+      order: [2, 1, 0],
+      cursor: 0,
+      position: 30,
+    }),
+  );
+  const after = await reload(storage);
+  expect(ids(after.player.queue())).toEqual(["a", "c"]);
+  expect(after.player.state().order).toEqual([1, 0]);
+  expect(after.player.current()?.id).toBe("c");
+  expect(after.player.position()).toBe(30);
+});
+
+test("a saved queue whose current track is invalid starts from the first valid one", async () => {
+  const storage = memoryStorage();
+  storage.setItem(
+    QueueKey,
+    JSON.stringify({
+      tracks: [storedTrack("a"), { id: "broken" }],
+      order: [0, 1],
+      cursor: 1,
+      position: 30,
+    }),
+  );
+  const after = await reload(storage);
+  expect(ids(after.player.queue())).toEqual(["a"]);
+  expect(after.player.current()?.id).toBe("a");
+  expect(after.player.position()).toBe(0);
+});
+
+test("an unreadable saved queue starts empty", async () => {
+  const storage = memoryStorage();
+  storage.setItem(QueueKey, "{not json");
+  const after = await reload(storage);
+  expect(after.player.queue()).toEqual([]);
+  expect(after.player.current()).toBeNull();
 });
 
 test("volume clamps between silence and full scale", () => {

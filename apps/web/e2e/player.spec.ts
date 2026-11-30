@@ -18,7 +18,7 @@ test.beforeEach(async ({ page }) => {
 
 test("la barre de lecture pilote piste, modes, volume et position", async ({ page }) => {
   await page.getByRole("link", { name: "Morceaux" }).first().click();
-  await expect(page.getByRole("heading", { name: "Bibliothèque" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Morceaux" })).toBeVisible();
   await page.getByRole("button", { name: /Lire / }).first().click();
 
   const player = page.locator(".player");
@@ -92,7 +92,7 @@ test("la barre de lecture pilote piste, modes, volume et position", async ({ pag
   await expect.poll(() => positionSeconds(page)).toBeLessThan(skipped);
 
   await expect(player.locator(".player-seek-buffer")).toBeVisible();
-  await expect(player.locator(".player-volume-value")).toHaveText(/^\d+%$/);
+  await expect(volume).toHaveAttribute("aria-valuetext", /\d+\s*%$/);
 
   const queueToggle = player.getByRole("button", { name: /File d'attente/ });
   await expect(queueToggle).toHaveAttribute("aria-expanded", "false");
@@ -125,42 +125,42 @@ test("la barre de lecture pilote piste, modes, volume et position", async ({ pag
   await page.keyboard.press("g");
   await page.keyboard.press("f");
   await expect(page.getByRole("heading", { name: "File d'attente" })).toBeVisible();
-  const rows = page.locator(".panel .row");
+  const rows = page.locator(".queue-list .queue-row");
   await expect(rows.first()).toBeVisible();
-  const secondRowTitle = await rows.nth(1).locator(".title span").innerText();
+  const secondRowTitle = await rows.nth(1).locator(".queue-row-title").innerText();
   await rows
     .nth(1)
     .getByRole("button", { name: /Lire cette piste/ })
     .click();
   await expect(page.locator(".player-title")).toHaveText(secondRowTitle);
-  await expect(rows.nth(1)).toHaveClass(/selected/);
   await page.screenshot({ path: `${shots}/player-queue.png` });
 });
 
 test.describe("la barre de lecture tient sur un téléphone", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
-  test("la barre reste utilisable et la file s'ouvre en plein largeur", async ({ page }) => {
-    await page.getByRole("link", { name: "Bibliothèque" }).first().click();
-    await expect(page.getByRole("heading", { name: "Bibliothèque" })).toBeVisible();
+  test("le mini-lecteur ouvre la feuille lecture en cours plein écran", async ({ page }) => {
+    await page.locator(".tabs").getByRole("link", { name: "Bibliothèque" }).click();
+    await expect(page.getByRole("heading", { name: "Morceaux" })).toBeVisible();
     await page.getByRole("button", { name: /Lire / }).first().click();
 
-    const player = page.locator(".player");
-    await expect(player).toBeVisible();
-    for (const name of ["Précédent", "Suivant", "Lecture aléatoire", "Couper le son"]) {
-      await expect(player.getByRole("button", { name })).toBeVisible();
-    }
-    const play = player.getByRole("button", { name: "Pause" });
+    const mini = page.locator(".player-mini");
+    await expect(mini).toBeVisible();
+    const play = mini.getByRole("button", { name: "Pause" });
     const box = await play.boundingBox();
     expect(box?.width ?? 0).toBeGreaterThanOrEqual(40);
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(40);
+    await expect(mini.getByRole("button", { name: "Suivant" })).toBeVisible();
 
-    await player.getByRole("button", { name: /File d'attente/ }).click();
-    const panel = page.locator(".player-panel--queue");
-    await expect(panel).toBeVisible();
-    const panelBox = await panel.boundingBox();
+    await mini.locator(".player-mini-open").click();
+    const sheet = page.locator(".player-sheet");
+    await expect(sheet).toBeVisible();
+    for (const name of ["Précédent", "Suivant", "Lecture aléatoire"]) {
+      await expect(sheet.getByRole("button", { name })).toBeVisible();
+    }
+    const sheetBox = await sheet.boundingBox();
     const viewport = page.viewportSize();
-    expect(panelBox?.width ?? 0).toBeGreaterThan((viewport?.width ?? 0) * 0.8);
+    expect(sheetBox?.width ?? 0).toBeGreaterThan((viewport?.width ?? 0) * 0.9);
     await page.screenshot({ path: `${shots}/player-mobile.png` });
   });
 });

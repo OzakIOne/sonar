@@ -1,9 +1,15 @@
 import { Command, Component, Query, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import { SonarApiError } from "@sonar/api-client";
-import { Effect, Layer, Schema } from "effect";
+import { createTranslator, type MessageKey } from "@sonar/i18n";
+import { Effect, Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { api } from "../lib/client.ts";
+import { countLabel, formatDuration } from "../lib/format.ts";
+import { ShowToast } from "../lib/toast.ts";
+import { EmptyState, LoadError, PageHead, SkeletonRows } from "./page-kit.ts";
+import { ApiFailure, fetchFailure } from "./queries.ts";
+
+const t = createTranslator("fr");
 
 const DiscoverResultSchema = Schema.Struct({
   provider: Schema.String,
@@ -36,47 +42,60 @@ const AcquisitionRequestSchema = Schema.Struct({
   updatedAt: Schema.String,
 });
 
-type AcquisitionRequest = typeof AcquisitionRequestSchema.Type;
+const DiscoverResultsPage = Schema.Struct({ items: Schema.Array(DiscoverResultSchema) });
+const AcquisitionListPage = Schema.Struct({ items: Schema.Array(AcquisitionRequestSchema) });
 
 const isSettledAcquisition = (status: string): boolean =>
   status === "done" || status === "failed" || status === "canceled";
 
-const statusLabels: Readonly<Record<string, string>> = {
-  queued: "en file",
-  resolving: "résolution",
-  downloading: "téléchargement",
-  importing: "import",
-  done: "terminé",
-  failed: "échec",
-  canceled: "annulé",
+const statusKeys: Readonly<Record<string, MessageKey>> = {
+  queued: "discover.status.queued",
+  resolving: "discover.status.resolving",
+  downloading: "discover.status.downloading",
+  importing: "discover.status.importing",
+  done: "discover.status.done",
+  failed: "discover.status.failed",
+  canceled: "discover.status.canceled",
 };
 
-const secondsOf = (milliseconds: number): string => `${Math.round(milliseconds / 1000)}s`;
+const statusLabel = (status: string): string => {
+  const key = statusKeys[status];
+  return key === undefined ? status : t(key);
+};
 
-const crashText = (error: unknown): string =>
-  error instanceof SonarApiError ? `${error.code} — ${error.detail}` : "Erreur inattendue";
+const decodeFailure = (error: unknown): ApiFailure =>
+  error instanceof ApiFailure
+    ? error
+    : new ApiFailure({
+        code: "invalid_response",
+        detail: error instanceof Error ? error.message : "",
+        status: 0,
+      });
 
 export class SearchDiscover extends Query.Service<SearchDiscover>()("catalogue/SearchDiscover", {
   args: { q: Schema.String },
-  success: Schema.Struct({ items: Schema.Array(DiscoverResultSchema) }),
+  success: DiscoverResultsPage,
+  error: ApiFailure,
   staleTime: "30 seconds",
 }) {
-  static readonly layer = this.toLayer(({ q }) =>
-    Effect.promise(() => api.discovery.search({ q, limit: 25 })).pipe(
+  static readonly layer = this.toLayer(({ q }) => {
+    const trimmed = q.trim();
+    if (trimmed.length === 0) return Effect.succeed({ items: [] });
+    return fetchFailure(() => api.discovery.search({ q: trimmed, limit: 25 })).pipe(
       Effect.flatMap((page) =>
-        Schema.decodeUnknownEffect(Schema.Array(DiscoverResultSchema))(page.items),
+        Schema.decodeUnknownEffect(DiscoverResultsPage)({ items: page.items }),
       ),
-      Effect.map((items) => ({ items })),
-      Effect.orDie,
-    ),
-  );
+      Effect.mapError(decodeFailure),
+    );
+  });
 }
 
 export class ListAcquisitions extends Query.Service<ListAcquisitions>()(
   "catalogue/ListAcquisitions",
   {
     args: {},
-    success: Schema.Struct({ items: Schema.Array(AcquisitionRequestSchema) }),
+    success: AcquisitionListPage,
+    error: ApiFailure,
     staleTime: "5 seconds",
     refetchInterval: (result) =>
       result._tag === "Success" &&
@@ -87,43 +106,40 @@ export class ListAcquisitions extends Query.Service<ListAcquisitions>()(
   },
 ) {
   static readonly layer = this.toLayer(() =>
-    Effect.promise(() => api.acquisition.list({ limit: 20 })).pipe(
+    fetchFailure(() => api.acquisition.list({ limit: 20 })).pipe(
       Effect.flatMap((page) =>
-        Schema.decodeUnknownEffect(Schema.Array(AcquisitionRequestSchema))(page.items),
+        Schema.decodeUnknownEffect(AcquisitionListPage)({ items: page.items }),
       ),
-      Effect.map((items) => ({ items })),
-      Effect.orDie,
+      Effect.mapError(decodeFailure),
     ),
   );
+}
+
+class RetryDiscoverSearch extends Command.Service<RetryDiscoverSearch>()(
+  "catalogue/RetryDiscoverSearch",
+  {
+    args: { q: Schema.String },
+    invalidates: ({ q }) => [SearchDiscover.entry({ q })],
+  },
+) {
+  static readonly layer = this.toLayer(() => Effect.void);
 }
 
 export const DiscoverPageMessage = UiSchema.TaggedEnum({
   UpdatedQuery: { query: Schema.String },
   SubmittedSearch: {},
+  ClickedRetry: {},
   ClickedAcquire: { providerId: Schema.String },
   SucceededCreateRequest: {
-    requestId: Schema.optional(Schema.String),
-    trackId: Schema.optional(Schema.String),
-    errorCode: Schema.optional(Schema.String),
+    duplicate: Schema.Boolean,
   },
-  FailedCreateRequest: { message: Schema.String },
-  SucceededPollRequest: {
-    id: Schema.String,
-    status: Schema.String,
-    errorCode: Schema.NullOr(Schema.String),
-  },
-  FailedPollRequest: { message: Schema.String },
-  CompletedAcquisition: { id: Schema.String },
-  TimedOutAcquisition: {},
-  FailedSearch: { message: Schema.String },
+  FailedCreateRequest: {},
 });
 
 export const DiscoverPageModel = Schema.Struct({
   query: Schema.String,
   submitted: Schema.String,
   busy: Schema.String,
-  message: Schema.String,
-  requests: Schema.Array(AcquisitionRequestSchema),
 });
 
 export class AcquireTrack extends Command.Service<AcquireTrack>()("catalogue/AcquireTrack", {
@@ -133,235 +149,193 @@ export class AcquireTrack extends Command.Service<AcquireTrack>()("catalogue/Acq
   invalidates: () => [ListAcquisitions.entry({})],
 }) {
   static readonly layer = this.toLayer(({ provider, providerId }) =>
-    Effect.promise(() => api.acquisition.create({ provider, providerId })).pipe(
+    fetchFailure(() => api.acquisition.create({ provider, providerId })).pipe(
       Effect.match({
         onSuccess: (outcome) => {
           if (outcome.errorCode === "duplicate" && outcome.trackId !== undefined) {
-            return DiscoverPageMessage.SucceededCreateRequest({
-              trackId: outcome.trackId,
-              errorCode: outcome.errorCode,
-            });
+            return DiscoverPageMessage.SucceededCreateRequest({ duplicate: true });
           }
           if (outcome.requestId === undefined) {
-            return DiscoverPageMessage.FailedCreateRequest({
-              message: "Demande acceptée sans identifiant de suivi.",
-            });
+            return DiscoverPageMessage.FailedCreateRequest();
           }
-          return DiscoverPageMessage.SucceededCreateRequest({ requestId: outcome.requestId });
+          return DiscoverPageMessage.SucceededCreateRequest({ duplicate: false });
         },
-        onFailure: (error) =>
-          DiscoverPageMessage.FailedCreateRequest({ message: crashText(error) }),
+        onFailure: () => DiscoverPageMessage.FailedCreateRequest(),
       }),
     ),
   );
 }
 
-const settledStatus = (
-  items: ReadonlyArray<AcquisitionRequest>,
-  id: string,
-): { readonly status: string; readonly errorCode: string | null } | undefined => {
-  const request = items.find((item) => item.id === id);
-  if (request === undefined || !terminal(request.status)) return undefined;
-  return { status: request.status, errorCode: request.errorCode };
-};
-
-const terminal = (status: string): boolean =>
-  status === "done" || status === "failed" || status === "canceled";
-
-export class PollAcquisition extends Command.Service<PollAcquisition>()(
-  "catalogue/PollAcquisition",
-  {
-    args: { id: Schema.String },
-    success: DiscoverPageMessage,
-    mode: "switch",
-  },
-) {
-  static readonly layer = this.toLayer(({ id }) =>
-    Effect.gen(function* () {
-      for (let attempt = 0; attempt < 200; attempt += 1) {
-        const request = yield* Effect.promise(() => api.acquisition.get(id));
-        if (terminal(request.status)) {
-          return DiscoverPageMessage.SucceededPollRequest({
-            id: request.id,
-            status: request.status,
-            errorCode: request.errorCode,
-          });
-        }
-        yield* Effect.sleep("500 millis");
-      }
-      return DiscoverPageMessage.TimedOutAcquisition();
-    }).pipe(
-      Effect.match({
-        onSuccess: (message) => message,
-        onFailure: (error) => DiscoverPageMessage.FailedPollRequest({ message: crashText(error) }),
-      }),
-    ),
-  );
-}
-
-const requestsOf = (
-  result: AsyncResult.AsyncResult<{ readonly items: ReadonlyArray<AcquisitionRequest> }, never>,
-) => (AsyncResult.isSuccess(result) ? result.value.items : []);
+const failureOf = (result: AsyncResult.AsyncResult<unknown, ApiFailure>): ApiFailure | undefined =>
+  AsyncResult.isFailure(result) ? Option.getOrUndefined(AsyncResult.error(result)) : undefined;
 
 const DiscoverPageNoDeps = Html.component({
   name: "DiscoverPage",
-  restore: (model) => ({ ...model, busy: "", message: "", requests: [] }),
+  restore: (model) => ({ ...model, busy: "" }),
   model: DiscoverPageModel,
   message: DiscoverPageMessage,
   queries: {
     results: {
       query: SearchDiscover,
       debounce: "0 millis",
-      args: ({ model }) => ({ q: model.submitted }),
+      args: ({ model }) => ({ q: model.submitted.trim() }),
     },
     requests: { query: ListAcquisitions, args: () => ({}) },
   },
 }).make({
-  init: () => ({ query: "", submitted: "", busy: "", message: "", requests: [] }),
+  init: () => ({ query: "", submitted: "", busy: "" }),
   update: {
     UpdatedQuery: ($, { query }) => $.evolve({ query }),
-    SubmittedSearch: ($) =>
-      $.evolve({ query: $.model.query, submitted: $.model.query, message: "" }),
+    SubmittedSearch: ($) => $.evolve({ submitted: $.model.query.trim() }),
+    ClickedRetry: ($) =>
+      $.model.submitted.length === 0
+        ? $.model
+        : $.run(RetryDiscoverSearch.make({ q: $.model.submitted })),
     ClickedAcquire: ($, { providerId }) => {
       const result = (
         AsyncResult.isSuccess($.queries.results) ? $.queries.results.value.items : []
       ).find((item) => item.providerId === providerId);
       if (result === undefined) return $.model;
-      return $.evolve({ busy: providerId, message: "" }).run(
+      return $.evolve({ busy: providerId }).run(
         AcquireTrack.make({ provider: result.provider, providerId: result.providerId }),
       );
     },
-    SucceededCreateRequest: ($, outcome) => {
-      if (outcome.errorCode === "duplicate" && outcome.trackId !== undefined) {
-        return $.evolve({
-          busy: "",
-          message: `Déjà possédée : ${outcome.trackId.slice(0, 8)}… (aucun téléchargement).`,
-        });
-      }
-      if (outcome.requestId === undefined) {
-        return $.evolve({ busy: "", message: "Demande acceptée sans identifiant de suivi." });
-      }
-      const poll = $.run(PollAcquisition.make({ id: outcome.requestId }));
-      const settled = settledStatus(requestsOf($.queries.requests), outcome.requestId);
-      if (settled === undefined) return poll.evolve({ busy: outcome.requestId, message: "" });
-      return poll.evolve({
-        busy: "",
-        message:
-          settled.status === "done"
-            ? "Piste importée dans la bibliothèque."
-            : `Acquisition ${settled.status} : ${settled.errorCode ?? "sans code"}`,
-      });
-    },
-    FailedCreateRequest: ($, { message }) => $.evolve({ busy: "", message }),
-    SucceededPollRequest: ($, { id, status, errorCode }) => {
-      const request = requestsOf($.queries.requests).find((item) => item.id === id);
-      return $.evolve({
-        busy: "",
-        message:
-          status === "done"
-            ? "Piste importée dans la bibliothèque."
-            : `Acquisition ${status}${errorCode === null ? "" : ` : ${errorCode}`}`,
-        requests:
-          request === undefined
-            ? $.model.requests
-            : [request, ...$.model.requests.filter((item) => item.id !== id)],
-      });
-    },
-    FailedPollRequest: ($, { message }) => $.evolve({ busy: "", message }),
-    CompletedAcquisition: ($, { id }) => {
-      if ($.model.busy !== id) return $.model;
-      const request = requestsOf($.queries.requests).find((item) => item.id === id);
-      if (request === undefined || !terminal(request.status)) return $.model;
-      if (request.status === "done") {
-        return $.evolve({ busy: "", message: "Piste importée dans la bibliothèque." });
-      }
-      if (request.status !== "failed") return $.model;
-      return $.evolve({
-        busy: "",
-        message: `Acquisition échec : ${request.errorCode ?? "sans code"}`,
-      });
-    },
-    TimedOutAcquisition: ($) =>
-      $.evolve({
-        busy: "",
-        message: "Acquisition toujours en cours, vérifie la liste des demandes.",
-      }),
-    FailedSearch: ($, { message }) => $.evolve({ message }),
+    SucceededCreateRequest: ($, { duplicate }) =>
+      $.evolve({ busy: "" }).run(
+        ShowToast.make({
+          message: duplicate ? t("discover.duplicate") : t("discover.sent"),
+          tone: duplicate ? "neutral" : "success",
+        }),
+      ),
+    FailedCreateRequest: ($) =>
+      $.evolve({ busy: "" }).run(
+        ShowToast.make({
+          message: t("discover.failed"),
+          tone: "danger",
+        }),
+      ),
   },
   view: (h, model) => {
-    const results = AsyncResult.isSuccess(h.queries.results) ? h.queries.results.value.items : [];
-    const requests = requestsOf(h.queries.requests);
-    const successMessage = model.message.includes("Déjà") || model.message.includes("importée");
-    return h.section(
-      h.h1("Découvrir"),
-      h.p
-        .class("sub")
-        .children(
-          "Recherche distante puis acquisition ",
-          h.strong("explicite"),
-          ". Rien n'est téléchargé sans clic. Sans provider configuré, le serveur répond `provider_unavailable`.",
+    const trimmed = model.submitted.trim();
+    const resultsQuery = h.queries.results;
+    const searchError = failureOf(resultsQuery);
+    const requests = AsyncResult.isSuccess(h.queries.requests)
+      ? h.queries.requests.value.items
+      : [];
+
+    const resultsBody = () => {
+      if (trimmed.length === 0) {
+        return EmptyState(h, { text: t("discover.empty") });
+      }
+      if (searchError !== undefined) {
+        return searchError.code === "provider_unavailable"
+          ? EmptyState(h, { text: t("discover.noProvider") })
+          : LoadError(h, {
+              message: t("error.loadFailed"),
+              retry: DiscoverPageMessage.ClickedRetry(),
+            });
+      }
+      if (!AsyncResult.isSuccess(resultsQuery)) {
+        return SkeletonRows(h, 6);
+      }
+      const items = resultsQuery.value.items;
+      if (items.length === 0) {
+        return EmptyState(h, { text: t("discover.noResults", { query: trimmed }) });
+      }
+      return h.div.class("discover-section").children(
+        h.div
+          .class("section-head")
+          .children(
+            h.h2(t("discover.results")),
+            h.span.class("muted").children(countLabel({ count: items.length, noun: "results" })),
+          ),
+        h.div.class("panel").children(
+          items.map((result) =>
+            h.div
+              .key(`${result.provider}:${result.providerId}`)
+              .class("row")
+              .children(
+                h.span
+                  .class("chip")
+                  .attr("data-kind", result.provider === "local" ? "ctx" : "gen")
+                  .children(result.provider),
+                h.div
+                  .class("title")
+                  .children(
+                    h.span(result.title),
+                    h.small(
+                      result.album === null ? result.artist : `${result.artist} — ${result.album}`,
+                    ),
+                  ),
+                h.span.class("mono muted").children(formatDuration(result.durationMs / 1000)),
+                h.button
+                  .attr("type", "button")
+                  .class("btn btn-primary btn-sm")
+                  .attr("aria-label", t("discover.addLabel", { title: result.title }))
+                  .disabled(model.busy.length > 0)
+                  .on(
+                    "click",
+                    DiscoverPageMessage.ClickedAcquire({ providerId: result.providerId }),
+                  )
+                  .children(
+                    model.busy === result.providerId ? t("discover.adding") : t("discover.add"),
+                  ),
+              ),
+          ),
         ),
+      );
+    };
+
+    return h.section(
+      PageHead(h, { title: t("discover.title") }),
       h.form
-        .class("panel", "query")
+        .class("panel query discover-form")
         .on("submit", () => DiscoverPageMessage.SubmittedSearch())
         .children(
           h.input
-            .attr("placeholder", "Titre, artiste, album…")
-            .attr("aria-label", "Recherche distante")
+            .class("input")
+            .attr("type", "search")
+            .attr("placeholder", t("discover.search.placeholder"))
+            .attr("aria-label", t("discover.search.label"))
             .value(model.query)
             .on("input", ({ value }) => DiscoverPageMessage.UpdatedQuery({ query: value })),
-          h.button.attr("type", "submit").class("btn btn-primary").children("Chercher"),
+          h.button
+            .attr("type", "submit")
+            .class("btn btn-primary")
+            .children(t("discover.search.submit")),
         ),
-      model.message.length > 0 &&
-        h.p.class(successMessage ? "muted" : "error").children(model.message),
-      results.length > 0 &&
-        h.div.class("panel").children(
-          results.map((result) =>
-            h.div.class("row").children(
-              h.span
-                .class("chip")
-                .attr("data-kind", result.provider === "local" ? "ctx" : "gen")
-                .children(result.provider),
-              h.div
-                .class("title")
+      resultsBody(),
+      requests.length > 0 &&
+        h.div.class("discover-section").children(
+          h.div.class("section-head").children(h.h2(t("discover.requests"))),
+          h.div.class("panel").children(
+            requests.map((request) => {
+              const subtitle = [
+                request.artist !== null && request.artist.length > 0 ? request.artist : undefined,
+                !isSettledAcquisition(request.status)
+                  ? `${Math.round(request.progress * 100)} %`
+                  : undefined,
+              ]
+                .filter((part) => part !== undefined)
+                .join(" · ");
+              return h.div
+                .class("row")
+                .key(request.id)
                 .children(
-                  h.span(result.title),
-                  h.small(`${result.artist}${result.album === null ? "" : ` — ${result.album}`}`),
-                ),
-              h.span.class("mono", "muted").children(secondsOf(result.durationMs)),
-              h.button
-                .attr("type", "button")
-                .class("btn btn-primary btn-sm")
-                .disabled(model.busy.length > 0)
-                .on("click", DiscoverPageMessage.ClickedAcquire({ providerId: result.providerId }))
-                .children(model.busy === result.providerId ? "…" : "Acquérir"),
-            ),
+                  h.span
+                    .class("chip")
+                    .attr("data-kind", request.status === "done" ? "gen" : "ctx")
+                    .children(statusLabel(request.status)),
+                  h.div
+                    .class("title")
+                    .children(
+                      h.span(request.title ?? request.providerId),
+                      subtitle.length > 0 && h.small(subtitle),
+                    ),
+                );
+            }),
           ),
         ),
-      h.h2("Demandes récentes"),
-      h.div.class("panel").children(
-        (requests.length === 0 ? [] : requests).map((request) =>
-          h.div
-            .class("row")
-            .key(request.id)
-            .children(
-              h.span
-                .class("chip")
-                .attr("data-kind", request.status === "done" ? "gen" : "ctx")
-                .children(statusLabels[request.status] ?? request.status),
-              h.div
-                .class("title")
-                .children(
-                  h.span(request.title ?? request.providerId),
-                  h.small(
-                    `${request.artist ?? ""} · ${Math.round(request.progress * 100)}%`,
-                    request.errorCode !== null && ` · ${request.errorCode}`,
-                  ),
-                ),
-            ),
-        ),
-        requests.length === 0 && h.p.class("muted").children("Aucune demande."),
-      ),
     );
   },
 });
@@ -372,7 +346,7 @@ export const DiscoverPage = DiscoverPageNoDeps.pipe(
       SearchDiscover.layer,
       ListAcquisitions.layer,
       AcquireTrack.layer,
-      PollAcquisition.layer,
+      RetryDiscoverSearch.layer,
     ),
   ),
 );

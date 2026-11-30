@@ -11,6 +11,7 @@ import { ArtistDetailPage } from "./artist-detail.ts";
 import { DiscoverPage } from "./discover.ts";
 import { FocusLibrarySearch } from "./library.ts";
 import { LibraryPage, LibraryPageMessage } from "./library.ts";
+import { ApiFailure } from "./queries.ts";
 import { Track } from "./schemas.ts";
 
 const artists = [{ id: "ar1", name: "QB9" }];
@@ -59,13 +60,6 @@ const album = {
 
 const albumDetail = { ...album, tracks: [track] };
 
-const assertion = {
-  tag: { id: "tg1", facet: "genre", name: "Rap FR" },
-  source: "manual",
-  inherited: false,
-  via: null,
-};
-
 const artistRow = {
   id: "ar1",
   name: "QB9",
@@ -100,7 +94,6 @@ test("library story: a filter change patches the URL and the model keeps only th
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* Story.make(LibraryPage, { q: "nuit" });
-        s.loaded("version", { version: "1.0.0" });
         s.loaded("tags", { items: [] });
         s.loaded("tracks", [{ items: [track], total: 120 }]);
         expect(trackArgs(s)).toStrictEqual({ q: "nuit", sort: "-addedAt", tagId: undefined });
@@ -112,13 +105,9 @@ test("library story: a filter change patches the URL and the model keeps only th
         s.send(LibraryPageMessage.UpdatedQuery({ query: "  nuit blanche " }));
         settlePatches(s);
         s.loaded("tracks", [{ items: [track], total: 120 }]);
-        expect(s.model.selected).toBe(-1);
         expect(s.model.query).toBe("  nuit blanche ");
         expect(s.current.model).toStrictEqual({
           query: "  nuit blanche ",
-          selected: -1,
-          message: "",
-          tagPanelTrackId: "",
           focusSearch: false,
         });
         expect(trackArgs(s)).toStrictEqual({
@@ -136,7 +125,6 @@ test("library story: load more loads the next page while the list holds more", a
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* Story.make(LibraryPage, {});
-        s.loaded("version", { version: "1.0.0" });
         s.loaded("tags", { items: [] });
         s.loaded("tracks", [fullPage]);
         expect(s.loadingMore).toStrictEqual([]);
@@ -149,27 +137,20 @@ test("library story: load more loads the next page while the list holds more", a
   );
 });
 
-test("library scene: a loaded page renders rows, the total and the load-more button", async () => {
+test("library scene: a loaded page renders filters, total and load-more button", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(LibraryPage, { q: "nuit" });
-        s.loaded("version", { version: "1.2.3" })
-          .loaded("tags", { items: [] })
+        s.loaded("tags", { items: [] })
           .loaded("tracks", [{ items: [track], total: 12 }])
-          .expect(Locator.text("sonar v1.2.3 · 12 pistes · / pour chercher"))
+          .expect(Locator.text("12 morceaux"))
           .toExist()
-          .expect(Locator.attr("class", "filters"))
+          .expect(Locator.attr("class", "library-filters"))
           .toExist()
           .expect(HtmlLocator.role("searchbox", { name: "Recherche" }))
           .toExist()
-          .expect(Locator.text("Nuit Blanche"))
-          .toExist()
-          .expect(HtmlLocator.role("button", { name: "Lire Nuit Blanche" }))
-          .toExist()
-          .expect(Locator.text("Charger la suite (1/12)"))
-          .toExist()
-          .expect(Locator.attr("href", "/queue"))
+          .expect(Locator.text("Charger la suite (1 sur 12)"))
           .toExist();
       }),
     ),
@@ -181,10 +162,9 @@ test("library scene: a failed page shows the error, not an endless spinner", asy
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(LibraryPage, {});
-        s.loaded("version", { version: "1.0.0" })
-          .loaded("tags", { items: [] })
-          .loadFailed("tracks", "network_error" as never)
-          .expect(Locator.attr("class", "error"))
+        s.loaded("tags", { items: [] })
+          .loadFailed("tracks", new ApiFailure({ code: "network_error", detail: "", status: 0 }))
+          .expect(Locator.attr("class", "empty-state"))
           .toExist()
           .expect(Locator.text("Chargement du flux…"))
           .toBeAbsent();
@@ -198,59 +178,53 @@ test("library scene: '/' focuses the search box, and a key typed in a field is l
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(LibraryPage, {});
-        s.loaded("version", { version: "1.0.0" });
         s.loaded("tags", { items: [] });
         s.loaded("tracks", [{ items: [track], total: 1 }]);
         s.fireDocument("keydown", { key: "x", editable: true }).expectIgnored();
         s.fireDocument("keydown", { key: "/" }).expectDefaultPrevented();
         s.expectMount(FocusLibrarySearch({ query: "" }));
-        s.fireDocument("keydown", { key: "j" });
-        s.loaded("tracks", [{ items: [track], total: 1 }]);
+        s.fireDocument("keydown", { key: "j" }).expectIgnored();
       }),
     ),
   );
 });
 
-test("albums scene: cards keep the card/grid classes and hrefs", async () => {
+test("albums scene: album tiles render CoverArt, link and metadata", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(AlbumsPage, {});
         s.loaded("albums", { items: [album] })
-          .expect(Locator.attr("class", "grid"))
+          .expect(Locator.attr("class", "grid album-grid"))
           .toExist()
-          .expect(Locator.attr("class", "card"))
+          .expect(Locator.attr("class", "tile album-tile"))
           .toHaveCount(1)
-          .expect(Locator.attr("class", "card"))
-          .toHaveAttribute("href", "/albums/a1")
+          .expect(Locator.attr("href", "/albums/a1"))
+          .toExist()
           .expect(Locator.text("Nuit"))
           .toExist()
-          .expect(Locator.text("QB9 · 2020 · 1 pistes"))
+          .expect(Locator.text("QB9 · 2020"))
           .toExist()
-          .expect(Locator.attr("class", "cover placeholder"))
+          .expect(Locator.attr("class", "cover cover--md cover--generated"))
           .toExist();
+        s.fireDocument("keydown", { key: "Enter" }).expectIgnored();
+        s.fireDocument("keydown", { key: "j", modal: true }).expectIgnored();
       }),
     ),
   );
 });
 
-test("album detail scene: album tags panel first, then tracks, then per-track panel", async () => {
+test("album detail scene: renders header meta and album tag panel", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(AlbumDetailPage, { albumId: "a1" });
         s.loaded("album", albumDetail)
-          .loaded("tags", { items: [assertion] })
           .expect(Locator.attr("class", "panel tag-panel"))
           .toHaveCount(1)
           .expect(Locator.text("Tags de l'album"))
           .toExist()
-          .expect(Locator.text("Rap FR"))
-          .toExist()
-          .expect(HtmlLocator.role("button", { name: "Lire Nuit Blanche" }))
-          .toExist()
-          .click(HtmlLocator.role("button", { name: "Tags" }))
-          .expect(Locator.text("Tags de la piste"))
+          .expect(Locator.text("QB9 · 2020 · 1 piste · 3 min"))
           .toExist();
       }),
     ),
@@ -262,43 +236,63 @@ test("album detail scene: a missing album shows the French error", async () => {
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(AlbumDetailPage, { albumId: "nope" });
-        s.loadFailed("album", "404" as never)
-          .loaded("tags", { items: [] })
-          .expect(Locator.text("Album introuvable ou session expirée."))
+        s.loadFailed("album", new ApiFailure({ code: "not_found", detail: "", status: 404 }))
+          .expect(Locator.text("Cet album est introuvable."))
           .toExist();
       }),
     ),
   );
 });
 
-test("artists scene: placeholder cover and counters", async () => {
+test("artists scene: round generated cover and singular/plural counters", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(ArtistsPage, {});
         s.loaded("artists", { items: [artistRow] })
-          .expect(Locator.attr("class", "card"))
+          .expect(Locator.attr("class", "tile artist-tile"))
           .toHaveAttribute("href", "/artists/ar1")
-          .expect(Locator.text("1 albums · 3 pistes"))
+          .expect(Locator.text("1 album · 3 pistes"))
           .toExist()
-          .expect(Locator.attr("class", "cover placeholder"))
+          .expect(Locator.attr("class", "cover cover--md cover--circle cover--generated"))
           .toExist();
       }),
     ),
   );
 });
 
-test("artist detail scene: artist tag panel and album cards", async () => {
+test("artist detail scene: artist tag panel, tracks and album cards", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(ArtistDetailPage, { artistId: "ar1" });
         s.loaded("artist", artistRow)
+          .loaded("tracks", { items: [track] })
           .loaded("albums", { items: [album] })
           .expect(Locator.text("Tags de l'artiste"))
           .toExist()
-          .expect(Locator.attr("class", "card"))
-          .toHaveAttribute("href", "/albums/a1");
+          .expect(Locator.attr("href", "/albums/a1"))
+          .toExist();
+      }),
+    ),
+  );
+});
+
+test("artist detail scene: failed tracks renders load error with retry", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* HtmlScene.make(ArtistDetailPage, { artistId: "ar1" });
+        s.loaded("artist", artistRow)
+          .loaded("albums", { items: [] })
+          .loadFailed(
+            "tracks",
+            new ApiFailure({ code: "network_error", detail: "offline", status: 0 }),
+          )
+          .expect(Locator.text("Impossible de charger les morceaux."))
+          .toExist()
+          .expect(HtmlLocator.role("button", { name: "Réessayer" }))
+          .toExist();
       }),
     ),
   );
@@ -309,31 +303,32 @@ test("discover scene: form, acquire buttons and request rows", async () => {
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(DiscoverPage, {});
-        s.loaded("results", {
-          items: [
-            {
-              provider: "youtube",
-              providerId: "p1",
-              title: "Nuit",
-              artist: "QB9",
-              album: null,
-              durationMs: 1000,
-              isrc: null,
-              year: null,
-              coverUrl: null,
-              qualityHint: null,
-            },
-          ],
-        })
+        s.loaded("results", { items: [] })
           .loaded("requests", { items: [] })
+          .type(HtmlLocator.label("Rechercher chez un fournisseur"), "nuit")
+          .click(HtmlLocator.role("button", { name: "Chercher" }))
+          .loaded("results", {
+            items: [
+              {
+                provider: "youtube",
+                providerId: "p1",
+                title: "Nuit",
+                artist: "QB9",
+                album: null,
+                durationMs: 1000,
+                isrc: null,
+                year: null,
+                coverUrl: null,
+                qualityHint: null,
+              },
+            ],
+          })
           .expect(HtmlLocator.role("button", { name: "Chercher" }))
           .toExist()
-          .expect(HtmlLocator.role("button", { name: "Acquérir" }))
+          .expect(HtmlLocator.role("button", { name: "Ajouter Nuit à ta bibliothèque" }))
           .toExist()
           .expect(Locator.text("Demandes récentes"))
-          .toExist()
-          .expect(Locator.text("Aucune demande."))
-          .toExist();
+          .toBeAbsent();
       }),
     ),
   );

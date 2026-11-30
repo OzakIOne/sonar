@@ -1,78 +1,68 @@
-import { Command, Component, Query, UiSchema } from "@effect/ui";
+import { Command, Component, Query, Router, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import type { SonarClient } from "@sonar/api-client";
-import { SonarApiError } from "@sonar/api-client";
-import { Effect, Layer, Option, Schema } from "effect";
+import { createTranslator } from "@sonar/i18n";
+import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
+import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
-import { ApiFailure, apiFailure, fetchFailure } from "./queries.ts";
+import { countLabel, formatTotalDuration } from "../lib/format.ts";
+import { CoverArt } from "./cover-art.ts";
+import { ApiFailure, fetchFailure, RecentPlaylists } from "./queries.ts";
 import { Playlist as PlaylistRecord } from "./schemas.ts";
 
-export const PlaylistSchema = PlaylistRecord;
+const t = createTranslator("fr");
 
-const modeLabel = { manual: "manuelle", auto: "automatique", hybrid: "hybride" } as const;
+const nameFieldId = "new-playlist-name";
+const nameErrorId = "new-playlist-error";
 
-const modeOf = (value: string): (typeof PlaylistSchema.Type)["mode"] =>
-  value === "auto" ? "auto" : value === "hybrid" ? "hybrid" : "manual";
-
-const errorText = (error: unknown): string => {
-  if (error instanceof SonarApiError) return `${error.code} — ${error.detail}`;
-  if (error instanceof ApiFailure) return `${error.code} — ${error.detail}`;
-  return "Erreur inattendue";
-};
-
-const listPlaylists = (client: SonarClient) =>
-  client.playlists.list({ limit: 100, sort: "-updatedAt" });
-
-const decodePlaylists = (items: ReadonlyArray<unknown>) =>
-  Schema.decodeUnknownEffect(Schema.Array(PlaylistSchema))(items);
+const decodeFailure = (issue: { readonly message: string }): ApiFailure =>
+  new ApiFailure({ code: "invalid_response", detail: issue.message, status: 0 });
 
 export class ListPlaylists extends Query.Service<ListPlaylists>()("playlists/ListPlaylists", {
   args: {},
-  success: Schema.Struct({ items: Schema.Array(PlaylistSchema) }),
+  success: Schema.Struct({ items: Schema.Array(PlaylistRecord) }),
   error: ApiFailure,
   staleTime: "5 seconds",
 }) {
   static readonly layer = this.toLayer(() =>
-    fetchFailure(() => listPlaylists(api)).pipe(
-      Effect.flatMap((page) => decodePlaylists(page.items)),
+    fetchFailure(() => api.playlists.list({ limit: 100, sort: "-updatedAt" })).pipe(
+      Effect.flatMap((page) =>
+        Schema.decodeUnknownEffect(Schema.Array(PlaylistRecord))(page.items).pipe(
+          Effect.mapError(decodeFailure),
+        ),
+      ),
       Effect.map((items) => ({ items })),
-      Effect.mapError(apiFailure),
     ),
   );
 }
 
 export const PlaylistsMessage = UiSchema.TaggedEnum({
   UpdatedName: { name: Schema.String },
-  UpdatedMode: { mode: Schema.Literals(["manual", "auto", "hybrid"]) },
-  UpdatedRule: { rule: Schema.String },
   SubmittedCreate: {},
-  SucceededCreatePlaylist: {},
-  FailedCreatePlaylist: { message: Schema.String },
+  SucceededCreatePlaylist: { playlistId: Schema.String },
+  FailedCreatePlaylist: {},
 });
 
 export const PlaylistsModel = Schema.Struct({
   name: Schema.String,
-  mode: Schema.Literals(["manual", "auto", "hybrid"]),
-  rule: Schema.String,
-  message: Schema.String,
+  creating: Schema.Boolean,
+  failed: Schema.Boolean,
 });
 
 export class CreatePlaylist extends Command.Service<CreatePlaylist>()("playlists/CreatePlaylist", {
-  args: {
-    name: Schema.String,
-    mode: Schema.Literals(["manual", "auto", "hybrid"]),
-    rule: Schema.NullOr(Schema.String),
-  },
+  args: { name: Schema.String },
   success: PlaylistsMessage,
   mode: "queue",
-  invalidates: () => [ListPlaylists.entry({})],
+  invalidates: () => [ListPlaylists.entry({}), RecentPlaylists.entry({})],
 }) {
-  static readonly layer = this.toLayer(({ name, mode, rule }) =>
-    Effect.promise(() => api.playlists.create({ name, mode, rule, sortHint: "manual" })).pipe(
+  static readonly layer = this.toLayer(({ name }) =>
+    Effect.tryPromise(() =>
+      api.playlists.create({ name, mode: "manual", rule: null, sortHint: "manual" }),
+    ).pipe(
       Effect.match({
-        onSuccess: () => PlaylistsMessage.SucceededCreatePlaylist(),
-        onFailure: (error) => PlaylistsMessage.FailedCreatePlaylist({ message: errorText(error) }),
+        onSuccess: (playlist) =>
+          PlaylistsMessage.SucceededCreatePlaylist({ playlistId: playlist.id }),
+        onFailure: () => PlaylistsMessage.FailedCreatePlaylist(),
       }),
     ),
   );
@@ -85,103 +75,126 @@ const PlaylistsPageDef = Html.component({
   queries: { playlists: { query: ListPlaylists, args: () => ({}) } },
 });
 
+type PlaylistItem = typeof PlaylistRecord.Type;
+
+const metaOf = (playlist: PlaylistItem): string =>
+  [
+    playlist.itemCount === 0
+      ? t("playlist.list.empty")
+      : countLabel({ count: playlist.itemCount, noun: "tracks" }),
+    playlist.itemCount === 0 ? null : formatTotalDuration(playlist.durationMs / 1000),
+    t(`playlist.modeLower.${playlist.mode}`),
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
+
 export const PlaylistsPage = PlaylistsPageDef.make({
-  init: () => ({ name: "", mode: "manual", rule: "", message: "" }),
+  init: () => ({ name: "", creating: false, failed: false }),
   update: {
-    UpdatedName: ($, { name }) => $.evolve({ name }),
-    UpdatedMode: ($, { mode }) => $.evolve({ mode }),
-    UpdatedRule: ($, { rule }) => $.evolve({ rule }),
-    SubmittedCreate: ($) =>
-      $.model.name.trim().length === 0
-        ? $.model
-        : $.evolve({ message: "" }).run(
-            CreatePlaylist.make({
-              name: $.model.name.trim(),
-              mode: $.model.mode,
-              rule: $.model.mode === "manual" ? null : $.model.rule.trim(),
-            }),
-          ),
-    SucceededCreatePlaylist: ($) => $.evolve({ name: "", rule: "", mode: "manual" }),
-    FailedCreatePlaylist: ($, { message }) => $.evolve({ message }),
+    UpdatedName: ($, { name }) => $.evolve({ name, failed: false }),
+    SubmittedCreate: ($) => {
+      const name = $.model.name.trim();
+      if (name.length === 0 || $.model.creating) return $.model;
+      return $.evolve({ creating: true, failed: false }).run(CreatePlaylist.make({ name }));
+    },
+    SucceededCreatePlaylist: ($, { playlistId }) =>
+      $.evolve({ name: "", creating: false }).run(
+        Router.push(AppRoute, AppRoute.Playlist({ params: { playlistId } })).pipe(Command.asNoop),
+      ),
+    FailedCreatePlaylist: ($) => $.evolve({ creating: false, failed: true }),
   },
-  view: (h, model) =>
-    h.section(
-      h.h1("Playlists"),
-      h.p
-        .class("sub")
-        .children(
-          "Le mode et la règle sont affichés : une playlist auto reste une requête, pas une copie.",
-        ),
-      model.message.length > 0 && h.p.class("error").children(model.message),
-      h.form
-        .class("panel", "inline-form", "create-playlist")
-        .on("submit", PlaylistsMessage.SubmittedCreate())
-        .children(
-          h.input
-            .attr("placeholder", "Nom de la playlist")
-            .value(model.name)
-            .on("input", ({ value }) => PlaylistsMessage.UpdatedName({ name: value })),
-          h.select
-            .attr("aria-label", "Mode")
-            .value(model.mode)
-            .on("change", ({ value }) => PlaylistsMessage.UpdatedMode({ mode: modeOf(value) }))
-            .children(
-              h.option.attr("value", "manual").children(modeLabel.manual),
-              h.option.attr("value", "auto").children(modeLabel.auto),
-              h.option.attr("value", "hybrid").children(modeLabel.hybrid),
-            ),
-          h.input
-            .attr("placeholder", "règle DSL (auto/hybride)")
-            .value(model.rule)
-            .disabled(model.mode === "manual")
-            .on("input", ({ value }) => PlaylistsMessage.UpdatedRule({ rule: value })),
-          h.button.attr("type", "submit").class("btn btn-primary").children("Créer"),
-        ),
-      h.div.class("panel").children(
-        AsyncResult.match(h.queries.playlists, {
-          onInitial: () => h.p.class("muted").children("Chargement…"),
-          onFailure: (failure) =>
-            h.p.class("muted").children(
-              model.message.length > 0
-                ? ""
-                : Option.match(AsyncResult.error(failure), {
-                    onNone: () => "Erreur inattendue",
-                    onSome: (error) => errorText(error),
-                  }),
-            ),
-          onSuccess: ({ value }) =>
-            value.items.map((playlist) =>
-              h.a
-                .attr("href", `/playlists/${playlist.id}`)
-                .class("row")
+  view: (h, model) => {
+    const createForm = h.form
+      .class("inline-form", "create-playlist")
+      .on("submit", PlaylistsMessage.SubmittedCreate())
+      .children(
+        h.label
+          .class("visually-hidden")
+          .attr("for", nameFieldId)
+          .children(t("playlist.list.nameLabel")),
+        h.input
+          .class("input")
+          .attrs({
+            id: nameFieldId,
+            placeholder: t("playlist.list.namePlaceholder"),
+            autocomplete: "off",
+            "aria-invalid": model.failed ? "true" : undefined,
+            "aria-describedby": model.failed ? nameErrorId : undefined,
+          })
+          .value(model.name)
+          .on("input", ({ value }) => PlaylistsMessage.UpdatedName({ name: value })),
+        h.button
+          .attr("type", "submit")
+          .class("btn btn-primary")
+          .disabled(model.creating || model.name.trim().length === 0)
+          .children(model.creating ? t("playlist.list.creating") : t("playlist.list.submit")),
+      );
+
+    const list = AsyncResult.match(h.queries.playlists, {
+      onInitial: () =>
+        h.div
+          .class("grid", "playlist-grid")
+          .attr("aria-busy", "true")
+          .children(
+            Array.from({ length: 6 }, () =>
+              h.div
+                .class("card")
                 .children(
-                  h.span
-                    .class("chip")
-                    .attr("data-kind", playlist.mode === "manual" ? "gen" : "ctx")
-                    .children(modeLabel[playlist.mode]),
-                  h.div
-                    .class("title")
-                    .children(
-                      h.span(playlist.name),
-                      h.small(
-                        `${playlist.itemCount} pistes · ${playlist.rule === null ? "sans règle" : playlist.rule}`,
-                      ),
-                    ),
-                  h.span
-                    .class("mono", "muted")
-                    .children(`${Math.round(playlist.durationMs / 1000)}s`),
+                  h.div.class("skeleton", "skeleton-tile"),
+                  h.div.class("skeleton", "skeleton-text").style({ width: "70%" }),
                 ),
             ),
-        }),
-        model.message.length === 0 &&
-          AsyncResult.isSuccess(h.queries.playlists) &&
-          h.queries.playlists.value.items.length === 0
-          ? h.p.class("muted").children("Aucune playlist.")
-          : [],
-      ),
-    ),
-}).pipe(
-  Component.provide(
-    Query.layer().pipe(Layer.merge(ListPlaylists.layer), Layer.merge(CreatePlaylist.layer)),
-  ),
-);
+          ),
+      onFailure: () => h.div.class("empty-state").children(h.strong(t("playlist.list.loadFailed"))),
+      onSuccess: ({ value }) =>
+        value.items.length === 0
+          ? h.div
+              .class("empty-state")
+              .children(
+                h.strong(t("playlist.list.emptyTitle")),
+                h.p(t("playlist.list.emptyBody")),
+                h.label
+                  .class("btn btn-primary")
+                  .attr("for", nameFieldId)
+                  .children(t("playlist.create")),
+              )
+          : h.div.class("grid", "playlist-grid").children(
+              value.items.map((playlist) =>
+                h.a
+                  .key(playlist.id)
+                  .attr("href", `/playlists/${playlist.id}`)
+                  .class("card", "playlist-card")
+                  .children(
+                    CoverArt(h, {
+                      kind: "playlist",
+                      id: playlist.id,
+                      coverId: playlist.coverId,
+                      title: playlist.name,
+                      size: "md",
+                      smart: playlist.mode !== "manual",
+                    }),
+                    h.span.class("card-title").children(playlist.name),
+                    h.small(metaOf(playlist)),
+                  ),
+              ),
+            ),
+    });
+
+    return h.section
+      .class("playlists-page")
+      .children(
+        h.header
+          .class("page-head")
+          .children(
+            h.div.children(h.h1(t("playlist.list.title")), h.p(t("playlist.list.subtitle"))),
+            h.div.class("page-actions").children(createForm),
+          ),
+        model.failed &&
+          h.p
+            .class("field-error")
+            .attrs({ id: nameErrorId, role: "alert" })
+            .children(t("playlist.list.createFailed")),
+        list,
+      );
+  },
+}).pipe(Component.provide(Layer.mergeAll(ListPlaylists.layer, CreatePlaylist.layer)));

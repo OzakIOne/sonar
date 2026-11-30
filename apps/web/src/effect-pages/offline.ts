@@ -1,7 +1,12 @@
 import { Command, Component, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
+import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema, Stream } from "effect";
 import { offline } from "../lib/offline.ts";
+import { ShowToast } from "../lib/toast.ts";
+import { EmptyState, LinkButton, PageHead, SkeletonRows } from "./page-kit.ts";
+
+const t = createTranslator("fr");
 
 const OfflineRow = Schema.Struct({
   trackId: Schema.String,
@@ -39,12 +44,16 @@ const readRows = (): ReadonlyArray<typeof OfflineRow.Type> =>
     sizeBytes: entry.sizeBytes,
   }));
 
-const read = () => ({
-  rows: readRows(),
-  usage: 0,
-  quota: 0,
-  supported: supported(),
-});
+const readInitial = () => {
+  const rows = readRows();
+  return {
+    rows,
+    usage: 0,
+    quota: 0,
+    supported: supported(),
+    loaded: rows.length > 0 || !supported(),
+  };
+};
 
 const LoadStorage = Command.make("LoadOfflineStorage", {}, () =>
   Effect.promise(offline.refresh).pipe(Effect.as(Component.noop)),
@@ -70,6 +79,13 @@ const storageChanges = offline.changes().pipe(
   ),
 );
 
+const storageMeta = (usage: number, quota: number): string | undefined => {
+  if (usage <= 0) return undefined;
+  return quota > 0
+    ? t("offline.size", { size: formatBytes(usage), limit: formatBytes(quota) })
+    : t("offline.used", { size: formatBytes(usage) });
+};
+
 export const OfflinePage = Html.component({
   name: "OfflinePage",
   model: Schema.Struct({
@@ -77,70 +93,65 @@ export const OfflinePage = Html.component({
     usage: Schema.Number,
     quota: Schema.Number,
     supported: Schema.Boolean,
-    failed: Schema.Boolean,
+    loaded: Schema.Boolean,
   }),
   message: OfflineMessage,
 }).make({
-  init: ($) => $.set({ ...read(), failed: false }).run(LoadStorage.make()),
+  init: ($) => $.set(readInitial()).run(LoadStorage.make()),
   update: ($, message) =>
     OfflineMessage.match(message, {
-      ReadStorage: ({ rows, usage, quota, supported }) =>
-        $.evolve({ rows, usage, quota, supported }),
-      ClickedRemove: ({ trackId }) =>
-        $.evolve({ failed: false }).run(RemoveEntry.make({ trackId })),
-      FailedRemove: () => $.evolve({ failed: true }),
+      ReadStorage: ({ rows, usage, quota, supported: isSupported }) =>
+        $.evolve({ rows, usage, quota, supported: isSupported, loaded: true }),
+      ClickedRemove: ({ trackId }) => $.run(RemoveEntry.make({ trackId })),
+      FailedRemove: () =>
+        $.run(ShowToast.make({ message: t("offline.removeFailed"), tone: "danger" })),
       ClickedRefresh: () => $.run(LoadStorage.make()),
     }),
   subscriptions: () => [Subscription.make("entries", storageChanges)],
   view: (h, model) =>
     h.section.children(
-      h.h1.children("Hors-ligne"),
-      h.p
-        .class("sub")
-        .children(
-          "Épinglage local des pistes. Sur iOS, Safari peut purger le stockage après une longue inactivité : l'état est affiché, pas promis.",
-        ),
-      model.supported
-        ? undefined
-        : h.p.class("error").children("Ce navigateur ne supporte pas le stockage hors-ligne."),
-      h.p
-        .class("mono", "muted")
-        .children(
-          `${formatBytes(model.usage)} utilisés`,
-          model.quota > 0 ? ` · quota ${formatBytes(model.quota)}` : undefined,
-        ),
-      model.failed &&
-        h.p.class("error").attr("role", "alert").children("Impossible de retirer la piste."),
-      model.rows.length === 0
-        ? h.p.class("muted").children("Aucune piste téléchargée.")
-        : h.div.class("panel").children(
-            model.rows.map((row) =>
-              h.div
-                .key(row.trackId)
-                .class("row")
-                .children(
-                  h.div
-                    .class("title")
-                    .children(
-                      h.span.children(row.title),
-                      h.small.children(
-                        `${row.artist} · ${row.albumTitle} · ${formatBytes(row.sizeBytes)}`,
-                      ),
-                    ),
-                  h.button
-                    .attr("type", "button")
-                    .class("link")
-                    .on("click", OfflineMessage.ClickedRemove({ trackId: row.trackId }))
-                    .children("Retirer"),
-                ),
-            ),
-          ),
-      h.p.children(
-        h.button
+      PageHead(h, {
+        title: t("offline.title"),
+        meta: storageMeta(model.usage, model.quota),
+        actions: h.button
           .attr("type", "button")
-          .class("link")
+          .class("btn btn-secondary btn-sm")
           .on("click", OfflineMessage.ClickedRefresh())
-          .children("Rafraîchir"),
-      ),
+          .children(t("offline.refresh")),
+      }),
+      !model.supported &&
+        h.p.class("error").attr("role", "alert").children(t("offline.unsupported")),
+      !model.loaded
+        ? SkeletonRows(h, 4)
+        : model.rows.length === 0
+          ? EmptyState(h, {
+              title: t("offline.empty.title"),
+              text: t("offline.empty.text"),
+              action: LinkButton(h, { href: "/library", label: t("offline.empty.cta") }),
+            })
+          : h.div.class("panel").children(
+              model.rows.map((row) =>
+                h.div
+                  .key(row.trackId)
+                  .class("row")
+                  .children(
+                    h.div
+                      .class("title")
+                      .children(
+                        h.span.children(row.title),
+                        h.small.children(
+                          `${row.artist} · ${row.albumTitle} · ${formatBytes(row.sizeBytes)}`,
+                        ),
+                      ),
+                    h.button
+                      .attr("type", "button")
+                      .class("btn btn-ghost btn-sm")
+                      .attr("aria-label", t("offline.removeLabel", { title: row.title }))
+                      .on("click", OfflineMessage.ClickedRemove({ trackId: row.trackId }))
+                      .children(t("offline.remove")),
+                  ),
+              ),
+            ),
+      h.p.class("muted offline-note").children(t("offline.note")),
     ),
 });

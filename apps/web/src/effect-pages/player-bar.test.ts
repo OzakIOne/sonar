@@ -1,5 +1,6 @@
 import { Component } from "@effect/ui";
-import { Story } from "@effect/ui/testing";
+import { HtmlScene } from "@effect/ui/html/testing";
+import { Locator, Story } from "@effect/ui/testing";
 import { Effect } from "effect";
 import { expect, test } from "vitest";
 import {
@@ -18,7 +19,7 @@ const reading = (overrides: Record<string, unknown> = {}) =>
     track: {
       trackId: "t1",
       title: "Nuit Blanche",
-      artists: "QB9",
+      artists: [{ id: "ar1", name: "QB9" }],
       albumId: "a1",
       albumTitle: "NB",
       coverId: null,
@@ -70,7 +71,7 @@ test("player bar: a read keeps the panels open and the preview survives the play
             track: {
               trackId: "t9",
               title: "Autre",
-              artists: "Étienne",
+              artists: [{ id: "ar2", name: "Étienne" }],
               albumId: null,
               albumTitle: null,
               coverId: null,
@@ -93,13 +94,68 @@ test("player bar: one panel is open at a time and escape closes it", async () =>
         s.send(PlayerBarMessage.ClickedHelp()).expectNone();
         expect(s.model.helpOpen).toBe(true);
         expect(s.model.queueOpen).toBe(false);
+        expect(s.model.panelVia).toBe("pointer");
 
         s.send(PlayerBarMessage.ClickedQueue()).expectNone();
         expect(s.model.queueOpen).toBe(true);
         expect(s.model.helpOpen).toBe(false);
+        expect(s.model.panelVia).toBe("pointer");
 
         s.send(PlayerBarMessage.PressedShortcut({ key: "escape" })).expectNone();
         expect(s.model.queueOpen).toBe(false);
+      }),
+    ),
+  );
+});
+
+test("player bar: keyboard shortcuts mark panels as keyboard-opened and escape is ignored when closed", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* HtmlScene.make(PlayerBar, {});
+        s.subscription("player", reading());
+        s.fireDocument("keydown", { key: "Escape" }).expectIgnored();
+
+        s.fireDocument("keydown", { key: "?" }).expectDefaultPrevented();
+        s.expect(Locator.attr("data-via", "keyboard")).toExist();
+        s.expect(Locator.tag("dl")).toExist();
+        s.expect(Locator.tag("kbd")).toExist();
+        s.expect(Locator.text("Ouvrir la palette de commandes")).toExist();
+        s.expect(Locator.text("Chercher dans la bibliothèque")).toExist();
+        s.expect(Locator.text("Aller à : Albums")).toExist();
+
+        s.fireDocument("keydown", { key: "Escape" }).expectDefaultPrevented();
+        s.expect(Locator.tag("dl")).toHaveCount(0);
+        s.fireDocument("keydown", { key: "?", modal: true }).expectIgnored();
+      }),
+    ),
+  );
+});
+
+test("player bar: desktop links open album and artist and mobile sheet toggles cleanly", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const scene = yield* HtmlScene.make(PlayerBar, {});
+        scene.subscription("player", reading());
+        scene.expect(Locator.attr("href", "/albums/a1")).toExist();
+        scene.expect(Locator.attr("href", "/artists/ar1")).toExist();
+        scene.expect(Locator.attr("class", "player-position")).toHaveCount(0);
+
+        const story = yield* Story.make(PlayerBar, {});
+        story.send(reading()).expectNone();
+        story.send(PlayerBarMessage.ClickedQueue()).expectNone();
+        expect(story.model.queueOpen).toBe(true);
+        story.send(PlayerBarMessage.RequestedOpenSheet()).expectNone();
+        expect(story.model.sheetOpen).toBe(true);
+        expect(story.model.queueOpen).toBe(false);
+
+        story.send(PlayerBarMessage.RequestedCloseSheet()).expectNone();
+        expect(story.model.sheetOpen).toBe(false);
+
+        story.send(PlayerBarMessage.RequestedOpenSheet()).expectNone();
+        story.send(reading({ track: null })).expectNone();
+        expect(story.model.sheetOpen).toBe(false);
       }),
     ),
   );

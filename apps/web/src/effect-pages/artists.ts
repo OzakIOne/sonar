@@ -1,9 +1,17 @@
-import { Command, Component, Query, Router, Subscription, UiSchema } from "@effect/ui";
+import { Command, Component, Query, Router, UiSchema } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
-import { Effect, Schema, Stream } from "effect";
+import { createTranslator } from "@sonar/i18n";
+import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
+import { countLabel } from "../lib/format.ts";
+import { hasInteractiveFocus, hasOpenDialog } from "../lib/shortcuts.ts";
+import { ArtistTile } from "./album-tile.ts";
+import { EmptyState, LinkButton, LoadError, PageHead, SkeletonTiles } from "./page-kit.ts";
+import { ApiFailure, fetchFailure } from "./queries.ts";
+
+const t = createTranslator("fr");
 
 const ArtistSchema = Schema.Struct({
   id: Schema.String,
@@ -18,40 +26,48 @@ const ArtistSchema = Schema.Struct({
 
 type Artist = typeof ArtistSchema.Type;
 
-const artistHref = (artistId: string): string => `/artists/${artistId}`;
+const ArtistPage = Schema.Struct({ items: Schema.Array(ArtistSchema) });
 
-const decodeArtists = (items: ReadonlyArray<unknown>) =>
-  Schema.decodeUnknownEffect(Schema.Array(ArtistSchema))(items);
+const artistsArgs = { limit: 200, sort: "name" };
 
 export class ListArtists extends Query.Service<ListArtists>()("catalogue/ListArtists", {
   args: { limit: Schema.Number, sort: Schema.String },
-  success: Schema.Struct({ items: Schema.Array(ArtistSchema) }),
+  success: ArtistPage,
+  error: ApiFailure,
   staleTime: "30 seconds",
 }) {
   static readonly layer = this.toLayer(({ limit, sort }) =>
-    Effect.promise(() => api.library.artists({ limit, sort })).pipe(
-      Effect.flatMap((page) => decodeArtists(page.items)),
-      Effect.map((items) => ({ items })),
-      Effect.orDie,
+    fetchFailure(() => api.library.artists({ limit, sort })).pipe(
+      Effect.flatMap((page) => Schema.decodeUnknownEffect(ArtistPage)({ items: page.items })),
+      Effect.mapError((error) =>
+        error instanceof ApiFailure
+          ? error
+          : new ApiFailure({ code: "invalid_response", detail: error.message, status: 0 }),
+      ),
     ),
   );
 }
 
+class RetryArtists extends Command.Service<RetryArtists>()("catalogue/RetryArtists", {
+  args: {},
+  invalidates: () => [ListArtists.entry(artistsArgs)],
+}) {
+  static readonly layer = this.toLayer(() => Effect.void);
+}
+
 export const ArtistsPageMessage = UiSchema.TaggedEnum({
-  LoadedArtists: {},
   PressedNext: {},
   PressedPrevious: {},
   PressedOpenSelected: {},
+  ClickedRetry: {},
 });
 
 export const ArtistsPageModel = Schema.Struct({
   selected: Schema.Number,
-  failed: Schema.Boolean,
-  message: Schema.String,
 });
 
 const artistsOf = (
-  result: AsyncResult.AsyncResult<{ readonly items: ReadonlyArray<Artist> }, never>,
+  result: AsyncResult.AsyncResult<{ readonly items: ReadonlyArray<Artist> }, ApiFailure>,
 ) => (AsyncResult.isSuccess(result) ? result.value.items : []);
 
 const ArtistsPageNoDeps = Html.component({
@@ -59,15 +75,11 @@ const ArtistsPageNoDeps = Html.component({
   model: ArtistsPageModel,
   message: ArtistsPageMessage,
   queries: {
-    artists: { query: ListArtists, args: () => ({ limit: 200, sort: "name" }) },
+    artists: { query: ListArtists, args: () => artistsArgs },
   },
 }).make({
-  init: () => ({ selected: -1, failed: false, message: "" }),
+  init: () => ({ selected: -1 }),
   update: {
-    LoadedArtists: ($) =>
-      AsyncResult.isFailure($.queries.artists)
-        ? $.evolve({ failed: true, message: "Connecte-toi pour voir les artistes." })
-        : $.evolve({ failed: false, message: "" }),
     PressedNext: ($) =>
       $.evolve({
         selected: Math.min(
@@ -85,47 +97,60 @@ const ArtistsPageNoDeps = Html.component({
         ),
       );
     },
+    ClickedRetry: ($) => $.run(RetryArtists.make({})),
   },
-  subscriptions: () => [
-    Subscription.make("artists", Stream.make(ArtistsPageMessage.LoadedArtists())),
+  subscriptions: ({ model }) => [
     HtmlSubscription.onDocument(
       "keydown",
-      ({ key, editable, alt, ctrl, meta, repeat }) => {
-        if (editable || alt || ctrl || meta || repeat) return undefined;
-        if (key === "j" || key === "ArrowDown") return ArtistsPageMessage.PressedNext();
-        if (key === "k" || key === "ArrowUp") return ArtistsPageMessage.PressedPrevious();
-        if (key === "Enter") return ArtistsPageMessage.PressedOpenSelected();
+      ({ key, defaultPrevented, modal, editable, alt, ctrl, meta, repeat }) => {
+        if (defaultPrevented || modal || editable || alt || ctrl || meta || repeat)
+          return undefined;
+        if (hasOpenDialog()) return undefined;
+        if (key === "j") return ArtistsPageMessage.PressedNext();
+        if (key === "k") return ArtistsPageMessage.PressedPrevious();
+        if (key === "Enter" && model.selected >= 0 && !hasInteractiveFocus()) {
+          return ArtistsPageMessage.PressedOpenSelected();
+        }
         return undefined;
       },
       { preventDefault: true },
     ),
   ],
   view: (h, model) => {
-    const artists = artistsOf(h.queries.artists);
+    const result = h.queries.artists;
+    const artists = artistsOf(result);
     return h.section(
-      h.h1("Artistes"),
-      h.p.class("sub").children("Compteurs calculés côté serveur, pas des estimations locales."),
-      model.message.length > 0 && h.p.class("muted").children(model.message),
-      h.div.class("grid").children(
-        artists.map((artist, position) =>
-          h.a
-            .attr("href", artistHref(artist.id))
-            .class("card", position === model.selected && "selected")
-            .children(
-              h.div
-                .class("cover", "placeholder")
-                .attr("aria-hidden", "true")
-                .children(artist.name.slice(0, 1)),
-              h.span.class("card-title").children(artist.name),
-              h.small(`${artist.albumCount} albums · ${artist.trackCount} pistes`),
-            ),
-        ),
-      ),
-      artists.length === 0 &&
-        model.message.length === 0 &&
-        h.p.class("muted").children("Aucun artiste."),
+      PageHead(h, {
+        title: t("artists.title"),
+        meta:
+          artists.length > 0 ? countLabel({ count: artists.length, noun: "artists" }) : undefined,
+      }),
+      AsyncResult.match(result, {
+        onInitial: () => SkeletonTiles(h),
+        onFailure: () =>
+          LoadError(h, {
+            message: t("artists.loadFailed"),
+            retry: ArtistsPageMessage.ClickedRetry(),
+          }),
+        onSuccess: () =>
+          artists.length === 0
+            ? EmptyState(h, {
+                title: t("artists.empty.title"),
+                text: t("artists.empty.text"),
+                action: LinkButton(h, { href: "/discover", label: t("artists.empty.cta") }),
+              })
+            : h.div
+                .class("grid artist-grid")
+                .children(
+                  artists.map((artist, position) =>
+                    ArtistTile(h, { artist, selected: position === model.selected }),
+                  ),
+                ),
+      }),
     );
   },
 });
 
-export const ArtistsPage = ArtistsPageNoDeps.pipe(Component.provide(ListArtists.layer));
+export const ArtistsPage = ArtistsPageNoDeps.pipe(
+  Component.provide(Layer.mergeAll(ListArtists.layer, RetryArtists.layer)),
+);

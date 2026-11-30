@@ -1,18 +1,52 @@
-import { Router } from "@effect/ui";
+import { Component, Router } from "@effect/ui";
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
-import { Locator } from "@effect/ui/testing";
-import { Story } from "@effect/ui/testing";
+import { Locator, Story } from "@effect/ui/testing";
+import { SonarApiError } from "@sonar/api-client";
 import { Effect } from "effect";
 import { expect, test } from "vitest";
 import { AppRoute } from "../app-route.ts";
-import { QueryMessage, QueryPage, SaveView } from "./query.ts";
+import { ShowToast } from "../lib/toast.ts";
 import { ApiFailure } from "./queries.ts";
+import { QueryMessage, QueryPage, RemoveView, SaveView } from "./query.ts";
+import { QueryFailure, queryFailure } from "./run-query.ts";
 
-const result = (query: string) => ({
+const makeTrack = (
+  id: string,
+  title: string,
+  version: "original" | "remix" = "original",
+  durationMs = 195_000,
+) => ({
+  id,
+  title,
+  albumId: "a1",
+  albumTitle: "Album",
+  coverId: null,
+  artists: [{ id: "ar1", name: "Artiste" }],
+  trackNo: 1,
+  discNo: null,
+  durationMs,
+  addedAt: "",
+  releaseDate: null,
+  isrc: null,
+  mbid: null,
+  path: `/${id}.flac`,
+  format: "flac" as const,
+  bitRate: null,
+  sampleRate: null,
+  channels: null,
+  sizeBytes: 1024,
+  explicit: false,
+  playCount: 0,
+  lastPlayedAt: null,
+  tags: [],
+  version,
+});
+
+const result = (query: string, items: ReadonlyArray<ReturnType<typeof makeTrack>> = []) => ({
   query,
   sort: "title",
-  items: [],
-  total: 0,
+  items: [...items],
+  total: items.length,
   limit: 100,
   offset: 0,
 });
@@ -27,6 +61,7 @@ test("typing does not submit: the run stays keyed on the submitted text", async 
         s.send(QueryMessage.UpdatedQuery({ query: "genre:rap-fr" }));
         expect(s.model.query).toBe("genre:rap-fr");
         expect(s.model.submitted).toBe("sort:title");
+        expect(s.pending).toEqual([]);
         s.send(QueryMessage.SubmittedQuery()).expectExact(Router.PatchSearch);
         expect(s.model.submitted).toBe("genre:rap-fr");
         s.resolve(Router.PatchSearch, "navigated");
@@ -36,7 +71,7 @@ test("typing does not submit: the run stays keyed on the submitted text", async 
   );
 });
 
-test("examples and saved views submit their text immediately", async () => {
+test("examples and saved views submit their text immediately and patch URL", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -60,22 +95,7 @@ test("examples and saved views submit their text immediately", async () => {
   );
 });
 
-test("typing alone never patches the URL", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* Story.make(QueryPage, {});
-        s.loaded("views", { items: [] });
-        s.loaded("result", result("sort:title"));
-        s.send(QueryMessage.UpdatedQuery({ query: "genre:rap-fr" }));
-        expect(s.model.query).toBe("genre:rap-fr");
-        expect(s.pending).toEqual([]);
-      }),
-    ),
-  );
-});
-
-test("submitting patches the URL with the submitted text, as a replace", async () => {
+test("submitting patches the URL as replace and an empty submit clears the param", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -92,18 +112,7 @@ test("submitting patches the URL with the submitted text, as a replace", async (
         });
         s.resolve(Router.PatchSearch, "navigated");
         s.loaded("result", result("genre:rap-fr"));
-      }),
-    ),
-  );
-});
 
-test("an empty submit removes the query param", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* Story.make(QueryPage, {});
-        s.loaded("views", { items: [] });
-        s.loaded("result", result("sort:title"));
         s.send(QueryMessage.UpdatedQuery({ query: "" }));
         s.send(QueryMessage.SubmittedQuery()).expectExact(Router.PatchSearch);
         expect(s.pending[0]?.command.args).toMatchObject({ patch: {} });
@@ -114,53 +123,25 @@ test("an empty submit removes the query param", async () => {
   );
 });
 
-test("the page starts from its route: a query param seeds the text and the run", async () => {
+test("route query param seeds text and blank falls back to sort:title", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* Story.make(QueryPage, { query: "energie>=4" });
-        expect(s.model).toMatchObject({ query: "energie>=4", submitted: "energie>=4" });
-        s.loaded("views", { items: [] });
-        s.loaded("result", result("energie>=4"));
+        const seeded = yield* Story.make(QueryPage, { query: "energie>=4" });
+        expect(seeded.model).toMatchObject({ query: "energie>=4", submitted: "energie>=4" });
+        seeded.loaded("views", { items: [] });
+        seeded.loaded("result", result("energie>=4"));
+
+        const blank = yield* Story.make(QueryPage, { query: "  " });
+        expect(blank.model).toMatchObject({ query: "sort:title", submitted: "sort:title" });
+        blank.loaded("views", { items: [] });
+        blank.loaded("result", result("sort:title"));
       }),
     ),
   );
 });
 
-test("a blank query param falls back to the default DSL", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* Story.make(QueryPage, { query: "  " });
-        expect(s.model).toMatchObject({ query: "sort:title", submitted: "sort:title" });
-        s.loaded("views", { items: [] });
-        s.loaded("result", result("sort:title"));
-      }),
-    ),
-  );
-});
-
-test("re-submitting the same text keeps the result and clears the message", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* Story.make(QueryPage, {});
-        s.loaded("views", { items: [] });
-        s.loaded("result", result("sort:title"));
-        s.send(QueryMessage.UpdatedQuery({ query: "genre:rap-fr" }));
-        s.send(QueryMessage.SubmittedQuery()).expectExact(Router.PatchSearch);
-        s.resolve(Router.PatchSearch, "navigated");
-        s.loaded("result", result("genre:rap-fr"));
-        s.send(QueryMessage.SubmittedQuery()).expectExact(Router.PatchSearch);
-        s.resolve(Router.PatchSearch, "navigated");
-        expect(s.model.submitted).toBe("genre:rap-fr");
-        expect(s.model.query).toBe("genre:rap-fr");
-      }),
-    ),
-  );
-});
-
-test("saving a view sends the submitted text", async () => {
+test("saving and removing a view dispatch commands and emit toast notifications", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -172,38 +153,63 @@ test("saving a view sends the submitted text", async () => {
         );
         s.resolve(Router.PatchSearch, "navigated");
         s.loaded("result", result("energie>=4"));
-        s.send(QueryMessage.UpdatedViewName({ viewName: "Vue" }));
+
+        s.send(QueryMessage.UpdatedViewName({ viewName: "  Vue  " }));
         s.send(QueryMessage.SubmittedSaveView()).expectExact(SaveView);
         expect(s.pending[0]?.command.args).toEqual({ name: "Vue", query: "energie>=4" });
         s.resolve(SaveView, QueryMessage.SucceededSaveView());
+        s.expectExact(ShowToast);
+        expect(s.pending[0]?.command.args).toEqual({
+          message: "Vue enregistrée",
+          tone: "success",
+        });
+        s.resolve(ShowToast, Component.noop);
         expect(s.model.viewName).toBe("");
+
+        s.send(QueryMessage.ClickedRemoveView({ viewId: "v1" })).expectExact(RemoveView);
+        s.resolve(RemoveView, QueryMessage.SucceededRemoveView());
+        s.expectExact(ShowToast);
+        s.resolve(ShowToast, Component.noop);
       }),
     ),
   );
 });
 
-test("scene: an invalid DSL shows code — detail and leaves no stale result", async () => {
+test("scene: invalid query renders inline error with character position and results format duration", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(QueryPage, {});
         s.loaded("views", { items: [] });
-        s.loaded("result", result("sort:title"));
-        s.type(HtmlLocator.role("textbox", { name: "Requête" }), "genre:")
+        s.loaded(
+          "result",
+          result("sort:title", [makeTrack("t1", "Nuit Blanche", "remix", 195_000)]),
+        )
+          .expect(Locator.text("3:15"))
+          .toHaveText("3:15")
+          .expect(Locator.text("remix"))
+          .toHaveText("remix");
+
+        s.type(HtmlLocator.role("textbox", { name: "Requête" }), "genre:((")
           .submit(HtmlLocator.role("textbox", { name: "Requête" }))
           .resolve(Router.PatchSearch, "navigated")
           .loadFailed(
             "result",
-            new ApiFailure({ code: "invalid_query", detail: "unknown facet", status: 400 }),
+            new QueryFailure({
+              code: "invalid_query",
+              detail: "Prédicat invalide (position 6)",
+              status: 422,
+              position: 6,
+            }),
           )
-          .expect(Locator.text("invalid_query — unknown facet"))
-          .toHaveText("invalid_query — unknown facet");
+          .expect(Locator.text("Requête invalide au caractère 7."))
+          .toHaveText("Requête invalide au caractère 7.");
       }),
     ),
   );
 });
 
-test("scene: a 401 on the views list shows the sign-in prompt", async () => {
+test("scene: 401 on views shows the sign-in empty state", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -213,11 +219,33 @@ test("scene: a 401 on the views list shows the sign-in prompt", async () => {
           "views",
           new ApiFailure({ code: "unauthorized", detail: "no session", status: 401 }),
         )
-          .expect(Locator.text("Connecte-toi pour exécuter des requêtes."))
-          .toHaveText("Connecte-toi pour exécuter des requêtes.")
+          .expect(Locator.text("Connecte-toi pour lancer des requêtes."))
+          .toHaveText("Connecte-toi pour lancer des requêtes.")
           .expect(HtmlLocator.role("link", { name: "Se connecter" }))
           .toHaveAttribute("href", "/login");
       }),
     ),
   );
+});
+
+test("queryFailure extracts position from problem payload or detail suffix", () => {
+  const fromProblem = queryFailure(
+    new SonarApiError({
+      status: 422,
+      code: "invalid_query",
+      detail: "invalid",
+      problem: { position: 4 },
+    }),
+  );
+  expect(fromProblem.position).toBe(4);
+
+  const fromDetail = queryFailure(
+    new SonarApiError({
+      status: 422,
+      code: "invalid_query",
+      detail: "Prédicat invalide (position 6)",
+      problem: { code: "invalid_query" },
+    }),
+  );
+  expect(fromDetail.position).toBe(6);
 });

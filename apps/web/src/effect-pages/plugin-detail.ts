@@ -1,21 +1,21 @@
-import { Command, Component, UiSchema } from "@effect/ui";
+import { Command, Component, Head, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import { clientPluginFor } from "./plugins.ts";
+import { createTranslator } from "@sonar/i18n";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { api } from "../lib/client.ts";
+import { EmptyState, LinkButton, LoadError, PageHead, SkeletonRows } from "./page-kit.ts";
 import { ApiFailure, PluginListQuery, apiFailure, pluginsLayer } from "./queries.ts";
 import { PluginInfo } from "./schemas.ts";
 
+const t = createTranslator("fr");
 const DEFAULT_INPUT = "{}";
-
-const errorText = (error: ApiFailure): string =>
-  error.status === 0 ? "Action échouée" : `${error.code} — ${error.detail}`;
 
 const PluginDetailPageMessage = UiSchema.TaggedEnum({
   PickedAction: { action: Schema.String },
   UpdatedInput: { input: Schema.String },
   ClickedRun: {},
+  ClickedRetry: {},
   SucceededRunAction: { result: Schema.String },
   FailedRunAction: { message: Schema.String },
 });
@@ -31,7 +31,7 @@ export class RunPluginAction extends Command.Service<RunPluginAction>()(
     Effect.gen(function* () {
       const parsed = yield* Effect.try({
         try: () => (args.input.trim().length === 0 ? null : JSON.parse(args.input)),
-        catch: () => new ApiFailure({ code: "invalid_input", detail: "JSON invalide", status: 0 }),
+        catch: () => new ApiFailure({ code: "invalid_json", detail: "", status: 0 }),
       });
       const response = yield* Effect.tryPromise({
         try: () => api.plugins.action(args.pluginId, args.action, parsed),
@@ -44,10 +44,25 @@ export class RunPluginAction extends Command.Service<RunPluginAction>()(
       Effect.match({
         onSuccess: (message) => message,
         onFailure: (error) =>
-          PluginDetailPageMessage.FailedRunAction({ message: errorText(error) }),
+          PluginDetailPageMessage.FailedRunAction({
+            message:
+              error.code === "invalid_json"
+                ? t("plugins.run.invalidJson")
+                : t("plugins.run.failed"),
+          }),
       }),
     ),
   );
+}
+
+class RetryPluginDetail extends Command.Service<RetryPluginDetail>()(
+  "sonar/web/RetryPluginDetail",
+  {
+    args: {},
+    invalidates: () => [PluginListQuery.entry({})],
+  },
+) {
+  static readonly layer = this.toLayer(() => Effect.void);
 }
 
 const PluginDetailPageDef = Html.component({
@@ -58,6 +73,7 @@ const PluginDetailPageDef = Html.component({
     action: Schema.String,
     input: Schema.String,
     result: Schema.String,
+    error: Schema.String,
   }),
   message: PluginDetailPageMessage,
   queries: { plugins: { query: PluginListQuery, args: () => ({}) } },
@@ -82,17 +98,18 @@ const findPlugin = (
     : undefined;
 
 const PluginDetailPageNoDeps = PluginDetailPageDef.make({
-  init: () => ({ action: "", input: DEFAULT_INPUT, result: "" }),
+  init: () => ({ action: "", input: DEFAULT_INPUT, result: "", error: "" }),
   update: {
-    PickedAction: ($, { action }) => $.evolve({ action }),
-    UpdatedInput: ($, { input }) => $.evolve({ input }),
+    PickedAction: ($, { action }) => $.evolve({ action, error: "" }),
+    UpdatedInput: ($, { input }) => $.evolve({ input, error: "" }),
+    ClickedRetry: ($) => $.run(RetryPluginDetail.make({})),
     ClickedRun: ($) => {
       const plugin = findPlugin($.queries.plugins, $.props.pluginId);
       const first = plugin?.actions[0];
       const action =
         $.model.action.length > 0 ? $.model.action : first === undefined ? "" : first.name;
-      if (action.length === 0) return $.evolve({ result: "" });
-      return $.evolve({ result: "" }).run(
+      if (action.length === 0) return $.evolve({ result: "", error: "" });
+      return $.evolve({ result: "", error: "" }).run(
         RunPluginAction.make({
           pluginId: $.props.pluginId,
           action,
@@ -100,62 +117,109 @@ const PluginDetailPageNoDeps = PluginDetailPageDef.make({
         }),
       );
     },
-    SucceededRunAction: ($, { result }) => $.evolve({ result }),
-    FailedRunAction: ($, { message }) => $.evolve({ result: message }),
+    SucceededRunAction: ($, { result }) => $.evolve({ result, error: "" }),
+    FailedRunAction: ($, { message }) => $.evolve({ error: message, result: "" }),
+  },
+  head: ({ props, queries }) => {
+    const plugin = findPlugin(queries.plugins, props.pluginId);
+    return plugin !== undefined ? [Head.title(`${plugin.name} · sonar`)] : [];
   },
   view: (h, model) => {
-    const registered = clientPluginFor(h.props.pluginId) !== undefined;
-    const plugin = findPlugin(h.queries.plugins, h.props.pluginId);
-    const loadingMessage = AsyncResult.isFailure(h.queries.plugins)
-      ? "Plugins indisponibles"
-      : "Plugin inconnu ou désactivé.";
+    if (h.props.pluginId === "listening-stats") {
+      return h.section(ListeningStatsPlugin(h, { key: h.props.pluginId }));
+    }
     return h.section(
-      registered ? ListeningStatsPlugin(h, { key: h.props.pluginId }) : undefined,
-      registered
-        ? undefined
-        : plugin === undefined
-          ? h.p.class("muted").children(loadingMessage)
-          : [
-              h.h1(plugin.name),
-              h.p.class("sub").children(`${plugin.description} · v${plugin.version}`),
-              h.div.class("panel").children(
-                h.label.class("field").children(
-                  "Action",
-                  h.select
-                    .value(selectedAction(plugin, model.action))
-                    .on("change", ({ value }) =>
-                      PluginDetailPageMessage.PickedAction({ action: value }),
-                    )
-                    .children(
-                      plugin.actions.map((item) =>
-                        h.option
-                          .attr("value", item.name)
-                          .selected(item.name === selectedAction(plugin, model.action))
-                          .children(item.name),
-                      ),
+      AsyncResult.match(h.queries.plugins, {
+        onInitial: () => [PageHead(h, { title: t("plugins.title") }), SkeletonRows(h, 4)],
+        onFailure: () => [
+          PageHead(h, { title: t("plugins.title") }),
+          LoadError(h, {
+            message: t("plugins.loadFailed"),
+            retry: PluginDetailPageMessage.ClickedRetry(),
+          }),
+        ],
+        onSuccess: () => {
+          const plugin = findPlugin(h.queries.plugins, h.props.pluginId);
+          if (plugin === undefined) {
+            return [
+              PageHead(h, { title: t("plugins.title") }),
+              EmptyState(h, {
+                text: t("plugins.unknown"),
+                action: LinkButton(h, {
+                  href: "/plugins",
+                  label: t("plugins.back"),
+                  primary: false,
+                }),
+              }),
+            ];
+          }
+          return [
+            PageHead(h, {
+              title: plugin.name,
+              meta: plugin.description.length > 0 ? plugin.description : undefined,
+              actions: LinkButton(h, {
+                href: "/plugins",
+                label: t("plugins.back"),
+                primary: false,
+              }),
+            }),
+            h.div.class("panel plugin-form").children(
+              h.h2(t("plugins.run.title")),
+              h.label.class("field").children(
+                t("plugins.run.action"),
+                h.select
+                  .class("select")
+                  .value(selectedAction(plugin, model.action))
+                  .on("change", ({ value }) =>
+                    PluginDetailPageMessage.PickedAction({ action: value }),
+                  )
+                  .children(
+                    plugin.actions.map((item) =>
+                      h.option
+                        .key(item.name)
+                        .attr("value", item.name)
+                        .selected(item.name === selectedAction(plugin, model.action))
+                        .children(item.name),
                     ),
-                ),
-                h.label.class("field").children(
-                  "Input JSON",
-                  h.textarea
-                    .attr("rows", "4")
-                    .value(model.input)
-                    .on("input", ({ value }) =>
-                      PluginDetailPageMessage.UpdatedInput({ input: value }),
-                    ),
-                ),
-                h.button
-                  .attr("type", "button")
-                  .class("btn btn-primary btn-sm")
-                  .on("click", PluginDetailPageMessage.ClickedRun())
-                  .children("Exécuter"),
+                  ),
               ),
-              model.result.length > 0 && h.pre.class("panel mono").children(model.result),
-            ],
+              h.label.class("field").children(
+                t("plugins.run.input"),
+                h.textarea
+                  .class("textarea")
+                  .attr("rows", "4")
+                  .value(model.input)
+                  .on("input", ({ value }) =>
+                    PluginDetailPageMessage.UpdatedInput({ input: value }),
+                  ),
+              ),
+              model.error.length > 0 &&
+                h.p.class("error").attr("role", "alert").children(model.error),
+              h.div
+                .class("actions")
+                .children(
+                  h.button
+                    .attr("type", "button")
+                    .class("btn btn-primary btn-sm")
+                    .disabled(h.isRunning(RunPluginAction))
+                    .on("click", PluginDetailPageMessage.ClickedRun())
+                    .children(t("plugins.run.submit")),
+                ),
+            ),
+            model.result.length > 0 &&
+              h.div
+                .class("plugin-result-wrap")
+                .children(
+                  h.h3(t("plugins.run.result")),
+                  h.pre.class("panel mono plugin-result").children(model.result),
+                ),
+          ];
+        },
+      }),
     );
   },
 });
 
 export const PluginDetailPage = PluginDetailPageNoDeps.pipe(
-  Component.provide(Layer.mergeAll(pluginsLayer, RunPluginAction.layer)),
+  Component.provide(Layer.mergeAll(pluginsLayer, RunPluginAction.layer, RetryPluginDetail.layer)),
 );

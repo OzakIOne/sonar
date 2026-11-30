@@ -101,17 +101,6 @@ export class FacetTags extends Query.Service<FacetTags>()("sonar/FacetTags", {
   );
 }
 
-export class RecentPlays extends Query.Service<RecentPlays>()("sonar/RecentPlays", {
-  args: {},
-  success: contract.PlayList,
-  error: ApiFailure,
-  staleTime: "30 seconds",
-}) {
-  static readonly layer = this.toLayer(
-    fetchDecoded(() => api.scrobbles.list({ limit: 40 }), contract.PlayList),
-  );
-}
-
 export class LatestTracks extends Query.Service<LatestTracks>()("sonar/LatestTracks", {
   args: {},
   success: contract.TrackList,
@@ -120,17 +109,6 @@ export class LatestTracks extends Query.Service<LatestTracks>()("sonar/LatestTra
 }) {
   static readonly layer = this.toLayer(
     fetchDecoded(() => api.library.tracks({ limit: 8, sort: "-addedAt" }), contract.TrackList),
-  );
-}
-
-export class TrackById extends Query.Service<TrackById>()("sonar/TrackById", {
-  args: { id: Schema.String },
-  success: contract.Track,
-  error: ApiFailure,
-  staleTime: "Infinity",
-}) {
-  static readonly layer = this.toLayer(
-    fetchDecodedAt((args: { readonly id: string }) => api.library.track(args.id), contract.Track),
   );
 }
 
@@ -190,20 +168,6 @@ export class ImportReports extends Query.Service<ImportReports>()("sonar/ImportR
   );
 }
 
-export class ImportReportById extends Query.Service<ImportReportById>()("sonar/ImportReportById", {
-  args: { id: Schema.String },
-  success: contract.ImportReport,
-  error: ApiFailure,
-  staleTime: "0 millis",
-}) {
-  static readonly layer = this.toLayer(
-    fetchDecodedAt(
-      (args: { readonly id: string }) => api.importApi.get(args.id),
-      contract.ImportReport,
-    ),
-  );
-}
-
 export class PluginListQuery extends Query.Service<PluginListQuery>()("sonar/PluginList", {
   args: {},
   success: contract.PluginList,
@@ -236,9 +200,7 @@ export const homeLayer = Layer.mergeAll(
   NamedArtists.layer,
   RecentPlaylists.layer,
   FacetTags.layer,
-  RecentPlays.layer,
   LatestTracks.layer,
-  TrackById.layer,
   TracksForTag.layer,
 );
 

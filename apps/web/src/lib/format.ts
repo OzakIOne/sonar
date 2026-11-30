@@ -58,3 +58,37 @@ export const countLabel = (options: {
     other: `count.${options.noun}.other`,
     locale: options.locale,
   });
+
+const facetKeys: Readonly<Record<string, MessageKey>> = {
+  genre: "taxonomy.facet.genre",
+  mood: "taxonomy.facet.mood",
+  contexte: "taxonomy.facet.contexte",
+  energie: "taxonomy.facet.energie",
+  langue: "taxonomy.facet.langue",
+  epoque: "taxonomy.facet.epoque",
+  version: "taxonomy.facet.version",
+  bpm: "taxonomy.facet.bpm",
+  custom: "taxonomy.facet.custom",
+};
+
+export const facetLabel = (facet: string, locale: Locale = "fr"): string => {
+  const key = facetKeys[facet];
+  return key === undefined ? facet : translate(locale, key);
+};
+
+const versionKeys: Readonly<Record<string, MessageKey>> = {
+  original: "track.version.original",
+  remix: "track.version.remix",
+  live: "track.version.live",
+  edit: "track.version.edit",
+  "sped-up": "track.version.sped-up",
+  slowed: "track.version.slowed",
+  instrumental: "track.version.instrumental",
+  acapella: "track.version.acapella",
+  extended: "track.version.extended",
+};
+
+export const versionLabel = (version: string, locale: Locale = "fr"): string => {
+  const key = versionKeys[version];
+  return key === undefined ? version : translate(locale, key);
+};

@@ -1,11 +1,13 @@
-import { Router } from "@effect/ui";
+import { Component, Router } from "@effect/ui";
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
 import { Locator, Story } from "@effect/ui/testing";
 import type { Scope } from "effect";
 import { Effect, Redacted } from "effect";
 import { expect, test } from "vitest";
 import { AppRoute } from "../app-route.ts";
+import { ShowToast } from "../lib/toast.ts";
 import {
+  ConnectLastfm,
   SaveScrobblingSettings,
   ScrobblingValidation,
   SettingsPage,
@@ -32,12 +34,13 @@ test("settings: the ListenBrainz token is required once the field is left", asyn
       Effect.gen(function* () {
         const s = yield* Story.make(SettingsPage, {});
         s.loaded("status", status);
+        s.loaded("version", { version: "1.0.0" });
         expect(ScrobblingValidation.validate(s.model.form).fields.token._tag).toBe("NotValidated");
 
         s.send(SettingsPageMessage.BlurredToken());
         expect(ScrobblingValidation.validate(s.model.form).fields.token).toMatchObject({
           _tag: "Invalid",
-          errors: ["Colle ton token ListenBrainz."],
+          errors: ["Colle ton jeton ListenBrainz."],
         });
       }),
     ),
@@ -50,13 +53,14 @@ test("settings: a submit longer than the contract limit sends nothing", async ()
       Effect.gen(function* () {
         const s = yield* Story.make(SettingsPage, {});
         s.loaded("status", status);
+        s.loaded("version", { version: "1.0.0" });
         s.send(SettingsPageMessage.UpdatedToken({ token: Redacted.make("x".repeat(513)) })).send(
           SettingsPageMessage.SubmittedToken(),
         );
         expect(s.pending).toEqual([]);
         expect(ScrobblingValidation.validate(s.model.form).fields.token).toMatchObject({
           _tag: "Invalid",
-          errors: ["Le token ListenBrainz vaut au plus 512 caractères."],
+          errors: ["Le jeton ListenBrainz fait au plus 512 caractères."],
         });
       }),
     ),
@@ -69,6 +73,7 @@ test("settings: a token made of spaces is refused", async () => {
       Effect.gen(function* () {
         const s = yield* Story.make(SettingsPage, {});
         s.loaded("status", status);
+        s.loaded("version", { version: "1.0.0" });
         s.send(SettingsPageMessage.UpdatedToken({ token: Redacted.make("   ") })).send(
           SettingsPageMessage.SubmittedToken(),
         );
@@ -78,39 +83,59 @@ test("settings: a token made of spaces is refused", async () => {
   );
 });
 
-test("settings: a valid token is sent trimmed", async () => {
+test("settings: a valid token is sent trimmed and shows a toast on save", async () => {
   await Effect.runPromise(
     withRouter(
       Effect.gen(function* () {
         const s = yield* Story.make(SettingsPage, {});
         s.loaded("status", status);
+        s.loaded("version", { version: "1.0.0" });
         s.send(SettingsPageMessage.UpdatedToken({ token: Redacted.make(" lb-token ") }))
           .send(SettingsPageMessage.SubmittedToken())
           .expectExact(
             SaveScrobblingSettings.make({ listenbrainzToken: Redacted.make("lb-token") }),
           )
-          .resolve(SaveScrobblingSettings, SettingsPageMessage.SucceededSaveScrobbling());
-        expect(s.model.notice).toBe("Enregistré.");
+          .resolve(SaveScrobblingSettings, SettingsPageMessage.SucceededSaveScrobbling())
+          .expectExact(ShowToast.make({ message: "Réglage enregistré.", tone: "success" }))
+          .resolve(ShowToast, Component.noop);
         expect(Redacted.value(s.model.form.values.token)).toBe("");
       }),
     ),
   );
 });
 
-test("scene: the token field keeps its label and shows its error", async () => {
+test("scene: settings shows Account, Playback, Scrobble, Library, Extensions, About and hides env jargon", async () => {
   await Effect.runPromise(
     withRouter(
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(SettingsPage, {});
         s.loaded("status", status)
-          .type(HtmlLocator.label("Token ListenBrainz"), "lb-token")
-          .click(HtmlLocator.role("button", { name: "Enregistrer" }))
-          .expectExact(
-            SaveScrobblingSettings.make({ listenbrainzToken: Redacted.make("lb-token") }),
-          )
-          .resolve(SaveScrobblingSettings, SettingsPageMessage.SucceededSaveScrobbling())
-          .expect(Locator.text("Enregistré."))
-          .toHaveText("Enregistré.");
+          .loaded("version", { version: "1.2.3" })
+          .expect(Locator.text("Compte"))
+          .toExist()
+          .expect(HtmlLocator.role("button", { name: "Se déconnecter" }))
+          .toExist()
+          .expect(Locator.text("Lecture"))
+          .toExist()
+          .expect(Locator.text("File d'attente"))
+          .toExist()
+          .expect(Locator.text("Bibliothèque"))
+          .toExist()
+          .expect(Locator.text("Imports"))
+          .toExist()
+          .expect(Locator.text("Hors-ligne"))
+          .toExist()
+          .expect(Locator.text("Extensions"))
+          .toExist()
+          .expect(Locator.text("À propos"))
+          .toExist()
+          .expect(Locator.text("v1.2.3"))
+          .toExist()
+          .click(HtmlLocator.role("button", { name: "Connecter Last.fm" }))
+          .expectExact(ConnectLastfm.make())
+          .resolve(ConnectLastfm, SettingsPageMessage.LastfmUnavailable())
+          .expect(Locator.text("Last.fm n'est pas configuré sur ce serveur."))
+          .toExist();
       }),
     ),
   );
@@ -122,12 +147,13 @@ test("scene: an empty token submit shows its error on the field", async () => {
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(SettingsPage, {});
         s.loaded("status", status)
+          .loaded("version", { version: "1.0.0" })
           .click(HtmlLocator.role("button", { name: "Enregistrer" }))
-          .expect(Locator.text("Colle ton token ListenBrainz."))
-          .toHaveText("Colle ton token ListenBrainz.")
-          .expect(HtmlLocator.label("Token ListenBrainz"))
+          .expect(Locator.text("Colle ton jeton ListenBrainz."))
+          .toHaveText("Colle ton jeton ListenBrainz.")
+          .expect(HtmlLocator.label("Jeton ListenBrainz"))
           .toHaveAttribute("aria-invalid", "true")
-          .expect(HtmlLocator.label("Token ListenBrainz"))
+          .expect(HtmlLocator.label("Jeton ListenBrainz"))
           .toHaveAttribute("aria-describedby", "listenbrainz-hint listenbrainz-token-error");
       }),
     ),

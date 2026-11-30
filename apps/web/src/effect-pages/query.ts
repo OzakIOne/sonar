@@ -1,121 +1,56 @@
 import { Command, Component, Query, Router, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import type { MessageKey } from "@sonar/i18n";
-import { createTranslator } from "@sonar/i18n";
+import { createTranslator, type MessageKey } from "@sonar/i18n";
 import { Effect, Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
+import { countLabel, formatDuration, formatTotalDuration, versionLabel } from "../lib/format.ts";
 import { playQueue } from "../lib/player.ts";
+import { isApple } from "../lib/shortcuts.ts";
+import { ShowToast } from "../lib/toast.ts";
+import { CoverArt } from "./cover-art.ts";
 import { ApiFailure, fetchFailure } from "./queries.ts";
+import { QueryError, QueryFailure, RunQuery } from "./run-query.ts";
+import { Track } from "./schemas.ts";
 
 const t = createTranslator("fr");
 
-const translate = (
-  key: MessageKey,
-  params: Readonly<Record<string, string | number>> = {},
-): string => t(key, params);
+const queryFieldId = "query-page-input";
+const queryErrorId = "query-page-error";
+const viewNameFieldId = "query-view-name";
+
+const submitShortcutLabel = isApple ? "⌘↩" : "Ctrl+↩";
+
+const sortKeys: Readonly<Record<string, MessageKey>> = {
+  title: "rules.sort.title",
+  "-title": "rules.sort.-title",
+  artist: "rules.sort.artist",
+  "-artist": "rules.sort.-artist",
+  album: "rules.sort.album",
+  "-album": "rules.sort.-album",
+  addedAt: "rules.sort.addedAt",
+  "-addedAt": "rules.sort.-addedAt",
+  releaseDate: "rules.sort.releaseDate",
+  "-releaseDate": "rules.sort.-releaseDate",
+  durationMs: "rules.sort.durationMs",
+  "-durationMs": "rules.sort.-durationMs",
+  playCount: "rules.sort.playCount",
+  "-playCount": "rules.sort.-playCount",
+};
+
+const sortLabel = (sort: string): string => {
+  const key = sortKeys[sort];
+  return key === undefined ? sort : t(key);
+};
 
 const examples = [
-  "genre:rap-fr",
-  "energie>=4",
-  "special:untagged",
-  "-genre:pop",
-  "sort:-playCount",
-];
-
-const artistRef = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  role: Schema.optionalKey(Schema.NullOr(Schema.String)),
-});
-
-const tagSchema = Schema.Struct({
-  id: Schema.String,
-  facet: Schema.Literals([
-    "genre",
-    "mood",
-    "contexte",
-    "energie",
-    "langue",
-    "epoque",
-    "version",
-    "bpm",
-    "custom",
-  ]),
-  slug: Schema.String,
-  name: Schema.String,
-  color: Schema.NullOr(Schema.String),
-  hidden: Schema.Boolean,
-  valueType: Schema.Literals(["enum", "number", "date", "text"]),
-  parents: Schema.mutable(Schema.Array(Schema.String)),
-  aliases: Schema.mutable(Schema.Array(Schema.String)),
-  createdAt: Schema.String,
-});
-
-const assertionVia = Schema.Struct({
-  type: Schema.Literals(["track", "album", "artist"]),
-  id: Schema.String,
-});
-
-const assertionSchema = Schema.Struct({
-  tag: tagSchema,
-  value: Schema.NullOr(Schema.Union([Schema.String, Schema.Number])),
-  source: Schema.Literals(["manual", "auto", "import"]),
-  inherited: Schema.Boolean,
-  via: Schema.NullOr(assertionVia),
-});
-
-const trackSchema = Schema.Struct({
-  id: Schema.String,
-  title: Schema.String,
-  albumId: Schema.String,
-  albumTitle: Schema.String,
-  coverId: Schema.NullOr(Schema.String),
-  artists: Schema.mutable(Schema.Array(artistRef)),
-  trackNo: Schema.NullOr(Schema.Number),
-  discNo: Schema.NullOr(Schema.Number),
-  durationMs: Schema.Number,
-  addedAt: Schema.String,
-  releaseDate: Schema.NullOr(Schema.String),
-  isrc: Schema.NullOr(Schema.String),
-  mbid: Schema.NullOr(Schema.String),
-  path: Schema.String,
-  format: Schema.Literals(["flac", "m4a", "mp3", "opus", "ogg", "wav"]),
-  bitRate: Schema.NullOr(Schema.Number),
-  sampleRate: Schema.NullOr(Schema.Number),
-  channels: Schema.NullOr(Schema.Number),
-  sizeBytes: Schema.Number,
-  explicit: Schema.Boolean,
-  playCount: Schema.Number,
-  lastPlayedAt: Schema.NullOr(Schema.String),
-  tags: Schema.mutable(Schema.Array(assertionSchema)),
-  version: Schema.optionalKey(
-    Schema.NullOr(
-      Schema.Literals([
-        "original",
-        "remix",
-        "live",
-        "edit",
-        "sped-up",
-        "slowed",
-        "instrumental",
-        "acapella",
-        "extended",
-      ]),
-    ),
-  ),
-});
-
-const queryResultSchema = Schema.Struct({
-  query: Schema.String,
-  sort: Schema.String,
-  items: Schema.Array(trackSchema),
-  total: Schema.Number,
-  limit: Schema.Number,
-  offset: Schema.Number,
-  special: Schema.optional(Schema.Array(Schema.String)),
-});
+  { query: "genre:rap-fr", label: "rules.example.rap" },
+  { query: "energie>=4", label: "rules.example.energy" },
+  { query: "special:untagged", label: "rules.example.untagged" },
+  { query: "-genre:pop", label: "rules.example.noPop" },
+  { query: "sort:-playCount", label: "rules.example.popular" },
+] as const;
 
 const savedViewSchema = Schema.Struct({
   id: Schema.String,
@@ -130,11 +65,6 @@ const savedViewSchema = Schema.Struct({
 const decodeFailure = (issue: { readonly message: string }): ApiFailure =>
   new ApiFailure({ code: "invalid_response", detail: issue.message, status: 0 });
 
-const decodeInto =
-  <Decoded extends Schema.Top>(schema: Decoded) =>
-  (value: unknown): Effect.Effect<Decoded["Type"], ApiFailure, Decoded["DecodingServices"]> =>
-    Schema.decodeUnknownEffect(schema)(value).pipe(Effect.mapError(decodeFailure));
-
 const defaultQuery = "sort:title";
 
 const submittedQuery = (query: string | undefined): string => {
@@ -142,33 +72,23 @@ const submittedQuery = (query: string | undefined): string => {
   return trimmed === undefined || trimmed.length === 0 ? defaultQuery : trimmed;
 };
 
-const patchQuery = (query: string) =>
-  Router.patchSearch(
+const patchQuery = (query: string) => {
+  const value = query.length === 0 ? undefined : query;
+  return Router.patchSearch(
     AppRoute,
-    AppRoute.Query({ search: { query: query.length === 0 ? undefined : query } }),
-    { query: query.length === 0 ? undefined : query },
+    AppRoute.Query({ search: { query: value } }),
+    { query: value },
     { history: "replace" },
   ).pipe(Command.asNoop);
+};
 
-const errorText = (error: ApiFailure): string => `${error.code} — ${error.detail}`;
+const unauthorized = (result: AsyncResult.AsyncResult<unknown, ApiFailure>): boolean => {
+  const error = Option.getOrNull(AsyncResult.error(result));
+  return error !== null && error.status === 401;
+};
 
-const failureOf = <Value>(result: AsyncResult.AsyncResult<Value, ApiFailure>): ApiFailure | null =>
-  Option.getOrNull(AsyncResult.error(result));
-
-const unauthorized = (error: ApiFailure | null): boolean => error !== null && error.status === 401;
-
-export class RunQuery extends Query.Service<RunQuery>()("query/RunQuery", {
-  args: { query: Schema.String, limit: Schema.Number },
-  success: queryResultSchema,
-  error: ApiFailure,
-  staleTime: "10 seconds",
-}) {
-  static readonly layer = this.toLayer(({ query, limit }) =>
-    fetchFailure(() => api.views.run({ query, limit })).pipe(
-      Effect.flatMap(decodeInto(queryResultSchema)),
-    ),
-  );
-}
+const totalSeconds = (items: ReadonlyArray<{ readonly durationMs: number }>): number =>
+  items.reduce((sum, item) => sum + item.durationMs, 0) / 1000;
 
 export class ListViews extends Query.Service<ListViews>()("query/ListViews", {
   args: {},
@@ -198,15 +118,17 @@ export const QueryMessage = UiSchema.TaggedEnum({
   ClickedLoadView: { query: Schema.String },
   ClickedRemoveView: { viewId: Schema.String },
   SucceededSaveView: {},
-  FailedSaveView: { message: Schema.String },
+  FailedSaveView: {},
   SucceededRemoveView: {},
+  FailedRemoveView: {},
 });
 
 export const QueryModel = Schema.Struct({
   query: Schema.String,
   submitted: Schema.String,
   viewName: Schema.String,
-  message: Schema.String,
+  savingView: Schema.Boolean,
+  saveViewFailed: Schema.Boolean,
 });
 
 export class SaveView extends Command.Service<SaveView>()("query/SaveView", {
@@ -216,11 +138,11 @@ export class SaveView extends Command.Service<SaveView>()("query/SaveView", {
   invalidates: () => [ListViews.entry({})],
 }) {
   static readonly layer = this.toLayer(({ name, query }) =>
-    Effect.promise(() => api.views.create({ name, query })).pipe(
-      Effect.as(QueryMessage.SucceededSaveView()),
-      Effect.catchCause(() =>
-        Effect.succeed(QueryMessage.FailedSaveView({ message: "Sauvegarde impossible" })),
-      ),
+    Effect.tryPromise(() => api.views.create({ name, query })).pipe(
+      Effect.match({
+        onSuccess: () => QueryMessage.SucceededSaveView(),
+        onFailure: () => QueryMessage.FailedSaveView(),
+      }),
     ),
   );
 }
@@ -232,22 +154,22 @@ export class RemoveView extends Command.Service<RemoveView>()("query/RemoveView"
   invalidates: () => [ListViews.entry({})],
 }) {
   static readonly layer = this.toLayer(({ viewId }) =>
-    Effect.promise(() => api.views.remove(viewId)).pipe(
+    Effect.tryPromise(() => api.views.remove(viewId)).pipe(
       Effect.match({
         onSuccess: () => QueryMessage.SucceededRemoveView(),
-        onFailure: () => QueryMessage.SucceededRemoveView(),
+        onFailure: () => QueryMessage.FailedRemoveView(),
       }),
     ),
   );
 }
 
-class PlayQueryResult extends Command.Service<PlayQueryResult>()("query/PlayQueryResult", {
-  args: { tracks: Schema.Array(Schema.Unknown), start: Schema.Number },
+export class PlayQueryResult extends Command.Service<PlayQueryResult>()("query/PlayQueryResult", {
+  args: { tracks: Schema.Array(Track), start: Schema.Number },
   mode: "switch",
 }) {
   static readonly layer = this.toLayer(({ tracks, start }) =>
     Effect.sync(() => {
-      playQueue(Schema.decodeUnknownSync(Schema.Array(trackSchema))(tracks), start);
+      playQueue(tracks, start);
     }),
   );
 }
@@ -268,173 +190,275 @@ const QueryPageDef = Html.component({
 });
 
 const describeArtists = (sources: ReadonlyArray<{ readonly name: string }>): string =>
-  sources.map((source) => source.name).join(" · ");
+  sources.map((source) => source.name).join(", ");
+
+const queryFailureOf = (
+  result: AsyncResult.AsyncResult<unknown, QueryFailure>,
+): QueryFailure | null =>
+  AsyncResult.isFailure(result) ? Option.getOrNull(AsyncResult.error(result)) : null;
 
 const QueryPageNoDeps = QueryPageDef.make({
   init: ({ props }) => {
     const query = submittedQuery(props.query);
-    return { query, submitted: query, viewName: "", message: "" };
+    return {
+      query,
+      submitted: query,
+      viewName: "",
+      savingView: false,
+      saveViewFailed: false,
+    };
   },
   update: {
     UpdatedQuery: ($, { query }) => $.evolve({ query }),
     SubmittedQuery: ($) =>
-      $.evolve({ submitted: $.model.query, message: "" }).run(patchQuery($.model.query)),
+      $.evolve({ submitted: $.model.query, saveViewFailed: false }).run(patchQuery($.model.query)),
     ClickedExample: ($, { example }) =>
-      $.evolve({ query: example, submitted: example }).run(patchQuery(example)),
+      $.evolve({ query: example, submitted: example, saveViewFailed: false }).run(
+        patchQuery(example),
+      ),
     ClickedPlay: ($, { index }) => {
       if (!AsyncResult.isSuccess($.queries.result)) return $.model;
       return $.run(PlayQueryResult.make({ tracks: $.queries.result.value.items, start: index }));
     },
-    UpdatedViewName: ($, { viewName }) => $.evolve({ viewName }),
-    SubmittedSaveView: ($) =>
-      $.model.viewName.trim().length === 0
-        ? $.model
-        : $.run(SaveView.make({ name: $.model.viewName.trim(), query: $.model.query })),
-    ClickedLoadView: ($, { query }) => $.evolve({ query, submitted: query }).run(patchQuery(query)),
+    UpdatedViewName: ($, { viewName }) => $.evolve({ viewName, saveViewFailed: false }),
+    SubmittedSaveView: ($) => {
+      const name = $.model.viewName.trim();
+      if (name.length === 0 || $.model.savingView) return $.model;
+      const query = $.model.query.trim().length > 0 ? $.model.query.trim() : $.model.submitted;
+      return $.evolve({ savingView: true, saveViewFailed: false }).run(
+        SaveView.make({ name, query }),
+      );
+    },
+    ClickedLoadView: ($, { query }) =>
+      $.evolve({ query, submitted: query, saveViewFailed: false }).run(patchQuery(query)),
     ClickedRemoveView: ($, { viewId }) => $.run(RemoveView.make({ viewId })),
-    SucceededSaveView: ($) => $.evolve({ viewName: "" }),
-    FailedSaveView: ($, { message }) => $.evolve({ message }),
-    SucceededRemoveView: ($) => $.model,
+    SucceededSaveView: ($) =>
+      $.evolve({ viewName: "", savingView: false, saveViewFailed: false }).run(
+        ShowToast.make({ message: t("rules.page.viewSaved"), tone: "success" }),
+      ),
+    FailedSaveView: ($) => $.evolve({ savingView: false, saveViewFailed: true }),
+    SucceededRemoveView: ($) =>
+      $.run(ShowToast.make({ message: t("rules.page.viewRemoved"), tone: "neutral" })),
+    FailedRemoveView: ($) =>
+      $.run(ShowToast.make({ message: t("rules.page.removeFailed"), tone: "danger" })),
   },
   view: (h, model) => {
     const viewsResult = h.queries.views;
     const views = AsyncResult.isSuccess(viewsResult) ? viewsResult.value.items : [];
-    const signedOut = unauthorized(failureOf(viewsResult));
+    const signedOut = unauthorized(viewsResult);
+    const result = h.queries.result;
+    const failure = queryFailureOf(result);
 
-    return h.section(
-      h.h1(translate("nav.query")),
-      h.p
-        .class("sub")
-        .children(
-          "DSL du contrat : ",
-          h.span.class("mono").children("genre:rap-fr energie>=4 -special:favorite sort:title"),
-          " — la précèdence piste > album > artiste est appliquée par le serveur.",
+    const head = h.header
+      .class("page-head")
+      .children(
+        h.div.children(
+          h.h1(t("rules.page.title")),
+          h.p.children(
+            t("rules.page.subtitle"),
+            h.code
+              .class("mono", "query-subtitle-example")
+              .children(t("rules.page.subtitleExample")),
+          ),
+          h.p.class("query-precedence").children(t("rules.page.precedence")),
         ),
-      signedOut &&
-        h.div
-          .class("panel")
-          .children(
-            h.p("Connecte-toi pour exécuter des requêtes."),
-            h.a
-              .attr("href", "/login")
-              .class("btn btn-primary inline")
-              .children(translate("auth.signIn")),
+      );
+
+    if (signedOut) {
+      return h.section
+        .class("query-page")
+        .children(
+          head,
+          h.div
+            .class("empty-state")
+            .children(
+              h.strong(t("rules.page.signIn")),
+              h.a.attr("href", "/login").class("btn btn-primary").children(t("auth.signIn")),
+            ),
+        );
+    }
+
+    const queryForm = h.form
+      .class("query", "query-form")
+      .on("submit", QueryMessage.SubmittedQuery())
+      .children(
+        h.label.class("visually-hidden").attr("for", queryFieldId).children(t("rules.page.input")),
+        h.input
+          .class("input", "mono")
+          .attrs({
+            id: queryFieldId,
+            autocomplete: "off",
+            spellcheck: "false",
+            autocapitalize: "off",
+            "aria-invalid": failure === null ? undefined : "true",
+            "aria-describedby": failure === null ? undefined : queryErrorId,
+          })
+          .value(model.query)
+          .on("input", ({ value }) => QueryMessage.UpdatedQuery({ query: value }))
+          .on(
+            "keydown",
+            ({ ctrl, key, meta }) =>
+              (ctrl || meta) && key === "Enter" ? QueryMessage.SubmittedQuery() : undefined,
+            { preventDefault: true },
           ),
-      !signedOut &&
-        h.form
-          .class("panel", "query")
-          .on("submit", QueryMessage.SubmittedQuery())
-          .children(
-            h.input
-              .attr("aria-label", "Requête")
-              .class("mono")
-              .value(model.query)
-              .on("input", ({ value }) => QueryMessage.UpdatedQuery({ query: value }))
-              .on(
-                "keydown",
-                ({ ctrl, key, meta }) =>
-                  (ctrl || meta) && key === "Enter" ? QueryMessage.SubmittedQuery() : undefined,
-                {
-                  preventDefault: true,
-                },
+        h.button.attr("type", "submit").class("btn btn-primary").children(t("rules.page.run")),
+        h.kbd
+          .class("kbd", "query-shortcut")
+          .attr("aria-hidden", "true")
+          .children(submitShortcutLabel),
+      );
+
+    const exampleChips = h.div
+      .class("chips", "query-examples")
+      .attr("aria-label", t("rules.page.examples"))
+      .children(
+        examples.map((example) =>
+          h.button
+            .key(example.query)
+            .attr("type", "button")
+            .class("chip")
+            .attr("aria-pressed", model.submitted.trim() === example.query ? "true" : "false")
+            .attr("title", example.query)
+            .on("click", QueryMessage.ClickedExample({ example: example.query }))
+            .children(t(example.label)),
+        ),
+      );
+
+    const resultsView = AsyncResult.match(result, {
+      onInitial: () =>
+        h.div
+          .class("skeleton-list")
+          .attr("aria-busy", "true")
+          .children(Array.from({ length: 6 }, () => h.div.class("skeleton", "skeleton-row"))),
+      onFailure: () => [],
+      onSuccess: ({ value }) =>
+        value.items.length === 0
+          ? h.div.class("empty-state").children(h.strong(t("rules.page.noResults")))
+          : h.div.class("query-results").children(
+              h.div.class("query-meta").children(
+                h.p
+                  .class("query-meta-summary")
+                  .children(
+                    [
+                      countLabel({ count: value.total, noun: "tracks" }),
+                      formatTotalDuration(totalSeconds(value.items)),
+                      t("rules.page.sortedBy", { sort: sortLabel(value.sort) }),
+                    ].join(" · "),
+                  ),
+                h.button
+                  .attr("type", "button")
+                  .class("btn btn-secondary btn-sm")
+                  .on("click", QueryMessage.ClickedPlay({ index: 0 }))
+                  .children(t("rules.page.playAll")),
               ),
-            h.button.attr("type", "submit").class("btn btn-primary").children("Exécuter"),
-            h.span.class("muted", "mono").children("⌘↩"),
-          ),
-      !signedOut &&
-        h.div
-          .class("chips")
-          .children(
-            examples.map((example) =>
-              h.button
-                .attr("type", "button")
-                .class("chip")
-                .on("click", QueryMessage.ClickedExample({ example }))
-                .children(example),
-            ),
-          ),
-      !signedOut && model.message.length > 0 && h.p.class("error").children(model.message),
-      !signedOut &&
-        AsyncResult.match(h.queries.result, {
-          onInitial: () => [],
-          onFailure: (failure) =>
-            h.p.class("error").children(
-              Option.match(AsyncResult.error(failure), {
-                onNone: () => "Requête invalide",
-                onSome: (error) => errorText(error),
-              }),
-            ),
-          onSuccess: ({ value }) =>
-            h.div.children(
-              h.p
-                .class("sub")
-                .children(
-                  `${value.total} résultat(s) · tri `,
-                  h.span.class("mono").children(value.sort),
-                  " · normalisée ",
-                  h.span.class("mono").children(value.query),
-                ),
-              h.div.class("panel").children(
+              h.div.class("playlist-rows").children(
                 value.items.map((track, position) =>
-                  h.div.class("row").children(
+                  h.div
+                    .key(track.id)
+                    .class("row", "playlist-row")
+                    .children(
+                      h.button
+                        .attr("type", "button")
+                        .class("playlist-row-cover")
+                        .attr("aria-label", t("rules.page.play", { title: track.title }))
+                        .on("click", QueryMessage.ClickedPlay({ index: position }))
+                        .children(
+                          CoverArt(h, {
+                            kind: "album",
+                            id: track.albumId,
+                            coverId: track.coverId,
+                            title: track.albumTitle,
+                            size: "sm",
+                          }),
+                        ),
+                      h.div
+                        .class("title")
+                        .children(
+                          h.span(track.title),
+                          h.small(`${describeArtists(track.artists)} — ${track.albumTitle}`),
+                        ),
+                      track.version !== undefined &&
+                        track.version !== null &&
+                        track.version !== "original" &&
+                        h.span
+                          .class("chip")
+                          .attr("data-kind", "gen")
+                          .children(versionLabel(track.version)),
+                      h.span
+                        .class("playlist-row-duration", "mono")
+                        .children(formatDuration(track.durationMs / 1000)),
+                    ),
+                ),
+              ),
+            ),
+    });
+
+    const viewsSection = h.section.class("query-views").children(
+      h.h2(t("rules.page.views")),
+      h.form
+        .class("inline-form", "query-save-view")
+        .on("submit", QueryMessage.SubmittedSaveView())
+        .children(
+          h.label
+            .class("visually-hidden")
+            .attr("for", viewNameFieldId)
+            .children(t("rules.page.viewName")),
+          h.input
+            .class("input")
+            .attrs({
+              id: viewNameFieldId,
+              placeholder: t("rules.page.viewName"),
+              autocomplete: "off",
+              "aria-invalid": model.saveViewFailed ? "true" : undefined,
+            })
+            .value(model.viewName)
+            .on("input", ({ value }) => QueryMessage.UpdatedViewName({ viewName: value })),
+          h.button
+            .attr("type", "submit")
+            .class("btn btn-secondary")
+            .disabled(model.savingView || model.viewName.trim().length === 0)
+            .children(t("rules.page.saveView")),
+        ),
+      model.saveViewFailed &&
+        h.p.class("field-error").attr("role", "alert").children(t("rules.page.saveFailed")),
+      views.length === 0
+        ? h.div.class("empty-state", "query-views-empty").children(h.p(t("rules.page.viewsEmpty")))
+        : h.div.class("query-view-list").children(
+            views.map((view) =>
+              h.div
+                .key(view.id)
+                .class("row", "query-view-row")
+                .children(
+                  h.div
+                    .class("title")
+                    .children(h.span(view.name), h.small.class("mono").children(view.query)),
+                  h.div.class("query-view-actions").children(
                     h.button
                       .attr("type", "button")
-                      .class("play")
-                      .attr("aria-label", `${translate("player.play")} ${track.title}`)
-                      .on("click", QueryMessage.ClickedPlay({ index: position }))
-                      .children("▶"),
-                    h.div
-                      .class("title")
-                      .children(
-                        h.span(track.title),
-                        h.small(`${describeArtists(track.artists)} — ${track.albumTitle}`),
-                      ),
-                    h.span
-                      .class("chip")
-                      .attr("data-kind", "gen")
-                      .children(track.version ?? "—"),
+                      .class("btn btn-ghost btn-sm")
+                      .on("click", QueryMessage.ClickedLoadView({ query: view.query }))
+                      .children(t("rules.page.openView")),
+                    h.button
+                      .attr("type", "button")
+                      .class("btn btn-ghost btn-sm")
+                      .on("click", QueryMessage.ClickedRemoveView({ viewId: view.id }))
+                      .children(t("rules.page.removeView")),
                   ),
                 ),
-              ),
-            ),
-        }),
-      !signedOut && h.h2("Vues sauvegardées"),
-      !signedOut &&
-        h.form
-          .class("panel", "inline-form")
-          .on("submit", QueryMessage.SubmittedSaveView())
-          .children(
-            h.input
-              .attr("placeholder", "Nom de la vue")
-              .value(model.viewName)
-              .on("input", ({ value }) => QueryMessage.UpdatedViewName({ viewName: value })),
-            h.button
-              .attr("type", "submit")
-              .class("btn btn-primary")
-              .children("Sauvegarder la requête"),
-          ),
-      !signedOut &&
-        h.div.class("panel").children(
-          views.length === 0 && h.p.class("muted").children("Aucune vue."),
-          views.map((view) =>
-            h.div.class("row").children(
-              h.div
-                .class("title")
-                .children(h.span(view.name), h.small.class("mono").children(view.query)),
-              h.button
-                .attr("type", "button")
-                .class("link")
-                .on("click", QueryMessage.ClickedLoadView({ query: view.query }))
-                .children("Charger"),
-              h.button
-                .attr("type", "button")
-                .class("link")
-                .on("click", QueryMessage.ClickedRemoveView({ viewId: view.id }))
-                .children("Supprimer"),
             ),
           ),
-        ),
     );
+
+    return h.section
+      .class("query-page")
+      .children(
+        head,
+        queryForm,
+        failure !== null && QueryError(h, { failure, text: model.submitted, id: queryErrorId }),
+        exampleChips,
+        resultsView,
+        viewsSection,
+      );
   },
 });
 

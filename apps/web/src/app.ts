@@ -1,4 +1,4 @@
-import { Command, Component, Router, Subscription, UiSchema } from "@effect/ui";
+import { Command, Component, Head, Router, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema, Stream } from "effect";
@@ -10,21 +10,34 @@ import { ArtistsPage } from "./effect-pages/artists.ts";
 import { CommandPalette } from "./effect-pages/command-palette.ts";
 import { DiscoverPage } from "./effect-pages/discover.ts";
 import { HomePage } from "./effect-pages/home.ts";
-import { ImportsPage } from "./effect-pages/imports.ts";
 import { LibraryPage } from "./effect-pages/library.ts";
 import { LoginPage } from "./effect-pages/login.ts";
-import { OfflinePage } from "./effect-pages/offline.ts";
 import { PlayerBar } from "./effect-pages/player-bar.ts";
 import { PlaylistDetailPage } from "./effect-pages/playlist-detail.ts";
 import { PlaylistsPage } from "./effect-pages/playlists.ts";
-import { PluginDetailPage } from "./effect-pages/plugin-detail.ts";
-import { PluginsPage } from "./effect-pages/plugins.ts";
-import { QueryPage } from "./effect-pages/query.ts";
 import { QueuePage } from "./effect-pages/queue.ts";
 import { RuleEditor } from "./effect-pages/rule-editor.ts";
-import { SettingsPage } from "./effect-pages/settings.ts";
 import { TagsPage } from "./effect-pages/tags.ts";
 import { session, signOut } from "./lib/session.ts";
+
+const ImportsPage = Component.lazy("ImportsPage", () =>
+  import("./effect-pages/imports.ts").then((module) => module.ImportsPage),
+);
+const OfflinePage = Component.lazy("OfflinePage", () =>
+  import("./effect-pages/offline.ts").then((module) => module.OfflinePage),
+);
+const PluginDetailPage = Component.lazy("PluginDetailPage", () =>
+  import("./effect-pages/plugin-detail.ts").then((module) => module.PluginDetailPage),
+);
+const PluginsPage = Component.lazy("PluginsPage", () =>
+  import("./effect-pages/plugins.ts").then((module) => module.PluginsPage),
+);
+const QueryPage = Component.lazy("QueryPage", () =>
+  import("./effect-pages/query.ts").then((module) => module.QueryPage),
+);
+const SettingsPage = Component.lazy("SettingsPage", () =>
+  import("./effect-pages/settings.ts").then((module) => module.SettingsPage),
+);
 
 const t = createTranslator("fr");
 
@@ -48,18 +61,41 @@ const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
   ChangedSession: { username: Schema.NullOr(Schema.String) },
   ClickedSignOut: {},
+  SignedOut: {},
   FailedSignOut: {},
 });
 
 const SignOut = Command.make("SignOut", {}, () =>
   Effect.tryPromise(signOut).pipe(
-    Effect.tap(() => Effect.sync(() => window.location.replace("/login"))),
     Effect.match({
-      onSuccess: () => Component.noop,
+      onSuccess: () => AppMessage.SignedOut(),
       onFailure: () => AppMessage.FailedSignOut(),
     }),
   ),
 );
+
+const titleOf = (route: (typeof AppRoute)["Type"]): string =>
+  AppRoute.match(route, {
+    Home: () => t("nav.home"),
+    Library: () => t("nav.library"),
+    Albums: () => t("nav.albums"),
+    Album: ({ params }) => `${params.albumId} — ${t("nav.albums")}`,
+    Artists: () => t("nav.artists"),
+    Artist: ({ params }) => `${params.artistId} — ${t("nav.artists")}`,
+    Tags: () => t("nav.tags"),
+    Playlists: () => t("nav.playlists"),
+    Playlist: ({ params }) => `${params.playlistId} — ${t("nav.playlists")}`,
+    Discover: () => t("nav.discover"),
+    Query: () => t("nav.query"),
+    Queue: () => t("nav.queue"),
+    Offline: () => t("nav.offline"),
+    Imports: () => t("nav.imports"),
+    Plugins: () => t("nav.plugins"),
+    Plugin: ({ params }) => `${params.pluginId} — ${t("nav.plugins")}`,
+    Settings: () => t("nav.settings"),
+    Login: () => t("auth.signIn"),
+    NotFound: () => t("nav.notFound"),
+  });
 
 export const App = Html.component({
   name: "App",
@@ -77,8 +113,10 @@ export const App = Html.component({
     ChangedRoute: ($, { route }) => $.evolve({ route }),
     ChangedSession: ($, { username }) => $.evolve({ username, signOutFailed: false }),
     ClickedSignOut: ($) => $.run(SignOut.make()),
+    SignedOut: ($) => $.run(Router.push(AppRoute, AppRoute.Login()).pipe(Command.asNoop)),
     FailedSignOut: ($) => $.evolve({ signOutFailed: true }),
   },
+  head: ({ model }) => [Head.title(`${titleOf(model.route)} · sonar`)],
   subscriptions: ({ model }) => [
     Router.subscription(AppRoute, model.route, (route) => AppMessage.ChangedRoute({ route })),
     Subscription.make(
@@ -136,13 +174,53 @@ export const App = Html.component({
             Playlist: ({ params }) =>
               PlaylistDetailPage(h, { key: params.playlistId, props: params }),
             Discover: () => DiscoverPage(h, {}),
-            Query: () => QueryPage(h, {}),
+            Query: (value) =>
+              QueryPage(h, {
+                key: AppRoute.print(value),
+                props: value.search,
+                fallback: (result) =>
+                  h.p
+                    .class("muted")
+                    .children(result._tag === "Failure" ? t("nav.loadFailed") : t("nav.loading")),
+              }),
             Queue: () => QueuePage(h, {}),
-            Offline: () => OfflinePage(h, {}),
-            Imports: () => ImportsPage(h, {}),
-            Plugins: () => PluginsPage(h, {}),
-            Plugin: ({ params }) => PluginDetailPage(h, { key: params.pluginId, props: params }),
-            Settings: () => SettingsPage(h, {}),
+            Offline: () =>
+              OfflinePage(h, {
+                fallback: (result) =>
+                  h.p
+                    .class("muted")
+                    .children(result._tag === "Failure" ? t("nav.loadFailed") : t("nav.loading")),
+              }),
+            Imports: () =>
+              ImportsPage(h, {
+                fallback: (result) =>
+                  h.p
+                    .class("muted")
+                    .children(result._tag === "Failure" ? t("nav.loadFailed") : t("nav.loading")),
+              }),
+            Plugins: () =>
+              PluginsPage(h, {
+                fallback: (result) =>
+                  h.p
+                    .class("muted")
+                    .children(result._tag === "Failure" ? t("nav.loadFailed") : t("nav.loading")),
+              }),
+            Plugin: ({ params }) =>
+              PluginDetailPage(h, {
+                key: params.pluginId,
+                props: params,
+                fallback: (result) =>
+                  h.p
+                    .class("muted")
+                    .children(result._tag === "Failure" ? t("nav.loadFailed") : t("nav.loading")),
+              }),
+            Settings: () =>
+              SettingsPage(h, {
+                fallback: (result) =>
+                  h.p
+                    .class("muted")
+                    .children(result._tag === "Failure" ? t("nav.loadFailed") : t("nav.loading")),
+              }),
             Login: () => LoginPage(h, {}),
             NotFound: () => h.p.class("muted").children(t("nav.notFound")),
           }),

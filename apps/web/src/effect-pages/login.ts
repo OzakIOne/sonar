@@ -38,6 +38,7 @@ class SubmitCredentials extends Command.Service<SubmitCredentials>()(
     },
     success: LoginPageMessage,
     invalidates: () => [AuthStatusQuery.entry({})],
+    mode: "queue",
   },
 ) {
   static readonly layer = this.toLayer((credentials) =>
@@ -170,6 +171,7 @@ const LoginPageNoDeps = LoginPageDef.make({
                 h.button
                   .class("ui-button ui-button--default")
                   .attrs({ "data-slot": "button", "data-variant": "default", type: "submit" })
+                  .disabled(h.isRunning(SubmitCredentials))
                   .children(t("auth.signIn")),
               ),
           ),

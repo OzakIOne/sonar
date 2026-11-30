@@ -1,7 +1,8 @@
-import { Component, Query, Subscription, UiSchema } from "@effect/ui";
+import { Command, Component, Query, Router, Subscription, UiSchema } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
 import { Effect, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
+import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
 
 const artistRef = Schema.Struct({
@@ -104,9 +105,12 @@ const AlbumsPageNoDeps = Html.component({
     PressedPrevious: ($) => $.evolve({ selected: Math.max(0, $.model.selected - 1) }),
     PressedOpenSelected: ($) => {
       const album = albumsOf($.queries.albums)[$.model.selected];
-      if (album === undefined || typeof window === "undefined") return $.model;
-      window.location.assign(albumHref(album.id));
-      return $.model;
+      if (album === undefined) return $.model;
+      return $.run(
+        Router.push(AppRoute, AppRoute.Album({ params: { albumId: album.id } })).pipe(
+          Command.asNoop,
+        ),
+      );
     },
   },
   subscriptions: () => [

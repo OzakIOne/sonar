@@ -5,13 +5,8 @@ import { AsyncResult } from "effect/reactivity";
 import { api } from "../lib/client.ts";
 import { ApiFailure, ImportReports, apiFailure, importsLayer } from "./queries.ts";
 
-const POLL_INTERVAL_MS = 300;
-const POLL_ATTEMPTS = 100;
-
 const errorText = (error: ApiFailure): string =>
   error.status === 0 ? "Import impossible" : `${error.code} — ${error.detail}`;
-
-const isTerminal = (status: string): boolean => status === "succeeded" || status === "failed";
 
 export const ImportsPageMessage = UiSchema.TaggedEnum({
   UpdatedPath: { path: Schema.String },
@@ -26,6 +21,7 @@ export class StartImport extends Command.Service<StartImport>()("sonar/web/Start
   args: { takeoutPath: Schema.String },
   success: ImportsPageMessage,
   invalidates: () => [ImportReports.entry({})],
+  mode: "queue",
 }) {
   static readonly layer = this.toLayer(({ takeoutPath }) =>
     Effect.tryPromise({
@@ -46,25 +42,16 @@ export class WatchImport extends Command.Service<WatchImport>()("sonar/web/Watch
   success: ImportsPageMessage,
   invalidates: () => [ImportReports.entry({})],
 }) {
-  static readonly layer = this.toLayer(
-    Effect.sync(() => {
-      const read = ({ importId }: { readonly importId: string }) =>
-        Effect.tryPromise({
-          try: () => api.importApi.get(importId),
-          catch: apiFailure,
-        });
-      return (args) =>
-        Effect.gen(function* () {
-          for (let attempt = 0; attempt < POLL_ATTEMPTS; attempt += 1) {
-            const report = yield* read(args).pipe(Effect.orDie);
-            if (isTerminal(report.status)) {
-              return ImportsPageMessage.CompletedWatchImport({ status: report.status });
-            }
-            yield* Effect.sleep(POLL_INTERVAL_MS);
-          }
-          return ImportsPageMessage.CompletedWatchImport({ status: "running" });
-        });
-    }),
+  static readonly layer = this.toLayer(({ importId }) =>
+    Effect.tryPromise({
+      try: () => api.importApi.get(importId),
+      catch: apiFailure,
+    }).pipe(
+      Effect.match({
+        onSuccess: (report) => ImportsPageMessage.CompletedWatchImport({ status: report.status }),
+        onFailure: (error) => ImportsPageMessage.FailedWatchImport({ message: errorText(error) }),
+      }),
+    ),
   );
 }
 
@@ -119,7 +106,11 @@ const ImportsPageNoDeps = ImportsPageDef.make({
             })
             .value(model.path)
             .on("input", ({ value }) => ImportsPageMessage.UpdatedPath({ path: value })),
-          h.button.attr("type", "submit").class("primary").children("Importer"),
+          h.button
+            .attr("type", "submit")
+            .class("primary")
+            .disabled(h.isRunning(StartImport))
+            .children("Importer"),
         ),
       h.div.class("panel").children(
         AsyncResult.match(h.queries.reports, {

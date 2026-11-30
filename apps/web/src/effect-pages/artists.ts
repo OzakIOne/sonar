@@ -1,7 +1,8 @@
-import { Component, Query, Subscription, UiSchema } from "@effect/ui";
+import { Command, Component, Query, Router, Subscription, UiSchema } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
 import { Effect, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
+import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
 
 const ArtistSchema = Schema.Struct({
@@ -78,9 +79,12 @@ const ArtistsPageNoDeps = Html.component({
     PressedPrevious: ($) => $.evolve({ selected: Math.max(0, $.model.selected - 1) }),
     PressedOpenSelected: ($) => {
       const artist = artistsOf($.queries.artists)[$.model.selected];
-      if (artist === undefined || typeof window === "undefined") return $.model;
-      window.location.assign(artistHref(artist.id));
-      return $.model;
+      if (artist === undefined) return $.model;
+      return $.run(
+        Router.push(AppRoute, AppRoute.Artist({ params: { artistId: artist.id } })).pipe(
+          Command.asNoop,
+        ),
+      );
     },
   },
   subscriptions: () => [

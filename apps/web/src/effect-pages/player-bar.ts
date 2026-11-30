@@ -6,14 +6,19 @@ import { Effect, Schema, Stream } from "effect";
 import { api } from "../lib/client.ts";
 import {
   cycleRepeat,
+  jumpTo,
   next,
   player,
   previous,
+  removeAt,
+  retry,
+  seekBy,
   seekTo,
   setVolume,
   toggleMute,
   togglePlay,
   toggleShuffle,
+  type PlaybackStatus,
   type PlayerState,
   type RepeatMode,
 } from "../lib/player.ts";
@@ -21,8 +26,11 @@ import {
 const t = createTranslator("fr");
 
 const Repeat = Schema.Literals(["off", "all", "one"]);
+const Status = Schema.Literals(["idle", "loading", "ready", "error"]);
 
 const VolumeStep = 0.05;
+const SkipSeconds = 10;
+const UpNextLimit = 6;
 
 const NowPlaying = Schema.NullOr(
   Schema.Struct({
@@ -36,15 +44,29 @@ const NowPlaying = Schema.NullOr(
   }),
 );
 
-const PlayerBarMessage = UiSchema.TaggedEnum({
+const UpNextEntry = Schema.Struct({
+  position: Schema.Number,
+  trackId: Schema.String,
+  title: Schema.String,
+  artists: Schema.String,
+  durationMs: Schema.Number,
+});
+
+type UpNext = typeof UpNextEntry.Type;
+
+export const PlayerBarMessage = UiSchema.TaggedEnum({
   ReadPlayer: {
     track: NowPlaying,
     playing: Schema.Boolean,
+    status: Status,
     position: Schema.Number,
+    buffered: Schema.Number,
     volume: Schema.Number,
     muted: Schema.Boolean,
     shuffle: Schema.Boolean,
     repeat: Repeat,
+    upNext: Schema.Array(UpNextEntry),
+    queueLength: Schema.Number,
   },
   ClickedToggle: {},
   ClickedNext: {},
@@ -52,8 +74,17 @@ const PlayerBarMessage = UiSchema.TaggedEnum({
   ClickedShuffle: {},
   ClickedRepeat: {},
   ClickedMute: {},
-  Sought: { seconds: Schema.Number },
+  ClickedRetry: {},
+  ClickedQueue: {},
+  ClickedHelp: {},
+  ClickedPanelClose: {},
+  SeekedBackward: {},
+  SeekedForward: {},
+  StartedScrub: { seconds: Schema.Number },
+  CommittedScrub: { seconds: Schema.Number },
   ChangedVolume: { volume: Schema.Number },
+  JumpedTo: { position: Schema.Number },
+  RemovedFromQueue: { position: Schema.Number },
   PressedShortcut: { key: Schema.String },
 });
 
@@ -72,9 +103,29 @@ const nowPlaying = (track: Track | null): typeof NowPlaying.Type =>
         durationMs: track.durationMs,
       };
 
+const upNextOf = (state: PlayerState): ReadonlyArray<UpNext> =>
+  state.order.slice(state.cursor + 1, state.cursor + 1 + UpNextLimit).flatMap((position) => {
+    const track = state.queue[position];
+    if (track === undefined) return [];
+    return [
+      {
+        position,
+        trackId: track.id,
+        title: track.title,
+        artists: track.artists.map((artist) => artist.name).join(" · "),
+        durationMs: track.durationMs,
+      },
+    ];
+  });
+
 const clock = (seconds: number): string => {
-  const total = Math.max(0, Math.floor(seconds));
+  const total = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+};
+
+const percent = (value: number, total: number): number => {
+  if (!Number.isFinite(value) || !Number.isFinite(total) || total <= 0) return 0;
+  return Math.min(100, Math.max(0, (value / total) * 100));
 };
 
 const restartOrPrevious = (): void => {
@@ -115,6 +166,15 @@ const noteIcon = [
   "M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
   "M21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
 ];
+const rewindIcon = ["M11 19 3 12l8-7v14z", "M21 19l-8-7 8-7v14z"];
+const forwardIcon = ["m13 5 8 7-8 7V5z", "M3 5l8 7-8 7V5z"];
+const helpIcon = [
+  "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z",
+  "M9.1 9a3 3 0 1 1 4.2 2.7c-.8.4-1.3 1.2-1.3 2.1v.2",
+  "M12 17h.01",
+];
+const closeIcon = ["m18 6-12 12", "m6 6 12 12"];
+const errorIcon = ["M12 8v5", "M12 16h.01", "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"];
 
 const repeatLabel = (mode: RepeatMode): string =>
   mode === "one"
@@ -165,12 +225,29 @@ const ToggleMuteOutput = Command.make("ToggleMuteOutput", {}, () =>
   }),
 );
 
-const SeekToPosition = Command.make(
+export const RetryStream = Command.make("RetryStream", {}, () =>
+  Effect.sync(() => {
+    retry();
+    return Component.noop;
+  }),
+);
+
+export const SeekToPosition = Command.make(
   "SeekToPosition",
   { args: { seconds: Schema.Number } },
   ({ seconds }) =>
     Effect.sync(() => {
       seekTo(seconds);
+      return Component.noop;
+    }),
+);
+
+export const SeekBySeconds = Command.make(
+  "SeekBySeconds",
+  { args: { delta: Schema.Number } },
+  ({ delta }) =>
+    Effect.sync(() => {
+      seekBy(delta);
       return Component.noop;
     }),
 );
@@ -181,6 +258,26 @@ const SetOutputVolume = Command.make(
   ({ volume }) =>
     Effect.sync(() => {
       setVolume(volume);
+      return Component.noop;
+    }),
+);
+
+export const JumpToQueuePosition = Command.make(
+  "JumpToQueuePosition",
+  { args: { position: Schema.Number } },
+  ({ position }) =>
+    Effect.sync(() => {
+      jumpTo(position);
+      return Component.noop;
+    }),
+);
+
+export const RemoveQueuePosition = Command.make(
+  "RemoveQueuePosition",
+  { args: { position: Schema.Number } },
+  ({ position }) =>
+    Effect.sync(() => {
+      removeAt(position);
       return Component.noop;
     }),
 );
@@ -217,10 +314,13 @@ const shortcutOf = (key: {
   if (key.alt && key.key === "ArrowUp") return "louder";
   if (key.alt && key.key === "ArrowDown") return "quieter";
   if (key.alt) return undefined;
+  if (key.key === "Escape") return "escape";
+  if (key.key === "?") return "help";
   const plain = key.key.toLowerCase();
   if (plain === "m") return "mute";
   if (plain === "s") return "shuffle";
   if (plain === "r") return "repeat";
+  if (plain === "f") return "queue";
   return undefined;
 };
 
@@ -229,60 +329,101 @@ const changeMessage = (state: PlayerState): PlayerEvents => {
   return PlayerBarMessage.ReadPlayer({
     track: nowPlaying(track),
     playing: state.playing,
+    status: state.status,
     position: state.position,
+    buffered: state.buffered,
     volume: state.volume,
     muted: state.muted,
     shuffle: state.shuffle,
     repeat: state.repeat,
+    upNext: upNextOf(state),
+    queueLength: state.queue.length,
   });
 };
 
 const playerFeed = (): Stream.Stream<PlayerEvents> =>
   player.changes().pipe(Stream.map(changeMessage));
 
+const statusLabel = (status: PlaybackStatus, playing: boolean): string => {
+  if (status === "error") return t("player.failed");
+  if (status === "loading") return t("player.buffering");
+  return playing ? t("player.pause") : t("player.play");
+};
+
 export const PlayerBar = Html.component({
   name: "PlayerBar",
   model: Schema.Struct({
     track: NowPlaying,
     playing: Schema.Boolean,
+    status: Status,
     position: Schema.Number,
+    buffered: Schema.Number,
     volume: Schema.Number,
     muted: Schema.Boolean,
     shuffle: Schema.Boolean,
     repeat: Repeat,
+    upNext: Schema.Array(UpNextEntry),
+    queueLength: Schema.Number,
+    scrub: Schema.NullOr(Schema.Number),
+    queueOpen: Schema.Boolean,
+    helpOpen: Schema.Boolean,
   }),
   message: PlayerBarMessage,
   restore: false,
 }).make({
-  init: () => ({
-    track: nowPlaying(player.current()),
-    playing: player.playing(),
-    position: player.position(),
-    volume: player.volume(),
-    muted: player.muted(),
-    shuffle: player.shuffle(),
-    repeat: player.repeat(),
-  }),
+  init: () => {
+    const state = player.state();
+    return {
+      track: nowPlaying(player.current()),
+      playing: state.playing,
+      status: state.status,
+      position: state.position,
+      buffered: state.buffered,
+      volume: state.volume,
+      muted: state.muted,
+      shuffle: state.shuffle,
+      repeat: state.repeat,
+      upNext: upNextOf(state),
+      queueLength: state.queue.length,
+      scrub: null,
+      queueOpen: false,
+      helpOpen: false,
+    };
+  },
   update: ($, message) =>
     PlayerBarMessage.match(message, {
-      ReadPlayer: ({ track, playing, position, volume, muted, shuffle, repeat }) => ({
-        track,
-        playing,
-        position,
-        volume,
-        muted,
-        shuffle,
-        repeat,
-      }),
+      ReadPlayer: (played) =>
+        $.evolve({
+          ...played,
+          scrub: played.track?.trackId === $.model.track?.trackId ? $.model.scrub : null,
+        }),
       ClickedToggle: () => $.run(TogglePlayback.make()),
       ClickedNext: () => $.run(SkipNext.make()),
       ClickedPrevious: () => $.run(SkipPrevious.make()),
       ClickedShuffle: () => $.run(ToggleShuffleMode.make()),
       ClickedRepeat: () => $.run(CycleRepeatMode.make()),
       ClickedMute: () => $.run(ToggleMuteOutput.make()),
-      Sought: ({ seconds }) => $.run(SeekToPosition.make({ seconds })),
+      ClickedRetry: () => $.run(RetryStream.make()),
+      ClickedQueue: () => $.evolve({ queueOpen: !$.model.queueOpen, helpOpen: false }),
+      ClickedHelp: () => $.evolve({ helpOpen: !$.model.helpOpen, queueOpen: false }),
+      ClickedPanelClose: () => $.evolve({ queueOpen: false, helpOpen: false }),
+      SeekedBackward: () => $.run(SeekBySeconds.make({ delta: -SkipSeconds })),
+      SeekedForward: () => $.run(SeekBySeconds.make({ delta: SkipSeconds })),
+      StartedScrub: ({ seconds }) => $.evolve({ scrub: seconds }),
+      CommittedScrub: ({ seconds }) =>
+        $.evolve({ scrub: null }).run(SeekToPosition.make({ seconds })),
       ChangedVolume: ({ volume }) => $.run(SetOutputVolume.make({ volume })),
-      PressedShortcut: ({ key }) => $.run(RunShortcut.make({ key })),
+      JumpedTo: ({ position }) =>
+        $.evolve({ queueOpen: false }).run(JumpToQueuePosition.make({ position })),
+      RemovedFromQueue: ({ position }) => $.run(RemoveQueuePosition.make({ position })),
+      PressedShortcut: ({ key }) =>
+        key === "escape"
+          ? $.evolve({ queueOpen: false, helpOpen: false })
+          : key === "queue"
+            ? $.evolve({ queueOpen: !$.model.queueOpen, helpOpen: false })
+            : key === "help"
+              ? $.evolve({ helpOpen: !$.model.helpOpen, queueOpen: false })
+              : $.run(RunShortcut.make({ key })),
     }),
   subscriptions: () => [
     Subscription.make("player", playerFeed()),
@@ -301,6 +442,7 @@ export const PlayerBar = Html.component({
     if (track === null) return h.span.attr("hidden", "");
     const durationMs = Math.max(track.durationMs, 1000);
     const duration = durationMs / 1000;
+    const shown = model.scrub ?? model.position;
     const cover =
       track.coverId === null
         ? h.div
@@ -312,7 +454,28 @@ export const PlayerBar = Html.component({
             alt: t("player.cover"),
             loading: "lazy",
           });
+    const playButton =
+      model.status === "error"
+        ? h.button
+            .attr("type", "button")
+            .class("player-btn", "player-btn--play", "player-btn--error")
+            .attr("aria-label", t("player.retry"))
+            .attr("title", t("player.retry"))
+            .on("click", PlayerBarMessage.ClickedRetry())
+            .children(icon(h, errorIcon))
+        : h.button
+            .attr("type", "button")
+            .class("player-btn", "player-btn--play", model.status === "loading" && "loading")
+            .attr("aria-label", model.playing ? t("player.pause") : t("player.play"))
+            .attr("title", model.playing ? t("player.pause") : t("player.play"))
+            .on("click", PlayerBarMessage.ClickedToggle())
+            .children(icon(h, model.playing ? pauseIcon : playIcon));
     return h.footer.class("player").children(
+      h.span
+        .class("visually-hidden")
+        .attr("role", "status")
+        .attr("aria-live", "polite")
+        .children(statusLabel(model.status, model.playing)),
       h.div.class("player-now").children(
         cover,
         h.div.class("player-meta").children(
@@ -345,11 +508,19 @@ export const PlayerBar = Html.component({
             .children(icon(h, previousIcon)),
           h.button
             .attr("type", "button")
-            .class("player-btn", "player-btn--play")
-            .attr("aria-label", model.playing ? t("player.pause") : t("player.play"))
-            .attr("title", model.playing ? t("player.pause") : t("player.play"))
-            .on("click", PlayerBarMessage.ClickedToggle())
-            .children(icon(h, model.playing ? pauseIcon : playIcon)),
+            .class("player-btn", "player-btn--skip")
+            .attr("aria-label", t("player.seekBack"))
+            .attr("title", t("player.seekBack"))
+            .on("click", PlayerBarMessage.SeekedBackward())
+            .children(icon(h, rewindIcon)),
+          playButton,
+          h.button
+            .attr("type", "button")
+            .class("player-btn", "player-btn--skip")
+            .attr("aria-label", t("player.seekForward"))
+            .attr("title", t("player.seekForward"))
+            .on("click", PlayerBarMessage.SeekedForward())
+            .children(icon(h, forwardIcon)),
           h.button
             .attr("type", "button")
             .class("player-btn")
@@ -372,16 +543,32 @@ export const PlayerBar = Html.component({
             ),
         ),
         h.div.class("player-seek").children(
-          h.span.class("player-time").children(clock(model.position)),
-          h.input
-            .class("player-range")
-            .attr("type", "range")
-            .attr("min", "0")
-            .attr("max", String(Math.round(duration)))
-            .attr("step", "1")
-            .attr("aria-label", t("player.seek"))
-            .value(String(Math.min(Math.round(model.position), Math.round(duration))))
-            .on("input", ({ value }) => PlayerBarMessage.Sought({ seconds: Number(value) })),
+          h.span.class("player-time").children(clock(shown)),
+          h.div.class("player-seek-bar").children(
+            h.div
+              .class("player-seek-track")
+              .attr("aria-hidden", "true")
+              .children(
+                h.div
+                  .class("player-seek-buffer")
+                  .style({ width: `${percent(model.buffered, duration)}%` }),
+                h.div.class("player-seek-played").style({ width: `${percent(shown, duration)}%` }),
+                h.div.class("player-seek-thumb").style({ left: `${percent(shown, duration)}%` }),
+              ),
+            h.input
+              .class("player-range", "player-range--overlay")
+              .attr("type", "range")
+              .attr("min", "0")
+              .attr("max", String(Math.round(duration)))
+              .attr("step", "1")
+              .attr("aria-label", t("player.seek"))
+              .attr("aria-valuetext", `${clock(shown)} / ${clock(duration)}`)
+              .value(String(Math.min(Math.round(shown), Math.round(duration))))
+              .on("input", ({ value }) => PlayerBarMessage.StartedScrub({ seconds: Number(value) }))
+              .on("change", ({ value }) =>
+                PlayerBarMessage.CommittedScrub({ seconds: Number(value) }),
+              ),
+          ),
           h.span.class("player-time").children(clock(duration)),
         ),
       ),
@@ -403,13 +590,99 @@ export const PlayerBar = Html.component({
           .attr("aria-label", t("player.volume"))
           .value(String(model.muted ? 0 : model.volume))
           .on("input", ({ value }) => PlayerBarMessage.ChangedVolume({ volume: Number(value) })),
-        h.a
-          .class("player-btn")
-          .attr("href", "/queue")
-          .attr("aria-label", t("player.queue", { count: player.queue().length }))
-          .attr("title", t("player.queue", { count: player.queue().length }))
+        h.span
+          .class("player-volume-value")
+          .attr("title", t("player.volumeValue", { value: Math.round(model.volume * 100) }))
+          .children(`${Math.round((model.muted ? 0 : model.volume) * 100)}%`),
+        h.button
+          .attr("type", "button")
+          .class("player-btn", model.queueOpen && "active")
+          .attr("aria-expanded", model.queueOpen ? "true" : "false")
+          .attr("aria-label", t("player.queue", { count: model.queueLength }))
+          .attr("title", t("player.queue", { count: model.queueLength }))
+          .on("click", PlayerBarMessage.ClickedQueue())
           .children(icon(h, queueIcon)),
+        h.button
+          .attr("type", "button")
+          .class("player-btn", model.helpOpen && "active")
+          .attr("aria-expanded", model.helpOpen ? "true" : "false")
+          .attr("aria-label", t("player.shortcutsTitle"))
+          .attr("title", t("player.shortcutsTitle"))
+          .on("click", PlayerBarMessage.ClickedHelp())
+          .children(icon(h, helpIcon)),
       ),
+      model.queueOpen
+        ? h.div
+            .class("player-panel", "player-panel--queue")
+            .attr("role", "dialog")
+            .attr("aria-label", t("player.upNext"))
+            .children(
+              h.div
+                .class("player-panel-head")
+                .children(
+                  h.span.children(t("player.upNext")),
+                  h.button
+                    .attr("type", "button")
+                    .class("player-panel-close")
+                    .attr("aria-label", t("player.closePanel"))
+                    .on("click", PlayerBarMessage.ClickedPanelClose())
+                    .children(icon(h, closeIcon)),
+                ),
+              model.upNext.length === 0
+                ? h.p.class("player-panel-empty").children(t("queue.empty"))
+                : h.ol.class("player-panel-list").children(
+                    model.upNext.map((entry) =>
+                      h.li
+                        .key(entry.trackId)
+                        .class("player-panel-row")
+                        .children(
+                          h.button
+                            .attr("type", "button")
+                            .class("player-panel-title")
+                            .attr("aria-label", t("player.skipTo", { title: entry.title }))
+                            .on("click", PlayerBarMessage.JumpedTo({ position: entry.position }))
+                            .children(
+                              h.span.children(entry.title),
+                              h.small.children(entry.artists),
+                            ),
+                          h.span
+                            .class("player-panel-time")
+                            .children(clock(entry.durationMs / 1000)),
+                          h.button
+                            .attr("type", "button")
+                            .class("player-panel-remove")
+                            .attr("aria-label", t("player.removeFromQueue", { title: entry.title }))
+                            .on(
+                              "click",
+                              PlayerBarMessage.RemovedFromQueue({ position: entry.position }),
+                            )
+                            .children(icon(h, closeIcon)),
+                        ),
+                    ),
+                  ),
+              h.a.class("player-panel-link").attr("href", "/queue").children(t("player.fullQueue")),
+            )
+        : h.span.attr("hidden", ""),
+      model.helpOpen
+        ? h.div
+            .class("player-panel", "player-panel--help")
+            .attr("role", "dialog")
+            .attr("aria-label", t("player.shortcutsTitle"))
+            .children(
+              h.div
+                .class("player-panel-head")
+                .children(
+                  h.span.children(t("player.shortcutsTitle")),
+                  h.button
+                    .attr("type", "button")
+                    .class("player-panel-close")
+                    .attr("aria-label", t("player.closePanel"))
+                    .on("click", PlayerBarMessage.ClickedPanelClose())
+                    .children(icon(h, closeIcon)),
+                ),
+              h.p.class("player-panel-text").children(t("player.shortcuts")),
+            )
+        : h.span.attr("hidden", ""),
     );
   },
 });

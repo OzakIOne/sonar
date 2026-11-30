@@ -9,12 +9,16 @@ export type RepeatMode = "off" | "all" | "one";
 
 export type AdvanceResult = "changed" | "restart" | "stopped";
 
+export type PlaybackStatus = "idle" | "loading" | "ready" | "error";
+
 export interface PlayerState {
   readonly queue: ReadonlyArray<Track>;
   readonly order: ReadonlyArray<number>;
   readonly cursor: number;
   readonly playing: boolean;
+  readonly status: PlaybackStatus;
   readonly position: number;
+  readonly buffered: number;
   readonly volume: number;
   readonly muted: boolean;
   readonly shuffle: boolean;
@@ -78,7 +82,9 @@ const initialState: PlayerState = {
   order: [],
   cursor: -1,
   playing: false,
+  status: "idle",
   position: 0,
+  buffered: 0,
   volume: storedVolume(),
   muted: storedMuted(),
   shuffle: false,
@@ -106,6 +112,8 @@ const at = (state: PlayerState, order: ReadonlyArray<number>, cursor: number): P
   order,
   cursor,
   position: 0,
+  buffered: 0,
+  status: "loading",
   scrobbled: false,
   playing: order.length > 0,
 });
@@ -176,6 +184,27 @@ const recordPosition = (value: number): void => {
   write((current) => ({ ...current, position: value, scrobbled: current.scrobbled || crossed }));
   if (crossed && track !== null) completeScrobble(track, value);
   updateMediaPosition(value);
+};
+
+const bufferedEnd = (element: HTMLAudioElement): number => {
+  const ranges = element.buffered;
+  for (let index = 0; index < ranges.length; index += 1) {
+    const start = ranges.start(index);
+    const end = ranges.end(index);
+    if (element.currentTime >= start && element.currentTime <= end) return end;
+  }
+  return 0;
+};
+
+const recordBuffered = (element: HTMLAudioElement): void => {
+  const end = bufferedEnd(element);
+  if (read().buffered === end) return;
+  write((current) => ({ ...current, buffered: end }));
+};
+
+const setStatus = (status: PlaybackStatus): void => {
+  if (read().status === status) return;
+  write((current) => ({ ...current, status }));
 };
 
 const playElement = (): void => {
@@ -271,9 +300,31 @@ const bindAudio = (): HTMLAudioElement | undefined => {
   created.volume = read().volume;
   created.muted = read().muted;
   created.addEventListener("play", () => markPlaying(true));
+  created.addEventListener("playing", () => {
+    setStatus("ready");
+    recordBuffered(created);
+  });
+  created.addEventListener("canplay", () => {
+    setStatus("ready");
+    recordBuffered(created);
+  });
+  created.addEventListener("waiting", () => setStatus("loading"));
+  created.addEventListener("stalled", () => setStatus("loading"));
+  created.addEventListener("error", () => {
+    if (currentOf(read()) === null) return;
+    setStatus("error");
+    markPlaying(false);
+  });
   created.addEventListener("pause", () => markPlaying(false));
-  created.addEventListener("timeupdate", () => recordPosition(created.currentTime));
-  created.addEventListener("seeked", () => recordPosition(created.currentTime));
+  created.addEventListener("timeupdate", () => {
+    recordPosition(created.currentTime);
+    recordBuffered(created);
+  });
+  created.addEventListener("progress", () => recordBuffered(created));
+  created.addEventListener("seeked", () => {
+    recordPosition(created.currentTime);
+    recordBuffered(created);
+  });
   created.addEventListener("ended", () => {
     advance();
   });
@@ -290,6 +341,7 @@ const silence = (): void => {
   element.removeAttribute("src");
   element.load();
   releaseSource();
+  write((current) => ({ ...current, status: "idle", buffered: 0 }));
   const mediaSession = mediaSessionOf();
   if (mediaSession !== undefined) mediaSession.metadata = null;
 };
@@ -300,6 +352,7 @@ const load = (track: Track): void => {
   const token = generation;
   if (element === undefined) return;
   element.pause();
+  setStatus("loading");
   void streamUrlFor(track).then((url) => {
     if (token !== generation) {
       if (url.startsWith("blob:")) URL.revokeObjectURL(url);
@@ -344,13 +397,20 @@ export const player = {
   index: (): number => queueIndexOf(read()),
   current: (): Track | null => playerRegistry.get(folded),
   playing: (): boolean => read().playing,
+  status: (): PlaybackStatus => read().status,
   position: (): number => read().position,
+  buffered: (): number => read().buffered,
   volume: (): number => read().volume,
   muted: (): boolean => read().muted,
   shuffle: (): boolean => read().shuffle,
   repeat: (): RepeatMode => read().repeat,
   changes: snapshots,
   states: (): Stream.Stream<Track | null> => AtomRegistry.toStream(playerRegistry, folded),
+};
+
+export const retry = (): void => {
+  loadedTrackId = null;
+  write((state) => ({ ...state, status: "loading", buffered: 0 }));
 };
 
 export const playQueue = (tracks: ReadonlyArray<Track>, start: number): void => {
@@ -402,6 +462,8 @@ export const removeAt = (position: number): void => {
         order: [],
         cursor: -1,
         position: 0,
+        buffered: 0,
+        status: "idle",
         scrobbled: false,
         playing: false,
       };
@@ -422,6 +484,8 @@ export const clearQueue = (): void => {
     order: [],
     cursor: -1,
     position: 0,
+    buffered: 0,
+    status: "idle",
     scrobbled: false,
     playing: false,
   }));

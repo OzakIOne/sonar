@@ -1,0 +1,175 @@
+import { Component } from "@effect/ui";
+import { Story } from "@effect/ui/testing";
+import { Effect } from "effect";
+import { expect, test } from "vitest";
+import {
+  JumpToQueuePosition,
+  PlayerBar,
+  PlayerBarMessage,
+  RemoveQueuePosition,
+  RetryStream,
+  SeekBySeconds,
+  SeekToPosition,
+} from "./player-bar.ts";
+
+const reading = (overrides: Record<string, unknown> = {}) =>
+  PlayerBarMessage.ReadPlayer({
+    track: {
+      trackId: "t1",
+      title: "Nuit Blanche",
+      artists: "QB9",
+      albumId: "a1",
+      albumTitle: "NB",
+      coverId: null,
+      durationMs: 200_000,
+    },
+    playing: true,
+    status: "ready",
+    position: 20,
+    buffered: 60,
+    volume: 0.5,
+    muted: false,
+    shuffle: false,
+    repeat: "off",
+    upNext: [
+      {
+        position: 1,
+        trackId: "t2",
+        title: "Deuxième",
+        artists: "DollWog",
+        durationMs: 180_000,
+      },
+    ],
+    queueLength: 3,
+    ...overrides,
+  });
+
+test("player bar: a read keeps the panels open and the preview survives the playback ticks", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* Story.make(PlayerBar, {});
+        s.send(reading()).expectNone();
+        s.send(PlayerBarMessage.ClickedQueue()).expectNone();
+        s.send(PlayerBarMessage.StartedScrub({ seconds: 120 })).expectNone();
+        expect(s.model.queueOpen).toBe(true);
+        expect(s.model.scrub).toBe(120);
+
+        s.send(reading({ position: 21 })).expectNone();
+        expect(s.model.position).toBe(21);
+        expect(s.model.queueOpen).toBe(true);
+        expect(s.model.scrub).toBe(120);
+
+        s.send(
+          reading({
+            track: {
+              trackId: "t9",
+              title: "Autre",
+              artists: "Étienne",
+              albumId: null,
+              albumTitle: null,
+              coverId: null,
+              durationMs: 180_000,
+            },
+          }),
+        ).expectNone();
+        expect(s.model.scrub).toBeNull();
+      }),
+    ),
+  );
+});
+
+test("player bar: one panel is open at a time and escape closes it", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* Story.make(PlayerBar, {});
+        s.send(reading()).expectNone();
+        s.send(PlayerBarMessage.ClickedHelp()).expectNone();
+        expect(s.model.helpOpen).toBe(true);
+        expect(s.model.queueOpen).toBe(false);
+
+        s.send(PlayerBarMessage.ClickedQueue()).expectNone();
+        expect(s.model.queueOpen).toBe(true);
+        expect(s.model.helpOpen).toBe(false);
+
+        s.send(PlayerBarMessage.PressedShortcut({ key: "escape" })).expectNone();
+        expect(s.model.queueOpen).toBe(false);
+      }),
+    ),
+  );
+});
+
+test("player bar: scrubbing previews, then commits a seek", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* Story.make(PlayerBar, {});
+        s.send(reading()).expectNone();
+        s.send(PlayerBarMessage.StartedScrub({ seconds: 95 })).expectNone();
+        expect(s.model.scrub).toBe(95);
+        expect(s.pending).toHaveLength(0);
+
+        s.send(PlayerBarMessage.CommittedScrub({ seconds: 95 })).expectExact(SeekToPosition);
+        expect(s.pending[0]?.command.args).toEqual({ seconds: 95 });
+        s.resolve(SeekToPosition, Component.noop);
+        expect(s.model.scrub).toBeNull();
+      }),
+    ),
+  );
+});
+
+test("player bar: the skip buttons seek ten seconds either way", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* Story.make(PlayerBar, {});
+        s.send(reading()).expectNone();
+
+        s.send(PlayerBarMessage.SeekedBackward()).expectExact(SeekBySeconds);
+        expect(s.pending[0]?.command.args).toEqual({ delta: -10 });
+        s.resolve(SeekBySeconds, Component.noop);
+
+        s.send(PlayerBarMessage.SeekedForward()).expectExact(SeekBySeconds);
+        expect(s.pending[0]?.command.args).toEqual({ delta: 10 });
+        s.resolve(SeekBySeconds, Component.noop);
+      }),
+    ),
+  );
+});
+
+test("player bar: the queue panel removes a row and jumps to one", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* Story.make(PlayerBar, {});
+        s.send(reading()).expectNone();
+        s.send(PlayerBarMessage.ClickedQueue()).expectNone();
+
+        s.send(PlayerBarMessage.RemovedFromQueue({ position: 2 })).expectExact(RemoveQueuePosition);
+        expect(s.pending[0]?.command.args).toEqual({ position: 2 });
+        s.resolve(RemoveQueuePosition, Component.noop);
+        expect(s.model.queueOpen).toBe(true);
+
+        s.send(PlayerBarMessage.JumpedTo({ position: 1 })).expectExact(JumpToQueuePosition);
+        expect(s.pending[0]?.command.args).toEqual({ position: 1 });
+        s.resolve(JumpToQueuePosition, Component.noop);
+        expect(s.model.queueOpen).toBe(false);
+      }),
+    ),
+  );
+});
+
+test("player bar: an error state offers a retry and it runs the command", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* Story.make(PlayerBar, {});
+        s.send(reading({ status: "error", playing: false })).expectNone();
+        expect(s.model.status).toBe("error");
+        s.send(PlayerBarMessage.ClickedRetry()).expectExact(RetryStream);
+        s.resolve(RetryStream, Component.noop);
+      }),
+    ),
+  );
+});

@@ -85,6 +85,43 @@ test("la barre de lecture pilote piste, modes, volume et position", async ({ pag
 
   await page.screenshot({ path: `${shots}/player-controls.png` });
 
+  await player.getByRole("button", { name: "Avancer de 10 secondes" }).click();
+  await expect.poll(() => positionSeconds(page)).toBeGreaterThan(0);
+  const skipped = await positionSeconds(page);
+  await player.getByRole("button", { name: "Reculer de 10 secondes" }).click();
+  await expect.poll(() => positionSeconds(page)).toBeLessThan(skipped);
+
+  await expect(player.locator(".player-seek-buffer")).toBeVisible();
+  await expect(player.locator(".player-volume-value")).toHaveText(/^\d+%$/);
+
+  const queueToggle = player.getByRole("button", { name: /File d'attente/ });
+  await expect(queueToggle).toHaveAttribute("aria-expanded", "false");
+  await queueToggle.click();
+  await expect(queueToggle).toHaveAttribute("aria-expanded", "true");
+  const queuePanel = player.locator(".player-panel--queue");
+  await expect(queuePanel).toBeVisible();
+  await expect
+    .poll(() => queuePanel.evaluate((element) => getComputedStyle(element).opacity))
+    .toBe("1");
+  const ahead = queuePanel.locator(".player-panel-row");
+  await expect(ahead.first()).toBeVisible();
+  const aheadTitle = await ahead.first().locator(".player-panel-title span").innerText();
+  await page.screenshot({ path: `${shots}/player-queue-panel.png` });
+
+  await ahead.first().getByRole("button").first().click();
+  await expect(page.locator(".player-title")).toHaveText(aheadTitle);
+  await expect(queuePanel).toBeHidden();
+
+  await player.getByRole("button", { name: /File d'attente/ }).click();
+  await page.keyboard.press("Escape");
+  await expect(queuePanel).toBeHidden();
+
+  await player.getByRole("button", { name: "Raccourcis" }).click();
+  const helpPanel = player.locator(".player-panel--help");
+  await expect(helpPanel).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(helpPanel).toBeHidden();
+
   await page.getByRole("link", { name: "File d'attente" }).first().click();
   await expect(page.getByRole("heading", { name: "File d'attente" })).toBeVisible();
   const rows = page.locator(".panel .row");
@@ -97,4 +134,32 @@ test("la barre de lecture pilote piste, modes, volume et position", async ({ pag
   await expect(page.locator(".player-title")).toHaveText(secondRowTitle);
   await expect(rows.nth(1)).toHaveClass(/selected/);
   await page.screenshot({ path: `${shots}/player-queue.png` });
+});
+
+test.describe("la barre de lecture tient sur un téléphone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test("la barre reste utilisable et la file s'ouvre en plein largeur", async ({ page }) => {
+    await page.getByRole("link", { name: "Bibliothèque" }).first().click();
+    await expect(page.getByRole("heading", { name: "Bibliothèque" })).toBeVisible();
+    await page.getByRole("button", { name: /Lire / }).first().click();
+
+    const player = page.locator(".player");
+    await expect(player).toBeVisible();
+    for (const name of ["Précédent", "Suivant", "Lecture aléatoire", "Couper le son"]) {
+      await expect(player.getByRole("button", { name })).toBeVisible();
+    }
+    const play = player.getByRole("button", { name: "Pause" });
+    const box = await play.boundingBox();
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(40);
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(40);
+
+    await player.getByRole("button", { name: /File d'attente/ }).click();
+    const panel = page.locator(".player-panel--queue");
+    await expect(panel).toBeVisible();
+    const panelBox = await panel.boundingBox();
+    const viewport = page.viewportSize();
+    expect(panelBox?.width ?? 0).toBeGreaterThan((viewport?.width ?? 0) * 0.8);
+    await page.screenshot({ path: `${shots}/player-mobile.png` });
+  });
 });

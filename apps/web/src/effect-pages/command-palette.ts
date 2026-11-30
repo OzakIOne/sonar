@@ -1,5 +1,6 @@
 import { Command, Component, Mount, Query, Router, UiSchema } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
+import { Dialog } from "@effect/ui-kit";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -10,6 +11,7 @@ import { ApiFailure, fetchFailure } from "./queries.ts";
 import { Track } from "./schemas.ts";
 
 const t = createTranslator("fr");
+const SequenceWindow = "700 millis";
 const SearchResults = Schema.Struct({
   tracks: Schema.Array(Track),
   albums: Schema.Array(
@@ -40,22 +42,29 @@ class SearchLibrary extends Query.Service<SearchLibrary>()("commandPalette/Searc
   );
 }
 
-const entries = [
-  { route: AppRoute.Library(), label: t("nav.library"), key: "l" },
-  { route: AppRoute.Albums(), label: t("nav.albums"), key: "a" },
-  { route: AppRoute.Artists(), label: t("nav.artists"), key: "r" },
-  { route: AppRoute.Tags(), label: t("nav.tags"), key: "t" },
-  { route: AppRoute.Playlists(), label: t("nav.playlists"), key: "p" },
-  { route: AppRoute.Discover(), label: t("nav.discover"), key: "d" },
-  { route: AppRoute.Query(), label: t("nav.query"), key: "q" },
-  { route: AppRoute.Queue(), label: t("nav.queue"), key: "f" },
-  { route: AppRoute.Offline(), label: t("nav.offline"), key: "o" },
-  { route: AppRoute.Settings(), label: t("nav.settings"), key: "s" },
-];
+const destinations = [
+  { key: "l", route: () => AppRoute.Library(), label: () => t("nav.library") },
+  { key: "a", route: () => AppRoute.Albums(), label: () => t("nav.albums") },
+  { key: "r", route: () => AppRoute.Artists(), label: () => t("nav.artists") },
+  { key: "t", route: () => AppRoute.Tags(), label: () => t("nav.tags") },
+  { key: "p", route: () => AppRoute.Playlists(), label: () => t("nav.playlists") },
+  { key: "d", route: () => AppRoute.Discover(), label: () => t("nav.discover") },
+  { key: "q", route: () => AppRoute.Query(), label: () => t("nav.query") },
+  { key: "f", route: () => AppRoute.Queue(), label: () => t("nav.queue") },
+  { key: "o", route: () => AppRoute.Offline(), label: () => t("nav.offline") },
+  { key: "s", route: () => AppRoute.Settings(), label: () => t("nav.settings") },
+] as const;
+
+const destinationOf = (key: string) => destinations.find((destination) => destination.key === key);
 
 const Message = UiSchema.TaggedEnum({
-  PressedToggle: {},
+  PressedPaletteToggle: {},
   PressedEscape: {},
+  PressedSequenceStart: {},
+  PressedSequenceStep: { key: Schema.String, armed: Schema.Boolean },
+  RequestedOpenPalette: { triggerId: Schema.NullOr(Schema.String) },
+  RequestedClosePalette: { reason: Schema.NullOr(Schema.String) },
+  SettledPalette: {},
   MovedSelection: { delta: Schema.Number },
   UpdatedQuery: { query: Schema.String },
   HoveredRow: { index: Schema.Number },
@@ -63,12 +72,18 @@ const Message = UiSchema.TaggedEnum({
   PickedRoute: { route: AppRoute },
 });
 
-const closed = () => ({ open: false, query: "", selected: 0 });
+const closed = () => ({ open: false, query: "", selected: 0, pendingPrefix: false });
 const FocusPalette = Mount.make("FocusPalette", {}, (input: HTMLInputElement) =>
   Effect.sync(() => input.focus()).pipe(Effect.as(Component.noop)),
 );
 const PlayTrack = Command.make("PlayPaletteTrack", { args: { track: Track } }, ({ track }) =>
   Effect.sync(() => playQueue([track], 0)).pipe(Effect.as(Component.noop)),
+);
+const EndSequenceWindow = Command.make("EndSequenceWindow", {}, () =>
+  Effect.sleep(SequenceWindow).pipe(
+    Effect.as(Message.SettledPalette()),
+    Effect.ensuring(Effect.void),
+  ),
 );
 
 const rowsOf = (
@@ -78,14 +93,14 @@ const rowsOf = (
   const matched = AsyncResult.isSuccess(result) ? result.value : noResults;
   const needle = query.trim().toLowerCase();
   return [
-    ...entries
-      .filter((row) => row.label.toLowerCase().includes(needle))
-      .map((row) => ({
+    ...destinations
+      .filter((destination) => destination.label().toLowerCase().includes(needle))
+      .map((destination) => ({
         kind: "route" as const,
-        id: row.key,
-        label: row.label,
-        hint: `g ${row.key}`,
-        route: row.route,
+        id: destination.key,
+        label: destination.label(),
+        hint: `g ${destination.key}`,
+        route: destination.route(),
       })),
     ...matched.tracks.map((track) => ({
       kind: "track" as const,
@@ -114,9 +129,25 @@ const rowsOf = (
 const routeCommand = (route: typeof AppRoute.Type) =>
   Router.push(AppRoute, route).pipe(Command.asNoop);
 
+const isGoKey = (key: {
+  key: string;
+  ctrl: boolean;
+  meta: boolean;
+  alt: boolean;
+  shift: boolean;
+}) => key.key.toLowerCase() === "g" && !key.ctrl && !key.meta && !key.alt;
+
+const isPlainKey = (key: { ctrl: boolean; meta: boolean; alt: boolean }) =>
+  !key.ctrl && !key.meta && !key.alt;
+
 export const CommandPalette = Html.component({
   name: "CommandPalette",
-  model: Schema.Struct({ open: Schema.Boolean, query: Schema.String, selected: Schema.Number }),
+  model: Schema.Struct({
+    open: Schema.Boolean,
+    query: Schema.String,
+    selected: Schema.Number,
+    pendingPrefix: Schema.Boolean,
+  }),
   message: Message,
   restore: false,
   queries: {
@@ -131,14 +162,25 @@ export const CommandPalette = Html.component({
   .make({
     init: closed,
     update: {
-      PressedToggle: ($) => ($.model.open ? closed() : $.evolve({ open: true })),
-      PressedEscape: closed,
-      UpdatedQuery: ($, { query }) => $.evolve({ query, selected: 0 }),
-      HoveredRow: ($, { index }) => $.evolve({ selected: index }),
+      PressedPaletteToggle: ($) => $.evolve($.model.open ? closed() : { open: true }),
+      PressedEscape: ($) => ($.model.open ? $.evolve(closed()) : $.model),
+      PressedSequenceStart: ($) =>
+        $.evolve({ pendingPrefix: true }).run(EndSequenceWindow.make({})),
+      PressedSequenceStep: ($, { key, armed }) => {
+        const destination = armed ? destinationOf(key) : undefined;
+        return destination === undefined
+          ? $.evolve({ pendingPrefix: false })
+          : $.evolve(closed()).run(routeCommand(destination.route()));
+      },
+      RequestedOpenPalette: ($) => $.evolve({ open: true }),
+      RequestedClosePalette: () => closed(),
+      SettledPalette: ($) => $.evolve({ pendingPrefix: false }),
       MovedSelection: ($, { delta }) => {
         const lastIndex = Math.max(0, rowsOf($.model.query, $.queries.results).length - 1);
         return $.evolve({ selected: Math.max(0, Math.min(lastIndex, $.model.selected + delta)) });
       },
+      UpdatedQuery: ($, { query }) => $.evolve({ query, selected: 0 }),
+      HoveredRow: ($, { index }) => $.evolve({ selected: index }),
       PickedRow: ($, { index }) => {
         const row = rowsOf($.model.query, $.queries.results)[index];
         if (!row) return $.model;
@@ -153,49 +195,78 @@ export const CommandPalette = Html.component({
       HtmlSubscription.onDocument(
         "keydown",
         (key) => {
-          if ((key.ctrl || key.meta) && key.key.toLowerCase() === "k")
-            return Message.PressedToggle();
-          if (!model.open || key.defaultPrevented) return undefined;
-          if (key.key === "Escape") return Message.PressedEscape();
-          if (key.key === "ArrowDown") return Message.MovedSelection({ delta: 1 });
-          if (key.key === "ArrowUp") return Message.MovedSelection({ delta: -1 });
-          if (key.key === "Enter") return Message.PickedRow({ index: model.selected });
-          return undefined;
+          if (key.defaultPrevented || key.composing) return undefined;
+          if ((key.ctrl || key.meta) && !key.alt && key.key.toLowerCase() === "k") {
+            return Message.PressedPaletteToggle();
+          }
+          if (model.open) {
+            if (key.ctrl || key.meta || key.alt) return undefined;
+            if (key.key === "Escape") return Message.PressedEscape();
+            if (key.key === "ArrowDown") return Message.MovedSelection({ delta: 1 });
+            if (key.key === "ArrowUp") return Message.MovedSelection({ delta: -1 });
+            if (key.key === "Enter") return Message.PickedRow({ index: model.selected });
+            return undefined;
+          }
+          if (key.editable || key.repeat) return undefined;
+          if (!isPlainKey(key)) return undefined;
+          if (model.pendingPrefix) {
+            return isGoKey(key)
+              ? Message.PressedSequenceStep({ key: "g", armed: false })
+              : Message.PressedSequenceStep({ key: key.key.toLowerCase(), armed: true });
+          }
+          return isGoKey(key) ? Message.PressedSequenceStart() : undefined;
         },
         { preventDefault: true },
       ),
     ],
-    view: (h, model) =>
-      !model.open
-        ? h.span.attr("hidden", "")
-        : h.div.class("palette-backdrop").children(
-            h.button
-              .class("palette-dismiss")
-              .attr("type", "button")
-              .attr("aria-label", "Fermer la palette")
-              .on("click", Message.PressedEscape()),
-            h.section
-              .class("palette")
-              .attr("aria-label", "Palette de commandes")
+    view: (h, model) => {
+      const dialog = Dialog(h, {
+        props: { open: model.open },
+        onEmit: {
+          RequestedOpen: ({ triggerId }) => Message.RequestedOpenPalette({ triggerId }),
+          RequestedClose: ({ reason }) => Message.RequestedClosePalette({ reason }),
+          Settled: () => Message.SettledPalette(),
+        },
+        view: (paletteDialog) => {
+          const portal = paletteDialog.portal(h.dialog);
+          if (portal === undefined) return h.span.attr("hidden", "");
+          const backdrop = paletteDialog.backdrop(h.div.class("palette-backdrop"));
+          return portal.children(
+            backdrop?.on("click", Message.PressedEscape()),
+            paletteDialog
+              .viewport(h.div.class("palette-viewport").attr("role", "presentation"))
               .children(
-                h.input
-                  .attr("aria-label", t("nav.search"))
-                  .onMount(FocusPalette())
-                  .attr("placeholder", "Aller à… ou chercher un titre, un album, un artiste")
-                  .value(model.query)
-                  .on("input", ({ value }) => Message.UpdatedQuery({ query: value })),
-                h.div.class("palette-list").children(
-                  rowsOf(model.query, h.queries.results).map((row, index) =>
-                    h.button
-                      .key(`${row.kind}:${row.id}`)
-                      .attr("type", "button")
-                      .class("palette-row", index === model.selected && "selected")
-                      .on("mouseenter", Message.HoveredRow({ index }))
-                      .on("click", Message.PickedRow({ index }))
-                      .children(h.span(row.label), h.span.class("mono muted").children(row.hint)),
+                paletteDialog
+                  .popup(h.div.class("palette"))
+                  .attr("role", "region")
+                  .attr("aria-label", "Palette de commandes")
+                  .children(
+                    h.input
+                      .attr("aria-label", t("nav.search"))
+                      .onMount(FocusPalette())
+                      .attr("placeholder", "Aller à… ou chercher un titre, un album, un artiste")
+                      .value(model.query)
+                      .on("input", ({ value }) => Message.UpdatedQuery({ query: value })),
+                    h.div.class("palette-list").children(
+                      rowsOf(model.query, h.queries.results).map((row, index) =>
+                        h.button
+                          .key(`${row.kind}:${row.id}`)
+                          .attr("type", "button")
+                          .class("palette-row", index === model.selected && "selected")
+                          .on("mouseenter", Message.HoveredRow({ index }))
+                          .on("click", Message.PickedRow({ index }))
+                          .children(
+                            h.span(row.label),
+                            h.span.class("mono muted").children(row.hint),
+                          ),
+                      ),
+                    ),
                   ),
-                ),
               ),
-          ),
+          );
+        },
+      });
+      return h.div.class("palette-root").children(dialog);
+    },
   })
   .pipe(Component.provide(SearchLibrary.layer));

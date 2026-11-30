@@ -2,12 +2,11 @@ import type { User } from "@sonar/api-client";
 import { api } from "./client.ts";
 import { makeState } from "./state.ts";
 
-const state = makeState<{ readonly user: User | null; readonly ready: boolean }>({
-  user: null,
-  ready: false,
-});
+type SessionState = { readonly user: User | null; readonly ready: boolean };
 
-export const session = { changes: state.changes };
+const state = makeState<SessionState>({ user: null, ready: false });
+
+export const session = { changes: state.changes() };
 
 const setUser = (user: User | null): void => state.set({ user, ready: true });
 

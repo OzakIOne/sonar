@@ -176,6 +176,32 @@ test("la déconnexion revient à la connexion sans données de session", async (
   await expect(page.getByText(/12 pistes/)).toHaveCount(0);
 });
 
+test("la bibliothèque garde le focus et l'URL quand on tape une recherche", async ({ page }) => {
+  await page.getByRole("link", { name: "Bibliothèque" }).first().click();
+  const search = page.getByRole("searchbox");
+  await search.pressSequentially("nuit");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("nuit");
+  await expect(page).toHaveURL(/\/library\?.*q=nuit/);
+  await expect(page.getByText(/Nuit Blanche/).first()).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("searchbox")).toHaveValue("nuit");
+  await expect(page.getByText(/Nuit Blanche/).first()).toBeVisible();
+});
+
+test("la requête DSL se restaure depuis l'URL", async ({ page }) => {
+  await page.goto("/query?query=sort%3Atitle");
+  await expect(page.getByRole("textbox", { name: "Requête" })).toHaveValue("sort:title");
+  await expect(page.getByText(/Nuit Blanche|Matin/).first()).toBeVisible();
+});
+
+test("les séquences g ouvrent les pages au clavier", async ({ page }) => {
+  await page.keyboard.press("g");
+  await page.keyboard.press("a");
+  await expect(page).toHaveURL(/\/albums$/);
+  await expect(page.getByRole("heading", { name: "Albums" })).toBeVisible();
+});
+
 test("mobile : onglets et navigation", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await page.goto("/");

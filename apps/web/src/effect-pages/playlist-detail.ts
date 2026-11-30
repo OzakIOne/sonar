@@ -1,4 +1,4 @@
-import { Track } from "./schemas.ts";
+import { Playlist, Track } from "./schemas.ts";
 import { Command, Component, Query, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { SonarApiError } from "@sonar/api-client";
@@ -22,22 +22,6 @@ const originChip = (mode: string, origin: string): string =>
     : originLabel[origin === "pin" ? "pin" : origin === "exclusion" ? "exclusion" : "manual"];
 
 const PlaylistMode = Schema.Literals(["manual", "auto", "hybrid"]);
-
-const playlistSchema = Schema.Struct({
-  id: Schema.String,
-  ownerId: Schema.String,
-  name: Schema.String,
-  description: Schema.NullOr(Schema.String),
-  mode: PlaylistMode,
-  rule: Schema.NullOr(Schema.String),
-  frozen: Schema.Boolean,
-  coverId: Schema.NullOr(Schema.String),
-  itemCount: Schema.Number,
-  durationMs: Schema.Number,
-  createdAt: Schema.String,
-  updatedAt: Schema.String,
-  sortHint: Schema.String,
-});
 
 const trackSchema = Track;
 
@@ -75,14 +59,14 @@ const readFailure = <Value>(
 
 export class GetPlaylist extends Query.Service<GetPlaylist>()("playlistDetail/GetPlaylist", {
   args: { playlistId: Schema.String },
-  success: playlistSchema,
+  success: Playlist,
   error: ApiFailure,
   staleTime: "0 millis",
 }) {
   static readonly layer = this.toLayer(({ playlistId }) =>
     fetchFailure(() => api.playlists.get(playlistId)).pipe(
       Effect.flatMap((payload) =>
-        Schema.decodeUnknownEffect(playlistSchema)(payload).pipe(Effect.mapError(decodeFailure)),
+        Schema.decodeUnknownEffect(Playlist)(payload).pipe(Effect.mapError(decodeFailure)),
       ),
     ),
   );
@@ -110,7 +94,7 @@ export class ListPlaylistItems extends Query.Service<ListPlaylistItems>()(
 }
 
 export const PlaylistDetailMessage = UiSchema.TaggedEnum({
-  FocusedPlaylist: { playlist: Schema.NullOr(playlistSchema) },
+  FocusedPlaylist: { playlist: Schema.NullOr(Playlist) },
   ClickedPlay: { index: Schema.Number },
   ClickedResolve: {},
   ClickedFreeze: {},
@@ -241,7 +225,6 @@ export class PlayPlaylist extends Command.Service<PlayPlaylist>()("playlistDetai
 
 const PlaylistDetailDef = Html.component({
   name: "PlaylistDetailPage",
-  restore: false,
   props: PlaylistDetailProps,
   model: PlaylistDetailModel,
   message: PlaylistDetailMessage,

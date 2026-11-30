@@ -4,7 +4,9 @@ import type { SonarClient } from "@sonar/api-client";
 import { SonarApiError } from "@sonar/api-client";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
+import { Option } from "effect";
 import { api } from "../lib/client.ts";
+import { ApiFailure, fetchFailure } from "./queries.ts";
 
 const FacetName = Schema.Literals([
   "genre",
@@ -48,19 +50,29 @@ const listTags = (client: SonarClient) => client.tags.list({ limit: 200, sort: "
 const decodeTags = (items: ReadonlyArray<unknown>) =>
   Schema.decodeUnknownEffect(Schema.Array(TagSchema))(items);
 
+const decodeFailure = (error: unknown): ApiFailure =>
+  error instanceof ApiFailure
+    ? error
+    : new ApiFailure({
+        code: "invalid_response",
+        detail: error instanceof Error ? error.message : "Réponse invalide",
+        status: 0,
+      });
+
 const decodeFacets = (items: ReadonlyArray<unknown>) =>
   Schema.decodeUnknownEffect(Schema.Array(FacetSchema))(items);
 
 export class ListTags extends Query.Service<ListTags>()("tags/ListTags", {
   args: {},
   success: Schema.Struct({ items: Schema.Array(TagSchema) }),
+  error: ApiFailure,
   staleTime: "5 seconds",
 }) {
   static readonly layer = this.toLayer(() =>
-    Effect.promise(() => listTags(api)).pipe(
+    fetchFailure(() => listTags(api)).pipe(
       Effect.flatMap((page) => decodeTags(page.items)),
       Effect.map((items) => ({ items })),
-      Effect.orDie,
+      Effect.mapError(decodeFailure),
     ),
   );
 }
@@ -68,13 +80,14 @@ export class ListTags extends Query.Service<ListTags>()("tags/ListTags", {
 export class ListFacets extends Query.Service<ListFacets>()("tags/ListFacets", {
   args: {},
   success: Schema.Struct({ items: Schema.Array(FacetSchema) }),
+  error: ApiFailure,
   staleTime: "1 minute",
 }) {
   static readonly layer = this.toLayer(() =>
-    Effect.promise(() => api.tags.facets()).pipe(
+    fetchFailure(() => api.tags.facets()).pipe(
       Effect.flatMap((list) => decodeFacets(list.items)),
       Effect.map((items) => ({ items })),
-      Effect.orDie,
+      Effect.mapError(decodeFailure),
     ),
   );
 }
@@ -219,7 +232,6 @@ export class CreateTag extends Command.Service<CreateTag>()("tags/CreateTag", {
 
 const TagsPageDef = Html.component({
   name: "TagsPage",
-  restore: false,
   model: TagsModel,
   message: TagsMessage,
   queries: {
@@ -320,6 +332,11 @@ export const TagsPage = TagsPageDef.make({
   view: (h, model) => {
     const tags = AsyncResult.isSuccess(h.queries.tags) ? h.queries.tags.value.items : [];
     const facets = AsyncResult.isSuccess(h.queries.facets) ? h.queries.facets.value.items : [];
+    const loadError = AsyncResult.isFailure(h.queries.tags)
+      ? Option.getOrUndefined(AsyncResult.error(h.queries.tags))
+      : AsyncResult.isFailure(h.queries.facets)
+        ? Option.getOrUndefined(AsyncResult.error(h.queries.facets))
+        : undefined;
     const selected = model.selected;
 
     return h.section(
@@ -330,6 +347,8 @@ export const TagsPage = TagsPageDef.make({
           "Structure du contrat : facette, slug, alias, parents multiples. Les alias se résolvent en recherche, les parents en substitution transitive.",
         ),
       model.message.length > 0 && h.p.class("error").children(model.message),
+      loadError !== undefined &&
+        h.p.class("error").attr("role", "alert").children(`tags indisponibles — ${loadError.code}`),
       model.notice.length > 0 && h.p.class("muted").children(model.notice),
       h.div.class("two-col").children(
         h.div.class("panel").children(

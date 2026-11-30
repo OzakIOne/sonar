@@ -82,7 +82,6 @@ const albumsOf = (
 
 const AlbumsPageNoDeps = Html.component({
   name: "AlbumsPage",
-  restore: false,
   model: AlbumsPageModel,
   message: AlbumsPageMessage,
   queries: {

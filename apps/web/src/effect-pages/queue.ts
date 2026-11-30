@@ -66,7 +66,6 @@ export const QueuePage = Html.component({
   name: "QueuePage",
   model: Schema.Struct({ rows: Schema.Array(QueueRow), index: Schema.Number }),
   message: QueuePageMessage,
-  restore: false,
 }).make({
   init: () => snapshot(),
   update: ($, message) =>

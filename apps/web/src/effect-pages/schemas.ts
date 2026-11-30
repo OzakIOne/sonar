@@ -143,18 +143,18 @@ export const Tag = Schema.Struct({
 
 export const Playlist = Schema.Struct({
   id: Schema.String,
-  ownerId: Schema.optionalKey(Schema.String),
+  ownerId: Schema.String,
   name: Schema.String,
-  description: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  mode: Schema.String,
-  rule: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  frozen: Schema.optionalKey(Schema.Boolean),
-  coverId: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  itemCount: Schema.optionalKey(Schema.Number),
-  durationMs: Schema.optionalKey(Schema.Number),
-  createdAt: Schema.optionalKey(Timestamp),
-  updatedAt: Schema.optionalKey(Timestamp),
-  sortHint: Schema.optionalKey(Schema.String),
+  description: Schema.NullOr(Schema.String),
+  mode: Schema.Literals(["manual", "auto", "hybrid"]),
+  rule: Schema.NullOr(Schema.String),
+  frozen: Schema.Boolean,
+  coverId: Schema.NullOr(Schema.String),
+  itemCount: Schema.Number,
+  durationMs: Schema.Number,
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+  sortHint: Schema.String,
 });
 
 const List = <Item extends Schema.Top>(item: Item) =>

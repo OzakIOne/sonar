@@ -1,43 +1,17 @@
 import { Command, Component, Query, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import type { Track as ApiTrack } from "@sonar/api-client";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { api } from "../lib/client.ts";
 import { playQueue } from "../lib/player.ts";
 import { DownloadButton } from "./download-button.ts";
+import { Track } from "./schemas.ts";
 import { TagEditor } from "./tag-editor.ts";
 
 const artistRef = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   role: Schema.optional(Schema.NullOr(Schema.String)),
-});
-
-const TrackSchema = Schema.Struct({
-  id: Schema.String,
-  title: Schema.String,
-  albumId: Schema.String,
-  albumTitle: Schema.String,
-  coverId: Schema.NullOr(Schema.String),
-  artists: Schema.Array(artistRef),
-  trackNo: Schema.NullOr(Schema.Number),
-  discNo: Schema.NullOr(Schema.Number),
-  durationMs: Schema.Number,
-  addedAt: Schema.String,
-  releaseDate: Schema.NullOr(Schema.String),
-  isrc: Schema.NullOr(Schema.String),
-  mbid: Schema.NullOr(Schema.String),
-  path: Schema.String,
-  format: Schema.String,
-  bitRate: Schema.NullOr(Schema.Number),
-  sampleRate: Schema.NullOr(Schema.Number),
-  channels: Schema.NullOr(Schema.Number),
-  sizeBytes: Schema.Number,
-  explicit: Schema.Boolean,
-  playCount: Schema.Number,
-  lastPlayedAt: Schema.NullOr(Schema.String),
-  version: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
 const AlbumDetailSchema = Schema.Struct({
@@ -53,7 +27,7 @@ const AlbumDetailSchema = Schema.Struct({
   durationMs: Schema.Number,
   addedAt: Schema.String,
   artists: Schema.Array(artistRef),
-  tracks: Schema.Array(TrackSchema),
+  tracks: Schema.Array(Track),
 });
 
 const AssertionViewSchema = Schema.Struct({
@@ -117,20 +91,16 @@ export const AlbumDetailPageProps = Schema.Struct({ albumId: Schema.String });
 
 export const PlayAlbumQueue = Command.make(
   "catalogue/PlayAlbumQueue",
-  { args: { tracks: Schema.Array(Schema.Unknown), start: Schema.Number } },
+  { args: { tracks: Schema.Array(Track), start: Schema.Number } },
   ({ tracks, start }) =>
     Effect.sync(() => {
-      playQueue(
-        Schema.decodeUnknownSync(Schema.Array(TrackSchema))(tracks) as ReadonlyArray<ApiTrack>,
-        start,
-      );
+      playQueue([...tracks], start);
       return AlbumDetailPageMessage.StartedPlayback();
     }),
 );
 
 const AlbumDetailPageNoDeps = Html.component({
   name: "AlbumDetailPage",
-  restore: false,
   props: AlbumDetailPageProps,
   model: AlbumDetailPageModel,
   message: AlbumDetailPageMessage,

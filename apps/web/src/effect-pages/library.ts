@@ -1,11 +1,12 @@
-import { Command, Component, Mount, Query, UiSchema } from "@effect/ui";
+import { Command, Component, Mount, Query, Router, UiSchema } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
 import type { Track as ApiTrack } from "@sonar/api-client";
 import { SonarApiError } from "@sonar/api-client";
 import type { MessageKey } from "@sonar/i18n";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
+import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
 import { playQueue, player } from "../lib/player.ts";
 import { DownloadButton } from "./download-button.ts";
@@ -65,7 +66,12 @@ const versionSchema = Schema.Struct({ version: Schema.String });
 
 export type Track = typeof trackSchema.Type;
 
-type LibraryPhase = "loading" | "ready" | "signed-out" | "error";
+export const trackPageSchema = Schema.Struct({
+  items: Schema.Array(trackSchema),
+  total: Schema.Number,
+});
+
+const tracksPageSize = 50;
 
 const signedOut = (cause: unknown): boolean =>
   cause instanceof SonarApiError ? cause.status === 401 : false;
@@ -87,27 +93,41 @@ const sorts = [
 
 const SortOption = Schema.Literals(["-addedAt", "title", "artist", "-playCount"]);
 
-const SortOptionGuard = Schema.is(SortOption);
+const defaultSort = "-addedAt";
 
-export class ListTracks extends Query.Service<ListTracks>()("catalogue/ListTracks", {
+const sortValue = (value: string): typeof SortOption.Type =>
+  Option.getOrElse(Schema.decodeUnknownOption(SortOption)(value), () => "-addedAt");
+
+const TrackFilters = Schema.Struct({
+  q: Schema.optional(Schema.String),
+  sort: Schema.String,
+  tagId: Schema.optional(Schema.String),
+});
+
+type TrackFilters = typeof TrackFilters.Type;
+
+export class ListTracks extends Query.InfiniteService<ListTracks>()("catalogue/ListTracks", {
   args: {
     q: Schema.optional(Schema.String),
     sort: Schema.String,
     tagId: Schema.optional(Schema.String),
-    limit: Schema.Number,
-    offset: Schema.Number,
   },
-  success: Schema.Struct({ items: Schema.Array(Schema.Unknown), total: Schema.Number }),
+  page: trackPageSchema,
+  items: (page) => page.items,
+  key: (item) => item.id,
+  cursor: Schema.Number,
+  next: (lastPage) =>
+    lastPage.items.length === tracksPageSize ? Option.some(lastPage.total) : Option.none(),
   staleTime: "30 seconds",
 }) {
-  static readonly layer = this.toLayer((args) =>
+  static readonly layer = this.toLayer((args, cursor) =>
     Effect.promise(() =>
       api.library.tracks({
         q: args.q,
         sort: args.sort,
         tagId: args.tagId,
-        limit: args.limit,
-        offset: args.offset === 0 ? undefined : args.offset,
+        limit: tracksPageSize,
+        offset: Option.getOrElse(cursor, () => 0),
       }),
     ).pipe(Effect.orDie),
   );
@@ -145,31 +165,8 @@ export const LibraryPageMessage = UiSchema.TaggedEnum({
   PressedNext: {},
   PressedPrevious: {},
   PressedPlaySelected: {},
-  FailedSession: {},
-  FailedLoadMore: { message: Schema.String },
-  SucceededLoadMore: { items: Schema.Array(Schema.Unknown), total: Schema.Number },
   StartedPlayback: {},
 });
-
-export const LoadMoreTracks = Command.make(
-  "catalogue/LoadMoreTracks",
-  {
-    args: {
-      q: Schema.optional(Schema.String),
-      sort: Schema.String,
-      tagId: Schema.optional(Schema.String),
-      offset: Schema.Number,
-    },
-  },
-  ({ q, sort, tagId, offset }) =>
-    Effect.promise(() => api.library.tracks({ q, sort, tagId, limit: 50, offset })).pipe(
-      Effect.match({
-        onSuccess: (page) =>
-          LibraryPageMessage.SucceededLoadMore({ items: page.items, total: page.total }),
-        onFailure: (error) => LibraryPageMessage.FailedLoadMore({ message: crashText(error) }),
-      }),
-    ),
-);
 
 export const PlayLibraryQueue = Command.make(
   "catalogue/PlayLibraryQueue",
@@ -186,35 +183,11 @@ export const PlayLibraryQueue = Command.make(
 
 export const LibraryPageModel = Schema.Struct({
   query: Schema.String,
-  sort: SortOption,
-  tagId: Schema.String,
   selected: Schema.Number,
-  extra: Schema.Array(trackSchema),
-  total: Schema.Number,
-  loadingMore: Schema.Boolean,
   message: Schema.String,
   tagPanelTrackId: Schema.String,
   focusSearch: Schema.Boolean,
-  view: Schema.Literals(["loading", "ready", "signed-out", "error"]),
 });
-
-type FirstPage = AsyncResult.AsyncResult<
-  { readonly items: ReadonlyArray<unknown>; readonly total: number },
-  never
->;
-
-const loadedTracks = (
-  model: { readonly extra: ReadonlyArray<Track> },
-  firstPage: FirstPage,
-): ReadonlyArray<Track> =>
-  AsyncResult.isSuccess(firstPage)
-    ? [
-        ...(Schema.decodeUnknownSync(Schema.Array(trackSchema))(
-          firstPage.value.items,
-        ) as ReadonlyArray<Track>),
-        ...model.extra,
-      ]
-    : model.extra;
 
 export const FocusLibrarySearch = Mount.make(
   "FocusLibrarySearch",
@@ -226,9 +199,6 @@ export const FocusLibrarySearch = Mount.make(
       return LibraryPageMessage.CompletedFocusLibrarySearch();
     }),
 );
-
-const sortValue = (value: string, fallback: typeof SortOption.Type): typeof SortOption.Type =>
-  SortOptionGuard(value) ? value : fallback;
 
 const playerBar = <Msg>(h: Html.H<Msg>) =>
   h.p(
@@ -244,6 +214,37 @@ export const LibraryPageProps = Schema.Struct({
   tagId: Schema.optional(Schema.String),
 });
 
+const trimmed = (value: string | undefined): string | undefined =>
+  value === undefined || value.trim().length === 0 ? undefined : value.trim();
+
+const filtersOf = (props: typeof LibraryPageProps.Type): TrackFilters => ({
+  q: trimmed(props.q),
+  sort: sortValue(props.sort ?? defaultSort),
+  tagId: trimmed(props.tagId),
+});
+
+const searchOf = (filters: TrackFilters) => ({
+  q: filters.q,
+  sort: filters.sort === defaultSort ? undefined : filters.sort,
+  tagId: filters.tagId,
+});
+
+const patchFilters = (
+  props: typeof LibraryPageProps.Type,
+  patch: {
+    readonly q?: string | undefined;
+    readonly sort?: string | undefined;
+    readonly tagId?: string | undefined;
+  },
+  history: "push" | "replace",
+) =>
+  Router.patchSearch(
+    AppRoute,
+    AppRoute.Library({ search: { ...searchOf(filtersOf(props)), ...patch } }),
+    patch,
+    { history },
+  ).pipe(Command.asNoop);
+
 export const LibraryPageNoDeps = Html.component({
   name: "LibraryPage",
   restore: false,
@@ -253,78 +254,50 @@ export const LibraryPageNoDeps = Html.component({
   queries: {
     version: { query: GetVersion, args: () => ({}) },
     tags: { query: ListTags, args: () => ({}) },
-    firstPage: {
+    tracks: {
       query: ListTracks,
       debounce: "180 millis",
-      args: ({ model }) => ({
-        q: model.query.trim().length > 0 ? model.query.trim() : undefined,
-        sort: model.sort,
-        tagId: model.tagId.length > 0 ? model.tagId : undefined,
-        limit: 50,
-        offset: 0,
-      }),
+      args: ({ model, props }) => ({ ...filtersOf(props), q: trimmed(model.query) }),
     },
   },
 }).make({
-  init: ($) => ({
-    query: $.props.q ?? "",
-    sort: sortValue($.props.sort ?? "-addedAt", "-addedAt"),
-    tagId: $.props.tagId ?? "",
+  init: ({ props }) => ({
+    query: trimmed(props.q) ?? "",
     selected: -1,
-    extra: [],
-    total: 0,
-    loadingMore: false,
     message: "",
     tagPanelTrackId: "",
     focusSearch: false,
-    view: "loading" as const,
   }),
   update: {
-    SucceededLoadMore: ($, { items, total }) =>
-      $.evolve({
-        extra: [
-          ...$.model.extra,
-          ...(Schema.decodeUnknownSync(Schema.Array(trackSchema))(items) as ReadonlyArray<Track>),
-        ],
-        total,
-        loadingMore: false,
-      }),
-    StartedPlayback: ($) => $.model,
-    FailedLoadMore: ($, { message }) => $.evolve({ message, loadingMore: false }),
-    UpdatedQuery: ($, { query }) => $.evolve({ query }),
-    SelectedSort: ($, { sort }) => $.evolve({ sort }),
-    SelectedTagFilter: ($, { tagId }) => $.evolve({ tagId }),
+    UpdatedQuery: ($, { query }) =>
+      $.evolve({ query }).run(patchFilters($.props, { q: trimmed(query) }, "replace")),
+    SelectedSort: ($, { sort }) => $.run(patchFilters($.props, { sort }, "push")),
+    SelectedTagFilter: ($, { tagId }) =>
+      $.run(patchFilters($.props, { tagId: trimmed(tagId) }, "push")),
     ClickedPlay: ($, { index }) => {
-      const tracks = loadedTracks($.model, $.queries.firstPage);
+      const tracks = loadedTracks($.queries.tracks);
       return $.evolve({ selected: index }).run(PlayLibraryQueue.make({ tracks, start: index }));
     },
     ClickedTrackTags: ($, { trackId }) => $.evolve({ tagPanelTrackId: trackId }),
-    ClickedLoadMore: ($) => {
-      const loaded = loadedTracks($.model, $.queries.firstPage);
-      if ($.model.loadingMore || loaded.length >= $.model.total) return $.model;
-      const q = $.model.query.trim().length > 0 ? $.model.query.trim() : undefined;
-      const tagId = $.model.tagId.length > 0 ? $.model.tagId : undefined;
-      return $.evolve({ loadingMore: true }).run(
-        LoadMoreTracks.make({ q, sort: $.model.sort, tagId, offset: loaded.length }),
-      );
-    },
+    ClickedLoadMore: ($) =>
+      moreTag($.queries.tracks) === "Available" ? $.loadMore("tracks") : $.reset("tracks"),
     PressedFocusSearch: ($) => $.evolve({ focusSearch: true }),
     CompletedFocusLibrarySearch: ($) => $.evolve({ focusSearch: false }),
     PressedNext: ($) =>
       $.evolve({
         selected: Math.min(
-          Math.max(0, loadedTracks($.model, $.queries.firstPage).length - 1),
+          Math.max(0, loadedTracks($.queries.tracks).length - 1),
           $.model.selected + 1,
         ),
       }),
     PressedPrevious: ($) => $.evolve({ selected: Math.max(0, $.model.selected - 1) }),
     PressedPlaySelected: ($) => {
       if ($.model.selected < 0) return $.model;
-      const tracks = loadedTracks($.model, $.queries.firstPage);
-      return $.run(PlayLibraryQueue.make({ tracks, start: $.model.selected }));
+      return $.run(
+        PlayLibraryQueue.make({ tracks: loadedTracks($.queries.tracks), start: $.model.selected }),
+      );
     },
-
-    FailedSession: ($) => $.evolve({ view: "signed-out" as const }),
+    StartedPlayback: ($) => $.model,
   },
   subscriptions: () => [
     HtmlSubscription.onDocument(
@@ -341,25 +314,20 @@ export const LibraryPageNoDeps = Html.component({
     ),
   ],
   view: (h, model) => {
-    const firstPage = h.queries.firstPage;
-    const phase: LibraryPhase = AsyncResult.isFailure(firstPage)
-      ? signedOut(firstPage.cause)
+    const filters = filtersOf(h.props);
+    const tracksResult = h.queries.tracks;
+    const phase = AsyncResult.isFailure(tracksResult)
+      ? signedOut(tracksResult.cause)
         ? "signed-out"
         : "error"
-      : AsyncResult.isSuccess(firstPage)
+      : AsyncResult.isSuccess(tracksResult)
         ? "ready"
         : "loading";
-    const message = AsyncResult.isFailure(firstPage) ? crashText(firstPage.cause) : model.message;
-    const total =
-      AsyncResult.isSuccess(firstPage) && model.extra.length === 0
-        ? firstPage.value.total
-        : model.total;
-    const tracks =
-      model.extra.length === 0 && AsyncResult.isSuccess(firstPage)
-        ? (Schema.decodeUnknownSync(Schema.Array(trackSchema))(
-            firstPage.value.items,
-          ) as ReadonlyArray<Track>)
-        : loadedTracks(model, firstPage);
+    const failure = AsyncResult.isFailure(tracksResult) ? crashText(tracksResult.cause) : "";
+    const message = model.message.length > 0 ? model.message : failure;
+    const tracks = loadedTracks(tracksResult);
+    const total = totalOf(tracksResult);
+    const more = moreTag(tracksResult);
     const tags = AsyncResult.isSuccess(h.queries.tags) ? h.queries.tags.value.items : [];
     const version = AsyncResult.isSuccess(h.queries.version)
       ? h.queries.version.value.version
@@ -409,31 +377,31 @@ export const LibraryPageNoDeps = Html.component({
             .on("input", ({ value }) => LibraryPageMessage.UpdatedQuery({ query: value })),
           h.select
             .attr("aria-label", "Tri")
-            .value(model.sort)
+            .value(filters.sort)
             .on("change", ({ value }) =>
-              LibraryPageMessage.SelectedSort({ sort: sortValue(value, model.sort) }),
+              LibraryPageMessage.SelectedSort({ sort: sortValue(value) }),
             )
             .children(
               sorts.map((option) =>
                 h.option
                   .attr("value", option.value)
-                  .selected(option.value === model.sort)
+                  .selected(option.value === sortValue(filters.sort))
                   .children(option.label),
               ),
             ),
           h.select
             .attr("aria-label", "Tag")
-            .value(model.tagId)
+            .value(filters.tagId ?? "")
             .on("change", ({ value }) => LibraryPageMessage.SelectedTagFilter({ tagId: value }))
             .children(
               h.option
                 .attr("value", "")
-                .selected(model.tagId === "")
+                .selected(filters.tagId === undefined)
                 .children("Tous les tags"),
               tags.map((tag) =>
                 h.option
                   .attr("value", tag.id)
-                  .selected(tag.id === model.tagId)
+                  .selected(tag.id === filters.tagId)
                   .children(`${tag.facet} · ${tag.name}`),
               ),
             ),
@@ -441,7 +409,7 @@ export const LibraryPageNoDeps = Html.component({
       phase === "ready" && message.length > 0 && h.p.class("error").children(message),
       phase === "ready" &&
         tracks.length === 0 &&
-        h.p.class("muted").children(translate("search.empty", { query: model.query })),
+        h.p.class("muted").children(translate("search.empty", { query: filters.q ?? "" })),
       phase === "ready" &&
         h.div.class("panel").children(
           tracks.map((item, position) =>
@@ -487,16 +455,27 @@ export const LibraryPageNoDeps = Html.component({
           h.button
             .attr("type", "button")
             .class("primary", "small")
-            .disabled(model.loadingMore)
+            .disabled(more === "Loading")
             .on("click", LibraryPageMessage.ClickedLoadMore())
             .children(
-              model.loadingMore ? "Chargement…" : `Charger la suite (${tracks.length}/${total})`,
+              more === "Loading" ? "Chargement…" : `Charger la suite (${tracks.length}/${total})`,
             ),
         ),
       phase === "ready" && playerBar(h),
     );
   },
 });
+
+type TracksResult = AsyncResult.AsyncResult<Component.InfiniteData<typeof ListTracks>, never>;
+
+const loadedTracks = (result: TracksResult): ReadonlyArray<Track> =>
+  AsyncResult.isSuccess(result) ? result.value.items : [];
+
+const totalOf = (result: TracksResult): number =>
+  AsyncResult.isSuccess(result) ? (result.value.pages[0]?.total ?? 0) : 0;
+
+const moreTag = (result: TracksResult): "End" | "Available" | "Loading" | "Failed" =>
+  AsyncResult.isSuccess(result) ? result.value.more._tag : "End";
 
 const libraryLayer = Layer.mergeAll(GetVersion.layer, ListTags.layer, ListTracks.layer);
 

@@ -88,7 +88,6 @@ export const ArtistDetailPageProps = Schema.Struct({ artistId: Schema.String });
 
 const ArtistDetailPageNoDeps = Html.component({
   name: "ArtistDetailPage",
-  restore: false,
   props: ArtistDetailPageProps,
   model: ArtistDetailPageModel,
   message: ArtistDetailPageMessage,

@@ -46,6 +46,10 @@ Chaque tranche suit cet ordre. Ne jamais sauter une étape parce que « c'est é
 - Les transitions de `Model` sont pures ; les effets passent par les commandes, requêtes, abonnements et montages du runtime.
 - Le client parle aux backends via `@sonar/api-client`, pas via les services de `server-effect`.
 - Les composants avec un brouillon ou des requêtes associés à une entité sont identifiés par la clé de cette entité.
+- L'état qui doit survivre au rechargement ou au partage vit dans l'URL (`Router.patchSearch`) ou dans une query (`persist: true`), pas dans une copie du Model.
+- Une liste paginée utilise `Query.InfiniteService` et `$.loadMore`/`$.reset` ; le polling utilise `refetchInterval`, jamais une boucle `Effect.sleep`.
+- Un écran qui édite un brouillon bloque la navigation avec `Router.blocked` et déclare un `restore` sûr plutôt que `restore: false`.
+- Les formulaires et dialogues réutilisent `Validation` et `@effect/ui-kit` ; les schémas de contrat viennent de `effect-pages/schemas.ts`.
 - Vérifier les API dans la documentation du snapshot installé, puis dans un test qui tourne.
 
 ### Effect — garde-fous
@@ -109,7 +113,7 @@ docs/spec/features/   specs par tranche
 docs/tickets/         tickets exécutables
 apps/server-effect/   backend A
 apps/server-go/       backend B (fork Navidrome)
-apps/web/             client TanStack Start + Solid
+apps/web/             client Effect UI + Vite
 packages/contract/    openapi gelé, schémas générés/partagés
 packages/conformance/ suite de conformité + fixtures
 ```

@@ -80,7 +80,6 @@ export const OfflinePage = Html.component({
     failed: Schema.Boolean,
   }),
   message: OfflineMessage,
-  restore: false,
 }).make({
   init: ($) => $.set({ ...read(), failed: false }).run(LoadStorage.make()),
   update: ($, message) =>

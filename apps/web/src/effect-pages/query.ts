@@ -1,9 +1,10 @@
-import { Command, Component, Query, UiSchema } from "@effect/ui";
+import { Command, Component, Query, Router, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import type { MessageKey } from "@sonar/i18n";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
+import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
 import { playQueue } from "../lib/player.ts";
 import { ApiFailure, fetchFailure } from "./queries.ts";
@@ -134,6 +135,21 @@ const decodeInto =
   (value: unknown): Effect.Effect<Decoded["Type"], ApiFailure, Decoded["DecodingServices"]> =>
     Schema.decodeUnknownEffect(schema)(value).pipe(Effect.mapError(decodeFailure));
 
+const defaultQuery = "sort:title";
+
+const submittedQuery = (query: string | undefined): string => {
+  const trimmed = query?.trim();
+  return trimmed === undefined || trimmed.length === 0 ? defaultQuery : trimmed;
+};
+
+const patchQuery = (query: string) =>
+  Router.patchSearch(
+    AppRoute,
+    AppRoute.Query({ search: { query: query.length === 0 ? undefined : query } }),
+    { query: query.length === 0 ? undefined : query },
+    { history: "replace" },
+  ).pipe(Command.asNoop);
+
 const errorText = (error: ApiFailure): string => `${error.code} — ${error.detail}`;
 
 const failureOf = <Value>(result: AsyncResult.AsyncResult<Value, ApiFailure>): ApiFailure | null =>
@@ -238,7 +254,7 @@ class PlayQueryResult extends Command.Service<PlayQueryResult>()("query/PlayQuer
 
 const QueryPageDef = Html.component({
   name: "QueryPage",
-  restore: false,
+  props: Schema.Struct({ query: Schema.optional(Schema.String) }),
   model: QueryModel,
   message: QueryMessage,
   queries: {
@@ -255,11 +271,16 @@ const describeArtists = (sources: ReadonlyArray<{ readonly name: string }>): str
   sources.map((source) => source.name).join(" · ");
 
 const QueryPageNoDeps = QueryPageDef.make({
-  init: () => ({ query: "sort:title", submitted: "sort:title", viewName: "", message: "" }),
+  init: ({ props }) => {
+    const query = submittedQuery(props.query);
+    return { query, submitted: query, viewName: "", message: "" };
+  },
   update: {
     UpdatedQuery: ($, { query }) => $.evolve({ query }),
-    SubmittedQuery: ($) => $.evolve({ submitted: $.model.query, message: "" }),
-    ClickedExample: ($, { example }) => $.evolve({ query: example, submitted: example }),
+    SubmittedQuery: ($) =>
+      $.evolve({ submitted: $.model.query, message: "" }).run(patchQuery($.model.query)),
+    ClickedExample: ($, { example }) =>
+      $.evolve({ query: example, submitted: example }).run(patchQuery(example)),
     ClickedPlay: ($, { index }) => {
       if (!AsyncResult.isSuccess($.queries.result)) return $.model;
       return $.run(PlayQueryResult.make({ tracks: $.queries.result.value.items, start: index }));
@@ -269,7 +290,7 @@ const QueryPageNoDeps = QueryPageDef.make({
       $.model.viewName.trim().length === 0
         ? $.model
         : $.run(SaveView.make({ name: $.model.viewName.trim(), query: $.model.query })),
-    ClickedLoadView: ($, { query }) => $.evolve({ query, submitted: query }),
+    ClickedLoadView: ($, { query }) => $.evolve({ query, submitted: query }).run(patchQuery(query)),
     ClickedRemoveView: ($, { viewId }) => $.run(RemoveView.make({ viewId })),
     SucceededSaveView: ($) => $.evolve({ viewName: "" }),
     FailedSaveView: ($, { message }) => $.evolve({ message }),

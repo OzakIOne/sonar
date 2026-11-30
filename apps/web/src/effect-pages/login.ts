@@ -1,7 +1,7 @@
-import { Command, Component, Router, UiSchema } from "@effect/ui";
+import { Command, Component, Router, UiSchema, Validation } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Layer, Redacted, Schema } from "effect";
+import { Effect, Layer, Option, Redacted, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { AppRoute } from "../app-route.ts";
 import { signIn, signUp } from "../lib/session.ts";
@@ -20,15 +20,34 @@ const setupRequired = (
   status.value.setupRequired &&
   !status.value.authenticated;
 
+const usernameTooLong = "L'identifiant vaut au plus 64 caractères.";
+const passwordTooLong = "Le mot de passe vaut au plus 256 caractères.";
+
+export const LoginValidation = Validation.make(
+  {
+    username: {
+      required: "Saisis ton identifiant.",
+      rules: [Validation.Rule.maxLength(64, usernameTooLong)],
+    },
+    password: {
+      value: Schema.Redacted(Schema.String),
+      required: "Saisis ton mot de passe.",
+      rules: [[(password) => Redacted.value(password).length <= 256, () => passwordTooLong]],
+    },
+  },
+  { mode: "onBlur" },
+);
+
 export const LoginPageMessage = UiSchema.TaggedEnum({
   UpdatedUsername: { username: Schema.String },
   UpdatedPassword: { password: Schema.Redacted(Schema.String) },
+  BlurredField: { field: Schema.Literals(["username", "password"]) },
   SubmittedCredentials: {},
   SucceededSignIn: {},
   FailedSignIn: { message: Schema.String },
 });
 
-class SubmitCredentials extends Command.Service<SubmitCredentials>()(
+export class SubmitCredentials extends Command.Service<SubmitCredentials>()(
   "sonar/web/SubmitCredentials",
   {
     args: {
@@ -74,8 +93,7 @@ class SubmitCredentials extends Command.Service<SubmitCredentials>()(
 const LoginPageDef = Html.component({
   name: "LoginPage",
   model: Schema.Struct({
-    username: Schema.String,
-    password: Schema.Redacted(Schema.String),
+    form: LoginValidation.State,
     error: Schema.String,
   }),
   message: LoginPageMessage,
@@ -83,26 +101,62 @@ const LoginPageDef = Html.component({
   queries: { status: { query: AuthStatusQuery, args: () => ({}) } },
 });
 
+const fieldIds = {
+  username: { input: "login-username", error: "login-username-error" },
+  password: { input: "login-password", error: "login-password-error" },
+} as const;
+
+const errorList = <Msg>(h: Html.H<Msg>, id: string, errors: ReadonlyArray<string>) =>
+  h.ul
+    .class("field-error")
+    .attr("id", id)
+    .children(errors.map((message, index) => h.li.key(String(index)).children(message)));
+
 const LoginPageNoDeps = LoginPageDef.make({
-  init: () => ({ username: "", password: Redacted.make(""), error: "" }),
+  init: () => ({
+    form: LoginValidation.init({ username: "", password: Redacted.make("") }),
+    error: "",
+  }),
   update: {
-    UpdatedUsername: ($, { username }) => $.evolve({ username }),
-    UpdatedPassword: ($, { password }) => $.evolve({ password }),
-    SubmittedCredentials: ($) =>
-      $.model.username.trim().length === 0 || Redacted.value($.model.password).length === 0
-        ? $.model
-        : $.run(
+    UpdatedUsername: ($, { username }) => ({
+      ...$.model,
+      form: LoginValidation.change($.model.form, "username", username),
+      error: "",
+    }),
+    UpdatedPassword: ($, { password }) => ({
+      ...$.model,
+      form: LoginValidation.change($.model.form, "password", password),
+      error: "",
+    }),
+    BlurredField: ($, { field }) => ({
+      ...$.model,
+      form: LoginValidation.blur($.model.form, field),
+    }),
+    SubmittedCredentials: ($) => {
+      const form = LoginValidation.submit($.model.form);
+      return Option.match(LoginValidation.validate(form).value, {
+        onNone: () => ({ ...$.model, form }),
+        onSome: (values) =>
+          $.set({ ...$.model, form }).run(
             SubmitCredentials.make({
               mode: setupRequired($.queries.status) ? "setup" : "login",
-              username: $.model.username.trim(),
-              password: $.model.password,
+              username: values.username.trim(),
+              password: values.password,
             }),
           ),
+      });
+    },
     SucceededSignIn: ($) => $.run(Router.push(AppRoute, AppRoute.Home()).pipe(Command.asNoop)),
-    FailedSignIn: ($, { message }) => $.evolve({ error: message }),
+    FailedSignIn: ($, { message }) => ({ ...$.model, error: message }),
   },
   view: (h, model) => {
     const setup = setupRequired(h.queries.status);
+    const fields = LoginValidation.validate(model.form).fields;
+    const usernameErrors = fields.username._tag === "Invalid" ? fields.username.errors : [];
+    const serverErrorShown = model.error.length > 0 && usernameErrors.length === 0;
+    const passwordErrors = fields.password._tag === "Invalid" ? fields.password.errors : [];
+    const described = passwordErrors.length === 0 ? "login-status-error" : fieldIds.password.error;
+
     return h.div
       .class("ui-card login-panel")
       .attrs({ "data-slot": "card" })
@@ -130,44 +184,64 @@ const LoginPageNoDeps = LoginPageDef.make({
           .children(
             h.form
               .class("login-form")
+              .attr("novalidate", "")
               .on("submit", LoginPageMessage.SubmittedCredentials())
               .children(
                 h.div.class("login-field").children(
-                  h.label.attr("for", "login-username").children("Identifiant"),
+                  h.label.attr("for", fieldIds.username.input).children("Identifiant"),
                   h.input
                     .class("ui-input")
                     .attrs({
                       "data-slot": "input",
-                      id: "login-username",
+                      id: fieldIds.username.input,
                       name: "username",
                       autocomplete: "username",
-                      required: "",
                       autofocus: "",
+                      "aria-invalid": fields.username._tag === "Invalid" ? "true" : undefined,
+                      "aria-required": "true",
+                      "aria-describedby":
+                        usernameErrors.length > 0
+                          ? fieldIds.username.error
+                          : serverErrorShown
+                            ? "login-status-error"
+                            : undefined,
                     })
-                    .value(model.username)
+                    .value(fields.username.value)
                     .on("input", ({ value }) =>
                       LoginPageMessage.UpdatedUsername({ username: value }),
-                    ),
+                    )
+                    .on("blur", () => LoginPageMessage.BlurredField({ field: "username" })),
+                  usernameErrors.length > 0 &&
+                    errorList(h, fieldIds.username.error, usernameErrors),
                 ),
                 h.div.class("login-field").children(
-                  h.label.attr("for", "login-password").children("Mot de passe"),
+                  h.label.attr("for", fieldIds.password.input).children("Mot de passe"),
                   h.input
                     .class("ui-input")
                     .attrs({
                       "data-slot": "input",
-                      id: "login-password",
+                      id: fieldIds.password.input,
                       name: "password",
                       type: "password",
                       autocomplete: setup ? "new-password" : "current-password",
-                      required: "",
+                      "aria-invalid": fields.password._tag === "Invalid" ? "true" : undefined,
+                      "aria-required": "true",
+                      "aria-describedby": described,
                     })
-                    .value(Redacted.value(model.password))
+                    .value(Redacted.value(fields.password.value))
                     .on("input", ({ value }) =>
                       LoginPageMessage.UpdatedPassword({ password: Redacted.make(value) }),
-                    ),
+                    )
+                    .on("blur", () => LoginPageMessage.BlurredField({ field: "password" })),
+                  passwordErrors.length > 0 &&
+                    errorList(h, fieldIds.password.error, passwordErrors),
                 ),
-                model.error.length > 0 &&
-                  h.p.class("error").attr("role", "alert").children(model.error),
+                serverErrorShown &&
+                  h.p
+                    .class("error")
+                    .attr("id", "login-status-error")
+                    .attr("role", "alert")
+                    .children(model.error),
                 h.button
                   .class("ui-button ui-button--default")
                   .attrs({ "data-slot": "button", "data-variant": "default", type: "submit" })

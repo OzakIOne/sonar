@@ -6,22 +6,9 @@ import { Effect, Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { api } from "../lib/client.ts";
 import { ApiFailure, apiFailure, fetchFailure } from "./queries.ts";
+import { Playlist as PlaylistRecord } from "./schemas.ts";
 
-export const PlaylistSchema = Schema.Struct({
-  id: Schema.String,
-  ownerId: Schema.String,
-  name: Schema.String,
-  description: Schema.NullOr(Schema.String),
-  mode: Schema.Literals(["manual", "auto", "hybrid"]),
-  rule: Schema.NullOr(Schema.String),
-  frozen: Schema.Boolean,
-  coverId: Schema.NullOr(Schema.String),
-  itemCount: Schema.Number,
-  durationMs: Schema.Number,
-  createdAt: Schema.String,
-  updatedAt: Schema.String,
-  sortHint: Schema.String,
-});
+export const PlaylistSchema = PlaylistRecord;
 
 const modeLabel = { manual: "manuelle", auto: "automatique", hybrid: "hybride" } as const;
 
@@ -93,7 +80,6 @@ export class CreatePlaylist extends Command.Service<CreatePlaylist>()("playlists
 
 const PlaylistsPageDef = Html.component({
   name: "PlaylistsPage",
-  restore: false,
   model: PlaylistsModel,
   message: PlaylistsMessage,
   queries: { playlists: { query: ListPlaylists, args: () => ({}) } },

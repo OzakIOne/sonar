@@ -1,26 +1,10 @@
-import { Command, Component, Subscription, UiSchema } from "@effect/ui";
+import { Command, Component, Router, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { SonarApiError } from "@sonar/api-client";
 import { Effect, Layer, Schema, Stream } from "effect";
 import { api } from "../lib/client.ts";
 import { focusPlaylist, inspector } from "../lib/inspector.ts";
-import { Track } from "./schemas.ts";
-
-export const PlaylistSchema = Schema.Struct({
-  id: Schema.String,
-  ownerId: Schema.String,
-  name: Schema.String,
-  description: Schema.NullOr(Schema.String),
-  mode: Schema.Literals(["manual", "auto", "hybrid"]),
-  rule: Schema.NullOr(Schema.String),
-  frozen: Schema.Boolean,
-  coverId: Schema.NullOr(Schema.String),
-  itemCount: Schema.Number,
-  durationMs: Schema.Number,
-  createdAt: Schema.String,
-  updatedAt: Schema.String,
-  sortHint: Schema.String,
-});
+import { Playlist as PlaylistSchema, Track } from "./schemas.ts";
 
 const PlaylistMode = Schema.Literals(["manual", "auto", "hybrid"]);
 
@@ -129,7 +113,7 @@ export class ListPinned extends Command.Service<ListPinned>()("ruleEditor/ListPi
       Effect.match({
         onSuccess: (items) =>
           RuleEditorMessage.SucceededListPinned({
-            pinned: [...items.filter((item) => item.origin !== "manual")],
+            pinned: items.filter((item) => item.origin !== "manual"),
           }),
         onFailure: (error) => RuleEditorMessage.FailedListPinned({ message: errorText(error) }),
       }),
@@ -154,7 +138,7 @@ export class RemovePinned extends Command.Service<RemovePinned>()("ruleEditor/Re
 
 const RuleEditorDef = Html.component({
   name: "RuleEditor",
-  restore: false,
+  restore: (model) => ({ ...model, message: "", resolved: null }),
   model: RuleEditorModel,
   message: RuleEditorMessage,
 });
@@ -171,6 +155,13 @@ const focused = (playlist: typeof PlaylistSchema.Type | null): typeof RuleEditor
 
 const pinnedLabel = (item: Pinned): string =>
   `${item.origin === "pin" ? "pin" : "excl."} · ${item.track.title} ×`;
+
+const dirty = (model: typeof RuleEditorModel.Type): boolean => {
+  const playlist = model.playlist;
+  if (playlist === null) return false;
+  const storedRule = playlist.rule === null ? "" : playlist.rule;
+  return storedRule !== model.rule || playlist.mode !== model.mode;
+};
 
 export const RuleEditor = RuleEditorDef.make({
   init: () => focused(inspector.playlist()),
@@ -237,13 +228,14 @@ export const RuleEditor = RuleEditorDef.make({
     },
     FailedRemovePinned: ($, { message }) => $.evolve({ message }),
   },
-  subscriptions: () => [
+  subscriptions: ({ model }) => [
     Subscription.make(
       "inspector",
       inspector.changes.pipe(
         Stream.map((playlist) => RuleEditorMessage.FocusedPlaylist({ playlist })),
       ),
     ),
+    dirty(model) && Router.blocked("draft"),
   ],
   view: (h, model) => {
     const playlist = model.playlist;

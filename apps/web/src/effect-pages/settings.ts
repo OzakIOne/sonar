@@ -1,8 +1,8 @@
-import { Command, Component, UiSchema } from "@effect/ui";
+import { Command, Component, UiSchema, Validation } from "@effect/ui";
 import { Html, HtmlFiles } from "@effect/ui/html";
 import type { MessageKey } from "@sonar/i18n";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Layer, Redacted, Schema } from "effect";
+import { Effect, Layer, Option, Redacted, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { api } from "../lib/client.ts";
 import { ApiFailure, ScrobblingSettings, apiFailure, settingsLayer } from "./queries.ts";
@@ -14,8 +14,31 @@ const translate = (key: MessageKey): string => t(key);
 const errorText = (error: ApiFailure, fallback: string): string =>
   error.status === 0 ? fallback : `${error.code} — ${error.detail}`;
 
+const tooLong = (field: string, max: number) => `${field} vaut au plus ${max} caractères.`;
+
+export const ScrobblingValidation = Validation.make(
+  {
+    token: {
+      value: Schema.Redacted(Schema.String),
+      required: "Colle ton token ListenBrainz.",
+      rules: [
+        [
+          (token) => Redacted.value(token).trim().length > 0,
+          "Le token ListenBrainz ne peut pas être vide.",
+        ],
+        [
+          (token) => Redacted.value(token).trim().length <= 512,
+          () => tooLong("Le token ListenBrainz", 512),
+        ],
+      ],
+    },
+  },
+  { mode: "onBlur" },
+);
+
 export const SettingsPageMessage = UiSchema.TaggedEnum({
   UpdatedToken: { token: Schema.Redacted(Schema.String) },
+  BlurredToken: {},
   SubmittedToken: {},
   ClickedToggleScrobbling: {},
   ClickedClearToken: {},
@@ -151,7 +174,7 @@ const PageLink = <M>(h: Html.H<M>, href: string, label: string) =>
 const SettingsPageDef = Html.component({
   name: "SettingsPage",
   model: Schema.Struct({
-    token: Schema.Redacted(Schema.String),
+    form: ScrobblingValidation.State,
     message: Schema.String,
     notice: Schema.String,
   }),
@@ -161,17 +184,30 @@ const SettingsPageDef = Html.component({
 });
 
 const SettingsPageNoDeps = SettingsPageDef.make({
-  init: () => ({ token: Redacted.make(""), message: "", notice: "" }),
+  init: () => ({
+    form: ScrobblingValidation.init({ token: Redacted.make("") }),
+    message: "",
+    notice: "",
+  }),
   update: {
-    UpdatedToken: ($, { token }) => $.evolve({ token }),
-    SubmittedToken: ($) =>
-      Redacted.value($.model.token).trim().length === 0
-        ? $.model
-        : $.run(
+    UpdatedToken: ($, { token }) => ({
+      ...$.model,
+      form: ScrobblingValidation.change($.model.form, "token", token),
+      message: "",
+    }),
+    BlurredToken: ($) => ({ ...$.model, form: ScrobblingValidation.blur($.model.form, "token") }),
+    SubmittedToken: ($) => {
+      const form = ScrobblingValidation.submit($.model.form);
+      return Option.match(ScrobblingValidation.validate(form).value, {
+        onNone: () => ({ ...$.model, form }),
+        onSome: ({ token }) =>
+          $.evolve({ form }).run(
             SaveScrobblingSettings.make({
-              listenbrainzToken: Redacted.make(Redacted.value($.model.token).trim()),
+              listenbrainzToken: Redacted.make(Redacted.value(token).trim()),
             }),
           ),
+      });
+    },
     ClickedToggleScrobbling: ($) => {
       const status = $.queries.status;
       if (!AsyncResult.isSuccess(status)) return $.model;
@@ -181,8 +217,12 @@ const SettingsPageNoDeps = SettingsPageDef.make({
     ClickedConnectLastfm: ($) => $.run(ConnectLastfm.make()),
     ClickedDisconnectLastfm: ($) => $.run(DisconnectLastfm.make()),
     ClickedExport: ($) => $.run(ExportLibrary.make()),
-    SucceededSaveScrobbling: ($) =>
-      $.evolve({ token: Redacted.make(""), message: "", notice: "Enregistré." }),
+    SucceededSaveScrobbling: ($) => ({
+      ...$.model,
+      form: ScrobblingValidation.init({ token: Redacted.make("") }),
+      message: "",
+      notice: "Enregistré.",
+    }),
     CompletedExport: ($) => $.model,
     CompletedLastfmStart: ($) => $.model,
     FailedSaveScrobbling: ($, { message }) => $.evolve({ message, notice: "" }),
@@ -190,8 +230,10 @@ const SettingsPageNoDeps = SettingsPageDef.make({
     FailedDisconnectLastfm: ($, { message }) => $.evolve({ message, notice: "" }),
     FailedExport: ($, { message }) => $.evolve({ message, notice: "" }),
   },
-  view: (h, model) =>
-    h.section(
+  view: (h, model) => {
+    const tokenField = ScrobblingValidation.validate(model.form).fields.token;
+    const tokenErrors = tokenField._tag === "Invalid" ? tokenField.errors : [];
+    return h.section(
       h.h1(translate("nav.settings")),
       h.p
         .class("sub")
@@ -264,10 +306,12 @@ const SettingsPageNoDeps = SettingsPageDef.make({
           h.h2("ListenBrainz"),
           h.form
             .class("panel")
+            .attr("novalidate", "")
             .on("submit", SettingsPageMessage.SubmittedToken())
             .children(
               h.p
                 .class("muted")
+                .attr("id", "listenbrainz-hint")
                 .children(
                   current.listenbrainzConnected
                     ? "Token enregistré. Coller un nouveau token le remplace."
@@ -276,11 +320,22 @@ const SettingsPageNoDeps = SettingsPageDef.make({
               h.div.class("inline-form").children(
                 h.input
                   .attr("type", "password")
-                  .attrs({ placeholder: "Token ListenBrainz", autocomplete: "off" })
-                  .value(Redacted.value(model.token))
+                  .attrs({
+                    id: "listenbrainz-token",
+                    placeholder: "Token ListenBrainz",
+                    "aria-label": "Token ListenBrainz",
+                    autocomplete: "off",
+                    "aria-invalid": tokenField._tag === "Invalid" ? "true" : undefined,
+                    "aria-describedby":
+                      tokenErrors.length === 0
+                        ? "listenbrainz-hint"
+                        : "listenbrainz-hint listenbrainz-token-error",
+                  })
+                  .value(Redacted.value(tokenField.value))
                   .on("input", ({ value }) =>
                     SettingsPageMessage.UpdatedToken({ token: Redacted.make(value) }),
-                  ),
+                  )
+                  .on("blur", () => SettingsPageMessage.BlurredToken()),
                 h.button.attr("type", "submit").class("primary").children("Enregistrer"),
                 current.listenbrainzConnected &&
                   h.button
@@ -289,6 +344,13 @@ const SettingsPageNoDeps = SettingsPageDef.make({
                     .on("click", SettingsPageMessage.ClickedClearToken())
                     .children("Effacer"),
               ),
+              tokenErrors.length > 0 &&
+                h.ul
+                  .class("field-error")
+                  .attr("id", "listenbrainz-token-error")
+                  .children(
+                    tokenErrors.map((message, index) => h.li.key(String(index)).children(message)),
+                  ),
             ),
           h.h2("Last.fm"),
           h.div
@@ -325,7 +387,8 @@ const SettingsPageNoDeps = SettingsPageDef.make({
             ),
         ],
       }),
-    ),
+    );
+  },
 });
 
 const settingsCommandLayer = Layer.mergeAll(

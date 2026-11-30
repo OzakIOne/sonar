@@ -38,6 +38,9 @@ const AcquisitionRequestSchema = Schema.Struct({
 
 type AcquisitionRequest = typeof AcquisitionRequestSchema.Type;
 
+const isSettledAcquisition = (status: string): boolean =>
+  status === "done" || status === "failed" || status === "canceled";
+
 const statusLabels: Readonly<Record<string, string>> = {
   queued: "en file",
   resolving: "résolution",
@@ -75,6 +78,12 @@ export class ListAcquisitions extends Query.Service<ListAcquisitions>()(
     args: {},
     success: Schema.Struct({ items: Schema.Array(AcquisitionRequestSchema) }),
     staleTime: "5 seconds",
+    refetchInterval: (result) =>
+      result._tag === "Success" &&
+      result.value.items.some((item) => !isSettledAcquisition(item.status))
+        ? "500 millis"
+        : undefined,
+    persist: true,
   },
 ) {
   static readonly layer = this.toLayer(() =>
@@ -104,7 +113,7 @@ export const DiscoverPageMessage = UiSchema.TaggedEnum({
     errorCode: Schema.NullOr(Schema.String),
   },
   FailedPollRequest: { message: Schema.String },
-  CompletedAcquisition: {},
+  CompletedAcquisition: { id: Schema.String },
   TimedOutAcquisition: {},
   FailedSearch: { message: Schema.String },
 });
@@ -121,6 +130,7 @@ export class AcquireTrack extends Command.Service<AcquireTrack>()("catalogue/Acq
   args: { provider: Schema.String, providerId: Schema.String },
   success: DiscoverPageMessage,
   mode: "switch",
+  invalidates: () => [ListAcquisitions.entry({})],
 }) {
   static readonly layer = this.toLayer(({ provider, providerId }) =>
     Effect.promise(() => api.acquisition.create({ provider, providerId })).pipe(
@@ -145,6 +155,15 @@ export class AcquireTrack extends Command.Service<AcquireTrack>()("catalogue/Acq
     ),
   );
 }
+
+const settledStatus = (
+  items: ReadonlyArray<AcquisitionRequest>,
+  id: string,
+): { readonly status: string; readonly errorCode: string | null } | undefined => {
+  const request = items.find((item) => item.id === id);
+  if (request === undefined || !terminal(request.status)) return undefined;
+  return { status: request.status, errorCode: request.errorCode };
+};
 
 const terminal = (status: string): boolean =>
   status === "done" || status === "failed" || status === "canceled";
@@ -186,7 +205,7 @@ const requestsOf = (
 
 const DiscoverPageNoDeps = Html.component({
   name: "DiscoverPage",
-  restore: false,
+  restore: (model) => ({ ...model, busy: "", message: "", requests: [] }),
   model: DiscoverPageModel,
   message: DiscoverPageMessage,
   queries: {
@@ -222,7 +241,16 @@ const DiscoverPageNoDeps = Html.component({
       if (outcome.requestId === undefined) {
         return $.evolve({ busy: "", message: "Demande acceptée sans identifiant de suivi." });
       }
-      return $.run(PollAcquisition.make({ id: outcome.requestId }));
+      const poll = $.run(PollAcquisition.make({ id: outcome.requestId }));
+      const settled = settledStatus(requestsOf($.queries.requests), outcome.requestId);
+      if (settled === undefined) return poll.evolve({ busy: outcome.requestId, message: "" });
+      return poll.evolve({
+        busy: "",
+        message:
+          settled.status === "done"
+            ? "Piste importée dans la bibliothèque."
+            : `Acquisition ${settled.status} : ${settled.errorCode ?? "sans code"}`,
+      });
     },
     FailedCreateRequest: ($, { message }) => $.evolve({ busy: "", message }),
     SucceededPollRequest: ($, { id, status, errorCode }) => {
@@ -240,7 +268,19 @@ const DiscoverPageNoDeps = Html.component({
       });
     },
     FailedPollRequest: ($, { message }) => $.evolve({ busy: "", message }),
-    CompletedAcquisition: ($) => $.evolve({ busy: "" }),
+    CompletedAcquisition: ($, { id }) => {
+      if ($.model.busy !== id) return $.model;
+      const request = requestsOf($.queries.requests).find((item) => item.id === id);
+      if (request === undefined || !terminal(request.status)) return $.model;
+      if (request.status === "done") {
+        return $.evolve({ busy: "", message: "Piste importée dans la bibliothèque." });
+      }
+      if (request.status !== "failed") return $.model;
+      return $.evolve({
+        busy: "",
+        message: `Acquisition échec : ${request.errorCode ?? "sans code"}`,
+      });
+    },
     TimedOutAcquisition: ($) =>
       $.evolve({
         busy: "",
@@ -301,21 +341,24 @@ const DiscoverPageNoDeps = Html.component({
       h.h2("Demandes récentes"),
       h.div.class("panel").children(
         (requests.length === 0 ? [] : requests).map((request) =>
-          h.div.class("row").children(
-            h.span
-              .class("chip")
-              .attr("data-kind", request.status === "done" ? "gen" : "ctx")
-              .children(statusLabels[request.status] ?? request.status),
-            h.div
-              .class("title")
-              .children(
-                h.span(request.title ?? request.providerId),
-                h.small(
-                  `${request.artist ?? ""} · ${Math.round(request.progress * 100)}%`,
-                  request.errorCode !== null && ` · ${request.errorCode}`,
+          h.div
+            .class("row")
+            .key(request.id)
+            .children(
+              h.span
+                .class("chip")
+                .attr("data-kind", request.status === "done" ? "gen" : "ctx")
+                .children(statusLabels[request.status] ?? request.status),
+              h.div
+                .class("title")
+                .children(
+                  h.span(request.title ?? request.providerId),
+                  h.small(
+                    `${request.artist ?? ""} · ${Math.round(request.progress * 100)}%`,
+                    request.errorCode !== null && ` · ${request.errorCode}`,
+                  ),
                 ),
-              ),
-          ),
+            ),
         ),
         requests.length === 0 && h.p.class("muted").children("Aucune demande."),
       ),

@@ -56,7 +56,6 @@ const artistsOf = (
 
 const ArtistsPageNoDeps = Html.component({
   name: "ArtistsPage",
-  restore: false,
   model: ArtistsPageModel,
   message: ArtistsPageMessage,
   queries: {

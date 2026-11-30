@@ -1,4 +1,4 @@
-import { Command, Component, Query, UiSchema } from "@effect/ui";
+import { Command, Component, Query, Router, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import type { SonarClient } from "@sonar/api-client";
 import { SonarApiError } from "@sonar/api-client";
@@ -149,7 +149,7 @@ export class ReplaceTags extends Command.Service<ReplaceTags>()("tagEditor/Repla
 
 const TagEditorDef = Html.component({
   name: "TagEditor",
-  restore: false,
+  restore: (model) => ({ ...model, choice: "", message: "", notice: "" }),
   props: TagEditorProps,
   model: TagEditorModel,
   message: TagEditorMessage,
@@ -168,6 +168,9 @@ const TagEditorDef = Html.component({
 
 const tagName = (tags: ReadonlyArray<Tag>, tagId: string): string =>
   tags.find((tag) => tag.id === tagId)?.name ?? tagId.slice(0, 8);
+
+const unsaved = (model: typeof TagEditorModel.Type): boolean =>
+  model.manual.length > 0 || model.choice.length > 0;
 
 export const TagEditor = TagEditorDef.make({
   init: () => ({ manual: [], choice: "", message: "", notice: "" }),
@@ -192,6 +195,7 @@ export const TagEditor = TagEditorDef.make({
       $.evolve({ manual: manualIds(assertions), notice: "Tags enregistrés." }),
     FailedSaveTags: ($, { message }) => $.evolve({ message }),
   },
+  subscriptions: ({ model }) => [unsaved(model) && Router.blocked("draft")],
   view: (h, model) => {
     const tags = AsyncResult.isSuccess(h.queries.tags) ? h.queries.tags.value.items : [];
     const assertions = AsyncResult.isSuccess(h.queries.assertions)

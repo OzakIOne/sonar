@@ -164,7 +164,7 @@ export const App = Html.component({
         h.main.class("main").children(
           AppRoute.match(route, {
             Home: () => HomePage(h, {}),
-            Library: (value) => LibraryPage(h, { key: AppRoute.print(value), props: value.search }),
+            Library: (value) => LibraryPage(h, { props: value.search }),
             Albums: () => AlbumsPage(h, {}),
             Album: ({ params }) => AlbumDetailPage(h, { key: params.albumId, props: params }),
             Artists: () => ArtistsPage(h, {}),
@@ -176,7 +176,7 @@ export const App = Html.component({
             Discover: () => DiscoverPage(h, {}),
             Query: (value) =>
               QueryPage(h, {
-                key: AppRoute.print(value),
+                key: AppRoute.printPath(value),
                 props: value.search,
                 fallback: (result) =>
                   h.p

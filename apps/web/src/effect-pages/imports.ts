@@ -57,7 +57,6 @@ export class WatchImport extends Command.Service<WatchImport>()("sonar/web/Watch
 
 const ImportsPageDef = Html.component({
   name: "ImportsPage",
-  restore: false,
   model: Schema.Struct({
     path: Schema.String,
     message: Schema.String,

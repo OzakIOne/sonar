@@ -47,6 +47,7 @@ export class LibraryStats extends Query.Service<LibraryStats>()("sonar/LibrarySt
   success: contract.LibraryStats,
   error: ApiFailure,
   staleTime: "30 seconds",
+  persist: true,
 }) {
   static readonly layer = this.toLayer(
     fetchDecoded(() => api.library.stats(), contract.LibraryStats),
@@ -170,11 +171,19 @@ export class ScrobblingSettings extends Query.Service<ScrobblingSettings>()(
   );
 }
 
+const isRunningImport = (status: string | undefined): boolean =>
+  status !== undefined && status !== "succeeded" && status !== "failed";
+
 export class ImportReports extends Query.Service<ImportReports>()("sonar/ImportReports", {
   args: {},
   success: contract.ImportList,
   error: ApiFailure,
   staleTime: "0 millis",
+  refetchInterval: (result) =>
+    result._tag === "Success" && result.value.items.some((item) => isRunningImport(item.status))
+      ? "300 millis"
+      : undefined,
+  persist: true,
 }) {
   static readonly layer = this.toLayer(
     fetchDecoded(() => api.importApi.list({ limit: 20 }), contract.ImportList),

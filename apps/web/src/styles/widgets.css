@@ -1,0 +1,244 @@
+.cover--sm {
+  width: 40px;
+  min-width: 40px;
+  border-radius: var(--radius-sm, 6px);
+}
+.cover--md {
+  width: 100%;
+}
+.cover--lg {
+  width: 200px;
+  min-width: 200px;
+}
+@media (max-width: 760px) {
+  .cover--lg {
+    width: 140px;
+    min-width: 140px;
+  }
+}
+
+.toast-host {
+  display: contents;
+}
+.toast-region {
+  position: fixed;
+  inset: auto auto
+    calc(var(--player-height, 72px) + var(--space-3, 12px) + env(safe-area-inset-bottom, 0px)) 50%;
+  translate: -50% 0;
+  width: min(420px, calc(100vw - 2 * var(--space-4, 16px)));
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--space-2, 8px);
+  pointer-events: none;
+}
+@media (max-width: 760px) {
+  .toast-region {
+    bottom: calc(
+      var(--player-height, 64px) + var(--tabbar-height, 56px) + var(--space-2, 8px) +
+        env(safe-area-inset-bottom, 0px)
+    );
+  }
+}
+.toast {
+  pointer-events: auto;
+  border-radius: var(--radius-lg, 14px);
+  background: var(--surface-overlay, #1b1e25);
+  box-shadow: var(--shadow-pop, 0 12px 32px rgb(0 0 0 / 45%), 0 0 0 1px #262a31);
+  color: var(--fg, #eceef2);
+  transition:
+    opacity var(--dur-pop, 200ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    transform var(--dur-pop, 200ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+.toast[data-starting-style] {
+  opacity: 0;
+  transform: translateY(8px);
+}
+.toast[data-ending-style] {
+  opacity: 0;
+  transform: translateY(8px);
+  transition-duration: 150ms;
+}
+.toast[data-limited] {
+  display: none;
+}
+.toast:focus-visible {
+  outline: 2px solid var(--focus-ring, #9db4ff);
+  outline-offset: 2px;
+}
+.toast-content {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  min-height: 48px;
+  padding: var(--space-2, 8px) var(--space-2, 8px) var(--space-2, 8px) var(--space-4, 16px);
+}
+.toast-message {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-sm, 0.8125rem);
+  line-height: var(--leading-snug, 1.3);
+  overflow-wrap: anywhere;
+}
+.toast[data-type="success"] .toast-message::before,
+.toast[data-type="danger"] .toast-message::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--space-2, 8px);
+  border-radius: var(--radius-full, 999px);
+  background: var(--success, #5fd39a);
+  vertical-align: 1px;
+}
+.toast[data-type="danger"] .toast-message::before {
+  background: var(--danger, #ff7a7a);
+}
+.toast-action,
+.toast-close {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  height: var(--control-sm, 28px);
+  border: 0;
+  border-radius: var(--radius-sm, 6px);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-hover, 120ms) ease,
+    transform var(--dur-press, 120ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+.toast-action {
+  padding: 0 var(--space-3, 12px);
+  color: var(--accent, #7c9cff);
+  font-size: var(--text-sm, 0.8125rem);
+  font-weight: var(--weight-semibold, 600);
+}
+.toast-close {
+  width: var(--control-sm, 28px);
+  color: var(--fg-muted, #8f96a1);
+}
+.toast-action:active,
+.toast-close:active {
+  transform: scale(0.97);
+}
+.toast-action:focus-visible,
+.toast-close:focus-visible {
+  outline: 2px solid var(--focus-ring, #9db4ff);
+  outline-offset: 1px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .toast-action:hover,
+  .toast-close:hover {
+    background: var(--surface-3, #1e2229);
+  }
+  .toast-close:hover {
+    color: var(--fg, #eceef2);
+  }
+}
+@media (pointer: coarse) {
+  .toast-action,
+  .toast-close {
+    height: var(--control-md, 44px);
+  }
+  .toast-close {
+    width: var(--control-md, 44px);
+  }
+}
+
+.confirm-dialog-host,
+.nav-guard {
+  display: contents;
+}
+.confirm-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg, #eceef2);
+  overflow: hidden;
+}
+.confirm-dialog::backdrop {
+  background: transparent;
+}
+.confirm-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 55%);
+  transition: opacity var(--dur-pop, 200ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+.confirm-dialog-viewport {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4, 16px);
+}
+.confirm-dialog-popup {
+  width: min(400px, 100%);
+  padding: var(--space-6, 24px);
+  border-radius: var(--radius-lg, 14px);
+  background: var(--surface-overlay, #1b1e25);
+  box-shadow: var(--shadow-modal, 0 24px 64px rgb(0 0 0 / 55%), 0 0 0 1px #262a31);
+  transition:
+    opacity var(--dur-pop, 200ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    transform var(--dur-pop, 200ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+.confirm-dialog-backdrop:is([data-starting-style], [data-ending-style]),
+.confirm-dialog-popup:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
+.confirm-dialog-popup:is([data-starting-style], [data-ending-style]) {
+  transform: scale(0.96);
+}
+.confirm-dialog-backdrop[data-ending-style],
+.confirm-dialog-popup[data-ending-style] {
+  transition-duration: 150ms;
+}
+.confirm-dialog-title {
+  margin: 0;
+  font-size: var(--text-lg, 1rem);
+  line-height: var(--leading-snug, 1.3);
+  letter-spacing: var(--tracking-title, -0.015em);
+  font-weight: var(--weight-semibold, 600);
+}
+.confirm-dialog-description {
+  margin: var(--space-2, 8px) 0 0;
+  color: var(--fg-muted, #8f96a1);
+  font-size: var(--text-sm, 0.8125rem);
+  line-height: var(--leading-body, 1.5);
+}
+.confirm-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2, 8px);
+  margin-top: var(--space-6, 24px);
+}
+@media (max-width: 760px) {
+  .confirm-dialog-actions {
+    flex-direction: column-reverse;
+  }
+  .confirm-dialog-actions .btn {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast[data-starting-style],
+  .toast[data-ending-style],
+  .confirm-dialog-popup:is([data-starting-style], [data-ending-style]) {
+    transform: none;
+  }
+}

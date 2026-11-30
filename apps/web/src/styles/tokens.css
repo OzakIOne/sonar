@@ -10,7 +10,7 @@
 
   --fg: #eceef2;
   --fg-muted: #8f96a1;
-  --fg-subtle: #626873;
+  --fg-subtle: #7e8694;
 
   --border-subtle: #1c1f25;
   --border: #262a31;
@@ -110,7 +110,7 @@
 
 @media (pointer: coarse) {
   :root {
-    --control-sm: 36px;
+    --control-sm: 44px;
     --control-md: 44px;
     --target: 44px;
   }

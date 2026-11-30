@@ -73,7 +73,7 @@ h1,
 h2,
 h3,
 p {
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 h1 {
@@ -137,12 +137,6 @@ h3 {
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
   font-variant-numeric: tabular-nums;
-}
-
-.sub {
-  margin: 0 0 var(--space-5);
-  color: var(--fg-muted);
-  font-size: var(--text-sm);
 }
 
 .error,

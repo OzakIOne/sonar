@@ -90,8 +90,9 @@ jobs:
       - name: Smoke test the static web image
         run: |
           docker run -d --name sonar-web -p 127.0.0.1:3000:3000 sonar-web:ci
-          curl --retry 10 --retry-connrefused -fsS -H 'Accept: text/html' http://127.0.0.1:3000/login
-          curl -fsS http://127.0.0.1:3000/sw.js
+          curl --retry 15 --retry-all-errors --retry-delay 1 --max-time 2 --retry-max-time 20 -fsS \
+            -H 'Accept: text/html' http://127.0.0.1:3000/login -o /dev/null
+          curl -fsS http://127.0.0.1:3000/sw.js -o /dev/null
           test "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Accept: text/html' http://127.0.0.1:3000/assets/missing.js)" = 404
       - name: Smoke test the container
         run: |
@@ -103,4 +104,11 @@ jobs:
           done
           curl -fsS http://127.0.0.1:8080/health
           curl -fsS http://127.0.0.1:8080/version
-          docker logs sonar
+      - name: Show container logs on failure
+        if: failure()
+        run: |
+          for container in sonar-web sonar; do
+            if docker container inspect "$container" > /dev/null 2>&1; then
+              docker logs "$container"
+            fi
+          done

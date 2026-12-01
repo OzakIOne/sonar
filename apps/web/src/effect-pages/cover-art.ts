@@ -29,17 +29,21 @@ const initialOf = (title: string): string =>
 export const CoverArt = <Msg>(h: Html.H<Msg>, options: CoverArtOptions) => {
   const size = `cover--${options.size}`;
   const round = options.shape === "round" && "cover--circle";
+  const hue = String(coverHue(`${options.kind}:${options.id}`));
   if (options.coverId !== null) {
-    return h.img.class("cover", size, round).attrs({
-      src: api.urls.cover(options.kind, options.coverId),
-      alt: options.alt ?? "",
-      loading: "lazy",
-      decoding: "async",
-    });
+    return h.img
+      .class("cover", size, round)
+      .style({ "--cover-hue": hue })
+      .attrs({
+        src: api.urls.cover(options.kind, options.coverId),
+        alt: options.alt ?? "",
+        loading: "lazy",
+        decoding: "async",
+      });
   }
   const generated = h.div
     .class("cover", size, round, "cover--generated")
-    .style({ "--cover-hue": String(coverHue(`${options.kind}:${options.id}`)) })
+    .style({ "--cover-hue": hue })
     .attrs({
       "data-initial": initialOf(options.title),
       "data-variant": options.smart === true ? "auto" : undefined,

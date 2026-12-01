@@ -32,7 +32,7 @@ const statusLabel = (status: string): string => {
 const sourceLabel = (source: string): string =>
   source === "ytmusic" ? t("imports.source.ytmusic") : source;
 
-export const ImportsPageMessage = UiSchema.TaggedEnum({
+const ImportsPageMessage = UiSchema.TaggedEnum({
   UpdatedPath: { path: Schema.String },
   SubmittedImport: {},
   ClickedRetry: {},
@@ -42,7 +42,7 @@ export const ImportsPageMessage = UiSchema.TaggedEnum({
   FailedWatchImport: { message: Schema.String },
 });
 
-export class StartImport extends Command.Service<StartImport>()("sonar/web/StartImport", {
+class StartImport extends Command.Service<StartImport>()("sonar/web/StartImport", {
   args: { takeoutPath: Schema.String },
   success: ImportsPageMessage,
   invalidates: () => [ImportReports.entry({})],
@@ -63,7 +63,7 @@ export class StartImport extends Command.Service<StartImport>()("sonar/web/Start
   );
 }
 
-export class WatchImport extends Command.Service<WatchImport>()("sonar/web/WatchImport", {
+class WatchImport extends Command.Service<WatchImport>()("sonar/web/WatchImport", {
   args: { importId: Schema.String },
   success: ImportsPageMessage,
   invalidates: () => [ImportReports.entry({})],

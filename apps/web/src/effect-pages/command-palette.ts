@@ -1,13 +1,13 @@
-import { Command, Component, Mount, Query, Router, UiSchema } from "@effect/ui";
+import { Command, Component, Mount, Query, Router, Subscription, UiSchema } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
 import { Dialog } from "@effect/ui-kit";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Schema } from "effect";
+import { Effect, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
-import { next, playQueue, togglePlay, toggleShuffle } from "../lib/player.ts";
-import { goShortcuts } from "../lib/shortcuts.ts";
+import { next, player, playQueue, togglePlay, toggleShuffle } from "../lib/player.ts";
+import { goShortcuts, hasOpenDialog, isApple } from "../lib/shortcuts.ts";
 import { confirmNavigation } from "./navigation-guard.ts";
 import { ApiFailure, fetchFailure } from "./queries.ts";
 import { Track } from "./schemas.ts";
@@ -80,64 +80,78 @@ interface PaletteSection {
   readonly items: ReadonlyArray<PaletteRow>;
 }
 
-const actionsList = (): ReadonlyArray<PaletteActionItem> => [
-  {
-    kind: "action",
-    id: "toggle-play",
-    label: t("palette.action.togglePlay"),
-    hint: t("player.key.space"),
-    playerAction: "togglePlay",
-  },
-  {
-    kind: "action",
-    id: "next-track",
-    label: t("palette.action.next"),
-    hint: "Alt+→",
-    playerAction: "next",
-  },
-  {
-    kind: "action",
-    id: "toggle-shuffle",
-    label: t("palette.action.shuffle"),
-    hint: "s",
-    playerAction: "shuffle",
-  },
-  {
-    kind: "action",
-    id: "new-playlist",
-    label: t("palette.action.newPlaylist"),
-    hint: "g p",
-    route: AppRoute.Playlists(),
-  },
-  {
-    kind: "action",
-    id: "go-queue",
-    label: t("palette.action.queue"),
-    hint: "g f",
-    route: AppRoute.Queue(),
-  },
-  {
-    kind: "action",
-    id: "go-imports",
-    label: t("palette.action.imports"),
-    hint: "g i",
-    route: AppRoute.Imports(),
-  },
-  {
-    kind: "action",
-    id: "go-plugins",
-    label: t("palette.action.plugins"),
-    hint: "g x",
-    route: AppRoute.Plugins(),
-  },
-  {
-    kind: "action",
-    id: "go-settings",
-    label: t("palette.action.settings"),
-    hint: "g s",
-    route: AppRoute.Settings(),
-  },
-];
+const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteActionItem> => {
+  const items: Array<PaletteActionItem> = [
+    {
+      kind: "action",
+      id: "toggle-play",
+      label: t("palette.action.togglePlay"),
+      hint: t("player.key.space"),
+      playerAction: "togglePlay",
+    },
+    {
+      kind: "action",
+      id: "next-track",
+      label: t("palette.action.next"),
+      hint: isApple ? "⌥→" : "Alt+→",
+      playerAction: "next",
+    },
+    {
+      kind: "action",
+      id: "toggle-shuffle",
+      label: t("palette.action.shuffle"),
+      hint: "S",
+      playerAction: "shuffle",
+    },
+  ];
+  if (playingAlbumId !== null) {
+    items.push({
+      kind: "action",
+      id: "open-playing-album",
+      label: t("palette.action.openPlayingAlbum"),
+      hint: "",
+      route: AppRoute.Album({ params: { albumId: playingAlbumId } }),
+    });
+  }
+  items.push(
+    {
+      kind: "action",
+      id: "new-playlist",
+      label: t("palette.action.newPlaylist"),
+      hint: "g p",
+      route: AppRoute.Playlists(),
+    },
+    {
+      kind: "action",
+      id: "go-queue",
+      label: t("palette.action.queue"),
+      hint: "g f",
+      route: AppRoute.Queue(),
+    },
+    {
+      kind: "action",
+      id: "go-imports",
+      label: t("palette.action.imports"),
+      hint: "g i",
+      route: AppRoute.Imports(),
+    },
+    {
+      kind: "action",
+      id: "go-plugins",
+      label: t("palette.action.plugins"),
+      hint: "g x",
+      route: AppRoute.Plugins(),
+    },
+    {
+      kind: "action",
+      id: "go-settings",
+      label: t("palette.action.settings"),
+      hint: "g s",
+      route: AppRoute.Settings(),
+    },
+  );
+  return items;
+};
 
 const goToDestinations = goShortcuts.filter((shortcut) => shortcut.paletteGoTo);
 
@@ -148,6 +162,9 @@ export const CommandPaletteMessage = UiSchema.TaggedEnum({
   PressedEscape: {},
   PressedSequenceStart: {},
   PressedSequenceStep: { key: Schema.String, armed: Schema.Boolean },
+  PressedGlobalSearch: {},
+  NavigatedLibrarySearch: {},
+  ChangedPlayingAlbum: { albumId: Schema.NullOr(Schema.String) },
   RequestedOpenPalette: { triggerId: Schema.NullOr(Schema.String) },
   RequestedClosePalette: { reason: Schema.NullOr(Schema.String) },
   SettledPalette: {},
@@ -155,15 +172,42 @@ export const CommandPaletteMessage = UiSchema.TaggedEnum({
   UpdatedQuery: { query: Schema.String },
   HoveredRow: { index: Schema.Number },
   PickedRow: { index: Schema.Number },
-  PickedRoute: { route: AppRoute },
   BlockedNavigation: { href: Schema.String },
 });
 
 const closed = () => ({ open: false, query: "", selected: 0, pendingPrefix: false });
 const opened = () => ({ open: true, query: "", selected: 0, pendingPrefix: false });
 
+const currentPlayingAlbumId = (): string | null => {
+  const track = player.current();
+  return track !== null && track.albumId.length > 0 ? track.albumId : null;
+};
+
+const playingAlbumFeed = (): Stream.Stream<typeof CommandPaletteMessage.Type> =>
+  player.changes().pipe(
+    Stream.map((state) => {
+      const track = state.queue[state.order[state.cursor] ?? -1];
+      return track !== undefined && track.albumId.length > 0 ? track.albumId : null;
+    }),
+    Stream.changes,
+    Stream.map((albumId) => CommandPaletteMessage.ChangedPlayingAlbum({ albumId })),
+  );
+
 export const FocusPalette = Mount.make("FocusPalette", {}, (input: HTMLInputElement) =>
   Effect.sync(() => input.focus()).pipe(Effect.as(Component.noop)),
+);
+
+export const FocusLibraryInput = Command.make("FocusLibraryInput", {}, () =>
+  Effect.sync(() => {
+    if (typeof document === "undefined") return Component.noop;
+    const focus = (): void => {
+      const input = document.querySelector(".library-search");
+      if (input instanceof HTMLInputElement) input.focus();
+    };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(focus);
+    else focus();
+    return Component.noop;
+  }),
 );
 
 const PlayTrack = Command.make("PlayPaletteTrack", { args: { track: Track } }, ({ track }) =>
@@ -188,21 +232,21 @@ export const ConfirmBlockedNavigation = Command.make(
   ({ href }) => confirmNavigation(href).pipe(Effect.as(Component.noop)),
 );
 
-const EndSequenceWindow = Command.make("EndSequenceWindow", {}, () =>
-  Effect.sleep(SequenceWindow).pipe(
-    Effect.as(CommandPaletteMessage.SettledPalette()),
-    Effect.ensuring(Effect.void),
-  ),
+const EndSequenceWindow = Command.make("EndSequenceWindow", { mode: "switch" }, () =>
+  Effect.sleep(SequenceWindow).pipe(Effect.as(CommandPaletteMessage.SettledPalette())),
 );
 
 const sectionsOf = (
   query: string,
   result: AsyncResult.AsyncResult<typeof SearchResults.Type, ApiFailure>,
+  playingAlbumId: string | null,
 ): ReadonlyArray<PaletteSection> => {
   const matched = AsyncResult.isSuccess(result) ? result.value : noResults;
   const needle = query.trim().toLowerCase();
 
-  const actions = actionsList().filter((item) => item.label.toLowerCase().includes(needle));
+  const actions = actionsList(playingAlbumId).filter((item) =>
+    item.label.toLowerCase().includes(needle),
+  );
   const routes: ReadonlyArray<PaletteRouteItem> = goToDestinations
     .filter(
       (destination) =>
@@ -280,6 +324,7 @@ export const CommandPalette = Html.component({
     query: Schema.String,
     selected: Schema.Number,
     pendingPrefix: Schema.Boolean,
+    playingAlbumId: Schema.NullOr(Schema.String),
   }),
   message: CommandPaletteMessage,
   restore: false,
@@ -293,7 +338,7 @@ export const CommandPalette = Html.component({
   },
 })
   .make({
-    init: closed,
+    init: () => ({ ...closed(), playingAlbumId: currentPlayingAlbumId() }),
     update: {
       PressedPaletteToggle: ($) => $.evolve($.model.open ? closed() : opened()),
       PressedEscape: ($) => ($.model.open ? $.evolve(closed()) : $.model),
@@ -305,18 +350,34 @@ export const CommandPalette = Html.component({
           ? $.evolve({ pendingPrefix: false })
           : $.evolve(closed()).run(routeCommand(destination.route()));
       },
+      PressedGlobalSearch: ($) =>
+        $.evolve(closed()).run(
+          Router.push(AppRoute, AppRoute.Library()).pipe(
+            Command.map((outcome) =>
+              outcome === "blocked"
+                ? CommandPaletteMessage.BlockedNavigation({ href: "/library" })
+                : CommandPaletteMessage.NavigatedLibrarySearch(),
+            ),
+          ),
+        ),
+      NavigatedLibrarySearch: ($) => $.run(FocusLibraryInput.make()),
+      ChangedPlayingAlbum: ($, { albumId }) => $.evolve({ playingAlbumId: albumId }),
       RequestedOpenPalette: ($) => $.evolve(opened()),
-      RequestedClosePalette: () => closed(),
+      RequestedClosePalette: ($) => $.evolve(closed()),
       SettledPalette: ($) => $.evolve({ pendingPrefix: false }),
       MovedSelection: ($, { delta }) => {
-        const rows = flatRowsOf(sectionsOf($.model.query, $.queries.results));
+        const rows = flatRowsOf(
+          sectionsOf($.model.query, $.queries.results, $.model.playingAlbumId),
+        );
         const lastIndex = Math.max(0, rows.length - 1);
         return $.evolve({ selected: Math.max(0, Math.min(lastIndex, $.model.selected + delta)) });
       },
       UpdatedQuery: ($, { query }) => $.evolve({ query, selected: 0 }),
       HoveredRow: ($, { index }) => $.evolve({ selected: index }),
       PickedRow: ($, { index }) => {
-        const row = flatRowsOf(sectionsOf($.model.query, $.queries.results))[index];
+        const row = flatRowsOf(
+          sectionsOf($.model.query, $.queries.results, $.model.playingAlbumId),
+        )[index];
         if (row === undefined) return $.model;
         const finish = $.evolve(closed());
         if (row.kind === "track") {
@@ -330,10 +391,10 @@ export const CommandPalette = Html.component({
         }
         return finish.run(routeCommand(row.route));
       },
-      PickedRoute: ($, { route }) => $.evolve(closed()).run(routeCommand(route)),
       BlockedNavigation: ($, { href }) => $.run(ConfirmBlockedNavigation.make({ href })),
     },
     subscriptions: ({ model }) => [
+      Subscription.make("palette-player", playingAlbumFeed()),
       HtmlSubscription.onDocument(
         "keydown",
         (key) => {
@@ -350,7 +411,7 @@ export const CommandPalette = Html.component({
               return CommandPaletteMessage.PickedRow({ index: model.selected });
             return undefined;
           }
-          if (key.editable || key.repeat) return undefined;
+          if (key.editable || key.repeat || key.modal || hasOpenDialog()) return undefined;
           if (!isPlainKey(key)) return undefined;
           if (model.pendingPrefix) {
             return isGoKey(key)
@@ -360,13 +421,18 @@ export const CommandPalette = Html.component({
                   armed: true,
                 });
           }
+          if (key.key === "/") {
+            return globalThis.location?.pathname === "/library"
+              ? undefined
+              : CommandPaletteMessage.PressedGlobalSearch();
+          }
           return isGoKey(key) ? CommandPaletteMessage.PressedSequenceStart() : undefined;
         },
         { preventDefault: true },
       ),
     ],
     view: (h, model) => {
-      const sections = sectionsOf(model.query, h.queries.results);
+      const sections = sectionsOf(model.query, h.queries.results, model.playingAlbumId);
       let cursor = 0;
 
       const dialog = Dialog(h, {
@@ -378,7 +444,7 @@ export const CommandPalette = Html.component({
           Settled: () => CommandPaletteMessage.SettledPalette(),
         },
         view: (paletteDialog) => {
-          const portal = paletteDialog.portal(h.dialog);
+          const portal = paletteDialog.portal(h.dialog.class("portal-dialog"));
           if (portal === undefined) return h.span.attr("hidden", "");
           const backdrop = paletteDialog.backdrop(h.div.class("palette-backdrop"));
           return portal.children(

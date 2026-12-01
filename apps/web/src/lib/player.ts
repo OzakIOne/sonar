@@ -4,7 +4,6 @@ import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { Track as TrackSchema } from "../effect-pages/schemas.ts";
 import { api } from "./client.ts";
 import { offline } from "./offline.ts";
 
@@ -113,6 +112,55 @@ const storedRate = (): number => {
   return Number.isFinite(parsed) ? clampRate(parsed) : 1;
 };
 
+const CompactTrackSchema = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  albumId: Schema.String,
+  albumTitle: Schema.String,
+  coverId: Schema.NullOr(Schema.String),
+  artists: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+  durationMs: Schema.Number,
+});
+
+type CompactTrack = typeof CompactTrackSchema.Type;
+
+const compactTrack = (track: Track): CompactTrack => ({
+  id: track.id,
+  title: track.title,
+  albumId: track.albumId,
+  albumTitle: track.albumTitle,
+  coverId: track.coverId,
+  artists: track.artists.map((artist) => ({ id: artist.id, name: artist.name })),
+  durationMs: track.durationMs,
+});
+
+const expandTrack = (compact: CompactTrack): Track => ({
+  id: compact.id,
+  title: compact.title,
+  albumId: compact.albumId,
+  albumTitle: compact.albumTitle,
+  coverId: compact.coverId,
+  artists: compact.artists.map((artist) => ({ id: artist.id, name: artist.name })),
+  trackNo: null,
+  discNo: null,
+  durationMs: compact.durationMs,
+  addedAt: "",
+  releaseDate: null,
+  isrc: null,
+  mbid: null,
+  path: "",
+  format: "flac",
+  bitRate: null,
+  sampleRate: null,
+  channels: null,
+  sizeBytes: 0,
+  explicit: false,
+  playCount: 0,
+  lastPlayedAt: null,
+  tags: [],
+  version: null,
+});
+
 const StoredQueue = Schema.fromJsonString(
   Schema.Struct({
     tracks: Schema.Array(Schema.Unknown),
@@ -123,7 +171,15 @@ const StoredQueue = Schema.fromJsonString(
 );
 
 const decodeStoredQueue = Schema.decodeUnknownOption(StoredQueue);
-const decodeTrack = Schema.decodeUnknownOption(TrackSchema);
+const decodeTrack = Schema.decodeUnknownOption(CompactTrackSchema);
+
+export interface QueueSnapshot {
+  readonly queue: ReadonlyArray<Track>;
+  readonly order: ReadonlyArray<number>;
+  readonly cursor: number;
+  readonly position: number;
+  readonly scrobbled: boolean;
+}
 
 type RestoredQueue = Pick<PlayerState, "queue" | "order" | "cursor" | "position">;
 
@@ -141,7 +197,7 @@ const storedQueue = (): RestoredQueue => {
   const queue: Array<Track> = [];
   const renumbered = decoded.map((candidate) => {
     if (Option.isNone(candidate)) return -1;
-    queue.push(candidate.value);
+    queue.push(expandTrack(candidate.value));
     return queue.length - 1;
   });
   if (queue.length === 0) return emptyQueue;
@@ -194,7 +250,7 @@ const saveQueue = (): void => {
   persist(
     QUEUE_KEY,
     JSON.stringify({
-      tracks: state.queue,
+      tracks: state.queue.map(compactTrack),
       order: state.order,
       cursor: state.cursor,
       position: state.position,
@@ -250,6 +306,7 @@ let source: string | undefined;
 let generation = 0;
 let loadedTrackId: string | null = currentOf(initialState)?.id ?? null;
 let awaitingSource = loadedTrackId !== null;
+let pendingLoad = false;
 
 const mediaSessionOf = (): MediaSession | undefined => {
   if (typeof navigator === "undefined") return undefined;
@@ -278,7 +335,8 @@ const releaseSource = (): void => {
 
 const updateMediaPosition = (position: number): void => {
   const mediaSession = mediaSessionOf();
-  const track = currentOf(read());
+  const state = read();
+  const track = currentOf(state);
   if (mediaSession === undefined || track === null) return;
   const duration = track.durationMs / 1000;
   if (duration <= 0) return;
@@ -286,7 +344,7 @@ const updateMediaPosition = (position: number): void => {
     mediaSession.setPositionState({
       duration,
       position: Math.min(Math.max(position, 0), duration),
-      playbackRate: 1,
+      playbackRate: state.rate,
     });
   } catch {
     return;
@@ -341,16 +399,22 @@ const playElement = (): void => {
     load(track, read().position);
     return;
   }
+  if (pendingLoad) return;
   const element = audio;
   if (element === undefined) return;
   void element.play().catch(() => markPlaying(false));
 };
 
 const restart = (): void => {
-  const element = audio;
-  if (element === undefined) return;
-  element.currentTime = 0;
+  const current = currentOf(read());
+  if (current === null) return;
   recordPosition(0);
+  if (awaitingSource || audio === undefined) {
+    load(current, 0);
+    return;
+  }
+  if (pendingLoad) return;
+  audio.currentTime = 0;
   playElement();
 };
 
@@ -470,6 +534,7 @@ const bindAudio = (): HTMLAudioElement | undefined => {
 const silence = (): void => {
   generation += 1;
   awaitingSource = false;
+  pendingLoad = false;
   const element = audio;
   if (element === undefined) return;
   element.pause();
@@ -485,31 +550,41 @@ const load = (track: Track, startAt = 0): void => {
   const element = bindAudio();
   generation += 1;
   awaitingSource = false;
+  pendingLoad = false;
   const token = generation;
   if (element === undefined) return;
   element.pause();
   setStatus("loading");
-  void streamUrlFor(track).then((url) => {
-    if (token !== generation) {
-      if (url.startsWith("blob:")) URL.revokeObjectURL(url);
-      return;
-    }
-    releaseSource();
-    source = url;
-    element.src = url;
-    if (startAt > 0) {
-      element.addEventListener(
-        "loadedmetadata",
-        () => {
-          if (token === generation) element.currentTime = startAt;
-        },
-        { once: true },
-      );
-    }
-    element.load();
-    applyOutput(read());
-    void element.play().catch(() => markPlaying(false));
-  });
+  pendingLoad = true;
+  void streamUrlFor(track)
+    .then((url) => {
+      if (token !== generation) {
+        if (url.startsWith("blob:")) URL.revokeObjectURL(url);
+        return;
+      }
+      pendingLoad = false;
+      releaseSource();
+      source = url;
+      element.src = url;
+      if (startAt > 0) {
+        element.addEventListener(
+          "loadedmetadata",
+          () => {
+            if (token === generation) element.currentTime = startAt;
+          },
+          { once: true },
+        );
+      }
+      element.load();
+      applyOutput(read());
+      void element.play().catch(() => markPlaying(false));
+    })
+    .catch(() => {
+      if (token !== generation) return;
+      pendingLoad = false;
+      setStatus("error");
+      markPlaying(false);
+    });
   const mediaSession = mediaSessionOf();
   if (mediaSession !== undefined) mediaSession.metadata = metadata(track);
   updateMediaPosition(startAt);
@@ -519,7 +594,12 @@ const syncAudio = (): void => {
   const state = read();
   const track = currentOf(state);
   const id = track?.id ?? null;
-  if (id === loadedTrackId) return;
+  if (id === loadedTrackId) {
+    if (track !== null && state.playing && (awaitingSource || audio === undefined)) {
+      load(track, state.position);
+    }
+    return;
+  }
   loadedTrackId = id;
   if (track === null) silence();
   else load(track);
@@ -531,7 +611,7 @@ const folded = stateAtom.pipe(Atom.map(fold));
 const snapshots = (): Stream.Stream<PlayerState> =>
   AtomRegistry.toStream(playerRegistry, stateAtom);
 
-export const streamUrlFor = async (track: Track): Promise<string> => {
+const streamUrlFor = async (track: Track): Promise<string> => {
   const cached = await offline.streamUrl(track.id);
   return cached ?? api.urls.stream(track.id, { format: "aac" });
 };
@@ -621,6 +701,36 @@ export const removeAt = (position: number): void => {
     }
     return at({ ...state, queue }, order, Math.min(state.cursor, order.length - 1));
   });
+};
+
+export const snapshotQueue = (): QueueSnapshot => {
+  const state = read();
+  return {
+    queue: state.queue,
+    order: state.order,
+    cursor: state.cursor,
+    position: state.position,
+    scrobbled: state.scrobbled,
+  };
+};
+
+export const restoreQueue = (snapshot: QueueSnapshot): void => {
+  if (snapshot.queue.length === 0) return;
+  const target = snapshot.queue[snapshot.order[snapshot.cursor] ?? -1] ?? null;
+  loadedTrackId = target?.id ?? null;
+  awaitingSource = target !== null;
+  pendingLoad = false;
+  write((state) => ({
+    ...state,
+    queue: snapshot.queue,
+    order: snapshot.order,
+    cursor: snapshot.cursor,
+    position: snapshot.position,
+    buffered: 0,
+    status: "idle",
+    scrobbled: snapshot.scrobbled,
+    playing: false,
+  }));
 };
 
 export const clearQueue = (): void => {
@@ -724,6 +834,7 @@ export const setRate = (value: number): void => {
   persist(RATE_KEY, String(rate));
   write((state) => ({ ...state, rate }));
   applyOutput(read());
+  updateMediaPosition(read().position);
 };
 
 export const cycleRate = (): void => {

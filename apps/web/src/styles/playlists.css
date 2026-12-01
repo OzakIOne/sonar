@@ -149,8 +149,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   transition:
+    transform var(--dur-press) var(--ease-out),
     background-color var(--dur-hover) ease,
     color var(--dur-hover) ease;
+}
+.segmented-option:active {
+  transform: scale(0.97);
 }
 .segmented-option[aria-pressed="true"] {
   background: var(--surface-3);
@@ -359,8 +363,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .playlist-row-cover:active,
-  .playlist-detail .menu-popup[data-starting-style],
-  .playlist-detail .menu-popup[data-ending-style] {
+  .segmented-option:active {
     transform: none;
   }
 }

@@ -1,8 +1,10 @@
+import { Component } from "@effect/ui";
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
 import { Locator, Story } from "@effect/ui/testing";
 import { Effect } from "effect";
 import { expect, test } from "vitest";
-import { DiscoverPage, DiscoverPageMessage, SearchDiscover } from "./discover.ts";
+import { ShowToast } from "../lib/toast.ts";
+import { AcquireTrack, DiscoverPage, DiscoverPageMessage, SearchDiscover } from "./discover.ts";
 import { ApiFailure } from "./queries.ts";
 
 test("discover: empty query shows empty state and resolves without hitting the API", async () => {
@@ -89,6 +91,57 @@ test("discover: whitespace-only submit stays on empty state", async () => {
         s.send(DiscoverPageMessage.UpdatedQuery({ query: "   " }));
         s.send(DiscoverPageMessage.SubmittedSearch());
         expect(s.model.submitted).toBe("");
+      }),
+    ),
+  );
+});
+
+test("discover: distinguishes identical providerIds from different providers", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* Story.make(DiscoverPage, {});
+        s.loaded("results", { items: [] });
+        s.loaded("requests", { items: [] });
+        s.send(DiscoverPageMessage.UpdatedQuery({ query: "nuit" }));
+        s.send(DiscoverPageMessage.SubmittedSearch());
+        s.loaded("results", {
+          items: [
+            {
+              provider: "qobuz",
+              providerId: "42",
+              title: "Nuit",
+              artist: "QB9",
+              album: "",
+              durationMs: 180_000,
+              isrc: null,
+              year: null,
+              coverUrl: null,
+              qualityHint: null,
+            },
+            {
+              provider: "tidal",
+              providerId: "42",
+              title: "Nuit",
+              artist: "QB9",
+              album: "LP",
+              durationMs: 180_000,
+              isrc: null,
+              year: null,
+              coverUrl: null,
+              qualityHint: null,
+            },
+          ],
+        });
+
+        s.send(
+          DiscoverPageMessage.ClickedAcquire({ provider: "tidal", providerId: "42" }),
+        ).expectExact(AcquireTrack.make({ provider: "tidal", providerId: "42" }));
+        expect(s.model.busy).toBe("tidal:42");
+        s.resolve(AcquireTrack, DiscoverPageMessage.SucceededCreateRequest({ duplicate: false }));
+        s.loaded("requests", { items: [] });
+        s.resolve(ShowToast, Component.noop);
+        expect(s.model.busy).toBe("");
       }),
     ),
   );

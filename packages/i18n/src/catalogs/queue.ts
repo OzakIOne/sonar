@@ -4,6 +4,9 @@ export const queueCatalog = defineCatalog({
   fr: {
     "queue.empty": "La file est vide.",
     "queue.play": "Lire cette piste",
+    "queue.playTrack": "Lire {title}",
+    "queue.cleared": "File d'attente vidée.",
+    "queue.undo": "Annuler",
     "queue.nowPlaying": "En lecture",
     "queue.paused": "En pause",
     "queue.current": "En cours",
@@ -23,6 +26,9 @@ export const queueCatalog = defineCatalog({
   en: {
     "queue.empty": "The queue is empty.",
     "queue.play": "Play this track",
+    "queue.playTrack": "Play {title}",
+    "queue.cleared": "Queue cleared.",
+    "queue.undo": "Undo",
     "queue.nowPlaying": "Now playing",
     "queue.paused": "Paused",
     "queue.current": "Now playing",

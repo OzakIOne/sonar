@@ -72,9 +72,6 @@
 .btn .icon {
   flex: none;
 }
-.btn.inline {
-  margin-top: var(--space-3);
-}
 @media (hover: hover) and (pointer: fine) {
   .btn:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--surface-3);
@@ -115,9 +112,7 @@
   background: var(--surface-1);
   color: var(--fg);
   font-size: var(--text-sm);
-  transition:
-    border-color var(--dur-hover) ease,
-    box-shadow var(--dur-hover) ease;
+  transition: border-color var(--dur-hover) ease;
 }
 :where(textarea),
 .textarea {
@@ -363,17 +358,11 @@ button.chip:active:not(:disabled) {
     color: var(--fg);
   }
 }
-.chips,
-.tags {
+.chips {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1-5);
-}
-.chips {
   margin: var(--space-2) 0 var(--space-4);
-}
-.tags {
-  margin-top: var(--space-2);
 }
 
 .kbd {
@@ -549,7 +538,8 @@ button.chip:active:not(:disabled) {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-.card.selected :where(.cover, .tile-cover) {
+.card.selected :where(.cover, .tile-cover),
+.tile.selected :where(.cover, .tile-cover) {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -581,7 +571,7 @@ a.tile:active :where(.cover, .tile-cover) {
 }
 @media (hover: hover) and (pointer: fine) {
   .card:hover .card-title,
-  a.tile:hover .tile-title {
+  .tile:hover .tile-title {
     color: var(--accent-hover);
   }
 }
@@ -593,18 +583,22 @@ a.tile:active :where(.cover, .tile-cover) {
   border-radius: var(--radius-md);
   outline: 1px solid rgb(255 255 255 / 6%);
   outline-offset: -1px;
-  background: var(--surface-2);
+  background:
+    radial-gradient(
+      120% 90% at 18% 12%,
+      oklch(0.66 0.14 var(--cover-hue, 230)) 0%,
+      transparent 62%
+    ),
+    radial-gradient(
+      90% 80% at 88% 92%,
+      oklch(0.48 0.13 calc(var(--cover-hue, 230) + 55)) 0%,
+      transparent 66%
+    ),
+    oklch(0.27 0.05 calc(var(--cover-hue, 230) + 25));
   object-fit: cover;
 }
 .cover--circle {
   border-radius: 50%;
-}
-.cover.placeholder,
-.tile-cover.placeholder {
-  display: grid;
-  place-items: center;
-  color: var(--fg-subtle);
-  font-size: var(--text-2xl);
 }
 .cover--generated {
   --hue: var(--cover-hue, 230);
@@ -627,51 +621,14 @@ a.tile:active :where(.cover, .tile-cover) {
   position: absolute;
   left: 10%;
   bottom: 6%;
-  color: rgb(255 255 255 / 88%);
+  color: rgb(255 255 255 / 26%);
   font: var(--weight-bold) clamp(14px, 38cqi, 72px) / 1 var(--font-sans);
   letter-spacing: -0.04em;
-  mix-blend-mode: overlay;
 }
 .cover--circle.cover--generated::after {
   left: 50%;
   bottom: 50%;
   transform: translate(-50%, 50%);
-}
-[data-hue="0"] {
-  --cover-hue: 0;
-}
-[data-hue="1"] {
-  --cover-hue: 30;
-}
-[data-hue="2"] {
-  --cover-hue: 60;
-}
-[data-hue="3"] {
-  --cover-hue: 90;
-}
-[data-hue="4"] {
-  --cover-hue: 120;
-}
-[data-hue="5"] {
-  --cover-hue: 150;
-}
-[data-hue="6"] {
-  --cover-hue: 180;
-}
-[data-hue="7"] {
-  --cover-hue: 210;
-}
-[data-hue="8"] {
-  --cover-hue: 240;
-}
-[data-hue="9"] {
-  --cover-hue: 270;
-}
-[data-hue="10"] {
-  --cover-hue: 300;
-}
-[data-hue="11"] {
-  --cover-hue: 330;
 }
 
 .tile-cover {

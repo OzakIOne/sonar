@@ -43,7 +43,7 @@ export const PlaylistsMessage = UiSchema.TaggedEnum({
   FailedCreatePlaylist: {},
 });
 
-export const PlaylistsModel = Schema.Struct({
+const PlaylistsModel = Schema.Struct({
   name: Schema.String,
   creating: Schema.Boolean,
   failed: Schema.Boolean,
@@ -70,6 +70,7 @@ export class CreatePlaylist extends Command.Service<CreatePlaylist>()("playlists
 
 const PlaylistsPageDef = Html.component({
   name: "PlaylistsPage",
+  restore: (model) => ({ ...model, creating: false, failed: false }),
   model: PlaylistsModel,
   message: PlaylistsMessage,
   queries: { playlists: { query: ListPlaylists, args: () => ({}) } },

@@ -89,6 +89,45 @@ test("library page shows Morceaux header, formatted meta, distinct filter labels
   );
 });
 
+test("library page updates input and query when props.q changes externally and guards '/' in modals", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* HtmlScene.make(LibraryPage, { q: "nuit" });
+        s.loaded("tags", { items: [] })
+          .loaded("tracks", [{ items: [track], total: 1 }])
+          .expect(HtmlLocator.role("searchbox", { name: "Recherche" }))
+          .toHaveValue("nuit");
+        expect(s.queryInfo.find((entry) => entry.name === "tracks")?.args).toStrictEqual({
+          q: "nuit",
+          sort: "-addedAt",
+          tagId: undefined,
+        });
+
+        s.props({});
+        s.expect(HtmlLocator.role("searchbox", { name: "Recherche" })).toHaveValue("");
+        expect(s.queryInfo.find((entry) => entry.name === "tracks")?.args).toStrictEqual({
+          q: undefined,
+          sort: "-addedAt",
+          tagId: undefined,
+        });
+
+        s.props({ q: "ambient" });
+        s.loaded("tracks", [{ items: [track], total: 1 }]);
+        s.expect(HtmlLocator.role("searchbox", { name: "Recherche" })).toHaveValue("ambient");
+        expect(s.queryInfo.find((entry) => entry.name === "tracks")?.args).toStrictEqual({
+          q: "ambient",
+          sort: "-addedAt",
+          tagId: undefined,
+        });
+
+        s.fireDocument("keydown", { key: "/", modal: true }).expectIgnored();
+        s.fireDocument("keydown", { key: "/", defaultPrevented: true }).expectIgnored();
+      }),
+    ),
+  );
+});
+
 test("collection actions renders Lire, Aléatoire and more menu trigger", async () => {
   await Effect.runPromise(
     Effect.scoped(
@@ -148,7 +187,7 @@ test("album detail renders empty state when album is missing", async () => {
   );
 });
 
-test("artist detail shows round header, tracks, albums with singular/plural, tags, and Head.title", async () => {
+test("artist detail shows round header, tracks, AlbumTile with play button, tags, and Head.title", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -163,6 +202,8 @@ test("artist detail shows round header, tracks, albums with singular/plural, tag
           .expect(Locator.text("1 album · 1 piste · 3 min"))
           .toExist()
           .expect(Locator.text("2022 · 1 piste"))
+          .toExist()
+          .expect(HtmlLocator.role("button", { name: "Lire l'album Late Night Drive" }))
           .toExist()
           .expect(Locator.text("Tags de l'artiste"))
           .toExist();

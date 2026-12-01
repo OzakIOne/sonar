@@ -1,15 +1,16 @@
-import { Component, Head, Query, UiSchema } from "@effect/ui";
+import { Component, Head, Query } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { api } from "../lib/client.ts";
 import { countLabel, formatTotalDuration } from "../lib/format.ts";
+import { artistHref } from "./album-tile.ts";
 import { CoverArt } from "./cover-art.ts";
 import { ApiFailure, fetchFailure } from "./queries.ts";
 import { Track } from "./schemas.ts";
 import { TagEditor, trackTagsInvalidation } from "./tag-editor.ts";
-import { artistHref, CollectionActions, TrackList } from "./track-list.ts";
+import { CollectionActions, TrackList } from "./track-list.ts";
 
 const t = createTranslator("fr");
 
@@ -44,7 +45,7 @@ const decodeAlbum = (value: unknown) =>
     ),
   );
 
-export class GetAlbum extends Query.Service<GetAlbum>()("catalogue/GetAlbum", {
+class GetAlbum extends Query.Service<GetAlbum>()("catalogue/GetAlbum", {
   args: { id: Schema.String },
   success: AlbumDetailSchema,
   error: ApiFailure,
@@ -56,13 +57,9 @@ export class GetAlbum extends Query.Service<GetAlbum>()("catalogue/GetAlbum", {
   );
 }
 
-export const AlbumDetailPageMessage = UiSchema.TaggedEnum({
-  LoadedAlbum: {},
-});
+const AlbumDetailPageModel = Schema.Struct({});
 
-export const AlbumDetailPageModel = Schema.Struct({});
-
-export const AlbumDetailPageProps = Schema.Struct({ albumId: Schema.String });
+const AlbumDetailPageProps = Schema.Struct({ albumId: Schema.String });
 
 const pageTitleOf = (detail: AlbumDetail): string => {
   const artists = detail.artists.map((artist) => artist.name).join(", ");
@@ -96,15 +93,13 @@ const AlbumDetailPageNoDeps = Html.component({
   restore: false,
   props: AlbumDetailPageProps,
   model: AlbumDetailPageModel,
-  message: AlbumDetailPageMessage,
+  message: Schema.Never,
   queries: {
     album: { query: GetAlbum, args: ({ props }) => ({ id: props.albumId }) },
   },
 }).make({
   init: () => ({}),
-  update: {
-    LoadedAlbum: ($) => $.model,
-  },
+  update: ($) => $.model,
   head: ({ queries }) =>
     AsyncResult.isSuccess(queries.album) ? [Head.title(pageTitleOf(queries.album.value))] : [],
   view: (h) => {

@@ -8,6 +8,7 @@ import { AppRoute } from "../app-route.ts";
 import { ShowToast } from "../lib/toast.ts";
 import {
   ConnectLastfm,
+  ExportLibrary,
   SaveScrobblingSettings,
   ScrobblingValidation,
   SettingsPage,
@@ -113,6 +114,16 @@ test("scene: settings shows Account, Playback, Scrobble, Library, Extensions, Ab
           .loaded("version", { version: "1.2.3" })
           .expect(Locator.text("Compte"))
           .toExist()
+          .expect(Locator.text("Tu n'es pas connecté sur cet appareil."))
+          .toExist()
+          .expect(Locator.attr("href", "/login"))
+          .toExist()
+          .subscription(
+            "settings-session",
+            SettingsPageMessage.ChangedSession({ username: "owner" }),
+          )
+          .expect(Locator.text("Connecté en tant que owner"))
+          .toExist()
           .expect(HtmlLocator.role("button", { name: "Se déconnecter" }))
           .toExist()
           .expect(Locator.text("Lecture"))
@@ -136,6 +147,23 @@ test("scene: settings shows Account, Playback, Scrobble, Library, Extensions, Ab
           .resolve(ConnectLastfm, SettingsPageMessage.LastfmUnavailable())
           .expect(Locator.text("Last.fm n'est pas configuré sur ce serveur."))
           .toExist();
+      }),
+    ),
+  );
+});
+
+test("settings: export shows a confirmation toast when completed", async () => {
+  await Effect.runPromise(
+    withRouter(
+      Effect.gen(function* () {
+        const s = yield* Story.make(SettingsPage, {});
+        s.loaded("status", status);
+        s.loaded("version", { version: "1.0.0" });
+        s.send(SettingsPageMessage.ClickedExport())
+          .expectExact(ExportLibrary.make())
+          .resolve(ExportLibrary, SettingsPageMessage.CompletedExport())
+          .expectExact(ShowToast.make({ message: "Export téléchargé.", tone: "success" }))
+          .resolve(ShowToast, Component.noop);
       }),
     ),
   );

@@ -5,12 +5,15 @@ import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { api } from "../lib/client.ts";
 import { countLabel, formatTotalDuration } from "../lib/format.ts";
+import { ShowToast } from "../lib/toast.ts";
+import { AlbumTile } from "./album-tile.ts";
 import { CoverArt } from "./cover-art.ts";
 import { LoadError } from "./page-kit.ts";
+import { PlayAlbum } from "./play-album.ts";
 import { ApiFailure, fetchFailure } from "./queries.ts";
 import { Track } from "./schemas.ts";
 import { TagEditor, trackTagsInvalidation } from "./tag-editor.ts";
-import { albumHref, CollectionActions, TrackList } from "./track-list.ts";
+import { CollectionActions, TrackList } from "./track-list.ts";
 
 const t = createTranslator("fr");
 
@@ -55,7 +58,7 @@ const decodeWith =
       ),
     );
 
-export class GetArtist extends Query.Service<GetArtist>()("catalogue/GetArtist", {
+class GetArtist extends Query.Service<GetArtist>()("catalogue/GetArtist", {
   args: { id: Schema.String },
   success: ArtistSchema,
   error: ApiFailure,
@@ -66,15 +69,12 @@ export class GetArtist extends Query.Service<GetArtist>()("catalogue/GetArtist",
   );
 }
 
-export class ListArtistAlbums extends Query.Service<ListArtistAlbums>()(
-  "catalogue/ListArtistAlbums",
-  {
-    args: { artistId: Schema.String, limit: Schema.Number, sort: Schema.String },
-    success: Schema.Struct({ items: Schema.Array(AlbumSchema) }),
-    error: ApiFailure,
-    staleTime: "30 seconds",
-  },
-) {
+class ListArtistAlbums extends Query.Service<ListArtistAlbums>()("catalogue/ListArtistAlbums", {
+  args: { artistId: Schema.String, limit: Schema.Number, sort: Schema.String },
+  success: Schema.Struct({ items: Schema.Array(AlbumSchema) }),
+  error: ApiFailure,
+  staleTime: "30 seconds",
+}) {
   static readonly layer = this.toLayer(({ artistId, limit, sort }) =>
     fetchFailure(() => api.library.albums({ artistId, limit, sort })).pipe(
       Effect.flatMap((page) => decodeWith(Schema.Array(AlbumSchema))(page.items)),
@@ -83,16 +83,13 @@ export class ListArtistAlbums extends Query.Service<ListArtistAlbums>()(
   );
 }
 
-export class ListArtistTracks extends Query.Service<ListArtistTracks>()(
-  "catalogue/ListArtistTracks",
-  {
-    args: { artistId: Schema.String, limit: Schema.Number, sort: Schema.String },
-    success: Schema.Struct({ items: Schema.Array(Track) }),
-    error: ApiFailure,
-    staleTime: "30 seconds",
-    tags: [trackTagsInvalidation],
-  },
-) {
+class ListArtistTracks extends Query.Service<ListArtistTracks>()("catalogue/ListArtistTracks", {
+  args: { artistId: Schema.String, limit: Schema.Number, sort: Schema.String },
+  success: Schema.Struct({ items: Schema.Array(Track) }),
+  error: ApiFailure,
+  staleTime: "30 seconds",
+  tags: [trackTagsInvalidation],
+}) {
   static readonly layer = this.toLayer(({ artistId, limit, sort }) =>
     fetchFailure(() => api.library.tracks({ artistId, limit, sort })).pipe(
       Effect.flatMap((page) => decodeWith(Schema.Array(Track))(page.items)),
@@ -113,14 +110,15 @@ class RetryArtistTracks extends Command.Service<RetryArtistTracks>()(
   static readonly layer = this.toLayer(() => Effect.void);
 }
 
-export const ArtistDetailPageMessage = UiSchema.TaggedEnum({
-  LoadedArtist: {},
+const ArtistDetailPageMessage = UiSchema.TaggedEnum({
   ClickedRetryTracks: {},
+  ClickedPlayAlbum: { albumId: Schema.String, title: Schema.String },
+  FailedPlayAlbum: { title: Schema.String },
 });
 
-export const ArtistDetailPageModel = Schema.Struct({});
+const ArtistDetailPageModel = Schema.Struct({});
 
-export const ArtistDetailPageProps = Schema.Struct({ artistId: Schema.String });
+const ArtistDetailPageProps = Schema.Struct({ artistId: Schema.String });
 
 const skeletonRows = <Msg>(h: Html.H<Msg>) =>
   h.div
@@ -136,7 +134,7 @@ const loadingView = <Msg>(h: Html.H<Msg>) =>
       h.div
         .class("page-head", "detail-head")
         .children(
-          h.div.class("skeleton", "detail-cover-skeleton", "detail-cover-skeleton--round"),
+          h.div.class("skeleton", "detail-cover-skeleton", "cover--circle"),
           h.div
             .class("detail-head-body")
             .children(
@@ -167,8 +165,18 @@ const ArtistDetailPageNoDeps = Html.component({
 }).make({
   init: () => ({}),
   update: {
-    LoadedArtist: ($) => $.model,
     ClickedRetryTracks: ($) => $.run(RetryArtistTracks.make({ artistId: $.props.artistId })),
+    ClickedPlayAlbum: ($, { albumId, title }) =>
+      $.run(
+        PlayAlbum.make({ albumId }).pipe(
+          Command.match({
+            onSuccess: () => Component.noop,
+            onFailure: () => ArtistDetailPageMessage.FailedPlayAlbum({ title }),
+          }),
+        ),
+      ),
+    FailedPlayAlbum: ($, { title }) =>
+      $.run(ShowToast.make({ message: t("albums.playFailed", { title }), tone: "danger" })),
   },
   head: ({ queries }) =>
     AsyncResult.isSuccess(queries.artist)
@@ -242,30 +250,22 @@ const ArtistDetailPageNoDeps = Html.component({
               }),
       albums.length > 0 && [
         h.h2(t("library.artist.albums")),
-        h.div.class("grid").children(
+        h.div.class("grid album-grid").children(
           albums.map((album) => {
-            const albumMeta = [
+            const meta = [
               album.year !== null ? String(album.year) : undefined,
               countLabel({ count: album.trackCount, noun: "tracks" }),
             ]
               .filter((part): part is string => part !== undefined)
               .join(" · ");
-            return h.a
-              .key(album.id)
-              .attr("href", albumHref(album.id))
-              .class("card")
-              .children(
-                CoverArt(h, {
-                  kind: "album",
-                  id: album.id,
-                  coverId: album.coverId,
-                  title: album.title,
-                  size: "md",
-                  alt: album.title,
-                }),
-                h.span.class("card-title").children(album.title),
-                h.small(albumMeta),
-              );
+            return AlbumTile(h, {
+              album,
+              meta,
+              onPlay: ArtistDetailPageMessage.ClickedPlayAlbum({
+                albumId: album.id,
+                title: album.title,
+              }),
+            });
           }),
         ),
       ],
@@ -287,6 +287,7 @@ export const ArtistDetailPage = ArtistDetailPageNoDeps.pipe(
       ListArtistAlbums.layer,
       ListArtistTracks.layer,
       RetryArtistTracks.layer,
+      PlayAlbum.layer,
     ),
   ),
 );

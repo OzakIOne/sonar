@@ -1,12 +1,13 @@
-import { Command, Component, Query, UiSchema } from "@effect/ui";
+import { Command, Component, Query, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import type { View } from "@effect/ui";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Layer, Option, Schema } from "effect";
+import { Effect, Layer, Option, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { api } from "../lib/client.ts";
 import { countLabel, formatDuration } from "../lib/format.ts";
-import { playQueue } from "../lib/player.ts";
+import { NowPlaying, nowPlaying, nowPlayingOf } from "../lib/now-playing.ts";
+import { player, playQueue } from "../lib/player.ts";
 import { ShowToast } from "../lib/toast.ts";
 import { AlbumTile, ArtistTile } from "./album-tile.ts";
 import { CoverArt } from "./cover-art.ts";
@@ -40,7 +41,8 @@ type HomeMessage = Schema.Schema.Type<typeof HomePageMessage>;
 
 const isMood = (tag: TagData): boolean => tag.facet === "contexte" || tag.facet === "mood";
 
-export const HomePageMessage = UiSchema.TaggedEnum({
+const HomePageMessage = UiSchema.TaggedEnum({
+  ChangedNowPlaying: { nowPlaying: NowPlaying },
   ClickedPlayTrack: { trackId: Schema.String, shelfId: Schema.optionalKey(Schema.String) },
   ClickedPlayAlbum: { albumId: Schema.String, title: Schema.String },
   FailedPlayAlbum: { title: Schema.String },
@@ -91,7 +93,7 @@ class RetryHome extends Command.Service<RetryHome>()("sonar/web/RetryHome", {
 
 const HomePageDef = Html.component({
   name: "HomePage",
-  model: Schema.Struct({}),
+  model: Schema.Struct({ nowPlaying: NowPlaying }),
   message: HomePageMessage,
   restore: false,
   queries: {
@@ -187,11 +189,21 @@ const Section = (
       options.body,
     );
 
-const TrackRow = (h: Html.H<HomeMessage>, track: TrackData, shelfId: string | undefined) =>
-  h.button
+const TrackRow = (
+  h: Html.H<HomeMessage>,
+  options: {
+    readonly track: TrackData;
+    readonly shelfId: string | undefined;
+    readonly current: NowPlaying;
+  },
+) => {
+  const { track, shelfId, current } = options;
+  const isCurrent = current.trackId === track.id;
+  return h.button
     .key(track.id)
     .attr("type", "button")
     .class("home-track")
+    .attr("aria-current", isCurrent ? "true" : undefined)
     .attr("aria-label", t("home.play", { title: track.title }))
     .on(
       "click",
@@ -209,6 +221,14 @@ const TrackRow = (h: Html.H<HomeMessage>, track: TrackData, shelfId: string | un
           title: track.albumTitle ?? track.title,
           size: "sm",
         }),
+        isCurrent &&
+          h.span
+            .class("eq")
+            .attrs({
+              "data-playing": current.playing ? "true" : "false",
+              "aria-hidden": "true",
+            })
+            .children(h.i(), h.i(), h.i()),
         h.span.class("home-track-play").children(PlayIcon(h)),
       ),
       h.span
@@ -221,9 +241,23 @@ const TrackRow = (h: Html.H<HomeMessage>, track: TrackData, shelfId: string | un
         ),
       h.span.class("home-track-duration").children(formatDuration(track.durationMs / 1000)),
     );
+};
 
-const TrackRows = (h: Html.H<HomeMessage>, tracks: ReadonlyArray<TrackData>, shelfId?: string) =>
-  h.div.class("home-tracks").children(tracks.map((track) => TrackRow(h, track, shelfId)));
+const TrackRows = (
+  h: Html.H<HomeMessage>,
+  options: {
+    readonly tracks: ReadonlyArray<TrackData>;
+    readonly current: NowPlaying;
+    readonly shelfId?: string;
+  },
+) =>
+  h.div
+    .class("home-tracks")
+    .children(
+      options.tracks.map((track) =>
+        TrackRow(h, { track, shelfId: options.shelfId, current: options.current }),
+      ),
+    );
 
 const PlaylistTile = (h: Html.H<HomeMessage>, playlist: PlaylistData) =>
   h.a
@@ -293,8 +327,9 @@ const HomeSkeleton = (h: Html.H<HomeMessage>) =>
     );
 
 const HomePageNoDeps = HomePageDef.make({
-  init: () => ({}),
+  init: () => ({ nowPlaying: nowPlayingOf(player.state()) }),
   update: {
+    ChangedNowPlaying: ($, { nowPlaying: current }) => $.evolve({ nowPlaying: current }),
     ClickedPlayTrack: ($, { trackId, shelfId }) =>
       $.run(
         PlayTrack.make({
@@ -318,13 +353,25 @@ const HomePageNoDeps = HomePageDef.make({
       $.run(ShowToast.make({ message: t("home.playFailed", { title }), tone: "danger" })),
     ClickedRetry: ($) => $.run(RetryHome.make({})),
   },
-  view: (h) => {
+  subscriptions: () => [
+    Subscription.make(
+      "home-now-playing",
+      nowPlaying().pipe(
+        Stream.map((current) => HomePageMessage.ChangedNowPlaying({ nowPlaying: current })),
+      ),
+    ),
+  ],
+  view: (h, model) => {
     const stats = h.queries.stats;
     const albums = h.queries.albums;
     const artists = h.queries.artists;
+    const playlists = h.queries.playlists;
     const failed = failureOf(stats) ?? failureOf(albums);
     const signedOut = failed?.status === 401;
-    const ready = AsyncResult.isSuccess(stats) && AsyncResult.isSuccess(albums);
+    const ready =
+      AsyncResult.isSuccess(stats) &&
+      AsyncResult.isSuccess(albums) &&
+      !AsyncResult.isInitial(playlists);
     const empty = AsyncResult.isSuccess(stats) && (stats.value.tracks ?? 0) === 0;
     const tagItems = AsyncResult.isSuccess(h.queries.tags) ? h.queries.tags.value.items : [];
     const moods = tagItems.filter(isMood);
@@ -375,13 +422,13 @@ const HomePageNoDeps = HomePageDef.make({
             id: "home-recent",
             title: replaying ? t("home.replay") : t("home.latest"),
             href: "/library",
-            body: TrackRows(h, tracks),
+            body: TrackRows(h, { tracks, current: model.nowPlaying }),
           }),
         Section(h, {
           id: "home-playlists",
           title: t("home.playlists"),
           href: "/playlists",
-          body: PlaylistShelf(h, h.queries.playlists),
+          body: PlaylistShelf(h, playlists),
         }),
         moods.slice(0, SHELF_LIMIT).map((tag) => {
           const shelf = shelfTracksOf(h.queries.shelfTracks, tag.id);
@@ -391,7 +438,7 @@ const HomePageNoDeps = HomePageDef.make({
                 id: `home-shelf-${tag.id}`,
                 title: tag.name,
                 href: `/library?tagId=${encodeURIComponent(tag.id)}`,
-                body: TrackRows(h, shelf, tag.id),
+                body: TrackRows(h, { tracks: shelf, current: model.nowPlaying, shelfId: tag.id }),
               });
         }),
         AsyncResult.isSuccess(albums) &&

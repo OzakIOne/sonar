@@ -130,7 +130,7 @@ test("la barre de lecture pilote piste, modes, volume et position", async ({ pag
   const secondRowTitle = await rows.nth(1).locator(".queue-row-title").innerText();
   await rows
     .nth(1)
-    .getByRole("button", { name: /Lire cette piste/ })
+    .getByRole("button", { name: `Lire ${secondRowTitle}`, exact: true })
     .click();
   await expect(page.locator(".player-title")).toHaveText(secondRowTitle);
   await page.screenshot({ path: `${shots}/player-queue.png` });

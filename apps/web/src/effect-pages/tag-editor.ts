@@ -24,7 +24,14 @@ const FacetName = Schema.Literals([
   "custom",
 ]);
 
-export const TagSchema = Schema.Struct({
+const TagValue = Schema.NullOr(Schema.Union([Schema.String, Schema.Number]));
+
+const ManualAssertion = Schema.Struct({
+  tagId: Schema.String,
+  value: TagValue,
+});
+
+const TagSchema = Schema.Struct({
   id: Schema.String,
   facet: FacetName,
   slug: Schema.String,
@@ -39,24 +46,26 @@ export const TagSchema = Schema.Struct({
 
 const AssertionSchema = Schema.Struct({
   tag: TagSchema,
-  value: Schema.NullOr(Schema.Union([Schema.String, Schema.Number])),
+  value: TagValue,
   source: Schema.Literals(["manual", "auto", "import"]),
   inherited: Schema.Boolean,
   via: Schema.NullOr(Schema.Struct({ type: Schema.String, id: Schema.String })),
 });
 
-export const TagTarget = Schema.Struct({
+const TagTarget = Schema.Struct({
   type: Schema.Literals(["track", "album", "artist"]),
   id: Schema.String,
 });
 
-export const TagEditorProps = Schema.Struct({ target: TagTarget });
+const TagEditorProps = Schema.Struct({ target: TagTarget });
 
 type TagTarget = typeof TagTarget.Type;
 type Assertion = typeof AssertionSchema.Type;
+type ManualAssertion = typeof ManualAssertion.Type;
 
 export const TagEditorMessage = UiSchema.TaggedEnum({
   LoadedAssertions: { assertions: Schema.Array(AssertionSchema) },
+  IgnoredAssertions: {},
   PickedTag: { tagId: Schema.String },
   ClickedRemoveTag: { tagId: Schema.String },
   SucceededSaveTags: { assertions: Schema.Array(AssertionSchema) },
@@ -64,24 +73,37 @@ export const TagEditorMessage = UiSchema.TaggedEnum({
   DiscardedDraft: {},
 });
 
-export const TagEditorModel = Schema.Struct({
-  manual: Schema.Array(Schema.String),
-  saved: Schema.Array(Schema.String),
+const TagEditorModel = Schema.Struct({
+  manual: Schema.Array(ManualAssertion),
+  saved: Schema.Array(ManualAssertion),
+  rollback: Schema.NullOr(Schema.Array(ManualAssertion)),
 });
 
-const manualIds = (assertions: ReadonlyArray<Assertion>): ReadonlyArray<string> => [
-  ...new Set(
-    assertions
-      .filter((view) => !view.inherited && view.source === "manual")
-      .map((view) => view.tag.id),
-  ),
-];
+const manualEntries = (assertions: ReadonlyArray<Assertion>): ReadonlyArray<ManualAssertion> => {
+  const seen = new Set<string>();
+  const entries: Array<ManualAssertion> = [];
+  for (const view of assertions) {
+    if (view.inherited || view.source !== "manual" || seen.has(view.tag.id)) continue;
+    seen.add(view.tag.id);
+    entries.push({ tagId: view.tag.id, value: view.value });
+  }
+  return entries;
+};
 
-const sameSet = (left: ReadonlyArray<string>, right: ReadonlyArray<string>): boolean =>
-  left.length === right.length && left.every((value) => right.includes(value));
+const sameEntries = (
+  left: ReadonlyArray<ManualAssertion>,
+  right: ReadonlyArray<ManualAssertion>,
+): boolean =>
+  left.length === right.length &&
+  left.every((entry) =>
+    right.some((other) => other.tagId === entry.tagId && other.value === entry.value),
+  );
 
 export const unsaved = (model: typeof TagEditorModel.Type): boolean =>
-  !sameSet(model.manual, model.saved);
+  !sameEntries(model.manual, model.saved);
+
+const formatTagLabel = (name: string, value: string | number | null): string =>
+  value === null ? name : `${name} · ${String(value)}`;
 
 const listForTarget = (client: SonarClient, target: TagTarget) => {
   if (target.type === "album") return client.tags.forAlbum(target.id, false);
@@ -92,7 +114,7 @@ const listForTarget = (client: SonarClient, target: TagTarget) => {
 const replaceForTarget = (
   client: SonarClient,
   target: TagTarget,
-  assertions: ReadonlyArray<{ tagId: string; value: string | number | null }>,
+  assertions: ReadonlyArray<ManualAssertion>,
 ) => {
   if (target.type === "album") return client.tags.replaceForAlbum(target.id, assertions);
   if (target.type === "artist") return client.tags.replaceForArtist(target.id, assertions);
@@ -104,7 +126,7 @@ const decodeAssertions = (items: ReadonlyArray<unknown>) =>
 
 export const trackTagsInvalidation = Query.Tag("sonar/track-tags");
 
-export class ListAssertions extends Query.Service<ListAssertions>()("tagEditor/ListAssertions", {
+class ListAssertions extends Query.Service<ListAssertions>()("tagEditor/ListAssertions", {
   args: { target: TagTarget },
   success: Schema.Struct({ items: Schema.Array(AssertionSchema) }),
   error: ApiFailure,
@@ -128,16 +150,17 @@ export class ListAssertions extends Query.Service<ListAssertions>()("tagEditor/L
 export class ReplaceTags extends Command.Service<ReplaceTags>()("tagEditor/ReplaceTags", {
   args: {
     target: TagTarget,
-    assertions: Schema.Array(
-      Schema.Struct({ tagId: Schema.String, value: Schema.NullOr(Schema.String) }),
-    ),
+    assertions: Schema.Array(ManualAssertion),
   },
   success: TagEditorMessage,
   mode: "switch",
   invalidates: (args) => [ListAssertions.entry({ target: args.target }), trackTagsInvalidation],
 }) {
   static readonly layer = this.toLayer(({ target, assertions }) =>
-    Effect.tryPromise(() => replaceForTarget(api, target, assertions)).pipe(
+    Effect.tryPromise({
+      try: () => replaceForTarget(api, target, assertions),
+      catch: (cause) => cause,
+    }).pipe(
       Effect.flatMap((page) => decodeAssertions(page.items)),
       Effect.match({
         onSuccess: (views) => TagEditorMessage.SucceededSaveTags({ assertions: views }),
@@ -149,7 +172,7 @@ export class ReplaceTags extends Command.Service<ReplaceTags>()("tagEditor/Repla
 
 const TagEditorDef = Html.component({
   name: "TagEditor",
-  restore: (model) => ({ manual: model.saved, saved: model.saved }),
+  restore: (model) => ({ manual: model.saved, saved: model.saved, rollback: null }),
   props: TagEditorProps,
   model: TagEditorModel,
   message: TagEditorMessage,
@@ -158,16 +181,16 @@ const TagEditorDef = Html.component({
       query: ListAssertions,
       args: ({ props }) => ({ target: props.target }),
       onChange: (result) =>
-        TagEditorMessage.LoadedAssertions({
-          assertions: AsyncResult.isSuccess(result) ? result.value.items : [],
-        }),
+        AsyncResult.isSuccess(result)
+          ? TagEditorMessage.LoadedAssertions({ assertions: result.value.items })
+          : TagEditorMessage.IgnoredAssertions(),
     },
     tags: { query: FacetTags, args: () => ({}) },
   },
 });
 
-const saveTags = (target: TagTarget, manual: ReadonlyArray<string>) =>
-  ReplaceTags.make({ target, assertions: manual.map((tagId) => ({ tagId, value: null })) });
+const saveTags = (target: TagTarget, manual: ReadonlyArray<ManualAssertion>) =>
+  ReplaceTags.make({ target, assertions: [...manual] });
 
 const sourceKey = {
   album: "tags.source.album",
@@ -183,31 +206,51 @@ const viaLabel = (via: Assertion["via"]): string | undefined => {
 };
 
 export const TagEditor = TagEditorDef.make({
-  init: () => ({ manual: [], saved: [] }),
+  init: () => ({ manual: [], saved: [], rollback: null }),
   update: {
     LoadedAssertions: ($, { assertions }) => {
-      const ids = manualIds(assertions);
-      return $.evolve({ manual: ids, saved: ids });
+      if ($.model.rollback !== null) return $.model;
+      const entries = manualEntries(assertions);
+      return $.evolve({ manual: entries, saved: entries });
     },
+    IgnoredAssertions: ($) => $.model,
     PickedTag: ($, { tagId }) => {
-      if (tagId.length === 0 || $.model.manual.includes(tagId)) return $.model;
-      const manual = [...$.model.manual, tagId];
-      return $.evolve({ manual }).run(saveTags($.props.target, manual));
+      if (
+        !AsyncResult.isSuccess($.queries.assertions) ||
+        tagId.length === 0 ||
+        $.model.manual.some((entry) => entry.tagId === tagId)
+      ) {
+        return $.model;
+      }
+      const manual = [...$.model.manual, { tagId, value: null }];
+      const rollback = $.model.rollback ?? $.model.saved;
+      return $.evolve({ manual, rollback }).run(saveTags($.props.target, manual));
     },
     ClickedRemoveTag: ($, { tagId }) => {
-      if (!$.model.manual.includes(tagId)) return $.model;
-      const manual = $.model.manual.filter((value) => value !== tagId);
-      return $.evolve({ manual }).run(saveTags($.props.target, manual));
+      if (
+        !AsyncResult.isSuccess($.queries.assertions) ||
+        !$.model.manual.some((entry) => entry.tagId === tagId)
+      ) {
+        return $.model;
+      }
+      const manual = $.model.manual.filter((entry) => entry.tagId !== tagId);
+      const rollback = $.model.rollback ?? $.model.saved;
+      return $.evolve({ manual, rollback }).run(saveTags($.props.target, manual));
     },
     SucceededSaveTags: ($, { assertions }) => {
-      const ids = manualIds(assertions);
-      return $.evolve({ manual: ids, saved: ids });
+      const entries = manualEntries(assertions);
+      return $.evolve({ manual: entries, saved: entries, rollback: null });
     },
-    FailedSaveTags: ($) =>
-      $.evolve({ manual: $.model.saved }).run(
+    FailedSaveTags: ($) => {
+      const restored = $.model.rollback ?? $.model.saved;
+      return $.evolve({ manual: restored, saved: restored, rollback: null }).run(
         ShowToast.make({ message: t("tags.saveFailed"), tone: "danger" }),
-      ),
-    DiscardedDraft: ($) => $.evolve({ manual: $.model.saved }),
+      );
+    },
+    DiscardedDraft: ($) => {
+      const restored = $.model.rollback ?? $.model.saved;
+      return $.evolve({ manual: restored, saved: restored, rollback: null });
+    },
   },
   subscriptions: ({ model, props }) => [
     unsaved(model) &&
@@ -217,38 +260,51 @@ export const TagEditor = TagEditorDef.make({
       }),
   ],
   view: (h, model) => {
-    const tags = AsyncResult.isSuccess(h.queries.tags) ? h.queries.tags.value.items : [];
-    const assertions = AsyncResult.isSuccess(h.queries.assertions)
-      ? h.queries.assertions.value.items
-      : [];
+    const tagsResult = h.queries.tags;
+    const assertionsResult = h.queries.assertions;
+    const tags = AsyncResult.isSuccess(tagsResult) ? tagsResult.value.items : [];
+    const assertions = AsyncResult.isSuccess(assertionsResult) ? assertionsResult.value.items : [];
+    const assertionsFailed = AsyncResult.isFailure(assertionsResult);
+    const catalogEmpty = AsyncResult.isSuccess(tagsResult) && tags.length === 0;
+    const pickerDisabled =
+      assertionsFailed || !AsyncResult.isSuccess(assertionsResult) || catalogEmpty;
     const nameOf = (tagId: string): string =>
       tags.find((tag) => tag.id === tagId)?.name ??
       assertions.find((view) => view.tag.id === tagId)?.tag.name ??
       "…";
-    const shown = new Set(model.manual);
+    const manualIds = new Set(model.manual.map((entry) => entry.tagId));
+    const shown = new Set(manualIds);
     const others = assertions.filter((view) => {
       if (shown.has(view.tag.id)) return false;
       shown.add(view.tag.id);
       return true;
     });
-    const available = tags.filter((tag) => !model.manual.includes(tag.id) && tag.hidden !== true);
+    const available = tags.filter((tag) => !manualIds.has(tag.id) && tag.hidden !== true);
 
     return h.div.class("tag-editor").children(
+      assertionsFailed && h.p.class("error").attr("role", "alert").children(t("tags.loadFailed")),
       h.div.class("chips", "tag-editor-chips").children(
-        model.manual.map((tagId) =>
-          h.button
+        model.manual.map((entry) => {
+          const name = nameOf(entry.tagId);
+          return h.button
+            .key(entry.tagId)
             .attr("type", "button")
             .class("chip", "chip--removable")
-            .attr("aria-label", t("tags.remove", { tag: nameOf(tagId) }))
-            .on("click", TagEditorMessage.ClickedRemoveTag({ tagId }))
-            .children(nameOf(tagId), h.span.attr("aria-hidden", "true").children("×")),
-        ),
+            .disabled(assertionsFailed)
+            .attr("aria-label", t("tags.remove", { tag: name }))
+            .on("click", TagEditorMessage.ClickedRemoveTag({ tagId: entry.tagId }))
+            .children(
+              formatTagLabel(name, entry.value),
+              h.span.attr("aria-hidden", "true").children("×"),
+            );
+        }),
         others.map((view) =>
           h.span
+            .key(`${view.tag.id}:${view.source}:${String(view.inherited)}`)
             .class("chip")
             .attr("data-kind", view.tag.facet === "contexte" ? "ctx" : undefined)
             .children(
-              view.tag.name,
+              formatTagLabel(view.tag.name, view.value),
               view.inherited
                 ? h.small.children(` · ${viaLabel(view.via) ?? ""}`)
                 : view.source !== "manual" &&
@@ -257,13 +313,15 @@ export const TagEditor = TagEditorDef.make({
                     ),
             ),
         ),
-        model.manual.length === 0 &&
+        !assertionsFailed &&
+          model.manual.length === 0 &&
           others.length === 0 &&
           h.span.class("muted").children(t("tags.none")),
       ),
       h.select
         .class("select", "tag-editor-picker")
         .attr("aria-label", t("tags.add"))
+        .disabled(pickerDisabled)
         .value("")
         .on("change", ({ value }) => TagEditorMessage.PickedTag({ tagId: value }))
         .children(
@@ -272,6 +330,7 @@ export const TagEditor = TagEditorDef.make({
             h.option.attr("value", tag.id).children(`${facetLabel(tag.facet)} · ${tag.name}`),
           ),
         ),
+      catalogEmpty && h.p.class("muted").children(t("tags.emptyCatalog")),
     );
   },
 }).pipe(

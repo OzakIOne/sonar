@@ -1,10 +1,13 @@
-import { Component } from "@effect/ui";
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
-import { Locator, Story } from "@effect/ui/testing";
-import { Effect } from "effect";
-import { expect, test } from "vitest";
+import { Component, Query, Router } from "@effect/ui";
+import { HtmlLocator, HtmlPlay, HtmlScene } from "@effect/ui/html/testing";
+import { Locator, Story, TestHost } from "@effect/ui/testing";
+import { SonarApiError } from "@sonar/api-client";
+import { Effect, Layer } from "effect";
+import { expect, test, vi } from "vitest";
+import { AppRoute } from "../app-route.ts";
+import { api } from "../lib/client.ts";
 import { FocusPlaylist, focusPlaylist } from "../lib/inspector.ts";
-import { ShowToast } from "../lib/toast.ts";
+import { ShowToast, toastsLayer } from "../lib/toast.ts";
 import { ListPinned, RuleEditor, RuleEditorMessage, SaveRule } from "./rule-editor.ts";
 import { QueryFailure } from "./run-query.ts";
 
@@ -253,6 +256,160 @@ test("scene: manual playlist offers conversion CTA to automatic mode", async () 
             .click(HtmlLocator.role("button", { name: "Passer en automatique" }))
             .expect(HtmlLocator.role("textbox", { name: "Règle" }))
             .toExist();
+        }),
+      ),
+    );
+  } finally {
+    focusPlaylist(null);
+  }
+});
+
+test("SaveRule.layer preserves SonarApiError invalid_query with position and displays syntax error", async () => {
+  const updateSpy = vi.spyOn(api.playlists, "update").mockRejectedValueOnce(
+    new SonarApiError({
+      status: 422,
+      code: "invalid_query",
+      detail: "Prédicat invalide (position 6)",
+      problem: { code: "invalid_query", position: 6 },
+    }),
+  );
+  const runSpy = vi.spyOn(api.views, "run").mockResolvedValue({
+    query: "genre:((",
+    sort: "title",
+    items: [],
+    total: 0,
+    limit: 500,
+    offset: 0,
+  });
+  focusPlaylist(playlist);
+  const provided = Layer.mergeAll(
+    Router.memory({ routes: AppRoute, url: "/playlists/p1" }),
+    Query.layer(),
+    toastsLayer,
+    TestHost.layer(),
+  );
+  try {
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(RuleEditor, { playlistId: "p1" });
+        yield* play.type(HtmlLocator.role("textbox", { name: "Règle" }), "genre:((");
+        yield* play.click(HtmlLocator.role("button", { name: "Enregistrer" }));
+        yield* TestHost.settle;
+        yield* play.expect(Locator.text("Requête invalide au caractère 7.")).toExist();
+      }).pipe(Effect.scoped, Effect.provide(provided)),
+    );
+  } finally {
+    focusPlaylist(null);
+    updateSpy.mockRestore();
+    runSpy.mockRestore();
+  }
+});
+
+test("ClickedDiscard and DiscardedDraft preserve pinned items", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* Story.make(RuleEditor, {});
+        s.send(RuleEditorMessage.FocusedPlaylist({ playlist }));
+        s.resolve(ListPinned, RuleEditorMessage.SucceededListPinned({ pinned: [pinned] }));
+        s.keepPending("preview");
+
+        s.send(RuleEditorMessage.UpdatedRule({ rule: "genre:rap-fr" }));
+        s.keepPending("preview");
+        s.send(RuleEditorMessage.ClickedDiscard());
+        s.keepPending("preview");
+        expect(s.model.rule).toBe("sort:title");
+        expect(s.model.pinned).toEqual([pinned]);
+
+        s.send(RuleEditorMessage.UpdatedRule({ rule: "energie>=4" }));
+        s.keepPending("preview");
+        s.send(RuleEditorMessage.DiscardedDraft());
+        s.keepPending("preview");
+        expect(s.model.rule).toBe("sort:title");
+        expect(s.model.pinned).toEqual([pinned]);
+      }),
+    ),
+  );
+});
+
+test("mismatched playlistId prop ignores stale inspector playlist on init and updates", async () => {
+  focusPlaylist(playlist);
+  try {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const s = yield* Story.make(RuleEditor, { playlistId: "p2" });
+          expect(s.model.playlist).toBeNull();
+          s.send(RuleEditorMessage.FocusedPlaylist({ playlist }));
+          expect(s.model.playlist).toBeNull();
+          expect(s.pending).toHaveLength(0);
+
+          const matching = { ...playlist, id: "p2", name: "Deuxième", rule: "genre:jazz" };
+          s.send(RuleEditorMessage.FocusedPlaylist({ playlist: matching }));
+          expect(s.model.playlist?.id).toBe("p2");
+          expect(s.model.rule).toBe("genre:jazz");
+          s.expectExact(ListPinned);
+          s.resolve(ListPinned, RuleEditorMessage.SucceededListPinned({ pinned: [] }));
+          s.keepPending("preview");
+        }),
+      ),
+    );
+  } finally {
+    focusPlaylist(null);
+  }
+});
+
+test("clicking example chips sets empty draft, appends/toggles criteria, and replaces sort", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* Story.make(RuleEditor, {});
+        s.send(RuleEditorMessage.FocusedPlaylist({ playlist: { ...playlist, rule: "" } }));
+        s.resolve(ListPinned, RuleEditorMessage.SucceededListPinned({ pinned: [] }));
+
+        s.send(RuleEditorMessage.ClickedExample({ example: "genre:rap-fr" }));
+        s.keepPending("preview");
+        expect(s.model.rule).toBe("genre:rap-fr");
+
+        s.send(RuleEditorMessage.ClickedExample({ example: "energie>=4" }));
+        s.keepPending("preview");
+        expect(s.model.rule).toBe("genre:rap-fr energie>=4");
+
+        s.send(RuleEditorMessage.ClickedExample({ example: "sort:-playCount" }));
+        s.keepPending("preview");
+        expect(s.model.rule).toBe("genre:rap-fr energie>=4 sort:-playCount");
+
+        s.send(RuleEditorMessage.ClickedExample({ example: "energie>=4" }));
+        s.keepPending("preview");
+        expect(s.model.rule).toBe("genre:rap-fr sort:-playCount");
+
+        s.send(RuleEditorMessage.UpdatedRule({ rule: "genre:rap-fr sort:title" }));
+        s.keepPending("preview");
+        s.send(RuleEditorMessage.ClickedExample({ example: "sort:-playCount" }));
+        s.keepPending("preview");
+        expect(s.model.rule).toBe("genre:rap-fr sort:-playCount");
+      }),
+    ),
+  );
+});
+
+test("scene: preview omits partial duration when loaded items are fewer than total", async () => {
+  focusPlaylist(playlist);
+  try {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const s = yield* HtmlScene.make(RuleEditor, {});
+          s.loaded("preview", {
+            query: "sort:title",
+            sort: "title",
+            items: [track],
+            total: 600,
+            limit: 500,
+            offset: 0,
+          })
+            .expect(Locator.text("La règle trouve 600 pistes"))
+            .toHaveText("La règle trouve 600 pistes");
         }),
       ),
     );

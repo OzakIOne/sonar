@@ -1,6 +1,6 @@
 import { Command, Component, Head, Router, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import { Dialog } from "@effect/ui-kit";
+import { Drawer } from "@effect/ui-kit";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema, Stream } from "effect";
 import { AppRoute } from "./app-route.ts";
@@ -23,6 +23,7 @@ import { TagsPage } from "./effect-pages/tags.ts";
 import { ToastRegion } from "./effect-pages/toast-region.ts";
 import { inspectorPanel, setInspectorCollapsed } from "./lib/inspector-panel.ts";
 import { session, signOut } from "./lib/session.ts";
+import { isApple } from "./lib/shortcuts.ts";
 
 const ImportsPage = Component.lazy("ImportsPage", () =>
   import("./effect-pages/imports.ts").then((module) => module.ImportsPage),
@@ -108,9 +109,7 @@ const searchIcon = ["M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z", "m21 21-4.3-4.3"];
 const moreIcon = ["M5 12h.01", "M12 12h.01", "M19 12h.01"];
 const chevronIcon = ["m9 6 6 6-6 6"];
 
-const shortcutLabel = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "")
-  ? "⌘K"
-  : "Ctrl K";
+const shortcutLabel = isApple ? "⌘K" : "Ctrl K";
 
 const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
@@ -233,6 +232,18 @@ export const App = Html.component({
   ],
   view: (h, model) => {
     const { route, username, signOutFailed, inspectorCollapsed, moreOpen } = model;
+    if (route._tag === "Login") {
+      return h.div
+        .class("shell")
+        .children(
+          h.main
+            .class("main")
+            .style({ minHeight: "100dvh", display: "grid" })
+            .children(LoginPage(h, {})),
+          ToastRegion(h, {}),
+          NavigationGuard(h, {}),
+        );
+    }
     const path = AppRoute.printPath(route);
     const inspectorPlaylistId = route._tag === "Playlist" ? route.params.playlistId : null;
     const hasInspector = inspectorPlaylistId !== null;
@@ -339,7 +350,7 @@ export const App = Html.component({
       Discover: () => DiscoverPage(h, {}),
       Query: (value) =>
         QueryPage(h, {
-          key: AppRoute.printPath(value),
+          key: "query",
           props: value.search,
           fallback: (result) =>
             h.p
@@ -412,16 +423,22 @@ export const App = Html.component({
             .class("inspector-content")
             .attr("id", "inspector-content")
             .attr("hidden", inspectorCollapsed ? "" : undefined)
-            .children(RuleEditor(h, { key: inspectorPlaylistId })),
+            .children(
+              RuleEditor(h, {
+                key: inspectorPlaylistId,
+                props: { playlistId: inspectorPlaylistId },
+              }),
+            ),
         );
 
     const moreActive = moreItems.some((item) => isActive(path, item));
-    const moreSheet = Dialog(h, {
-      props: { open: moreOpen },
+    const moreSheet = Drawer(h, {
+      props: { open: moreOpen, swipeDirection: "down" },
       onEmit: {
         RequestedOpen: () => AppMessage.RequestedOpenMore(),
         RequestedClose: () => AppMessage.RequestedCloseMore(),
         Settled: () => undefined,
+        Snapped: () => undefined,
       },
       view: (sheet) =>
         h.div
@@ -431,7 +448,7 @@ export const App = Html.component({
               .trigger(h.button.attr("type", "button").class("tab", moreActive && "active"))
               .children(icon(moreIcon), h.span.children(t("nav.more"))),
             sheet
-              .portal(h.dialog)
+              .portal(h.dialog.class("portal-dialog"))
               ?.children(
                 sheet.backdrop(h.div.class("sheet-backdrop")),
                 sheet
@@ -440,6 +457,7 @@ export const App = Html.component({
                     sheet
                       .popup(h.div.class("sheet"))
                       .children(
+                        h.div.class("player-sheet-grabber").attr("aria-hidden", "true"),
                         h.div
                           .class("sheet-head")
                           .children(

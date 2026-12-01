@@ -19,7 +19,7 @@ const formatTimestamp = (iso: string): string => {
   }).format(date);
 };
 
-export const ListeningStatsMessage = UiSchema.TaggedEnum({
+const ListeningStatsMessage = UiSchema.TaggedEnum({
   ClickedReset: {},
   ClickedRetry: {},
   CompletedReset: {},

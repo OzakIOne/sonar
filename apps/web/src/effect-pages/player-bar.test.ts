@@ -2,7 +2,8 @@ import { Component } from "@effect/ui";
 import { HtmlScene } from "@effect/ui/html/testing";
 import { Locator, Story } from "@effect/ui/testing";
 import { Effect } from "effect";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
+import { hasInteractiveFocus } from "../lib/shortcuts.ts";
 import {
   CyclePlaybackRate,
   JumpToQueuePosition,
@@ -275,6 +276,64 @@ test("player bar: a read carries the queue position and the next title", async (
         expect(s.model.currentIndex).toBe(2);
         expect(s.model.queueLength).toBe(9);
         expect(s.model.nextTitle).toBe("Troisième");
+      }),
+    ),
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+test("player bar: ? opens shortcut help even with no current track and F is ignored", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* HtmlScene.make(PlayerBar, {});
+        s.subscription("player", reading({ track: null, playing: false }));
+
+        s.fireDocument("keydown", { key: "f" }).expectIgnored();
+        s.fireDocument("keydown", { key: "?" }).expectDefaultPrevented();
+        s.expect(Locator.attr("role", "dialog")).toExist();
+        s.expect(Locator.text("Exécuter la règle")).toExist();
+        s.expect(Locator.text("Déplacer le morceau dans la file")).toExist();
+
+        s.fireDocument("keydown", { key: "Escape" }).expectDefaultPrevented();
+        s.expect(Locator.attr("role", "dialog")).toHaveCount(0);
+      }),
+    ),
+  );
+});
+
+test("player bar: Space is ignored when an interactive element has focus", async () => {
+  const focus = (tagName: string, role: string | null = null) => {
+    vi.stubGlobal("document", {
+      activeElement: {
+        tagName,
+        getAttribute: (name: string) => (name === "role" ? role : null),
+      },
+      querySelector: () => null,
+    });
+  };
+
+  focus("BUTTON");
+  expect(hasInteractiveFocus()).toBe(true);
+  focus("SUMMARY");
+  expect(hasInteractiveFocus()).toBe(true);
+  focus("DIV", "button");
+  expect(hasInteractiveFocus()).toBe(true);
+  focus("DIV", "menuitem");
+  expect(hasInteractiveFocus()).toBe(true);
+  focus("DIV", null);
+  expect(hasInteractiveFocus()).toBe(false);
+
+  focus("BUTTON");
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* HtmlScene.make(PlayerBar, {});
+        s.subscription("player", reading());
+        s.fireDocument("keydown", { key: " " }).expectIgnored();
       }),
     ),
   );

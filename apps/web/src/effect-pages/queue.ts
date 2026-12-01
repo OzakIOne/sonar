@@ -1,7 +1,7 @@
 import { Command, Component, Mount, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Schema, Stream } from "effect";
+import { Effect, Option, Schema, Stream } from "effect";
 import { countLabel, formatDuration, formatTotalDuration } from "../lib/format.ts";
 import {
   clearQueue,
@@ -11,10 +11,13 @@ import {
   moveToNext,
   player,
   removeAt,
+  restoreQueue,
+  snapshotQueue,
   toggleShuffle,
   type PlayerState,
   type RepeatMode,
 } from "../lib/player.ts";
+import { Toasts } from "../lib/toast.ts";
 import { CoverArt } from "./cover-art.ts";
 
 const t = createTranslator("fr");
@@ -176,20 +179,35 @@ export const RemoveFromQueue = Command.make(
 );
 
 export const ClearQueue = Command.make("ClearQueue", {}, () =>
-  Effect.sync(() => {
+  Effect.gen(function* () {
+    const snapshot = snapshotQueue();
     clearQueue();
+    if (snapshot.queue.length === 0) return Component.noop;
+    const toasts = yield* Effect.serviceOption(Toasts);
+    if (Option.isSome(toasts)) {
+      yield* toasts.value.show({
+        message: t("queue.cleared"),
+        tone: "neutral",
+        action: {
+          label: t("queue.undo"),
+          onAction: Effect.sync(() => {
+            restoreQueue(snapshot);
+          }),
+        },
+      });
+    }
     return Component.noop;
   }),
 );
 
-export const ToggleQueueShuffle = Command.make("ToggleQueueShuffle", {}, () =>
+const ToggleQueueShuffle = Command.make("ToggleQueueShuffle", {}, () =>
   Effect.sync(() => {
     toggleShuffle();
     return Component.noop;
   }),
 );
 
-export const CycleQueueRepeat = Command.make("CycleQueueRepeat", {}, () =>
+const CycleQueueRepeat = Command.make("CycleQueueRepeat", {}, () =>
   Effect.sync(() => {
     cycleRepeat();
     return Component.noop;
@@ -235,6 +253,7 @@ const FocusTarget = Schema.NullOr(
 
 export const QueuePage = Html.component({
   name: "QueuePage",
+  restore: (model) => ({ ...model, announcement: "", focusTarget: null }),
   model: Schema.Struct({
     rows: Schema.Array(QueueRow),
     cursor: Schema.Number,
@@ -292,7 +311,7 @@ export const QueuePage = Html.component({
       h.button
         .attr("type", "button")
         .class("title", "row-play")
-        .attr("aria-label", `${t("queue.play")} ${row.title}`)
+        .attr("aria-label", t("queue.playTrack", { title: row.title }))
         .on("click", QueuePageMessage.ClickedPlay({ position: row.position }))
         .children(
           h.span.class("queue-row-title").children(row.title),

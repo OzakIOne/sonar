@@ -6,6 +6,8 @@ export const settingsCatalog = defineCatalog({
     "settings.account": "Compte",
     "settings.account.signedInAs": "Connecté en tant que {name}",
     "settings.account.hint": "Tu restes connecté sur cet appareil jusqu'à ta déconnexion.",
+    "settings.account.signedOut": "Tu n'es pas connecté sur cet appareil.",
+    "settings.account.signIn": "Se connecter",
     "settings.playback": "Lecture",
     "settings.playback.queue": "File d'attente",
     "settings.playback.queueHint": "Les morceaux qui suivent, dans l'ordre de lecture.",
@@ -49,6 +51,7 @@ export const settingsCatalog = defineCatalog({
     "settings.library.exportHint":
       "Un fichier JSON avec tes tags, playlists et vues. Les fichiers audio ne sont pas inclus.",
     "settings.library.exportAction": "Exporter",
+    "settings.library.exportDone": "Export téléchargé.",
     "settings.library.exportFailed": "Export impossible. Réessaie.",
     "settings.extensions": "Extensions",
     "settings.extensions.plugins": "Extensions installées",
@@ -62,6 +65,8 @@ export const settingsCatalog = defineCatalog({
     "settings.account": "Account",
     "settings.account.signedInAs": "Signed in as {name}",
     "settings.account.hint": "You stay signed in on this device until you sign out.",
+    "settings.account.signedOut": "You are not signed in on this device.",
+    "settings.account.signIn": "Sign in",
     "settings.playback": "Playback",
     "settings.playback.queue": "Queue",
     "settings.playback.queueHint": "The tracks coming up, in play order.",
@@ -103,6 +108,7 @@ export const settingsCatalog = defineCatalog({
     "settings.library.exportHint":
       "A JSON file with your tags, playlists and views. Audio files are not included.",
     "settings.library.exportAction": "Export",
+    "settings.library.exportDone": "Export downloaded.",
     "settings.library.exportFailed": "Export failed. Try again.",
     "settings.extensions": "Extensions",
     "settings.extensions.plugins": "Installed extensions",

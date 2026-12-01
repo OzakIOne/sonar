@@ -1,6 +1,11 @@
 .login-shell {
   display: grid;
   place-items: center;
+  min-height: 100dvh;
+  padding: calc(var(--space-6) + var(--safe-top)) calc(var(--space-4) + var(--safe-right))
+    calc(var(--space-6) + var(--safe-bottom)) calc(var(--space-4) + var(--safe-left));
+}
+.main .login-shell {
   min-height: 100%;
   padding: var(--space-6) 0;
 }
@@ -133,10 +138,32 @@ ul.field-error {
 .home-track:active {
   transform: scale(0.99);
 }
-.home-track-cover {
+.home-track[aria-current="true"] .home-track-title {
+  color: var(--accent);
+}
+.home-track-cover,
+.home-track-art {
   position: relative;
   width: 40px;
   height: 40px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.home-track-cover .eq,
+.home-track-art .eq {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  background: var(--scrim);
+  transition: opacity var(--dur-hover) ease;
+}
+.home-track-cover .eq i,
+.home-track-art .eq i {
+  height: 12px;
 }
 .home-track-play {
   position: absolute;
@@ -193,10 +220,14 @@ ul.field-error {
   .home-track:focus-visible .home-track-play {
     opacity: 1;
   }
+  .home-track:hover .eq,
+  .home-track:focus-visible .eq {
+    opacity: 0;
+  }
 }
 
 .album-grid {
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr));
 }
 @media (max-width: 760px) {
   .album-grid,
@@ -208,19 +239,6 @@ ul.field-error {
 .tile-cover-link {
   display: block;
   border-radius: inherit;
-}
-.tile.selected :where(.cover, .tile-cover) {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.album-tile .tile-title {
-  color: var(--fg);
-  text-decoration: none;
-}
-@media (hover: hover) and (pointer: fine) {
-  .album-tile:hover .tile-title {
-    color: var(--accent-hover);
-  }
 }
 
 .discover-form {
@@ -432,20 +450,6 @@ ul.field-error {
   color: var(--fg-muted);
   font-size: var(--text-sm);
   text-align: center;
-}
-
-.detail {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-5);
-  margin-bottom: var(--space-5);
-}
-.detail .cover {
-  width: 160px;
-}
-.detail h1 {
-  margin: 0;
 }
 
 .query {

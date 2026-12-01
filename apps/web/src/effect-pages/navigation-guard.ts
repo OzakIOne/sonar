@@ -88,7 +88,12 @@ const followedHref = (event: MouseEvent, origin: string): Option.Option<string> 
     );
   if (anchor === undefined || anchor.hasAttribute("download")) return Option.none();
   if (anchor.target !== "" && anchor.target !== "_self") return Option.none();
-  const url = new URL(anchor.href);
+  let url: URL;
+  try {
+    url = new URL(anchor.href);
+  } catch {
+    return Option.none();
+  }
   if (url.origin !== origin) return Option.none();
   return Option.some(`${url.pathname}${url.search}${url.hash}`);
 };
@@ -170,7 +175,5 @@ const NavigationGuardNoDeps = Html.component({
         }),
       ),
 });
-
-export { NavigationGuardMessage };
 
 export const NavigationGuard = NavigationGuardNoDeps.pipe(Component.provide(LeaveDrafts.layer));

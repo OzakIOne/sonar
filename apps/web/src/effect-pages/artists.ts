@@ -30,7 +30,7 @@ const ArtistPage = Schema.Struct({ items: Schema.Array(ArtistSchema) });
 
 const artistsArgs = { limit: 200, sort: "name" };
 
-export class ListArtists extends Query.Service<ListArtists>()("catalogue/ListArtists", {
+class ListArtists extends Query.Service<ListArtists>()("catalogue/ListArtists", {
   args: { limit: Schema.Number, sort: Schema.String },
   success: ArtistPage,
   error: ApiFailure,
@@ -55,15 +55,18 @@ class RetryArtists extends Command.Service<RetryArtists>()("catalogue/RetryArtis
   static readonly layer = this.toLayer(() => Effect.void);
 }
 
-export const ArtistsPageMessage = UiSchema.TaggedEnum({
+const ArtistsPageMessage = UiSchema.TaggedEnum({
   PressedNext: {},
   PressedPrevious: {},
+  FocusedTile: { index: Schema.Number },
+  CompletedFocusTile: {},
   PressedOpenSelected: {},
   ClickedRetry: {},
 });
 
-export const ArtistsPageModel = Schema.Struct({
+const ArtistsPageModel = Schema.Struct({
   selected: Schema.Number,
+  focusRequested: Schema.Boolean,
 });
 
 const artistsOf = (
@@ -72,22 +75,29 @@ const artistsOf = (
 
 const ArtistsPageNoDeps = Html.component({
   name: "ArtistsPage",
+  restore: (model) => ({ ...model, focusRequested: false }),
   model: ArtistsPageModel,
   message: ArtistsPageMessage,
   queries: {
     artists: { query: ListArtists, args: () => artistsArgs },
   },
 }).make({
-  init: () => ({ selected: -1 }),
+  init: () => ({ selected: -1, focusRequested: false }),
   update: {
-    PressedNext: ($) =>
-      $.evolve({
-        selected: Math.min(
-          Math.max(0, artistsOf($.queries.artists).length - 1),
-          $.model.selected + 1,
-        ),
-      }),
-    PressedPrevious: ($) => $.evolve({ selected: Math.max(0, $.model.selected - 1) }),
+    PressedNext: ($) => {
+      const total = artistsOf($.queries.artists).length;
+      if (total === 0) return $.model;
+      const selected = $.model.selected < 0 ? 0 : Math.min(total - 1, $.model.selected + 1);
+      return $.evolve({ selected, focusRequested: true });
+    },
+    PressedPrevious: ($) => {
+      const total = artistsOf($.queries.artists).length;
+      if (total === 0) return $.model;
+      const selected = $.model.selected < 0 ? total - 1 : Math.max(0, $.model.selected - 1);
+      return $.evolve({ selected, focusRequested: true });
+    },
+    FocusedTile: ($, { index }) => $.evolve({ selected: index }),
+    CompletedFocusTile: ($) => $.evolve({ focusRequested: false }),
     PressedOpenSelected: ($) => {
       const artist = artistsOf($.queries.artists)[$.model.selected];
       if (artist === undefined) return $.model;
@@ -106,8 +116,8 @@ const ArtistsPageNoDeps = Html.component({
         if (defaultPrevented || modal || editable || alt || ctrl || meta || repeat)
           return undefined;
         if (hasOpenDialog()) return undefined;
-        if (key === "j") return ArtistsPageMessage.PressedNext();
-        if (key === "k") return ArtistsPageMessage.PressedPrevious();
+        if (key === "j" || key === "ArrowDown") return ArtistsPageMessage.PressedNext();
+        if (key === "k" || key === "ArrowUp") return ArtistsPageMessage.PressedPrevious();
         if (key === "Enter" && model.selected >= 0 && !hasInteractiveFocus()) {
           return ArtistsPageMessage.PressedOpenSelected();
         }
@@ -139,13 +149,18 @@ const ArtistsPageNoDeps = Html.component({
                 text: t("artists.empty.text"),
                 action: LinkButton(h, { href: "/discover", label: t("artists.empty.cta") }),
               })
-            : h.div
-                .class("grid artist-grid")
-                .children(
-                  artists.map((artist, position) =>
-                    ArtistTile(h, { artist, selected: position === model.selected }),
-                  ),
+            : h.div.class("grid artist-grid").children(
+                artists.map((artist, position) =>
+                  ArtistTile(h, {
+                    artist,
+                    index: position,
+                    selected: position === model.selected,
+                    focus: model.focusRequested && position === model.selected,
+                    onFocus: ArtistsPageMessage.FocusedTile({ index: position }),
+                    onFocusDone: ArtistsPageMessage.CompletedFocusTile(),
+                  }),
                 ),
+              ),
       }),
     );
   },

@@ -32,21 +32,23 @@ const positionOf = (problem: unknown, detail: string): number | null => {
 };
 
 export const queryFailure = (error: unknown): QueryFailure =>
-  error instanceof SonarApiError
-    ? new QueryFailure({
-        code: error.code,
-        detail: error.detail,
-        status: error.status,
-        position: positionOf(error.problem, error.detail),
-      })
-    : new QueryFailure({
-        code: "unexpected",
-        detail: error instanceof Error ? error.message : "unexpected",
-        status: 0,
-        position: null,
-      });
+  error instanceof QueryFailure
+    ? error
+    : error instanceof SonarApiError
+      ? new QueryFailure({
+          code: error.code,
+          detail: error.detail,
+          status: error.status,
+          position: positionOf(error.problem, error.detail),
+        })
+      : new QueryFailure({
+          code: "unexpected",
+          detail: error instanceof Error ? error.message : "unexpected",
+          status: 0,
+          position: null,
+        });
 
-export const QueryResult = Schema.Struct({
+const QueryResult = Schema.Struct({
   query: Schema.String,
   sort: Schema.String,
   items: Schema.Array(Track),

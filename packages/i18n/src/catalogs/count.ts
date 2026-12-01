@@ -14,6 +14,10 @@ export const countCatalog = defineCatalog({
     "count.tags.other": "{count} tags",
     "count.results.one": "{count} résultat",
     "count.results.other": "{count} résultats",
+    "count.duration.underMinute": "< 1 min",
+    "count.duration.minutes": "{minutes} min",
+    "count.duration.hours": "{hours} h",
+    "count.duration.hoursMinutes": "{hours} h {minutes} min",
   },
   en: {
     "count.tracks.one": "{count} track",
@@ -28,5 +32,9 @@ export const countCatalog = defineCatalog({
     "count.tags.other": "{count} tags",
     "count.results.one": "{count} result",
     "count.results.other": "{count} results",
+    "count.duration.underMinute": "< 1 min",
+    "count.duration.minutes": "{minutes} min",
+    "count.duration.hours": "{hours} h",
+    "count.duration.hoursMinutes": "{hours} h {minutes} min",
   },
 });

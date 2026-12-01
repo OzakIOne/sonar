@@ -71,4 +71,29 @@ describe("CoverArt", () => {
     expect(html).toContain('aria-label="Sans titre"');
     expect(html).toContain('data-initial="♪"');
   });
+
+  test("renders multiple items sharing the same album cover without key collisions", async () => {
+    const shared: CoverArtOptions = {
+      kind: "album",
+      id: "al1",
+      coverId: "c1",
+      title: "Lumière",
+      size: "sm",
+    };
+    const { html } = await Effect.runPromise(
+      HtmlServer.renderToHtml(
+        Html.component({
+          name: "CoverListHarness",
+          model: Schema.Null,
+          message: Schema.Never,
+        }).make({
+          init: () => null,
+          update: ($) => $.model,
+          view: (h) => h.div.children(CoverArt(h, shared), CoverArt(h, shared)),
+        }),
+        {},
+      ),
+    );
+    expect(html.match(/\/api\/v1\/cover\/album\/c1/g)).toHaveLength(2);
+  });
 });

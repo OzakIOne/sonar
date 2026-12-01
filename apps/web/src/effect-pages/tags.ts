@@ -2,13 +2,14 @@ import { Command, Component, Mount, Query, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import type { SonarClient } from "@sonar/api-client";
 import { SonarApiError } from "@sonar/api-client";
-import { createTranslator, type MessageKey } from "@sonar/i18n";
+import { createTranslator } from "@sonar/i18n";
 import { Effect, Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { api } from "../lib/client.ts";
-import { countLabel, plural } from "../lib/format.ts";
+import { countLabel, facetLabel, plural } from "../lib/format.ts";
 import { ShowToast } from "../lib/toast.ts";
 import { ConfirmDialog } from "./confirm-dialog.ts";
+import { guardedBlock } from "./navigation-guard.ts";
 import { EmptyState, LoadError, PageHead, SkeletonRows } from "./page-kit.ts";
 import { ApiFailure, FacetTags, fetchFailure } from "./queries.ts";
 
@@ -28,7 +29,7 @@ const FacetName = Schema.Literals([
 
 type FacetNameValue = typeof FacetName.Type;
 
-export const TagSchema = Schema.Struct({
+const TagSchema = Schema.Struct({
   id: Schema.String,
   facet: FacetName,
   slug: Schema.String,
@@ -41,7 +42,7 @@ export const TagSchema = Schema.Struct({
   createdAt: Schema.String,
 });
 
-export const FacetSchema = Schema.Struct({
+const FacetSchema = Schema.Struct({
   name: FacetName,
   valueType: Schema.Literals(["enum", "number", "date", "text"]),
   multiValued: Schema.Boolean,
@@ -50,22 +51,17 @@ export const FacetSchema = Schema.Struct({
 
 type Tag = typeof TagSchema.Type;
 
-const facetKeys: Readonly<Record<FacetNameValue, MessageKey>> = {
-  genre: "taxonomy.facet.genre",
-  mood: "taxonomy.facet.mood",
-  contexte: "taxonomy.facet.contexte",
-  energie: "taxonomy.facet.energie",
-  langue: "taxonomy.facet.langue",
-  epoque: "taxonomy.facet.epoque",
-  version: "taxonomy.facet.version",
-  bpm: "taxonomy.facet.bpm",
-  custom: "taxonomy.facet.custom",
-};
-
-const facetLabel = (facet: FacetNameValue): string => t(facetKeys[facet]);
-
 const facetOf = (value: string): FacetNameValue =>
   Option.getOrElse(Schema.decodeUnknownOption(FacetName)(value), () => "genre");
+
+const shortHash = (value: string): string => {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+};
 
 const slugify = (name: string): string => {
   const normalized = name
@@ -74,7 +70,7 @@ const slugify = (name: string): string => {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  return normalized.length > 0 ? normalized : "tag";
+  return normalized.length > 0 ? normalized : `tag-${shortHash(name.trim())}`;
 };
 
 const errorText = (error: unknown): string => {
@@ -86,6 +82,18 @@ const errorText = (error: unknown): string => {
   }
   return t("taxonomy.error.generic");
 };
+
+export const runTagRequest = <Value, Success, Failure>(options: {
+  readonly run: () => Promise<Value>;
+  readonly onSuccess: (value: Value) => Success;
+  readonly onFailure: (message: string) => Failure;
+}): Effect.Effect<Success | Failure> =>
+  Effect.tryPromise({ try: options.run, catch: (cause) => cause }).pipe(
+    Effect.match({
+      onSuccess: options.onSuccess,
+      onFailure: (error) => options.onFailure(errorText(error)),
+    }),
+  );
 
 const listTags = (client: SonarClient) => client.tags.list({ limit: 200, sort: "facet" });
 
@@ -104,7 +112,7 @@ const decodeFailure = (error: unknown): ApiFailure =>
 const decodeFacets = (items: ReadonlyArray<unknown>) =>
   Schema.decodeUnknownEffect(Schema.Array(FacetSchema))(items);
 
-export class ListTags extends Query.Service<ListTags>()("tags/ListTags", {
+class ListTags extends Query.Service<ListTags>()("tags/ListTags", {
   args: {},
   success: Schema.Struct({ items: Schema.Array(TagSchema) }),
   error: ApiFailure,
@@ -119,7 +127,7 @@ export class ListTags extends Query.Service<ListTags>()("tags/ListTags", {
   );
 }
 
-export class ListFacets extends Query.Service<ListFacets>()("tags/ListFacets", {
+class ListFacets extends Query.Service<ListFacets>()("tags/ListFacets", {
   args: {},
   success: Schema.Struct({ items: Schema.Array(FacetSchema) }),
   error: ApiFailure,
@@ -165,13 +173,15 @@ export const TagsMessage = UiSchema.TaggedEnum({
   FailedTagAction: { message: Schema.String },
   SucceededCreateTag: { tag: TagSchema },
   FailedCreateTag: { message: Schema.String },
+  DiscardedDraft: {},
 });
 
-export const TagsModel = Schema.Struct({
+const TagsModel = Schema.Struct({
   selected: Schema.NullOr(TagSchema),
   creating: Schema.Boolean,
   confirmDelete: Schema.Boolean,
   message: Schema.String,
+  editError: Schema.String,
   createError: Schema.String,
   name: Schema.String,
   color: Schema.String,
@@ -188,6 +198,7 @@ const cleared = (tag: Tag): Model => ({
   creating: false,
   confirmDelete: false,
   message: "",
+  editError: "",
   createError: "",
   name: tag.name,
   color: tag.color === null ? "" : tag.color,
@@ -196,6 +207,10 @@ const cleared = (tag: Tag): Model => ({
   newFacet: "genre",
   newName: "",
 });
+
+const hasUnsavedDraft = (model: Model): boolean =>
+  model.selected !== null &&
+  (model.name !== model.selected.name || model.color !== (model.selected.color ?? ""));
 
 const TagAction = Schema.Literals([
   "updateName",
@@ -223,12 +238,11 @@ export class UpdateTag extends Command.Service<UpdateTag>()("tags/UpdateTag", {
 }) {
   static readonly layer = this.toLayer(({ action, tagId, name, color, alias, parents }) => {
     if (action === "remove") {
-      return Effect.tryPromise(() => api.tags.remove(tagId)).pipe(
-        Effect.match({
-          onSuccess: () => TagsMessage.SucceededTagDelete(),
-          onFailure: (error) => TagsMessage.FailedTagAction({ message: errorText(error) }),
-        }),
-      );
+      return runTagRequest({
+        run: () => api.tags.remove(tagId),
+        onSuccess: () => TagsMessage.SucceededTagDelete(),
+        onFailure: (message) => TagsMessage.FailedTagAction({ message }),
+      });
     }
     const write = (): Promise<Tag> => {
       switch (action) {
@@ -243,12 +257,11 @@ export class UpdateTag extends Command.Service<UpdateTag>()("tags/UpdateTag", {
           return api.tags.replaceParents(tagId, parents);
       }
     };
-    return Effect.tryPromise(() => write()).pipe(
-      Effect.match({
-        onSuccess: (tag) => TagsMessage.SucceededTagUpdate({ tag }),
-        onFailure: (error) => TagsMessage.FailedTagAction({ message: errorText(error) }),
-      }),
-    );
+    return runTagRequest({
+      run: write,
+      onSuccess: (tag) => TagsMessage.SucceededTagUpdate({ tag }),
+      onFailure: (message) => TagsMessage.FailedTagAction({ message }),
+    });
   });
 }
 
@@ -259,12 +272,11 @@ export class CreateTag extends Command.Service<CreateTag>()("tags/CreateTag", {
   invalidates: () => [ListTags.entry({}), ListFacets.entry({}), FacetTags.entry({})],
 }) {
   static readonly layer = this.toLayer(({ facet, slug, name }) =>
-    Effect.tryPromise(() => api.tags.create({ facet, slug, name })).pipe(
-      Effect.match({
-        onSuccess: (tag) => TagsMessage.SucceededCreateTag({ tag }),
-        onFailure: (error) => TagsMessage.FailedCreateTag({ message: errorText(error) }),
-      }),
-    ),
+    runTagRequest({
+      run: () => api.tags.create({ facet, slug, name }),
+      onSuccess: (tag) => TagsMessage.SucceededCreateTag({ tag }),
+      onFailure: (message) => TagsMessage.FailedCreateTag({ message }),
+    }),
   );
 }
 
@@ -274,7 +286,13 @@ export const FocusCreateInput = Mount.make("FocusCreateTagInput", {}, (input: HT
 
 const TagsPageDef = Html.component({
   name: "TagsPage",
-  restore: (model) => ({ ...model, confirmDelete: false, message: "", createError: "" }),
+  restore: (model) => ({
+    ...model,
+    confirmDelete: false,
+    message: "",
+    editError: "",
+    createError: "",
+  }),
   model: TagsModel,
   message: TagsMessage,
   queries: {
@@ -335,6 +353,7 @@ const TagsPageNoDeps = TagsPageDef.make({
     creating: false,
     confirmDelete: false,
     message: "",
+    editError: "",
     createError: "",
     name: "",
     color: "",
@@ -347,18 +366,22 @@ const TagsPageNoDeps = TagsPageDef.make({
     ClickedTag: ($, { tag }) => $.set(cleared(tag)),
     ClickedOpenCreate: ($) => $.evolve({ creating: true, createError: "" }),
     ClickedRetry: ($) => $.run(RetryTags.make({})),
-    UpdatedName: ($, { name }) => $.evolve({ name }),
+    UpdatedName: ($, { name }) => $.evolve({ name, editError: "" }),
     UpdatedColor: ($, { color }) => $.evolve({ color }),
     UpdatedAlias: ($, { alias }) => $.evolve({ alias }),
     UpdatedParentId: ($, { parentId }) => $.evolve({ parentId }),
     UpdatedNewFacet: ($, { facet }) => $.evolve({ newFacet: facet }),
     UpdatedNewName: ($, { name }) => $.evolve({ newName: name, createError: "" }),
     ClickedSave: ($) => {
+      const name = $.model.name.trim();
+      if (name.length === 0) {
+        return $.evolve({ editError: t("taxonomy.new.nameRequired") });
+      }
       const command = write($.model, "updateName", {
-        name: $.model.name.trim(),
+        name,
         color: $.model.color.trim().length > 0 ? $.model.color.trim() : null,
       });
-      return command === null ? $.model : $.evolve({ message: "" }).run(command);
+      return command === null ? $.model : $.evolve({ message: "", editError: "" }).run(command);
     },
     ClickedAddAlias: ($) => {
       const alias = $.model.alias.trim();
@@ -372,7 +395,9 @@ const TagsPageNoDeps = TagsPageDef.make({
     },
     ClickedAddParent: ($) => {
       const tag = $.model.selected;
-      if (tag === null || $.model.parentId.length === 0) return $.model;
+      if (tag === null || $.model.parentId.length === 0 || tag.parents.includes($.model.parentId)) {
+        return $.model;
+      }
       const parents = Array.from(new Set([...tag.parents, $.model.parentId]));
       const command = write($.model, "addParent", { parents });
       return command === null ? $.model : $.evolve({ message: "" }).run(command);
@@ -410,7 +435,7 @@ const TagsPageNoDeps = TagsPageDef.make({
     SucceededTagUpdate: ($, { tag }) =>
       $.set(cleared(tag)).run(ShowToast.make({ message: t("taxonomy.saved"), tone: "success" })),
     SucceededTagDelete: ($) =>
-      $.evolve({ selected: null, confirmDelete: false }).run(
+      $.evolve({ selected: null, confirmDelete: false, editError: "", name: "", color: "" }).run(
         ShowToast.make({ message: t("taxonomy.deleted"), tone: "success" }),
       ),
     FailedTagAction: ($, { message }) => $.evolve({ message }),
@@ -421,8 +446,17 @@ const TagsPageNoDeps = TagsPageDef.make({
           tone: "success",
         }),
       ),
-    FailedCreateTag: ($, { message }) => $.evolve({ message }),
+    FailedCreateTag: ($, { message }) => $.evolve({ createError: message }),
+    DiscardedDraft: ($) => ($.model.selected === null ? $.model : $.set(cleared($.model.selected))),
   },
+  subscriptions: ({ model }) => [
+    model.selected !== null &&
+      hasUnsavedDraft(model) &&
+      guardedBlock({
+        key: `tags:${model.selected.id}`,
+        onDiscard: TagsMessage.DiscardedDraft(),
+      }),
+  ],
   view: (h, model) => {
     const tagsResult = h.queries.tags;
     const facetsResult = h.queries.facets;
@@ -434,6 +468,8 @@ const TagsPageNoDeps = TagsPageDef.make({
     const failed = AsyncResult.isFailure(tagsResult) || AsyncResult.isFailure(facetsResult);
     const loading = !failed && !AsyncResult.isSuccess(tagsResult);
     const selected = model.selected;
+    const updating = h.isRunning(UpdateTag);
+    const creating = h.isRunning(CreateTag);
 
     const createForm = (autoFocus: boolean) =>
       h.form
@@ -477,9 +513,11 @@ const TagsPageNoDeps = TagsPageDef.make({
             h.button
               .attr("type", "submit")
               .class("btn btn-primary")
+              .disabled(creating)
               .children(t("taxonomy.new.submit")),
           ),
-          model.createError.length > 0 && h.p.class("field-error").children(model.createError),
+          model.createError.length > 0 &&
+            h.p.class("field-error").attr("role", "alert").children(model.createError),
         );
 
     const body = () => {
@@ -531,7 +569,10 @@ const TagsPageNoDeps = TagsPageDef.make({
                 h.div.class("inline-form").children(
                   h.input
                     .class("input")
-                    .attr("aria-label", t("taxonomy.edit.name"))
+                    .attrs({
+                      "aria-label": t("taxonomy.edit.name"),
+                      "aria-invalid": model.editError.length > 0 ? "true" : undefined,
+                    })
                     .value(model.name)
                     .on("input", ({ value }) => TagsMessage.UpdatedName({ name: value })),
                   h.input
@@ -543,9 +584,12 @@ const TagsPageNoDeps = TagsPageDef.make({
                   h.button
                     .attr("type", "button")
                     .class("btn btn-primary")
+                    .disabled(updating)
                     .on("click", TagsMessage.ClickedSave())
                     .children(t("taxonomy.edit.save")),
                 ),
+                model.editError.length > 0 &&
+                  h.p.class("field-error").attr("role", "alert").children(model.editError),
                 h.div.class("tags-editor-section").children(
                   h.h3(t("taxonomy.aliases")),
                   h.p.class("muted").children(t("taxonomy.aliases.hint")),
@@ -555,6 +599,7 @@ const TagsPageNoDeps = TagsPageDef.make({
                         .key(value)
                         .attr("type", "button")
                         .class("chip")
+                        .disabled(updating)
                         .attr("aria-label", t("taxonomy.aliases.remove", { alias: value }))
                         .on("click", TagsMessage.ClickedRemoveAlias({ value }))
                         .children(`${value} ×`),
@@ -572,6 +617,7 @@ const TagsPageNoDeps = TagsPageDef.make({
                     h.button
                       .attr("type", "button")
                       .class("btn btn-secondary btn-sm")
+                      .disabled(updating)
                       .on("click", TagsMessage.ClickedAddAlias())
                       .children(t("taxonomy.aliases.add")),
                   ),
@@ -587,6 +633,7 @@ const TagsPageNoDeps = TagsPageDef.make({
                         .key(parent)
                         .attr("type", "button")
                         .class("chip")
+                        .disabled(updating)
                         .attr("aria-label", t("taxonomy.parents.remove", { parent: parentName }))
                         .on("click", TagsMessage.ClickedRemoveParent({ tagId: parent }))
                         .children(`${parentName} ×`);
@@ -603,7 +650,11 @@ const TagsPageNoDeps = TagsPageDef.make({
                       .children(
                         h.option.attr("value", "").children(t("taxonomy.parents.pick")),
                         tags
-                          .filter((candidate) => candidate.id !== selected.id)
+                          .filter(
+                            (candidate) =>
+                              candidate.id !== selected.id &&
+                              !selected.parents.includes(candidate.id),
+                          )
                           .map((candidate) =>
                             h.option
                               .key(candidate.id)
@@ -614,6 +665,7 @@ const TagsPageNoDeps = TagsPageDef.make({
                     h.button
                       .attr("type", "button")
                       .class("btn btn-secondary btn-sm")
+                      .disabled(updating)
                       .on("click", TagsMessage.ClickedAddParent())
                       .children(t("taxonomy.parents.add")),
                   ),
@@ -624,6 +676,7 @@ const TagsPageNoDeps = TagsPageDef.make({
                     h.button
                       .attr("type", "button")
                       .class("btn btn-danger btn-sm")
+                      .disabled(updating)
                       .on("click", TagsMessage.ClickedRemoveTag())
                       .children(t("taxonomy.delete")),
                   ),

@@ -35,7 +35,9 @@ describe("plural", () => {
     expect(countLabel({ count: 0, noun: "tracks" })).toBe("0 piste");
     expect(countLabel({ count: 1, noun: "tracks" })).toBe("1 piste");
     expect(countLabel({ count: 2, noun: "tracks" })).toBe("2 pistes");
-    expect(countLabel({ count: 1_000_000, noun: "albums" })).toBe("1000000 albums");
+    expect(countLabel({ count: 1_000_000, noun: "albums" })).toBe(
+      `${new Intl.NumberFormat("fr-FR").format(1_000_000)} albums`,
+    );
   });
 
   test("English treats only 1 as singular", () => {

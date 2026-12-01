@@ -1,4 +1,4 @@
-import { Command, Component, Subscription, UiSchema } from "@effect/ui";
+import { Command, Component, Head, Subscription, UiSchema } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
 import { Drawer } from "@effect/ui-kit";
 import type { Track } from "@sonar/api-client";
@@ -26,6 +26,7 @@ import {
 } from "../lib/player.ts";
 import {
   goShortcuts,
+  hasInteractiveFocus,
   hasOpenDialog,
   isApple,
   listShortcuts,
@@ -397,7 +398,7 @@ const statusLabel = (status: PlaybackStatus, playing: boolean): string => {
 };
 
 const albumHref = (track: NowPlayingTrack): string | null =>
-  track.albumId === null ? null : `/albums/${track.albumId}`;
+  track.albumId === null ? null : `/albums/${encodeURIComponent(track.albumId)}`;
 
 const coverOf = <Msg>(h: Html.H<Msg>, track: NowPlayingTrack, size: "sm" | "lg") =>
   CoverArt(h, {
@@ -428,7 +429,10 @@ const shortcutRow = <Msg>(h: Html.H<Msg>, shortcut: Shortcut) =>
               ],
         ),
       ),
-      h.dd.children(t(shortcut.label)),
+      h.dd.children(
+        t(shortcut.label),
+        shortcut.scope !== undefined && h.span.class("muted").children(` · ${t(shortcut.scope)}`),
+      ),
     );
 
 const goRow = <Msg>(h: Html.H<Msg>, shortcut: (typeof goShortcuts)[number]) =>
@@ -529,10 +533,14 @@ export const PlayerBar = Html.component({
       showRemaining: false,
       queueOpen: false,
       helpOpen: false,
-      panelVia: "pointer" as const,
+      panelVia: "pointer",
       sheetOpen: false,
     };
   },
+  head: ({ model }) =>
+    model.playing && model.track !== null
+      ? [Head.title(t("player.pageTitle", { title: model.track.title }))]
+      : [],
   update: ($, message) =>
     PlayerBarMessage.match(message, {
       ReadPlayer: (played) =>
@@ -570,7 +578,9 @@ export const PlayerBar = Html.component({
         key === "escape"
           ? $.evolve({ queueOpen: false, helpOpen: false })
           : key === "queue"
-            ? $.evolve({ queueOpen: !$.model.queueOpen, helpOpen: false, panelVia: "keyboard" })
+            ? $.model.track === null
+              ? $.model
+              : $.evolve({ queueOpen: !$.model.queueOpen, helpOpen: false, panelVia: "keyboard" })
             : key === "help"
               ? $.evolve({ helpOpen: !$.model.helpOpen, queueOpen: false, panelVia: "keyboard" })
               : $.run(RunShortcut.make({ key })),
@@ -583,6 +593,8 @@ export const PlayerBar = Html.component({
         if (key.modal || hasOpenDialog()) return undefined;
         const shortcut = shortcutOf(key);
         if (shortcut === undefined) return undefined;
+        if (shortcut === "space" && hasInteractiveFocus()) return undefined;
+        if (shortcut === "queue" && model.track === null) return undefined;
         if (shortcut === "escape" && !model.queueOpen && !model.helpOpen) return undefined;
         return PlayerBarMessage.PressedShortcut({ key: shortcut });
       },
@@ -590,8 +602,34 @@ export const PlayerBar = Html.component({
     ),
   ],
   view: (h, model) => {
+    const helpDialog = (floating: boolean) =>
+      h.div
+        .class("player-panel", "player-panel--help")
+        .style(floating ? { position: "fixed", bottom: "var(--space-3)" } : {})
+        .attr("role", "dialog")
+        .attr("aria-label", t("player.shortcutsTitle"))
+        .attr("data-via", model.panelVia)
+        .children(
+          h.div
+            .class("player-panel-head")
+            .children(
+              h.span.children(t("player.shortcutsTitle")),
+              h.button
+                .attr("type", "button")
+                .class("player-panel-close")
+                .attr("aria-label", t("player.closePanel"))
+                .on("click", PlayerBarMessage.ClickedPanelClose())
+                .children(icon(h, closeIcon)),
+            ),
+          helpContent(h),
+        );
+
     const track = model.track;
-    if (track === null) return h.span.attr("hidden", "");
+    if (track === null) {
+      return model.helpOpen
+        ? h.div.class("player-idle").children(h.span.attr("hidden", ""), helpDialog(true))
+        : h.span.attr("hidden", "");
+    }
     const duration = Math.max(track.durationMs, 1000) / 1000;
     const shown = model.scrub ?? model.position;
     const played = fraction(shown, duration);
@@ -765,22 +803,23 @@ export const PlayerBar = Html.component({
         .on("input", ({ value }) => PlayerBarMessage.ChangedVolume({ volume: Number(value) })),
     );
 
+    const albumClass = track.artists.length > 0 ? "player-album" : "player-artist";
     const byline = h.div.class("player-byline").children(
       track.artists.flatMap((artist, index) => [
         index > 0 ? h.span.class("player-sep").attr("aria-hidden", "true").children("·") : null,
         h.a
           .key(artist.id)
           .class("player-artist")
-          .attr("href", `/artists/${artist.id}`)
+          .attr("href", `/artists/${encodeURIComponent(artist.id)}`)
           .attr("title", t("player.openArtist", { name: artist.name }))
           .children(artist.name),
       ]),
       track.albumTitle === null
         ? null
         : album === null
-          ? h.span.class("player-album").attr("title", track.albumTitle).children(track.albumTitle)
+          ? h.span.class(albumClass).attr("title", track.albumTitle).children(track.albumTitle)
           : h.a
-              .class("player-album")
+              .class(albumClass)
               .attr("href", album)
               .attr("title", t("player.openAlbum", { title: track.albumTitle }))
               .children(track.albumTitle),
@@ -794,16 +833,18 @@ export const PlayerBar = Html.component({
             .attr("href", album)
             .attr("aria-label", t("player.openAlbum", { title: track.albumTitle ?? track.title }))
             .children(coverOf(h, track, "sm")),
-      h.div.class("player-meta").children(
-        album === null
-          ? h.span.class("player-title").attr("title", track.title).children(track.title)
-          : h.a
-              .class("player-title")
-              .attr("href", album)
-              .attr("title", t("player.openAlbum", { title: track.albumTitle ?? track.title }))
-              .children(track.title),
-        byline,
-      ),
+      h.div
+        .class("player-meta")
+        .children(
+          album === null
+            ? h.span.class("player-title").attr("title", track.title).children(track.title)
+            : h.a
+                .class("player-title")
+                .attr("href", album)
+                .attr("title", track.title)
+                .children(track.title),
+          byline,
+        ),
     );
 
     const side = h.div.class("player-side").children(
@@ -870,74 +911,59 @@ export const PlayerBar = Html.component({
             ),
           playButton("player-btn--mini"),
           nextButton("player-btn--mini-next"),
-          sheet
-            .portal(h.dialog.class("player-sheet-dialog"))
-            ?.children(
-              sheet.backdrop(h.div.class("player-sheet-backdrop")),
-              sheet
-                .viewport(h.div.class("player-sheet-viewport"))
-                .children(
-                  sheet
-                    .popup(h.div.class("player-sheet"))
-                    .children(
-                      h.div.class("player-sheet-grabber").attr("aria-hidden", "true"),
-                      h.div
-                        .class("player-sheet-head")
-                        .children(
-                          sheet
-                            .close(
-                              h.button
-                                .attr("type", "button")
-                                .class("player-btn")
-                                .attr("aria-label", t("player.closeNowPlaying")),
-                            )
-                            .children(icon(h, chevronDownIcon)),
-                          sheet
-                            .title(h.h2.class("player-sheet-title"))
-                            .children(t("player.nowPlaying")),
-                          h.a
-                            .class("player-btn")
-                            .attr("href", "/queue")
-                            .attr("aria-label", t("player.openQueue"))
-                            .on("click", PlayerBarMessage.RequestedCloseSheet())
-                            .children(icon(h, queueIcon)),
-                        ),
-                      h.div.class("player-sheet-cover").children(coverOf(h, track, "lg")),
-                      h.div
-                        .class("player-sheet-meta")
-                        .children(
-                          album === null
-                            ? h.p.class("player-sheet-track").children(track.title)
-                            : h.a
-                                .class("player-sheet-track")
-                                .attr("href", album)
-                                .on("click", PlayerBarMessage.RequestedCloseSheet())
-                                .children(track.title),
-                          h.p
-                            .class("player-sheet-artists")
-                            .children(
-                              track.artists.flatMap((artist, index) => [
-                                index > 0
-                                  ? h.span
-                                      .class("player-sep")
-                                      .attr("aria-hidden", "true")
-                                      .children("·")
-                                  : null,
-                                h.a
-                                  .key(artist.id)
-                                  .class("player-sheet-artist")
-                                  .attr("href", `/artists/${artist.id}`)
-                                  .on("click", PlayerBarMessage.RequestedCloseSheet())
-                                  .children(artist.name),
-                              ]),
-                            ),
-                        ),
-                      timeline,
-                      transport,
-                      h.div.class("player-sheet-tools").children(rateButton, volumeGroup),
-                    ),
+          sheet.portal(h.dialog.class("player-sheet-dialog"))?.children(
+            sheet.backdrop(h.div.class("player-sheet-backdrop")),
+            sheet.viewport(h.div.class("player-sheet-viewport")).children(
+              sheet.popup(h.div.class("player-sheet")).children(
+                h.div.class("player-sheet-grabber").attr("aria-hidden", "true"),
+                h.div
+                  .class("player-sheet-head")
+                  .children(
+                    sheet
+                      .close(
+                        h.button
+                          .attr("type", "button")
+                          .class("player-btn")
+                          .attr("aria-label", t("player.closeNowPlaying")),
+                      )
+                      .children(icon(h, chevronDownIcon)),
+                    sheet.title(h.h2.class("player-sheet-title")).children(t("player.nowPlaying")),
+                    h.a
+                      .class("player-btn")
+                      .attr("href", "/queue")
+                      .attr("aria-label", t("player.openQueue"))
+                      .on("click", PlayerBarMessage.RequestedCloseSheet())
+                      .children(icon(h, queueIcon)),
+                  ),
+                h.div.class("player-sheet-cover").children(coverOf(h, track, "lg")),
+                h.div.class("player-sheet-meta").children(
+                  album === null
+                    ? h.p.class("player-sheet-track").children(track.title)
+                    : h.a
+                        .class("player-sheet-track")
+                        .attr("href", album)
+                        .on("click", PlayerBarMessage.RequestedCloseSheet())
+                        .children(track.title),
+                  h.p.class("player-sheet-artists").children(
+                    track.artists.flatMap((artist, index) => [
+                      index > 0
+                        ? h.span.class("player-sep").attr("aria-hidden", "true").children("·")
+                        : null,
+                      h.a
+                        .key(artist.id)
+                        .class("player-sheet-artist")
+                        .attr("href", `/artists/${encodeURIComponent(artist.id)}`)
+                        .on("click", PlayerBarMessage.RequestedCloseSheet())
+                        .children(artist.name),
+                    ]),
+                  ),
                 ),
+                timeline,
+                transport,
+                h.div.class("player-sheet-tools").children(rateButton, volumeGroup),
+              ),
             ),
+          ),
         ),
     });
 
@@ -1013,27 +1039,7 @@ export const PlayerBar = Html.component({
               h.a.class("player-panel-link").attr("href", "/queue").children(t("player.fullQueue")),
             )
         : h.span.attr("hidden", ""),
-      model.helpOpen
-        ? h.div
-            .class("player-panel", "player-panel--help")
-            .attr("role", "dialog")
-            .attr("aria-label", t("player.shortcutsTitle"))
-            .attr("data-via", model.panelVia)
-            .children(
-              h.div
-                .class("player-panel-head")
-                .children(
-                  h.span.children(t("player.shortcutsTitle")),
-                  h.button
-                    .attr("type", "button")
-                    .class("player-panel-close")
-                    .attr("aria-label", t("player.closePanel"))
-                    .on("click", PlayerBarMessage.ClickedPanelClose())
-                    .children(icon(h, closeIcon)),
-                ),
-              helpContent(h),
-            )
-        : h.span.attr("hidden", ""),
+      model.helpOpen ? helpDialog(false) : h.span.attr("hidden", ""),
     );
   },
 });

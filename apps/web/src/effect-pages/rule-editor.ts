@@ -58,7 +58,11 @@ export const RuleEditorMessage = UiSchema.TaggedEnum({
   FailedRemovePinned: {},
 });
 
-export const RuleEditorModel = Schema.Struct({
+const RuleEditorProps = Schema.Struct({
+  playlistId: Schema.optional(Schema.String),
+});
+
+const RuleEditorModel = Schema.Struct({
   playlist: Schema.NullOr(PlaylistSchema),
   mode: PlaylistMode,
   rule: Schema.String,
@@ -89,12 +93,14 @@ export class SaveRule extends Command.Service<SaveRule>()("ruleEditor/SaveRule",
       try: () => api.playlists.update(playlistId, { mode, rule }),
       catch: queryFailure,
     }).pipe(
-      Effect.flatMap((playlist) => Schema.decodeUnknownEffect(PlaylistSchema)(playlist)),
+      Effect.flatMap((playlist) =>
+        Schema.decodeUnknownEffect(PlaylistSchema)(playlist).pipe(Effect.mapError(queryFailure)),
+      ),
       Effect.match({
         onSuccess: (playlist) => RuleEditorMessage.SucceededSaveRule({ playlist }),
-        onFailure: (error) =>
+        onFailure: (failure) =>
           RuleEditorMessage.FailedSaveRule({
-            message: queryErrorText(queryFailure(error)),
+            message: queryErrorText(failure),
           }),
       }),
     ),
@@ -120,7 +126,7 @@ export class ListPinned extends Command.Service<ListPinned>()("ruleEditor/ListPi
   );
 }
 
-export class RemovePinned extends Command.Service<RemovePinned>()("ruleEditor/RemovePinned", {
+class RemovePinned extends Command.Service<RemovePinned>()("ruleEditor/RemovePinned", {
   args: { playlistId: Schema.String, trackId: Schema.String },
   success: RuleEditorMessage,
   mode: "switch",
@@ -141,6 +147,40 @@ export class RemovePinned extends Command.Service<RemovePinned>()("ruleEditor/Re
 
 const storedRule = (playlist: typeof PlaylistSchema.Type): string => playlist.rule ?? "";
 
+const matchingPlaylist = (
+  playlist: typeof PlaylistSchema.Type | null,
+  playlistId: string | undefined,
+): typeof PlaylistSchema.Type | null => {
+  if (playlist === null) return null;
+  if (playlistId !== undefined && playlist.id !== playlistId) return null;
+  return playlist;
+};
+
+const splitTokens = (text: string): ReadonlyArray<string> => {
+  const trimmed = text.trim();
+  return trimmed.length === 0 ? [] : trimmed.split(/\s+/);
+};
+
+const hasCriterion = (rule: string, example: string): boolean => {
+  const tokens = splitTokens(rule);
+  const criteria = splitTokens(example);
+  return criteria.length > 0 && criteria.every((token) => tokens.includes(token));
+};
+
+const toggleCriterion = (rule: string, example: string): string => {
+  const tokens = splitTokens(rule);
+  const criteria = splitTokens(example);
+  if (tokens.length === 0) return example;
+  if (criteria.length === 0) return rule;
+  if (criteria.every((token) => tokens.includes(token))) {
+    return tokens.filter((token) => !criteria.includes(token)).join(" ");
+  }
+  const hasSort = criteria.some((token) => token.startsWith("sort:"));
+  const base = hasSort ? tokens.filter((token) => !token.startsWith("sort:")) : tokens;
+  const additions = criteria.filter((token) => !base.includes(token));
+  return [...base, ...additions].join(" ");
+};
+
 const focused = (playlist: typeof PlaylistSchema.Type | null): Model => ({
   playlist,
   mode: playlist === null ? "manual" : playlist.mode,
@@ -149,6 +189,15 @@ const focused = (playlist: typeof PlaylistSchema.Type | null): Model => ({
   saveError: null,
   pinned: [],
 });
+
+const discardDraft = (model: Model): Model => {
+  const playlist = model.playlist;
+  if (playlist === null) return model;
+  return {
+    ...focused(playlist),
+    pinned: model.pinned,
+  };
+};
 
 const dirty = (model: Model): boolean => {
   const playlist = model.playlist;
@@ -166,6 +215,7 @@ const previewArgs = (model: Model) => {
 const RuleEditorDef = Html.component({
   name: "RuleEditor",
   restore: (model) => ({ ...model, saving: false }),
+  props: RuleEditorProps,
   model: RuleEditorModel,
   message: RuleEditorMessage,
   queries: {
@@ -176,24 +226,40 @@ const RuleEditorDef = Html.component({
 const totalSeconds = (items: ReadonlyArray<{ readonly durationMs: number }>): number =>
   items.reduce((sum, item) => sum + item.durationMs, 0) / 1000;
 
+const previewSummary = (value: {
+  readonly items: ReadonlyArray<{ readonly durationMs: number }>;
+  readonly total: number;
+}): string => {
+  const tracks = countLabel({ count: value.total, noun: "tracks" });
+  if (value.items.length < value.total) {
+    return t("rules.editor.preview", { tracks, duration: "" }).replace(/\s*·\s*$/, "");
+  }
+  return t("rules.editor.preview", {
+    tracks,
+    duration: formatTotalDuration(totalSeconds(value.items)),
+  });
+};
+
 export const RuleEditor = RuleEditorDef.make({
-  init: () => focused(inspector.playlist()),
+  init: ({ props }) => focused(matchingPlaylist(inspector.playlist(), props.playlistId)),
   update: {
     FocusedPlaylist: ($, { playlist }) => {
-      if (playlist === null) return $.set(focused(null));
-      const reload = ListPinned.make({ playlistId: playlist.id });
+      const matched = matchingPlaylist(playlist, $.props.playlistId);
+      if (matched === null) return $.set(focused(null));
+      const reload = ListPinned.make({ playlistId: matched.id });
       const current = $.model.playlist;
-      const samePlaylist = current !== null && current.id === playlist.id;
+      const samePlaylist = current !== null && current.id === matched.id;
       const unchanged =
         samePlaylist &&
-        storedRule(playlist) === storedRule(current) &&
-        playlist.mode === current.mode;
-      if (unchanged) return $.evolve({ playlist }).run(reload);
-      return $.set(focused(playlist)).run(reload);
+        storedRule(matched) === storedRule(current) &&
+        matched.mode === current.mode;
+      if (unchanged) return $.evolve({ playlist: matched }).run(reload);
+      return $.set({ ...focused(matched), pinned: samePlaylist ? $.model.pinned : [] }).run(reload);
     },
     UpdatedMode: ($, { mode }) => $.evolve({ mode, saveError: null }),
     UpdatedRule: ($, { rule }) => $.evolve({ rule, saveError: null }),
-    ClickedExample: ($, { example }) => $.evolve({ rule: example, saveError: null }),
+    ClickedExample: ($, { example }) =>
+      $.evolve({ rule: toggleCriterion($.model.rule, example), saveError: null }),
     ClickedSave: ($) => {
       const playlist = $.model.playlist;
       if (
@@ -211,8 +277,8 @@ export const RuleEditor = RuleEditorDef.make({
         }),
       );
     },
-    ClickedDiscard: ($) => ($.model.playlist === null ? $.model : $.set(focused($.model.playlist))),
-    DiscardedDraft: ($) => ($.model.playlist === null ? $.model : $.set(focused($.model.playlist))),
+    ClickedDiscard: ($) => discardDraft($.model),
+    DiscardedDraft: ($) => discardDraft($.model),
     ClickedRemovePinned: ($, { trackId }) => {
       const playlist = $.model.playlist;
       if (playlist === null) return $.model;
@@ -254,9 +320,8 @@ export const RuleEditor = RuleEditorDef.make({
         : $.run(toast, ListPinned.make({ playlistId: playlist.id }));
     },
   },
-  subscriptions: ({ model }) => [
-    Subscription.make(
-      "inspector",
+  subscriptions: ({ model, props }) => [
+    Subscription.make("inspector", props.playlistId ?? null, () =>
       inspector.changes.pipe(
         Stream.map((playlist) => RuleEditorMessage.FocusedPlaylist({ playlist })),
       ),
@@ -265,7 +330,7 @@ export const RuleEditor = RuleEditorDef.make({
       guardedBlock({ key: "rule-draft", onDiscard: RuleEditorMessage.DiscardedDraft() }),
   ],
   view: (h, model) => {
-    const playlist = model.playlist;
+    const playlist = matchingPlaylist(model.playlist, h.props.playlistId);
     if (playlist === null) return h.div.class("rule-editor");
     const isDirty = dirty(model);
     const preview = h.queries.preview;
@@ -301,14 +366,7 @@ export const RuleEditor = RuleEditorDef.make({
           .attr("id", ruleErrorId)
           .attr("data-waiting", preview.waiting ? "" : undefined)
           .attr("aria-live", "polite")
-          .children(
-            value.total === 0
-              ? t("rules.editor.previewNone")
-              : t("rules.editor.preview", {
-                  tracks: countLabel({ count: value.total, noun: "tracks" }),
-                  duration: formatTotalDuration(totalSeconds(value.items)),
-                }),
-          );
+          .children(value.total === 0 ? t("rules.editor.previewNone") : previewSummary(value));
       }
       return h.p
         .class("rule-preview", "muted")
@@ -342,6 +400,7 @@ export const RuleEditor = RuleEditorDef.make({
             h.button
               .attr("type", "button")
               .class("chip")
+              .attr("aria-pressed", hasCriterion(model.rule, example.query) ? "true" : "false")
               .attr("title", example.query)
               .on("click", RuleEditorMessage.ClickedExample({ example: example.query }))
               .children(t(example.label)),
@@ -365,7 +424,10 @@ export const RuleEditor = RuleEditorDef.make({
                     .children(
                       item.origin === "pin" ? t("rules.editor.pinned") : t("rules.editor.excluded"),
                     ),
-                  h.span.class("rule-pin-title").children(item.track.title),
+                  h.span
+                    .class("rule-pin-title")
+                    .attr("title", item.track.title)
+                    .children(item.track.title),
                   h.button
                     .attr("type", "button")
                     .class("btn btn-ghost btn-icon btn-sm")

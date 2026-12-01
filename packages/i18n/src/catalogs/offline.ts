@@ -16,6 +16,9 @@ export const offlineCatalog = defineCatalog({
     "offline.removeLabel": "Retirer {title} de cet appareil",
     "offline.removeFailed": "Impossible de retirer ce morceau.",
     "offline.refresh": "Actualiser",
+    "offline.unit.kb": "{value} Ko",
+    "offline.unit.mb": "{value} Mo",
+    "offline.unit.gb": "{value} Go",
   },
   en: {
     "offline.size": "{size} of {limit}",
@@ -31,5 +34,8 @@ export const offlineCatalog = defineCatalog({
     "offline.removeLabel": "Remove {title} from this device",
     "offline.removeFailed": "Could not remove this track.",
     "offline.refresh": "Refresh",
+    "offline.unit.kb": "{value} KB",
+    "offline.unit.mb": "{value} MB",
+    "offline.unit.gb": "{value} GB",
   },
 });

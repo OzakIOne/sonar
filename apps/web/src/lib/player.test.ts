@@ -414,3 +414,162 @@ test("volume clamps between silence and full scale", () => {
   setVolume(0.3);
   expect(player.muted()).toBe(false);
 });
+
+class FakeAudio {
+  src = "";
+  preload = "";
+  volume = 1;
+  muted = false;
+  playbackRate = 1;
+  currentTime = 0;
+  paused = true;
+  buffered = { length: 0, start: () => 0, end: () => 0 };
+  loadCalls = 0;
+  playCalls = 0;
+  private readonly listeners = new Map<string, Array<() => void>>();
+
+  addEventListener(type: string, listener: () => void): void {
+    const existing = this.listeners.get(type) ?? [];
+    existing.push(listener);
+    this.listeners.set(type, existing);
+  }
+
+  emit(type: string): void {
+    for (const listener of this.listeners.get(type) ?? []) listener();
+  }
+
+  load(): void {
+    this.loadCalls += 1;
+  }
+
+  pause(): void {
+    this.paused = true;
+  }
+
+  removeAttribute(name: string): void {
+    if (name === "src") this.src = "";
+  }
+
+  play(): Promise<void> {
+    this.playCalls += 1;
+    this.paused = false;
+    this.emit("play");
+    this.emit("playing");
+    return Promise.resolve();
+  }
+}
+
+const flushMicrotasks = async (): Promise<void> => {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+};
+
+test("replaying the same track after reload via playQueue or jumpTo loads audio instead of sticking", async () => {
+  const storage = memoryStorage();
+  storage.setItem(
+    QueueKey,
+    JSON.stringify({
+      tracks: [storedTrack("a"), storedTrack("b")],
+      order: [0, 1],
+      cursor: 0,
+      position: 35,
+    }),
+  );
+
+  const created: Array<FakeAudio> = [];
+  vi.stubGlobal(
+    "Audio",
+    class extends FakeAudio {
+      constructor() {
+        super();
+        created.push(this);
+      }
+    },
+  );
+
+  const afterPlayQueue = await reload(storage);
+  afterPlayQueue.playQueue([track("a", "A"), track("b", "B")], 0);
+  await flushMicrotasks();
+
+  expect(created).toHaveLength(1);
+  expect(created[0]?.src).toContain("/a");
+  expect(created[0]?.loadCalls).toBe(1);
+  expect(created[0]?.playCalls).toBe(1);
+  expect(afterPlayQueue.player.status()).toBe("ready");
+  expect(afterPlayQueue.player.playing()).toBe(true);
+
+  const afterJumpTo = await reload(storage);
+  afterJumpTo.jumpTo(0);
+  await flushMicrotasks();
+
+  expect(created).toHaveLength(2);
+  expect(created[1]?.src).toContain("/a");
+  expect(created[1]?.loadCalls).toBe(1);
+  expect(created[1]?.playCalls).toBe(1);
+  expect(afterJumpTo.player.status()).toBe("ready");
+  expect(afterJumpTo.player.playing()).toBe(true);
+});
+
+test("mediaSession position state forwards the active playbackRate", async () => {
+  const positions: Array<MediaPositionState> = [];
+  vi.stubGlobal("navigator", {
+    mediaSession: {
+      metadata: null,
+      playbackState: "none",
+      setActionHandler: () => undefined,
+      setPositionState: (state: MediaPositionState) => {
+        positions.push(state);
+      },
+    },
+  });
+  vi.stubGlobal(
+    "MediaMetadata",
+    class {
+      readonly title: string;
+      constructor(init: MediaMetadataInit) {
+        this.title = init.title ?? "";
+      }
+    },
+  );
+
+  const reloaded = await reload(memoryStorage());
+  reloaded.playQueue([track("a", "A")], 0);
+  reloaded.setRate(1.5);
+  reloaded.seekTo(0.4);
+
+  expect(positions.at(-1)?.playbackRate).toBe(1.5);
+});
+
+test("persisted queue drops heavy fields like tags and path", async () => {
+  vi.useFakeTimers();
+  const storage = memoryStorage();
+  const before = await reload(storage);
+  before.playQueue([track("a", "A")], 0);
+  vi.advanceTimersByTime(1000);
+
+  const saved = storage.getItem(QueueKey);
+  expect(saved).not.toBeNull();
+  expect(saved).not.toContain('"tags"');
+  expect(saved).not.toContain('"path"');
+  expect(saved).not.toContain('"bitRate"');
+
+  const after = await reload(storage);
+  expect(after.player.current()?.id).toBe("a");
+  expect(after.player.current()?.title).toBe("A");
+});
+
+test("snapshotQueue and restoreQueue undo a cleared queue", async () => {
+  const reloaded = await reload(memoryStorage());
+  reloaded.playQueue([track("a", "A"), track("b", "B")], 1);
+  reloaded.seekTo(12);
+  const snapshot = reloaded.snapshotQueue();
+
+  reloaded.clearQueue();
+  expect(reloaded.player.queue()).toEqual([]);
+
+  reloaded.restoreQueue(snapshot);
+  expect(ids(reloaded.player.queue())).toEqual(["a", "b"]);
+  expect(reloaded.player.current()?.id).toBe("b");
+  expect(reloaded.player.position()).toBe(12);
+});

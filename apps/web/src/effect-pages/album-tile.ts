@@ -1,5 +1,7 @@
+import { Component, Mount } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
+import { Effect, Schema } from "effect";
 import { countLabel } from "../lib/format.ts";
 import { CoverArt } from "./cover-art.ts";
 import { PlayIcon } from "./page-kit.ts";
@@ -22,11 +24,21 @@ interface ArtistTileData {
   readonly trackCount?: number | undefined;
 }
 
+export const FocusTile = Mount.make(
+  "FocusTile",
+  { args: { index: Schema.Number } },
+  (node: HTMLAnchorElement) =>
+    Effect.sync(() => {
+      node.focus();
+      return Component.noop;
+    }),
+);
+
 export const albumHref = (albumId: string): string => `/albums/${encodeURIComponent(albumId)}`;
 
 export const artistHref = (artistId: string): string => `/artists/${encodeURIComponent(artistId)}`;
 
-export const albumMeta = (album: AlbumTileData): string =>
+const albumMeta = (album: AlbumTileData): string =>
   [album.artists.map((artist) => artist.name).join(" · "), album.year ?? undefined]
     .filter((part) => part !== undefined && part !== "")
     .join(" · ");
@@ -34,16 +46,36 @@ export const albumMeta = (album: AlbumTileData): string =>
 const countOrNothing = (count: number | undefined, noun: "albums" | "tracks") =>
   count === undefined || count === 0 ? undefined : countLabel({ count, noun });
 
-export const artistMeta = (artist: ArtistTileData): string =>
+const artistMeta = (artist: ArtistTileData): string =>
   [countOrNothing(artist.albumCount, "albums"), countOrNothing(artist.trackCount, "tracks")]
     .filter((part) => part !== undefined)
     .join(" · ");
 
 export const AlbumTile = <Msg>(
   h: Html.H<Msg>,
-  options: { readonly album: AlbumTileData; readonly onPlay: Msg; readonly selected?: boolean },
+  options: {
+    readonly album: AlbumTileData;
+    readonly onPlay: Msg;
+    readonly selected?: boolean;
+    readonly meta?: string;
+    readonly index?: number;
+    readonly focus?: boolean;
+    readonly onFocus?: Msg;
+    readonly onFocusDone?: Msg;
+  },
 ) => {
   const href = albumHref(options.album.id);
+  const onFocusDone = options.onFocusDone;
+  const titleBase = h.a.class("tile-title").attr("href", href);
+  const titleWithFocus =
+    options.onFocus !== undefined ? titleBase.on("focus", options.onFocus) : titleBase;
+  const titleLink =
+    options.focus === true && onFocusDone !== undefined
+      ? titleWithFocus.onMount(
+          FocusTile({ index: options.index ?? 0 }).pipe(Mount.map(() => onFocusDone)),
+        )
+      : titleWithFocus;
+
   return h.div
     .key(options.album.id)
     .class("tile album-tile", options.selected === true && "selected")
@@ -68,28 +100,45 @@ export const AlbumTile = <Msg>(
           .on("click", options.onPlay)
           .children(PlayIcon(h)),
       ),
-      h.a.class("tile-title").attr("href", href).children(options.album.title),
-      h.small(albumMeta(options.album)),
+      titleLink.children(options.album.title),
+      h.small(options.meta ?? albumMeta(options.album)),
     );
 };
 
 export const ArtistTile = <Msg>(
   h: Html.H<Msg>,
-  options: { readonly artist: ArtistTileData; readonly selected?: boolean },
-) =>
-  h.a
+  options: {
+    readonly artist: ArtistTileData;
+    readonly selected?: boolean;
+    readonly index?: number;
+    readonly focus?: boolean;
+    readonly onFocus?: Msg;
+    readonly onFocusDone?: Msg;
+  },
+) => {
+  const onFocusDone = options.onFocusDone;
+  const base = h.a
     .key(options.artist.id)
     .class("tile artist-tile", options.selected === true && "selected")
-    .attr("href", artistHref(options.artist.id))
-    .children(
-      CoverArt(h, {
-        kind: "artist",
-        id: options.artist.id,
-        coverId: options.artist.imageId ?? null,
-        title: options.artist.name,
-        size: "md",
-        shape: "round",
-      }),
-      h.span.class("tile-title").children(options.artist.name),
-      h.small(artistMeta(options.artist)),
-    );
+    .attr("href", artistHref(options.artist.id));
+  const withFocus = options.onFocus !== undefined ? base.on("focus", options.onFocus) : base;
+  const tile =
+    options.focus === true && onFocusDone !== undefined
+      ? withFocus.onMount(
+          FocusTile({ index: options.index ?? 0 }).pipe(Mount.map(() => onFocusDone)),
+        )
+      : withFocus;
+
+  return tile.children(
+    CoverArt(h, {
+      kind: "artist",
+      id: options.artist.id,
+      coverId: options.artist.imageId ?? null,
+      title: options.artist.name,
+      size: "md",
+      shape: "round",
+    }),
+    h.span.class("tile-title").children(options.artist.name),
+    h.small(artistMeta(options.artist)),
+  );
+};

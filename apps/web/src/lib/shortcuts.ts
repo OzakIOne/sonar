@@ -9,15 +9,21 @@ export const hasOpenDialog = (): boolean =>
 export const hasInteractiveFocus = (): boolean => {
   if (globalThis.document === undefined) return false;
   const active = globalThis.document.activeElement;
-  return active !== null && (active.tagName === "A" || active.tagName === "BUTTON");
+  if (active === null) return false;
+  if (active.tagName === "A" || active.tagName === "BUTTON" || active.tagName === "SUMMARY") {
+    return true;
+  }
+  const role = active.getAttribute("role");
+  return role === "button" || role === "menuitem";
 };
 
 export interface Shortcut {
   readonly combos: ReadonlyArray<ReadonlyArray<string>>;
   readonly label: MessageKey;
+  readonly scope?: MessageKey;
 }
 
-export type PlayerAction =
+type PlayerAction =
   | "space"
   | "previous"
   | "next"
@@ -88,7 +94,7 @@ export const playerActionOf = (pressed: {
       (shortcut.key === pressed.key || shortcut.key === pressed.key.toLowerCase()),
   )?.action;
 
-export interface GoShortcut {
+interface GoShortcut {
   readonly key: string;
   readonly place: MessageKey;
   readonly route: () => typeof AppRoute.Type;
@@ -139,5 +145,7 @@ export const listShortcuts: ReadonlyArray<Shortcut> = [
       ["Alt", "↓"],
     ],
     label: "player.help.moveInQueue",
+    scope: "nav.queue",
   },
+  { combos: [["Mod", "Enter"]], label: "player.help.runQuery" },
 ];

@@ -1,11 +1,15 @@
-import { Component, Router } from "@effect/ui";
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
-import { Locator, Story } from "@effect/ui/testing";
-import { Effect } from "effect";
-import { expect, test } from "vitest";
+import { Component, Query, Router } from "@effect/ui";
+import { Html } from "@effect/ui/html";
+import { HtmlLocator, HtmlPlay, HtmlScene } from "@effect/ui/html/testing";
+import { Locator, Story, TestHost } from "@effect/ui/testing";
+import { Menu } from "@effect/ui-kit";
+import { SonarApiError } from "@sonar/api-client";
+import { Effect, Layer, Schema } from "effect";
+import { expect, test, vi } from "vitest";
 import { AppRoute } from "../app-route.ts";
-import { FocusPlaylist } from "../lib/inspector.ts";
-import { ShowToast } from "../lib/toast.ts";
+import { api } from "../lib/client.ts";
+import { FocusPlaylist, inspector } from "../lib/inspector.ts";
+import { ShowToast, toastsLayer } from "../lib/toast.ts";
 import {
   DeletePlaylist,
   FreezePlaylist,
@@ -14,8 +18,10 @@ import {
   PlaylistDetailPage,
   PlayPlaylist,
   RemovePlaylistItem,
+  RenamePlaylist,
 } from "./playlist-detail.ts";
 import { ApiFailure } from "./queries.ts";
+import { ToastRegion } from "./toast-region.ts";
 
 const autoPlaylist = {
   id: "p1",
@@ -185,7 +191,7 @@ test("play skips excluded rows and dispatches PlayPlaylist with start index", as
   );
 });
 
-test("pin dispatches MarkPlaylistItem with origin pin", async () => {
+test("pin dispatches MarkPlaylistItem once, blocks rapid double-click, and emits feedback toast", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -194,20 +200,180 @@ test("pin dispatches MarkPlaylistItem with origin pin", async () => {
         s.resolve(FocusPlaylist, Component.noop);
         s.loaded("items", { items: [makeItem("t1")] });
         s.send(PlaylistDetailMessage.ClickedPin({ trackId: "t1" })).expectExact(MarkPlaylistItem);
+        expect(s.model.pendingTrackId).toBe("t1");
         expect(s.pending[0]?.command.args).toEqual({
           playlistId: "p1",
           trackId: "t1",
           origin: "pin",
         });
-        s.resolve(MarkPlaylistItem, PlaylistDetailMessage.SucceededWriteItems());
-        s.expectExact(FocusPlaylist);
+        s.send(PlaylistDetailMessage.ClickedPin({ trackId: "t1" }));
+        expect(s.pending).toHaveLength(1);
+        s.resolve(MarkPlaylistItem, PlaylistDetailMessage.SucceededWriteItems({ action: "pin" }));
+        expect(s.model.pendingTrackId).toBeNull();
+        s.expectExact(FocusPlaylist, ShowToast);
+        expect(s.pending[1]?.command.args).toEqual({
+          message: "Morceau épinglé",
+          tone: "success",
+        });
         s.resolve(FocusPlaylist, Component.noop);
+        s.resolve(ShowToast, Component.noop);
       }),
     ),
   );
 });
 
-test("scene: 404 shows friendly French message without raw error codes", async () => {
+test("exclude and remove emit dedicated feedback toasts", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* Story.make(PlaylistDetailPage, { playlistId: "p1" });
+        s.loaded("playlist", autoPlaylist);
+        s.resolve(FocusPlaylist, Component.noop);
+        s.loaded("items", { items: [makeItem("t1")] });
+
+        s.send(PlaylistDetailMessage.ClickedExclude({ trackId: "t1" })).expectExact(
+          MarkPlaylistItem,
+        );
+        s.resolve(
+          MarkPlaylistItem,
+          PlaylistDetailMessage.SucceededWriteItems({ action: "exclusion" }),
+        );
+        s.expectExact(FocusPlaylist, ShowToast);
+        expect(s.pending[1]?.command.args).toEqual({
+          message: "Morceau exclu",
+          tone: "neutral",
+        });
+        s.resolve(FocusPlaylist, Component.noop);
+        s.resolve(ShowToast, Component.noop);
+
+        s.send(PlaylistDetailMessage.ClickedRemoveItem({ trackId: "t1" })).expectExact(
+          RemovePlaylistItem,
+        );
+        s.resolve(
+          RemovePlaylistItem,
+          PlaylistDetailMessage.SucceededWriteItems({ action: "remove" }),
+        );
+        s.expectExact(FocusPlaylist, ShowToast);
+        expect(s.pending[1]?.command.args).toEqual({
+          message: "Morceau retiré",
+          tone: "neutral",
+        });
+        s.resolve(FocusPlaylist, Component.noop);
+        s.resolve(ShowToast, Component.noop);
+      }),
+    ),
+  );
+});
+
+test("inline rename updates playlist name via RenamePlaylist and emits toast", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* Story.make(PlaylistDetailPage, { playlistId: "p1" });
+        s.loaded("playlist", autoPlaylist);
+        s.resolve(FocusPlaylist, Component.noop);
+        s.loaded("items", { items: [] });
+
+        s.send(PlaylistDetailMessage.PickedMenu({ value: "rename" }));
+        expect(s.model.renaming).toBe(true);
+        expect(s.model.renameDraft).toBe("Soirée");
+
+        s.send(PlaylistDetailMessage.UpdatedRenameDraft({ name: "   " }));
+        s.send(PlaylistDetailMessage.SubmittedRename());
+        expect(s.pending).toHaveLength(0);
+
+        s.send(PlaylistDetailMessage.UpdatedRenameDraft({ name: "  Nuit calme  " }));
+        s.send(PlaylistDetailMessage.SubmittedRename()).expectExact(RenamePlaylist);
+        expect(s.pending[0]?.command.args).toEqual({ playlistId: "p1", name: "Nuit calme" });
+
+        s.resolve(RenamePlaylist, PlaylistDetailMessage.SucceededRename());
+        s.expectExact(ShowToast);
+        expect(s.pending[0]?.command.args).toEqual({
+          message: "Playlist renommée",
+          tone: "success",
+        });
+        s.resolve(ShowToast, Component.noop);
+        expect(s.model).toMatchObject({ busy: false, renaming: false, renameDraft: "" });
+      }),
+    ),
+  );
+});
+
+const PlaylistHarness = Html.component({
+  name: "PlaylistDetailHarness",
+  props: Schema.Struct({ playlistId: Schema.String }),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) =>
+    h.div(
+      PlaylistDetailPage(h, { key: h.props.playlistId, props: { playlistId: h.props.playlistId } }),
+      ToastRegion(h, {}),
+    ),
+});
+
+test("command layers surface SonarApiError codes and unmount clears inspector focus", async () => {
+  const getSpy = vi.spyOn(api.playlists, "get").mockResolvedValue(autoPlaylist);
+  const itemsSpy = vi.spyOn(api.playlists, "items").mockResolvedValue({
+    items: [makeItem("t1")],
+    total: 1,
+    limit: 200,
+    offset: 0,
+  });
+  const addSpy = vi.spyOn(api.playlists, "addItem").mockRejectedValueOnce(
+    new SonarApiError({
+      status: 409,
+      code: "conflicting_item",
+      detail: "already pinned",
+      problem: { code: "conflicting_item" },
+    }),
+  );
+  const freezeSpy = vi.spyOn(api.playlists, "freeze").mockRejectedValueOnce(
+    new SonarApiError({
+      status: 400,
+      code: "invalid_playlist_mode",
+      detail: "manual playlist cannot freeze",
+      problem: { code: "invalid_playlist_mode" },
+    }),
+  );
+  const provided = Layer.mergeAll(
+    Router.memory({ routes: AppRoute, url: "/playlists/p1" }),
+    Query.layer(),
+    toastsLayer,
+    TestHost.layer(),
+  );
+  try {
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(PlaylistHarness, { playlistId: "p1" });
+        yield* TestHost.settle;
+        expect(inspector.playlist()?.id).toBe("p1");
+
+        yield* play.click(HtmlLocator.role("button", { name: "Épingler t1" }));
+        yield* TestHost.settle;
+        yield* play.expect(Locator.text("Ce morceau est déjà épinglé ou exclu.")).toExist();
+
+        yield* play.click(HtmlLocator.role("button", { name: "Plus d'actions" }));
+        yield* play.click(Locator.text("Geler le contenu…"));
+        yield* play.click(HtmlLocator.role("button", { name: "Geler" }));
+        yield* TestHost.settle;
+        yield* play
+          .expect(Locator.text("Cette action n'est pas possible sur une playlist manuelle."))
+          .toExist();
+      }).pipe(Effect.scoped, Effect.provide(provided)),
+    );
+    expect(inspector.playlist()).toBeNull();
+  } finally {
+    getSpy.mockRestore();
+    itemsSpy.mockRestore();
+    addSpy.mockRestore();
+    freezeSpy.mockRestore();
+  }
+});
+
+test("scene: 404 clears inspector focus and shows friendly French message without raw error codes", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -217,8 +383,50 @@ test("scene: 404 shows friendly French message without raw error codes", async (
             "playlist",
             new ApiFailure({ code: "not_found", detail: "playlist missing", status: 404 }),
           )
+          .expectExact(FocusPlaylist);
+        expect(s.pending[0]?.command.args).toEqual({ playlist: null });
+        s.resolve(FocusPlaylist, Component.noop)
           .expect(Locator.text("Cette playlist n'existe pas ou plus."))
           .toHaveText("Cette playlist n'existe pas ou plus.");
+      }),
+    ),
+  );
+});
+
+test("scene: freeze confirm dialog uses playlist.itemCount and omits orphan separators", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const itemWithoutArtist = {
+          ...makeItem("t1", "manual", 185_000),
+          track: {
+            ...makeTrack("t1", "Solo Track", 185_000),
+            artists: [],
+            albumTitle: "Solo Album",
+          },
+        };
+        const s = yield* HtmlScene.make(PlaylistDetailPage, { playlistId: "p1" });
+        s.loaded("playlist", { ...autoPlaylist, itemCount: 350 })
+          .resolve(FocusPlaylist, Component.noop)
+          .loaded("items", { items: [itemWithoutArtist] })
+          .expect(Locator.text("Solo Album"))
+          .toHaveText("Solo Album")
+          .expect(Locator.text("Solo Track"))
+          .toHaveAttribute("title", "Solo Track");
+
+        s.childEmit(Menu, { _tag: "Picked", value: "freeze" })
+          .expect(
+            Locator.text(
+              "Figer le contenu actuel (350 pistes) ? La règle sera supprimée. Action irréversible.",
+            ),
+          )
+          .toExist();
+
+        s.childEmit(Menu, { _tag: "Picked", value: "rename" })
+          .expect(HtmlLocator.role("textbox", { name: "Renommer" }))
+          .toExist()
+          .expect(HtmlLocator.role("button", { name: "Enregistrer" }))
+          .toExist();
       }),
     ),
   );

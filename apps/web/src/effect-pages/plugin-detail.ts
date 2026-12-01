@@ -4,6 +4,7 @@ import { createTranslator } from "@sonar/i18n";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { api } from "../lib/client.ts";
+import { guardedBlock } from "./navigation-guard.ts";
 import { EmptyState, LinkButton, LoadError, PageHead, SkeletonRows } from "./page-kit.ts";
 import { ApiFailure, PluginListQuery, apiFailure, pluginsLayer } from "./queries.ts";
 import { PluginInfo } from "./schemas.ts";
@@ -14,19 +15,17 @@ const DEFAULT_INPUT = "{}";
 const PluginDetailPageMessage = UiSchema.TaggedEnum({
   PickedAction: { action: Schema.String },
   UpdatedInput: { input: Schema.String },
+  DiscardedDraft: {},
   ClickedRun: {},
   ClickedRetry: {},
   SucceededRunAction: { result: Schema.String },
   FailedRunAction: { message: Schema.String },
 });
 
-export class RunPluginAction extends Command.Service<RunPluginAction>()(
-  "sonar/web/RunPluginAction",
-  {
-    args: { pluginId: Schema.String, action: Schema.String, input: Schema.String },
-    success: PluginDetailPageMessage,
-  },
-) {
+class RunPluginAction extends Command.Service<RunPluginAction>()("sonar/web/RunPluginAction", {
+  args: { pluginId: Schema.String, action: Schema.String, input: Schema.String },
+  success: PluginDetailPageMessage,
+}) {
   static readonly layer = this.toLayer((args) =>
     Effect.gen(function* () {
       const parsed = yield* Effect.try({
@@ -67,7 +66,7 @@ class RetryPluginDetail extends Command.Service<RetryPluginDetail>()(
 
 const PluginDetailPageDef = Html.component({
   name: "PluginDetailPage",
-  restore: false,
+  restore: (model) => ({ ...model, result: "", error: "" }),
   props: Schema.Struct({ pluginId: Schema.String }),
   model: Schema.Struct({
     action: Schema.String,
@@ -102,6 +101,7 @@ const PluginDetailPageNoDeps = PluginDetailPageDef.make({
   update: {
     PickedAction: ($, { action }) => $.evolve({ action, error: "" }),
     UpdatedInput: ($, { input }) => $.evolve({ input, error: "" }),
+    DiscardedDraft: ($) => $.evolve({ input: DEFAULT_INPUT, error: "" }),
     ClickedRetry: ($) => $.run(RetryPluginDetail.make({})),
     ClickedRun: ($) => {
       const plugin = findPlugin($.queries.plugins, $.props.pluginId);
@@ -120,6 +120,15 @@ const PluginDetailPageNoDeps = PluginDetailPageDef.make({
     SucceededRunAction: ($, { result }) => $.evolve({ result, error: "" }),
     FailedRunAction: ($, { message }) => $.evolve({ error: message, result: "" }),
   },
+  subscriptions: ({ model, props }) =>
+    model.input !== DEFAULT_INPUT
+      ? [
+          guardedBlock({
+            key: `plugin-detail:${props.pluginId}`,
+            onDiscard: PluginDetailPageMessage.DiscardedDraft(),
+          }),
+        ]
+      : [],
   head: ({ props, queries }) => {
     const plugin = findPlugin(queries.plugins, props.pluginId);
     return plugin !== undefined ? [Head.title(`${plugin.name} · sonar`)] : [];

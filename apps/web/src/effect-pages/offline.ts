@@ -25,13 +25,20 @@ const OfflineMessage = UiSchema.TaggedEnum({
   },
   ClickedRemove: { trackId: Schema.String },
   ClickedRefresh: {},
+  FailedRefresh: {},
   FailedRemove: {},
 });
 
-const formatBytes = (bytes: number): string =>
-  bytes < 1024 * 1024
-    ? `${Math.round(bytes / 1024)} Ko`
-    : `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
+const byteFormat = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
+const kib = 1024;
+const mib = kib * 1024;
+const gib = mib * 1024;
+
+const formatBytes = (bytes: number): string => {
+  if (bytes >= gib) return t("offline.unit.gb", { value: byteFormat.format(bytes / gib) });
+  if (bytes >= mib) return t("offline.unit.mb", { value: byteFormat.format(bytes / mib) });
+  return t("offline.unit.kb", { value: byteFormat.format(Math.round(bytes / kib)) });
+};
 
 const supported = (): boolean => typeof caches !== "undefined";
 
@@ -56,7 +63,9 @@ const readInitial = () => {
 };
 
 const LoadStorage = Command.make("LoadOfflineStorage", {}, () =>
-  Effect.promise(offline.refresh).pipe(Effect.as(Component.noop)),
+  Effect.tryPromise(() => offline.refresh()).pipe(
+    Effect.match({ onSuccess: () => Component.noop, onFailure: OfflineMessage.FailedRefresh }),
+  ),
 );
 
 const RemoveEntry = Command.make(
@@ -105,6 +114,7 @@ export const OfflinePage = Html.component({
       ClickedRemove: ({ trackId }) => $.run(RemoveEntry.make({ trackId })),
       FailedRemove: () =>
         $.run(ShowToast.make({ message: t("offline.removeFailed"), tone: "danger" })),
+      FailedRefresh: () => $.evolve({ loaded: true }),
       ClickedRefresh: () => $.run(LoadStorage.make()),
     }),
   subscriptions: () => [Subscription.make("entries", storageChanges)],
@@ -140,7 +150,9 @@ export const OfflinePage = Html.component({
                       .children(
                         h.span.children(row.title),
                         h.small.children(
-                          `${row.artist} · ${row.albumTitle} · ${formatBytes(row.sizeBytes)}`,
+                          [row.artist, row.albumTitle, formatBytes(row.sizeBytes)]
+                            .filter((part) => part.trim().length > 0)
+                            .join(" · "),
                         ),
                       ),
                     h.button

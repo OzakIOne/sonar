@@ -84,6 +84,7 @@ test("queue: splits into En cours, À suivre and Déjà écoutés with count and
         s.expect(Locator.text("3:20")).toExist();
         s.expect(Locator.text("4:00")).toExist();
         s.expect(Locator.attr("aria-current", "true")).toHaveCount(1);
+        s.expect(Locator.attr("aria-label", "Lire Nuit Blanche")).toExist();
       }),
     ),
   );

@@ -157,14 +157,11 @@ export class ConnectLastfm extends Command.Service<ConnectLastfm>()("sonar/web/C
   );
 }
 
-export class DisconnectLastfm extends Command.Service<DisconnectLastfm>()(
-  "sonar/web/DisconnectLastfm",
-  {
-    args: {},
-    success: SettingsPageMessage,
-    invalidates: () => [ScrobblingSettings.entry({})],
-  },
-) {
+class DisconnectLastfm extends Command.Service<DisconnectLastfm>()("sonar/web/DisconnectLastfm", {
+  args: {},
+  success: SettingsPageMessage,
+  invalidates: () => [ScrobblingSettings.entry({})],
+}) {
   static readonly layer = this.toLayer(() =>
     Effect.tryPromise({
       try: () => api.scrobbles.lastfmDisconnect(),
@@ -293,7 +290,8 @@ const SettingsPageNoDeps = SettingsPageDef.make({
       $.evolve({ form: ScrobblingValidation.init({ token: Redacted.make("") }) }).run(
         ShowToast.make({ message: t("settings.saved"), tone: "success" }),
       ),
-    CompletedExport: ($) => $.model,
+    CompletedExport: ($) =>
+      $.run(ShowToast.make({ message: t("settings.library.exportDone"), tone: "success" })),
     CompletedLastfmStart: ($) => $.model,
     LastfmUnavailable: ($) => $.evolve({ lastfmUnavailable: true }),
     FailedSaveScrobbling: ($) =>
@@ -334,25 +332,37 @@ const SettingsPageNoDeps = SettingsPageDef.make({
             h.div
               .class("panel")
               .children(
-                h.div
-                  .class("row")
-                  .children(
-                    h.div
-                      .class("title")
+                model.username === null
+                  ? h.div
+                      .class("row")
                       .children(
-                        h.span(
-                          model.username === null
-                            ? t("settings.account")
-                            : t("settings.account.signedInAs", { name: model.username }),
-                        ),
-                        h.small(t("settings.account.hint")),
+                        h.div
+                          .class("title")
+                          .children(
+                            h.span(t("settings.account")),
+                            h.small(t("settings.account.signedOut")),
+                          ),
+                        h.a
+                          .class("btn btn-primary btn-sm")
+                          .attr("href", "/login")
+                          .children(t("settings.account.signIn")),
+                      )
+                  : h.div
+                      .class("row")
+                      .children(
+                        h.div
+                          .class("title")
+                          .children(
+                            h.span(t("settings.account.signedInAs", { name: model.username })),
+                            h.small(t("settings.account.hint")),
+                          ),
+                        h.button
+                          .attr("type", "button")
+                          .class("btn btn-danger btn-sm")
+                          .disabled(h.isRunning(SignOutCommand))
+                          .on("click", SettingsPageMessage.ClickedSignOut())
+                          .children(t("auth.signOut")),
                       ),
-                    h.button
-                      .attr("type", "button")
-                      .class("btn btn-danger btn-sm")
-                      .on("click", SettingsPageMessage.ClickedSignOut())
-                      .children(t("auth.signOut")),
-                  ),
               ),
           ),
         h.div.class("settings-section").children(
@@ -401,6 +411,7 @@ const SettingsPageNoDeps = SettingsPageDef.make({
                     h.button
                       .class("btn btn-secondary btn-sm")
                       .attr("type", "button")
+                      .disabled(h.isRunning(SaveScrobblingSettings))
                       .on("click", SettingsPageMessage.ClickedToggleScrobbling())
                       .children(
                         current.enabled === true
@@ -459,11 +470,13 @@ const SettingsPageNoDeps = SettingsPageDef.make({
                       h.button
                         .attr("type", "submit")
                         .class("btn btn-primary")
+                        .disabled(h.isRunning(SaveScrobblingSettings))
                         .children(t("settings.listenbrainz.save")),
                       current.listenbrainzConnected &&
                         h.button
                           .attr("type", "button")
                           .class("btn btn-ghost btn-sm")
+                          .disabled(h.isRunning(SaveScrobblingSettings))
                           .on("click", SettingsPageMessage.ClickedClearToken())
                           .children(t("settings.listenbrainz.clear")),
                     ),
@@ -491,6 +504,7 @@ const SettingsPageNoDeps = SettingsPageDef.make({
                         h.button
                           .attr("type", "button")
                           .class("btn btn-ghost btn-sm")
+                          .disabled(h.isRunning(DisconnectLastfm))
                           .on("click", SettingsPageMessage.ClickedDisconnectLastfm())
                           .children(t("settings.lastfm.disconnect")),
                       )
@@ -539,6 +553,7 @@ const SettingsPageNoDeps = SettingsPageDef.make({
                 h.button
                   .class("btn btn-secondary btn-sm")
                   .attr("type", "button")
+                  .disabled(h.isRunning(ExportLibrary))
                   .on("click", SettingsPageMessage.ClickedExport())
                   .children(t("settings.library.exportAction")),
               ),

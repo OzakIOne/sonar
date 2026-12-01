@@ -6,6 +6,7 @@ import { AsyncResult } from "effect/reactivity";
 import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
 import { facetLabel, formatTotalDuration, plural } from "../lib/format.ts";
+import { hasOpenDialog } from "../lib/shortcuts.ts";
 import { ApiFailure, FacetTags, fetchFailure } from "./queries.ts";
 import { Track } from "./schemas.ts";
 import { trackTagsInvalidation } from "./tag-editor.ts";
@@ -13,7 +14,7 @@ import { CollectionActions, TrackList } from "./track-list.ts";
 
 const t = createTranslator("fr");
 
-export const trackPageSchema = Schema.Struct({
+const trackPageSchema = Schema.Struct({
   items: Schema.Array(Track),
   total: Schema.Number,
 });
@@ -49,7 +50,7 @@ const TrackFilters = Schema.Struct({
 
 type TrackFilters = typeof TrackFilters.Type;
 
-export class ListTracks extends Query.InfiniteService<ListTracks>()("catalogue/ListTracks", {
+class ListTracks extends Query.InfiniteService<ListTracks>()("catalogue/ListTracks", {
   args: {
     q: Schema.optional(Schema.String),
     sort: Schema.String,
@@ -87,14 +88,16 @@ export const LibraryPageMessage = UiSchema.TaggedEnum({
   SelectedSort: { sort: SortOption },
   SelectedTagFilter: { tagId: Schema.String },
   ClickedClearFilters: {},
+  SyncedPropQuery: {},
   ClickedLoadMore: {},
   ClickedRetry: {},
   PressedFocusSearch: {},
   CompletedFocusLibrarySearch: {},
 });
 
-export const LibraryPageModel = Schema.Struct({
+const LibraryPageModel = Schema.Struct({
   query: Schema.String,
+  lastPropQuery: Schema.String,
   focusSearch: Schema.Boolean,
 });
 
@@ -109,7 +112,7 @@ export const FocusLibrarySearch = Mount.make(
     }),
 );
 
-export const LibraryPageProps = Schema.Struct({
+const LibraryPageProps = Schema.Struct({
   q: Schema.optional(Schema.String),
   sort: Schema.optional(Schema.String),
   tagId: Schema.optional(Schema.String),
@@ -117,6 +120,15 @@ export const LibraryPageProps = Schema.Struct({
 
 const trimmed = (value: string | undefined): string | undefined =>
   value === undefined || value.trim().length === 0 ? undefined : value.trim();
+
+const effectiveQuery = (
+  model: typeof LibraryPageModel.Type,
+  props: typeof LibraryPageProps.Type,
+): string => {
+  const propQuery = trimmed(props.q) ?? "";
+  const expectedQuery = trimmed(model.query) ?? "";
+  return propQuery !== model.lastPropQuery && propQuery !== expectedQuery ? propQuery : model.query;
+};
 
 const filtersOf = (props: typeof LibraryPageProps.Type): TrackFilters => ({
   q: trimmed(props.q),
@@ -144,7 +156,7 @@ const patchFilters = (
     AppRoute.Library({ search: { ...searchOf(filtersOf(props)), ...patch } }),
     patch,
     { history },
-  ).pipe(Command.asNoop);
+  ).pipe(Command.map(() => LibraryPageMessage.SyncedPropQuery()));
 
 const metaOf = (options: { readonly total: number; readonly seconds: number | undefined }) => {
   const count = plural({
@@ -163,7 +175,7 @@ const skeletonRows = <Msg>(h: Html.H<Msg>) =>
     .attr("aria-hidden", "true")
     .children(Array.from({ length: 6 }, () => h.div.class("skeleton", "skeleton-row")));
 
-export const LibraryPageNoDeps = Html.component({
+const LibraryPageNoDeps = Html.component({
   name: "LibraryPage",
   restore: false,
   props: LibraryPageProps,
@@ -174,24 +186,34 @@ export const LibraryPageNoDeps = Html.component({
     tracks: {
       query: ListTracks,
       debounce: "180 millis",
-      args: ({ model, props }) => ({ ...filtersOf(props), q: trimmed(model.query) }),
+      args: ({ model, props }) => ({
+        ...filtersOf(props),
+        q: trimmed(effectiveQuery(model, props)),
+      }),
     },
   },
 }).make({
-  init: ({ props }) => ({
-    query: trimmed(props.q) ?? "",
-    focusSearch: false,
-  }),
+  init: ({ props }) => {
+    const query = trimmed(props.q) ?? "";
+    return {
+      query,
+      lastPropQuery: query,
+      focusSearch: false,
+    };
+  },
   update: {
     UpdatedQuery: ($, { query }) =>
-      $.evolve({ query }).run(patchFilters($.props, { q: trimmed(query) }, "replace")),
+      $.evolve({ query, lastPropQuery: trimmed($.props.q) ?? "" }).run(
+        patchFilters($.props, { q: trimmed(query) }, "replace"),
+      ),
     SelectedSort: ($, { sort }) => $.run(patchFilters($.props, { sort }, "push")),
     SelectedTagFilter: ($, { tagId }) =>
       $.run(patchFilters($.props, { tagId: trimmed(tagId) }, "push")),
     ClickedClearFilters: ($) =>
-      $.evolve({ query: "" }).run(
+      $.evolve({ query: "", lastPropQuery: trimmed($.props.q) ?? "" }).run(
         patchFilters($.props, { q: undefined, tagId: undefined }, "push"),
       ),
+    SyncedPropQuery: ($) => $.evolve({ lastPropQuery: trimmed($.props.q) ?? "" }),
     ClickedLoadMore: ($) =>
       moreTag($.queries.tracks) === "Available" ? $.loadMore("tracks") : $.reset("tracks"),
     ClickedRetry: ($) => $.reset("tracks"),
@@ -201,8 +223,10 @@ export const LibraryPageNoDeps = Html.component({
   subscriptions: () => [
     HtmlSubscription.onDocument(
       "keydown",
-      ({ key, editable, alt, ctrl, meta, repeat }) => {
-        if (editable || alt || ctrl || meta || repeat) return undefined;
+      ({ key, defaultPrevented, modal, editable, alt, ctrl, meta, repeat }) => {
+        if (defaultPrevented || modal || editable || alt || ctrl || meta || repeat)
+          return undefined;
+        if (hasOpenDialog()) return undefined;
         if (key === "/") return LibraryPageMessage.PressedFocusSearch();
         return undefined;
       },
@@ -211,6 +235,8 @@ export const LibraryPageNoDeps = Html.component({
   ],
   view: (h, model) => {
     const filters = filtersOf(h.props);
+    const currentQuery = effectiveQuery(model, h.props);
+    const activeQuery = trimmed(currentQuery);
     const tracksResult = h.queries.tracks;
     const failure = Option.getOrNull(AsyncResult.error(tracksResult));
     const phase = AsyncResult.isFailure(tracksResult)
@@ -224,7 +250,7 @@ export const LibraryPageNoDeps = Html.component({
     const total = totalOf(tracksResult);
     const more = moreTag(tracksResult);
     const tags = AsyncResult.isSuccess(h.queries.tags) ? h.queries.tags.value.items : [];
-    const filtered = filters.q !== undefined || filters.tagId !== undefined;
+    const filtered = activeQuery !== undefined || filters.tagId !== undefined;
     const seconds =
       tracks.length === total
         ? tracks.reduce((sum, track) => sum + track.durationMs, 0) / 1000
@@ -270,13 +296,13 @@ export const LibraryPageNoDeps = Html.component({
         h.div.class("library-filters").children(
           (model.focusSearch
             ? searchInput.onMount(
-                FocusLibrarySearch({ query: model.query }).pipe(
+                FocusLibrarySearch({ query: currentQuery }).pipe(
                   Mount.map(() => LibraryPageMessage.CompletedFocusLibrarySearch()),
                 ),
               )
             : searchInput
           )
-            .value(model.query)
+            .value(currentQuery)
             .on("input", ({ value }) => LibraryPageMessage.UpdatedQuery({ query: value })),
           h.select
             .class("select")
@@ -319,7 +345,7 @@ export const LibraryPageNoDeps = Html.component({
               .class("empty-state")
               .children(
                 h.strong(t("library.noMatchTitle")),
-                filters.q !== undefined && h.p(t("search.empty", { query: filters.q })),
+                activeQuery !== undefined && h.p(t("search.empty", { query: activeQuery })),
                 h.button
                   .attr("type", "button")
                   .class("btn", "btn-secondary")

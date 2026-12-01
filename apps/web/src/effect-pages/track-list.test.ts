@@ -1,12 +1,14 @@
 import { Component } from "@effect/ui";
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
-import { Locator, Story } from "@effect/ui/testing";
-import { Effect } from "effect";
+import { HtmlLocator, HtmlPlay, HtmlScene } from "@effect/ui/html/testing";
+import { Locator, Story, TestHost } from "@effect/ui/testing";
+import { Effect, Layer } from "effect";
 import { expect, test } from "vitest";
-import { ShowToast } from "../lib/toast.ts";
+import { clearQueue, enqueue, player } from "../lib/player.ts";
+import { ShowToast, toastsLayer } from "../lib/toast.ts";
 import { Playlist, Track } from "./schemas.ts";
 import {
   AddToPlaylist,
+  CollectionActions,
   CreatePlaylistWith,
   PlayTracks,
   QueueTrack,
@@ -74,6 +76,14 @@ const trackLive: typeof Track.Type = {
   tags: [],
 };
 
+const trackThird: typeof Track.Type = {
+  ...trackOne,
+  id: "tr3",
+  title: "Vampires",
+  durationMs: 210000,
+  tags: [],
+};
+
 const manualPlaylist: typeof Playlist.Type = {
   id: "pl-manual",
   ownerId: "u1",
@@ -98,7 +108,7 @@ const autoPlaylist: typeof Playlist.Type = {
   rule: "genre:chill",
 };
 
-test("track list renders max 2 tag chips, hides original version, formats duration, and shows equalizer", async () => {
+test("track list renders max 2 tag chips with title, hides original version, formats duration, and shows equalizer", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -115,9 +125,9 @@ test("track list renders max 2 tag chips, hides original version, formats durati
           .expect(Locator.text("4:05"))
           .toExist()
           .expect(Locator.text("Chill"))
-          .toExist()
+          .toHaveAttribute("title", "Chill")
           .expect(Locator.text("Nuit"))
-          .toExist()
+          .toHaveAttribute("title", "Nuit")
           .expect(Locator.text("Extra"))
           .toHaveCount(0)
           .expect(Locator.text("original"))
@@ -149,7 +159,51 @@ test("track list renders max 2 tag chips, hides original version, formats durati
   );
 });
 
-test("track list menu dispatches play next, enqueue, playlist add with right origin, tagger, offline, and new playlist", async () => {
+test("track list omits orphan separator, encodes hrefs, plays on title click, and suppresses j/k in modals", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const orphanArtist: typeof Track.Type = {
+          ...trackLive,
+          id: "tr-no-artist",
+          title: "Solo Album",
+          albumId: "al/1?x",
+          albumTitle: "No Artist Album",
+          artists: [],
+        };
+        const orphanAlbum: typeof Track.Type = {
+          ...trackLive,
+          id: "tr-no-album",
+          title: "Solo Artist",
+          albumId: "al2",
+          albumTitle: "",
+          artists: [{ id: "ar/1?y", name: "Artist Only" }],
+        };
+        const s = yield* HtmlScene.make(TrackList, {
+          tracks: [orphanArtist, orphanAlbum],
+          label: "Morceaux",
+          showAlbum: true,
+        });
+        s.loaded("playlists", { items: [] })
+          .expect(Locator.attr("href", "/albums/al%2F1%3Fx"))
+          .toExist()
+          .expect(Locator.attr("href", "/artists/ar%2F1%3Fy"))
+          .toExist()
+          .expect(Locator.text(" — "))
+          .toHaveCount(0);
+
+        s.click(Locator.text("Solo Album")).expectExact(PlayTracks);
+        s.resolve(PlayTracks, Component.noop);
+
+        s.fireDocument("keydown", { key: "j", modal: true }).expectIgnored();
+        s.fireDocument("keydown", { key: "k", defaultPrevented: true }).expectIgnored();
+        s.fireDocument("keydown", { key: "j", repeat: true }).expectIgnored();
+      }),
+    ),
+  );
+});
+
+test("track list menu dispatches play next, enqueue, playlist dialog add with right origin, tagger, offline, and new playlist", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -185,9 +239,12 @@ test("track list menu dispatches play next, enqueue, playlist add with right ori
         s.resolve(ShowToast, Component.noop);
 
         s.send(TrackListMessage.RequestedOpenMenu({ triggerId: "track-menu-tr1" }));
-        s.send(TrackListMessage.PickedMenuItem({ value: "playlist:pl-manual" })).expectExact(
+        s.send(TrackListMessage.PickedMenuItem({ value: "playlist" })).expectNone();
+        expect(s.model.playlistTrackId).toBe("tr1");
+        s.send(TrackListMessage.PickedPlaylist({ playlistId: "pl-manual" })).expectExact(
           AddToPlaylist,
         );
+        expect(s.model.playlistTrackId).toBe("");
         expect(s.pending[0]?.command.args).toEqual({
           playlistId: "pl-manual",
           name: "Trajet",
@@ -205,7 +262,8 @@ test("track list menu dispatches play next, enqueue, playlist add with right ori
         s.resolve(ShowToast, Component.noop);
 
         s.send(TrackListMessage.RequestedOpenMenu({ triggerId: "track-menu-tr1" }));
-        s.send(TrackListMessage.PickedMenuItem({ value: "playlist:pl-auto" })).expectExact(
+        s.send(TrackListMessage.PickedMenuItem({ value: "playlist" })).expectNone();
+        s.send(TrackListMessage.PickedPlaylist({ playlistId: "pl-auto" })).expectExact(
           AddToPlaylist,
         );
         expect(s.pending[0]?.command.args).toEqual({
@@ -221,9 +279,13 @@ test("track list menu dispatches play next, enqueue, playlist add with right ori
         s.resolve(ShowToast, Component.noop);
 
         s.send(TrackListMessage.RequestedOpenMenu({ triggerId: "track-menu-tr1" }));
-        s.send(TrackListMessage.PickedMenuItem({ value: "new-playlist" })).expectExact(
-          CreatePlaylistWith,
-        );
+        s.send(TrackListMessage.PickedMenuItem({ value: "playlist" })).expectNone();
+        s.send(TrackListMessage.UpdatedNewPlaylistName({ name: "Route de nuit" }));
+        s.send(TrackListMessage.SubmittedNewPlaylist()).expectExact(CreatePlaylistWith);
+        expect(s.pending[0]?.command.args).toEqual({
+          name: "Route de nuit",
+          trackId: "tr1",
+        });
         s.resolve(
           CreatePlaylistWith,
           TrackListMessage.CompletedAction({ message: "Playlist créée", tone: "success" }),
@@ -248,4 +310,36 @@ test("track list menu dispatches play next, enqueue, playlist add with right ori
       }),
     ),
   );
+});
+
+test("collection actions play next preserves [A, B, C] order on empty queue and inserts after current when non-empty", async () => {
+  clearQueue();
+  try {
+    const queueIds = () =>
+      player
+        .state()
+        .order.map((index) => player.state().queue[index]?.id)
+        .filter((id): id is string => id !== undefined);
+
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(CollectionActions, {
+          tracks: [trackOne, trackLive, trackThird],
+        });
+        yield* play.click(HtmlLocator.role("button", { name: "Plus d'actions" }));
+        yield* play.click(HtmlLocator.role("menuitem", { name: "Lire ensuite" }));
+        yield* TestHost.settle;
+        expect(queueIds()).toEqual(["tr1", "tr2", "tr3"]);
+
+        clearQueue();
+        enqueue({ ...trackOne, id: "current" });
+        yield* play.click(HtmlLocator.role("button", { name: "Plus d'actions" }));
+        yield* play.click(HtmlLocator.role("menuitem", { name: "Lire ensuite" }));
+        yield* TestHost.settle;
+        expect(queueIds()).toEqual(["current", "tr1", "tr2", "tr3"]);
+      }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(toastsLayer, TestHost.layer()))),
+    );
+  } finally {
+    clearQueue();
+  }
 });

@@ -4,6 +4,7 @@ import { Locator, Story } from "@effect/ui/testing";
 import { Effect } from "effect";
 import { expect, test } from "vitest";
 import { ShowToast } from "../lib/toast.ts";
+import { ApiFailure } from "./queries.ts";
 import { ReplaceTags, TagEditor, TagEditorMessage, unsaved } from "./tag-editor.ts";
 
 const tag = (id: string, name = id.toUpperCase()) => ({
@@ -41,8 +42,8 @@ test("tag editor is clean when loaded with existing manual tags and dirty only d
           items: [tag("t1", "Chill"), tag("t2", "Auto"), tag("t3", "Synthwave")],
         });
 
-        expect(s.model.manual).toEqual(["t1"]);
-        expect(s.model.saved).toEqual(["t1"]);
+        expect(s.model.manual).toEqual([{ tagId: "t1", value: null }]);
+        expect(s.model.saved).toEqual([{ tagId: "t1", value: null }]);
         expect(unsaved(s.model)).toBe(false);
 
         s.send(TagEditorMessage.PickedTag({ tagId: "t1" }));
@@ -50,7 +51,10 @@ test("tag editor is clean when loaded with existing manual tags and dirty only d
         expect(unsaved(s.model)).toBe(false);
 
         s.send(TagEditorMessage.PickedTag({ tagId: "t2" })).expectExact(ReplaceTags);
-        expect(s.model.manual).toEqual(["t1", "t2"]);
+        expect(s.model.manual).toEqual([
+          { tagId: "t1", value: null },
+          { tagId: "t2", value: null },
+        ]);
         expect(unsaved(s.model)).toBe(true);
         expect(s.pending[0]?.command.args).toEqual({
           target: { type: "track", id: "tr1" },
@@ -81,8 +85,14 @@ test("tag editor is clean when loaded with existing manual tags and dirty only d
             ],
           }),
         );
-        expect(s.model.manual).toEqual(["t1", "t2"]);
-        expect(s.model.saved).toEqual(["t1", "t2"]);
+        expect(s.model.manual).toEqual([
+          { tagId: "t1", value: null },
+          { tagId: "t2", value: null },
+        ]);
+        expect(s.model.saved).toEqual([
+          { tagId: "t1", value: null },
+          { tagId: "t2", value: null },
+        ]);
         expect(unsaved(s.model)).toBe(false);
       }),
     ),
@@ -106,7 +116,7 @@ test("tag editor removes in one gesture, rolls back with danger toast on failure
         expect(unsaved(s.model)).toBe(true);
 
         s.resolve(ReplaceTags, TagEditorMessage.FailedSaveTags()).expectExact(ShowToast);
-        expect(s.model.manual).toEqual(["t1"]);
+        expect(s.model.manual).toEqual([{ tagId: "t1", value: null }]);
         expect(unsaved(s.model)).toBe(false);
         expect(s.pending[0]?.command.args).toMatchObject({ tone: "danger" });
         s.resolve(ShowToast, Component.noop);
@@ -114,9 +124,135 @@ test("tag editor removes in one gesture, rolls back with danger toast on failure
         s.send(TagEditorMessage.PickedTag({ tagId: "t2" })).expectExact(ReplaceTags);
         expect(unsaved(s.model)).toBe(true);
         s.send(TagEditorMessage.DiscardedDraft());
-        expect(s.model.manual).toEqual(["t1"]);
+        expect(s.model.manual).toEqual([{ tagId: "t1", value: null }]);
         expect(unsaved(s.model)).toBe(false);
         s.resolve(ReplaceTags, TagEditorMessage.SucceededSaveTags({ assertions: [] }));
+      }),
+    ),
+  );
+});
+
+test("tag editor preserves valued manual tags when adding or removing another tag and displays the value", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const energy = {
+          ...tag("t1", "Énergie"),
+          facet: "energie" as const,
+          valueType: "number" as const,
+        };
+        const chill = tag("t2", "Chill");
+        const s = yield* Story.make(TagEditor, { target: { type: "track", id: "tr1" } });
+        s.loaded("assertions", {
+          items: [{ tag: energy, value: 4, source: "manual", inherited: false, via: null }],
+        });
+        s.loaded("tags", { items: [energy, chill] });
+
+        expect(s.model.manual).toEqual([{ tagId: "t1", value: 4 }]);
+
+        s.send(TagEditorMessage.PickedTag({ tagId: "t2" })).expectExact(ReplaceTags);
+        expect(s.pending[0]?.command.args).toEqual({
+          target: { type: "track", id: "tr1" },
+          assertions: [
+            { tagId: "t1", value: 4 },
+            { tagId: "t2", value: null },
+          ],
+        });
+
+        s.send(
+          TagEditorMessage.LoadedAssertions({
+            assertions: [{ tag: energy, value: 4, source: "manual", inherited: false, via: null }],
+          }),
+        );
+        expect(s.model.manual).toEqual([
+          { tagId: "t1", value: 4 },
+          { tagId: "t2", value: null },
+        ]);
+
+        s.resolve(
+          ReplaceTags,
+          TagEditorMessage.SucceededSaveTags({
+            assertions: [
+              { tag: energy, value: 4, source: "manual", inherited: false, via: null },
+              { tag: chill, value: null, source: "manual", inherited: false, via: null },
+            ],
+          }),
+        );
+
+        s.send(TagEditorMessage.ClickedRemoveTag({ tagId: "t2" })).expectExact(ReplaceTags);
+        expect(s.pending[0]?.command.args).toEqual({
+          target: { type: "track", id: "tr1" },
+          assertions: [{ tagId: "t1", value: 4 }],
+        });
+        s.resolve(
+          ReplaceTags,
+          TagEditorMessage.SucceededSaveTags({
+            assertions: [{ tag: energy, value: 4, source: "manual", inherited: false, via: null }],
+          }),
+        );
+
+        const scene = yield* HtmlScene.make(TagEditor, { target: { type: "track", id: "tr1" } });
+        scene
+          .loaded("assertions", {
+            items: [{ tag: energy, value: 4, source: "manual", inherited: false, via: null }],
+          })
+          .loaded("tags", { items: [energy, chill] })
+          .expect(Locator.text("Énergie · 4"))
+          .toExist();
+      }),
+    ),
+  );
+});
+
+test("tag editor ignores failed ListAssertions without clearing manual tags or allowing overwrites", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* Story.make(TagEditor, { target: { type: "track", id: "tr1" } });
+        s.loaded("assertions", {
+          items: [
+            { tag: tag("t1", "Chill"), value: 4, source: "manual", inherited: false, via: null },
+          ],
+        });
+        s.loaded("tags", { items: [tag("t1", "Chill"), tag("t2", "Fête")] });
+
+        s.loadFailed(
+          "assertions",
+          new ApiFailure({ code: "network_error", detail: "offline", status: 0 }),
+        );
+        expect(s.model.manual).toEqual([{ tagId: "t1", value: 4 }]);
+        expect(s.model.saved).toEqual([{ tagId: "t1", value: 4 }]);
+
+        s.send(TagEditorMessage.PickedTag({ tagId: "t2" })).expectNone();
+        s.send(TagEditorMessage.ClickedRemoveTag({ tagId: "t1" })).expectNone();
+
+        const scene = yield* HtmlScene.make(TagEditor, { target: { type: "track", id: "tr1" } });
+        scene
+          .loadFailed(
+            "assertions",
+            new ApiFailure({ code: "network_error", detail: "offline", status: 0 }),
+          )
+          .loaded("tags", { items: [tag("t1", "Chill")] })
+          .expect(Locator.text("Impossible de charger les tags."))
+          .toExist()
+          .expect(HtmlLocator.role("combobox", { name: "Ajouter un tag" }))
+          .toBeDisabled();
+      }),
+    ),
+  );
+});
+
+test("tag editor disables picker and shows empty catalog hint when no tags exist", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* HtmlScene.make(TagEditor, { target: { type: "track", id: "tr1" } });
+        s.loaded("assertions", { items: [] })
+          .loaded("tags", { items: [] })
+          .expect(Locator.text("Aucun tag disponible. Crée-en un dans Tags."))
+          .toExist()
+          .expect(HtmlLocator.role("combobox", { name: "Ajouter un tag" }))
+          .toBeDisabled();
       }),
     ),
   );

@@ -228,6 +228,76 @@ test("scene: 401 on views shows the sign-in empty state", async () => {
   );
 });
 
+test("external URL query changes sync cleanly without wiping viewName or resetting empty submit", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* Story.make(QueryPage, {});
+        s.loaded("views", { items: [] });
+        s.loaded("result", result("sort:title"));
+
+        s.send(QueryMessage.UpdatedViewName({ viewName: "Ma vue" }));
+        s.send(QueryMessage.SyncedUrlQuery({ query: "genre:jazz" }));
+        expect(s.model).toMatchObject({
+          query: "genre:jazz",
+          submitted: "genre:jazz",
+          viewName: "Ma vue",
+        });
+        s.loaded("result", result("genre:jazz"));
+
+        s.send(QueryMessage.UpdatedQuery({ query: "" }));
+        s.send(QueryMessage.SubmittedQuery()).expectExact(Router.PatchSearch);
+        s.resolve(Router.PatchSearch, "navigated");
+        s.loaded("result", result(""));
+
+        s.send(QueryMessage.SyncedUrlQuery({ query: null }));
+        expect(s.model).toMatchObject({
+          query: "",
+          submitted: "",
+          viewName: "Ma vue",
+        });
+
+        s.send(QueryMessage.SyncedUrlQuery({ query: "energie>=4" }));
+        expect(s.model).toMatchObject({
+          query: "energie>=4",
+          submitted: "energie>=4",
+          viewName: "Ma vue",
+        });
+        s.loaded("result", result("energie>=4"));
+      }),
+    ),
+  );
+});
+
+test("scene: partial results omit duration and rows omit orphan separators with title tooltip", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const trackWithoutAlbum = {
+          ...makeTrack("t1", "Long Track Title"),
+          albumTitle: "",
+        };
+        const s = yield* HtmlScene.make(QueryPage, {});
+        s.loaded("views", { items: [] });
+        s.loaded("result", {
+          query: "sort:title",
+          sort: "title",
+          items: [trackWithoutAlbum],
+          total: 250,
+          limit: 100,
+          offset: 0,
+        })
+          .expect(Locator.text("250 pistes · tri : Titre (A → Z)"))
+          .toHaveText("250 pistes · tri : Titre (A → Z)")
+          .expect(Locator.text("Artiste"))
+          .toHaveText("Artiste")
+          .expect(Locator.text("Long Track Title"))
+          .toHaveAttribute("title", "Long Track Title");
+      }),
+    ),
+  );
+});
+
 test("queryFailure extracts position from problem payload or detail suffix", () => {
   const fromProblem = queryFailure(
     new SonarApiError({

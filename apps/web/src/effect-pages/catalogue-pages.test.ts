@@ -5,6 +5,7 @@ import type { Steps as StorySteps } from "@effect/ui/testing/Steps";
 import { Effect } from "effect";
 import { expect, test } from "vitest";
 import { AlbumDetailPage } from "./album-detail.ts";
+import { FocusTile } from "./album-tile.ts";
 import { AlbumsPage } from "./albums.ts";
 import { ArtistsPage } from "./artists.ts";
 import { ArtistDetailPage } from "./artist-detail.ts";
@@ -108,6 +109,7 @@ test("library story: a filter change patches the URL and the model keeps only th
         expect(s.model.query).toBe("  nuit blanche ");
         expect(s.current.model).toStrictEqual({
           query: "  nuit blanche ",
+          lastPropQuery: "nuit",
           focusSearch: false,
         });
         expect(trackArgs(s)).toStrictEqual({
@@ -209,6 +211,8 @@ test("albums scene: album tiles render CoverArt, link and metadata", async () =>
           .toExist();
         s.fireDocument("keydown", { key: "Enter" }).expectIgnored();
         s.fireDocument("keydown", { key: "j", modal: true }).expectIgnored();
+        s.fireDocument("keydown", { key: "ArrowDown" }).expectDefaultPrevented();
+        s.expectMount(FocusTile({ index: 0 }));
       }),
     ),
   );
@@ -256,6 +260,8 @@ test("artists scene: round generated cover and singular/plural counters", async 
           .toExist()
           .expect(Locator.attr("class", "cover cover--md cover--circle cover--generated"))
           .toExist();
+        s.fireDocument("keydown", { key: "ArrowDown" }).expectDefaultPrevented();
+        s.expectMount(FocusTile({ index: 0 }));
       }),
     ),
   );

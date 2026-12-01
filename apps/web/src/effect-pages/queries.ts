@@ -18,11 +18,9 @@ export const apiFailure = (error: unknown): ApiFailure =>
     ? new ApiFailure({ code: error.code, detail: error.detail, status: error.status })
     : new ApiFailure({
         code: "unexpected",
-        detail: error instanceof Error ? error.message : "Erreur inattendue",
+        detail: error instanceof Error ? error.message : "Unexpected error",
         status: 0,
       });
-
-const decodeListeningSummary = Schema.decodeUnknownEffect(contract.ListeningSummary);
 
 const decodeFailure = (issue: { readonly message: string }): ApiFailure =>
   new ApiFailure({ code: "invalid_response", detail: issue.message, status: 0 });
@@ -188,8 +186,7 @@ export class ListeningSummaryQuery extends Query.Service<ListeningSummaryQuery>(
 ) {
   static readonly layer = this.toLayer(() =>
     fetchFailure(() => api.plugins.action("listening-stats", "summary")).pipe(
-      Effect.flatMap((response) => decodeListeningSummary(response.result)),
-      Effect.mapError(decodeFailure),
+      Effect.flatMap((response) => decodeInto(contract.ListeningSummary)(response.result)),
     ),
   );
 }

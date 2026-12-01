@@ -90,21 +90,18 @@ export class SearchDiscover extends Query.Service<SearchDiscover>()("catalogue/S
   });
 }
 
-export class ListAcquisitions extends Query.Service<ListAcquisitions>()(
-  "catalogue/ListAcquisitions",
-  {
-    args: {},
-    success: AcquisitionListPage,
-    error: ApiFailure,
-    staleTime: "5 seconds",
-    refetchInterval: (result) =>
-      result._tag === "Success" &&
-      result.value.items.some((item) => !isSettledAcquisition(item.status))
-        ? "500 millis"
-        : undefined,
-    persist: true,
-  },
-) {
+class ListAcquisitions extends Query.Service<ListAcquisitions>()("catalogue/ListAcquisitions", {
+  args: {},
+  success: AcquisitionListPage,
+  error: ApiFailure,
+  staleTime: "5 seconds",
+  refetchInterval: (result) =>
+    result._tag === "Success" &&
+    result.value.items.some((item) => !isSettledAcquisition(item.status))
+      ? "500 millis"
+      : undefined,
+  persist: true,
+}) {
   static readonly layer = this.toLayer(() =>
     fetchFailure(() => api.acquisition.list({ limit: 20 })).pipe(
       Effect.flatMap((page) =>
@@ -125,18 +122,20 @@ class RetryDiscoverSearch extends Command.Service<RetryDiscoverSearch>()(
   static readonly layer = this.toLayer(() => Effect.void);
 }
 
+const resultKey = (provider: string, providerId: string): string => `${provider}:${providerId}`;
+
 export const DiscoverPageMessage = UiSchema.TaggedEnum({
   UpdatedQuery: { query: Schema.String },
   SubmittedSearch: {},
   ClickedRetry: {},
-  ClickedAcquire: { providerId: Schema.String },
+  ClickedAcquire: { provider: Schema.String, providerId: Schema.String },
   SucceededCreateRequest: {
     duplicate: Schema.Boolean,
   },
   FailedCreateRequest: {},
 });
 
-export const DiscoverPageModel = Schema.Struct({
+const DiscoverPageModel = Schema.Struct({
   query: Schema.String,
   submitted: Schema.String,
   busy: Schema.String,
@@ -191,12 +190,12 @@ const DiscoverPageNoDeps = Html.component({
       $.model.submitted.length === 0
         ? $.model
         : $.run(RetryDiscoverSearch.make({ q: $.model.submitted })),
-    ClickedAcquire: ($, { providerId }) => {
+    ClickedAcquire: ($, { provider, providerId }) => {
       const result = (
         AsyncResult.isSuccess($.queries.results) ? $.queries.results.value.items : []
-      ).find((item) => item.providerId === providerId);
+      ).find((item) => item.provider === provider && item.providerId === providerId);
       if (result === undefined) return $.model;
-      return $.evolve({ busy: providerId }).run(
+      return $.evolve({ busy: resultKey(result.provider, result.providerId) }).run(
         AcquireTrack.make({ provider: result.provider, providerId: result.providerId }),
       );
     },
@@ -250,9 +249,13 @@ const DiscoverPageNoDeps = Html.component({
             h.span.class("muted").children(countLabel({ count: items.length, noun: "results" })),
           ),
         h.div.class("panel").children(
-          items.map((result) =>
-            h.div
-              .key(`${result.provider}:${result.providerId}`)
+          items.map((result) => {
+            const key = resultKey(result.provider, result.providerId);
+            const subtitle = [result.artist, result.album]
+              .filter((part): part is string => part !== null && part.trim().length > 0)
+              .join(" — ");
+            return h.div
+              .key(key)
               .class("row")
               .children(
                 h.span
@@ -261,12 +264,7 @@ const DiscoverPageNoDeps = Html.component({
                   .children(result.provider),
                 h.div
                   .class("title")
-                  .children(
-                    h.span(result.title),
-                    h.small(
-                      result.album === null ? result.artist : `${result.artist} — ${result.album}`,
-                    ),
-                  ),
+                  .children(h.span(result.title), subtitle.length > 0 && h.small(subtitle)),
                 h.span.class("mono muted").children(formatDuration(result.durationMs / 1000)),
                 h.button
                   .attr("type", "button")
@@ -275,13 +273,14 @@ const DiscoverPageNoDeps = Html.component({
                   .disabled(model.busy.length > 0)
                   .on(
                     "click",
-                    DiscoverPageMessage.ClickedAcquire({ providerId: result.providerId }),
+                    DiscoverPageMessage.ClickedAcquire({
+                      provider: result.provider,
+                      providerId: result.providerId,
+                    }),
                   )
-                  .children(
-                    model.busy === result.providerId ? t("discover.adding") : t("discover.add"),
-                  ),
-              ),
-          ),
+                  .children(model.busy === key ? t("discover.adding") : t("discover.add")),
+              );
+          }),
         ),
       );
     };

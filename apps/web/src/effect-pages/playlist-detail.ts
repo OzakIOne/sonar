@@ -1,14 +1,14 @@
-import { Command, Component, Head, Query, Router, UiSchema } from "@effect/ui";
+import { Command, Component, Head, Query, Router, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Menu } from "@effect/ui-kit";
 import { SonarApiError } from "@sonar/api-client";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Layer, Option, Random, Schema } from "effect";
+import { Effect, Layer, Option, Random, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
 import { countLabel, formatDuration, formatTotalDuration } from "../lib/format.ts";
-import { FocusPlaylist } from "../lib/inspector.ts";
+import { FocusPlaylist, focusPlaylist, inspector } from "../lib/inspector.ts";
 import { player, playQueue, toggleShuffle } from "../lib/player.ts";
 import { ShowToast } from "../lib/toast.ts";
 import { ConfirmDialog } from "./confirm-dialog.ts";
@@ -33,13 +33,21 @@ const playlistItemSchema = Schema.Struct({
 type PlaylistItem = typeof playlistItemSchema.Type;
 type PlaylistRecord = typeof Playlist.Type;
 
-export const PlaylistDetailProps = Schema.Struct({ playlistId: Schema.String });
+const PlaylistDetailProps = Schema.Struct({ playlistId: Schema.String });
+
+const renameFieldId = "playlist-rename-input";
 
 const decodeFailure = (issue: { readonly message: string }): ApiFailure =>
   new ApiFailure({ code: "invalid_response", detail: issue.message, status: 0 });
 
-const codeOf = (error: unknown): string =>
-  error instanceof SonarApiError ? error.code : "unexpected";
+const codeOf = (error: unknown): string => {
+  if (error instanceof SonarApiError) return error.code;
+  if (typeof error === "object" && error !== null && "cause" in error) {
+    const cause = error.cause;
+    if (cause instanceof SonarApiError) return cause.code;
+  }
+  return "unexpected";
+};
 
 const failureMessage = (code: string): string => {
   if (code === "conflicting_item") return t("playlist.error.conflict");
@@ -85,6 +93,7 @@ export class ListPlaylistItems extends Query.Service<ListPlaylistItems>()(
 }
 
 const ConfirmKind = Schema.Literals(["freeze", "delete"]);
+const RowAction = Schema.Literals(["pin", "exclusion", "remove"]);
 
 export const PlaylistDetailMessage = UiSchema.TaggedEnum({
   FocusedPlaylist: { playlist: Schema.NullOr(Playlist) },
@@ -93,25 +102,30 @@ export const PlaylistDetailMessage = UiSchema.TaggedEnum({
   RequestedOpenMenu: {},
   RequestedCloseMenu: {},
   PickedMenu: { value: Schema.String },
-  ClickedFreeze: {},
-  ClickedDelete: {},
+  UpdatedRenameDraft: { name: Schema.String },
+  SubmittedRename: {},
+  CancelledRename: {},
   CancelledConfirm: {},
   ConfirmedFreeze: {},
   ConfirmedDelete: {},
   ClickedPin: { trackId: Schema.String },
   ClickedExclude: { trackId: Schema.String },
   ClickedRemoveItem: { trackId: Schema.String },
+  SucceededRename: {},
   SucceededFreeze: {},
   SucceededDelete: {},
-  SucceededWriteItems: {},
+  SucceededWriteItems: { action: RowAction },
   ClickedRetryItems: {},
   FailedAction: { code: Schema.String },
 });
 
-export const PlaylistDetailModel = Schema.Struct({
+const PlaylistDetailModel = Schema.Struct({
   menuOpen: Schema.Boolean,
   confirm: Schema.NullOr(ConfirmKind),
   busy: Schema.Boolean,
+  pendingTrackId: Schema.NullOr(Schema.String),
+  renaming: Schema.Boolean,
+  renameDraft: Schema.String,
 });
 
 const playlistEntries = (playlistId: string) => [
@@ -120,6 +134,9 @@ const playlistEntries = (playlistId: string) => [
   ListPlaylists.entry({}),
   RecentPlaylists.entry({}),
 ];
+
+const tryApi = <Value>(task: () => Promise<Value>) =>
+  Effect.tryPromise({ try: task, catch: (cause) => cause });
 
 const toMessage =
   (success: typeof PlaylistDetailMessage.Type) =>
@@ -131,6 +148,22 @@ const toMessage =
       }),
     );
 
+export class RenamePlaylist extends Command.Service<RenamePlaylist>()(
+  "playlistDetail/RenamePlaylist",
+  {
+    args: { playlistId: Schema.String, name: Schema.String },
+    success: PlaylistDetailMessage,
+    mode: "switch",
+    invalidates: ({ playlistId }) => playlistEntries(playlistId),
+  },
+) {
+  static readonly layer = this.toLayer(({ playlistId, name }) =>
+    tryApi(() => api.playlists.update(playlistId, { name })).pipe(
+      toMessage(PlaylistDetailMessage.SucceededRename()),
+    ),
+  );
+}
+
 export class FreezePlaylist extends Command.Service<FreezePlaylist>()(
   "playlistDetail/FreezePlaylist",
   {
@@ -141,7 +174,7 @@ export class FreezePlaylist extends Command.Service<FreezePlaylist>()(
   },
 ) {
   static readonly layer = this.toLayer(({ playlistId }) =>
-    Effect.tryPromise(() => api.playlists.freeze(playlistId)).pipe(
+    tryApi(() => api.playlists.freeze(playlistId)).pipe(
       toMessage(PlaylistDetailMessage.SucceededFreeze()),
     ),
   );
@@ -157,7 +190,7 @@ export class DeletePlaylist extends Command.Service<DeletePlaylist>()(
   },
 ) {
   static readonly layer = this.toLayer(({ playlistId }) =>
-    Effect.tryPromise(() => api.playlists.remove(playlistId)).pipe(
+    tryApi(() => api.playlists.remove(playlistId)).pipe(
       toMessage(PlaylistDetailMessage.SucceededDelete()),
     ),
   );
@@ -177,8 +210,8 @@ export class MarkPlaylistItem extends Command.Service<MarkPlaylistItem>()(
   },
 ) {
   static readonly layer = this.toLayer(({ playlistId, trackId, origin }) =>
-    Effect.tryPromise(() => api.playlists.addItem(playlistId, { trackId, origin })).pipe(
-      toMessage(PlaylistDetailMessage.SucceededWriteItems()),
+    tryApi(() => api.playlists.addItem(playlistId, { trackId, origin })).pipe(
+      toMessage(PlaylistDetailMessage.SucceededWriteItems({ action: origin })),
     ),
   );
 }
@@ -193,13 +226,13 @@ export class RemovePlaylistItem extends Command.Service<RemovePlaylistItem>()(
   },
 ) {
   static readonly layer = this.toLayer(({ playlistId, trackId }) =>
-    Effect.tryPromise(() => api.playlists.removeItem(playlistId, trackId)).pipe(
-      toMessage(PlaylistDetailMessage.SucceededWriteItems()),
+    tryApi(() => api.playlists.removeItem(playlistId, trackId)).pipe(
+      toMessage(PlaylistDetailMessage.SucceededWriteItems({ action: "remove" })),
     ),
   );
 }
 
-export class RetryPlaylistItems extends Command.Service<RetryPlaylistItems>()(
+class RetryPlaylistItems extends Command.Service<RetryPlaylistItems>()(
   "playlistDetail/RetryPlaylistItems",
   {
     args: { playlistId: Schema.String },
@@ -225,6 +258,15 @@ export class PlayPlaylist extends Command.Service<PlayPlaylist>()("playlistDetai
 
 const PlaylistDetailDef = Html.component({
   name: "PlaylistDetailPage",
+  restore: (model) => ({
+    ...model,
+    menuOpen: false,
+    confirm: null,
+    busy: false,
+    pendingTrackId: null,
+    renaming: false,
+    renameDraft: "",
+  }),
   props: PlaylistDetailProps,
   model: PlaylistDetailModel,
   message: PlaylistDetailMessage,
@@ -262,8 +304,25 @@ const metaLine = (playlist: PlaylistRecord): string =>
     .filter((part) => part !== null)
     .join(" · ");
 
-const artistsOf = (item: PlaylistItem): string =>
-  item.track.artists.map((artist) => artist.name).join(", ");
+const subtitleOf = (track: {
+  readonly artists: ReadonlyArray<{ readonly name: string }>;
+  readonly albumTitle: string;
+}): string =>
+  [
+    track.artists
+      .map((artist) => artist.name.trim())
+      .filter((name) => name.length > 0)
+      .join(", "),
+    track.albumTitle.trim(),
+  ]
+    .filter((part) => part.length > 0)
+    .join(" — ");
+
+const rowToastMessage = (action: typeof RowAction.Type): string => {
+  if (action === "pin") return t("playlist.row.pinnedToast");
+  if (action === "exclusion") return t("playlist.row.excludedToast");
+  return t("playlist.row.removedToast");
+};
 
 const playlistFromQueries = ($: {
   readonly queries: { readonly playlist: AsyncResult.AsyncResult<PlaylistRecord, ApiFailure> };
@@ -271,10 +330,16 @@ const playlistFromQueries = ($: {
   AsyncResult.isSuccess($.queries.playlist) ? $.queries.playlist.value : null;
 
 const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
-  init: () => ({ menuOpen: false, confirm: null, busy: false }),
+  init: () => ({
+    menuOpen: false,
+    confirm: null,
+    busy: false,
+    pendingTrackId: null,
+    renaming: false,
+    renameDraft: "",
+  }),
   update: {
-    FocusedPlaylist: ($, { playlist }) =>
-      playlist === null ? $.model : $.run(FocusPlaylist.make({ playlist })),
+    FocusedPlaylist: ($, { playlist }) => $.run(FocusPlaylist.make({ playlist })),
     ClickedPlay: ($, { index }) => {
       const tracks = visibleItems($.queries.items).map((item) => item.track);
       if (tracks.length === 0) return $.model;
@@ -288,12 +353,30 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
     RequestedOpenMenu: ($) => $.evolve({ menuOpen: true }),
     RequestedCloseMenu: ($) => $.evolve({ menuOpen: false }),
     PickedMenu: ($, { value }) => {
+      if (value === "rename") {
+        const playlist = playlistFromQueries($);
+        return $.evolve({
+          menuOpen: false,
+          renaming: true,
+          renameDraft: playlist?.name ?? "",
+        });
+      }
       if (value === "freeze") return $.evolve({ menuOpen: false, confirm: "freeze" });
       if (value === "delete") return $.evolve({ menuOpen: false, confirm: "delete" });
       return $.evolve({ menuOpen: false });
     },
-    ClickedFreeze: ($) => $.evolve({ confirm: "freeze" }),
-    ClickedDelete: ($) => $.evolve({ confirm: "delete" }),
+    UpdatedRenameDraft: ($, { name }) => $.evolve({ renameDraft: name }),
+    CancelledRename: ($) =>
+      $.model.busy ? $.model : $.evolve({ renaming: false, renameDraft: "" }),
+    SubmittedRename: ($) => {
+      const name = $.model.renameDraft.trim();
+      const current = playlistFromQueries($)?.name.trim() ?? "";
+      if ($.model.busy || name.length === 0) return $.model;
+      if (name === current) return $.evolve({ renaming: false, renameDraft: "" });
+      return $.evolve({ busy: true }).run(
+        RenamePlaylist.make({ playlistId: $.props.playlistId, name }),
+      );
+    },
     CancelledConfirm: ($) => ($.model.busy ? $.model : $.evolve({ confirm: null })),
     ConfirmedFreeze: ($) =>
       $.model.busy
@@ -304,13 +387,27 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
         ? $.model
         : $.evolve({ busy: true }).run(DeletePlaylist.make({ playlistId: $.props.playlistId })),
     ClickedPin: ($, { trackId }) =>
-      $.run(MarkPlaylistItem.make({ playlistId: $.props.playlistId, trackId, origin: "pin" })),
+      $.model.pendingTrackId !== null
+        ? $.model
+        : $.evolve({ pendingTrackId: trackId }).run(
+            MarkPlaylistItem.make({ playlistId: $.props.playlistId, trackId, origin: "pin" }),
+          ),
     ClickedExclude: ($, { trackId }) =>
-      $.run(
-        MarkPlaylistItem.make({ playlistId: $.props.playlistId, trackId, origin: "exclusion" }),
-      ),
+      $.model.pendingTrackId !== null
+        ? $.model
+        : $.evolve({ pendingTrackId: trackId }).run(
+            MarkPlaylistItem.make({ playlistId: $.props.playlistId, trackId, origin: "exclusion" }),
+          ),
     ClickedRemoveItem: ($, { trackId }) =>
-      $.run(RemovePlaylistItem.make({ playlistId: $.props.playlistId, trackId })),
+      $.model.pendingTrackId !== null
+        ? $.model
+        : $.evolve({ pendingTrackId: trackId }).run(
+            RemovePlaylistItem.make({ playlistId: $.props.playlistId, trackId }),
+          ),
+    SucceededRename: ($) =>
+      $.evolve({ busy: false, renaming: false, renameDraft: "" }).run(
+        ShowToast.make({ message: t("playlist.detail.renamed"), tone: "success" }),
+      ),
     SucceededFreeze: ($) =>
       $.evolve({ busy: false, confirm: null }).run(
         ShowToast.make({ message: t("playlist.freeze.done"), tone: "success" }),
@@ -320,16 +417,38 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
         ShowToast.make({ message: t("playlist.delete.done"), tone: "success" }),
         Router.push(AppRoute, AppRoute.Playlists()).pipe(Command.asNoop),
       ),
-    SucceededWriteItems: ($) => {
+    SucceededWriteItems: ($, { action }) => {
       const playlist = playlistFromQueries($);
-      return playlist === null ? $.model : $.run(FocusPlaylist.make({ playlist }));
+      const toast = ShowToast.make({
+        message: rowToastMessage(action),
+        tone: action === "pin" ? "success" : "neutral",
+      });
+      const next = $.evolve({ pendingTrackId: null });
+      return playlist === null
+        ? next.run(toast)
+        : next.run(FocusPlaylist.make({ playlist }), toast);
     },
     ClickedRetryItems: ($) => $.run(RetryPlaylistItems.make({ playlistId: $.props.playlistId })),
     FailedAction: ($, { code }) =>
-      $.evolve({ busy: false, confirm: null }).run(
+      $.evolve({ busy: false, confirm: null, pendingTrackId: null }).run(
         ShowToast.make({ message: failureMessage(code), tone: "danger" }),
       ),
   },
+  subscriptions: ({ props }) => [
+    Subscription.make("playlistDetail/inspector", props.playlistId, (playlistId) =>
+      Stream.unwrap(
+        Effect.acquireRelease(
+          Effect.sync(() => {
+            if (inspector.playlist()?.id !== playlistId) focusPlaylist(null);
+          }),
+          () =>
+            Effect.sync(() => {
+              if (inspector.playlist()?.id === playlistId) focusPlaylist(null);
+            }),
+        ).pipe(Effect.as(Stream.never)),
+      ),
+    ),
+  ],
   head: ({ queries }) =>
     AsyncResult.isSuccess(queries.playlist)
       ? [Head.title(`${queries.playlist.value.name} · sonar`)]
@@ -382,6 +501,7 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
     const items = visibleItems(itemsResult);
     const ruleDriven = usesRule(playlist);
     const menuItems = [
+      { value: "rename", label: t("playlist.detail.rename") },
       ...(ruleDriven && !playlist.frozen
         ? [{ value: "freeze", label: t("playlist.detail.freeze") }]
         : []),
@@ -419,6 +539,41 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
         ),
     });
 
+    const titleBlock = model.renaming
+      ? h.form
+          .class("inline-form")
+          .on("submit", PlaylistDetailMessage.SubmittedRename())
+          .children(
+            h.label
+              .class("visually-hidden")
+              .attr("for", renameFieldId)
+              .children(t("playlist.detail.rename")),
+            h.input
+              .class("input")
+              .attrs({
+                id: renameFieldId,
+                autocomplete: "off",
+                "aria-label": t("playlist.detail.rename"),
+              })
+              .value(model.renameDraft)
+              .on("input", ({ value }) => PlaylistDetailMessage.UpdatedRenameDraft({ name: value }))
+              .on("keydown", ({ key }) =>
+                key === "Escape" ? PlaylistDetailMessage.CancelledRename() : undefined,
+              ),
+            h.button
+              .attr("type", "submit")
+              .class("btn btn-primary btn-sm")
+              .disabled(model.busy || model.renameDraft.trim().length === 0)
+              .children(t("playlist.detail.renameSave")),
+            h.button
+              .attr("type", "button")
+              .class("btn btn-ghost btn-sm")
+              .disabled(model.busy)
+              .on("click", PlaylistDetailMessage.CancelledRename())
+              .children(t("ui.confirm.cancel")),
+          )
+      : h.h1(playlist.name);
+
     const head = h.header.class("page-head", "playlist-head").children(
       CoverArt(h, {
         kind: "playlist",
@@ -433,7 +588,7 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
           .attr("href", "/playlists")
           .class("playlist-eyebrow")
           .children(t(`playlist.eyebrow.${playlist.mode}`)),
-        h.h1(playlist.name),
+        titleBlock,
         h.p.children(metaLine(playlist)),
         playlist.rule !== null && h.p.class("mono", "playlist-rule").children(playlist.rule),
         h.div.class("page-actions").children(
@@ -454,6 +609,11 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
       ),
     );
 
+    const rowBusy =
+      model.pendingTrackId !== null ||
+      h.isRunning(MarkPlaylistItem) ||
+      h.isRunning(RemovePlaylistItem);
+
     const rowActions = (item: PlaylistItem) => {
       const title = item.track.title;
       const action = (options: {
@@ -465,6 +625,7 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
           .attr("type", "button")
           .class("btn btn-ghost btn-sm")
           .attr("aria-label", options.aria)
+          .disabled(rowBusy)
           .on("click", options.message)
           .children(options.label);
       if (!ruleDriven)
@@ -497,8 +658,9 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
       ];
     };
 
-    const rows = items.map((item, position) =>
-      h.div
+    const rows = items.map((item, position) => {
+      const subtitle = subtitleOf(item.track);
+      return h.div
         .key(item.trackId)
         .class("row", "playlist-row")
         .children(
@@ -519,8 +681,8 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
           h.div
             .class("title")
             .children(
-              h.span(item.track.title),
-              h.small(`${artistsOf(item)} — ${item.track.albumTitle}`),
+              h.span.attr("title", item.track.title).children(item.track.title),
+              subtitle.length > 0 && h.small.attr("title", subtitle).children(subtitle),
             ),
           ruleDriven &&
             item.origin === "pin" &&
@@ -534,8 +696,8 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
               rowActions(item),
               DownloadButton(h, { key: item.trackId, props: { track: item.track } }),
             ),
-        ),
-    );
+        );
+    });
 
     const empty = AsyncResult.isSuccess(itemsResult) && items.length === 0;
     const body = AsyncResult.isFailure(itemsResult)
@@ -575,7 +737,7 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
         open: model.confirm === "freeze",
         title: t("playlist.freeze.title", { name: playlist.name }),
         description: t("playlist.freeze.description", {
-          tracks: countLabel({ count: items.length, noun: "tracks" }),
+          tracks: countLabel({ count: playlist.itemCount, noun: "tracks" }),
         }),
         confirmLabel: t("playlist.freeze.confirm"),
         tone: "danger",
@@ -601,6 +763,7 @@ export const PlaylistDetailPage = PlaylistDetailPageNoDeps.pipe(
     Layer.mergeAll(
       GetPlaylist.layer,
       ListPlaylistItems.layer,
+      RenamePlaylist.layer,
       FreezePlaylist.layer,
       DeletePlaylist.layer,
       MarkPlaylistItem.layer,

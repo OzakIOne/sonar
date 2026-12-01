@@ -511,6 +511,50 @@ test("replaying the same track after reload via playQueue or jumpTo loads audio 
   expect(afterJumpTo.player.playing()).toBe(true);
 });
 
+test("offline play replaces an already-loaded network source for the same track", async () => {
+  const created: Array<FakeAudio> = [];
+  vi.stubGlobal(
+    "Audio",
+    class extends FakeAudio {
+      constructor() {
+        super();
+        created.push(this);
+      }
+    },
+  );
+  let cached: Response | undefined;
+  vi.stubGlobal("caches", { open: async () => ({ match: async () => cached }) });
+  const reloaded = await reload(memoryStorage());
+  const current = track("a", "A");
+  reloaded.playQueue([current, track("b", "B")], 0);
+  await vi.waitFor(() => expect(created[0]?.src).toContain("/stream/a"));
+
+  cached = new Response("audio", { headers: { "content-type": "audio/flac" } });
+  expect(await reloaded.playOfflineTrack(current)).toBe(true);
+  expect(created[0]?.src).toMatch(/^blob:/);
+  expect(ids(reloaded.player.queue())).toEqual(["a"]);
+
+  cached = undefined;
+  reloaded.retry();
+  await vi.waitFor(() => expect(reloaded.player.status()).toBe("error"));
+  expect(created[0]?.src).toBe("");
+});
+
+test("offline access stays locked across reload and another account's sign-in or sign-out", async () => {
+  await reload(memoryStorage());
+  const before = await import("./offline-access.ts");
+  expect(before.offlinePlaybackLocked()).toBe(false);
+  before.lockOfflinePlayback("first");
+  vi.resetModules();
+  const after = await import("./offline-access.ts");
+  after.unlockOfflinePlayback("other");
+  after.lockOfflinePlayback("other");
+  after.unlockOfflinePlayback("other");
+  expect(after.offlinePlaybackLocked()).toBe(true);
+  after.unlockOfflinePlayback("first");
+  expect(after.offlinePlaybackLocked()).toBe(false);
+});
+
 test("mediaSession position state forwards the active playbackRate", async () => {
   const positions: Array<MediaPositionState> = [];
   vi.stubGlobal("navigator", {

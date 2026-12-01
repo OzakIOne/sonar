@@ -3,6 +3,7 @@ import { request as httpRequest } from "node:http";
 import { defineConfig, type Plugin } from "vite";
 
 const backend = process.env["SONAR_DEV_BACKEND"] ?? "http://127.0.0.1:8080";
+const previewBackend = process.env["SONAR_PREVIEW_BACKEND"];
 
 const backendProxy = (target: string): Plugin => ({
   name: "sonar-backend-proxy",
@@ -39,6 +40,7 @@ const backendProxy = (target: string): Plugin => ({
 
 export default defineConfig({
   server: { port: 3000 },
+  ...(previewBackend === undefined ? {} : { preview: { proxy: { "/api/": previewBackend } } }),
   resolve: { tsconfigPaths: true },
   build: { outDir: ".output/public" },
   plugins: [backendProxy(backend), DevToolsVite.plugin({ port: 4785, dispatch: true })],

@@ -1,5 +1,11 @@
 import type { User } from "@sonar/api-client";
 import { api } from "./client.ts";
+import {
+  lockOfflinePlayback,
+  onOfflinePlaybackLocked,
+  unlockOfflinePlayback,
+} from "./offline-access.ts";
+import { stopForSignOut } from "./player.ts";
 import { makeState } from "./state.ts";
 
 type SessionState = { readonly user: User | null; readonly ready: boolean };
@@ -7,6 +13,8 @@ type SessionState = { readonly user: User | null; readonly ready: boolean };
 const state = makeState<SessionState>({ user: null, ready: false });
 
 export const session = { changes: state.changes() };
+
+onOfflinePlaybackLocked(stopForSignOut);
 
 const setUser = (user: User | null): void => state.set({ user, ready: true });
 
@@ -33,6 +41,7 @@ const loadSession = async (): Promise<void> => {
 
 export const signIn = async (input: { username: string; password: string }): Promise<void> => {
   const me = await api.auth.login(input);
+  unlockOfflinePlayback(me.user.id);
   setUser(me.user);
 };
 
@@ -46,6 +55,9 @@ export const signUp = async (input: {
 };
 
 export const signOut = async (): Promise<void> => {
+  const user = state.get().user;
   await api.auth.logout();
+  if (user !== null) lockOfflinePlayback(user.id);
+  stopForSignOut();
   setUser(null);
 };

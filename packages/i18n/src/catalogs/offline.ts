@@ -15,6 +15,10 @@ export const offlineCatalog = defineCatalog({
     "offline.remove": "Retirer",
     "offline.removeLabel": "Retirer {title} de cet appareil",
     "offline.removeFailed": "Impossible de retirer ce morceau.",
+    "offline.playUnavailable":
+      "Fichier indisponible sur cet appareil. Télécharge-le à nouveau une fois en ligne.",
+    "offline.playLocked":
+      "Reconnecte-toi au compte précédemment déconnecté pour lire les téléchargements.",
     "offline.refresh": "Actualiser",
     "offline.unit.kb": "{value} Ko",
     "offline.unit.mb": "{value} Mo",
@@ -33,6 +37,9 @@ export const offlineCatalog = defineCatalog({
     "offline.remove": "Remove",
     "offline.removeLabel": "Remove {title} from this device",
     "offline.removeFailed": "Could not remove this track.",
+    "offline.playUnavailable":
+      "File unavailable on this device. Download it again when you're online.",
+    "offline.playLocked": "Sign back in to the account that signed out to play downloads.",
     "offline.refresh": "Refresh",
     "offline.unit.kb": "{value} KB",
     "offline.unit.mb": "{value} MB",

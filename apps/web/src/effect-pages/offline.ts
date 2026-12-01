@@ -2,28 +2,25 @@ import { Command, Component, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema, Stream } from "effect";
-import { offline } from "../lib/offline.ts";
+import { expandTrack } from "../lib/compact-track.ts";
+import { OfflineEntry, offline } from "../lib/offline.ts";
+import { offlinePlaybackLocked } from "../lib/offline-access.ts";
+import { playOfflineTrack } from "../lib/player.ts";
 import { ShowToast } from "../lib/toast.ts";
 import { EmptyState, LinkButton, PageHead, SkeletonRows } from "./page-kit.ts";
 
 const t = createTranslator("fr");
 
-const OfflineRow = Schema.Struct({
-  trackId: Schema.String,
-  title: Schema.String,
-  artist: Schema.String,
-  albumTitle: Schema.String,
-  sizeBytes: Schema.Number,
-});
-
 const OfflineMessage = UiSchema.TaggedEnum({
   ReadStorage: {
-    rows: Schema.Array(OfflineRow),
+    rows: Schema.Array(OfflineEntry),
     usage: Schema.Number,
     quota: Schema.Number,
     supported: Schema.Boolean,
   },
   ClickedRemove: { trackId: Schema.String },
+  ClickedPlay: { trackId: Schema.String },
+  FailedPlay: { locked: Schema.Boolean },
   ClickedRefresh: {},
   FailedRefresh: {},
   FailedRemove: {},
@@ -42,17 +39,8 @@ const formatBytes = (bytes: number): string => {
 
 const supported = (): boolean => typeof caches !== "undefined";
 
-const readRows = (): ReadonlyArray<typeof OfflineRow.Type> =>
-  offline.list().map((entry) => ({
-    trackId: entry.trackId,
-    title: entry.title,
-    artist: entry.artist,
-    albumTitle: entry.albumTitle,
-    sizeBytes: entry.sizeBytes,
-  }));
-
 const readInitial = () => {
-  const rows = readRows();
+  const rows = offline.list();
   return {
     rows,
     usage: 0,
@@ -77,6 +65,29 @@ const RemoveEntry = Command.make(
     ),
 );
 
+const failedPlay = () => OfflineMessage.FailedPlay({ locked: offlinePlaybackLocked() });
+
+const PlayEntry = Command.make("PlayOfflineEntry", { args: { entry: OfflineEntry } }, ({ entry }) =>
+  Effect.tryPromise(() =>
+    playOfflineTrack(
+      expandTrack({
+        id: entry.trackId,
+        title: entry.title,
+        albumId: entry.albumId ?? "",
+        albumTitle: entry.albumTitle,
+        coverId: entry.coverId ?? null,
+        artists: entry.artists ?? (entry.artist === "" ? [] : [{ id: "", name: entry.artist }]),
+        durationMs: entry.durationMs,
+      }),
+    ),
+  ).pipe(
+    Effect.match({
+      onFailure: failedPlay,
+      onSuccess: (played) => (played ? Component.noop : failedPlay()),
+    }),
+  ),
+);
+
 const storageChanges = offline.changes().pipe(
   Stream.map(({ entries, usage }) =>
     OfflineMessage.ReadStorage({
@@ -98,7 +109,7 @@ const storageMeta = (usage: number, quota: number): string | undefined => {
 export const OfflinePage = Html.component({
   name: "OfflinePage",
   model: Schema.Struct({
-    rows: Schema.Array(OfflineRow),
+    rows: Schema.Array(OfflineEntry),
     usage: Schema.Number,
     quota: Schema.Number,
     supported: Schema.Boolean,
@@ -112,6 +123,18 @@ export const OfflinePage = Html.component({
       ReadStorage: ({ rows, usage, quota, supported: isSupported }) =>
         $.evolve({ rows, usage, quota, supported: isSupported, loaded: true }),
       ClickedRemove: ({ trackId }) => $.run(RemoveEntry.make({ trackId })),
+      ClickedPlay: ({ trackId }) => {
+        const entry = $.model.rows.find((row) => row.trackId === trackId);
+        if (entry === undefined) return $.model;
+        return $.run(PlayEntry.make({ entry }));
+      },
+      FailedPlay: ({ locked }) =>
+        $.run(
+          ShowToast.make({
+            message: t(locked ? "offline.playLocked" : "offline.playUnavailable"),
+            tone: "danger",
+          }),
+        ),
       FailedRemove: () =>
         $.run(ShowToast.make({ message: t("offline.removeFailed"), tone: "danger" })),
       FailedRefresh: () => $.evolve({ loaded: true }),
@@ -155,12 +178,21 @@ export const OfflinePage = Html.component({
                             .join(" · "),
                         ),
                       ),
-                    h.button
-                      .attr("type", "button")
-                      .class("btn btn-ghost btn-sm")
-                      .attr("aria-label", t("offline.removeLabel", { title: row.title }))
-                      .on("click", OfflineMessage.ClickedRemove({ trackId: row.trackId }))
-                      .children(t("offline.remove")),
+                    h.div.class("offline-actions").children(
+                      h.button
+                        .attr("type", "button")
+                        .class("btn btn-secondary btn-sm")
+                        .attr("aria-label", t("track.play", { title: row.title }))
+                        .disabled(h.isRunning(PlayEntry))
+                        .on("click", OfflineMessage.ClickedPlay({ trackId: row.trackId }))
+                        .children(t("player.play")),
+                      h.button
+                        .attr("type", "button")
+                        .class("btn btn-ghost btn-sm")
+                        .attr("aria-label", t("offline.removeLabel", { title: row.title }))
+                        .on("click", OfflineMessage.ClickedRemove({ trackId: row.trackId }))
+                        .children(t("offline.remove")),
+                    ),
                   ),
               ),
             ),

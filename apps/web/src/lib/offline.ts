@@ -3,19 +3,15 @@ import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Stream from "effect/Stream";
 import { api } from "./client.ts";
+import { CompactTrackSchema } from "./compact-track.ts";
+import { offlinePlaybackLocked } from "./offline-access.ts";
 
 const CACHE_NAME = "sonar-offline-v1";
 const META_KEY = "sonar-offline-meta";
 
-export const OfflineTrack = Schema.Struct({
-  id: Schema.String,
-  title: Schema.String,
-  albumTitle: Schema.String,
-  durationMs: Schema.Number,
-  artists: Schema.Array(Schema.Struct({ name: Schema.String })),
-});
+export const OfflineTrack = CompactTrackSchema;
 
-const OfflineEntry = Schema.Struct({
+export const OfflineEntry = Schema.Struct({
   trackId: Schema.String,
   title: Schema.String,
   artist: Schema.String,
@@ -23,6 +19,9 @@ const OfflineEntry = Schema.Struct({
   durationMs: Schema.Number,
   sizeBytes: Schema.Number,
   addedAt: Schema.String,
+  albumId: Schema.optional(CompactTrackSchema.fields.albumId),
+  coverId: Schema.optional(CompactTrackSchema.fields.coverId),
+  artists: Schema.optional(CompactTrackSchema.fields.artists),
 });
 
 type OfflineEntry = typeof OfflineEntry.Type;
@@ -60,6 +59,12 @@ const cacheKey = (trackId: string): string => `${api.urls.download(trackId)}`;
 
 const cacheOf = async (): Promise<Cache> => caches.open(CACHE_NAME);
 
+const findCached = async (trackId: string): Promise<Response | undefined> => {
+  if (!("caches" in globalThis)) return undefined;
+  const cache = await cacheOf();
+  return cache.match(cacheKey(trackId));
+};
+
 const estimate = async (): Promise<OfflineUsage> => {
   if (globalThis.navigator?.storage?.estimate === undefined) return emptyUsage;
   const estimate = await navigator.storage.estimate().catch(() => ({ usage: 0, quota: 0 }));
@@ -86,6 +91,9 @@ const entryOf = (track: typeof OfflineTrack.Type, sizeBytes: number): OfflineEnt
   durationMs: track.durationMs,
   sizeBytes,
   addedAt: new Date().toISOString(),
+  albumId: track.albumId,
+  coverId: track.coverId,
+  artists: track.artists,
 });
 
 const snapshots = (): Stream.Stream<OfflineIndex> => AtomRegistry.toStream(registry, indexAtom);
@@ -99,10 +107,12 @@ export const offline = {
   changes: (): Stream.Stream<OfflineIndex> => snapshots(),
   refresh: publish,
   async download(track: typeof OfflineTrack.Type): Promise<void> {
+    if (offlinePlaybackLocked()) throw new Error("offline storage locked");
     const response = await fetch(cacheKey(track.id), { credentials: "same-origin" });
     if (!response.ok) throw new Error(`download ${response.status}`);
     const buffer = await response.arrayBuffer();
     const cache = await cacheOf();
+    if (offlinePlaybackLocked()) throw new Error("offline storage locked");
     await cache.put(
       cacheKey(track.id),
       new Response(buffer, {
@@ -117,15 +127,16 @@ export const offline = {
   },
   async remove(trackId: string): Promise<void> {
     const cache = await cacheOf();
+    if (offlinePlaybackLocked()) throw new Error("offline storage locked");
     await cache.delete(cacheKey(trackId));
     writeMeta(readMeta().filter((entry) => entry.trackId !== trackId));
     await publish();
   },
   async streamUrl(trackId: string): Promise<string | null> {
-    if (!("caches" in globalThis)) return null;
-    const cache = await cacheOf();
-    const cached = await cache.match(cacheKey(trackId));
+    if (offlinePlaybackLocked()) return null;
+    const cached = await findCached(trackId);
     if (cached === undefined) return null;
-    return URL.createObjectURL(await cached.blob());
+    const blob = await cached.blob();
+    return offlinePlaybackLocked() ? null : URL.createObjectURL(blob);
   },
 };

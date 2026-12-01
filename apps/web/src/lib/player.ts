@@ -5,6 +5,7 @@ import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { api } from "./client.ts";
+import { CompactTrackSchema, compactTrack, expandTrack } from "./compact-track.ts";
 import { offline } from "./offline.ts";
 
 export type RepeatMode = "off" | "all" | "one";
@@ -111,55 +112,6 @@ const storedRate = (): number => {
   const parsed = Number(raw);
   return Number.isFinite(parsed) ? clampRate(parsed) : 1;
 };
-
-const CompactTrackSchema = Schema.Struct({
-  id: Schema.String,
-  title: Schema.String,
-  albumId: Schema.String,
-  albumTitle: Schema.String,
-  coverId: Schema.NullOr(Schema.String),
-  artists: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
-  durationMs: Schema.Number,
-});
-
-type CompactTrack = typeof CompactTrackSchema.Type;
-
-const compactTrack = (track: Track): CompactTrack => ({
-  id: track.id,
-  title: track.title,
-  albumId: track.albumId,
-  albumTitle: track.albumTitle,
-  coverId: track.coverId,
-  artists: track.artists.map((artist) => ({ id: artist.id, name: artist.name })),
-  durationMs: track.durationMs,
-});
-
-const expandTrack = (compact: CompactTrack): Track => ({
-  id: compact.id,
-  title: compact.title,
-  albumId: compact.albumId,
-  albumTitle: compact.albumTitle,
-  coverId: compact.coverId,
-  artists: compact.artists.map((artist) => ({ id: artist.id, name: artist.name })),
-  trackNo: null,
-  discNo: null,
-  durationMs: compact.durationMs,
-  addedAt: "",
-  releaseDate: null,
-  isrc: null,
-  mbid: null,
-  path: "",
-  format: "flac",
-  bitRate: null,
-  sampleRate: null,
-  channels: null,
-  sizeBytes: 0,
-  explicit: false,
-  playCount: 0,
-  lastPlayedAt: null,
-  tags: [],
-  version: null,
-});
 
 const StoredQueue = Schema.fromJsonString(
   Schema.Struct({
@@ -271,7 +223,7 @@ const flushQueueSave = (): void => {
 
 if (typeof window !== "undefined") window.addEventListener("pagehide", flushQueueSave);
 
-const write = (update: (state: PlayerState) => PlayerState): void => {
+const write = (update: (state: PlayerState) => PlayerState, offlineUrl?: string): void => {
   const before = read();
   playerRegistry.update(stateAtom, update);
   const after = read();
@@ -283,7 +235,7 @@ const write = (update: (state: PlayerState) => PlayerState): void => {
   ) {
     scheduleQueueSave();
   }
-  syncAudio();
+  syncAudio(offlineUrl);
 };
 
 const queueIndexOf = (state: PlayerState): number => state.order[state.cursor] ?? -1;
@@ -307,6 +259,7 @@ let generation = 0;
 let loadedTrackId: string | null = currentOf(initialState)?.id ?? null;
 let awaitingSource = loadedTrackId !== null;
 let pendingLoad = false;
+let offlinePlaybackId: string | null = null;
 
 const mediaSessionOf = (): MediaSession | undefined => {
   if (typeof navigator === "undefined") return undefined;
@@ -546,22 +499,36 @@ const silence = (): void => {
   if (mediaSession !== undefined) mediaSession.metadata = null;
 };
 
-const load = (track: Track, startAt = 0): void => {
+const load = (track: Track, startAt = 0, offlineUrl?: string): void => {
   const element = bindAudio();
   generation += 1;
   awaitingSource = false;
   pendingLoad = false;
   const token = generation;
-  if (element === undefined) return;
+  if (element === undefined) {
+    if (offlineUrl !== undefined) URL.revokeObjectURL(offlineUrl);
+    return;
+  }
   element.pause();
   setStatus("loading");
   pendingLoad = true;
-  void streamUrlFor(track)
+  const resolved = offlineUrl === undefined ? streamUrlFor(track) : Promise.resolve(offlineUrl);
+  const failed = (): void => {
+    pendingLoad = false;
+    if (offlinePlaybackId === track.id) {
+      element.removeAttribute("src");
+      releaseSource();
+    }
+    setStatus("error");
+    markPlaying(false);
+  };
+  void resolved
     .then((url) => {
       if (token !== generation) {
-        if (url.startsWith("blob:")) URL.revokeObjectURL(url);
+        if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
         return;
       }
+      if (url === null) return failed();
       pendingLoad = false;
       releaseSource();
       source = url;
@@ -580,20 +547,23 @@ const load = (track: Track, startAt = 0): void => {
       void element.play().catch(() => markPlaying(false));
     })
     .catch(() => {
-      if (token !== generation) return;
-      pendingLoad = false;
-      setStatus("error");
-      markPlaying(false);
+      if (token === generation) failed();
     });
   const mediaSession = mediaSessionOf();
   if (mediaSession !== undefined) mediaSession.metadata = metadata(track);
   updateMediaPosition(startAt);
 };
 
-const syncAudio = (): void => {
+const syncAudio = (offlineUrl?: string): void => {
   const state = read();
   const track = currentOf(state);
   const id = track?.id ?? null;
+  if (id !== offlinePlaybackId) offlinePlaybackId = null;
+  if (track !== null && offlineUrl !== undefined) {
+    loadedTrackId = track.id;
+    load(track, 0, offlineUrl);
+    return;
+  }
   if (id === loadedTrackId) {
     if (track !== null && state.playing && (awaitingSource || audio === undefined)) {
       load(track, state.position);
@@ -611,9 +581,10 @@ const folded = stateAtom.pipe(Atom.map(fold));
 const snapshots = (): Stream.Stream<PlayerState> =>
   AtomRegistry.toStream(playerRegistry, stateAtom);
 
-const streamUrlFor = async (track: Track): Promise<string> => {
+const streamUrlFor = async (track: Track): Promise<string | null> => {
+  const offlineOnly = offlinePlaybackId === track.id;
   const cached = await offline.streamUrl(track.id);
-  return cached ?? api.urls.stream(track.id, { format: "aac" });
+  return offlineOnly ? cached : (cached ?? api.urls.stream(track.id, { format: "aac" }));
 };
 
 export const player = {
@@ -634,12 +605,32 @@ export const player = {
   states: (): Stream.Stream<Track | null> => AtomRegistry.toStream(playerRegistry, folded),
 };
 
+export const stopForSignOut = (): void => {
+  stop();
+  silence();
+  awaitingSource = currentOf(read()) !== null;
+};
+
 export const retry = (): void => {
   loadedTrackId = null;
   write((state) => ({ ...state, status: "loading", buffered: 0 }));
 };
 
+export const playOfflineTrack = async (track: Track): Promise<boolean> => {
+  const token = generation;
+  const url = await offline.streamUrl(track.id);
+  if (url === null) return false;
+  if (token !== generation) {
+    URL.revokeObjectURL(url);
+    return false;
+  }
+  offlinePlaybackId = track.id;
+  write((state) => at({ ...state, queue: [track] }, [0], 0), url);
+  return true;
+};
+
 export const playQueue = (tracks: ReadonlyArray<Track>, start: number): void => {
+  offlinePlaybackId = null;
   const previousId = currentOf(read())?.id ?? null;
   write((state) => {
     const last = Math.max(tracks.length - 1, 0);

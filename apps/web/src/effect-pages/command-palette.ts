@@ -1,5 +1,5 @@
 import { Command, Component, Mount, Query, Router, Subscription, UiSchema } from "@effect/ui";
-import { Html, HtmlSubscription } from "@effect/ui/html";
+import { Html, HtmlKeyboard, HtmlSubscription } from "@effect/ui/html";
 import { Dialog } from "@effect/ui-kit";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema, Stream } from "effect";
@@ -13,7 +13,6 @@ import { ApiFailure, fetchFailure } from "./queries.ts";
 import { Track } from "./schemas.ts";
 
 const t = createTranslator("fr");
-const SequenceWindow = "700 millis";
 
 const SearchResults = Schema.Struct({
   tracks: Schema.Array(Track),
@@ -155,19 +154,15 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
 
 const goToDestinations = goShortcuts.filter((shortcut) => shortcut.paletteGoTo);
 
-const destinationOf = (key: string) => goShortcuts.find((destination) => destination.key === key);
-
 export const CommandPaletteMessage = UiSchema.TaggedEnum({
   PressedPaletteToggle: {},
   PressedEscape: {},
-  PressedSequenceStart: {},
-  PressedSequenceStep: { key: Schema.String, armed: Schema.Boolean },
+  PressedNavigationShortcut: { route: AppRoute },
   PressedGlobalSearch: {},
   NavigatedLibrarySearch: {},
   ChangedPlayingAlbum: { albumId: Schema.NullOr(Schema.String) },
   RequestedOpenPalette: { triggerId: Schema.NullOr(Schema.String) },
   RequestedClosePalette: { reason: Schema.NullOr(Schema.String) },
-  SettledPalette: {},
   MovedSelection: { delta: Schema.Number },
   UpdatedQuery: { query: Schema.String },
   HoveredRow: { index: Schema.Number },
@@ -175,8 +170,17 @@ export const CommandPaletteMessage = UiSchema.TaggedEnum({
   BlockedNavigation: { href: Schema.String },
 });
 
-const closed = () => ({ open: false, query: "", selected: 0, pendingPrefix: false });
-const opened = () => ({ open: true, query: "", selected: 0, pendingPrefix: false });
+const closed = () => ({ open: false, query: "", selected: 0 });
+const opened = () => ({ open: true, query: "", selected: 0 });
+
+const navigationSequences = goShortcuts.flatMap((shortcut) => {
+  const message = CommandPaletteMessage.PressedNavigationShortcut({ route: shortcut.route() });
+  return ["g", "G"].flatMap((prefix) =>
+    [shortcut.key, shortcut.key.toUpperCase()].map<
+      HtmlKeyboard.Sequence<typeof CommandPaletteMessage.Type>
+    >((key) => ({ keys: [prefix, key], message })),
+  );
+});
 
 const currentPlayingAlbumId = (): string | null => {
   const track = player.current();
@@ -230,10 +234,6 @@ export const ConfirmBlockedNavigation = Command.make(
   "ConfirmBlockedNavigation",
   { args: { href: Schema.String } },
   ({ href }) => confirmNavigation(href).pipe(Effect.as(Component.noop)),
-);
-
-const EndSequenceWindow = Command.make("EndSequenceWindow", { mode: "switch" }, () =>
-  Effect.sleep(SequenceWindow).pipe(Effect.as(CommandPaletteMessage.SettledPalette())),
 );
 
 const sectionsOf = (
@@ -306,14 +306,6 @@ const routeCommand = (route: typeof AppRoute.Type) =>
     ),
   );
 
-const isGoKey = (key: {
-  key: string;
-  ctrl: boolean;
-  meta: boolean;
-  alt: boolean;
-  shift: boolean;
-}) => key.key.toLowerCase() === "g" && !key.ctrl && !key.meta && !key.alt;
-
 const isPlainKey = (key: { ctrl: boolean; meta: boolean; alt: boolean }) =>
   !key.ctrl && !key.meta && !key.alt;
 
@@ -323,7 +315,6 @@ export const CommandPalette = Html.component({
     open: Schema.Boolean,
     query: Schema.String,
     selected: Schema.Number,
-    pendingPrefix: Schema.Boolean,
     playingAlbumId: Schema.NullOr(Schema.String),
   }),
   message: CommandPaletteMessage,
@@ -342,14 +333,7 @@ export const CommandPalette = Html.component({
     update: {
       PressedPaletteToggle: ($) => $.evolve($.model.open ? closed() : opened()),
       PressedEscape: ($) => ($.model.open ? $.evolve(closed()) : $.model),
-      PressedSequenceStart: ($) =>
-        $.evolve({ pendingPrefix: true }).run(EndSequenceWindow.make({})),
-      PressedSequenceStep: ($, { key, armed }) => {
-        const destination = armed ? destinationOf(key) : undefined;
-        return destination === undefined
-          ? $.evolve({ pendingPrefix: false })
-          : $.evolve(closed()).run(routeCommand(destination.route()));
-      },
+      PressedNavigationShortcut: ($, { route }) => $.run(routeCommand(route)),
       PressedGlobalSearch: ($) =>
         $.evolve(closed()).run(
           Router.push(AppRoute, AppRoute.Library()).pipe(
@@ -364,7 +348,6 @@ export const CommandPalette = Html.component({
       ChangedPlayingAlbum: ($, { albumId }) => $.evolve({ playingAlbumId: albumId }),
       RequestedOpenPalette: ($) => $.evolve(opened()),
       RequestedClosePalette: ($) => $.evolve(closed()),
-      SettledPalette: ($) => $.evolve({ pendingPrefix: false }),
       MovedSelection: ($, { delta }) => {
         const rows = flatRowsOf(
           sectionsOf($.model.query, $.queries.results, $.model.playingAlbumId),
@@ -395,6 +378,11 @@ export const CommandPalette = Html.component({
     },
     subscriptions: ({ model }) => [
       Subscription.make("palette-player", playingAlbumFeed()),
+      !model.open &&
+        HtmlSubscription.keySequences(navigationSequences, {
+          capture: true,
+          timeout: "700 millis",
+        }),
       HtmlSubscription.onDocument(
         "keydown",
         (key) => {
@@ -413,20 +401,12 @@ export const CommandPalette = Html.component({
           }
           if (key.editable || key.repeat || key.modal || hasOpenDialog()) return undefined;
           if (!isPlainKey(key)) return undefined;
-          if (model.pendingPrefix) {
-            return isGoKey(key)
-              ? CommandPaletteMessage.PressedSequenceStep({ key: "g", armed: false })
-              : CommandPaletteMessage.PressedSequenceStep({
-                  key: key.key.toLowerCase(),
-                  armed: true,
-                });
-          }
           if (key.key === "/") {
             return globalThis.location?.pathname === "/library"
               ? undefined
               : CommandPaletteMessage.PressedGlobalSearch();
           }
-          return isGoKey(key) ? CommandPaletteMessage.PressedSequenceStart() : undefined;
+          return undefined;
         },
         { preventDefault: true },
       ),
@@ -441,7 +421,7 @@ export const CommandPalette = Html.component({
           RequestedOpen: ({ triggerId }) =>
             CommandPaletteMessage.RequestedOpenPalette({ triggerId }),
           RequestedClose: ({ reason }) => CommandPaletteMessage.RequestedClosePalette({ reason }),
-          Settled: () => CommandPaletteMessage.SettledPalette(),
+          Settled: () => undefined,
         },
         view: (paletteDialog) => {
           const portal = paletteDialog.portal(h.dialog.class("portal-dialog"));

@@ -33,18 +33,25 @@ test("bibliothèque, recherche et lecture", async ({ page }) => {
   await page.screenshot({ path: `${shots}/library.png`, fullPage: false });
 
   await page.getByRole("searchbox").fill("nuit");
-  await expect(page.getByText(/Nuit Blanche/).first()).toBeVisible();
+  await expect(page.getByText(/^2 morceaux\b/)).toBeVisible();
 
-  const play = page.getByRole("button", { name: /Lire / }).first();
-  await play.click();
+  await page.getByRole("button", { name: "Lire Nuit Blanche", exact: true }).click();
+  await expect(page.locator(".player-title")).toHaveText("Nuit Blanche");
   await expect(page.locator(".player")).toBeVisible();
   const title = await page.locator(".player-title").innerText();
   await expect.poll(() => page.evaluate(() => navigator.mediaSession.metadata?.title)).toBe(title);
   await page.screenshot({ path: `${shots}/player.png` });
 
+  const queueToggle = page.locator(".player").getByRole("button", { name: /File d'attente/ });
+  await page.keyboard.press("f");
+  await expect(queueToggle).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(queueToggle).toHaveAttribute("aria-expanded", "false");
+
   await page.keyboard.press("g");
   await page.keyboard.press("f");
   await expect(page.getByRole("heading", { name: "File d'attente" })).toBeVisible();
+  await expect(queueToggle).toHaveAttribute("aria-expanded", "false");
   await expect(page.locator(".player-title")).toHaveText(title);
   await expect.poll(() => page.evaluate(() => navigator.mediaSession.metadata?.title)).toBe(title);
 });
@@ -207,6 +214,11 @@ test("les séquences g ouvrent les pages au clavier", async ({ page }) => {
   await page.keyboard.press("a");
   await expect(page).toHaveURL(/\/albums$/);
   await expect(page.getByRole("heading", { name: "Albums" })).toBeVisible();
+
+  await page.keyboard.press("g");
+  await page.keyboard.press("Shift+f");
+  await expect(page).toHaveURL(/\/queue$/);
+  await expect(page.getByRole("heading", { name: "File d'attente" })).toBeVisible();
 });
 
 test("mobile : onglets et navigation", async ({ page }) => {

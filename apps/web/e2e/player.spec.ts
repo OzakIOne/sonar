@@ -122,8 +122,8 @@ test("la barre de lecture pilote piste, modes, volume et position", async ({ pag
   await page.keyboard.press("Escape");
   await expect(helpPanel).toBeHidden();
 
-  await page.keyboard.press("g");
-  await page.keyboard.press("f");
+  await queueToggle.click();
+  await queuePanel.getByRole("link", { name: "Toute la file" }).click();
   await expect(page.getByRole("heading", { name: "File d'attente" })).toBeVisible();
   const rows = page.locator(".queue-list .queue-row");
   await expect(rows.first()).toBeVisible();

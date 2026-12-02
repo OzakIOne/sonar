@@ -113,7 +113,7 @@ const shortcutLabel = isApple ? "⌘K" : "Ctrl K";
 
 const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
-  ChangedSession: { username: Schema.NullOr(Schema.String) },
+  ChangedSession: { username: Schema.NullOr(Schema.String), userId: Schema.NullOr(Schema.String) },
   ChangedInspector: { collapsed: Schema.Boolean },
   ClickedSearch: {},
   ClickedToggleInspector: {},
@@ -184,6 +184,7 @@ export const App = Html.component({
   model: Schema.Struct({
     route: AppRoute,
     username: Schema.NullOr(Schema.String),
+    userId: Schema.NullOr(Schema.String),
     signOutFailed: Schema.Boolean,
     inspectorCollapsed: Schema.Boolean,
     moreOpen: Schema.Boolean,
@@ -194,13 +195,15 @@ export const App = Html.component({
   init: ({ props }) => ({
     route: props.route,
     username: null,
+    userId: null,
     signOutFailed: false,
     inspectorCollapsed: inspectorPanel.collapsed(),
     moreOpen: false,
   }),
   update: {
     ChangedRoute: ($, { route }) => $.evolve({ route, moreOpen: false }),
-    ChangedSession: ($, { username }) => $.evolve({ username, signOutFailed: false }),
+    ChangedSession: ($, { username, userId }) =>
+      $.evolve({ username, userId, signOutFailed: false }),
     ChangedInspector: ($, { collapsed }) => $.evolve({ inspectorCollapsed: collapsed }),
     ClickedSearch: ($) => $.evolve({ moreOpen: false }).run(OpenPalette.make()),
     ClickedToggleInspector: ($) =>
@@ -220,7 +223,9 @@ export const App = Html.component({
     Subscription.make(
       "session",
       session.changes.pipe(
-        Stream.map(({ user }) => AppMessage.ChangedSession({ username: user?.username ?? null })),
+        Stream.map(({ user }) =>
+          AppMessage.ChangedSession({ username: user?.username ?? null, userId: user?.id ?? null }),
+        ),
       ),
     ),
     Subscription.make(
@@ -515,7 +520,12 @@ export const App = Html.component({
           rail,
           h.main.class("main").children(page),
           inspector,
-          h.div.class("dock").children(PlayerBar(h, {}), tabs),
+          h.div
+            .class("dock")
+            .children(
+              PlayerBar(h, { props: model.userId === null ? {} : { userId: model.userId } }),
+              tabs,
+            ),
         ),
       ToastRegion(h, {}),
       NavigationGuard(h, {}),

@@ -48,6 +48,7 @@ const track = {
   channels: null,
   sizeBytes: 1,
   explicit: false,
+  favorite: false,
   playCount: 0,
   lastPlayedAt: null,
   tags: [],

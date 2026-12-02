@@ -53,9 +53,6 @@ export const queryRoute = HttpRouter.add(
       const body = yield* Schema.decodeUnknownEffect(QueryRequest)(yield* readJson(request)).pipe(
         Effect.mapError(() => httpError(422, "invalid_body", "Invalid query request")),
       );
-      if (body.query.length === 0) {
-        return yield* Effect.fail(httpError(422, "invalid_query", "Query is empty"));
-      }
       const limit = Math.min(Math.max(body.limit ?? 200, 1), 500);
       const offset = Math.max(body.offset ?? 0, 0);
       const result = yield* runQuery({

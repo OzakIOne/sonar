@@ -4,6 +4,9 @@ export const playerCatalog = defineCatalog({
   fr: {
     "player.play": "Lire",
     "player.pause": "Pause",
+    "player.favorite": "Favori",
+    "player.favoriteUnavailable": "Favori indisponible",
+    "player.favoriteFailed": "Impossible de modifier le favori.",
     "player.next": "Suivant",
     "player.previous": "Précédent",
     "player.retry": "Reprendre la lecture",
@@ -71,6 +74,9 @@ export const playerCatalog = defineCatalog({
   en: {
     "player.play": "Play",
     "player.pause": "Pause",
+    "player.favorite": "Favorite",
+    "player.favoriteUnavailable": "Favorite unavailable",
+    "player.favoriteFailed": "Could not update the favorite.",
     "player.next": "Next",
     "player.previous": "Previous",
     "player.retry": "Resume playback",

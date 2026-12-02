@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 import type { SqlError } from "effect/sql/SqlError";
-import { httpError } from "../http/problem.ts";
+import { httpError, invalidQueryAt } from "../http/problem.ts";
 
 import { tracksByIds, type TrackDto } from "./read.ts";
 
@@ -26,7 +26,7 @@ const NUMBER_SCALARS = new Set(["energie", "bpm"]);
 const DATE_FIELDS = new Set(["added", "released", "played"]);
 const TEXT_FIELDS = new Set(["title", "artist", "album"]);
 const EXACT_FIELDS = new Set(["isrc", "mbid"]);
-const SPECIAL_FILTERS = new Set(["untagged", "explicit", "favorite", "downloaded", "missing"]);
+type SpecialFilter = "untagged" | "explicit" | "favorite" | "missing";
 const SORTS = new Set([
   "title",
   "-title",
@@ -89,7 +89,7 @@ type Node =
       readonly value: string;
       readonly position: number;
     }
-  | { readonly kind: "special"; readonly value: string; readonly position: number }
+  | { readonly kind: "special"; readonly value: SpecialFilter; readonly position: number }
   | {
       readonly kind: "playcount";
       readonly op: Operator;
@@ -190,7 +190,12 @@ const compilePredicate = (predicate: Predicate): Node => {
   const { field, op, values, position } = predicate;
   if (field === "special") {
     const value = values[0] ?? "";
-    if (!SPECIAL_FILTERS.has(value)) {
+    if (
+      value !== "untagged" &&
+      value !== "explicit" &&
+      value !== "favorite" &&
+      value !== "missing"
+    ) {
       throw new QueryError({ message: `Filtre special inconnu: ${value}`, position });
     }
     return { kind: "special", value, position };
@@ -240,8 +245,9 @@ const compilePredicate = (predicate: Predicate): Node => {
   throw new QueryError({ message: `Champ inconnu: ${field}`, position });
 };
 
-export const parseQuery = (input: string): ParsedQuery => {
+const parseQuery = (input: string): ParsedQuery => {
   const tokens = tokenize(input);
+  if (tokens.length === 0) throw new QueryError({ message: "Requête vide", position: 0 });
   let cursor = 0;
   let sort: string | null = null;
   let limit: number | null = null;
@@ -281,7 +287,11 @@ export const parseQuery = (input: string): ParsedQuery => {
       throw new QueryError({ message: "Terme vide", position: token.position });
     }
     if (raw.startsWith("sort:")) {
-      sort = raw.slice("sort:".length);
+      const value = raw.slice("sort:".length);
+      if (!SORTS.has(value)) {
+        throw new QueryError({ message: `Tri inconnu: ${value}`, position: token.position });
+      }
+      sort = value;
       return null;
     }
     if (raw.startsWith("limit:")) {
@@ -568,7 +578,11 @@ const compileNode = (
         }
         if (node.value === "explicit") return { clause: "t.explicit = 1", params: [] };
         if (node.value === "missing") return { clause: "t.missing = 1", params: [] };
-        return { clause: "1 = 0", params: [] };
+        return {
+          clause:
+            "EXISTS (SELECT 1 FROM track_favorites tf WHERE tf.track_id = t.id AND tf.user_id = ?)",
+          params: [context.userId],
+        };
       }
       case "playcount": {
         const value = Number(node.value);
@@ -642,6 +656,32 @@ const collectSpecial = (node: Node | null, into: Set<string>): void => {
   if (node.kind === "not") collectSpecial(node.child, into);
 };
 
+const compileQuery = (input: { readonly query: string; readonly userId: string }) =>
+  Effect.gen(function* () {
+    const parsed = yield* Effect.try({
+      try: () => parseQuery(input.query),
+      catch: (error) =>
+        error instanceof QueryError
+          ? invalidQueryAt(error)
+          : httpError(422, "invalid_query", "Requête invalide"),
+    });
+
+    const compiled =
+      parsed.root === null
+        ? { clause: "1 = 1", params: [] }
+        : yield* compileNode(parsed.root, { userId: input.userId }).pipe(
+            Effect.mapError((error) =>
+              error instanceof QueryError
+                ? invalidQueryAt(error)
+                : httpError(500, "internal_error", "Erreur interne de la requête"),
+            ),
+          );
+    return { parsed, ...compiled };
+  });
+
+export const validateQuery = (input: { readonly query: string; readonly userId: string }) =>
+  compileQuery(input).pipe(Effect.asVoid);
+
 export const runQuery = (input: {
   readonly query: string;
   readonly limit: number;
@@ -649,35 +689,11 @@ export const runQuery = (input: {
   readonly userId: string;
 }) =>
   Effect.gen(function* () {
-    const parsed = yield* Effect.try({
-      try: () => parseQuery(input.query),
-      catch: (error) =>
-        error instanceof QueryError
-          ? httpError(422, "invalid_query", `${error.message} (position ${error.position})`)
-          : httpError(422, "invalid_query", "Requête invalide"),
-    });
-
+    const { parsed, clause, params } = yield* compileQuery(input);
     const sort = parsed.sort ?? "-addedAt";
-    if (!SORTS.has(sort)) {
-      return yield* Effect.fail(httpError(422, "invalid_query", `Tri inconnu: ${sort}`));
-    }
+    const sortSpec = sortSql(sort);
     const effectiveLimit =
       parsed.limit === null ? input.limit : Math.min(input.limit, parsed.limit);
-    const sortSpec = sortSql(sort);
-
-    let clause = "1 = 1";
-    let params: ReadonlyArray<unknown> = [];
-    if (parsed.root !== null) {
-      const compiled = yield* compileNode(parsed.root, { userId: input.userId }).pipe(
-        Effect.mapError((error) =>
-          error instanceof QueryError
-            ? httpError(422, "invalid_query", `${error.message} (position ${error.position})`)
-            : httpError(500, "internal_error", "Erreur interne de la requête"),
-        ),
-      );
-      clause = compiled.clause;
-      params = compiled.params;
-    }
 
     const sql = yield* SqlClient.SqlClient;
     const sortParams = sortSpec.needsUser ? [input.userId] : [];

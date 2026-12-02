@@ -1,8 +1,8 @@
 import { Effect, Option } from "effect";
 import { SqlClient } from "effect/sql";
-import { httpError } from "../http/problem.ts";
+import { HttpError, httpError } from "../http/problem.ts";
 import { nowIso, uuidv7 } from "../ids.ts";
-import { parseQuery, QueryError, runQuery } from "../library/query.ts";
+import { runQuery } from "../library/query.ts";
 import { tracksByIds, type TrackDto } from "../library/read.ts";
 
 export type PlaylistMode = "manual" | "auto" | "hybrid";
@@ -159,12 +159,28 @@ const withCounts = (row: PlaylistRow) =>
     };
   });
 
+const withMetadataCounts = (row: PlaylistRow) =>
+  withCounts(row).pipe(
+    Effect.catch((error) =>
+      error instanceof HttpError && error.status === 422 && error.code === "invalid_query"
+        ? Effect.succeed({ ...toBase(row), itemCount: 0, durationMs: 0 })
+        : Effect.fail(error),
+    ),
+  );
+
 export const playlistById = (ownerId: string, playlistId: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<PlaylistRow>`
       ${sql.literal(playlistSelect)} WHERE id = ${playlistId} AND owner_id = ${ownerId}`;
     return Option.fromUndefinedOr(rows[0]);
+  });
+
+export const getPlaylist = (ownerId: string, playlistId: string) =>
+  Effect.gen(function* () {
+    const row = yield* playlistById(ownerId, playlistId);
+    if (Option.isNone(row)) return Option.none<Playlist>();
+    return Option.some(yield* withMetadataCounts(row.value));
   });
 
 export const getResolved = (ownerId: string, playlistId: string) =>
@@ -201,15 +217,15 @@ export const listPlaylists = (input: {
       "-updatedAt": "updated_at DESC",
     };
     const sortKey = input.sort ?? "-updatedAt";
-    const clause = sorts[sortKey] ?? "";
     const countsFirst = sortKey === "itemCount" || sortKey === "-itemCount";
-    if (!countsFirst && clause.length === 0) {
+    const clause = countsFirst ? "updated_at DESC" : sorts[sortKey];
+    if (clause === undefined) {
       return yield* Effect.fail(httpError(422, "invalid_sort", `Unknown sort value: ${sortKey}`));
     }
     const rows = yield* sql<PlaylistRow>`
       ${sql.literal(playlistSelect)} WHERE owner_id = ${input.ownerId}
       ORDER BY ${sql.unsafe(clause)}`;
-    const counted = yield* Effect.forEach(rows, (row) => withCounts(row));
+    const counted = yield* Effect.forEach(rows, withMetadataCounts);
     const sorted =
       sortKey === "itemCount" || sortKey === "-itemCount"
         ? [...counted].sort((left, right) =>
@@ -240,21 +256,8 @@ const assertRule = (mode: PlaylistMode, rule: string | null) => {
       httpError(422, "invalid_playlist_mode", "Auto and hybrid playlists require a rule"),
     );
   }
-  return validateRule(rule);
+  return Effect.void;
 };
-
-const validateRule = (rule: string) =>
-  Effect.try({
-    try: () => parseQuery(rule),
-    catch: (error) =>
-      httpError(
-        422,
-        "invalid_query",
-        error instanceof QueryError
-          ? `${error.message} (position ${error.position})`
-          : "Invalid rule",
-      ),
-  }).pipe(Effect.asVoid);
 
 export const createPlaylist = (input: {
   readonly ownerId: string;
@@ -282,23 +285,26 @@ export const createPlaylist = (input: {
       }
     }
     const sql = yield* SqlClient.SqlClient;
-    const id = uuidv7();
-    const timestamp = nowIso();
-    yield* sql`
-      INSERT INTO playlists (id, owner_id, name, description, mode, rule, frozen, cover_id, sort_hint, created_at, updated_at)
-      VALUES (${id}, ${input.ownerId}, ${input.name}, ${input.description}, ${input.mode},
-        ${input.rule}, 0, ${input.coverId}, ${input.sortHint ?? "manual"}, ${timestamp}, ${timestamp})`;
-    let position = 0;
-    for (const item of input.items) {
-      yield* sql`
-        INSERT OR REPLACE INTO playlist_items (playlist_id, track_id, position, origin, added_by, added_at)
-        VALUES (${id}, ${item.trackId}, ${item.position ?? position}, ${item.origin}, ${input.ownerId}, ${timestamp})`;
-      position += 1;
-    }
-    const row = yield* playlistById(input.ownerId, id);
-    if (Option.isNone(row)) return Option.none<Playlist>();
-    const counted = yield* withCounts(row.value);
-    return Option.some(counted);
+    return yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const id = uuidv7();
+        const timestamp = nowIso();
+        yield* sql`
+          INSERT INTO playlists (id, owner_id, name, description, mode, rule, frozen, cover_id, sort_hint, created_at, updated_at)
+          VALUES (${id}, ${input.ownerId}, ${input.name}, ${input.description}, ${input.mode},
+            ${input.rule}, 0, ${input.coverId}, ${input.sortHint ?? "manual"}, ${timestamp}, ${timestamp})`;
+        let position = 0;
+        for (const item of input.items) {
+          yield* sql`
+            INSERT OR REPLACE INTO playlist_items (playlist_id, track_id, position, origin, added_by, added_at)
+            VALUES (${id}, ${item.trackId}, ${item.position ?? position}, ${item.origin}, ${input.ownerId}, ${timestamp})`;
+          position += 1;
+        }
+        const row = yield* playlistById(input.ownerId, id);
+        if (Option.isNone(row)) return Option.none<Playlist>();
+        return Option.some(yield* withCounts(row.value));
+      }),
+    );
   });
 
 export const updatePlaylist = (input: {
@@ -312,29 +318,35 @@ export const updatePlaylist = (input: {
   readonly sortHint: string | undefined;
 }) =>
   Effect.gen(function* () {
-    const existing = yield* playlistById(input.ownerId, input.playlistId);
-    if (Option.isNone(existing)) return Option.none<Playlist>();
-    const current = existing.value;
-    const mode = input.mode ?? current.mode;
-    const rule = input.rule === undefined ? current.rule : input.rule;
-    if (input.mode !== undefined || input.rule !== undefined) {
-      yield* assertRule(mode, rule);
-    }
     const sql = yield* SqlClient.SqlClient;
-    yield* sql`
-      UPDATE playlists SET
-        name = ${input.name ?? current.name},
-        description = ${input.description === undefined ? current.description : input.description},
-        mode = ${mode},
-        rule = ${rule},
-        cover_id = ${input.coverId === undefined ? current.cover_id : input.coverId},
-        sort_hint = ${input.sortHint ?? current.sort_hint},
-        updated_at = ${nowIso()}
-      WHERE id = ${input.playlistId} AND owner_id = ${input.ownerId}`;
-    const updated = yield* playlistById(input.ownerId, input.playlistId);
-    if (Option.isNone(updated)) return Option.none<Playlist>();
-    const counted = yield* withCounts(updated.value);
-    return Option.some(counted);
+    return yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const existing = yield* playlistById(input.ownerId, input.playlistId);
+        if (Option.isNone(existing)) return Option.none<Playlist>();
+        const current = existing.value;
+        const mode = input.mode ?? current.mode;
+        const rule = input.rule === undefined ? current.rule : input.rule;
+        const sortHint = input.sortHint ?? current.sort_hint;
+        const resolutionChanged =
+          mode !== current.mode || rule !== current.rule || sortHint !== current.sort_hint;
+        if (resolutionChanged) yield* assertRule(mode, rule);
+        yield* sql`
+          UPDATE playlists SET
+            name = ${input.name ?? current.name},
+            description = ${input.description === undefined ? current.description : input.description},
+            mode = ${mode},
+            rule = ${rule},
+            cover_id = ${input.coverId === undefined ? current.cover_id : input.coverId},
+            sort_hint = ${sortHint},
+            updated_at = ${nowIso()}
+          WHERE id = ${input.playlistId} AND owner_id = ${input.ownerId}`;
+        const updated = yield* playlistById(input.ownerId, input.playlistId);
+        if (Option.isNone(updated)) return Option.none<Playlist>();
+        return Option.some(
+          yield* resolutionChanged ? withCounts(updated.value) : withMetadataCounts(updated.value),
+        );
+      }),
+    );
   });
 
 export const deletePlaylist = (ownerId: string, playlistId: string) =>

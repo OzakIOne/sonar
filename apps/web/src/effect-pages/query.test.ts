@@ -36,6 +36,7 @@ const makeTrack = (
   channels: null,
   sizeBytes: 1024,
   explicit: false,
+  favorite: false,
   playCount: 0,
   lastPlayedAt: null,
   tags: [],

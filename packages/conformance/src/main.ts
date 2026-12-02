@@ -433,6 +433,123 @@ await check("query: DSL applies precedence and parents", async () => {
   assert(asRecord(invalid.json)["code"] === "invalid_query", "wrong query error code");
 });
 
+await check("favorites: authenticated mutations and the DSL share state", async () => {
+  const trackPath = `/api/v1/tracks/${trackId}`;
+  const favoritePath = `${trackPath}/favorite`;
+  for (const operation of [
+    { method: "PUT", operationId: "addTrackFavorite" },
+    { method: "DELETE", operationId: "removeTrackFavorite" },
+  ]) {
+    const { method, operationId } = operation;
+    const savedCookie = cookie;
+    cookie = "";
+    try {
+      const anonymous = await call(method, favoritePath, { mutate: true });
+      assert(anonymous.status === 401, `${method} without session answered ${anonymous.status}`);
+      expectSchema(operationId, 401, anonymous.json, "application/problem+json");
+    } finally {
+      cookie = savedCookie;
+    }
+    const noCsrf = await call(method, favoritePath);
+    assert(noCsrf.status === 403, `${method} without CSRF answered ${noCsrf.status}`);
+    expectSchema(operationId, 403, noCsrf.json, "application/problem+json");
+    const missing = await call(
+      method,
+      "/api/v1/tracks/00000000-0000-7000-8000-000000000000/favorite",
+      { mutate: true },
+    );
+    assert(missing.status === 404, `${method} for missing track answered ${missing.status}`);
+    expectSchema(operationId, 404, missing.json, "application/problem+json");
+    assert(asRecord(missing.json)["code"] === "track_not_found", "wrong missing track code");
+  }
+
+  const assertTrack = async (favorite: boolean) => {
+    const response = await call("GET", trackPath);
+    assert(response.status === 200, `track answered ${response.status}`);
+    expectSchema("getTrack", 200, response.json);
+    const directives = response.headers
+      .get("cache-control")
+      ?.split(",")
+      .map((value) => value.trim());
+    assert(directives?.includes("private") === true, "track response cache is not private");
+    assert(directives.includes("no-store"), "track response can be stored in a cache");
+    assert(asRecord(response.json)["favorite"] === favorite, `track favorite must be ${favorite}`);
+  };
+  await assertTrack(false);
+  for (const favorite of [true, false]) {
+    const method = favorite ? "PUT" : "DELETE";
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const mutation = await call(method, favoritePath, { mutate: true });
+      assert(mutation.status === 204, `${method} favorite answered ${mutation.status}`);
+      assert(mutation.text === "", `${method} favorite returned a body`);
+    }
+    await assertTrack(favorite);
+    for (const negated of [false, true]) {
+      const result = await call("POST", "/api/v1/query", {
+        mutate: true,
+        body: { query: negated ? "-special:favorite" : "special:favorite" },
+      });
+      assert(result.status === 200, `favorite query answered ${result.status}`);
+      expectSchema("runQuery", 200, result.json);
+      const items = asArray(asRecord(result.json)["items"]).map(asRecord);
+      const match = items.find((item) => item["id"] === trackId);
+      if (favorite === negated) {
+        assert(match === undefined, "favorite query included a non-matching track");
+      } else {
+        assert(match?.["favorite"] === favorite, "favorite query omitted or misreported the track");
+      }
+    }
+  }
+});
+
+await check("query: downloaded is rejected at its predicate position", async () => {
+  const response = await call("POST", "/api/v1/query", {
+    mutate: true,
+    body: { query: "genre:rap special:downloaded" },
+  });
+  assert(response.status === 422, `downloaded query answered ${response.status}`);
+  expectSchema("runQuery", 422, response.json, "application/problem+json");
+  const problem = asRecord(response.json);
+  assert(problem["code"] === "invalid_query", "wrong downloaded query error code");
+  assert(problem["position"] === 10, "wrong downloaded query position");
+});
+
+await check("views: invalid DSL is rejected without persisting changes", async () => {
+  const viewsPath = "/api/v1/views";
+  const rejected = await call("POST", viewsPath, {
+    mutate: true,
+    body: { name: "Invalid view", query: "special:downloaded" },
+  });
+  assert(rejected.status === 422, `invalid view creation answered ${rejected.status}`);
+  expectSchema("createView", 422, rejected.json, "application/problem+json");
+  const problem = asRecord(rejected.json);
+  assert(problem["code"] === "invalid_query" && problem["position"] === 0, "wrong view error");
+
+  const created = await call("POST", viewsPath, {
+    mutate: true,
+    body: { name: "Conformance favorite view", query: "special:favorite" },
+  });
+  assert(created.status === 201, `valid view creation answered ${created.status}`);
+  expectSchema("createView", 201, created.json);
+  const id = asString(asRecord(created.json)["id"]);
+  const failedPatch = await call("PATCH", `${viewsPath}/${id}`, {
+    mutate: true,
+    body: { name: "Invalid replacement", query: "-special:downloaded" },
+  });
+  assert(failedPatch.status === 422, `invalid view update answered ${failedPatch.status}`);
+  expectSchema("updateView", 422, failedPatch.json, "application/problem+json");
+  const list = await call("GET", viewsPath);
+  assert(list.status === 200, `view list answered ${list.status}`);
+  expectSchema("listViews", 200, list.json);
+  const items = asArray(asRecord(list.json)["items"]).map(asRecord);
+  assert(!items.some((item) => item["name"] === "Invalid view"), "invalid view was persisted");
+  const current = items.find((item) => item["id"] === id);
+  assert(current?.["name"] === "Conformance favorite view", "invalid update changed the name");
+  assert(current["query"] === "special:favorite", "invalid update changed the query");
+  const removed = await call("DELETE", `${viewsPath}/${id}`, { mutate: true });
+  assert(removed.status === 204, `view deletion answered ${removed.status}`);
+});
+
 await check("playlists: manual, auto, hybrid, conflict and freeze", async () => {
   const manual = await call("POST", "/api/v1/playlists", {
     mutate: true,

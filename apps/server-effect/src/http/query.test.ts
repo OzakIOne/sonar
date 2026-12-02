@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { SqlClient } from "effect/sql";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { hashPassword } from "../auth/password.ts";
 import { databaseLayer } from "../db/database.ts";
 import { runMigrations } from "../db/migrate.ts";
 import { createWebHandler } from "./app.ts";
@@ -110,12 +111,12 @@ describe("query DSL", () => {
     await rm(`${app.filename}-shm`, { force: true });
   });
 
-  const run = async (query: string, extra: Record<string, unknown> = {}) => {
+  const run = async (query: string, session: Pick<TestApp, "cookie" | "csrf"> = app) => {
     const response = await app.handle(
       request("POST", "/api/v1/query", {
-        cookie: app.cookie,
-        csrf: app.csrf,
-        body: { query, ...extra },
+        cookie: session.cookie,
+        csrf: session.csrf,
+        body: { query },
       }),
     );
     return { status: response.status, body: await readJson(response) };
@@ -165,11 +166,56 @@ describe("query DSL", () => {
     expect(titles(range.body)).toEqual(["Nuit Blanche"]);
   });
 
+  test("keeps favorite mutations, reads and queries private to each account", async () => {
+    const passwordHash = await Effect.runPromise(hashPassword("member-password"));
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`INSERT INTO users (id, username, display_name, password_hash, role, created_at)
+          VALUES ('00000000-0000-7000-8000-00000000aaaa', 'member', 'Member', ${passwordHash}, 'member', '2026-01-01T00:00:00Z')`;
+      }).pipe(Effect.provide(databaseLayer({ filename: app.filename }))),
+    );
+    const login = await app.handle(
+      request("POST", "/api/v1/auth/login", {
+        body: { username: "member", password: "member-password" },
+      }),
+    );
+    expect(login.status).toBe(200);
+    const member = {
+      cookie:
+        login.headers
+          .getSetCookie()
+          .find((value) => value.startsWith("sonar_session="))
+          ?.split(";")[0] ?? "",
+      csrf: String((await readJson(login))["csrfToken"]),
+    };
+    const path = "/api/v1/tracks/00000000-0000-7000-8000-000000000100";
+    const favorite = async (session: Pick<TestApp, "cookie">) =>
+      (await readJson(await app.handle(request("GET", path, session))))["favorite"];
+    expect(await favorite(member)).toBe(false);
+    expect((await app.handle(request("PUT", `${path}/favorite`, member))).status).toBe(204);
+    expect(await favorite(member)).toBe(true);
+    expect(await favorite(app)).toBe(false);
+    const memberQuery = await run("special:favorite", member);
+    expect(memberQuery.status).toBe(200);
+    expect(titles(memberQuery.body)).toEqual(["Nuit Blanche"]);
+    expect(memberQuery.body["items"]).toMatchObject([{ favorite: true }]);
+    expect(titles((await run("special:favorite")).body)).toEqual([]);
+    expect((await app.handle(request("DELETE", `${path}/favorite`, app))).status).toBe(204);
+    expect(await favorite(member)).toBe(true);
+    expect((await app.handle(request("DELETE", `${path}/favorite`, member))).status).toBe(204);
+    expect(await favorite(member)).toBe(false);
+  });
+
   test("rejects invalid queries with a position", async () => {
     const unknown = await run("bogus:1");
     expect(unknown.status).toBe(422);
     expect(unknown.body["code"]).toBe("invalid_query");
     expect(String(unknown.body["detail"])).toContain("position");
+
+    const downloaded = await run("genre:rap special:downloaded");
+    expect(downloaded.status).toBe(422);
+    expect(downloaded.body).toMatchObject({ code: "invalid_query", position: 10 });
 
     const broken = await run("(genre:rap");
     expect(broken.status).toBe(422);
@@ -180,6 +226,41 @@ describe("query DSL", () => {
 
     const range = await run("energie:1..x");
     expect(range.status).toBe(422);
+  });
+
+  test("rejects new invalid views without hiding or changing a retired expression", async () => {
+    const save = (name: string, query: string) =>
+      app.handle(request("POST", "/api/v1/views", { ...app, body: { name, query } }));
+    const invalid = await save("Must not persist", "genre:rap special:downloaded");
+    expect(invalid.status).toBe(422);
+    expect(await readJson(invalid)).toMatchObject({ code: "invalid_query", position: 10 });
+    const valid = await save("Legacy", "genre:rap");
+    expect(valid.status).toBe(201);
+    const id = String((await readJson(valid))["id"]);
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`UPDATE saved_views SET query = 'special:downloaded' WHERE id = ${id}`;
+      }).pipe(Effect.provide(databaseLayer({ filename: app.filename }))),
+    );
+
+    const patch = (body: Record<string, unknown>) =>
+      app.handle(request("PATCH", `/api/v1/views/${id}`, { ...app, body }));
+    const renamed = await patch({ name: "Renamed", query: "special:downloaded" });
+    expect(renamed.status).toBe(200);
+    expect(await readJson(renamed)).toMatchObject({ name: "Renamed", query: "special:downloaded" });
+    const rejected = await patch({ name: "Must not persist", query: "-special:downloaded" });
+    expect(rejected.status).toBe(422);
+    expect(await readJson(rejected)).toMatchObject({ code: "invalid_query", position: 0 });
+    const list = await app.handle(request("GET", "/api/v1/views", app));
+    expect(await readJson(list)).toMatchObject({
+      total: 1,
+      items: [{ name: "Renamed", query: "special:downloaded" }],
+    });
+
+    const repaired = await patch({ query: "special:favorite" });
+    expect(repaired.status).toBe(200);
+    expect(await readJson(repaired)).toMatchObject({ name: "Renamed", query: "special:favorite" });
   });
 
   test("saves and reuses views", async () => {

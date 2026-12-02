@@ -205,6 +205,11 @@ export const createClient = (options: ClientOptions) => {
     tracks: (query?: Query) => request<TrackList>({ method: "GET", path: "/api/v1/tracks", query }),
     track: (trackId: string) =>
       request<Track>({ method: "GET", path: `/api/v1/tracks/${trackId}` }),
+    setFavorite: (input: { readonly trackId: string; readonly favorite: boolean }) =>
+      request<void>({
+        method: input.favorite ? "PUT" : "DELETE",
+        path: `/api/v1/tracks/${encodeURIComponent(input.trackId)}/favorite`,
+      }),
     albums: (query?: Query) => request<AlbumList>({ method: "GET", path: "/api/v1/albums", query }),
     album: (albumId: string) =>
       request<Schemas["AlbumDetail"]>({ method: "GET", path: `/api/v1/albums/${albumId}` }),

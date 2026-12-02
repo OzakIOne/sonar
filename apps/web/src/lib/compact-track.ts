@@ -44,6 +44,7 @@ export const expandTrack = (compact: CompactTrack): Track => ({
   channels: null,
   sizeBytes: 0,
   explicit: false,
+  favorite: false,
   playCount: 0,
   lastPlayedAt: null,
   tags: [],

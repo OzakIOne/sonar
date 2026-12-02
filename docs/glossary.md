@@ -8,6 +8,7 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Arbre géré | `managed tree` | Rangement canonique `/library/<AlbumArtist>/<Year> - <Album>/<NN> <Title>.<ext>`. |
 | Inbox | `inbox` | Dossier d'arrivée des fichiers téléchargés, avant import. Jamais consulté par le client. |
 | Piste | `track` | Un fichier audio possédé, avec ses métadonnées. |
+| Favori de piste | `favorite` | Relation privée entre un compte et une piste. Ce n'est ni un tag ni un téléchargement. |
 | Album | `album` | Regroupement de pistes ; porte des tags hérités. |
 | Artiste | `artist` | Créateur ; porte des tags hérités. Plusieurs artistes par piste (positions + rôle). |
 | Facette | `facet` | Axe de classement typé : genre, mood, contexte, énergie, langue, époque, version, bpm, custom. Une facette n'est jamais un préfixe de nom de tag. |

@@ -299,6 +299,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tracks/{trackId}/favorite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a track as a favorite for the current user.
+         * @description Repeating this operation preserves the original creation timestamp.
+         */
+        put: operations["addTrackFavorite"];
+        post?: never;
+        /**
+         * Remove the current user's favorite for a track.
+         * @description Succeeds if the track exists, even if it is not a favorite.
+         */
+        delete: operations["removeTrackFavorite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/search": {
         parameters: {
             query?: never;
@@ -556,7 +580,7 @@ export interface paths {
         };
         /**
          * List playlists.
-         * @description v1 returns the current user playlists; `ownerId` narrows explicitly.
+         * @description Returns the current user's playlists. `ownerId` narrows the list explicitly. An invalid stored rule does not hide the playlist. Counts are zero until the rule is repaired.
          */
         get: operations["listPlaylists"];
         put?: never;
@@ -578,7 +602,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read one playlist. */
+        /**
+         * Read one playlist.
+         * @description Returns metadata even when the stored rule is invalid. Counts are zero until the rule is repaired.
+         */
         get: operations["getPlaylist"];
         put?: never;
         post?: never;
@@ -588,7 +615,7 @@ export interface paths {
         head?: never;
         /**
          * Update a playlist.
-         * @description Partial update. Switching to `auto` or `hybrid` requires a `rule`; a stale `If-Unmodified-Since` answers 409 `stale_write`.
+         * @description Partial update. Switching to `auto` or `hybrid` requires a `rule`. An invalid replacement rule answers 422 without updating metadata. Metadata edits may leave an invalid stored rule unchanged; counts are then zero. A stale `If-Unmodified-Since` answers 409 `stale_write`.
          */
         patch: operations["updatePlaylist"];
         trace?: never;
@@ -602,7 +629,7 @@ export interface paths {
         };
         /**
          * List resolved playlist items.
-         * @description In `auto` and `hybrid` modes the items are resolved from the rule, then exclusions and pins are applied.
+         * @description In `auto` and `hybrid` modes the items are resolved from the rule, then exclusions and pins are applied. An invalid rule answers 422 `invalid_query` with `position`.
          */
         get: operations["listPlaylistItems"];
         put?: never;
@@ -713,7 +740,10 @@ export interface paths {
         delete: operations["deleteView"];
         options?: never;
         head?: never;
-        /** Update a saved view. */
+        /**
+         * Update a saved view.
+         * @description An invalid replacement query answers 422 without updating the view. Metadata edits may leave an invalid stored query unchanged.
+         */
         patch: operations["updateView"];
         trace?: never;
     };
@@ -1261,7 +1291,7 @@ export interface components {
          * @description Exact `special:` vocabulary from domain §4; exposed through `QueryResult.special` for client builders and validators.
          * @enum {string}
          */
-        SpecialFilter: "untagged" | "explicit" | "favorite" | "downloaded" | "missing";
+        SpecialFilter: "untagged" | "explicit" | "favorite" | "missing";
         /** @enum {string} */
         TagValueType: "enum" | "number" | "date" | "text";
         /**
@@ -1430,6 +1460,8 @@ export interface components {
             channels: number | null;
             sizeBytes: number;
             explicit: boolean;
+            /** @description Whether the requesting user marked this track as a favorite. */
+            favorite: boolean;
             /** @description Effective play count for the requesting user. */
             playCount: number;
             lastPlayedAt: components["schemas"]["Timestamp"] | null;
@@ -2718,6 +2750,60 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    addTrackFavorite: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                trackId: components["parameters"]["TrackIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The track is a favorite. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    removeTrackFavorite: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                trackId: components["parameters"]["TrackIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The track is not a favorite. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalServerError"];
         };
     };

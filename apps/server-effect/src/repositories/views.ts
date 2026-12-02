@@ -1,6 +1,7 @@
 import { Effect, Option } from "effect";
 import { SqlClient } from "effect/sql";
 import { nowIso, uuidv7 } from "../ids.ts";
+import { validateQuery } from "../library/query.ts";
 
 export interface SavedView {
   readonly id: string;
@@ -58,6 +59,7 @@ export const createView = (input: {
   readonly sort: string | null;
 }) =>
   Effect.gen(function* () {
+    yield* validateQuery({ query: input.query, userId: input.ownerId });
     const sql = yield* SqlClient.SqlClient;
     const id = uuidv7();
     const timestamp = nowIso();
@@ -78,17 +80,24 @@ export const updateView = (
   },
 ) =>
   Effect.gen(function* () {
-    const existing = yield* getView(ownerId, viewId);
-    if (Option.isNone(existing)) return Option.none<SavedView>();
     const sql = yield* SqlClient.SqlClient;
-    yield* sql`
-      UPDATE saved_views SET
-        name = ${input.name ?? existing.value.name},
-        query = ${input.query ?? existing.value.query},
-        sort = ${input.sort === undefined ? existing.value.sort : input.sort},
-        updated_at = ${nowIso()}
-      WHERE id = ${viewId} AND owner_id = ${ownerId}`;
-    return yield* getView(ownerId, viewId);
+    return yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const existing = yield* getView(ownerId, viewId);
+        if (Option.isNone(existing)) return Option.none<SavedView>();
+        if (input.query !== undefined && input.query !== existing.value.query) {
+          yield* validateQuery({ query: input.query, userId: ownerId });
+        }
+        yield* sql`
+          UPDATE saved_views SET
+            name = ${input.name ?? existing.value.name},
+            query = ${input.query ?? existing.value.query},
+            sort = ${input.sort === undefined ? existing.value.sort : input.sort},
+            updated_at = ${nowIso()}
+          WHERE id = ${viewId} AND owner_id = ${ownerId}`;
+        return yield* getView(ownerId, viewId);
+      }),
+    );
   });
 
 export const deleteView = (ownerId: string, viewId: string) =>

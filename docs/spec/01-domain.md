@@ -39,7 +39,9 @@ Ce document est **normatif**. `openapi.yaml`, le schéma SQL et la suite de conf
 
 ### Track
 
-`id, title, albumId, albumTitle, artists[] (id, name, role), trackNo, discNo, durationMs, addedAt, releaseDate, isrc, mbid, path (absolu serveur), format (flac|m4a|mp3|opus|ogg|wav), bitRate, sampleRate, channels, sizeBytes, explicit, playCount, lastPlayedAt, tags[]`
+`id, title, albumId, albumTitle, artists[] (id, name, role), trackNo, discNo, durationMs, addedAt, releaseDate, isrc, mbid, path (absolu serveur), format (flac|m4a|mp3|opus|ogg|wav), bitRate, sampleRate, channels, sizeBytes, explicit, favorite, playCount, lastPlayedAt, tags[]`
+
+`favorite` indique si le compte qui lit la piste l'a ajoutée à ses favoris. `PUT /api/v1/tracks/{trackId}/favorite` ajoute la relation, `DELETE` la retire. Ces mutations idempotentes exigent une session et un jeton CSRF. Elles répondent `204` si la piste existe, `404 track_not_found` sinon. Voir la [spec P0](features/P0-track-favorites.md).
 
 ### Tag
 
@@ -127,7 +129,7 @@ quoted    := '"' *any '"'
 | `tag` | tag | n'importe quelle facette |
 | `added`, `released`, `played` | date | absolu ISO ou relatif `-30d` |
 | `playcount` | number | comparable |
-| `special` | enum | `untagged, explicit, favorite, downloaded, missing` |
+| `special` | enum | `untagged, explicit, favorite, missing` |
 | `title`, `artist`, `album` | texte | sous-chaîne insensible à la casse et aux accents |
 | `isrc`, `mbid` | texte | exact |
 
@@ -137,6 +139,8 @@ quoted    := '"' *any '"'
 - Négation = **absence** d'assertion (piste, album et artiste confondus). Pas de « deny » en v1.
 - Dates relatives : `-30d` = il y a 30 jours ou moins. `released>=2020` = année ≥ 2020.
 - `special:untagged` = aucune assertion effective (héritage inclus).
+- `special:favorite` = la piste est favorite du compte qui exécute la requête. Une règle de playlist s'évalue pour son propriétaire.
+- `special:downloaded` est invalide. Les pistes téléchargées hors ligne sont propres au navigateur.
 - Tri : `sort:added-` (défaut `sort:added-`), `sort:artist+`, `sort:bpm-`, `sort:playcount-`, `sort:random`. `limit:` 1–500, défaut 200.
 - Toute requête invalide → 422 `invalid_query` avec `position`.
 - `POST /query` exécute sans persister ; `POST /views` persiste une requête nommée.

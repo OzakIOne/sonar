@@ -294,6 +294,14 @@ CREATE TABLE idempotency_keys (
   PRIMARY KEY (endpoint, key)
 );
 
+CREATE TABLE track_favorites (
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  track_id TEXT NOT NULL REFERENCES tracks (id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, track_id)
+);
+CREATE INDEX track_favorites_track ON track_favorites (track_id);
+
 CREATE TABLE plays (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,

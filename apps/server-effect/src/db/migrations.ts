@@ -50,7 +50,20 @@ const lidarrProvider = Effect.gen(function* () {
   yield* sql.unsafe("CREATE INDEX acquisition_status ON acquisition_requests (status, created_at)");
 });
 
+const trackFavorites = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS track_favorites (
+      user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      track_id TEXT NOT NULL REFERENCES tracks (id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, track_id)
+    )`;
+  yield* sql`CREATE INDEX IF NOT EXISTS track_favorites_track ON track_favorites (track_id)`;
+});
+
 export const migrations = {
   "1_initial_schema": initialSchema,
   "2_lidarr_provider": lidarrProvider,
+  "3_track_favorites": trackFavorites,
 };

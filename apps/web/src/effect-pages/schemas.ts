@@ -37,6 +37,7 @@ export const Track = Schema.Struct({
   channels: Schema.NullOr(Schema.Number),
   sizeBytes: Schema.Number,
   explicit: Schema.Boolean,
+  favorite: Schema.Boolean,
   playCount: Schema.Number,
   lastPlayedAt: Schema.NullOr(Schema.String),
   tags: Schema.mutable(

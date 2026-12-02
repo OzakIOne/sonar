@@ -23,6 +23,7 @@ describe("initial migration", () => {
     expect(result.applied.map(([id, name]) => [id, name])).toEqual([
       [1, "initial_schema"],
       [2, "lidarr_provider"],
+      [3, "track_favorites"],
     ]);
     expect(result.facets.map((facet) => facet.key)).toEqual([
       "bpm",
@@ -37,7 +38,39 @@ describe("initial migration", () => {
     ]);
     expect(result.foreignKeys[0]?.foreign_keys).toBe(1);
     expect(result.tables.map((table) => table.name)).toEqual(
-      expect.arrayContaining(["tracks", "playlists", "tag_parents", "effect_sql_migrations"]),
+      expect.arrayContaining([
+        "tracks",
+        "playlists",
+        "tag_parents",
+        "effect_sql_migrations",
+        "track_favorites",
+      ]),
     );
+  });
+
+  test("adds favorites on upgrade without rewriting saved expressions", async () => {
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* runMigrations;
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`DROP TABLE track_favorites`;
+        yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id = 3`;
+        yield* sql`INSERT INTO users (id, username, display_name, password_hash, role, created_at)
+          VALUES ('owner', 'owner', 'Owner', 'hash', 'owner', '2026-01-01T00:00:00Z')`;
+        yield* sql`INSERT INTO saved_views (id, owner_id, name, query, created_at, updated_at)
+          VALUES ('view', 'owner', 'Downloaded', 'special:downloaded', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`;
+        yield* sql`INSERT INTO playlists (id, owner_id, name, mode, rule, created_at, updated_at)
+          VALUES ('playlist', 'owner', 'Online', 'auto', '-special:downloaded', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`;
+        const applied = yield* runMigrations;
+        const views = yield* sql<{ query: string }>`SELECT query FROM saved_views`;
+        const playlists = yield* sql<{ rule: string }>`SELECT rule FROM playlists`;
+        const favorites = yield* sql`SELECT * FROM track_favorites`;
+        return { applied, views, playlists, favorites };
+      }).pipe(Effect.provide(databaseLayer({ filename: ":memory:" }))),
+    );
+    expect(result.applied).toEqual([[3, "track_favorites"]]);
+    expect(result.views).toEqual([{ query: "special:downloaded" }]);
+    expect(result.playlists).toEqual([{ rule: "-special:downloaded" }]);
+    expect(result.favorites).toEqual([]);
   });
 });

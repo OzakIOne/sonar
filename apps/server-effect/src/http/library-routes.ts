@@ -1,29 +1,16 @@
 import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
-import { requireSession } from "../auth/service.ts";
+import { ServerConfig } from "../auth/server-config.ts";
 import * as read from "../library/read.ts";
 import { exportLibrary } from "../library/export.ts";
+import { setTrackFavorite } from "../repositories/track-favorites.ts";
+import { requireCsrf, requireUser } from "./guards.ts";
 import { integerParam, limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
 
 const urlOf = (request: HttpServerRequest.HttpServerRequest): URL =>
   new URL(request.url, "http://localhost");
-
-const sessionOf = (request: HttpServerRequest.HttpServerRequest, config: ServerConfigShape) => {
-  const token = request.cookies[config.sessionCookie];
-  return token;
-};
-
-const requireUser = (request: HttpServerRequest.HttpServerRequest, config: ServerConfigShape) =>
-  Effect.gen(function* () {
-    const token = sessionOf(request, config);
-    if (token === undefined) {
-      return yield* Effect.fail(httpError(401, "unauthenticated", "Session cookie required"));
-    }
-    return yield* requireSession(token);
-  });
 
 const pathParam = (url: URL): string => url.pathname.slice(url.pathname.lastIndexOf("/") + 1);
 
@@ -177,6 +164,30 @@ export const getTrackRoute = HttpRouter.add(
   ),
 );
 
+const trackFavoritePath = HttpRouter.schemaPathParams(Schema.Struct({ trackId: Schema.String }));
+
+const trackFavoriteRoute = (method: "PUT" | "DELETE") =>
+  HttpRouter.add(
+    method,
+    "/api/v1/tracks/:trackId/favorite",
+    respond(
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest;
+        const config = yield* ServerConfig;
+        const session = yield* requireUser(request, config);
+        yield* requireCsrf(request, config, session.token);
+        const { trackId } = yield* trackFavoritePath;
+        const exists = yield* setTrackFavorite({
+          userId: session.user.id,
+          trackId,
+          favorite: method === "PUT",
+        });
+        if (!exists) return yield* Effect.fail(httpError(404, "track_not_found", "Unknown track"));
+        return HttpServerResponse.empty({ status: 204 });
+      }),
+    ),
+  );
+
 const SearchTypes = Schema.Array(Schema.Literals(["track", "album", "artist", "tag"]));
 
 export const searchRoute = HttpRouter.add(
@@ -219,5 +230,7 @@ export const libraryRoutes = Layer.mergeAll(
   getAlbumRoute,
   listTracksRoute,
   getTrackRoute,
+  trackFavoriteRoute("PUT"),
+  trackFavoriteRoute("DELETE"),
   searchRoute,
 );

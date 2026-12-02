@@ -96,6 +96,19 @@ describe("api client against the real handler", () => {
     expect(resolved.items[0]?.track.title).toBe("Nuit Blanche");
   });
 
+  test("sets and clears the favorite through the typed client", async () => {
+    await client.auth.setup({ username: "owner", password: "correct horse" });
+    const initial = await client.library.track(TRACK_ID);
+    expect(initial.favorite).toBe(false);
+
+    await client.library.setFavorite({ trackId: TRACK_ID, favorite: true });
+    const result = await client.views.run({ query: "special:favorite" });
+    expect(result.items).toMatchObject([{ id: TRACK_ID, favorite: true }]);
+
+    await client.library.setFavorite({ trackId: TRACK_ID, favorite: false });
+    expect((await client.library.track(TRACK_ID)).favorite).toBe(false);
+  });
+
   test("surfaces problem codes as typed errors", async () => {
     await client.auth.setup({ username: "owner", password: "correct horse" });
     const error = await client.library.tracks({ sort: "bogus" }).catch((caught: unknown) => caught);

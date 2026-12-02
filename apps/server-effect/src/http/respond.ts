@@ -63,5 +63,12 @@ export const respond = <E, R>(
         durationMs: Math.round(Duration.toMillis(duration)),
       }),
     );
+    if (
+      method === "GET" &&
+      path.startsWith("/api/v1/") &&
+      response.headers["content-type"]?.startsWith("application/json") === true
+    ) {
+      response = HttpServerResponse.setHeader(response, "cache-control", "private, no-store");
+    }
     return HttpServerResponse.setHeader(response, "x-request-id", requestId);
   });

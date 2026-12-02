@@ -131,9 +131,9 @@ export const getPlaylistRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       const session = yield* requireUser(request, config);
-      const resolved = yield* playlists.getResolved(session.user.id, playlistIdOf(urlOf(request)));
-      if (Option.isNone(resolved)) return yield* Effect.fail(notFound);
-      return yield* HttpServerResponse.json(resolved.value.playlist);
+      const playlist = yield* playlists.getPlaylist(session.user.id, playlistIdOf(urlOf(request)));
+      if (Option.isNone(playlist)) return yield* Effect.fail(notFound);
+      return yield* HttpServerResponse.json(playlist.value);
     }),
   ),
 );

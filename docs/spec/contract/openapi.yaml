@@ -13,7 +13,9 @@ info:
     of 200. Errors use `application/problem+json` and a stable `code`.
     Mutations require the `X-Sonar-CSRF` header, except the two bootstrap
     operations `POST /auth/setup` and `POST /auth/login`, which run before any
-    CSRF token can exist (documented on each operation). This file is derived
+    CSRF token can exist (documented on each operation). GET responses with
+    `application/json` under `/api/v1` use `Cache-Control: private, no-store`.
+    This file is derived
     from `docs/spec/01-domain.md`; that document wins on divergence.
 servers:
   - url: http://localhost:8080
@@ -429,6 +431,35 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/tracks/{trackId}/favorite:
+    put:
+      tags: [Library]
+      operationId: addTrackFavorite
+      summary: Mark a track as a favorite for the current user.
+      description: Repeating this operation preserves the original creation timestamp.
+      parameters:
+        - $ref: "#/components/parameters/TrackIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "204": { description: The track is a favorite. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    delete:
+      tags: [Library]
+      operationId: removeTrackFavorite
+      summary: Remove the current user's favorite for a track.
+      description: Succeeds if the track exists, even if it is not a favorite.
+      parameters:
+        - $ref: "#/components/parameters/TrackIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "204": { description: The track is not a favorite. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalServerError" }
   /api/v1/search:
     get:
@@ -870,7 +901,9 @@ paths:
       tags: [Playlists]
       operationId: listPlaylists
       summary: List playlists.
-      description: v1 returns the current user playlists; `ownerId` narrows explicitly.
+      description: >
+        Returns the current user's playlists. `ownerId` narrows the list explicitly.
+        An invalid stored rule does not hide the playlist. Counts are zero until the rule is repaired.
       parameters:
         - name: mode
           in: query
@@ -927,6 +960,7 @@ paths:
       tags: [Playlists]
       operationId: getPlaylist
       summary: Read one playlist.
+      description: Returns metadata even when the stored rule is invalid. Counts are zero until the rule is repaired.
       parameters:
         - $ref: "#/components/parameters/PlaylistIdParam"
       responses:
@@ -943,7 +977,11 @@ paths:
       tags: [Playlists]
       operationId: updatePlaylist
       summary: Update a playlist.
-      description: Partial update. Switching to `auto` or `hybrid` requires a `rule`; a stale `If-Unmodified-Since` answers 409 `stale_write`.
+      description: >
+        Partial update. Switching to `auto` or `hybrid` requires a `rule`.
+        An invalid replacement rule answers 422 without updating metadata.
+        Metadata edits may leave an invalid stored rule unchanged; counts are then zero.
+        A stale `If-Unmodified-Since` answers 409 `stale_write`.
       parameters:
         - $ref: "#/components/parameters/PlaylistIdParam"
         - $ref: "#/components/parameters/CsrfToken"
@@ -987,7 +1025,9 @@ paths:
       tags: [Playlists]
       operationId: listPlaylistItems
       summary: List resolved playlist items.
-      description: In `auto` and `hybrid` modes the items are resolved from the rule, then exclusions and pins are applied.
+      description: >
+        In `auto` and `hybrid` modes the items are resolved from the rule, then
+        exclusions and pins are applied. An invalid rule answers 422 `invalid_query` with `position`.
       parameters:
         - $ref: "#/components/parameters/PlaylistIdParam"
         - name: origin
@@ -1176,6 +1216,7 @@ paths:
       tags: [Views]
       operationId: updateView
       summary: Update a saved view.
+      description: An invalid replacement query answers 422 without updating the view. Metadata edits may leave an invalid stored query unchanged.
       parameters:
         - $ref: "#/components/parameters/ViewIdParam"
         - $ref: "#/components/parameters/CsrfToken"
@@ -2402,7 +2443,7 @@ components:
     SpecialFilter:
       type: string
       description: Exact `special:` vocabulary from domain §4; exposed through `QueryResult.special` for client builders and validators.
-      enum: ["untagged", "explicit", "favorite", "downloaded", "missing"]
+      enum: ["untagged", "explicit", "favorite", "missing"]
     TagValueType:
       type: string
       enum: ["enum", "number", "date", "text"]
@@ -2627,7 +2668,7 @@ components:
               items: { $ref: "#/components/schemas/Track" }
     Track:
       type: object
-      required: [id, title, albumId, albumTitle, coverId, artists, trackNo, discNo, durationMs, addedAt, releaseDate, isrc, mbid, path, format, bitRate, sampleRate, channels, sizeBytes, explicit, playCount, lastPlayedAt, tags]
+      required: [id, title, albumId, albumTitle, coverId, artists, trackNo, discNo, durationMs, addedAt, releaseDate, isrc, mbid, path, format, bitRate, sampleRate, channels, sizeBytes, explicit, favorite, playCount, lastPlayedAt, tags]
       properties:
         id: { $ref: "#/components/schemas/Uuid" }
         title: { type: string }
@@ -2672,6 +2713,9 @@ components:
           minimum: 1
         sizeBytes: { type: integer, minimum: 0 }
         explicit: { type: boolean }
+        favorite:
+          type: boolean
+          description: Whether the requesting user marked this track as a favorite.
         playCount:
           type: integer
           minimum: 0

@@ -38,6 +38,7 @@ const track: typeof Track.Type = {
   channels: null,
   sizeBytes: 1,
   explicit: false,
+  favorite: false,
   playCount: 0,
   lastPlayedAt: null,
   version: null,

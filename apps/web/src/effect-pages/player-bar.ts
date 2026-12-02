@@ -4,6 +4,7 @@ import { Drawer } from "@effect/ui-kit";
 import type { Track } from "@sonar/api-client";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema, Stream } from "effect";
+import { api } from "../lib/client.ts";
 import { countLabel, formatDuration, formatTotalDuration } from "../lib/format.ts";
 import {
   cycleRate,
@@ -35,7 +36,10 @@ import {
   playerShortcuts,
   type Shortcut,
 } from "../lib/shortcuts.ts";
+import { ShowToast } from "../lib/toast.ts";
 import { CoverArt } from "./cover-art.ts";
+import { FavoriteButton, FavoriteChange, FavoriteKey, TrackFavorite } from "./favorite-button.ts";
+import { ApiFailure, fetchFailure } from "./queries.ts";
 
 const t = createTranslator("fr");
 
@@ -103,6 +107,9 @@ export const PlayerBarMessage = UiSchema.TaggedEnum({
   ClickedHelp: {},
   ClickedPanelClose: {},
   ClickedDuration: {},
+  ToggledFavorite: FavoriteChange,
+  SucceededSaveFavorite: FavoriteKey,
+  FailedSaveFavorite: FavoriteKey,
   RequestedOpenSheet: {},
   RequestedCloseSheet: {},
   SeekedBackward: {},
@@ -124,7 +131,7 @@ const nowPlaying = (track: Track | null): typeof NowPlaying.Type =>
         trackId: track.id,
         title: track.title,
         artists: track.artists.map((artist) => ({ id: artist.id, name: artist.name })),
-        albumId: track.albumId ?? null,
+        albumId: track.albumId.length > 0 ? track.albumId : null,
         albumTitle: track.albumTitle ?? null,
         coverId: track.coverId,
         durationMs: track.durationMs,
@@ -232,6 +239,20 @@ const capLabel = (cap: string): string => {
   if (cap === "Enter") return t("player.key.enter");
   return cap;
 };
+
+const favoriteKey = ({ userId, trackId }: { userId: string; trackId: string }) =>
+  JSON.stringify([userId, trackId]);
+
+class SaveFavorite extends Command.Service<SaveFavorite>()("player/SaveFavorite", {
+  args: FavoriteChange,
+  success: Schema.Void,
+  error: ApiFailure,
+  invalidates: ({ userId, trackId }) => [TrackFavorite.entry({ userId, trackId })],
+}) {
+  static readonly layer = this.toLayer(({ trackId, favorite }) =>
+    fetchFailure(() => api.library.setFavorite({ trackId, favorite })),
+  );
+}
 
 const TogglePlayback = Command.make("TogglePlayback", {}, () =>
   Effect.sync(() => {
@@ -483,8 +504,9 @@ const helpContent = <Msg>(h: Html.H<Msg>) =>
     ),
   );
 
-export const PlayerBar = Html.component({
+const PlayerBarDefinition = Html.component({
   name: "PlayerBar",
+  props: Schema.Struct({ userId: Schema.optionalKey(Schema.String) }),
   model: Schema.Struct({
     track: NowPlaying,
     playing: Schema.Boolean,
@@ -507,6 +529,7 @@ export const PlayerBar = Html.component({
     helpOpen: Schema.Boolean,
     panelVia: PanelVia,
     sheetOpen: Schema.Boolean,
+    savingFavorites: Schema.Array(Schema.String),
   }),
   message: PlayerBarMessage,
   restore: false,
@@ -535,6 +558,7 @@ export const PlayerBar = Html.component({
       helpOpen: false,
       panelVia: "pointer",
       sheetOpen: false,
+      savingFavorites: [],
     };
   },
   head: ({ model }) =>
@@ -563,6 +587,32 @@ export const PlayerBar = Html.component({
         $.evolve({ helpOpen: !$.model.helpOpen, queueOpen: false, panelVia: "pointer" }),
       ClickedPanelClose: () => $.evolve({ queueOpen: false, helpOpen: false }),
       ClickedDuration: () => $.evolve({ showRemaining: !$.model.showRemaining }),
+      ToggledFavorite: ({ userId, trackId, favorite }) => {
+        if (userId !== $.props.userId || trackId !== $.model.track?.trackId) return $.model;
+        const key = favoriteKey({ userId, trackId });
+        if ($.model.savingFavorites.includes(key)) return $.model;
+        return $.evolve({ savingFavorites: [...$.model.savingFavorites, key] }).run(
+          SaveFavorite.make({ userId, trackId, favorite }).pipe(
+            Command.match({
+              onSuccess: () => PlayerBarMessage.SucceededSaveFavorite({ userId, trackId }),
+              onFailure: () => PlayerBarMessage.FailedSaveFavorite({ userId, trackId }),
+            }),
+            Command.afterRefetch("5 seconds"),
+          ),
+        );
+      },
+      SucceededSaveFavorite: (target) =>
+        $.evolve({
+          savingFavorites: $.model.savingFavorites.filter((key) => key !== favoriteKey(target)),
+        }),
+      FailedSaveFavorite: (target) => {
+        const step = $.evolve({
+          savingFavorites: $.model.savingFavorites.filter((key) => key !== favoriteKey(target)),
+        });
+        return target.userId === $.props.userId
+          ? step.run(ShowToast.make({ message: t("player.favoriteFailed"), tone: "danger" }))
+          : step;
+      },
       RequestedOpenSheet: () => $.evolve({ sheetOpen: true, queueOpen: false, helpOpen: false }),
       RequestedCloseSheet: () => $.evolve({ sheetOpen: false }),
       SeekedBackward: () => $.run(SeekBySeconds.make({ delta: -SkipSeconds })),
@@ -825,6 +875,17 @@ export const PlayerBar = Html.component({
               .children(track.albumTitle),
     );
 
+    const favorite = (surface: "desktop" | "mobile") => {
+      if (h.props.userId === undefined) return undefined;
+      const target = { userId: h.props.userId, trackId: track.trackId };
+      const key = favoriteKey(target);
+      return FavoriteButton(h, {
+        key: `${surface}:${key}`,
+        props: { ...target, saving: model.savingFavorites.includes(key) },
+        onEmit: { Toggled: PlayerBarMessage.ToggledFavorite },
+      });
+    };
+
     const now = h.div.class("player-now").children(
       album === null
         ? h.span.class("player-cover").children(coverOf(h, track, "sm"))
@@ -845,6 +906,7 @@ export const PlayerBar = Html.component({
                 .children(track.title),
           byline,
         ),
+      favorite("desktop"),
     );
 
     const side = h.div.class("player-side").children(
@@ -960,7 +1022,9 @@ export const PlayerBar = Html.component({
                 ),
                 timeline,
                 transport,
-                h.div.class("player-sheet-tools").children(rateButton, volumeGroup),
+                h.div
+                  .class("player-sheet-tools")
+                  .children(favorite("mobile"), rateButton, volumeGroup),
               ),
             ),
           ),
@@ -1043,3 +1107,5 @@ export const PlayerBar = Html.component({
     );
   },
 });
+
+export const PlayerBar = PlayerBarDefinition.pipe(Component.provide(SaveFavorite.layer));

@@ -221,6 +221,51 @@ describe("playlists", () => {
     expect(again.status).toBe(200);
   });
 
+  test("keeps metadata available and rolls back failed repairs of a retired rule", async () => {
+    const created = await create({ name: "Legacy", mode: "auto", rule: "genre:rap-fr" });
+    const valid = await create({ name: "Manual", items: [{ trackId: TRACK_A }] });
+    expect(created.status).toBe(201);
+    expect(valid.status).toBe(201);
+    const id = String(created.body["id"]);
+    const path = `/api/v1/playlists/${id}`;
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`UPDATE playlists SET rule = 'special:downloaded' WHERE id = ${id}`;
+      }).pipe(Effect.provide(databaseLayer({ filename: app.filename }))),
+    );
+
+    const collection = await app.handle(
+      request("GET", "/api/v1/playlists?sort=-itemCount", auth()),
+    );
+    expect(collection.status).toBe(200);
+    expect((await readJson(collection))["items"]).toMatchObject([
+      { name: "Manual", itemCount: 1 },
+      { name: "Legacy", itemCount: 0, rule: "special:downloaded" },
+    ]);
+    const detail = await app.handle(request("GET", path, auth()));
+    expect(detail.status).toBe(200);
+    expect(await readJson(detail)).toMatchObject({ name: "Legacy", rule: "special:downloaded" });
+    const resolve = await app.handle(request("POST", `${path}/resolve`, mutate()));
+    expect(resolve.status).toBe(422);
+    expect(await readJson(resolve)).toMatchObject({ code: "invalid_query", position: 0 });
+
+    const patch = (body: Record<string, unknown>) =>
+      app.handle(request("PATCH", path, { ...mutate(), body }));
+    const renamed = await patch({ name: "Renamed", rule: "special:downloaded" });
+    expect(renamed.status).toBe(200);
+    expect(await readJson(renamed)).toMatchObject({ name: "Renamed", rule: "special:downloaded" });
+    const rejected = await patch({ name: "Must not persist", rule: "bpm>abc" });
+    expect(rejected.status).toBe(422);
+    const after = await app.handle(request("GET", path, auth()));
+    expect(await readJson(after)).toMatchObject({ name: "Renamed", rule: "special:downloaded" });
+
+    const repaired = await patch({ rule: "genre:rap-fr" });
+    expect(repaired.status).toBe(200);
+    expect(await readJson(repaired)).toMatchObject({ rule: "genre:rap-fr", itemCount: 1 });
+    expect((await app.handle(request("POST", `${path}/resolve`, mutate()))).status).toBe(200);
+  });
+
   test("rejects invalid rules and unknown playlists", async () => {
     const invalid = await create({ name: "Cassée", mode: "auto", rule: "bogus:1" });
     expect(invalid.status).toBe(422);

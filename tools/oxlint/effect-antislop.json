@@ -2,65 +2,85 @@
   "jsPlugins": ["./effect-antislop.mjs"],
   "rules": {
     "effect-antislop/no-domain-effect-run": [
-      "warn",
+      "error",
       {
-        "domainPaths": [
-          "/apps/server-effect/src/library/",
-          "/apps/server-effect/src/auth/",
-          "/apps/server-effect/src/media/",
-          "/apps/server-effect/src/scrobble/",
-          "/apps/server-effect/src/acquisition/",
-          "/apps/server-effect/src/imports/",
-          "/apps/server-effect/src/repositories/",
-          "/apps/server-effect/src/plugins/"
-        ],
-        "excludePaths": ["/test/", "/tests/", ".test.ts", "/fixtures/"]
+        "domainPaths": ["/apps/server-effect/src/", "/apps/web/src/", "/packages/api-client/src/"],
+        "excludePaths": [
+          "/apps/server-effect/src/main.ts",
+          "/apps/server-effect/src/cli/",
+          "/apps/server-effect/src/background/runtime.ts",
+          "/apps/web/src/main.ts",
+          "/test/",
+          "/tests/",
+          ".test.ts",
+          "/fixtures/",
+          "/generated.ts"
+        ]
       }
     ],
     "effect-antislop/no-effect-context-reprovide": [
-      "warn",
+      "error",
       {
-        "implementationPaths": ["/apps/server-effect/src/"]
+        "implementationPaths": [
+          "/apps/server-effect/src/",
+          "/apps/web/src/",
+          "/packages/api-client/src/"
+        ],
+        "excludePaths": ["/test/", "/tests/", ".test.ts", "/fixtures/", "/generated.ts"]
       }
     ],
     "effect-antislop/no-catch-if-tagged-error": [
-      "warn",
+      "error",
       {
-        "implementationPaths": ["/apps/server-effect/src/"]
+        "implementationPaths": [
+          "/apps/server-effect/src/",
+          "/apps/web/src/",
+          "/packages/api-client/src/"
+        ],
+        "excludePaths": ["/test/", "/tests/", ".test.ts", "/fixtures/", "/generated.ts"]
       }
     ],
     "effect-antislop/no-service-flat-map-facade": [
-      "warn",
+      "error",
       {
-        "implementationPaths": ["/apps/server-effect/src/"]
+        "implementationPaths": [
+          "/apps/server-effect/src/",
+          "/apps/web/src/",
+          "/packages/api-client/src/"
+        ],
+        "excludePaths": ["/test/", "/tests/", ".test.ts", "/fixtures/", "/generated.ts"],
+        "serviceNames": ["ServerConfig", "BackgroundRuntime", "PluginHost", "Toasts"]
       }
     ],
     "effect-antislop/no-fallible-database-promise": [
-      "warn",
+      "error",
       {
-        "databasePaths": ["/apps/server-effect/src/db/", "/apps/server-effect/src/repositories/"]
+        "databasePaths": ["/apps/server-effect/src/db/", "/apps/server-effect/src/repositories/"],
+        "excludePaths": ["/test/", "/tests/", ".test.ts", "/fixtures/"]
       }
     ],
     "effect-antislop/no-untyped-readable-stream-error": [
-      "warn",
+      "error",
       {
-        "streamPaths": ["/apps/server-effect/src/"]
+        "streamPaths": ["/apps/server-effect/src/", "/apps/web/src/", "/packages/api-client/src/"],
+        "excludePaths": ["/test/", "/tests/", ".test.ts", "/fixtures/", "/generated.ts"]
       }
     ],
     "effect-antislop/no-sequential-effect-yield-in-loop": [
-      "warn",
+      "error",
       {
-        "domainPaths": [
-          "/apps/server-effect/src/library/",
-          "/apps/server-effect/src/auth/",
-          "/apps/server-effect/src/media/",
-          "/apps/server-effect/src/scrobble/",
-          "/apps/server-effect/src/acquisition/",
-          "/apps/server-effect/src/imports/",
-          "/apps/server-effect/src/repositories/",
-          "/apps/server-effect/src/plugins/"
-        ],
-        "excludePaths": ["/test/", "/tests/", ".test.ts", "/fixtures/"]
+        "domainPaths": ["/apps/server-effect/src/", "/apps/web/src/", "/packages/api-client/src/"],
+        "excludePaths": [
+          "/apps/server-effect/src/main.ts",
+          "/apps/server-effect/src/cli/",
+          "/apps/server-effect/src/background/runtime.ts",
+          "/apps/web/src/main.ts",
+          "/test/",
+          "/tests/",
+          ".test.ts",
+          "/fixtures/",
+          "/generated.ts"
+        ]
       }
     ]
   }

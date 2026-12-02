@@ -18,7 +18,9 @@
     "check": "pnpm lint && pnpm lint:effect && pnpm typecheck && pnpm test && pnpm fmt:check && ruby scripts/check-contract.rb",
     "mcp": "pnpm --filter @sonar/mcp start",
     "mcp:http": "pnpm --filter @sonar/mcp start:http",
-    "lint:effect": "oxlint --config tools/oxlint/effect-antislop.json --deny-warnings apps/server-effect/src apps/mcp/src plugins"
+    "lint:effect": "oxlint --config tools/oxlint/effect-antislop.json --deny-warnings apps/server-effect/src apps/web/src packages/api-client/src",
+    "lint:effect:ast": "ast-grep scan --config tools/ast-grep/sgconfig.yml apps/server-effect/src apps/web/src packages/api-client/src",
+    "test:effect:ast": "ast-grep test --config tools/ast-grep/sgconfig.yml --skip-snapshot-tests"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.10.2",

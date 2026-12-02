@@ -412,7 +412,6 @@ export const effectiveAssertions = (target: TargetType, id: string) =>
       const artistRows = yield* sql<{ artist_id: string }>`
         SELECT artist_id FROM track_artists WHERE track_id = ${id}`;
       // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- inheritance order is part of the result
-      // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- inheritance order is part of the result
       for (const artist of artistRows) {
         collected.push({
           rows: yield* readAssertions("artist", artist.artist_id),

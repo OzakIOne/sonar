@@ -31,11 +31,14 @@ const readJson = async (response: Response): Promise<Record<string, unknown>> =>
 const request = (
   method: string,
   path: string,
-  options: { cookie?: string; csrf?: string; body?: unknown } = {},
+  options: { cookie?: string; csrf?: string; body?: unknown; ifUnmodifiedSince?: string } = {},
 ): Request => {
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (options.cookie !== undefined) headers["cookie"] = options.cookie;
   if (options.csrf !== undefined) headers["x-sonar-csrf"] = options.csrf;
+  if (options.ifUnmodifiedSince !== undefined) {
+    headers["if-unmodified-since"] = options.ifUnmodifiedSince;
+  }
   const init: RequestInit = { method, headers };
   if (options.body !== undefined) init.body = JSON.stringify(options.body);
   return new Request(`http://localhost${path}`, init);
@@ -255,8 +258,9 @@ describe("playlists", () => {
     const renamed = await patch({ name: "Renamed", rule: "special:downloaded" });
     expect(renamed.status).toBe(200);
     expect(await readJson(renamed)).toMatchObject({ name: "Renamed", rule: "special:downloaded" });
-    const rejected = await patch({ name: "Must not persist", rule: "bpm>abc" });
+    const rejected = await patch({ name: "Must not persist", rule: "special:favorite OR" });
     expect(rejected.status).toBe(422);
+    expect(await readJson(rejected)).toMatchObject({ code: "invalid_query", position: 17 });
     const after = await app.handle(request("GET", path, auth()));
     expect(await readJson(after)).toMatchObject({ name: "Renamed", rule: "special:downloaded" });
 
@@ -264,6 +268,35 @@ describe("playlists", () => {
     expect(repaired.status).toBe(200);
     expect(await readJson(repaired)).toMatchObject({ rule: "genre:rap-fr", itemCount: 1 });
     expect((await app.handle(request("POST", `${path}/resolve`, mutate()))).status).toBe(200);
+  });
+
+  test("enforces HTTP-date preconditions on metadata and rule updates", async () => {
+    const created = await create({ name: "Original", mode: "auto", rule: "genre:rap-fr" });
+    expect(created.status).toBe(201);
+    const path = `/api/v1/playlists/${String(created.body["id"])}`;
+    const originalDate = new Date(String(created.body["updatedAt"]));
+    const patch = (body: unknown, ifUnmodifiedSince?: string) =>
+      app.handle(request("PATCH", path, { ...mutate(), body, ifUnmodifiedSince }));
+
+    const stale = await patch(
+      { name: "Stale", rule: "special:favorite" },
+      new Date(originalDate.getTime() - 1_000).toUTCString(),
+    );
+    expect(stale.status).toBe(409);
+    expect(await readJson(stale)).toMatchObject({ code: "stale_write" });
+    const after = await app.handle(request("GET", path, auth()));
+    expect(await readJson(after)).toMatchObject({
+      name: "Original",
+      rule: "genre:rap-fr",
+      updatedAt: created.body["updatedAt"],
+    });
+
+    const fresh = await patch({ name: "Fresh" }, originalDate.toUTCString());
+    expect(fresh.status).toBe(200);
+    expect(await readJson(fresh)).toMatchObject({ name: "Fresh", rule: "genre:rap-fr" });
+    const unconditional = await patch({ rule: "special:favorite" });
+    expect(unconditional.status).toBe(200);
+    expect(await readJson(unconditional)).toMatchObject({ name: "Fresh", rule: "special:favorite" });
   });
 
   test("rejects invalid rules and unknown playlists", async () => {

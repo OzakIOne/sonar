@@ -228,6 +228,37 @@ describe("query DSL", () => {
     expect(range.status).toBe(422);
   });
 
+  test.each([
+    ["special:favorite OR", 17],
+    ["special:favorite AND", 17],
+    ["AND special:favorite", 0],
+    ["special:favorite AND OR special:missing", 21],
+    ["(special:favorite OR)", 18],
+    ["()", 0],
+    ["special:favorite OR sort:title", 17],
+    ["sort:title OR special:favorite", 11],
+    ["limit:12junk", 0],
+    ["limit:1.5", 0],
+    ["limit:0", 0],
+    ["limit:501", 0],
+  ])("rejects malformed operand or limit %s", async (query, position) => {
+    const result = await run(query);
+    expect(result.status).toBe(422);
+    expect(result.body).toMatchObject({ code: "invalid_query", position });
+  });
+
+  test.each([
+    ["added-", "-addedAt"],
+    ["artist+", "artist"],
+    ["playcount-", "-playCount"],
+  ])("accepts sort alias %s with existing sort semantics", async (alias, canonical) => {
+    const aliased = await run(`sort:${alias}`);
+    const existing = await run(`sort:${canonical}`);
+    expect(aliased.status).toBe(200);
+    expect(aliased.body["sort"]).toBe(canonical);
+    expect(titles(aliased.body)).toEqual(titles(existing.body));
+  });
+
   test("rejects new invalid views without hiding or changing a retired expression", async () => {
     const save = (name: string, query: string) =>
       app.handle(request("POST", "/api/v1/views", { ...app, body: { name, query } }));
@@ -249,7 +280,7 @@ describe("query DSL", () => {
     const renamed = await patch({ name: "Renamed", query: "special:downloaded" });
     expect(renamed.status).toBe(200);
     expect(await readJson(renamed)).toMatchObject({ name: "Renamed", query: "special:downloaded" });
-    const rejected = await patch({ name: "Must not persist", query: "-special:downloaded" });
+    const rejected = await patch({ name: "Must not persist", query: "limit:12junk" });
     expect(rejected.status).toBe(422);
     expect(await readJson(rejected)).toMatchObject({ code: "invalid_query", position: 0 });
     const list = await app.handle(request("GET", "/api/v1/views", app));

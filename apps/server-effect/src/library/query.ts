@@ -44,6 +44,12 @@ const SORTS = new Set([
   "-playCount",
 ]);
 
+const SORT_ALIASES = new Map([
+  ["added-", "-addedAt"],
+  ["artist+", "artist"],
+  ["playcount-", "-playCount"],
+]);
+
 type Operator = ":" | ">=" | "<=" | ">" | "<" | "=";
 
 interface Predicate {
@@ -260,22 +266,27 @@ const parseQuery = (input: string): ParsedQuery => {
   };
   const isWord = (token: Token | undefined, expected: string): boolean =>
     token !== undefined && token.kind === "word" && token.value.toUpperCase() === expected;
+  const missingOperand = (position: number) =>
+    new QueryError({ message: "Opérande manquant", position });
 
   const parseUnary = (): Node | null => {
     const token = peek();
     if (token === undefined) return null;
     if (token.kind === "lparen") {
       next();
+      if (peek()?.kind === "rparen") throw missingOperand(token.position);
       const inner = parseOr();
       const closing = next();
       if (closing === undefined || closing.kind !== "rparen") {
         throw new QueryError({ message: "Parenthèse non fermée", position: token.position });
       }
+      if (inner === null) throw missingOperand(token.position);
       return inner;
     }
     if (token.kind === "rparen") {
       throw new QueryError({ message: "Parenthèse inattendue", position: token.position });
     }
+    if (isWord(token, "AND") || isWord(token, "OR")) throw missingOperand(token.position);
     next();
     let raw = token.value;
     let negated = false;
@@ -288,15 +299,17 @@ const parseQuery = (input: string): ParsedQuery => {
     }
     if (raw.startsWith("sort:")) {
       const value = raw.slice("sort:".length);
-      if (!SORTS.has(value)) {
+      const canonical = SORT_ALIASES.get(value) ?? value;
+      if (!SORTS.has(canonical)) {
         throw new QueryError({ message: `Tri inconnu: ${value}`, position: token.position });
       }
-      sort = value;
+      sort = canonical;
       return null;
     }
     if (raw.startsWith("limit:")) {
-      const parsed = Number.parseInt(raw.slice("limit:".length), 10);
-      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 500) {
+      const digits = raw.slice("limit:".length);
+      const parsed = Number(digits);
+      if (!/^\d+$/.test(digits) || parsed < 1 || parsed > 500) {
         throw new QueryError({
           message: "limit doit être un entier entre 1 et 500",
           position: token.position,
@@ -309,13 +322,22 @@ const parseQuery = (input: string): ParsedQuery => {
     return negated ? { kind: "not", child: node } : node;
   };
 
-  const parseAnd = (): Node | null => {
-    let node = parseUnary();
+  const parseOperand = (operator: Token): Node => {
+    if (peek()?.kind === "rparen") throw missingOperand(operator.position);
+    const node = parseUnary();
+    if (node === null) throw missingOperand(operator.position);
+    return node;
+  };
+
+  const parseAnd = (afterOr?: Token): Node | null => {
+    let node = afterOr === undefined ? parseUnary() : parseOperand(afterOr);
     while (true) {
       const token = peek();
       if (token === undefined || token.kind === "rparen" || isWord(token, "OR")) break;
       if (isWord(token, "AND")) {
+        if (node === null) throw missingOperand(token.position);
         next();
+        node = { kind: "and", left: node, right: parseOperand(token) };
         continue;
       }
       const right = parseUnary();
@@ -327,13 +349,13 @@ const parseQuery = (input: string): ParsedQuery => {
 
   const parseOr = (): Node | null => {
     let node = parseAnd();
-    while (isWord(peek(), "OR")) {
+    while (true) {
+      const operator = peek();
+      if (operator === undefined || !isWord(operator, "OR")) return node;
+      if (node === null) throw missingOperand(operator.position);
       next();
-      const right = parseAnd();
-      if (right === null) continue;
-      node = node === null ? right : { kind: "or", left: node, right };
+      node = { kind: "or", left: node, right: parseAnd(operator) ?? parseOperand(operator) };
     }
-    return node;
   };
 
   const root = parseOr();

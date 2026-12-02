@@ -26,6 +26,7 @@ La page d'accueil rassemble la bibliothèque en rayons horizontaux : « Réécou
 - Le serveur sert le fichier avec `Range`, `ETag`, `HEAD` et `304` ; les réponses 206/416 sont testées.
 - Les formats non supportés par le navigateur sont transcodés en **AAC** (priorité) ou **Opus** dans un cache LRU borné.
 - Le client utilise un `<audio>` unique et **MediaSession** : titre, artiste, pochette, pause/play, précédent/suivant — y compris les boutons du casque et de l'écran verrouillé.
+- Le bouton **Favori** du lecteur enregistre ou retire la piste pour le compte connecté. `special:favorite` retrouve ces pistes dans les requêtes. Le [lot P0](spec/features/P0-track-favorites.md) reste soumis à revue avant activation.
 - Pas de gapless, pas de crossfade : choix assumé (impossible en PWA), écrit dans l'ADR-0011.
 
 ## Recherche, tri, filtres
@@ -67,10 +68,11 @@ La page d'accueil rassemble la bibliothèque en rayons horizontaux : « Réécou
 
 ![Hors-ligne](screens/offline.png)
 
-- Épingler une piste la télécharge via `/download/{id}` dans le Cache API du navigateur ; le lecteur préfère le blob local au réseau.
-- La page Hors-ligne montre l'espace utilisé, le quota, et permet de retirer une piste.
-- Sur iOS, Safari peut purger le stockage : l'écran l'écrit au lieu de promettre la persistance.
-- Le service worker précache le shell et les assets au build ; un test e2e production vérifie qu'une page se recharge **réseau coupé**.
+- **Garder hors-ligne** télécharge la piste dans le cache du navigateur.
+- La page **Hors-ligne** montre l'espace utilisé et le quota. Elle permet de lire ou de retirer une piste. La lecture depuis cette page utilise le cache local, sans repli sur le réseau.
+- La déconnexion explicite verrouille la lecture des téléchargements sans effacer le cache. Pour la déverrouiller, reconnectez le même compte. Le stockage reste partagé dans le profil du navigateur.
+- Le navigateur peut purger le cache, y compris sur iOS. Si les octets ont disparu, retéléchargez la piste.
+- Le service worker précache le client au build. Un test Chromium vérifie que le son avance après un téléchargement, une coupure réseau et un rechargement.
 
 ![Démarrage hors-ligne](screens/pwa-offline.png)
 

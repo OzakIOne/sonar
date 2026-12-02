@@ -33,16 +33,17 @@ En développement uniquement, Effect UI DevTools inspecte l'application : bouton
 
 Production : `pnpm --filter @sonar/web build` génère le client statique et son service worker dans `apps/web/.output/public`. Servir ce répertoire avec repli sur `index.html` pour les navigations ; Docker Compose configure Caddy pour servir le client et `/api` sur la **même origine** (cookies de session). Aucun CORS n'est ouvert.
 
-Le shell S2 est fonctionnel (session, bibliothèque, albums, artistes, tags, playlists, console DSL, file, hors-ligne, découverte). Les écrans de la variante de layout restent à choisir : voir [docs/tickets/S2.md](docs/tickets/S2.md).
+Le client S2 inclut l'accueil, la bibliothèque, les albums, les artistes, les tags, les playlists, la console DSL, la file, le hors-ligne et la découverte. Voir [les tickets du client](docs/tickets/S2.md) et la [description du produit](docs/product.md).
 
 ## Tests de bout en bout
 
 ```bash
 pnpm exec playwright install chromium   # une fois
 pnpm e2e
+pnpm e2e:pwa
 ```
 
-Playwright démarre le backend sur des fixtures neuves (base temporaire, scan réel) et le client, se connecte via l'UI, vérifie la lecture (MediaSession), l'album, les tags, les playlists, le hors-ligne, les onglets mobiles et l'accessibilité WCAG A/AA, puis écrit des captures dans `/tmp/sonar-e2e-shots`.
+La suite E2E utilise une base temporaire et un scan réel. Elle vérifie les parcours web, dont la lecture et l'accessibilité sur ordinateur et mobile. La suite PWA utilise le build de production et vérifie aussi la lecture audio après un téléchargement, une coupure réseau et un rechargement. Voir les [commandes et résultats](docs/verification.md).
 
 ## Plugins
 
@@ -75,10 +76,10 @@ cp .env.example .env        # SONAR_SECRET >= 32 caractères, obligatoire en pro
 mkdir -p data/inbox data/library data/cache
 docker compose up -d --build
 curl -s http://127.0.0.1:8080/health
-curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/login
+curl -fsS -H 'Accept: text/html' -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/login
 ```
 
-Trois services : `server` (API Effect), `web` (client TanStack Start), `caddy` (reverse proxy sur la **même origine**, indispensable pour les cookies de session). Seul Caddy publie un port, sur `127.0.0.1` : l'accès distant passe par Tailscale (`tailscale serve`), jamais par une IP publique.
+Trois services : `server` (API Effect), `web` (client Effect UI statique) et `caddy` (passerelle). Caddy sert le client et l'API sur la même origine pour les cookies de session. Seul Caddy publie un port sur `127.0.0.1`. Pour l'accès distant, utilisez Tailscale (`tailscale serve`).
 
 Image vérifiée le 2026-11-27 : build Docker OK, conteneur `/health` 200, `POST /auth/setup` 201, migrations au démarrage.
 
@@ -125,20 +126,9 @@ Description fonctionnelle détaillée et captures : [docs/product.md](docs/produ
 Commandes et résultats de vérification : [docs/verification.md](docs/verification.md).
 Passation et décisions en attente : [docs/handoff.md](docs/handoff.md).
 
-## État vérifié (2026-11-27)
+## État des vérifications
 
-| Tranche | État | Preuve |
-| --- | --- | --- |
-| S1 socle | fait | scan 10k pistes en 8,5 s à froid, 0,51 s à chaud ; p95 API 15,8 ms ; premier octet 3,3 ms |
-| S2 client | partiel : tout sauf le layout | 11 routes SSR en 200, build production, 90 tests |
-| S3 tags/playlists | fait | conformance : alias, cycle, précédence, héritage, DSL, playlists hybrides, gel |
-| S4 acquisition | local fait, providers réels bloqués | 29/29 conformance ; `503 provider_unavailable` sans credentials |
-| S5 intégrations | fait sauf réseau | scrobble signé testé avec faux serveur, import JSON, export, runbook |
-| Arène B | lancée le 2026-11-28 | fork `OzakIOne/navidrome`, branche `sonar-arena-b`, timebox 6 semaines |
-
-Conformance : **30/30** sur base neuve. Checks : `pnpm lint` 0 warning, `pnpm typecheck` 7/7, `pnpm test` 28 fichiers / 90 tests, `pnpm fmt:check` clean.
-
-> **CI et visibilité** : le dépôt est privé. GitHub Actions refuse de démarrer les jobs sur un repo privé tant que le billing du compte n'est pas réglé (« recent account payments have failed or your spending limit needs to be increased »). Les jobs ont tourné verts quand le repo était public ; en local, `pnpm check`, `pnpm e2e` et `pnpm e2e:pwa` restent la référence.
+Les résultats locaux et les limites de couverture vivent dans [le relevé de vérification](docs/verification.md). Le [run GitHub Actions du 1er décembre](https://github.com/OzakIOne/sonar/actions/runs/46729467173) a validé `check` et la conformité Effect. Playwright et le test de démarrage de l'image web ont échoué sur ce run. Voir les [runs suivants](https://github.com/OzakIOne/sonar/actions/workflows/ci.yml) pour l'état de `main`.
 
 ## Limites assumées
 
@@ -146,9 +136,7 @@ Conformance : **30/30** sur base neuve. Checks : `pnpm lint` 0 warning, `pnpm ty
 - Import YouTube Music : format JSON documenté uniquement ; l'API `ytmusicapi` n'est pas branchée, les envois `headers` répondent `422 import_requires_export`.
 - Pas d'importeur inverse pour l'export JSON (sortie seulement).
 - Pas de gapless, pas de mode clair, pas de CarPlay natif ; ces choix sont des ADR, pas des oublis.
-- CI écrite mais **jamais exécutée** : pas de remote GitHub.
-- Arène backend B : buildée et mesurée en démarrage, timebox de six semaines non démarré.
-- Écrans de la variante A/B/C : spec rédigée, layout non choisi, donc non codés.
+- Le backend Go reste en préparation. La conformité n'est vérifiée que sur le backend Effect.
 
 ## Arborescence
 

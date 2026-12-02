@@ -1,13 +1,12 @@
-# Passation — état de sonar au 2026-11-27
+# Passation Sonar
 
 Point de reprise pour une session humaine ou un agent. Le produit est **utilisable de bout en bout** sur backend A ; ce qui manque est listé explicitement.
 
 ## Liens
 
-- Dépôt : https://github.com/OzakIOne/sonar (public — nécessaire pour des Actions gratuites ; repassable en privé quand le billing GitHub est réglé).
-- CI : 4 jobs (`check`, `conformance`, `e2e`, `docker`) — dernier run vert.
-- Contrat gelé : `docs/spec/contract/openapi.yaml` (58 chemins, 76 opérations, 110 schémas).
-- Juge : `packages/conformance` — 27 contrôles.
+- [Dépôt GitHub](https://github.com/OzakIOne/sonar) et [runs CI](https://github.com/OzakIOne/sonar/actions/workflows/ci.yml).
+- [Contrat HTTP](spec/contract/openapi.yaml) et [suite de conformité](../packages/conformance/README.md).
+- [Epic des fonctionnalités d'écoute](https://github.com/OzakIOne/sonar/issues/1).
 - Produit : `docs/product.md`. Vérification : `docs/verification.md`. Exploitation : `docs/runbook.md`.
 
 ## Ce qui est livré et prouvé
@@ -15,23 +14,22 @@ Point de reprise pour une session humaine ou un agent. Le produit est **utilisab
 | Tranche | État | Preuves |
 | --- | --- | --- |
 | S1 socle | fait | scan 10k 8,5 s / 0,5 s, API p95 15,8 ms, hardlink, stream Range/HEAD/304/416, transcode |
-| S2 client | fait (variante A, ADR-0012) | console 3 colonnes, panneau règle, clavier, 21 e2e + axe + PWA production, PWA précachée vérifiée hors-ligne en production |
+| S2 client | livré | client statique Effect UI, clavier, axe et lecture hors-ligne couverte en production |
 | S3 tags/playlists | fait | conformance : alias, parents, précédence, héritage, DSL, hybride, pins, gel |
 | S4 acquisition | local fait, providers bloqués | demande explicite, doublon, idempotence, cache éphémère, `503 provider_unavailable` |
 | S5 intégrations | fait sauf réseau | scrobble signé (faux serveur), import JSON, export CLI+HTTP, runbook |
 | Déploiement | fait | compose `server` + `web` + `caddy`, une origine, health/setup/scan/export vérifiés |
-| Arène B | lancée le 2026-11-28 | fork `OzakIOne/navidrome`, branche `sonar-arena-b`, timebox jusqu'au 2027-01-09 |
+| Arène B | en préparation | aucune conformité Go vérifiée |
 
 ## Décisions en attente (bloquantes)
 
-1. **Arena backend B** : lancer ou non les six semaines de fork Navidrome + conformité. Sans ça, le gagnant de l'arène ne peut pas être désigné.
-2. **Providers réels** : comptes/clés Qobuz et/ou Deezer, export Takeout YouTube Music. Sans ça : S4-004 et l'import réseau restent des interfaces honnêtes.
-3. **Last.fm réel** : clés dans le coffre Bitwarden (verrouillé pendant la session). La livraison est testée contre un faux serveur.
-4. **Repo public/privé** : public aujourd'hui pour la CI ; privé possible si le billing Actions est réglé.
+1. [Favoris P0](spec/features/P0-track-favorites.md). Avant activation, faire relire le contrat et la migration, tester la restauration d'une sauvegarde et inventorier les règles qui utilisent `special:downloaded`.
+2. **Backend Go.** Porter le contrat et faire passer la même suite de conformité avant de comparer les backends.
+3. **Providers réels.** Qobuz et Deezer nécessitent des comptes et des clés. Last.fm est testé avec un faux serveur, pas avec un compte réel.
 
 ## Angles morts écrits
 
-- Navigation hors-ligne des pages jamais visitées (seuls le shell et les assets précachés/bundlés sont garantis).
+- Le mode hors-ligne garantit le client précaché et les pistes téléchargées dont les octets sont encore en cache. Il ne rend pas les données de l'API disponibles hors-ligne.
 - Retirer un pin supprime toutes les lignes de cette piste dans la playlist.
 - 5 onglets mobiles ; le reste via Réglages → Navigation.
 - Pas d'importeur inverse pour l'export JSON.
@@ -63,8 +61,4 @@ Pile complète : `docker compose up -d --build` puis http://127.0.0.1:8080.
 
 ## Dernière vérification
 
-- `pnpm check` : OK.
-- Conformance : 30/30.
-- e2e : 18/18 + PWA 1/1.
-- Docker compose : health/login/openapi 200, setup/scan/export 200.
-- CI : 4/4 verts.
+Voir le [relevé de vérification](verification.md) pour les commandes, les résultats locaux et l'état du dernier run GitHub Actions examiné.

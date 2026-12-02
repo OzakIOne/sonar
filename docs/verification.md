@@ -1,6 +1,6 @@
 # Vérification — commandes et résultats observés
 
-Dernière passe : 2026-11-27, macOS arm64, Node 24.11, pnpm 12.23, ffmpeg 8, Go 1.27 via Nix (pour l'arène B).
+Vérifications locales sur macOS arm64, Node 24 et pnpm 12. Les résultats GitHub Actions sont séparés des résultats locaux.
 
 ## Contrôles locaux
 
@@ -8,7 +8,7 @@ Dernière passe : 2026-11-27, macOS arm64, Node 24.11, pnpm 12.23, ffmpeg 8, Go 
 pnpm check       # lint + typecheck + tests + fmt + contrat — tout doit passer
 ```
 
-Dernier passage : 0 warning, 7 paquets OK, 28 fichiers / 90 tests, format clean, contrat OK.
+`pnpm check` lance le lint typé, le lint Effect, le typage des paquets, Vitest, le contrôle du format et la validation du contrat. Résultat du 2 décembre 2026 : 295 tests sur 295, zéro avertissement de lint et format conforme. Le contrôle OpenAPI signale deux avertissements existants sur les chemins des plugins.
 
 ## Conformance (juge du contrat)
 
@@ -24,10 +24,12 @@ SONAR_SCROBBLE_OFFLINE=1 \
 SONAR_LIBRARY_DIR=/tmp/sonar-conf/library SONAR_CACHE_DIR=/tmp/sonar-conf/cache \
 SONAR_PORT=8080 node apps/server-effect/src/main.ts
 
-SONAR_BASE_URL=http://127.0.0.1:8080 pnpm conformance   # 30/30
+SONAR_BASE_URL=http://127.0.0.1:8080 pnpm conformance
 ```
 
-Couvre : contrat servi = contrat gelé, auth/CSRF, scan/stats, pagination, stream (Range, HEAD, 304, 416), transcode, pochettes, tags/alias/parents/précédence, DSL, playlists (manuel/auto/hybride, conflit, gel), acquisition (découverte locale, doublon, idempotence, cache), scrobble (seuil, réglages sans fuite, outbox), import YouTube Music, export JSON, jobs, logout.
+Résultat sur Effect : 33 contrôles sur 33, dont les favoris, le rejet de `special:downloaded` et l'égalité du contrat servi. Aucun résultat sur Go.
+
+La suite couvre : contrat servi = contrat gelé, auth/CSRF, scan/stats, pagination, stream (Range, HEAD, 304, 416), transcode, pochettes, tags/alias/parents/précédence, DSL, playlists (manuel/auto/hybride, conflit, gel), acquisition (découverte locale, doublon, idempotence, cache), scrobble (seuil, réglages sans fuite, outbox), import YouTube Music, export JSON, jobs, logout.
 
 ## e2e (navigateur réel)
 
@@ -36,9 +38,9 @@ pnpm exec playwright install chromium   # une fois
 pnpm e2e
 ```
 
-PWA (production) : `pnpm e2e:pwa` construit le client, démarre le serveur de production sur 3131, installe le service worker, coupe le réseau, recharge et vérifie que le shell s'affiche.
+Résultats Chromium du 2 décembre 2026 : 32 scénarios sur 32 avec `pnpm e2e`, dont le raccourci `g f` en cours de lecture et les favoris sur ordinateur et mobile.
 
-21 tests : login UI, bibliothèque 12 pistes, recherche, lecture vérifiée par `navigator.mediaSession.metadata`, album + tags (création et application réelles), playlists (règle dans l'inspecteur, aperçu, pin), hors-ligne (téléchargement + lecture réseau coupé), mobile 390 px, accessibilité axe WCAG A/AA sur 11 pages desktop + 2 pages mobiles.
+`pnpm e2e:pwa` construit le client statique et le sert avec l'API sur la même origine. Les quatre scénarios passent : rechargement du client hors-ligne, lecture réelle d'une piste téléchargée, absence de repli réseau après éviction et verrouillage après déconnexion.
 
 Captures : `/tmp/sonar-e2e-shots` (curatées dans `docs/screens/`).
 
@@ -51,7 +53,7 @@ curl -fsS http://127.0.0.1:8080/health
 curl -fsS http://127.0.0.1:8080/openapi.json
 ```
 
-Observé : build OK, `/health` 200, `/openapi.json` 200, `POST /auth/setup` 201.
+Les deux images se construisent sous OrbStack. Le smoke test backend obtient `200` sur `/health`, `/version` et `/openapi.json`. Le smoke test web obtient `200` sur `/login` et `/sw.js`, et `404` sur un asset absent.
 
 ### Pile complète (serveur + client + reverse proxy)
 
@@ -67,11 +69,11 @@ Observé sur la pile réelle : `health` 200, `login` 200 (rendu client), `openap
 
 ## CI
 
-Workflow `.github/workflows/ci.yml` : `check`, `conformance`, `e2e`, `docker`. Dernier run sur `main` : **4/4 success** (~1 min 20 s). Repo public pour éviter le blocage billing GitHub Actions.
+Le [run du 1er décembre 2026](https://github.com/OzakIOne/sonar/actions/runs/46729467173) a validé `check` et `conformance`. Deux scénarios E2E échouaient sur `g f` pendant la lecture. Le smoke test web Docker échouait avant que Caddy accepte les connexions. Les corrections ont été vérifiées en local, pas sur un nouveau run GitHub Actions.
 
 ## Ce qui n'est PAS couvert
 
 - Providers Qobuz/Deezer/YouTube (interfaces seules, `503 provider_unavailable`).
 - Import réseau YouTube Music (export JSON uniquement).
-- Arena backend B : build et démarrage vérifiés, timebox non lancé, conformité non tentée.
+- La conformité du backend Go et le comportement de la PWA sur Safari iOS ne sont pas vérifiés par ces commandes.
 - Last.fm réel (clés non disponibles dans la session) ; la livraison est couverte par un faux serveur HTTP.

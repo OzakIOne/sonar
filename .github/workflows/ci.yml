@@ -78,6 +78,7 @@ jobs:
           name: playwright-artifacts
           path: |
             test-results
+            tmp/pwa-playwright
             /tmp/sonar-e2e-shots
           if-no-files-found: ignore
 
@@ -97,12 +98,11 @@ jobs:
       - name: Smoke test the container
         run: |
           mkdir -p data/inbox data/library data/cache
-          docker run -d --name sonar -p 127.0.0.1:8080:8080 -v "$PWD/data:/data" sonar:ci
-          for attempt in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8080/health > /dev/null; then break; fi
-            sleep 2
-          done
-          curl -fsS http://127.0.0.1:8080/health
+          test_secret=$(openssl rand -hex 32)
+          SONAR_SECRET="$test_secret" docker run -d --name sonar -e SONAR_SECRET \
+            -p 127.0.0.1:8080:8080 -v "$PWD/data:/data" sonar:ci
+          curl --retry 15 --retry-all-errors --retry-delay 1 --max-time 2 --retry-max-time 20 -fsS \
+            http://127.0.0.1:8080/health
           curl -fsS http://127.0.0.1:8080/version
       - name: Show container logs on failure
         if: failure()

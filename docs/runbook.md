@@ -41,36 +41,56 @@ Le serveur marque au démarrage tout job `queued`/`running` comme `failed` code 
 ## Sauvegarde
 
 ```bash
-pnpm --filter @sonar/server-effect db:backup
-# → data/backups/sonar-<horodatage>.db, vérifié par PRAGMA integrity_check
+# À lancer depuis la racine, avec le chemin du volume réellement monté.
+# Vérifiez ce chemin si le montage Compose ou le mode natif diffère.
+source_db="$PWD/data/sonar.db"
+backup_dir="$PWD/data/backups"
+umask 077
+SONAR_DB_PATH="$source_db" SONAR_DATA_DIR="$PWD/data" \
+  pnpm --filter @sonar/server-effect db:backup "$backup_dir/sonar-$(date -u +%Y%m%dT%H%M%SZ).db"
 ```
 
 - À planifier quotidiennement (cron ou timer systemd) ; le backup utilise `VACUUM INTO`, donc cohérent serveur allumé.
 - Conserver 14 jours, copier hors machine (Tailscale, restic, rsync).
 - Refuse d'écraser une sauvegarde existante : le nom horodaté est volontaire.
 
-## Restauration (drill trimestriel)
+## Tester la restauration sur une copie
+
+Affectez à `backup` le chemin absolu d'une sauvegarde validée. La base active reste intacte.
 
 ```bash
-docker compose down
-cp data/backups/sonar-<horodatage>.db data/sonar.db
-rm -f data/sonar.db-wal data/sonar.db-shm
-docker compose up -d
-curl -fsS http://127.0.0.1:8080/health
-curl -fsS http://127.0.0.1:8080/api/v1/library/stats   # après login
+umask 077
+drill_dir=$(mktemp -d "${TMPDIR:-/tmp}/sonar-restore.XXXXXX")
+cp "${backup:?chemin de sauvegarde requis}" "$drill_dir/sonar.db"
+sqlite3 -readonly "$drill_dir/sonar.db" 'PRAGMA integrity_check;'
+SONAR_DATA_DIR="$drill_dir" SONAR_DB_PATH="$drill_dir/sonar.db" \
+  pnpm --filter @sonar/server-effect db:migrate
+sqlite3 -readonly "$drill_dir/sonar.db" 'PRAGMA integrity_check; PRAGMA foreign_key_check;'
 ```
 
-Le drill doit être fait sur une copie du volume avant de toucher la production.
+Attendez `ok` aux deux contrôles d'intégrité et aucune ligne au contrôle des clés étrangères. Pour une restauration d'urgence, arrêtez le serveur avant de remplacer son volume. Conservez l'ancien volume intact comme solution de repli, avec sa base et ses fichiers WAL éventuels.
 
 ## Mise à jour
 
+Les migrations tournent au démarrage. Lisez les notes de la version cible avant `docker compose up -d`. Pour une version qui introduit les favoris, appliquez les contrôles ci-dessous avant de redémarrer le serveur.
+
+### Vérifier la mise à jour qui introduit les favoris
+
+1. Créez une sauvegarde cohérente en indiquant le chemin absolu de la base réellement montée. Gardez cette sauvegarde intacte.
+2. Sur la sauvegarde, lancez l'inventaire en lecture seule ci-dessous. La recherche compte aussi les formes négatives. Elle peut compter une expression qui ne fait que mentionner le nom du filtre.
+3. Si un compteur est non nul, examinez les expressions avec l'exploitant. Validez un plan de correction avant activation. Ne supprimez pas un prédicat automatiquement : sa suppression peut élargir le résultat d'une règle.
+4. Restaurez la sauvegarde dans un répertoire isolé. Démarrez la migration avec les chemins de cette copie et vérifiez l'intégrité, les comptes, les pistes, les expressions et l'ajout de `track_favorites`. Relancez la migration : elle ne doit plus rien appliquer.
+5. Demandez la revue humaine du contrat et de la migration, puis faites approuver le déploiement. Avant tout retour arrière après activation, sauvegardez aussi la base migrée pour conserver les nouveaux favoris. Restaurez et contrôlez les deux sauvegardes sur des copies distinctes.
+
 ```bash
-git pull
-docker compose build
-docker compose up -d
+# Affectez à backup le chemin absolu de la sauvegarde, jamais celui de la base active.
+sqlite3 -readonly "${backup:?chemin de sauvegarde requis}" <<'SQL'
+SELECT 'playlists', count(*) FROM playlists WHERE lower(rule) LIKE '%special%downloaded%';
+SELECT 'saved_views', count(*) FROM saved_views WHERE lower(query) LIKE '%special%downloaded%';
+SQL
 ```
 
-Les migrations tournent au démarrage. Un changement de schéma pré-release peut exiger une base neuve : vérifier `schema_migrations` avant de promettre une mise à jour sans reprise de données.
+Le [lot favoris](spec/features/P0-track-favorites.md) décrit le comportement des anciennes expressions après activation. Le [relevé de restauration](favorites-upgrade-check.md) contient les résultats de l'essai sur une copie de la base locale. Le journal de migration est `effect_sql_migrations`.
 
 ## Export portable
 

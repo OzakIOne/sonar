@@ -87,22 +87,7 @@ Un seul volume `/data` : inbox, bibliothèque et base doivent être sur le même
 
 ## Sauvegarde et restauration
 
-```bash
-pnpm --filter @sonar/server-effect db:backup
-# → data/backups/sonar-<timestamp>.db, vérifié par PRAGMA integrity_check
-```
-
-Restauration (serveur arrêté) :
-
-```bash
-docker compose down
-cp data/backups/sonar-<timestamp>.db data/sonar.db
-rm -f data/sonar.db-wal data/sonar.db-shm
-docker compose up -d
-curl -s http://127.0.0.1:8080/health
-```
-
-La sauvegarde utilise `VACUUM INTO`, donc elle est cohérente même serveur allumé. Elle refuse d'écraser une sauvegarde existante.
+Suivez le [runbook de sauvegarde et de restauration](docs/runbook.md#sauvegarde). Indiquez le chemin absolu de la base réellement montée. Le CLI crée une sauvegarde cohérente même quand le serveur tourne et refuse d'écraser une sauvegarde existante. Testez la restauration sur une copie avant une mise à jour qui change le schéma.
 
 ## Conformité
 

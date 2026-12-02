@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import type { Track } from "@sonar/api-client";
+import * as Schema from "effect/Schema";
 import type { Track as TrackSchema } from "../effect-pages/schemas.ts";
 import {
   advance,
@@ -21,6 +22,7 @@ import {
   toggleMute,
   toggleShuffle,
 } from "./player.ts";
+import { SleepMinutes } from "./sleep-timer.ts";
 
 const track = (id: string, title: string): Track => ({
   id,
@@ -424,6 +426,8 @@ class FakeAudio {
   muted = false;
   playbackRate = 1;
   currentTime = 0;
+  duration = 1;
+  ended = false;
   paused = true;
   buffered = { length: 0, start: () => 0, end: () => 0 };
   loadCalls = 0;
@@ -442,6 +446,8 @@ class FakeAudio {
 
   load(): void {
     this.loadCalls += 1;
+    this.currentTime = 0;
+    this.ended = false;
   }
 
   pause(): void {
@@ -618,4 +624,162 @@ test("snapshotQueue and restoreQueue undo a cleared queue", async () => {
   expect(ids(reloaded.player.queue())).toEqual(["a", "b"]);
   expect(reloaded.player.current()?.id).toBe("b");
   expect(reloaded.player.position()).toBe(12);
+});
+
+const oneMinute = Schema.decodeUnknownSync(SleepMinutes)(1);
+
+test("the deadline pauses the current queue once, without resetting its position", async () => {
+  vi.useFakeTimers();
+  const { player, playQueue, seekTo, armTimedSleepTimer, next } = await reload(memoryStorage());
+  playQueue([track("a", "A"), track("b", "B")], 0);
+  seekTo(0.25);
+  armTimedSleepTimer(oneMinute);
+
+  vi.advanceTimersByTime(59_999);
+  expect(player.playing()).toBe(true);
+  vi.advanceTimersByTime(1);
+  expect(player.playing()).toBe(false);
+  expect(player.current()?.id).toBe("a");
+  expect(ids(player.queue())).toEqual(["a", "b"]);
+  expect(player.position()).toBe(0.25);
+  expect(player.sleepTimer().mode).toBe("off");
+
+  next();
+  vi.advanceTimersByTime(60_000);
+  expect(player.playing()).toBe(true);
+});
+
+test("a deadline keeps its original instant across reload and is discarded after expiry", async () => {
+  vi.useFakeTimers();
+  const storage = memoryStorage();
+  const before = await reload(storage);
+  const start = Date.now();
+  before.armTimedSleepTimer(oneMinute);
+  vi.clearAllTimers();
+  vi.setSystemTime(start + 40_000);
+
+  const active = await reload(storage);
+  expect(active.player.sleepTimer()).toEqual({ mode: "deadline", deadline: start + 60_000 });
+  expect(active.player.playing()).toBe(false);
+  vi.clearAllTimers();
+  vi.setSystemTime(start + 60_001);
+
+  const expired = await reload(storage);
+  expect(expired.player.sleepTimer().mode).toBe("off");
+  expect(expired.player.playing()).toBe(false);
+});
+
+test.each(["off", "one"])(
+  "next natural end pauses before repeat %s or queue advancement",
+  async (repeat) => {
+    const storage = memoryStorage();
+    const before = await reload(storage);
+    before.armTrackEndSleepTimer();
+    const after = await reload(storage);
+    after.playQueue([track("a", "A"), track("b", "B"), track("c", "C")], 0);
+    if (repeat === "one") {
+      after.cycleRepeat();
+      after.cycleRepeat();
+    }
+    after.next();
+    after.seekTo(0.5);
+    expect(after.player.sleepTimer().mode).toBe("track-end");
+    expect(after.advance()).toBe("stopped");
+    expect(after.player.playing()).toBe(false);
+    expect(after.player.current()?.id).toBe("b");
+    expect(ids(after.player.queue())).toEqual(["a", "b", "c"]);
+    expect(after.player.repeat()).toBe(repeat);
+    expect(after.player.sleepTimer().mode).toBe("off");
+  },
+);
+
+test("cancelling or replacing the deadline prevents the old wakeup from pausing playback", async () => {
+  vi.useFakeTimers();
+  const storage = memoryStorage();
+  const playerModule = await reload(storage);
+  playerModule.playQueue([track("a", "A"), track("b", "B")], 0);
+  playerModule.armTimedSleepTimer(oneMinute);
+  playerModule.armTrackEndSleepTimer();
+  vi.advanceTimersByTime(60_000);
+  expect(playerModule.player.playing()).toBe(true);
+  expect(playerModule.player.sleepTimer().mode).toBe("track-end");
+
+  playerModule.cancelSleepTimer();
+  expect(playerModule.advance()).toBe("changed");
+  expect(playerModule.player.current()?.id).toBe("b");
+  expect((await reload(storage)).player.sleepTimer().mode).toBe("off");
+});
+
+test("a seek-induced ended event does not consume the next natural end", async () => {
+  const elements: Array<FakeAudio> = [];
+  vi.stubGlobal(
+    "Audio",
+    class extends FakeAudio {
+      constructor() {
+        super();
+        elements.push(this);
+      }
+    },
+  );
+  const controller = await reload(memoryStorage());
+  controller.playQueue([track("a", "A"), track("b", "B")], 0);
+  await flushMicrotasks();
+  const audio = elements[0];
+  if (audio === undefined) throw new Error("Expected player audio");
+  controller.armTrackEndSleepTimer();
+  controller.seekTo(1);
+  audio.ended = true;
+  audio.emit("ended");
+  expect(controller.player.sleepTimer().mode).toBe("track-end");
+  expect(controller.player.current()?.id).toBe("a");
+
+  controller.next();
+  controller.seekTo(1);
+  await flushMicrotasks();
+  audio.ended = true;
+  audio.emit("ended");
+  expect(controller.player.sleepTimer().mode).toBe("off");
+  expect(controller.player.current()?.id).toBe("b");
+  expect(controller.player.playing()).toBe(false);
+});
+
+test("the timer still pauses playback when access to local storage is denied", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("localStorage", undefined);
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    get() {
+      throw new DOMException("Storage access denied", "SecurityError");
+    },
+  });
+  vi.resetModules();
+  const controller = await import("./player.ts");
+  controller.playQueue([track("a", "A"), track("b", "B")], 0);
+  controller.armTimedSleepTimer(oneMinute);
+  vi.advanceTimersByTime(60_000);
+  expect(controller.player.sleepTimer().mode).toBe("off");
+  expect(controller.player.playing()).toBe(false);
+  expect(ids(controller.player.queue())).toEqual(["a", "b"]);
+});
+
+test("expiry during source loading leaves the player paused and able to resume explicitly", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("Audio", FakeAudio);
+  const controller = await reload(memoryStorage());
+  controller.armTimedSleepTimer(oneMinute);
+  controller.playQueue([track("a", "A"), track("b", "B")], 0);
+  expect(controller.player.status()).toBe("loading");
+
+  vi.advanceTimersByTime(60_000);
+  await flushMicrotasks();
+  expect(controller.player.status()).toBe("idle");
+  expect(controller.player.playing()).toBe(false);
+  expect(controller.player.current()?.id).toBe("a");
+  expect(ids(controller.player.queue())).toEqual(["a", "b"]);
+
+  controller.togglePlay();
+  await flushMicrotasks();
+  expect(controller.player.status()).toBe("ready");
+  expect(controller.player.playing()).toBe(true);
+  expect(controller.player.current()?.id).toBe("a");
 });

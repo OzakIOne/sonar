@@ -15,6 +15,7 @@ import {
   fetchFailure,
   settingsLayer,
 } from "./queries.ts";
+import { SettingsSleepTimer } from "./settings-sleep-timer.ts";
 
 const t = createTranslator("fr");
 
@@ -374,6 +375,7 @@ const SettingsPageNoDeps = SettingsPageDef.make({
               hint: t("settings.playback.queueHint"),
             }),
           ),
+          SettingsSleepTimer(h, {}),
         ),
         h.div.class("settings-section").children(
           h.div

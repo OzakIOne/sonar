@@ -176,6 +176,12 @@ si mode = hybrid :
 - Non-possédé : `GET /stream/remote/{provider}/{providerId}` — le serveur remplit le cache éphémère puis streame. 409 `not_acquired` si le provider refuse ; 504 `provider_timeout`.
 - Cache éphémère : LRU, plafond configurable (`SONAR_CACHE_MAX_BYTES`, défaut 5 Go), purge à la demande (`DELETE /cache`).
 
+### Minuteur de sommeil (client web)
+
+- Un seul minuteur par lecteur : inactif, armé pour une échéance réelle ou armé pour la prochaine fin naturelle d'une piste. Armer un mode remplace l'autre ; annuler ne modifie pas la lecture.
+- À échéance, le lecteur se met en pause sans vider la file. En mode fin de piste, la pause précède tout enchaînement ou répétition. Un changement manuel de piste ou un déplacement dans la piste ne déclenche pas le minuteur à lui seul.
+- L'état armé survit au rechargement dans le même navigateur. Une échéance dépassée est consommée dès que le navigateur peut la traiter. Ni restauration ni expiration ne lancent la lecture. Aucun état de minuteur n'est envoyé au serveur.
+
 ## 7. Acquisition
 
 - Recherche distante : `GET /discover/search?q=&providers=qobuz,deezer,youtube&limit=`. Chaque résultat : `{provider, providerId, title, artist, album, durationMs, isrc, year, coverUrl, qualityHint}`.

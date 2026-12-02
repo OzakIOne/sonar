@@ -7,6 +7,7 @@ import * as Stream from "effect/Stream";
 import { api } from "./client.ts";
 import { CompactTrackSchema, compactTrack, expandTrack } from "./compact-track.ts";
 import { offline } from "./offline.ts";
+import { minuteMs, SleepMinutes, SleepTimer, sleepTimerOff } from "./sleep-timer.ts";
 
 export type RepeatMode = "off" | "all" | "one";
 
@@ -36,6 +37,8 @@ const RATE_KEY = "sonar.player.rate";
 const SHUFFLE_KEY = "sonar.player.shuffle";
 const REPEAT_KEY = "sonar.player.repeat";
 const QUEUE_KEY = "sonar.player.queue";
+const SLEEP_TIMER_KEY = "sonar.player.sleep-timer";
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 const QUEUE_SAVE_DELAY_MS = 1000;
 
 const RATES: ReadonlyArray<number> = [1, 1.25, 1.5, 1.75, 2, 0.75];
@@ -63,28 +66,33 @@ const clampVolume = (value: number): number => Math.min(1, Math.max(0, value));
 
 const clampRate = (value: number): number => (RATES.includes(value) ? value : 1);
 
-const storedValue = (key: string): string | null => {
-  if (typeof localStorage === "undefined") return null;
+const browserStorage = (): Storage | undefined => {
   try {
-    return localStorage.getItem(key);
+    return globalThis.localStorage;
+  } catch {
+    return undefined;
+  }
+};
+
+const storedValue = (key: string): string | null => {
+  try {
+    return browserStorage()?.getItem(key) ?? null;
   } catch {
     return null;
   }
 };
 
 const persist = (key: string, value: string): void => {
-  if (typeof localStorage === "undefined") return;
   try {
-    localStorage.setItem(key, value);
+    browserStorage()?.setItem(key, value);
   } catch {
     return;
   }
 };
 
 const forget = (key: string): void => {
-  if (typeof localStorage === "undefined") return;
   try {
-    localStorage.removeItem(key);
+    browserStorage()?.removeItem(key);
   } catch {
     return;
   }
@@ -124,6 +132,7 @@ const StoredQueue = Schema.fromJsonString(
 
 const decodeStoredQueue = Schema.decodeUnknownOption(StoredQueue);
 const decodeTrack = Schema.decodeUnknownOption(CompactTrackSchema);
+const decodeSleepTimer = Schema.decodeUnknownOption(Schema.fromJsonString(SleepTimer));
 
 export interface QueueSnapshot {
   readonly queue: ReadonlyArray<Track>;
@@ -186,6 +195,9 @@ const initialState: PlayerState = {
 
 const stateAtom = Atom.make(initialState).pipe(Atom.keepAlive);
 const playerRegistry = AtomRegistry.make();
+const sleepTimerAtom = Atom.make<SleepTimer>(
+  Option.getOrElse(decodeSleepTimer(storedValue(SLEEP_TIMER_KEY)), () => sleepTimerOff),
+).pipe(Atom.keepAlive);
 playerRegistry.mount(stateAtom);
 
 const read = (): PlayerState => playerRegistry.get(stateAtom);
@@ -211,7 +223,7 @@ const saveQueue = (): void => {
 };
 
 const scheduleQueueSave = (): void => {
-  if (queueSave !== undefined || typeof localStorage === "undefined") return;
+  if (queueSave !== undefined || browserStorage() === undefined) return;
   queueSave = setTimeout(saveQueue, QUEUE_SAVE_DELAY_MS);
 };
 
@@ -259,6 +271,8 @@ let generation = 0;
 let loadedTrackId: string | null = currentOf(initialState)?.id ?? null;
 let awaitingSource = loadedTrackId !== null;
 let pendingLoad = false;
+let soughtToEnd = false;
+let pausedAtDeadline = false;
 let offlinePlaybackId: string | null = null;
 
 const mediaSessionOf = (): MediaSession | undefined => {
@@ -347,6 +361,8 @@ const setStatus = (status: PlaybackStatus): void => {
 };
 
 const playElement = (): void => {
+  if (expireSleepTimer()) return;
+  soughtToEnd = false;
   const track = currentOf(read());
   if (awaitingSource && track !== null) {
     load(track, read().position);
@@ -378,7 +394,57 @@ const stop = (): void => {
   element.pause();
 };
 
+let sleepWakeup: ReturnType<typeof setTimeout> | undefined;
+
+const scheduleSleepWakeup = (timer: SleepTimer): void => {
+  clearTimeout(sleepWakeup);
+  sleepWakeup = undefined;
+  if (timer.mode !== "deadline") return;
+  sleepWakeup = setTimeout(
+    () => {
+      if (!expireSleepTimer()) scheduleSleepWakeup(playerRegistry.get(sleepTimerAtom));
+    },
+    Math.min(MAX_TIMEOUT_MS, Math.max(0, timer.deadline - Date.now())),
+  );
+};
+
+const saveSleepTimer = (timer: SleepTimer): void => {
+  if (timer.mode === "off") forget(SLEEP_TIMER_KEY);
+  else persist(SLEEP_TIMER_KEY, JSON.stringify(timer));
+  playerRegistry.set(sleepTimerAtom, timer);
+  scheduleSleepWakeup(timer);
+};
+
+export const cancelSleepTimer = (): void => saveSleepTimer(sleepTimerOff);
+
+export const armTrackEndSleepTimer = (): void => saveSleepTimer({ mode: "track-end" });
+
+export const armTimedSleepTimer = (minutes: typeof SleepMinutes.Type): void =>
+  saveSleepTimer({ mode: "deadline", deadline: Date.now() + minutes * minuteMs });
+
+const expireSleepTimer = (): boolean => {
+  const timer = playerRegistry.get(sleepTimerAtom);
+  if (timer.mode !== "deadline" || timer.deadline > Date.now()) return false;
+  cancelSleepTimer();
+  pausedAtDeadline = true;
+  const cancelledLoad = pendingLoad;
+  if (cancelledLoad) {
+    generation += 1;
+    pendingLoad = false;
+    awaitingSource = true;
+  }
+  stop();
+  if (cancelledLoad) setStatus("idle");
+  return true;
+};
+
 export const advance = (): AdvanceResult => {
+  if (expireSleepTimer()) return "stopped";
+  if (playerRegistry.get(sleepTimerAtom).mode === "track-end") {
+    cancelSleepTimer();
+    stop();
+    return "stopped";
+  }
   const state = read();
   if (state.order.length === 0) return "stopped";
   const before = currentOf(state)?.id ?? null;
@@ -450,33 +516,50 @@ const bindAudio = (): HTMLAudioElement | undefined => {
   created.volume = read().volume;
   created.muted = read().muted;
   created.playbackRate = read().rate;
-  created.addEventListener("play", () => markPlaying(true));
+  created.addEventListener("play", () => {
+    if (created.paused || pendingLoad || awaitingSource || expireSleepTimer()) return;
+    pausedAtDeadline = false;
+    markPlaying(true);
+  });
   created.addEventListener("playing", () => {
+    if (pendingLoad || awaitingSource) return;
     setStatus("ready");
     recordBuffered(created);
   });
   created.addEventListener("canplay", () => {
+    if (pendingLoad || awaitingSource) return;
     setStatus("ready");
     recordBuffered(created);
   });
-  created.addEventListener("waiting", () => setStatus("loading"));
-  created.addEventListener("stalled", () => setStatus("loading"));
+  const markBuffering = (): void => {
+    if (!pendingLoad && !awaitingSource) setStatus("loading");
+  };
+  created.addEventListener("waiting", markBuffering);
+  created.addEventListener("stalled", markBuffering);
   created.addEventListener("error", () => {
-    if (currentOf(read()) === null) return;
+    if (pendingLoad || awaitingSource || currentOf(read()) === null) return;
     setStatus("error");
     markPlaying(false);
   });
   created.addEventListener("pause", () => markPlaying(false));
   created.addEventListener("timeupdate", () => {
+    expireSleepTimer();
+    if (pendingLoad || awaitingSource) return;
     recordPosition(created.currentTime);
     recordBuffered(created);
   });
   created.addEventListener("progress", () => recordBuffered(created));
   created.addEventListener("seeked", () => {
+    if (pendingLoad || awaitingSource) return;
     recordPosition(created.currentTime);
     recordBuffered(created);
   });
   created.addEventListener("ended", () => {
+    if (!created.ended || pendingLoad || awaitingSource || pausedAtDeadline) return;
+    if (soughtToEnd && playerRegistry.get(sleepTimerAtom).mode === "track-end") {
+      stop();
+      return;
+    }
     advance();
   });
   audio = created;
@@ -504,6 +587,8 @@ const load = (track: Track, startAt = 0, offlineUrl?: string): void => {
   generation += 1;
   awaitingSource = false;
   pendingLoad = false;
+  soughtToEnd = false;
+  pausedAtDeadline = false;
   const token = generation;
   if (element === undefined) {
     if (offlineUrl !== undefined) URL.revokeObjectURL(offlineUrl);
@@ -524,7 +609,7 @@ const load = (track: Track, startAt = 0, offlineUrl?: string): void => {
   };
   void resolved
     .then((url) => {
-      if (token !== generation) {
+      if (token !== generation || expireSleepTimer()) {
         if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
         return;
       }
@@ -537,7 +622,15 @@ const load = (track: Track, startAt = 0, offlineUrl?: string): void => {
         element.addEventListener(
           "loadedmetadata",
           () => {
-            if (token === generation) element.currentTime = startAt;
+            if (token !== generation) return;
+            if (
+              startAt >= element.duration &&
+              playerRegistry.get(sleepTimerAtom).mode === "track-end"
+            ) {
+              element.currentTime = 0;
+              return;
+            }
+            element.currentTime = startAt;
           },
           { once: true },
         );
@@ -601,6 +694,9 @@ export const player = {
   rate: (): number => read().rate,
   shuffle: (): boolean => read().shuffle,
   repeat: (): RepeatMode => read().repeat,
+  sleepTimer: (): SleepTimer => playerRegistry.get(sleepTimerAtom),
+  sleepTimerChanges: (): Stream.Stream<SleepTimer> =>
+    AtomRegistry.toStream(playerRegistry, sleepTimerAtom),
   changes: snapshots,
   states: (): Stream.Stream<Track | null> => AtomRegistry.toStream(playerRegistry, folded),
 };
@@ -841,10 +937,12 @@ export const togglePlay = (): void => {
 };
 
 export const seekTo = (value: number): void => {
+  if (pendingLoad) return;
   const target = Math.max(0, value);
   recordPosition(target);
   const element = audio;
   if (element === undefined || awaitingSource) return;
+  soughtToEnd = target >= element.duration;
   element.currentTime = target;
 };
 
@@ -885,3 +983,12 @@ export const moveToNext = (from: number): void => {
   if (from === cursor) return;
   move(from, from < cursor ? cursor : cursor + 1);
 };
+
+if (!expireSleepTimer()) scheduleSleepWakeup(player.sleepTimer());
+if (typeof window !== "undefined") {
+  window.addEventListener("pageshow", expireSleepTimer);
+  window.addEventListener("focus", expireSleepTimer);
+}
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", expireSleepTimer);
+}

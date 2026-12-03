@@ -1,4 +1,4 @@
-import { Command, Component, Head, Query, Router, Subscription, UiSchema } from "@effect/ui";
+import { Command, Component, Head, Mount, Query, Router, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Menu } from "@effect/ui-kit";
 import { createTranslator } from "@sonar/i18n";
@@ -14,8 +14,21 @@ import { ConfirmDialog } from "./confirm-dialog.ts";
 import { CoverArt } from "./cover-art.ts";
 import { DownloadButton } from "./download-button.ts";
 import { LoadError } from "./page-kit.ts";
+import {
+  MoveDirection,
+  PlaylistMove,
+  planPlaylistMove,
+  positionBetween,
+} from "./playlist-order.ts";
 import { ListPlaylists } from "./playlists.ts";
-import { ApiFailure, apiFailure, decodeFailure, fetchFailure, RecentPlaylists } from "./queries.ts";
+import {
+  ApiFailure,
+  apiFailure,
+  decodeFailure,
+  decodeInto,
+  fetchFailure,
+  RecentPlaylists,
+} from "./queries.ts";
 import { Playlist, PlaylistItemDetail as playlistItemSchema, Track } from "./schemas.ts";
 
 const t = createTranslator("fr");
@@ -51,25 +64,27 @@ export class GetPlaylist extends Query.Service<GetPlaylist>()("playlistDetail/Ge
   );
 }
 
+const PlaylistPage = Schema.Struct({
+  items: Schema.Array(playlistItemSchema),
+  total: Schema.Number,
+});
+
+const fetchPlaylistPage = Effect.fn("playlistDetail/fetchPlaylistPage")((playlistId: string) =>
+  fetchFailure(() => api.playlists.items(playlistId, { limit: 200 })).pipe(
+    Effect.flatMap(decodeInto(PlaylistPage)),
+  ),
+);
+
 export class ListPlaylistItems extends Query.Service<ListPlaylistItems>()(
   "playlistDetail/ListPlaylistItems",
   {
     args: { playlistId: Schema.String },
-    success: Schema.Struct({ items: Schema.Array(playlistItemSchema) }),
+    success: PlaylistPage,
     error: ApiFailure,
     staleTime: "0 millis",
   },
 ) {
-  static readonly layer = this.toLayer(({ playlistId }) =>
-    fetchFailure(() => api.playlists.items(playlistId, { limit: 200 })).pipe(
-      Effect.flatMap((page) =>
-        Schema.decodeUnknownEffect(Schema.Array(playlistItemSchema))(page.items).pipe(
-          Effect.mapError(decodeFailure),
-        ),
-      ),
-      Effect.map((items) => ({ items })),
-    ),
-  );
+  static readonly layer = this.toLayer(({ playlistId }) => fetchPlaylistPage(playlistId));
 }
 
 const ConfirmKind = Schema.Literals(["freeze", "delete"]);
@@ -91,6 +106,12 @@ export const PlaylistDetailMessage = UiSchema.TaggedEnum({
   ClickedPin: { trackId: Schema.String },
   ClickedExclude: { trackId: Schema.String },
   ClickedRemoveItem: { trackId: Schema.String },
+  RequestedMoveItem: { trackId: Schema.String, direction: MoveDirection },
+  ClickedRetryOrder: {},
+  FocusedRetryOrder: {},
+  BlurredRetryOrder: {},
+  ReadPlaylistOrder: { announcement: Schema.String },
+  FailedMoveItem: { reason: Schema.Literals(["gap", "lookahead", "write", "read"]) },
   SucceededRename: {},
   SucceededFreeze: {},
   SucceededDelete: {},
@@ -104,6 +125,9 @@ const PlaylistDetailModel = Schema.Struct({
   confirm: Schema.NullOr(ConfirmKind),
   busy: Schema.Boolean,
   pendingTrackId: Schema.NullOr(Schema.String),
+  orderState: Schema.Literals(["ready", "working", "unconfirmed", "reconciling"]),
+  orderAnnouncement: Schema.String,
+  retryOrderFocused: Schema.Boolean,
   renaming: Schema.Boolean,
   renameDraft: Schema.String,
 });
@@ -212,6 +236,82 @@ export class RemovePlaylistItem extends Command.Service<RemovePlaylistItem>()(
   );
 }
 
+const movePosition = Effect.fn("playlistDetail/movePosition")(function* (input: {
+  readonly playlistId: string;
+  readonly move: typeof PlaylistMove.Type;
+}) {
+  const { move, playlistId } = input;
+  if (move.tailOffset === null) return positionBetween(move);
+  const edge = yield* fetchFailure(() =>
+    api.playlists.items(playlistId, { offset: move.tailOffset, limit: 2 }),
+  );
+  const [neighbor, following] = edge.items;
+  if (
+    neighbor?.trackId !== move.neighborId ||
+    neighbor.position !== move.lower ||
+    following === undefined
+  ) {
+    return null;
+  }
+  return positionBetween({ lower: neighbor.position, upper: following.position });
+});
+
+const orderAnnouncement = (
+  page: typeof PlaylistPage.Type,
+  move: typeof PlaylistMove.Type | null,
+) => {
+  if (move === null) return t("playlist.order.refreshed");
+  const index = move.destination;
+  const item = page.items[index];
+  const neighbor = page.items[index + (move.direction === "up" ? 1 : -1)];
+  return item?.trackId === move.trackId && neighbor?.trackId === move.neighborId
+    ? t("playlist.order.moved", { title: item.track.title, index: index + 1 })
+    : t("playlist.order.changed");
+};
+
+export class ConfirmPlaylistOrder extends Command.Service<ConfirmPlaylistOrder>()(
+  "playlistDetail/ConfirmPlaylistOrder",
+  {
+    args: { playlistId: Schema.String, move: Schema.NullOr(PlaylistMove) },
+    success: PlaylistDetailMessage,
+    mode: "queue",
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const fetchItems = yield* ListPlaylistItems;
+      return Effect.fn("playlistDetail/confirmPlaylistOrder")(function* ({ playlistId, move }) {
+        if (move !== null) {
+          const planned = yield* Effect.option(movePosition({ playlistId, move }));
+          if (Option.isNone(planned))
+            return PlaylistDetailMessage.FailedMoveItem({ reason: "lookahead" });
+          const position = planned.value;
+          if (position === null) return PlaylistDetailMessage.FailedMoveItem({ reason: "gap" });
+          const failure = yield* fetchFailure(() =>
+            api.playlists.updateItem({ playlistId, trackId: move.trackId, body: { position } }),
+          ).pipe(Effect.match({ onSuccess: () => null, onFailure: (failure) => failure }));
+          if (failure !== null) {
+            const rejected =
+              failure.status >= 400 && failure.status < 500 && failure.status !== 408;
+            return PlaylistDetailMessage.FailedMoveItem({ reason: rejected ? "write" : "read" });
+          }
+        }
+        yield* ListPlaylistItems.invalidate({ playlistId });
+        return yield* ListPlaylistItems.get({ playlistId }).pipe(
+          Effect.provideService(ListPlaylistItems, fetchItems),
+          Effect.match({
+            onSuccess: (page) =>
+              PlaylistDetailMessage.ReadPlaylistOrder({
+                announcement: orderAnnouncement(page, move),
+              }),
+            onFailure: () => PlaylistDetailMessage.FailedMoveItem({ reason: "read" }),
+          }),
+        );
+      });
+    }),
+  ).pipe(Layer.provide(ListPlaylistItems.layer));
+}
+
 class RetryPlaylistItems extends Command.Service<RetryPlaylistItems>()(
   "playlistDetail/RetryPlaylistItems",
   {
@@ -236,14 +336,27 @@ export class PlayPlaylist extends Command.Service<PlayPlaylist>()("playlistDetai
   );
 }
 
+const RestoreOrderFocus = Mount.make("RestoreOrderFocus", {}, (section: HTMLElement) =>
+  Effect.sync(() => {
+    if (
+      section.querySelector("[data-retry-playlist-order]") === section.ownerDocument.activeElement
+    )
+      section.focus({ preventScroll: true });
+    return Component.noop;
+  }),
+);
+
 const PlaylistDetailDef = Html.component({
   name: "PlaylistDetailPage",
-  restore: (model) => ({
+  restore: (model): typeof PlaylistDetailModel.Type => ({
     ...model,
     menuOpen: false,
     confirm: null,
     busy: false,
     pendingTrackId: null,
+    orderState: "ready",
+    orderAnnouncement: "",
+    retryOrderFocused: false,
     renaming: false,
     renameDraft: "",
   }),
@@ -266,9 +379,10 @@ const PlaylistDetailDef = Html.component({
 const visibleItems = (
   result: AsyncResult.AsyncResult<{ readonly items: ReadonlyArray<PlaylistItem> }, unknown>,
 ): ReadonlyArray<PlaylistItem> =>
-  AsyncResult.isSuccess(result)
-    ? result.value.items.filter((item) => item.origin !== "exclusion")
-    : [];
+  Option.match(AsyncResult.value(result), {
+    onNone: () => [],
+    onSome: (page) => page.items.filter((item) => item.origin !== "exclusion"),
+  });
 
 const usesRule = (playlist: PlaylistRecord): boolean => playlist.mode !== "manual";
 
@@ -315,6 +429,9 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
     confirm: null,
     busy: false,
     pendingTrackId: null,
+    orderState: "ready",
+    orderAnnouncement: "",
+    retryOrderFocused: false,
     renaming: false,
     renameDraft: "",
   }),
@@ -379,11 +496,48 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
             MarkPlaylistItem.make({ playlistId: $.props.playlistId, trackId, origin: "exclusion" }),
           ),
     ClickedRemoveItem: ($, { trackId }) =>
-      $.model.pendingTrackId !== null
+      $.model.pendingTrackId !== null || $.model.orderState !== "ready"
         ? $.model
         : $.evolve({ pendingTrackId: trackId }).run(
             RemovePlaylistItem.make({ playlistId: $.props.playlistId, trackId }),
           ),
+    RequestedMoveItem: ($, { trackId, direction }) => {
+      const page = $.queries.items;
+      if (
+        $.model.orderState !== "ready" ||
+        $.model.pendingTrackId !== null ||
+        $.model.busy ||
+        playlistFromQueries($)?.mode !== "manual" ||
+        !AsyncResult.isSuccess(page) ||
+        page.waiting
+      )
+        return $.model;
+      const move = planPlaylistMove({
+        items: visibleItems(page),
+        total: page.value.total,
+        trackId,
+        direction,
+      });
+      if (move === null) return $.model;
+      return $.evolve({ orderState: "working", orderAnnouncement: "" }).run(
+        ConfirmPlaylistOrder.make({ playlistId: $.props.playlistId, move }),
+      );
+    },
+    ClickedRetryOrder: ($) =>
+      $.model.orderState === "unconfirmed"
+        ? $.evolve({ orderState: "reconciling", orderAnnouncement: "" }).run(
+            ConfirmPlaylistOrder.make({ playlistId: $.props.playlistId, move: null }),
+          )
+        : $.model,
+    FocusedRetryOrder: ($) => $.evolve({ retryOrderFocused: true }),
+    BlurredRetryOrder: ($) => $.evolve({ retryOrderFocused: false }),
+    ReadPlaylistOrder: ($, { announcement }) =>
+      $.evolve({ orderState: "ready", orderAnnouncement: announcement }),
+    FailedMoveItem: ($, { reason }) =>
+      $.evolve({
+        orderState: reason === "read" ? "unconfirmed" : "ready",
+        orderAnnouncement: t(`playlist.order.${reason}`),
+      }),
     SucceededRename: ($) =>
       $.evolve({ busy: false, renaming: false, renameDraft: "" }).run(
         ShowToast.make({ message: t("playlist.detail.renamed"), tone: "success" }),
@@ -593,9 +747,29 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
     const rowBusy =
       model.pendingTrackId !== null ||
       h.isRunning(MarkPlaylistItem) ||
-      h.isRunning(RemovePlaylistItem);
+      h.isRunning(RemovePlaylistItem) ||
+      model.orderState !== "ready";
 
-    const rowActions = (item: PlaylistItem) => {
+    const moveButton = (
+      item: PlaylistItem,
+      direction: typeof MoveDirection.Type,
+      atEdge: boolean,
+    ) =>
+      h.button
+        .key(direction)
+        .attrs({
+          type: "button",
+          "aria-disabled":
+            atEdge || rowBusy || model.busy || itemsResult.waiting ? "true" : undefined,
+          "aria-label": t(`playlist.order.${direction}`, { title: item.track.title }),
+          title: t(`playlist.order.${direction}`, { title: item.track.title }),
+          tabindex: atEdge ? "-1" : undefined,
+        })
+        .class("btn", "btn-ghost", "btn-icon", "btn-sm", "playlist-move")
+        .on("click", PlaylistDetailMessage.RequestedMoveItem({ trackId: item.trackId, direction }))
+        .children(h.span.attr("aria-hidden", "true").children(direction === "up" ? "↑" : "↓"));
+
+    const rowActions = (item: PlaylistItem, index: number) => {
       const title = item.track.title;
       const action = (options: {
         readonly label: string;
@@ -611,6 +785,8 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
           .children(options.label);
       if (!ruleDriven)
         return [
+          items.length > 1 && moveButton(item, "up", index === 0),
+          items.length > 1 && moveButton(item, "down", index === items.length - 1),
           action({
             label: t("playlist.row.remove"),
             aria: t("playlist.row.removeLabel", { title }),
@@ -674,44 +850,69 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
           h.div
             .class("playlist-row-actions")
             .children(
-              rowActions(item),
+              rowActions(item, position),
               DownloadButton(h, { key: item.trackId, props: { track: item.track } }),
             ),
         );
     });
 
     const empty = AsyncResult.isSuccess(itemsResult) && items.length === 0;
-    const body = AsyncResult.isFailure(itemsResult)
-      ? LoadError(h, {
-          message: t("playlist.detail.loadFailed"),
-          retry: PlaylistDetailMessage.ClickedRetryItems(),
-        })
-      : !AsyncResult.isSuccess(itemsResult)
-        ? h.div
-            .class("skeleton-list")
-            .children(Array.from({ length: 6 }, () => h.div.class("skeleton", "skeleton-row")))
-        : empty
-          ? ruleDriven
-            ? h.div
-                .class("empty-state")
-                .children(
-                  h.strong(t("playlist.detail.emptyRuleTitle")),
-                  h.p(t("playlist.detail.emptyRuleBody")),
-                )
-            : h.div
-                .class("empty-state")
-                .children(
-                  h.strong(t("playlist.detail.emptyManualTitle")),
-                  h.p(t("playlist.detail.emptyManualBody")),
-                  h.a
-                    .attr("href", "/library")
-                    .class("btn btn-primary")
-                    .children(t("playlist.detail.emptyManualCta")),
-                )
-          : h.div.class("playlist-rows").children(rows);
+    const retainedOrder = model.orderState !== "ready" && items.length > 0;
+    const body =
+      AsyncResult.isFailure(itemsResult) && !retainedOrder
+        ? LoadError(h, {
+            message: t("playlist.detail.loadFailed"),
+            retry: PlaylistDetailMessage.ClickedRetryItems(),
+          })
+        : !AsyncResult.isSuccess(itemsResult) && !retainedOrder
+          ? h.div
+              .class("skeleton-list")
+              .children(Array.from({ length: 6 }, () => h.div.class("skeleton", "skeleton-row")))
+          : empty
+            ? ruleDriven
+              ? h.div
+                  .class("empty-state")
+                  .children(
+                    h.strong(t("playlist.detail.emptyRuleTitle")),
+                    h.p(t("playlist.detail.emptyRuleBody")),
+                  )
+              : h.div
+                  .class("empty-state")
+                  .children(
+                    h.strong(t("playlist.detail.emptyManualTitle")),
+                    h.p(t("playlist.detail.emptyManualBody")),
+                    h.a
+                      .attr("href", "/library")
+                      .class("btn btn-primary")
+                      .children(t("playlist.detail.emptyManualCta")),
+                  )
+            : h.div.class("playlist-rows").children(rows);
 
-    return h.section.class("playlist-detail").children(
+    const section = h.section.class("playlist-detail").attr("tabindex", "-1");
+    const showRetry =
+      model.orderState === "unconfirmed" ||
+      model.orderState === "reconciling" ||
+      model.retryOrderFocused;
+    return (
+      model.orderState === "ready" && model.retryOrderFocused
+        ? section.onMount(RestoreOrderFocus())
+        : section
+    ).children(
       head,
+      !ruleDriven &&
+        h.p.class("playlist-order-status").attr("role", "status").children(model.orderAnnouncement),
+      showRetry &&
+        h.button
+          .attrs({
+            type: "button",
+            "data-retry-playlist-order": "",
+            "aria-disabled": model.orderState === "unconfirmed" ? undefined : "true",
+          })
+          .class("btn btn-ghost btn-sm")
+          .on("click", PlaylistDetailMessage.ClickedRetryOrder())
+          .on("focus", PlaylistDetailMessage.FocusedRetryOrder())
+          .on("blur", PlaylistDetailMessage.BlurredRetryOrder())
+          .children(t("playlist.order.retry")),
       body,
       ConfirmDialog(h, {
         key: "freeze-playlist",
@@ -749,6 +950,7 @@ export const PlaylistDetailPage = PlaylistDetailPageNoDeps.pipe(
       DeletePlaylist.layer,
       MarkPlaylistItem.layer,
       RemovePlaylistItem.layer,
+      ConfirmPlaylistOrder.layer,
       RetryPlaylistItems.layer,
       PlayPlaylist.layer,
     ),

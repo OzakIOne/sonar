@@ -108,6 +108,21 @@
   gap: var(--space-1);
 }
 
+.playlist-order-status:empty {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.playlist-move {
+  min-inline-size: 24px;
+  min-block-size: 24px;
+}
+.playlist-move[aria-disabled="true"] {
+  opacity: 0.55;
+}
+
 .rule-editor {
   display: grid;
   gap: var(--space-3);

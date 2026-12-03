@@ -11,6 +11,7 @@ import { api } from "../lib/client.ts";
 import { FocusPlaylist, inspector } from "../lib/inspector.ts";
 import { ShowToast, toastsLayer } from "../lib/toast.ts";
 import {
+  ConfirmPlaylistOrder,
   DeletePlaylist,
   FreezePlaylist,
   MarkPlaylistItem,
@@ -94,7 +95,7 @@ test("freeze requires confirmation before calling FreezePlaylist and shows a toa
         const s = yield* Story.make(PlaylistDetailPage, { playlistId: "p1" });
         s.loaded("playlist", autoPlaylist);
         s.resolve(FocusPlaylist, Component.noop);
-        s.loaded("items", { items: [makeItem("t1")] });
+        s.loaded("items", { items: [makeItem("t1")], total: 1 });
 
         s.send(PlaylistDetailMessage.PickedMenu({ value: "freeze" }));
         expect(s.model.confirm).toBe("freeze");
@@ -128,7 +129,7 @@ test("delete requires confirmation, shows toast, and navigates back to /playlist
         const s = yield* Story.make(PlaylistDetailPage, { playlistId: "p1" });
         s.loaded("playlist", autoPlaylist);
         s.resolve(FocusPlaylist, Component.noop);
-        s.loaded("items", { items: [] });
+        s.loaded("items", { items: [], total: 0 });
 
         s.send(PlaylistDetailMessage.PickedMenu({ value: "delete" }));
         expect(s.model.confirm).toBe("delete");
@@ -150,7 +151,7 @@ test("removing an item surfaces API failure as a danger toast", async () => {
         const s = yield* Story.make(PlaylistDetailPage, { playlistId: "p2" });
         s.loaded("playlist", manualPlaylist);
         s.resolve(FocusPlaylist, Component.noop);
-        s.loaded("items", { items: [makeItem("t1")] });
+        s.loaded("items", { items: [makeItem("t1")], total: 1 });
         s.send(PlaylistDetailMessage.ClickedRemoveItem({ trackId: "t1" })).expectExact(
           RemovePlaylistItem,
         );
@@ -178,6 +179,7 @@ test("play skips excluded rows and dispatches PlayPlaylist with start index", as
         s.loaded("playlist", autoPlaylist);
         s.resolve(FocusPlaylist, Component.noop);
         s.loaded("items", {
+          total: 3,
           items: [makeItem("t1", "manual"), makeItem("t-excl", "exclusion"), makeItem("t2", "pin")],
         });
         s.send(PlaylistDetailMessage.ClickedPlay({ index: 1 })).expectExact(PlayPlaylist);
@@ -199,7 +201,7 @@ test("pin dispatches MarkPlaylistItem once, blocks rapid double-click, and emits
         const s = yield* Story.make(PlaylistDetailPage, { playlistId: "p1" });
         s.loaded("playlist", autoPlaylist);
         s.resolve(FocusPlaylist, Component.noop);
-        s.loaded("items", { items: [makeItem("t1")] });
+        s.loaded("items", { items: [makeItem("t1")], total: 1 });
         s.send(PlaylistDetailMessage.ClickedPin({ trackId: "t1" })).expectExact(MarkPlaylistItem);
         expect(s.model.pendingTrackId).toBe("t1");
         expect(s.pending[0]?.command.args).toEqual({
@@ -230,7 +232,7 @@ test("exclude and remove emit dedicated feedback toasts", async () => {
         const s = yield* Story.make(PlaylistDetailPage, { playlistId: "p1" });
         s.loaded("playlist", autoPlaylist);
         s.resolve(FocusPlaylist, Component.noop);
-        s.loaded("items", { items: [makeItem("t1")] });
+        s.loaded("items", { items: [makeItem("t1")], total: 1 });
 
         s.send(PlaylistDetailMessage.ClickedExclude({ trackId: "t1" })).expectExact(
           MarkPlaylistItem,
@@ -273,7 +275,7 @@ test("inline rename updates playlist name via RenamePlaylist and emits toast", a
         const s = yield* Story.make(PlaylistDetailPage, { playlistId: "p1" });
         s.loaded("playlist", autoPlaylist);
         s.resolve(FocusPlaylist, Component.noop);
-        s.loaded("items", { items: [] });
+        s.loaded("items", { items: [], total: 0 });
 
         s.send(PlaylistDetailMessage.PickedMenu({ value: "rename" }));
         expect(s.model.renaming).toBe(true);
@@ -379,7 +381,7 @@ test("scene: 404 clears inspector focus and shows friendly French message withou
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(PlaylistDetailPage, { playlistId: "missing" });
-        s.loaded("items", { items: [] })
+        s.loaded("items", { items: [], total: 0 })
           .loadFailed(
             "playlist",
             new ApiFailure({ code: "not_found", detail: "playlist missing", status: 404 }),
@@ -409,7 +411,7 @@ test("scene: freeze confirm dialog uses playlist.itemCount and omits orphan sepa
         const s = yield* HtmlScene.make(PlaylistDetailPage, { playlistId: "p1" });
         s.loaded("playlist", { ...autoPlaylist, itemCount: 350 })
           .resolve(FocusPlaylist, Component.noop)
-          .loaded("items", { items: [itemWithoutArtist] })
+          .loaded("items", { items: [itemWithoutArtist], total: 1 })
           .expect(Locator.text("Solo Album"))
           .toHaveText("Solo Album")
           .expect(Locator.text("Solo Track"))
@@ -442,6 +444,7 @@ test("scene: rule rows only offer Pin/Exclude while pinned rows offer Unpin and 
           .loaded("playlist", autoPlaylist)
           .resolve(FocusPlaylist, Component.noop)
           .loaded("items", {
+            total: 2,
             items: [makeItem("t1", "manual", 185_000), makeItem("t2", "pin", 65_000)],
           })
           .expect(HtmlLocator.role("button", { name: "Épingler t1" }))
@@ -457,12 +460,97 @@ test("scene: rule rows only offer Pin/Exclude while pinned rows offer Unpin and 
         manualEmpty
           .loaded("playlist", { ...manualPlaylist, itemCount: 0, durationMs: 0 })
           .resolve(FocusPlaylist, Component.noop)
-          .loaded("items", { items: [] })
+          .loaded("items", { items: [], total: 0 })
           .expect(HtmlLocator.role("link", { name: "Aller à la bibliothèque" }))
           .toHaveAttribute("href", "/library");
       }),
     ),
   );
+});
+
+test("reorder guards manual mode, row boundaries and a second move before confirmation", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* Story.make(PlaylistDetailPage, { playlistId: "p2" });
+        const first = { ...makeItem("A"), position: 0 };
+        const second = makeItem("B");
+        s.loaded("items", { items: [first, second], total: 2 });
+        for (const mode of ["auto", "hybrid"] as const) {
+          s.loaded("playlist", { ...autoPlaylist, mode });
+          s.resolve(FocusPlaylist, Component.noop);
+          s.send(PlaylistDetailMessage.RequestedMoveItem({ trackId: "B", direction: "up" }));
+          expect(s.pending).toHaveLength(0);
+        }
+        s.loaded("playlist", manualPlaylist);
+        s.resolve(FocusPlaylist, Component.noop);
+        s.send(PlaylistDetailMessage.RequestedMoveItem({ trackId: "A", direction: "up" }));
+        expect(s.pending).toHaveLength(0);
+        s.send(PlaylistDetailMessage.RequestedMoveItem({ trackId: "B", direction: "up" }));
+        s.send(PlaylistDetailMessage.RequestedMoveItem({ trackId: "A", direction: "down" }));
+        expect(s.pending).toHaveLength(1);
+        s.resolve(ConfirmPlaylistOrder, PlaylistDetailMessage.FailedMoveItem({ reason: "write" }));
+        s.send(PlaylistDetailMessage.RequestedMoveItem({ trackId: "B", direction: "up" }));
+        expect(s.pending).toHaveLength(1);
+        s.resolve(ConfirmPlaylistOrder, PlaylistDetailMessage.FailedMoveItem({ reason: "gap" }));
+      }),
+    ),
+  );
+});
+
+test("a page-edge move reads the next bound rather than appending to the visible page", async () => {
+  const first = { ...makeItem("A"), position: 0 };
+  const moved = makeItem("B");
+  const last = { ...makeItem("C"), position: 2 };
+  const hidden = { ...makeItem("D"), position: 2.5 };
+  const changed = { ...moved, position: 2.25 };
+  const getSpy = vi.spyOn(api.playlists, "get").mockResolvedValue(manualPlaylist);
+  const itemsSpy = vi
+    .spyOn(api.playlists, "items")
+    .mockResolvedValueOnce({ items: [first, moved, last], total: 4, limit: 3, offset: 0 })
+    .mockRejectedValueOnce(new Error("unavailable"))
+    .mockResolvedValueOnce({ items: [last, hidden], total: 4, limit: 2, offset: 2 })
+    .mockResolvedValue({ items: [first, last, changed], total: 4, limit: 3, offset: 0 });
+  const updateSpy = vi.spyOn(api.playlists, "updateItem").mockResolvedValue(changed);
+  const provided = Layer.mergeAll(
+    Router.memory({ routes: AppRoute, url: "/playlists/p2" }),
+    Query.layer(),
+    toastsLayer,
+    TestHost.layer(),
+  );
+  try {
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(PlaylistHarness, { playlistId: "p2" });
+        yield* TestHost.settle;
+        const moveDown = HtmlLocator.role("button", { name: "Descendre B" });
+        yield* play.click(moveDown);
+        yield* TestHost.settle;
+        yield* play
+          .expect(Locator.text("Impossible de lire la position du morceau suivant. Réessaie."))
+          .toExist();
+        expect(updateSpy).not.toHaveBeenCalled();
+        yield* play.click(moveDown);
+        yield* TestHost.settle;
+        expect(itemsSpy.mock.calls).toEqual([
+          ["p2", { limit: 200 }],
+          ["p2", { offset: 2, limit: 2 }],
+          ["p2", { offset: 2, limit: 2 }],
+          ["p2", { limit: 200 }],
+        ]);
+        expect(updateSpy).toHaveBeenCalledExactlyOnceWith({
+          playlistId: "p2",
+          trackId: "B",
+          body: { position: 2.25 },
+        });
+        yield* play.expect(Locator.text("B déplacé en position 3.")).toExist();
+      }).pipe(Effect.scoped, Effect.provide(provided)),
+    );
+  } finally {
+    getSpy.mockRestore();
+    itemsSpy.mockRestore();
+    updateSpy.mockRestore();
+  }
 });
 
 test("scene: failed playlist items renders load error with retry action", async () => {

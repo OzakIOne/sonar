@@ -390,6 +390,16 @@ export const createClient = (options: ClientOptions) => {
         path: `/api/v1/playlists/${segment(playlistId)}/items`,
         query,
       }),
+    updateItem: (input: {
+      playlistId: string;
+      trackId: string;
+      body: Schemas["UpdatePlaylistItemRequest"];
+    }) =>
+      requestJson(ApiSchemas.PlaylistItemDetail, {
+        method: "PATCH",
+        path: `/api/v1/playlists/${segment(input.playlistId)}/items/${segment(input.trackId)}`,
+        body: input.body,
+      }),
     removeItem: (playlistId: string, trackId: string) =>
       requestVoid({
         method: "DELETE",

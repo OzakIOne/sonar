@@ -638,6 +638,62 @@ await check("playlists: manual, auto, hybrid, conflict and freeze", async () => 
   assert(Number(asRecord(listed.json)["total"]) === 3, "playlist list total");
 });
 
+await check("playlists: a fractional position moves only the selected manual item", async () => {
+  const tracks = await call("GET", "/api/v1/tracks?limit=3");
+  const ids = asArray(asRecord(tracks.json)["items"]).map((item) => asString(asRecord(item)["id"]));
+  const [first, second, moved] = ids;
+  assert(first !== undefined && second !== undefined && moved !== undefined, "need three tracks");
+  const created = await call("POST", "/api/v1/playlists", {
+    mutate: true,
+    body: {
+      name: "Conformance ordre manuel",
+      items: ids.map((trackId, position) => ({ trackId, position })),
+    },
+  });
+  assert(created.status === 201, `playlist answered ${created.status}`);
+  const id = encodeURIComponent(asString(asRecord(created.json)["id"]));
+  const endpoint = `/api/v1/playlists/${id}`;
+  const before = await call("GET", `${endpoint}/items`);
+  assert(before.status === 200, `playlist items answered ${before.status}`);
+  const original = asArray(asRecord(before.json)["items"]).map(asRecord);
+  const updated = await call("PATCH", `${endpoint}/items/${encodeURIComponent(moved)}`, {
+    mutate: true,
+    body: { position: 0.5 },
+  });
+  assert(updated.status === 200, `item patch answered ${updated.status}`);
+  expectSchema("updatePlaylistItem", 200, updated.json);
+  const changed = asRecord(updated.json);
+  assert(changed["trackId"] === moved && changed["position"] === 0.5, "fractional write lost");
+
+  const items = await call("GET", `${endpoint}/items`);
+  assert(items.status === 200, `item readback answered ${items.status}`);
+  expectSchema("listPlaylistItems", 200, items.json);
+  const resolved = await call("POST", `${endpoint}/resolve`, { mutate: true });
+  assert(resolved.status === 200, `playlist resolve answered ${resolved.status}`);
+  expectSchema("resolvePlaylist", 200, resolved.json);
+  for (const result of [items, resolved]) {
+    const ordered = asArray(asRecord(result.json)["items"]).map(asRecord);
+    assert(
+      JSON.stringify(ordered.map((item) => item["trackId"])) ===
+        JSON.stringify([first, moved, second]),
+      "wrong readback order",
+    );
+    for (const item of ordered) {
+      const previous = original.find((entry) => entry["trackId"] === item["trackId"]);
+      assert(previous !== undefined, "unexpected track after move");
+      for (const key of ["origin", "addedAt", "addedBy"]) {
+        assert(item[key] === previous[key], `move changed ${key}`);
+      }
+      assert(
+        item["position"] === (item["trackId"] === moved ? 0.5 : previous["position"]),
+        "wrong saved position",
+      );
+    }
+  }
+  const removed = await call("DELETE", endpoint, { mutate: true });
+  assert(removed.status === 204, `playlist deletion answered ${removed.status}`);
+});
+
 const waitForAcquisition = async (requestId: string): Promise<Record<string, unknown>> => {
   for (let attempt = 0; attempt < 100; attempt += 1) {
     const response = await call("GET", `/api/v1/acquisition/requests/${requestId}`);

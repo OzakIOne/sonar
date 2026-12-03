@@ -5,6 +5,7 @@ interface Captured {
   readonly url: string;
   readonly method: string;
   readonly headers: Record<string, string>;
+  readonly body: BodyInit | null | undefined;
 }
 
 const fakeFetch = (
@@ -14,7 +15,7 @@ const fakeFetch = (
   const fetchImpl: FetchLike = async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
     const headers = Object.fromEntries(new Headers(init?.headers).entries());
-    const captured = { url, method: init?.method ?? "GET", headers };
+    const captured = { url, method: init?.method ?? "GET", headers, body: init?.body };
     calls.push(captured);
     return handler(captured);
   };
@@ -108,6 +109,60 @@ test("handles empty 204 responses", async () => {
   const fake = fakeFetch(() => new Response(null, { status: 204 }));
   const client = createClient({ baseUrl: "http://server", fetch: fake.fetch });
   await expect(client.auth.logout()).resolves.toBeUndefined();
+});
+
+test("patches one playlist item with a fractional position and decodes its response", async () => {
+  const item = {
+    trackId: "track /1",
+    position: 0.5,
+    origin: "manual",
+    addedAt: "2026-01-01T00:00:00Z",
+    addedBy: validUser.id,
+    track: {
+      id: "track /1",
+      title: "Nuit",
+      albumId: "album",
+      albumTitle: "Album",
+      coverId: null,
+      artists: [],
+      trackNo: null,
+      discNo: null,
+      durationMs: 1200,
+      addedAt: "2026-01-01T00:00:00Z",
+      releaseDate: null,
+      isrc: null,
+      mbid: null,
+      path: "/music/nuit.flac",
+      format: "flac",
+      bitRate: null,
+      sampleRate: null,
+      channels: null,
+      sizeBytes: 120,
+      explicit: false,
+      favorite: false,
+      playCount: 0,
+      lastPlayedAt: null,
+      tags: [],
+    },
+  };
+  const fake = fakeFetch(({ method }) =>
+    method === "PATCH" ? json(item) : json({ user: validUser, csrfToken: "csrf-1" }),
+  );
+  const client = createClient({ baseUrl: "http://server", fetch: fake.fetch });
+  await client.auth.login({ username: "owner", password: "pw" });
+  await expect(
+    client.playlists.updateItem({
+      playlistId: "playlist /1",
+      trackId: item.trackId,
+      body: { position: 0.5 },
+    }),
+  ).resolves.toEqual(item);
+  expect(fake.calls[1]).toEqual({
+    method: "PATCH",
+    url: "http://server/api/v1/playlists/playlist%20%2F1/items/track%20%2F1",
+    headers: { "content-type": "application/json", "x-sonar-csrf": "csrf-1" },
+    body: '{"position":0.5}',
+  });
 });
 
 test("exposes playback URLs without fetching", () => {

@@ -87,12 +87,19 @@ const localEntryById = (providerId: string, manifestPath: string) =>
     return entry;
   });
 
-export interface RequestOutcome {
-  readonly status: number;
-  readonly body: unknown;
-  readonly requestId: string | null;
-  readonly jobId: string | null;
-}
+export type RequestOutcome =
+  | {
+      readonly kind: "duplicate";
+      readonly status: 200;
+      readonly body: { readonly trackId: string; readonly errorCode: "duplicate" };
+    }
+  | {
+      readonly kind: "accepted";
+      readonly status: 202;
+      readonly body: { readonly requestId: string; readonly jobId: string };
+      readonly requestId: string;
+      readonly jobId: string;
+    };
 
 export const createAcquisitionRequest = (input: {
   readonly userId: string;
@@ -115,10 +122,9 @@ export const createAcquisitionRequest = (input: {
         const track = yield* acquisitions.findFirstTrackOfAlbum(existing.value.id);
         if (track._tag === "Some") {
           return {
+            kind: "duplicate",
             status: 200,
             body: { trackId: track.value.id, errorCode: "duplicate" },
-            requestId: null,
-            jobId: null,
           } satisfies RequestOutcome;
         }
       }
@@ -138,6 +144,7 @@ export const createAcquisitionRequest = (input: {
         jobId,
       });
       return {
+        kind: "accepted",
         status: 202,
         body: { requestId, jobId },
         requestId,
@@ -160,10 +167,9 @@ export const createAcquisitionRequest = (input: {
     });
     if (duplicate._tag === "Some") {
       return {
+        kind: "duplicate",
         status: 200,
         body: { trackId: duplicate.value.id, errorCode: "duplicate" },
-        requestId: null,
-        jobId: null,
       } satisfies RequestOutcome;
     }
     const { startJob } = yield* Effect.tryPromise({
@@ -182,6 +188,7 @@ export const createAcquisitionRequest = (input: {
       jobId,
     });
     return {
+      kind: "accepted",
       status: 202,
       body: { requestId, jobId },
       requestId,

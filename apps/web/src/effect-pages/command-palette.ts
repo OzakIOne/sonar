@@ -46,14 +46,23 @@ class SearchLibrary extends Query.Service<SearchLibrary>()("commandPalette/Searc
 
 type PlayerActionId = "togglePlay" | "next" | "shuffle";
 
-interface PaletteActionItem {
-  readonly kind: "action";
-  readonly id: string;
-  readonly label: string;
-  readonly hint: string;
-  readonly playerAction?: PlayerActionId;
-  readonly route?: typeof AppRoute.Type;
-}
+type PaletteActionItem =
+  | {
+      readonly kind: "action";
+      readonly actionKind: "player";
+      readonly id: string;
+      readonly label: string;
+      readonly hint: string;
+      readonly playerAction: PlayerActionId;
+    }
+  | {
+      readonly kind: "action";
+      readonly actionKind: "route";
+      readonly id: string;
+      readonly label: string;
+      readonly hint: string;
+      readonly route: typeof AppRoute.Type;
+    };
 
 interface PaletteRouteItem {
   readonly kind: "route";
@@ -83,6 +92,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
   const items: Array<PaletteActionItem> = [
     {
       kind: "action",
+      actionKind: "player",
       id: "toggle-play",
       label: t("palette.action.togglePlay"),
       hint: t("player.key.space"),
@@ -90,6 +100,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
     },
     {
       kind: "action",
+      actionKind: "player",
       id: "next-track",
       label: t("palette.action.next"),
       hint: isApple ? "⌥→" : "Alt+→",
@@ -97,6 +108,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
     },
     {
       kind: "action",
+      actionKind: "player",
       id: "toggle-shuffle",
       label: t("palette.action.shuffle"),
       hint: "S",
@@ -106,6 +118,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
   if (playingAlbumId !== null) {
     items.push({
       kind: "action",
+      actionKind: "route",
       id: "open-playing-album",
       label: t("palette.action.openPlayingAlbum"),
       hint: "",
@@ -115,6 +128,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
   items.push(
     {
       kind: "action",
+      actionKind: "route",
       id: "new-playlist",
       label: t("palette.action.newPlaylist"),
       hint: "g p",
@@ -122,6 +136,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
     },
     {
       kind: "action",
+      actionKind: "route",
       id: "go-queue",
       label: t("palette.action.queue"),
       hint: "g f",
@@ -129,6 +144,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
     },
     {
       kind: "action",
+      actionKind: "route",
       id: "go-imports",
       label: t("palette.action.imports"),
       hint: "g i",
@@ -136,6 +152,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
     },
     {
       kind: "action",
+      actionKind: "route",
       id: "go-plugins",
       label: t("palette.action.plugins"),
       hint: "g x",
@@ -143,6 +160,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
     },
     {
       kind: "action",
+      actionKind: "route",
       id: "go-settings",
       label: t("palette.action.settings"),
       hint: "g s",
@@ -223,9 +241,21 @@ export const RunPlayerAction = Command.make(
   { args: { action: Schema.Literals(["togglePlay", "next", "shuffle"]) } },
   ({ action }) =>
     Effect.sync(() => {
-      if (action === "togglePlay") togglePlay();
-      else if (action === "next") next();
-      else toggleShuffle();
+      switch (action) {
+        case "togglePlay":
+          togglePlay();
+          break;
+        case "next":
+          next();
+          break;
+        case "shuffle":
+          toggleShuffle();
+          break;
+        default: {
+          const _exhaustive: never = action;
+          return _exhaustive;
+        }
+      }
       return Component.noop;
     }),
 );
@@ -363,16 +393,27 @@ export const CommandPalette = Html.component({
         )[index];
         if (row === undefined) return $.model;
         const finish = $.evolve(closed());
-        if (row.kind === "track") {
-          return finish.run(PlayTrack.make({ track: row.track }));
-        }
-        if (row.kind === "action") {
-          if (row.playerAction !== undefined) {
-            return finish.run(RunPlayerAction.make({ action: row.playerAction }));
+        switch (row.kind) {
+          case "track":
+            return finish.run(PlayTrack.make({ track: row.track }));
+          case "action":
+            switch (row.actionKind) {
+              case "player":
+                return finish.run(RunPlayerAction.make({ action: row.playerAction }));
+              case "route":
+                return finish.run(routeCommand(row.route));
+              default: {
+                const _exhaustive: never = row;
+                return _exhaustive;
+              }
+            }
+          case "route":
+            return finish.run(routeCommand(row.route));
+          default: {
+            const _exhaustive: never = row;
+            return _exhaustive;
           }
-          return row.route === undefined ? finish : finish.run(routeCommand(row.route));
         }
-        return finish.run(routeCommand(row.route));
       },
       BlockedNavigation: ($, { href }) => $.run(ConfirmBlockedNavigation.make({ href })),
     },

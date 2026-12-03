@@ -17,17 +17,18 @@ const errorMessage = (error: ApiFailure): string => {
   return t("imports.error.generic");
 };
 
-const statusKeys: Readonly<Record<string, MessageKey>> = {
+const statusKeys: Readonly<Record<"queued" | "running" | "succeeded" | "failed", MessageKey>> = {
   queued: "imports.status.queued",
   running: "imports.status.running",
   succeeded: "imports.status.succeeded",
   failed: "imports.status.failed",
 };
 
-const statusLabel = (status: string): string => {
-  const key = statusKeys[status];
-  return key === undefined ? status : t(key);
-};
+const isImportStatus = (value: string): value is keyof typeof statusKeys =>
+  Object.hasOwn(statusKeys, value);
+
+const statusLabel = (status: string): string =>
+  isImportStatus(status) ? t(statusKeys[status]) : status;
 
 const sourceLabel = (source: string): string =>
   source === "ytmusic" ? t("imports.source.ytmusic") : source;

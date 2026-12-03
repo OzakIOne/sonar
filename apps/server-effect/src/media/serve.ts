@@ -36,48 +36,53 @@ export const serveFile = (options: ServeFileOptions) =>
     }
 
     const range = parseRange(options.rangeHeader, options.size);
-    if (range.kind === "unsatisfiable") {
-      return HttpServerResponse.empty({
-        status: 416,
-        headers: { ...baseHeaders, "content-range": `bytes */${options.size}` },
-      });
-    }
-
-    if (range.kind === "partial") {
-      const length = range.end - range.start + 1;
-      const headers = {
-        ...baseHeaders,
-        "content-range": `bytes ${range.start}-${range.end}/${options.size}`,
-        "content-length": String(length),
-      };
-      if (options.method === "HEAD") {
+    switch (range.kind) {
+      case "unsatisfiable":
         return HttpServerResponse.empty({
-          status: 206,
-          headers: { ...headers, "content-type": options.contentType },
+          status: 416,
+          headers: { ...baseHeaders, "content-range": `bytes */${options.size}` },
         });
+      case "partial": {
+        const length = range.end - range.start + 1;
+        const headers = {
+          ...baseHeaders,
+          "content-range": `bytes ${range.start}-${range.end}/${options.size}`,
+          "content-length": String(length),
+        };
+        if (options.method === "HEAD") {
+          return HttpServerResponse.empty({
+            status: 206,
+            headers: { ...headers, "content-type": options.contentType },
+          });
+        }
+        const partialResponse = yield* HttpServerResponse.file(options.path, {
+          offset: range.start,
+          bytesToRead: length,
+          contentType: options.contentType,
+          status: 206,
+          headers,
+        });
+        return HttpServerResponse.setHeader(partialResponse, "etag", options.etag);
       }
-      const partialResponse = yield* HttpServerResponse.file(options.path, {
-        offset: range.start,
-        bytesToRead: length,
-        contentType: options.contentType,
-        status: 206,
-        headers,
-      });
-      return HttpServerResponse.setHeader(partialResponse, "etag", options.etag);
+      case "full": {
+        const fullHeaders = { ...baseHeaders, "content-length": String(options.size) };
+        if (options.method === "HEAD") {
+          return HttpServerResponse.empty({
+            status: 200,
+            headers: { ...fullHeaders, "content-type": options.contentType },
+          });
+        }
+        const fullResponse = yield* HttpServerResponse.file(options.path, {
+          offset: 0,
+          bytesToRead: options.size,
+          contentType: options.contentType,
+          headers: fullHeaders,
+        });
+        return HttpServerResponse.setHeader(fullResponse, "etag", options.etag);
+      }
+      default: {
+        const _exhaustive: never = range;
+        return _exhaustive;
+      }
     }
-
-    const fullHeaders = { ...baseHeaders, "content-length": String(options.size) };
-    if (options.method === "HEAD") {
-      return HttpServerResponse.empty({
-        status: 200,
-        headers: { ...fullHeaders, "content-type": options.contentType },
-      });
-    }
-    const fullResponse = yield* HttpServerResponse.file(options.path, {
-      offset: 0,
-      bytesToRead: options.size,
-      contentType: options.contentType,
-      headers: fullHeaders,
-    });
-    return HttpServerResponse.setHeader(fullResponse, "etag", options.etag);
   });

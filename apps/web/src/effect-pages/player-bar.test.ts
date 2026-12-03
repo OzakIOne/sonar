@@ -15,7 +15,7 @@ import {
   SeekToPosition,
 } from "./player-bar.ts";
 
-const reading = (overrides: Record<string, unknown> = {}) =>
+const reading = (overrides: Partial<Parameters<typeof PlayerBarMessage.ReadPlayer>[0]> = {}) =>
   PlayerBarMessage.ReadPlayer({
     track: {
       trackId: "t1",

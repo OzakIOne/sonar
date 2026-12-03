@@ -23,19 +23,22 @@ export interface Shortcut {
   readonly scope?: MessageKey;
 }
 
-type PlayerAction =
-  | "space"
-  | "previous"
-  | "next"
-  | "louder"
-  | "quieter"
-  | "mute"
-  | "shuffle"
-  | "repeat"
-  | "rate"
-  | "queue"
-  | "help"
-  | "escape";
+export const PLAYER_ACTIONS = [
+  "space",
+  "previous",
+  "next",
+  "louder",
+  "quieter",
+  "mute",
+  "shuffle",
+  "repeat",
+  "rate",
+  "queue",
+  "help",
+  "escape",
+] as const;
+
+export type PlayerAction = (typeof PLAYER_ACTIONS)[number];
 
 interface PlayerShortcut extends Shortcut {
   readonly action: PlayerAction;

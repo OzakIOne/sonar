@@ -32,8 +32,10 @@ import {
   isApple,
   listShortcuts,
   navigationShortcuts,
+  PLAYER_ACTIONS,
   playerActionOf,
   playerShortcuts,
+  type PlayerAction,
   type Shortcut,
 } from "../lib/shortcuts.ts";
 import { ShowToast } from "../lib/toast.ts";
@@ -119,7 +121,7 @@ export const PlayerBarMessage = UiSchema.TaggedEnum({
   ChangedVolume: { volume: Schema.Number },
   JumpedTo: { position: Schema.Number },
   RemovedFromQueue: { position: Schema.Number },
-  PressedShortcut: { key: Schema.String },
+  PressedShortcut: { key: Schema.Literals(PLAYER_ACTIONS) },
 });
 
 type PlayerEvents = typeof PlayerBarMessage.Type;
@@ -219,12 +221,20 @@ const errorIcon = ["M12 8v5", "M12 16h.01", "M12 22a10 10 0 1 0 0-20 10 10 0 0 0
 const volumeIconOf = (muted: boolean, volume: number): ReadonlyArray<string> =>
   muted || volume === 0 ? muteIcon : volume < 0.5 ? volumeLowIcon : volumeHighIcon;
 
-const repeatLabel = (mode: RepeatMode): string =>
-  mode === "one"
-    ? t("player.repeatOne")
-    : mode === "all"
-      ? t("player.repeatAll")
-      : t("player.repeatOff");
+const repeatLabel = (mode: RepeatMode): string => {
+  switch (mode) {
+    case "one":
+      return t("player.repeatOne");
+    case "all":
+      return t("player.repeatAll");
+    case "off":
+      return t("player.repeatOff");
+    default: {
+      const _exhaustive: never = mode;
+      return _exhaustive;
+    }
+  }
+};
 
 const rateNumber = (rate: number): string =>
   Number.isInteger(rate) ? String(rate) : String(rate).replace(".", ",");
@@ -360,17 +370,53 @@ export const RemoveQueuePosition = Command.make(
     }),
 );
 
-const RunShortcut = Command.make("RunShortcut", { args: { key: Schema.String } }, ({ key }) =>
+const PlaybackShortcutKey = Schema.Literals([
+  "space",
+  "previous",
+  "next",
+  "louder",
+  "quieter",
+  "mute",
+  "shuffle",
+  "repeat",
+  "rate",
+]);
+
+const RunShortcut = Command.make("RunShortcut", { args: { key: PlaybackShortcutKey } }, ({ key }) =>
   Effect.sync(() => {
-    if (key === "space") togglePlay();
-    if (key === "next") next();
-    if (key === "previous") restartOrPrevious();
-    if (key === "louder") setVolume(player.volume() + VolumeStep);
-    if (key === "quieter") setVolume(player.volume() - VolumeStep);
-    if (key === "mute") toggleMute();
-    if (key === "shuffle") toggleShuffle();
-    if (key === "repeat") cycleRepeat();
-    if (key === "rate") cycleRate();
+    switch (key) {
+      case "space":
+        togglePlay();
+        break;
+      case "next":
+        next();
+        break;
+      case "previous":
+        restartOrPrevious();
+        break;
+      case "louder":
+        setVolume(player.volume() + VolumeStep);
+        break;
+      case "quieter":
+        setVolume(player.volume() - VolumeStep);
+        break;
+      case "mute":
+        toggleMute();
+        break;
+      case "shuffle":
+        toggleShuffle();
+        break;
+      case "repeat":
+        cycleRepeat();
+        break;
+      case "rate":
+        cycleRate();
+        break;
+      default: {
+        const _exhaustive: never = key;
+        return _exhaustive;
+      }
+    }
     return Component.noop;
   }),
 );
@@ -383,7 +429,7 @@ const shortcutOf = (key: {
   readonly editable: boolean;
   readonly repeat: boolean;
   readonly defaultPrevented: boolean;
-}): string | undefined => {
+}): PlayerAction | undefined => {
   if (key.defaultPrevented || key.editable || key.ctrl || key.meta || key.repeat) return undefined;
   return playerActionOf(key);
 };
@@ -624,16 +670,36 @@ const PlayerBarDefinition = Html.component({
       JumpedTo: ({ position }) =>
         $.evolve({ queueOpen: false }).run(JumpToQueuePosition.make({ position })),
       RemovedFromQueue: ({ position }) => $.run(RemoveQueuePosition.make({ position })),
-      PressedShortcut: ({ key }) =>
-        key === "escape"
-          ? $.evolve({ queueOpen: false, helpOpen: false })
-          : key === "queue"
-            ? $.model.track === null
+      PressedShortcut: ({ key }) => {
+        switch (key) {
+          case "escape":
+            return $.evolve({ queueOpen: false, helpOpen: false });
+          case "queue":
+            return $.model.track === null
               ? $.model
-              : $.evolve({ queueOpen: !$.model.queueOpen, helpOpen: false, panelVia: "keyboard" })
-            : key === "help"
-              ? $.evolve({ helpOpen: !$.model.helpOpen, queueOpen: false, panelVia: "keyboard" })
-              : $.run(RunShortcut.make({ key })),
+              : $.evolve({ queueOpen: !$.model.queueOpen, helpOpen: false, panelVia: "keyboard" });
+          case "help":
+            return $.evolve({
+              helpOpen: !$.model.helpOpen,
+              queueOpen: false,
+              panelVia: "keyboard",
+            });
+          case "space":
+          case "previous":
+          case "next":
+          case "louder":
+          case "quieter":
+          case "mute":
+          case "shuffle":
+          case "repeat":
+          case "rate":
+            return $.run(RunShortcut.make({ key }));
+          default: {
+            const _exhaustive: never = key;
+            return _exhaustive;
+          }
+        }
+      },
     }),
   subscriptions: ({ model }) => [
     Subscription.make("player", playerFeed()),

@@ -214,6 +214,10 @@ export class UpdateTag extends Command.Service<UpdateTag>()("tags/UpdateTag", {
         case "addParent":
         case "removeParent":
           return api.tags.replaceParents(tagId, parents);
+        default: {
+          const _exhaustive: never = action;
+          return _exhaustive;
+        }
       }
     };
     return runTagRequest({

@@ -597,23 +597,32 @@ const compileNode = (
         return { clause: `${column} = ?`, params: [node.value] };
       }
       case "special": {
-        if (node.value === "untagged") {
-          return {
-            clause: `NOT (
+        const special = node.value;
+        switch (special) {
+          case "untagged":
+            return {
+              clause: `NOT (
               EXISTS (SELECT 1 FROM track_tags tt WHERE tt.track_id = t.id)
               OR EXISTS (SELECT 1 FROM album_tags at WHERE at.album_id = t.album_id)
               OR EXISTS (SELECT 1 FROM artist_tags at2 JOIN track_artists ta ON ta.artist_id = at2.artist_id WHERE ta.track_id = t.id)
             )`,
-            params: [],
-          };
+              params: [],
+            };
+          case "explicit":
+            return { clause: "t.explicit = 1", params: [] };
+          case "missing":
+            return { clause: "t.missing = 1", params: [] };
+          case "favorite":
+            return {
+              clause:
+                "EXISTS (SELECT 1 FROM track_favorites tf WHERE tf.track_id = t.id AND tf.user_id = ?)",
+              params: [context.userId],
+            };
+          default: {
+            const _exhaustive: never = special;
+            return _exhaustive;
+          }
         }
-        if (node.value === "explicit") return { clause: "t.explicit = 1", params: [] };
-        if (node.value === "missing") return { clause: "t.missing = 1", params: [] };
-        return {
-          clause:
-            "EXISTS (SELECT 1 FROM track_favorites tf WHERE tf.track_id = t.id AND tf.user_id = ?)",
-          params: [context.userId],
-        };
       }
       case "playcount": {
         const value = Number(node.value);
@@ -628,7 +637,8 @@ const compileNode = (
         };
       }
       default: {
-        return { clause: "1 = 0", params: [] };
+        const _exhaustive: never = node;
+        return _exhaustive;
       }
     }
   });

@@ -1,3 +1,4 @@
+import type { FacetName, VersionFacet } from "@sonar/api-client/schemas";
 import { translate, type Locale, type MessageKey } from "@sonar/i18n";
 
 const wholeSeconds = (seconds: number): number =>
@@ -64,7 +65,7 @@ export const countLabel = (options: {
     locale: options.locale,
   });
 
-const facetKeys: Readonly<Record<string, MessageKey>> = {
+const facetKeys: Readonly<Record<typeof FacetName.Type, MessageKey>> = {
   genre: "taxonomy.facet.genre",
   mood: "taxonomy.facet.mood",
   contexte: "taxonomy.facet.contexte",
@@ -76,12 +77,13 @@ const facetKeys: Readonly<Record<string, MessageKey>> = {
   custom: "taxonomy.facet.custom",
 };
 
-export const facetLabel = (facet: string, locale: Locale = "fr"): string => {
-  const key = facetKeys[facet];
-  return key === undefined ? facet : translate(locale, key);
-};
+const isFacetName = (value: string): value is typeof FacetName.Type =>
+  Object.hasOwn(facetKeys, value);
 
-const versionKeys: Readonly<Record<string, MessageKey>> = {
+export const facetLabel = (facet: string, locale: Locale = "fr"): string =>
+  isFacetName(facet) ? translate(locale, facetKeys[facet]) : facet;
+
+const versionKeys: Readonly<Record<typeof VersionFacet.Type, MessageKey>> = {
   original: "track.version.original",
   remix: "track.version.remix",
   live: "track.version.live",
@@ -93,7 +95,8 @@ const versionKeys: Readonly<Record<string, MessageKey>> = {
   extended: "track.version.extended",
 };
 
-export const versionLabel = (version: string, locale: Locale = "fr"): string => {
-  const key = versionKeys[version];
-  return key === undefined ? version : translate(locale, key);
-};
+const isVersionFacet = (value: string): value is typeof VersionFacet.Type =>
+  Object.hasOwn(versionKeys, value);
+
+export const versionLabel = (version: string, locale: Locale = "fr"): string =>
+  isVersionFacet(version) ? translate(locale, versionKeys[version]) : version;

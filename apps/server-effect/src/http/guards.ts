@@ -4,6 +4,7 @@ import { HttpServerRequest } from "effect/http";
 import { deriveCsrfToken, csrfMatches } from "../auth/tokens.ts";
 import { requireSession } from "../auth/service.ts";
 import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
+import type { UserRow } from "../repositories/users.ts";
 import { httpError } from "./problem.ts";
 
 export const sessionToken = (
@@ -51,15 +52,9 @@ export const requireCsrf = (
     }
   });
 
-const apiTokenOwner = {
-  id: "api-token",
-  username: "api-token",
-  role: "owner",
-} satisfies {
-  readonly id: string;
-  readonly username: string;
-  readonly role: "owner";
-};
+export type MutationActor =
+  | { readonly kind: "api-token" }
+  | { readonly kind: "session"; readonly user: UserRow; readonly token: string };
 
 const hasValidApiToken = (
   request: HttpServerRequest.HttpServerRequest,
@@ -83,11 +78,11 @@ export const requireOwnerMutation = (
 ) =>
   Effect.gen(function* () {
     if (hasValidApiToken(request, config)) {
-      return { user: apiTokenOwner, token: "" };
+      return { kind: "api-token" } satisfies MutationActor;
     }
     const session = yield* requireOwner(request, config);
     yield* requireCsrf(request, config, session.token);
-    return { user: session.user, token: session.token };
+    return { kind: "session", user: session.user, token: session.token } satisfies MutationActor;
   });
 
 export const serverConfigOf = ServerConfig;

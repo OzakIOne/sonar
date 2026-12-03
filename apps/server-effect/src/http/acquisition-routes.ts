@@ -132,9 +132,8 @@ export const createRequestRoute = HttpRouter.add(
         });
       }
 
-      if (outcome.requestId !== null && outcome.jobId !== null) {
-        const requestId = outcome.requestId;
-        const jobId = outcome.jobId;
+      if (outcome.kind === "accepted") {
+        const { requestId, jobId } = outcome;
         const background = yield* BackgroundRuntime;
         yield* background.spawn(
           runAcquisition({ requestId, jobId, config }).pipe(Effect.withSpan("acquisition.run")),

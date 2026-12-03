@@ -41,6 +41,22 @@ const operations = (): ReadonlyArray<{
   return found;
 };
 
+const unescapePointer = (segment: string): string =>
+  segment.replace(/~1/g, "/").replace(/~0/g, "~");
+
+const resolveRef = (
+  ref: string,
+): { readonly target: JsonObject; readonly pointer: string } | undefined => {
+  if (!ref.startsWith("#/")) return undefined;
+  const pointer = ref.slice(1);
+  let current: unknown = contract;
+  for (const part of pointer.slice(1).split("/")) {
+    if (!isObject(current)) return undefined;
+    current = current[unescapePointer(part)];
+  }
+  return isObject(current) ? { target: current, pointer } : undefined;
+};
+
 const pointerOf = (
   operationId: string,
   status: number,
@@ -56,16 +72,24 @@ const pointerOf = (
   if (!isObject(responses)) return undefined;
   const response = responses["responses"];
   if (!isObject(response)) return undefined;
-  const entry = response[String(status)];
-  if (!isObject(entry)) return undefined;
+  const rawEntry = response[String(status)];
+  if (!isObject(rawEntry)) return undefined;
+  const escape = (value: string): string => value.replace(/~/g, "~0").replace(/\//g, "~1");
+  let entry: JsonObject = rawEntry;
+  let basePointer = `/paths/${escape(operation.path)}/${operation.method}/responses/${status}`;
+  if (typeof rawEntry["$ref"] === "string") {
+    const resolved = resolveRef(rawEntry["$ref"]);
+    if (resolved === undefined) return undefined;
+    entry = resolved.target;
+    basePointer = resolved.pointer;
+  }
   const content = entry["content"];
   if (!isObject(content)) return undefined;
   const json = content[contentType];
   if (!isObject(json)) return undefined;
   const schema = json["schema"];
   if (!isObject(schema)) return undefined;
-  const escape = (value: string): string => value.replace(/~/g, "~0").replace(/\//g, "~1");
-  return `/paths/${escape(operation.path)}/${operation.method}/responses/${status}/content/${escape(contentType)}/schema`;
+  return `${basePointer}/content/${escape(contentType)}/schema`;
 };
 
 export type ValidationResult =

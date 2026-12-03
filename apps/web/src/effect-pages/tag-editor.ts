@@ -72,9 +72,18 @@ const formatTagLabel = (name: string, value: string | number | null): string =>
   value === null ? name : `${name} · ${String(value)}`;
 
 const listForTarget = (client: SonarClient, target: TagTarget) => {
-  if (target.type === "album") return client.tags.forAlbum(target.id, false);
-  if (target.type === "artist") return client.tags.forArtist(target.id, false);
-  return client.tags.forTrack(target.id);
+  switch (target.type) {
+    case "album":
+      return client.tags.forAlbum(target.id, false);
+    case "artist":
+      return client.tags.forArtist(target.id, false);
+    case "track":
+      return client.tags.forTrack(target.id);
+    default: {
+      const _exhaustive: never = target.type;
+      return _exhaustive;
+    }
+  }
 };
 
 const replaceForTarget = (
@@ -82,9 +91,18 @@ const replaceForTarget = (
   target: TagTarget,
   assertions: ReadonlyArray<ManualAssertion>,
 ) => {
-  if (target.type === "album") return client.tags.replaceForAlbum(target.id, assertions);
-  if (target.type === "artist") return client.tags.replaceForArtist(target.id, assertions);
-  return client.tags.replaceForTrack(target.id, assertions);
+  switch (target.type) {
+    case "album":
+      return client.tags.replaceForAlbum(target.id, assertions);
+    case "artist":
+      return client.tags.replaceForArtist(target.id, assertions);
+    case "track":
+      return client.tags.replaceForTrack(target.id, assertions);
+    default: {
+      const _exhaustive: never = target.type;
+      return _exhaustive;
+    }
+  }
 };
 
 const decodeAssertions = (items: ReadonlyArray<unknown>) =>

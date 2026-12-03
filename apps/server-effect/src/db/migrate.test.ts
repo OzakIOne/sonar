@@ -26,6 +26,7 @@ describe("initial migration", () => {
       [3, "track_favorites"],
       [4, "track_loudness"],
       [5, "share_links"],
+      [6, "playback_handoff"],
     ]);
     expect(result.facets.map((facet) => facet.key)).toEqual([
       "bpm",
@@ -74,6 +75,7 @@ describe("initial migration", () => {
       [3, "track_favorites"],
       [4, "track_loudness"],
       [5, "share_links"],
+      [6, "playback_handoff"],
     ]);
     expect(result.views).toEqual([{ query: "special:downloaded" }]);
     expect(result.playlists).toEqual([{ rule: "-special:downloaded" }]);
@@ -96,6 +98,7 @@ describe("initial migration", () => {
     expect(result.applied).toEqual([
       [4, "track_loudness"],
       [5, "share_links"],
+      [6, "playback_handoff"],
     ]);
     expect(result.columns).toEqual(expect.arrayContaining(["loudness_lufs", "loudness_peak_db"]));
   });

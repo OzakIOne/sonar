@@ -420,3 +420,33 @@ CREATE TABLE IF NOT EXISTS share_links (
   expires_at TEXT
 );
 CREATE INDEX IF NOT EXISTS share_links_owner ON share_links (created_by, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS playback_players (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  session_id TEXT REFERENCES sessions (id) ON DELETE SET NULL,
+  name TEXT NOT NULL,
+  proof_hash TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS playback_players_user ON playback_players (user_id);
+CREATE INDEX IF NOT EXISTS playback_players_session ON playback_players (session_id);
+
+CREATE TABLE IF NOT EXISTS playback_offers (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  source_player_id TEXT NOT NULL REFERENCES playback_players (id) ON DELETE CASCADE,
+  source_name TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('offered', 'pending', 'granted')),
+  control_version INTEGER NOT NULL DEFAULT 1,
+  expires_at TEXT NOT NULL,
+  request_id TEXT,
+  destination_player_id TEXT REFERENCES playback_players (id) ON DELETE SET NULL,
+  destination_name TEXT,
+  snapshot_json TEXT,
+  granted_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS playback_offers_user_state ON playback_offers (user_id, state, expires_at);
+CREATE INDEX IF NOT EXISTS playback_offers_source ON playback_offers (source_player_id, state, expires_at);

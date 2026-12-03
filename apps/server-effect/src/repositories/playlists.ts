@@ -316,6 +316,7 @@ export const updatePlaylist = (input: {
   readonly rule: string | null | undefined;
   readonly coverId: string | null | undefined;
   readonly sortHint: string | undefined;
+  readonly ifUnmodifiedSinceMs?: number;
 }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -324,6 +325,17 @@ export const updatePlaylist = (input: {
         const existing = yield* playlistById(input.ownerId, input.playlistId);
         if (Option.isNone(existing)) return Option.none<Playlist>();
         const current = existing.value;
+        if (input.ifUnmodifiedSinceMs !== undefined) {
+          const currentMs = Date.parse(current.updated_at);
+          if (
+            Number.isFinite(currentMs) &&
+            Math.floor(currentMs / 1000) > Math.floor(input.ifUnmodifiedSinceMs / 1000)
+          ) {
+            return yield* Effect.fail(
+              httpError(409, "stale_write", "Playlist was modified after If-Unmodified-Since"),
+            );
+          }
+        }
         const mode = input.mode ?? current.mode;
         const rule = input.rule === undefined ? current.rule : input.rule;
         const sortHint = input.sortHint ?? current.sort_hint;

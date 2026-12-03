@@ -276,7 +276,13 @@ describe("playlists", () => {
     const path = `/api/v1/playlists/${String(created.body["id"])}`;
     const originalDate = new Date(String(created.body["updatedAt"]));
     const patch = (body: unknown, ifUnmodifiedSince?: string) =>
-      app.handle(request("PATCH", path, { ...mutate(), body, ifUnmodifiedSince }));
+      app.handle(
+        request("PATCH", path, {
+          ...mutate(),
+          body,
+          ...(ifUnmodifiedSince !== undefined ? { ifUnmodifiedSince } : {}),
+        }),
+      );
 
     const stale = await patch(
       { name: "Stale", rule: "special:favorite" },
@@ -296,7 +302,10 @@ describe("playlists", () => {
     expect(await readJson(fresh)).toMatchObject({ name: "Fresh", rule: "genre:rap-fr" });
     const unconditional = await patch({ rule: "special:favorite" });
     expect(unconditional.status).toBe(200);
-    expect(await readJson(unconditional)).toMatchObject({ name: "Fresh", rule: "special:favorite" });
+    expect(await readJson(unconditional)).toMatchObject({
+      name: "Fresh",
+      rule: "special:favorite",
+    });
   });
 
   test("rejects invalid rules and unknown playlists", async () => {

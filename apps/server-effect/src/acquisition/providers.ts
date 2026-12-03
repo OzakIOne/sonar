@@ -61,7 +61,7 @@ const loadManifest = (path: string) =>
       if (typeof item !== "object" || item === null) return [];
       const record = item as Record<string, unknown>;
       const stringValue = (key: string): string | undefined =>
-        typeof record[key] === "string" ? (record[key] as string) : undefined;
+        typeof record[key] === "string" ? record[key] : undefined;
       const title = stringValue("title");
       const artist = stringValue("artist");
       const album = stringValue("album");

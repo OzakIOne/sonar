@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "lint": "oxlint --type-check --type-aware .",
-    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "oxlint --type-check --type-aware --deny-warnings .",
+    "typecheck": "pnpm -r --if-present typecheck && tsc -p plugins/tsconfig.json && tsc -p scripts/tsconfig.json",
     "test": "vitest run",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check .",

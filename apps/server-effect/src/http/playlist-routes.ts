@@ -149,6 +149,9 @@ export const updatePlaylistRoute = HttpRouter.add(
       const body = yield* Schema.decodeUnknownEffect(UpdatePlaylistRequest)(
         yield* readJson(request),
       ).pipe(Effect.mapError(() => httpError(422, "invalid_body", "Invalid playlist")));
+      const rawPrecondition = request.headers["if-unmodified-since"];
+      const parsedPrecondition =
+        rawPrecondition !== undefined ? Date.parse(rawPrecondition) : Number.NaN;
       const updated = yield* playlists.updatePlaylist({
         ownerId: session.user.id,
         playlistId: playlistIdOf(urlOf(request)),
@@ -158,6 +161,7 @@ export const updatePlaylistRoute = HttpRouter.add(
         rule: body.rule,
         coverId: body.coverId,
         sortHint: body.sortHint,
+        ...(Number.isFinite(parsedPrecondition) ? { ifUnmodifiedSinceMs: parsedPrecondition } : {}),
       });
       if (Option.isNone(updated)) return yield* Effect.fail(notFound);
       return yield* HttpServerResponse.json(updated.value);

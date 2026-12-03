@@ -97,7 +97,7 @@ const localEntryById = (providerId: string, manifestPath: string) =>
       const record = item as Record<string, unknown>;
       if (record["providerId"] !== providerId) continue;
       const stringValue = (key: string): string =>
-        typeof record[key] === "string" ? (record[key] as string) : "";
+        typeof record[key] === "string" ? record[key] : "";
       return {
         providerId,
         title: stringValue("title"),
@@ -357,7 +357,7 @@ export const runAcquisition = (input: {
 export const cancelAcquisition = (input: { readonly userId: string; readonly requestId: string }) =>
   Effect.gen(function* () {
     const current = yield* acquisitions.getRequest(input.requestId);
-    if (current._tag === "None") return OptionNone();
+    if (current._tag === "None") return null;
     const request = current.value;
     if (request.status === "done" || request.status === "failed" || request.status === "canceled") {
       return { changed: false, request };
@@ -369,8 +369,6 @@ export const cancelAcquisition = (input: { readonly userId: string; readonly req
     const updated = yield* acquisitions.getRequest(input.requestId);
     return { changed: true, request: updated._tag === "Some" ? updated.value : request };
   });
-
-const OptionNone = () => null as null;
 
 export const cacheEntries = () =>
   Effect.gen(function* () {

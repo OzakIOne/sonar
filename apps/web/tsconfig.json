@@ -1,8 +1,13 @@
 {
-  "include": ["src", "vite.config.ts"],
+  "include": ["src", "e2e", "vite.config.ts"],
   "compilerOptions": {
     "strict": true,
+    "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "lib": ["DOM", "DOM.Iterable", "ES2023"],
@@ -11,7 +16,6 @@
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "target": "ES2023",
-    "allowJs": true,
     "forceConsistentCasingInFileNames": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,

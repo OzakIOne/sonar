@@ -32,6 +32,16 @@ export const settingsCatalog = defineCatalog({
       "Appuie sur une touche seule ou avec Alt. Échap annule la capture.",
     "settings.shortcuts.reserved": "Cette touche est réservée ou ne peut pas servir de raccourci.",
     "settings.shortcuts.conflict": "Cette touche est déjà attribuée à : {action}.",
+    "settings.notifications.title": "Notifications de changement de piste",
+    "settings.notifications.hint":
+      "Affiche une notification système silencieuse à chaque changement de piste.",
+    "settings.notifications.enable": "Activer",
+    "settings.notifications.disable": "Désactiver",
+    "settings.notifications.on": "Activées.",
+    "settings.notifications.off": "Désactivées.",
+    "settings.notifications.denied":
+      "Refusées dans le navigateur. Autorise-les dans les réglages du navigateur pour les activer.",
+    "settings.notifications.unsupported": "Non prises en charge par ce navigateur.",
     "settings.scrobbling": "Scrobble",
     "settings.scrobbling.hint":
       "Désactivé par défaut. Tes identifiants restent chiffrés sur ton serveur.",
@@ -111,6 +121,15 @@ export const settingsCatalog = defineCatalog({
     "settings.shortcuts.captureHint": "Press a key on its own or with Alt. Press Escape to cancel.",
     "settings.shortcuts.reserved": "This key is reserved or cannot be used as a shortcut.",
     "settings.shortcuts.conflict": "This key is already assigned to: {action}.",
+    "settings.notifications.title": "Track change notifications",
+    "settings.notifications.hint": "Shows a silent system notification whenever the track changes.",
+    "settings.notifications.enable": "Turn on",
+    "settings.notifications.disable": "Turn off",
+    "settings.notifications.on": "Enabled.",
+    "settings.notifications.off": "Disabled.",
+    "settings.notifications.denied":
+      "Blocked in this browser. Allow notifications in browser settings to turn them on.",
+    "settings.notifications.unsupported": "Not supported by this browser.",
     "settings.scrobbling": "Scrobbling",
     "settings.scrobbling.hint": "Off by default. Your credentials stay encrypted on your server.",
     "settings.scrobbling.toggle": "Send my plays",

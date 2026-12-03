@@ -12,6 +12,7 @@ import {
 } from "./compact-track.ts";
 import { offline } from "./offline.ts";
 import { minuteMs, SleepMinutes, SleepTimer, sleepTimerOff } from "./sleep-timer.ts";
+import { notifyTrackChange } from "./track-notifications.ts";
 
 export type RepeatMode = "off" | "all" | "one";
 
@@ -276,6 +277,7 @@ let audio: HTMLAudioElement | undefined;
 let source: string | undefined;
 let generation = 0;
 let loadedTrackId: string | null = currentOf(initialState)?.id ?? null;
+let lastNotifiedTrackId: string | null = loadedTrackId;
 let awaitingSource = loadedTrackId !== null;
 let pendingLoad = false;
 let soughtToEnd = false;
@@ -578,6 +580,7 @@ const silence = (): void => {
   generation += 1;
   awaitingSource = false;
   pendingLoad = false;
+  lastNotifiedTrackId = null;
   const element = audio;
   if (element === undefined) return;
   element.pause();
@@ -654,6 +657,12 @@ const load = (track: CompactTrack, startAt = 0, offlineUrl?: string): void => {
   updateMediaPosition(startAt);
 };
 
+const announceTrackChange = (track: CompactTrack): void => {
+  if (lastNotifiedTrackId === track.id) return;
+  lastNotifiedTrackId = track.id;
+  notifyTrackChange(track);
+};
+
 const syncAudio = (offlineUrl?: string): void => {
   const state = read();
   const track = currentOf(state);
@@ -661,6 +670,7 @@ const syncAudio = (offlineUrl?: string): void => {
   if (id !== offlinePlaybackId) offlinePlaybackId = null;
   if (track !== null && offlineUrl !== undefined) {
     loadedTrackId = track.id;
+    announceTrackChange(track);
     load(track, 0, offlineUrl);
     return;
   }
@@ -671,8 +681,12 @@ const syncAudio = (offlineUrl?: string): void => {
     return;
   }
   loadedTrackId = id;
-  if (track === null) silence();
-  else load(track);
+  if (track === null) {
+    silence();
+    return;
+  }
+  announceTrackChange(track);
+  load(track);
 };
 
 const fold = (state: PlayerState): CompactTrack | null => currentOf(state);
@@ -815,6 +829,7 @@ export const restoreQueue = (snapshot: QueueSnapshot): void => {
   if (snapshot.queue.length === 0) return;
   const target = snapshot.queue[snapshot.order[snapshot.cursor] ?? -1] ?? null;
   loadedTrackId = target?.id ?? null;
+  lastNotifiedTrackId = loadedTrackId;
   awaitingSource = target !== null;
   pendingLoad = false;
   write((state) => ({

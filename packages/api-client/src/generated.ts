@@ -870,6 +870,144 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/playback/players": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register one playback client instance.
+         * @description Requires a cookie session and CSRF. Each registration creates a new player and issues a secret proof once. The proof belongs to this cookie session and player, never extends the session, and must not be used by another tab. Logout or session expiry revokes it.
+         */
+        post: operations["registerPlaybackPlayer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List available handoff sources for the current account.
+         * @description Lists only unexpired offers from players with valid sessions in the offered state, excluding the calling player. Pages are ordered by offer ID descending. No proof, pending request or snapshot is listed.
+         */
+        get: operations["listPlaybackOffers"];
+        put?: never;
+        /**
+         * Offer this player's current playback for an explicit handoff.
+         * @description A player may have at most one offered or pending offer. Repeating while offered returns the same ID, version and deadline. Repeating while pending answers 409 handoff_in_progress. A new offer expires 60 seconds after creation. Its control version starts at 1 and is scoped to the offer ID. No track, queue or position is published at this step.
+         */
+        post: operations["createPlaybackOffer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/offers/{offerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the current outcome of a handoff.
+         * @description An offered handoff is visible to the account. After a request, only its source and destination can read it. An expired offer that never received a request is visible only to the source. Unknown offers, other accounts and nonparticipants in a restricted state answer 404 handoff_not_found. Terminal outcomes are retained for 24 hours from the grant or effective expiry, then all reads and replays answer 404 handoff_not_found.
+         */
+        get: operations["getPlaybackHandoff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/offers/{offerId}/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim the destination slot for an available handoff.
+         * @description The caller must be another player of the same account. Atomically associates one destination with the offer. Its deadline becomes the earlier of the offer deadline and 15 seconds after the request, using the server clock. A replay by that destination with the original version returns the current outcome without changing the deadline. For other requests an expired offer answers 409 handoff_expired. A self-request, stale version or competing destination answers 409 handoff_conflict. An offered source whose session is no longer valid answers 409 handoff_source_unavailable. Unknown offers and other accounts answer 404 handoff_not_found.
+         */
+        post: operations["requestPlaybackHandoff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/offers/{offerId}/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Confirm that the source has stopped and transfer control.
+         * @description Only the registered source may confirm after stopping its audio and fencing further playback for that offer. The server verifies both player bindings, account, request ID, unexpired deadline and original version in the same transaction that saves the snapshot and advances the version. If the destination session is revoked, the first confirmation answers 409 handoff_destination_unavailable. The request keeps its original destination until it expires and cannot be reassigned. A committed replay with the same source, request ID, original version and structurally equal snapshot returns the stored attribution without rechecking the deadline, tracks or destination session. It still requires a valid source proof. An expired pending request answers 409 handoff_expired. Other state, request, version or replay mismatches answer 409 handoff_conflict. A same-account player other than the source receives 403 playback_player_forbidden. Unknown offers and other accounts receive 404 handoff_not_found. A deadline reached is expired, not pending.
+         */
+        put: operations["confirmPlaybackHandoff"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/offers/{offerId}/command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a remote-control command from the handed-off source player to the active destination. */
+        post: operations["sendPlaybackRemoteCommand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream real-time handoff presence and remote-control events over SSE for a registered player. */
+        get: operations["streamPlaybackEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stream/{trackId}": {
         parameters: {
             query?: never;
@@ -1362,6 +1500,90 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        RegisterPlaybackPlayerRequest: {
+            name: string;
+        };
+        PlaybackPlayerRegistration: {
+            playerId: components["schemas"]["Uuid"];
+            /** @description Secret base64url encoding of 32 random bytes without padding. */
+            proof: string;
+        };
+        /** @description Version scoped to one offer. Compare it together with the offer ID. */
+        PlaybackControlVersion: number;
+        /** @description Track IDs in effective playback order. Repeated tracks are allowed. A currentIndex outside trackIds, a position beyond the selected track duration, or any unknown or missing track returns 422 invalid_playback_snapshot without changing the pending state. Only tracks available from the server can be transferred. The source may have played a cached copy. The destination resolves tracks with its own session. */
+        PlaybackSnapshot: {
+            trackIds: components["schemas"]["Uuid"][];
+            currentIndex: number;
+            positionMs: number;
+            /** @description Whether the source was playing immediately before it stopped for handoff. */
+            wasPlaying: boolean;
+        };
+        RequestPlaybackHandoffRequest: {
+            controlVersion: components["schemas"]["PlaybackControlVersion"];
+        };
+        ConfirmPlaybackHandoffRequest: {
+            requestId: components["schemas"]["Uuid"];
+            controlVersion: components["schemas"]["PlaybackControlVersion"];
+            snapshot: components["schemas"]["PlaybackSnapshot"];
+        };
+        PlaybackOfferList: {
+            items: components["schemas"]["PlaybackOffered"][];
+            total: number;
+            limit: number;
+            offset: number;
+        };
+        PlaybackOffered: {
+            /** @constant */
+            state: "offered";
+            offerId: components["schemas"]["Uuid"];
+            sourcePlayerId: components["schemas"]["Uuid"];
+            sourceName: string;
+            controlVersion: components["schemas"]["PlaybackControlVersion"];
+            expiresAt: components["schemas"]["Timestamp"];
+        };
+        PlaybackPending: {
+            /** @constant */
+            state: "pending";
+            offerId: components["schemas"]["Uuid"];
+            sourcePlayerId: components["schemas"]["Uuid"];
+            destinationPlayerId: components["schemas"]["Uuid"];
+            destinationName: string;
+            requestId: components["schemas"]["Uuid"];
+            controlVersion: components["schemas"]["PlaybackControlVersion"];
+            expiresAt: components["schemas"]["Timestamp"];
+        };
+        PlaybackGranted: {
+            /** @constant */
+            state: "granted";
+            offerId: components["schemas"]["Uuid"];
+            sourcePlayerId: components["schemas"]["Uuid"];
+            destinationPlayerId: components["schemas"]["Uuid"];
+            destinationName: string;
+            requestId: components["schemas"]["Uuid"];
+            controlVersion: components["schemas"]["PlaybackControlVersion"];
+            snapshot: components["schemas"]["PlaybackSnapshot"];
+        };
+        PlaybackExpired: {
+            /** @constant */
+            state: "expired";
+            offerId: components["schemas"]["Uuid"];
+            controlVersion: components["schemas"]["PlaybackControlVersion"];
+            expiresAt: components["schemas"]["Timestamp"];
+        };
+        RequestedPlaybackHandoff: components["schemas"]["PlaybackPending"] | components["schemas"]["PlaybackGranted"] | components["schemas"]["PlaybackExpired"];
+        PlaybackHandoff: components["schemas"]["PlaybackOffered"] | components["schemas"]["PlaybackPending"] | components["schemas"]["PlaybackGranted"] | components["schemas"]["PlaybackExpired"];
+        /** @enum {string} */
+        PlaybackRemoteAction: "play" | "pause" | "next" | "previous" | "seek";
+        PlaybackRemoteCommandRequest: {
+            action: components["schemas"]["PlaybackRemoteAction"];
+            positionMs?: number | null;
+        };
+        PlaybackRemoteCommandAck: {
+            /** @constant */
+            accepted: true;
+            offerId: components["schemas"]["Uuid"];
+            action: components["schemas"]["PlaybackRemoteAction"];
+        };
         /**
          * @description Lowercase hyphenated UUIDv7. Opaque to clients; never a database integer.
          * @example 018bcfe5-8f4a-7c3e-9b2a-4d5e6f7a8b9c
@@ -2361,6 +2583,9 @@ export interface components {
         };
     };
     parameters: {
+        PlaybackPlayerProof: string;
+        /** @description An invalid UUIDv7 path value answers 400. */
+        PlaybackOfferIdParam: components["schemas"]["Uuid"];
         /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
         Limit: number;
         /** @description Zero-based offset into the filtered result. */
@@ -4246,6 +4471,282 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    registerPlaybackPlayer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterPlaybackPlayerRequest"];
+            };
+        };
+        responses: {
+            /** @description A registered player and its secret proof. */
+            201: {
+                headers: {
+                    "Cache-Control": "private, no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackPlayerRegistration"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listPlaybackOffers: {
+        parameters: {
+            query?: {
+                /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Zero-based offset into the filtered result. */
+                offset?: components["parameters"]["Offset"];
+            };
+            header: {
+                "X-Sonar-Playback-Player": components["parameters"]["PlaybackPlayerProof"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Available handoff sources. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackOfferList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createPlaybackOffer: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Sonar-Playback-Player": components["parameters"]["PlaybackPlayerProof"];
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description An offer already exists for this player. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackOffered"];
+                };
+            };
+            /** @description New offer. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackOffered"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getPlaybackHandoff: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Sonar-Playback-Player": components["parameters"]["PlaybackPlayerProof"];
+            };
+            path: {
+                /** @description An invalid UUIDv7 path value answers 400. */
+                offerId: components["parameters"]["PlaybackOfferIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current state, including the final snapshot only after attribution. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackHandoff"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    requestPlaybackHandoff: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Sonar-Playback-Player": components["parameters"]["PlaybackPlayerProof"];
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                /** @description An invalid UUIDv7 path value answers 400. */
+                offerId: components["parameters"]["PlaybackOfferIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestPlaybackHandoffRequest"];
+            };
+        };
+        responses: {
+            /** @description Pending state or the outcome of an earlier request from this destination. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestedPlaybackHandoff"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    confirmPlaybackHandoff: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Sonar-Playback-Player": components["parameters"]["PlaybackPlayerProof"];
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                /** @description An invalid UUIDv7 path value answers 400. */
+                offerId: components["parameters"]["PlaybackOfferIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmPlaybackHandoffRequest"];
+            };
+        };
+        responses: {
+            /** @description A single attribution to the pending destination. The destination acts only on its own current request and applies a granted offer/version at most once. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackGranted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    sendPlaybackRemoteCommand: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Sonar-Playback-Player": components["parameters"]["PlaybackPlayerProof"];
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                /** @description An invalid UUIDv7 path value answers 400. */
+                offerId: components["parameters"]["PlaybackOfferIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaybackRemoteCommandRequest"];
+            };
+        };
+        responses: {
+            /** @description Command accepted and forwarded to the active destination player. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackRemoteCommandAck"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    streamPlaybackEvents: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Sonar-Playback-Player": components["parameters"]["PlaybackPlayerProof"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-Sent Events stream for same-account playback handoff and remote commands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalServerError"];
         };
     };

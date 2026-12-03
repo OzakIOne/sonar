@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Sonar API
-  version: 1.0.0
+  version: 1.1.0
   summary: Frozen HTTP contract for the Sonar self-hosted music server.
   description: >
     Frozen contract for sonar, the self-hosted music application. Every
@@ -34,7 +34,7 @@ tags:
   - name: Views
     description: Saved queries and ad-hoc query execution.
   - name: Playback
-    description: Range streaming, transcoded streaming, download and cover images.
+    description: Streaming, download, cover images and same-account playback handoff.
   - name: Discovery
     description: Remote provider search before an explicit acquisition.
   - name: Acquisition
@@ -1419,6 +1419,260 @@ paths:
         "422": { $ref: "#/components/responses/UnprocessableEntity" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/playback/players:
+    post:
+      tags: [Playback]
+      operationId: registerPlaybackPlayer
+      summary: Register one playback client instance.
+      description: >
+        Requires a cookie session and CSRF. Each registration creates a new player and issues a
+        secret proof once. The proof belongs to this cookie session and player, never extends
+        the session, and must not be used by another tab. Logout or session expiry revokes it.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterPlaybackPlayerRequest" }
+      responses:
+        "201":
+          description: A registered player and its secret proof.
+          headers:
+            Cache-Control:
+              required: true
+              schema: { const: "private, no-store" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlaybackPlayerRegistration" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/playback/offers:
+    get:
+      tags: [Playback]
+      operationId: listPlaybackOffers
+      summary: List available handoff sources for the current account.
+      security:
+        - sonarSession: []
+          playbackPlayerProof: []
+      description: >
+        Lists only unexpired offers from players with valid sessions in the offered state,
+        excluding the calling player.
+        Pages are ordered by offer ID descending. No proof, pending request or snapshot is listed.
+      parameters:
+        - $ref: "#/components/parameters/PlaybackPlayerProof"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Available handoff sources.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlaybackOfferList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    post:
+      tags: [Playback]
+      operationId: createPlaybackOffer
+      summary: Offer this player's current playback for an explicit handoff.
+      security:
+        - sonarSession: []
+          playbackPlayerProof: []
+      description: >
+        A player may have at most one offered or pending offer. Repeating while offered returns
+        the same ID, version and deadline. Repeating while pending answers 409 handoff_in_progress.
+        A new offer expires 60 seconds after creation. Its control version starts at 1 and is
+        scoped to the offer ID. No track, queue or position is published at this step.
+      parameters:
+        - $ref: "#/components/parameters/PlaybackPlayerProof"
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "201":
+          description: New offer.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlaybackOffered" }
+        "200":
+          description: An offer already exists for this player.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlaybackOffered" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/playback/offers/{offerId}:
+    get:
+      tags: [Playback]
+      operationId: getPlaybackHandoff
+      summary: Read the current outcome of a handoff.
+      security:
+        - sonarSession: []
+          playbackPlayerProof: []
+      description: >
+        An offered handoff is visible to the account. After a request, only its source and
+        destination can read it. An expired offer that never received a request is visible only to
+        the source. Unknown offers, other accounts and nonparticipants in a restricted state answer
+        404 handoff_not_found. Terminal outcomes are retained for 24 hours from the grant or
+        effective expiry, then all reads and replays answer 404 handoff_not_found.
+      parameters:
+        - $ref: "#/components/parameters/PlaybackPlayerProof"
+        - $ref: "#/components/parameters/PlaybackOfferIdParam"
+      responses:
+        "200":
+          description: The current state, including the final snapshot only after attribution.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlaybackHandoff" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/playback/offers/{offerId}/request:
+    post:
+      tags: [Playback]
+      operationId: requestPlaybackHandoff
+      summary: Claim the destination slot for an available handoff.
+      security:
+        - sonarSession: []
+          playbackPlayerProof: []
+      description: >
+        The caller must be another player of the same account. Atomically associates one
+        destination with the offer. Its deadline becomes the earlier of the offer deadline and
+        15 seconds after the request, using the server clock. A replay by that destination with
+        the original version returns the current outcome without changing the deadline. For other
+        requests an expired offer answers 409 handoff_expired. A self-request, stale version or
+        competing destination answers 409 handoff_conflict. An offered source whose session is
+        no longer valid answers 409 handoff_source_unavailable. Unknown offers and other accounts
+        answer 404 handoff_not_found.
+      parameters:
+        - $ref: "#/components/parameters/PlaybackPlayerProof"
+        - $ref: "#/components/parameters/PlaybackOfferIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RequestPlaybackHandoffRequest" }
+      responses:
+        "200":
+          description: Pending state or the outcome of an earlier request from this destination.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RequestedPlaybackHandoff" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/playback/offers/{offerId}/confirmation:
+    put:
+      tags: [Playback]
+      operationId: confirmPlaybackHandoff
+      summary: Confirm that the source has stopped and transfer control.
+      security:
+        - sonarSession: []
+          playbackPlayerProof: []
+      description: >
+        Only the registered source may confirm after stopping its audio and fencing further playback
+        for that offer. The server verifies both player bindings, account, request ID, unexpired
+        deadline and original version in the same transaction that saves the snapshot and advances
+        the version. If the destination session is revoked, the first confirmation answers
+        409 handoff_destination_unavailable. The request keeps its original destination until it
+        expires and cannot be reassigned.
+        A committed replay with the same source, request ID, original version and structurally
+        equal snapshot returns the stored attribution without rechecking the deadline, tracks or
+        destination session. It still requires a valid source proof. An expired pending request answers 409 handoff_expired. Other state, request, version or
+        replay mismatches answer 409 handoff_conflict. A same-account player other than the source
+        receives 403 playback_player_forbidden. Unknown offers and other accounts receive
+        404 handoff_not_found. A deadline reached is expired, not pending.
+      parameters:
+        - $ref: "#/components/parameters/PlaybackPlayerProof"
+        - $ref: "#/components/parameters/PlaybackOfferIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConfirmPlaybackHandoffRequest" }
+      responses:
+        "200":
+          description: >
+            A single attribution to the pending destination. The destination acts only on its own
+            current request and applies a granted offer/version at most once.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlaybackGranted" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/playback/offers/{offerId}/command:
+    post:
+      tags: [Playback]
+      operationId: sendPlaybackRemoteCommand
+      summary: Send a remote-control command from the handed-off source player to the active destination.
+      security:
+        - sonarSession: []
+          playbackPlayerProof: []
+      parameters:
+        - $ref: "#/components/parameters/PlaybackOfferIdParam"
+        - $ref: "#/components/parameters/PlaybackPlayerProof"
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlaybackRemoteCommandRequest" }
+      responses:
+        "202":
+          description: Command accepted and forwarded to the active destination player.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlaybackRemoteCommandAck" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/playback/events:
+    get:
+      tags: [Playback]
+      operationId: streamPlaybackEvents
+      summary: Stream real-time handoff presence and remote-control events over SSE for a registered player.
+      security:
+        - sonarSession: []
+          playbackPlayerProof: []
+      parameters:
+        - $ref: "#/components/parameters/PlaybackPlayerProof"
+      responses:
+        "200":
+          description: Server-Sent Events stream for same-account playback handoff and remote commands.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
   /api/v1/stream/{trackId}:
     get:
       tags: [Playback]
@@ -2128,6 +2382,14 @@ paths:
                 description: OpenAPI 3.1.0 document matching the frozen contract.
 components:
   securitySchemes:
+    playbackPlayerProof:
+      type: apiKey
+      in: header
+      name: X-Sonar-Playback-Player
+      description: >
+        Secret proof issued by player registration. It is valid only with the same
+        authenticated cookie session. Missing, invalid or revoked proof with a valid
+        session returns 403 playback_player_forbidden. The proof is never part of a URL.
     sonarSession:
       type: apiKey
       in: cookie
@@ -2137,6 +2399,17 @@ components:
         Mutations additionally require the CSRF token from `GET /auth/me`
         in the `X-Sonar-CSRF` header.
   parameters:
+    PlaybackPlayerProof:
+      name: X-Sonar-Playback-Player
+      in: header
+      required: true
+      schema: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+    PlaybackOfferIdParam:
+      name: offerId
+      in: path
+      required: true
+      description: An invalid UUIDv7 path value answers 400.
+      schema: { $ref: "#/components/schemas/Uuid" }
     Limit:
       name: limit
       in: query
@@ -2542,6 +2815,152 @@ components:
         application/octet-stream:
           schema: { type: string, format: binary }
   schemas:
+    RegisterPlaybackPlayerRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+    PlaybackPlayerRegistration:
+      type: object
+      additionalProperties: false
+      required: [playerId, proof]
+      properties:
+        playerId: { $ref: "#/components/schemas/Uuid" }
+        proof:
+          type: string
+          pattern: "^[A-Za-z0-9_-]{43}$"
+          description: Secret base64url encoding of 32 random bytes without padding.
+    PlaybackControlVersion:
+      type: integer
+      minimum: 1
+      maximum: 9007199254740991
+      description: Version scoped to one offer. Compare it together with the offer ID.
+    PlaybackSnapshot:
+      type: object
+      additionalProperties: false
+      required: [trackIds, currentIndex, positionMs, wasPlaying]
+      description: >
+        Track IDs in effective playback order. Repeated tracks are allowed. A currentIndex
+        outside trackIds, a position beyond the selected track duration, or any unknown or missing
+        track returns 422 invalid_playback_snapshot without changing the pending state. Only tracks
+        available from the server can be transferred. The source may have played a cached copy.
+        The destination resolves tracks with its own session.
+      properties:
+        trackIds:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items: { $ref: "#/components/schemas/Uuid" }
+        currentIndex: { type: integer, minimum: 0, maximum: 199 }
+        positionMs: { type: integer, minimum: 0, maximum: 9007199254740991 }
+        wasPlaying:
+          type: boolean
+          description: Whether the source was playing immediately before it stopped for handoff.
+    RequestPlaybackHandoffRequest:
+      type: object
+      additionalProperties: false
+      required: [controlVersion]
+      properties:
+        controlVersion: { $ref: "#/components/schemas/PlaybackControlVersion" }
+    ConfirmPlaybackHandoffRequest:
+      type: object
+      additionalProperties: false
+      required: [requestId, controlVersion, snapshot]
+      properties:
+        requestId: { $ref: "#/components/schemas/Uuid" }
+        controlVersion: { $ref: "#/components/schemas/PlaybackControlVersion" }
+        snapshot: { $ref: "#/components/schemas/PlaybackSnapshot" }
+    PlaybackOfferList:
+      type: object
+      additionalProperties: false
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items: { $ref: "#/components/schemas/PlaybackOffered" }
+        total: { type: integer, minimum: 0 }
+        limit: { type: integer, minimum: 1, maximum: 200 }
+        offset: { type: integer, minimum: 0 }
+    PlaybackOffered:
+      type: object
+      additionalProperties: false
+      required: [state, offerId, sourcePlayerId, sourceName, controlVersion, expiresAt]
+      properties:
+        state: { const: offered }
+        offerId: { $ref: "#/components/schemas/Uuid" }
+        sourcePlayerId: { $ref: "#/components/schemas/Uuid" }
+        sourceName: { type: string, minLength: 1, maxLength: 80 }
+        controlVersion: { $ref: "#/components/schemas/PlaybackControlVersion" }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+    PlaybackPending:
+      type: object
+      additionalProperties: false
+      required: [state, offerId, sourcePlayerId, destinationPlayerId, destinationName, requestId, controlVersion, expiresAt]
+      properties:
+        state: { const: pending }
+        offerId: { $ref: "#/components/schemas/Uuid" }
+        sourcePlayerId: { $ref: "#/components/schemas/Uuid" }
+        destinationPlayerId: { $ref: "#/components/schemas/Uuid" }
+        destinationName: { type: string, minLength: 1, maxLength: 80 }
+        requestId: { $ref: "#/components/schemas/Uuid" }
+        controlVersion: { $ref: "#/components/schemas/PlaybackControlVersion" }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+    PlaybackGranted:
+      type: object
+      additionalProperties: false
+      required: [state, offerId, sourcePlayerId, destinationPlayerId, destinationName, requestId, controlVersion, snapshot]
+      properties:
+        state: { const: granted }
+        offerId: { $ref: "#/components/schemas/Uuid" }
+        sourcePlayerId: { $ref: "#/components/schemas/Uuid" }
+        destinationPlayerId: { $ref: "#/components/schemas/Uuid" }
+        destinationName: { type: string, minLength: 1, maxLength: 80 }
+        requestId: { $ref: "#/components/schemas/Uuid" }
+        controlVersion: { $ref: "#/components/schemas/PlaybackControlVersion" }
+        snapshot: { $ref: "#/components/schemas/PlaybackSnapshot" }
+    PlaybackExpired:
+      type: object
+      additionalProperties: false
+      required: [state, offerId, controlVersion, expiresAt]
+      properties:
+        state: { const: expired }
+        offerId: { $ref: "#/components/schemas/Uuid" }
+        controlVersion: { $ref: "#/components/schemas/PlaybackControlVersion" }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+    RequestedPlaybackHandoff:
+      oneOf:
+        - $ref: "#/components/schemas/PlaybackPending"
+        - $ref: "#/components/schemas/PlaybackGranted"
+        - $ref: "#/components/schemas/PlaybackExpired"
+    PlaybackHandoff:
+      oneOf:
+        - $ref: "#/components/schemas/PlaybackOffered"
+        - $ref: "#/components/schemas/PlaybackPending"
+        - $ref: "#/components/schemas/PlaybackGranted"
+        - $ref: "#/components/schemas/PlaybackExpired"
+    PlaybackRemoteAction:
+      type: string
+      enum: [play, pause, next, previous, seek]
+    PlaybackRemoteCommandRequest:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action: { $ref: "#/components/schemas/PlaybackRemoteAction" }
+        positionMs:
+          type: [integer, "null"]
+          minimum: 0
+          maximum: 9007199254740991
+    PlaybackRemoteCommandAck:
+      type: object
+      additionalProperties: false
+      required: [accepted, offerId, action]
+      properties:
+        accepted: { const: true }
+        offerId: { $ref: "#/components/schemas/Uuid" }
+        action: { $ref: "#/components/schemas/PlaybackRemoteAction" }
     Uuid:
       type: string
       description: Lowercase hyphenated UUIDv7. Opaque to clients; never a database integer.

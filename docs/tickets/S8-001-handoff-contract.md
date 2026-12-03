@@ -1,5 +1,7 @@
 # S8-001. Geler le contrat du transfert d'écoute
 
+Statut : proposition OpenAPI 1.1.0 prête à relire. Le backend ne sert pas encore ces opérations.
+
 ## Objectif
 
 Définir les opérations de la première tranche serveur dans OpenAPI, puis les scénarios de conformité partagée. Dépend de la [spec P4](../spec/features/P4-device-handoff.md), de l'[ADR-0015](../adr/0015-confirm-device-handoff.md) et des sessions Sonar existantes. La revue humaine du contrat précède son gel.
@@ -10,7 +12,7 @@ Définir les opérations de la première tranche serveur dans OpenAPI, puis les 
 - Le contrat lie les mutations au compte et à une session authentifiée, avec la protection CSRF actuelle. Un autre navigateur du même compte ne peut pas usurper la confirmation du lecteur source ; un autre compte ne peut ni lire ni modifier la demande.
 - Seule la confirmation de la source dans le délai attribue le contrôle. Deux demandes concurrentes ne produisent pas deux attributions. Une confirmation répétée est idempotente et une confirmation fondée sur une ancienne version est refusée.
 - L'instantané utilise des identifiants de piste et une position en millisecondes. Son schéma borne la taille de la file et identifie l'entrée en cours, même si la même piste apparaît plusieurs fois. L'instantané ne transporte pas d'URL, de jeton ou de préférence locale.
-- Chaque transition et chaque refus ont un résultat HTTP documenté et un scénario de conformité. Le client typé est régénéré depuis OpenAPI, sans édition manuelle de la sortie.
+- Les [scénarios de conformité P4](../spec/contract/p4-conformance.md) donnent le résultat HTTP attendu pour chaque transition et refus. Le client typé est régénéré depuis OpenAPI, sans édition manuelle de la sortie.
 
 ## Hors périmètre
 

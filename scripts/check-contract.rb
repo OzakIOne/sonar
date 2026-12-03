@@ -24,6 +24,9 @@ EXPECTED = %w[
   /api/v1/lastfm/auth/finish /api/v1/lastfm/connection /api/v1/imports/ytmusic
   /api/v1/imports /api/v1/imports/{importId} /api/v1/jobs /api/v1/jobs/{jobId}
   /api/v1/shares /api/v1/shares/{shareId} /api/v1/public/shares/{token}
+  /api/v1/playback/players /api/v1/playback/offers /api/v1/playback/offers/{offerId}
+  /api/v1/playback/offers/{offerId}/request /api/v1/playback/offers/{offerId}/confirmation
+  /api/v1/playback/offers/{offerId}/command /api/v1/playback/events
   /health /version /openapi.json /share/{token}
 ].freeze
 

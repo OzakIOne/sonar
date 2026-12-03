@@ -136,8 +136,9 @@ export const createClient = (options: ClientOptions) => {
     readonly path: string;
     readonly query?: Query | undefined;
     readonly body?: unknown;
+    readonly headers?: Readonly<Record<string, string>> | undefined;
   }): Promise<Response> => {
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { ...input.headers };
     if (input.body !== undefined) headers["content-type"] = "application/json";
     if (input.method !== "GET" && input.method !== "HEAD") {
       const token = csrfToken ?? readCookie(csrfCookie);
@@ -178,6 +179,7 @@ export const createClient = (options: ClientOptions) => {
       readonly path: string;
       readonly query?: Query | undefined;
       readonly body?: unknown;
+      readonly headers?: Readonly<Record<string, string>> | undefined;
     },
   ): Promise<S["Type"]> => {
     const response = await send(input);
@@ -255,6 +257,76 @@ export const createClient = (options: ClientOptions) => {
           method: "GET",
           path: `/api/v1/public/shares/${segment(token)}`,
         }),
+    },
+    playback: {
+      registerPlayer: (body: { readonly name: string }) =>
+        requestJson(ApiSchemas.PlaybackPlayerRegistration, {
+          method: "POST",
+          path: "/api/v1/playback/players",
+          body,
+        }),
+      listOffers: (proof: string, query?: Query) =>
+        requestJson(ApiSchemas.PlaybackOfferList, {
+          method: "GET",
+          path: "/api/v1/playback/offers",
+          query,
+          headers: { "x-sonar-playback-player": proof },
+        }),
+      createOffer: (proof: string) =>
+        requestJson(ApiSchemas.PlaybackOffered, {
+          method: "POST",
+          path: "/api/v1/playback/offers",
+          headers: { "x-sonar-playback-player": proof },
+        }),
+      getOffer: (proof: string, offerId: string) =>
+        requestJson(ApiSchemas.PlaybackHandoff, {
+          method: "GET",
+          path: `/api/v1/playback/offers/${segment(offerId)}`,
+          headers: { "x-sonar-playback-player": proof },
+        }),
+      requestHandoff: (proof: string, offerId: string, body: { readonly controlVersion: number }) =>
+        requestJson(ApiSchemas.RequestedPlaybackHandoff, {
+          method: "POST",
+          path: `/api/v1/playback/offers/${segment(offerId)}/request`,
+          body,
+          headers: { "x-sonar-playback-player": proof },
+        }),
+      confirmHandoff: (
+        proof: string,
+        offerId: string,
+        body: {
+          readonly requestId: string;
+          readonly controlVersion: number;
+          readonly snapshot: {
+            readonly trackIds: ReadonlyArray<string>;
+            readonly currentIndex: number;
+            readonly positionMs: number;
+            readonly wasPlaying: boolean;
+          };
+        },
+      ) =>
+        requestJson(ApiSchemas.PlaybackGranted, {
+          method: "POST",
+          path: `/api/v1/playback/offers/${segment(offerId)}/confirmation`,
+          body,
+          headers: { "x-sonar-playback-player": proof },
+        }),
+      sendCommand: (
+        proof: string,
+        offerId: string,
+        body: {
+          readonly action: "play" | "pause" | "next" | "previous" | "seek";
+          readonly positionMs?: number | null;
+        },
+      ) =>
+        requestJson(ApiSchemas.PlaybackRemoteCommandAck, {
+          method: "POST",
+          path: `/api/v1/playback/offers/${segment(offerId)}/command`,
+          body,
+          headers: { "x-sonar-playback-player": proof },
+        }),
+      eventsUrl: (proof: string): string =>
+        `${baseUrl}/api/v1/playback/events?proof=${encodeURIComponent(proof)}`,
     },
     setFavorite: (input: { readonly trackId: string; readonly favorite: boolean }) =>
       requestVoid({

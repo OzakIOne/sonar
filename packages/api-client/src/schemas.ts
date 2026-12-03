@@ -269,6 +269,85 @@ export const PublicShare = Schema.Struct({
   expiresAt: Schema.NullOr(Timestamp),
 });
 
+export const PlaybackPlayerRegistration = Schema.Struct({
+  playerId: Uuid,
+  name: Schema.String,
+  proof: Schema.String,
+});
+
+export const PlaybackSnapshot = Schema.Struct({
+  trackIds: Schema.mutable(Schema.Array(Uuid)),
+  currentIndex: Schema.Number,
+  positionMs: Schema.Number,
+  wasPlaying: Schema.Boolean,
+});
+
+export const PlaybackOffered = Schema.Struct({
+  state: Schema.Literal("offered"),
+  offerId: Uuid,
+  sourcePlayerId: Uuid,
+  sourceName: Schema.String,
+  controlVersion: Schema.Number,
+  expiresAt: Timestamp,
+});
+
+export const PlaybackPending = Schema.Struct({
+  state: Schema.Literal("pending"),
+  offerId: Uuid,
+  sourcePlayerId: Uuid,
+  destinationPlayerId: Uuid,
+  destinationName: Schema.String,
+  requestId: Uuid,
+  controlVersion: Schema.Number,
+  expiresAt: Timestamp,
+});
+
+export const PlaybackGranted = Schema.Struct({
+  state: Schema.Literal("granted"),
+  offerId: Uuid,
+  sourcePlayerId: Uuid,
+  destinationPlayerId: Uuid,
+  destinationName: Schema.String,
+  requestId: Uuid,
+  controlVersion: Schema.Number,
+  snapshot: PlaybackSnapshot,
+});
+
+export const PlaybackExpired = Schema.Struct({
+  state: Schema.Literal("expired"),
+  offerId: Uuid,
+  controlVersion: Schema.Number,
+  expiresAt: Timestamp,
+});
+
+export const PlaybackHandoff = Schema.Union([
+  PlaybackOffered,
+  PlaybackPending,
+  PlaybackGranted,
+  PlaybackExpired,
+]);
+
+export const RequestedPlaybackHandoff = Schema.Union([
+  PlaybackPending,
+  PlaybackGranted,
+  PlaybackExpired,
+]);
+
+export const PlaybackOfferList = Schema.Struct({
+  items: Schema.mutable(Schema.Array(PlaybackOffered)),
+  total: Schema.Number,
+  limit: Schema.Number,
+  offset: Schema.Number,
+});
+
+export const PlaybackRemoteAction = Schema.Literals(["play", "pause", "next", "previous", "seek"]);
+
+export const PlaybackRemoteCommandAck = Schema.Struct({
+  accepted: Schema.Literal(true),
+  offerId: Uuid,
+  action: PlaybackRemoteAction,
+});
+
 export const AlbumDetail = Schema.Struct({
   ...Album.fields,
   tracks: Schema.mutable(Schema.Array(Track)),

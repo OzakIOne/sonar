@@ -220,6 +220,22 @@ export const Track = Schema.Struct({
   version: Schema.optionalKey(Schema.NullOr(VersionFacet)),
 });
 
+export const LyricLine = Schema.Struct({
+  timeMs: Schema.NullOr(Schema.Number),
+  text: Schema.String,
+});
+
+export const LyricsSource = Schema.Literals(["local", "lrclib", "none"]);
+
+export const TrackLyrics = Schema.Struct({
+  trackId: Uuid,
+  source: LyricsSource,
+  synced: Schema.Boolean,
+  lines: Schema.mutable(Schema.Array(LyricLine)),
+  plain: Schema.NullOr(Schema.String),
+  attribution: Schema.NullOr(Schema.String),
+});
+
 export const AlbumDetail = Schema.Struct({
   ...Album.fields,
   tracks: Schema.mutable(Schema.Array(Track)),

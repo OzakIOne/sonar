@@ -3,6 +3,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig } from "../auth/server-config.ts";
 import * as read from "../library/read.ts";
 import { exportLibrary } from "../library/export.ts";
+import { getTrackLyrics } from "../library/lyrics.ts";
 import { listSimilarTracks } from "../library/similar.ts";
 import { setTrackFavorite } from "../repositories/track-favorites.ts";
 import { requireCsrf, requireUser } from "./guards.ts";
@@ -213,6 +214,24 @@ const similarTracksRoute = HttpRouter.add(
   ),
 );
 
+const trackLyricsRoute = HttpRouter.add(
+  "GET",
+  "/api/v1/tracks/:trackId/lyrics",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const config = yield* ServerConfig;
+      yield* requireUser(request, config);
+      const { trackId } = yield* trackFavoritePath;
+      const lyrics = yield* getTrackLyrics(trackId);
+      if (lyrics === null) {
+        return yield* Effect.fail(httpError(404, "track_not_found", "Unknown track"));
+      }
+      return yield* HttpServerResponse.json(lyrics);
+    }),
+  ),
+);
+
 const SearchTypes = Schema.Array(Schema.Literals(["track", "album", "artist", "tag"]));
 
 export const searchRoute = HttpRouter.add(
@@ -258,5 +277,6 @@ export const libraryRoutes = Layer.mergeAll(
   trackFavoriteRoute("PUT"),
   trackFavoriteRoute("DELETE"),
   similarTracksRoute,
+  trackLyricsRoute,
   searchRoute,
 );

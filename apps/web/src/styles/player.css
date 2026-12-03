@@ -781,6 +781,59 @@
 .queue-list {
   display: grid;
 }
+.player-panel--lyrics {
+  width: min(24rem, calc(100vw - 2 * var(--space-4)));
+  max-height: min(70vh, 36rem);
+  display: flex;
+  flex-direction: column;
+}
+.lyrics-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow-y: auto;
+  padding: var(--space-3);
+}
+.lyrics-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+.lyrics-line-btn,
+.lyrics-line-text {
+  display: block;
+  width: 100%;
+  text-align: start;
+  background: none;
+  border: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font: inherit;
+  line-height: 1.45;
+}
+.lyrics-line-btn {
+  cursor: pointer;
+}
+.lyrics-line-btn:hover,
+.lyrics-line-btn:focus-visible {
+  color: var(--fg);
+  background: var(--surface-2);
+}
+.lyrics-line--active .lyrics-line-btn,
+.lyrics-line--active .lyrics-line-text {
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+}
+.lyrics-attribution {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  border-block-start: 1px solid var(--border);
+  padding-block-start: var(--space-2);
+}
 .queue-row {
   gap: var(--space-3);
 }

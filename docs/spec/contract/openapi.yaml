@@ -485,6 +485,22 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/UnprocessableEntity" }
         "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/tracks/{trackId}/lyrics:
+    get:
+      tags: [Library]
+      operationId: getTrackLyrics
+      summary: Fetch synchronized or plain lyrics for a track from local .lrc sidecar files or LRCLIB.
+      parameters:
+        - $ref: "#/components/parameters/TrackIdParam"
+      responses:
+        "200":
+          description: Lyrics payload (returns source=none when unavailable).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TrackLyrics" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
   /api/v1/search:
     get:
       tags: [Library]
@@ -2763,6 +2779,34 @@ components:
           oneOf:
             - { $ref: "#/components/schemas/VersionFacet" }
             - { type: "null" }
+    LyricLine:
+      type: object
+      additionalProperties: false
+      required: [timeMs, text]
+      properties:
+        timeMs:
+          type: [integer, "null"]
+          minimum: 0
+        text:
+          type: string
+    TrackLyrics:
+      type: object
+      additionalProperties: false
+      required: [trackId, source, synced, lines, plain, attribution]
+      properties:
+        trackId: { $ref: "#/components/schemas/Uuid" }
+        source:
+          type: string
+          enum: [local, lrclib, none]
+        synced:
+          type: boolean
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/LyricLine" }
+        plain:
+          type: [string, "null"]
+        attribution:
+          type: [string, "null"]
     Tag:
       type: object
       required: [id, facet, slug, name, color, hidden, valueType, parents, aliases, createdAt]

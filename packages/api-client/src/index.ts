@@ -236,6 +236,11 @@ export const createClient = (options: ClientOptions) => {
         path: `/api/v1/tracks/${segment(trackId)}/similar`,
         query,
       }),
+    lyrics: (trackId: string) =>
+      requestJson(ApiSchemas.TrackLyrics, {
+        method: "GET",
+        path: `/api/v1/tracks/${segment(trackId)}/lyrics`,
+      }),
     setFavorite: (input: { readonly trackId: string; readonly favorite: boolean }) =>
       requestVoid({
         method: input.favorite ? "PUT" : "DELETE",

@@ -340,6 +340,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tracks/{trackId}/lyrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetch synchronized or plain lyrics for a track from local .lrc sidecar files or LRCLIB. */
+        get: operations["getTrackLyrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/search": {
         parameters: {
             query?: never;
@@ -1490,6 +1507,19 @@ export interface components {
             tags: components["schemas"]["AssertionView"][];
             /** @description Computed effective version facet (track beats album beats artist); null when untagged. */
             version?: components["schemas"]["VersionFacet"] | null;
+        };
+        LyricLine: {
+            timeMs: number | null;
+            text: string;
+        };
+        TrackLyrics: {
+            trackId: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            source: "local" | "lrclib" | "none";
+            synced: boolean;
+            lines: components["schemas"]["LyricLine"][];
+            plain: string | null;
+            attribution: string | null;
         };
         Tag: {
             id: components["schemas"]["Uuid"];
@@ -2853,6 +2883,31 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getTrackLyrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: components["parameters"]["TrackIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lyrics payload (returns source=none when unavailable). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackLyrics"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalServerError"];
         };
     };

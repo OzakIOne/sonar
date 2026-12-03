@@ -7,7 +7,6 @@ import {
   TrackNotificationsState,
   disableTrackNotifications,
   enableTrackNotifications,
-  syncTrackNotifications,
   trackNotifications,
 } from "../lib/track-notifications.ts";
 
@@ -55,7 +54,7 @@ export const SettingsNotifications = Html.component({
     view: (h) => {
       const current = AsyncResult.isSuccess(h.queries.notifications)
         ? h.queries.notifications.value
-        : syncTrackNotifications();
+        : trackNotifications.state();
       const unavailable = current.permission === "unsupported" || current.permission === "denied";
       const busy = h.isRunning(EnableNotifications) || h.isRunning(DisableNotifications);
       return h.section
@@ -72,10 +71,7 @@ export const SettingsNotifications = Html.component({
               ),
             h.button
               .class("btn btn-secondary btn-sm")
-              .attrs({
-                type: "button",
-                "aria-pressed": String(current.enabled),
-              })
+              .attr("type", "button")
               .disabled(unavailable || busy)
               .on("click", Message.ClickedToggle({ enabled: current.enabled }))
               .children(

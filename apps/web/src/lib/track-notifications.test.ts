@@ -1,7 +1,17 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "./client.ts";
 import type { CompactTrack } from "./compact-track.ts";
-import { clearQueue, next, playQueue } from "./player.ts";
+import {
+  advance,
+  clearQueue,
+  cycleRepeat,
+  next,
+  playQueue,
+  player,
+  restoreQueue,
+  retry,
+  snapshotQueue,
+} from "./player.ts";
 import {
   disableTrackNotifications,
   enableTrackNotifications,
@@ -166,5 +176,52 @@ describe("trackNotifications", () => {
     expect(notifyTrackChange(sampleTrack("a", "Aube"))).toBe(false);
     expect(trackNotifications.state()).toEqual({ enabled: false, permission: "denied" });
     expect(mock.sent).toHaveLength(0);
+  });
+
+  test("focuses window and closes notification on click", async () => {
+    installMemoryStorage();
+    const focus = vi.fn();
+    vi.stubGlobal("window", { focus });
+    const mock = installNotificationMock({ permission: "granted" });
+    await enableTrackNotifications();
+    expect(notifyTrackChange(sampleTrack("a", "Aube"))).toBe(true);
+    mock.sent[0]?.onclick?.();
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(mock.sent[0]?.close).toHaveBeenCalledTimes(1);
+  });
+
+  test("does not notify on repeat-one, retry, or restoreQueue of the same track", async () => {
+    installMemoryStorage();
+    const mock = installNotificationMock({ permission: "granted" });
+    await enableTrackNotifications();
+    const a = sampleTrack("a", "Aube");
+    playQueue([a], 0);
+    expect(mock.sent).toHaveLength(1);
+
+    while (player.repeat() !== "one") cycleRepeat();
+    advance();
+    expect(mock.sent).toHaveLength(1);
+    while (player.repeat() !== "off") cycleRepeat();
+
+    retry();
+    expect(mock.sent).toHaveLength(1);
+
+    const saved = snapshotQueue();
+    clearQueue();
+    restoreQueue(saved);
+    expect(mock.sent).toHaveLength(1);
+  });
+
+  test("handles dismissed permission prompt and unavailable localStorage without throwing", async () => {
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get() {
+        throw new DOMException("Storage denied", "SecurityError");
+      },
+    });
+    const mock = installNotificationMock({ permission: "default", nextPermission: "default" });
+    expect(await enableTrackNotifications()).toEqual({ enabled: false, permission: "default" });
+    expect(mock.requestPermission).toHaveBeenCalledTimes(1);
+    expect(notifyTrackChange(sampleTrack("a", "Aube"))).toBe(false);
   });
 });

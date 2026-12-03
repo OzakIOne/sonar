@@ -826,7 +826,6 @@ test("volume boost extends range to 200%, drives a GainNode, and clamps when dis
   const controller = await reload(storage);
 
   expect(controller.player.volumeBoost()).toBe(false);
-  expect(controller.player.maxVolume()).toBe(1);
   controller.setVolume(1.6);
   expect(controller.player.volume()).toBe(1);
   expect(contexts).toHaveLength(0);
@@ -838,7 +837,6 @@ test("volume boost extends range to 200%, drives a GainNode, and clamps when dis
 
   controller.setVolumeBoost(true);
   expect(controller.player.volumeBoost()).toBe(true);
-  expect(controller.player.maxVolume()).toBe(2);
 
   controller.setVolume(1.75);
   expect(controller.player.volume()).toBe(1.75);
@@ -858,12 +856,58 @@ test("volume boost extends range to 200%, drives a GainNode, and clamps when dis
   expect(gains[0]?.gain.value).toBe(0.5);
 
   controller.setVolume(1.5);
+  expect(gains[0]?.gain.value).toBe(1.5);
+  controller.setVolumeBoost(false);
+  expect(controller.player.volumeBoost()).toBe(false);
+  expect(controller.player.volume()).toBe(1);
+  expect(gains[0]?.gain.value).toBe(1);
+
+  controller.setVolumeBoost(true);
+  controller.setVolume(1.5);
   const reloaded = await reload(storage);
   expect(reloaded.player.volumeBoost()).toBe(true);
   expect(reloaded.player.volume()).toBe(1.5);
 
-  reloaded.setVolumeBoost(false);
-  expect(reloaded.player.volumeBoost()).toBe(false);
-  expect(reloaded.player.maxVolume()).toBe(1);
-  expect(reloaded.player.volume()).toBe(1);
+  const contextsBeforeReloadPlay = contexts.length;
+  reloaded.togglePlay();
+  await flushMicrotasks();
+  expect(contexts.length).toBe(contextsBeforeReloadPlay + 1);
+  expect(contexts.at(-1)?.resume).toHaveBeenCalled();
+});
+
+test("volume boost degrades cleanly when AudioContext is missing or fails", async () => {
+  const elements: Array<FakeAudio> = [];
+  vi.stubGlobal(
+    "Audio",
+    class extends FakeAudio {
+      constructor() {
+        super();
+        elements.push(this);
+      }
+    },
+  );
+  const close = vi.fn(async () => undefined);
+  class BrokenAudioContext {
+    state: AudioContextState = "suspended";
+    readonly destination = {};
+    readonly close = close;
+    readonly createMediaElementSource = vi.fn(() => {
+      throw new Error("graph failed");
+    });
+  }
+  vi.stubGlobal("AudioContext", BrokenAudioContext);
+  const storage = memoryStorage();
+  const controller = await reload(storage);
+  controller.playQueue([track("a", "A")], 0);
+  await flushMicrotasks();
+  controller.setVolumeBoost(true);
+  controller.setVolume(1.6);
+  expect(elements.at(-1)?.volume).toBe(1);
+  expect(close).toHaveBeenCalledTimes(1);
+
+  vi.stubGlobal("AudioContext", undefined);
+  const withoutWebAudio = await reload(storage);
+  withoutWebAudio.playQueue([track("a", "A")], 0);
+  await flushMicrotasks();
+  expect(elements.at(-1)?.volume).toBe(1);
 });

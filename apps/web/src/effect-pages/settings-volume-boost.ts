@@ -57,10 +57,7 @@ export const SettingsVolumeBoost = Html.component({
               ),
             h.button
               .class("btn btn-secondary btn-sm")
-              .attrs({
-                type: "button",
-                "aria-pressed": String(enabled),
-              })
+              .attr("type", "button")
               .on("click", Message.ClickedToggle({ enabled }))
               .children(
                 enabled ? t("settings.volumeBoost.disable") : t("settings.volumeBoost.enable"),

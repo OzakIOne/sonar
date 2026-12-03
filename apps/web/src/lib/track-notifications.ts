@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import type * as Stream from "effect/Stream";
+import * as Stream from "effect/Stream";
 import { api } from "./client.ts";
 import type { CompactTrack } from "./compact-track.ts";
 import { makeState } from "./state.ts";
@@ -124,7 +124,11 @@ export const notifyTrackChange = (track: CompactTrack): boolean => {
 
 export const trackNotifications = {
   state: (): TrackNotificationsState => state.get(),
-  changes: (): Stream.Stream<TrackNotificationsState> => state.changes(),
+  changes: (): Stream.Stream<TrackNotificationsState> =>
+    Stream.suspend(() => {
+      syncTrackNotifications();
+      return state.changes();
+    }),
 };
 
 if (typeof window !== "undefined") {

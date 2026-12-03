@@ -87,10 +87,7 @@ test("les notifications s'activent, survivent au rechargement et notifient les c
 
   await toggle.click();
   await expect(status).toHaveText("Activées.");
-  await expect(panel.getByRole("button", { name: "Désactiver" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(panel.getByRole("button", { name: "Désactiver" })).toBeVisible();
 
   await page.reload();
   await expect(panel.getByRole("status")).toHaveText("Activées.");

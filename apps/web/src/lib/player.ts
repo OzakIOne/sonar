@@ -313,8 +313,9 @@ const markPlaying = (value: boolean): void => {
 const ensureGainNode = (element: HTMLAudioElement): GainNode | undefined => {
   if (gainNode !== undefined) return gainNode;
   if (typeof AudioContext === "undefined") return undefined;
+  let context: AudioContext | undefined;
   try {
-    const context = new AudioContext();
+    context = new AudioContext();
     const mediaSource = context.createMediaElementSource(element);
     const gain = context.createGain();
     mediaSource.connect(gain);
@@ -323,6 +324,7 @@ const ensureGainNode = (element: HTMLAudioElement): GainNode | undefined => {
     gainNode = gain;
     return gain;
   } catch {
+    void context?.close().catch(() => undefined);
     return undefined;
   }
 };
@@ -343,7 +345,7 @@ const applyOutput = (state: PlayerState): void => {
   if (gainNode !== undefined) {
     audio.volume = MAX_NORMAL_VOLUME;
     gainNode.gain.value = state.muted ? 0 : state.volume;
-    if (state.playing) resumeAudioContext();
+    resumeAudioContext();
     return;
   }
   audio.volume = Math.min(MAX_NORMAL_VOLUME, Math.max(0, state.volume));
@@ -417,6 +419,7 @@ const setStatus = (status: PlaybackStatus): void => {
 const playElement = (): void => {
   if (expireSleepTimer()) return;
   soughtToEnd = false;
+  resumeAudioContext();
   const track = currentOf(read());
   if (awaitingSource && track !== null) {
     load(track, read().position);
@@ -425,7 +428,6 @@ const playElement = (): void => {
   if (pendingLoad) return;
   const element = audio;
   if (element === undefined) return;
-  resumeAudioContext();
   void element.play().catch(() => markPlaying(false));
 };
 
@@ -571,6 +573,7 @@ const bindAudio = (): HTMLAudioElement | undefined => {
   created.addEventListener("play", () => {
     if (created.paused || pendingLoad || awaitingSource || expireSleepTimer()) return;
     pausedAtDeadline = false;
+    resumeAudioContext();
     markPlaying(true);
   });
   created.addEventListener("playing", () => {
@@ -757,7 +760,6 @@ export const player = {
   buffered: (): number => read().buffered,
   volume: (): number => read().volume,
   volumeBoost: (): boolean => read().volumeBoost,
-  maxVolume: (): number => maxVolumeFor(read().volumeBoost),
   volumeBoostChanges: (): Stream.Stream<boolean> =>
     AtomRegistry.toStream(playerRegistry, volumeBoostAtom),
   muted: (): boolean => read().muted,

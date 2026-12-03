@@ -339,3 +339,20 @@ test("player bar: Space is ignored when an interactive element has focus", async
     ),
   );
 });
+
+test("player bar: volume slider extends to 200% only when volume boost is enabled", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* HtmlScene.make(PlayerBar, {});
+        s.subscription("player", reading({ volume: 0.8, volumeBoost: false }));
+        s.expect(Locator.attr("max", "1")).toExist();
+        s.expect(Locator.attr("aria-valuetext", "Volume 80 %")).toExist();
+
+        s.subscription("player", reading({ volume: 1.5, volumeBoost: true }));
+        s.expect(Locator.attr("max", "2")).toExist();
+        s.expect(Locator.attr("aria-valuetext", "Volume 150 %")).toExist();
+      }),
+    ),
+  );
+});

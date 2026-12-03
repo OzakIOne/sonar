@@ -209,6 +209,8 @@ export const Track = Schema.Struct({
   bitRate: Schema.NullOr(Schema.Number),
   sampleRate: Schema.NullOr(Schema.Number),
   channels: Schema.NullOr(Schema.Number),
+  loudnessLufs: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+  loudnessPeakDb: Schema.optionalKey(Schema.NullOr(Schema.Number)),
   sizeBytes: Schema.Number,
   explicit: Schema.Boolean,
   favorite: Schema.Boolean,

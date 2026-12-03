@@ -75,6 +75,13 @@ export const settingsCatalog = defineCatalog({
     "settings.transitions.crossfadeLabel": "Fondu enchaîné (crossfade)",
     "settings.transitions.crossfadeOff": "Désactivé (0 s)",
     "settings.transitions.crossfadeSeconds": "{seconds} s",
+    "settings.normalization.title": "Normalisation du volume (EBU R128)",
+    "settings.normalization.hint":
+      "Aligne le niveau des pistes mesurées au scan vers -14 LUFS sans écrêtage.",
+    "settings.normalization.enable": "Activer",
+    "settings.normalization.disable": "Désactiver",
+    "settings.normalization.on": "Activée (cible -14 LUFS).",
+    "settings.normalization.off": "Désactivée.",
     "settings.scrobbling": "Scrobble",
     "settings.scrobbling.hint":
       "Désactivé par défaut. Tes identifiants restent chiffrés sur ton serveur.",
@@ -196,6 +203,13 @@ export const settingsCatalog = defineCatalog({
     "settings.transitions.crossfadeLabel": "Crossfade",
     "settings.transitions.crossfadeOff": "Off (0 s)",
     "settings.transitions.crossfadeSeconds": "{seconds} s",
+    "settings.normalization.title": "Volume normalization (EBU R128)",
+    "settings.normalization.hint":
+      "Levels scanned tracks toward -14 LUFS while preventing clipping.",
+    "settings.normalization.enable": "Turn on",
+    "settings.normalization.disable": "Turn off",
+    "settings.normalization.on": "Enabled (-14 LUFS target).",
+    "settings.normalization.off": "Disabled.",
     "settings.scrobbling": "Scrobbling",
     "settings.scrobbling.hint": "Off by default. Your credentials stay encrypted on your server.",
     "settings.scrobbling.toggle": "Send my plays",

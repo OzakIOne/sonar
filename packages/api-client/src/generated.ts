@@ -1458,6 +1458,10 @@ export interface components {
             bitRate: number | null;
             sampleRate: number | null;
             channels: number | null;
+            /** @description Integrated EBU R128 loudness in LUFS, measured during scan. */
+            loudnessLufs?: number | null;
+            /** @description EBU R128 true peak in dBFS, measured during scan. */
+            loudnessPeakDb?: number | null;
             sizeBytes: number;
             explicit: boolean;
             /** @description Whether the requesting user marked this track as a favorite. */

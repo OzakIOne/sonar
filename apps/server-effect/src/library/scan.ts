@@ -292,6 +292,8 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
             bitRate: probe.bitRate,
             sampleRate: probe.sampleRate,
             channels: probe.channels,
+            loudnessLufs: probe.loudnessLufs,
+            loudnessPeakDb: probe.loudnessPeakDb,
             sizeBytes: size,
             isrc: probe.isrc,
             mbid: probe.mbid,

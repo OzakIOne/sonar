@@ -62,8 +62,21 @@ const trackFavorites = Effect.gen(function* () {
   yield* sql`CREATE INDEX IF NOT EXISTS track_favorites_track ON track_favorites (track_id)`;
 });
 
+const trackLoudness = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const columns = yield* sql<{ name: string }>`SELECT name FROM pragma_table_info('tracks')`;
+  const names = new Set(columns.map((column) => column.name));
+  if (!names.has("loudness_lufs")) {
+    yield* sql.unsafe("ALTER TABLE tracks ADD COLUMN loudness_lufs REAL");
+  }
+  if (!names.has("loudness_peak_db")) {
+    yield* sql.unsafe("ALTER TABLE tracks ADD COLUMN loudness_peak_db REAL");
+  }
+});
+
 export const migrations = {
   "1_initial_schema": initialSchema,
   "2_lidarr_provider": lidarrProvider,
   "3_track_favorites": trackFavorites,
+  "4_track_loudness": trackLoudness,
 };

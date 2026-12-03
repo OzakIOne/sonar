@@ -22,6 +22,7 @@ import {
   type BuiltinEqualizerPreset,
   type EqualizerState,
 } from "./equalizer.ts";
+import { normalizationLinearGain } from "./loudness.ts";
 import { minuteMs, SleepMinutes, SleepTimer, sleepTimerOff } from "./sleep-timer.ts";
 import { notifyTrackChange } from "./track-notifications.ts";
 
@@ -44,6 +45,7 @@ export interface PlayerState {
   readonly equalizer: EqualizerState;
   readonly gapless: boolean;
   readonly crossfadeSeconds: number;
+  readonly normalization: boolean;
   readonly muted: boolean;
   readonly rate: number;
   readonly shuffle: boolean;
@@ -56,6 +58,7 @@ const VOLUME_BOOST_KEY = "sonar.player.volume-boost";
 const EQUALIZER_KEY = "sonar.player.equalizer";
 const GAPLESS_KEY = "sonar.player.gapless";
 const CROSSFADE_KEY = "sonar.player.crossfade-seconds";
+const NORMALIZATION_KEY = "sonar.player.normalization";
 const MAX_CROSSFADE_SECONDS = 12;
 const PRELOAD_LEAD_SECONDS = 15;
 const MUTED_KEY = "sonar.player.muted";
@@ -145,6 +148,8 @@ const storedCrossfadeSeconds = (): number => {
   if (raw === null) return 0;
   return clampCrossfadeSeconds(Number(raw));
 };
+
+const storedNormalization = (): boolean => storedValue(NORMALIZATION_KEY) === "true";
 
 const storedVolume = (boost: boolean): number => {
   const raw = storedValue(VOLUME_KEY);
@@ -238,6 +243,7 @@ const initialState: PlayerState = {
   equalizer: storedEqualizer(),
   gapless: storedGapless(),
   crossfadeSeconds: storedCrossfadeSeconds(),
+  normalization: storedNormalization(),
   muted: storedMuted(),
   rate: storedRate(),
   shuffle: storedShuffle(),
@@ -442,7 +448,10 @@ const applyEqualizerFilters = (equalizer: EqualizerState): void => {
 };
 
 const needsAudioGraph = (state: PlayerState): boolean =>
-  state.volume > MAX_NORMAL_VOLUME || state.equalizer.enabled;
+  state.volume > MAX_NORMAL_VOLUME || state.equalizer.enabled || state.normalization;
+
+const deckGainForTrack = (track: CompactTrack | null, state: PlayerState): number =>
+  normalizationLinearGain(track, state.normalization);
 
 const setDeckGainValue = (deck: AudioDeck, value: number): void => {
   const param = deck.deckGain?.gain;
@@ -464,18 +473,20 @@ const applyOutput = (state: PlayerState): void => {
   if (needsAudioGraph(state) && activeDeck.deckGain === undefined) {
     connectDeckToGraph(activeDeck);
   }
+  const trackGain = deckGainForTrack(currentOf(state), state);
   if (gainNode !== undefined && activeDeck.deckGain !== undefined) {
     activeDeck.element.volume = MAX_NORMAL_VOLUME;
     applyEqualizerFilters(state.equalizer);
     gainNode.gain.value = state.muted ? 0 : state.volume;
     if (outgoingDeck === undefined) {
-      setDeckGainValue(activeDeck, 1);
+      setDeckGainValue(activeDeck, trackGain);
     }
     resumeAudioContext();
     return;
   }
   if (outgoingDeck === undefined) {
-    activeDeck.element.volume = Math.min(MAX_NORMAL_VOLUME, Math.max(0, state.volume));
+    const scaled = state.volume * Math.min(1, trackGain);
+    activeDeck.element.volume = Math.min(MAX_NORMAL_VOLUME, Math.max(0, scaled));
   }
 };
 
@@ -905,6 +916,7 @@ const promoteStandby = (
   const incoming = standbyDeck;
   const previous = activeDeck;
   if (incoming === undefined || incoming.trackId !== nextTrack.id) return;
+  const previousTrack = currentOf(read());
   activeDeck = incoming;
   standbyDeck = previous;
   loadedTrackId = nextTrack.id;
@@ -922,6 +934,8 @@ const promoteStandby = (
   updateMediaPosition(0);
 
   const state = read();
+  const outgoingGain = deckGainForTrack(previousTrack, state);
+  const incomingGain = deckGainForTrack(nextTrack, state);
   if (fadeDuration > 0 && previous !== undefined) {
     const connectedOut = connectDeckToGraph(previous);
     const connectedIn = connectDeckToGraph(incoming);
@@ -947,14 +961,14 @@ const promoteStandby = (
         typeof incoming.deckGain.gain.linearRampToValueAtTime === "function"
       ) {
         previous.deckGain.gain.cancelScheduledValues?.(now);
-        previous.deckGain.gain.setValueAtTime(1, now);
+        previous.deckGain.gain.setValueAtTime(outgoingGain, now);
         previous.deckGain.gain.linearRampToValueAtTime(0, now + fadeDuration);
         incoming.deckGain.gain.cancelScheduledValues?.(now);
         incoming.deckGain.gain.setValueAtTime(0, now);
-        incoming.deckGain.gain.linearRampToValueAtTime(1, now + fadeDuration);
+        incoming.deckGain.gain.linearRampToValueAtTime(incomingGain, now + fadeDuration);
       } else {
         previous.deckGain.gain.value = 0;
-        incoming.deckGain.gain.value = 1;
+        incoming.deckGain.gain.value = incomingGain;
       }
       resumeAudioContext();
     } else {
@@ -1143,6 +1157,7 @@ const equalizerAtom = stateAtom.pipe(Atom.map((state) => state.equalizer));
 const transitionsAtom = stateAtom.pipe(
   Atom.map((state) => ({ gapless: state.gapless, crossfadeSeconds: state.crossfadeSeconds })),
 );
+const normalizationAtom = stateAtom.pipe(Atom.map((state) => state.normalization));
 
 const snapshots = (): Stream.Stream<PlayerState> =>
   AtomRegistry.toStream(playerRegistry, stateAtom);
@@ -1175,6 +1190,9 @@ export const player = {
     readonly gapless: boolean;
     readonly crossfadeSeconds: number;
   }> => AtomRegistry.toStream(playerRegistry, transitionsAtom),
+  normalization: (): boolean => read().normalization,
+  normalizationChanges: (): Stream.Stream<boolean> =>
+    AtomRegistry.toStream(playerRegistry, normalizationAtom),
   muted: (): boolean => read().muted,
   rate: (): number => read().rate,
   shuffle: (): boolean => read().shuffle,
@@ -1455,6 +1473,13 @@ export const setCrossfadeSeconds = (seconds: number): void => {
   }
   write((state) => ({ ...state, crossfadeSeconds: clamped }));
   if (clamped === 0 && !read().gapless) clearStandby();
+};
+
+export const setNormalization = (enabled: boolean): void => {
+  if (enabled) persist(NORMALIZATION_KEY, "true");
+  else forget(NORMALIZATION_KEY);
+  write((state) => ({ ...state, normalization: enabled }));
+  applyOutput(read());
 };
 
 export const toggleMute = (): void => {

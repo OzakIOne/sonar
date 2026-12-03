@@ -100,6 +100,8 @@ export interface TrackWrite {
   readonly bitRate: number | null;
   readonly sampleRate: number | null;
   readonly channels: number | null;
+  readonly loudnessLufs: number | null;
+  readonly loudnessPeakDb: number | null;
   readonly sizeBytes: number;
   readonly isrc: string | null;
   readonly mbid: string | null;
@@ -124,13 +126,15 @@ export const insertTrack = (track: TrackWrite) =>
       INSERT INTO tracks (
         id, title, album_id, track_no, disc_no, duration_ms, path, source_path,
         source_mtime, source_size, content_hash, format, bit_rate, sample_rate,
-        channels, size_bytes, isrc, mbid, release_date, added_at, updated_at
+        channels, loudness_lufs, loudness_peak_db, size_bytes, isrc, mbid, release_date,
+        added_at, updated_at
       ) VALUES (
         ${track.id}, ${track.title}, ${track.albumId}, ${track.trackNo}, ${track.discNo},
         ${track.durationMs}, ${track.path}, ${track.sourcePath}, ${track.sourceMtime},
         ${track.sourceSize}, ${track.contentHash}, ${track.format}, ${track.bitRate},
-        ${track.sampleRate}, ${track.channels}, ${track.sizeBytes}, ${track.isrc},
-        ${track.mbid}, ${track.releaseDate}, ${timestamp}, ${timestamp}
+        ${track.sampleRate}, ${track.channels}, ${track.loudnessLufs}, ${track.loudnessPeakDb},
+        ${track.sizeBytes}, ${track.isrc}, ${track.mbid}, ${track.releaseDate},
+        ${timestamp}, ${timestamp}
       )`;
   });
 
@@ -145,7 +149,8 @@ export const updateTrack = (track: TrackWrite) =>
         source_mtime = ${track.sourceMtime}, source_size = ${track.sourceSize},
         content_hash = ${track.contentHash}, format = ${track.format},
         bit_rate = ${track.bitRate}, sample_rate = ${track.sampleRate},
-        channels = ${track.channels}, size_bytes = ${track.sizeBytes},
+        channels = ${track.channels}, loudness_lufs = ${track.loudnessLufs},
+        loudness_peak_db = ${track.loudnessPeakDb}, size_bytes = ${track.sizeBytes},
         isrc = ${track.isrc}, mbid = ${track.mbid}, release_date = ${track.releaseDate},
         missing = 0, updated_at = ${timestamp}
       WHERE id = ${track.id}`;

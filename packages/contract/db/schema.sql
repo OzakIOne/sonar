@@ -99,6 +99,8 @@ CREATE TABLE tracks (
   bit_rate INTEGER,
   sample_rate INTEGER,
   channels INTEGER,
+  loudness_lufs REAL,
+  loudness_peak_db REAL,
   size_bytes INTEGER,
   isrc TEXT,
   mbid TEXT,

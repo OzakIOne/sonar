@@ -65,6 +65,8 @@ export interface TrackDto {
   readonly bitRate: number | null;
   readonly sampleRate: number | null;
   readonly channels: number | null;
+  readonly loudnessLufs: number | null;
+  readonly loudnessPeakDb: number | null;
   readonly sizeBytes: number;
   readonly explicit: boolean;
   readonly favorite: boolean;
@@ -117,6 +119,8 @@ interface TrackRow {
   readonly bit_rate: number | null;
   readonly sample_rate: number | null;
   readonly channels: number | null;
+  readonly loudness_lufs: number | null;
+  readonly loudness_peak_db: number | null;
   readonly size_bytes: number | null;
   readonly explicit: number;
   readonly favorite: number;
@@ -241,6 +245,8 @@ const toTrack = (
   bitRate: row.bit_rate,
   sampleRate: row.sample_rate,
   channels: row.channels,
+  loudnessLufs: row.loudness_lufs,
+  loudnessPeakDb: row.loudness_peak_db,
   sizeBytes: row.size_bytes ?? 0,
   explicit: row.explicit === 1,
   favorite: row.favorite === 1,
@@ -424,7 +430,7 @@ const queryTracks = (input: {
     const rows = yield* sql<TrackRow>`
       SELECT t.id, t.title, t.album_id, COALESCE(al.title, '') AS album_title, al.cover_id AS cover_id,
         t.track_no, t.disc_no, t.duration_ms, t.added_at, t.release_date, t.isrc, t.mbid,
-        t.path, t.format, t.bit_rate, t.sample_rate, t.channels, t.size_bytes, t.explicit,
+        t.path, t.format, t.bit_rate, t.sample_rate, t.channels, t.loudness_lufs, t.loudness_peak_db, t.size_bytes, t.explicit,
         t.version,
         EXISTS (SELECT 1 FROM track_favorites tf WHERE tf.track_id = t.id AND tf.user_id = ${input.userId}) AS favorite,
         (SELECT COUNT(*) FROM plays p WHERE p.track_id = t.id AND p.user_id = ${input.userId}) AS play_count,
@@ -594,7 +600,7 @@ export const tracksByIds = (ids: ReadonlyArray<string>, userId: string) =>
     const rows = yield* sql<TrackRow>`
       SELECT t.id, t.title, t.album_id, COALESCE(al.title, '') AS album_title, al.cover_id AS cover_id,
         t.track_no, t.disc_no, t.duration_ms, t.added_at, t.release_date, t.isrc, t.mbid,
-        t.path, t.format, t.bit_rate, t.sample_rate, t.channels, t.size_bytes, t.explicit,
+        t.path, t.format, t.bit_rate, t.sample_rate, t.channels, t.loudness_lufs, t.loudness_peak_db, t.size_bytes, t.explicit,
         t.version,
         EXISTS (SELECT 1 FROM track_favorites tf WHERE tf.track_id = t.id AND tf.user_id = ${userId}) AS favorite,
         (SELECT COUNT(*) FROM plays p WHERE p.track_id = t.id AND p.user_id = ${userId}) AS play_count,

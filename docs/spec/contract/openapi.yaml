@@ -2711,6 +2711,12 @@ components:
         channels:
           type: [integer, "null"]
           minimum: 1
+        loudnessLufs:
+          type: [number, "null"]
+          description: Integrated EBU R128 loudness in LUFS, measured during scan.
+        loudnessPeakDb:
+          type: [number, "null"]
+          description: EBU R128 true peak in dBFS, measured during scan.
         sizeBytes: { type: integer, minimum: 0 }
         explicit: { type: boolean }
         favorite:

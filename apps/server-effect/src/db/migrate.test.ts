@@ -24,6 +24,7 @@ describe("initial migration", () => {
       [1, "initial_schema"],
       [2, "lidarr_provider"],
       [3, "track_favorites"],
+      [4, "track_loudness"],
     ]);
     expect(result.facets.map((facet) => facet.key)).toEqual([
       "bpm",
@@ -54,7 +55,7 @@ describe("initial migration", () => {
         yield* runMigrations;
         const sql = yield* SqlClient.SqlClient;
         yield* sql`DROP TABLE track_favorites`;
-        yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id = 3`;
+        yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 3`;
         yield* sql`INSERT INTO users (id, username, display_name, password_hash, role, created_at)
           VALUES ('owner', 'owner', 'Owner', 'hash', 'owner', '2026-01-01T00:00:00Z')`;
         yield* sql`INSERT INTO saved_views (id, owner_id, name, query, created_at, updated_at)
@@ -68,9 +69,29 @@ describe("initial migration", () => {
         return { applied, views, playlists, favorites };
       }).pipe(Effect.provide(databaseLayer({ filename: ":memory:" }))),
     );
-    expect(result.applied).toEqual([[3, "track_favorites"]]);
+    expect(result.applied).toEqual([
+      [3, "track_favorites"],
+      [4, "track_loudness"],
+    ]);
     expect(result.views).toEqual([{ query: "special:downloaded" }]);
     expect(result.playlists).toEqual([{ rule: "-special:downloaded" }]);
     expect(result.favorites).toEqual([]);
+  });
+
+  test("adds loudness columns on upgrade without losing tracks", async () => {
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* runMigrations;
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql.unsafe("ALTER TABLE tracks DROP COLUMN loudness_lufs");
+        yield* sql.unsafe("ALTER TABLE tracks DROP COLUMN loudness_peak_db");
+        yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id = 4`;
+        const applied = yield* runMigrations;
+        const columns = yield* sql<{ name: string }>`SELECT name FROM pragma_table_info('tracks')`;
+        return { applied, columns: columns.map((column) => column.name) };
+      }).pipe(Effect.provide(databaseLayer({ filename: ":memory:" }))),
+    );
+    expect(result.applied).toEqual([[4, "track_loudness"]]);
+    expect(result.columns).toEqual(expect.arrayContaining(["loudness_lufs", "loudness_peak_db"]));
   });
 });

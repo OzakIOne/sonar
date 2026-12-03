@@ -8,6 +8,8 @@ export const CompactTrackSchema = Schema.Struct({
   coverId: Schema.NullOr(Schema.String),
   artists: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
   durationMs: Schema.Number,
+  loudnessLufs: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+  loudnessPeakDb: Schema.optionalKey(Schema.NullOr(Schema.Number)),
 });
 
 export type CompactTrack = typeof CompactTrackSchema.Type;
@@ -21,4 +23,6 @@ export const compactTrack = (track: PlayableTrack): CompactTrack => ({
   coverId: track.coverId,
   artists: track.artists.map((artist) => ({ id: artist.id, name: artist.name })),
   durationMs: track.durationMs,
+  ...(track.loudnessLufs === undefined ? {} : { loudnessLufs: track.loudnessLufs }),
+  ...(track.loudnessPeakDb === undefined ? {} : { loudnessPeakDb: track.loudnessPeakDb }),
 });

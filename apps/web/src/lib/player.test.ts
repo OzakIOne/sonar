@@ -1126,3 +1126,48 @@ test("crossfade ramps outgoing and incoming deck gains over configured seconds a
     vi.useRealTimers();
   }
 });
+
+test("loudness normalization applies EBU R128 deck gain toward -14 LUFS and persists", async () => {
+  vi.useFakeTimers();
+  try {
+    const gains: Array<{ gain: { value: number }; connect: ReturnType<typeof vi.fn> }> = [];
+    class NormAudioContext {
+      state: AudioContextState = "running";
+      currentTime = 0;
+      readonly destination = {};
+      readonly resume = vi.fn(async () => undefined);
+      readonly createMediaElementSource = vi.fn(() => ({ connect: vi.fn() }));
+      readonly createGain = vi.fn(() => {
+        const node = { gain: { value: 1 }, connect: vi.fn() };
+        gains.push(node);
+        return node;
+      });
+    }
+    vi.stubGlobal("Audio", FakeAudio);
+    vi.stubGlobal("AudioContext", NormAudioContext);
+    const storage = memoryStorage();
+    const controller = await reload(storage);
+    expect(controller.player.normalization()).toBe(false);
+
+    const loudTrack: Track = { ...track("loud", "Loud"), loudnessLufs: -8, loudnessPeakDb: -0.5 };
+    controller.playQueue([loudTrack], 0);
+    await flushMicrotasks();
+    expect(gains).toHaveLength(0);
+
+    controller.setNormalization(true);
+    expect(controller.player.normalization()).toBe(true);
+    expect(gains).toHaveLength(2);
+    expect(gains[1]?.gain.value).toBeCloseTo(10 ** (-6 / 20), 5);
+
+    controller.setNormalization(false);
+    expect(gains[1]?.gain.value).toBe(1);
+
+    controller.setNormalization(true);
+    vi.advanceTimersByTime(1000);
+    const reloaded = await reload(storage);
+    expect(reloaded.player.normalization()).toBe(true);
+    expect(reloaded.player.current()?.loudnessLufs).toBe(-8);
+  } finally {
+    vi.useRealTimers();
+  }
+});

@@ -8,7 +8,7 @@ Vérifications locales sur macOS arm64, Node 24 et pnpm 12. Les résultats GitHu
 pnpm check       # lint + typecheck + tests + fmt + contrat — tout doit passer
 ```
 
-`pnpm check` lance le lint typé, le lint Effect, le typage des paquets, Vitest, le contrôle du format et la validation du contrat. Résultat du 3 décembre 2026 avec `VITEST_MAX_WORKERS=4 pnpm check` : 347 tests sur 347, zéro avertissement de lint et format conforme. Le contrôle OpenAPI signale deux avertissements existants sur les chemins des plugins.
+`pnpm check` lance le lint typé, le lint Effect, le typage des paquets, Vitest, le contrôle du format et la validation du contrat. Résultat du 3 décembre 2026 avec `VITEST_MAX_WORKERS=4 pnpm check` : 358 tests sur 358 (55 fichiers), zéro avertissement de lint et format conforme. Le contrôle OpenAPI signale deux avertissements existants sur les chemins des plugins.
 
 ## Conformance (juge du contrat)
 
@@ -45,7 +45,7 @@ pnpm exec playwright install chromium   # une fois
 pnpm e2e
 ```
 
-Résultats Chromium du 3 décembre 2026 : 43 scénarios sur 43 avec `pnpm e2e`, dont le minuteur, les raccourcis personnalisés et la réorganisation persistante des playlists. Pour isoler les ports, la passe a utilisé `SONAR_E2E_BACKEND_PORT=19318` et `SONAR_E2E_WEB_PORT=19319`.
+Résultats Chromium du 3 décembre 2026 : 46 scénarios sur 46 avec `pnpm e2e`, dont le minuteur, les notifications de changement de piste, l'amplification du volume, les raccourcis personnalisés et la réorganisation persistante des playlists. Pour isoler les ports, la passe a utilisé `SONAR_E2E_BACKEND_PORT=18080` et `SONAR_E2E_WEB_PORT=13000`.
 
 `pnpm e2e:pwa` construit le client statique et le sert avec l'API sur la même origine. Les quatre scénarios passent : rechargement du client hors-ligne, lecture réelle d'une piste téléchargée, absence de repli réseau après éviction et verrouillage après déconnexion.
 

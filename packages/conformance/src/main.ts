@@ -534,12 +534,17 @@ await check("views: invalid DSL is rejected without persisting changes", async (
   assert(created.status === 201, `valid view creation answered ${created.status}`);
   expectSchema("createView", 201, created.json);
   const id = asString(asRecord(created.json)["id"]);
-  const failedPatch = await call("PATCH", `${viewsPath}/${id}`, {
-    mutate: true,
-    body: { name: "Invalid replacement", query: "-special:downloaded" },
-  });
-  assert(failedPatch.status === 422, `invalid view update answered ${failedPatch.status}`);
-  expectSchema("updateView", 422, failedPatch.json, "application/problem+json");
+  for (const query of ["-special:downloaded", "special:favorite OR", "limit:12junk"]) {
+    const failedPatch = await call("PATCH", `${viewsPath}/${id}`, {
+      mutate: true,
+      body: { name: "Invalid replacement", query },
+    });
+    assert(failedPatch.status === 422, `invalid view update answered ${failedPatch.status}`);
+    expectSchema("updateView", 422, failedPatch.json, "application/problem+json");
+    const problem = asRecord(failedPatch.json);
+    assert(problem["code"] === "invalid_query", "wrong view update error code");
+    assert(typeof problem["position"] === "number", "missing view error position");
+  }
   const list = await call("GET", viewsPath);
   assert(list.status === 200, `view list answered ${list.status}`);
   expectSchema("listViews", 200, list.json);
@@ -601,6 +606,32 @@ await check("playlists: manual, auto, hybrid, conflict and freeze", async () => 
   });
   assert(invalidRule.status === 422, `invalid rule answered ${invalidRule.status}`);
   assert(asRecord(invalidRule.json)["code"] === "invalid_query", "wrong rule error code");
+
+  const autoPath = `/api/v1/playlists/${autoId}`;
+  const invalidPatch = await call("PATCH", autoPath, {
+    mutate: true,
+    body: { name: "Invalid rule replacement", rule: "genre:rap-fr OR" },
+  });
+  assert(invalidPatch.status === 422, `invalid playlist update answered ${invalidPatch.status}`);
+  expectSchema("updatePlaylist", 422, invalidPatch.json, "application/problem+json");
+  const problem = asRecord(invalidPatch.json);
+  assert(problem["code"] === "invalid_query", "wrong playlist update error code");
+  assert(typeof problem["position"] === "number", "missing playlist error position");
+
+  const stalePatch = await call("PATCH", autoPath, {
+    mutate: true,
+    headers: { "if-unmodified-since": "Sat, 01 Jan 2000 00:00:00 GMT" },
+    body: { name: "Stale replacement", rule: "genre:rap" },
+  });
+  assert(stalePatch.status === 409, `stale playlist update answered ${stalePatch.status}`);
+  expectSchema("updatePlaylist", 409, stalePatch.json, "application/problem+json");
+  assert(asRecord(stalePatch.json)["code"] === "stale_write", "wrong stale playlist error code");
+
+  const current = await call("GET", autoPath);
+  assert(current.status === 200, `playlist readback answered ${current.status}`);
+  expectSchema("getPlaylist", 200, current.json);
+  assert(asRecord(current.json)["name"] === "Conformance auto", "rejected patch changed the name");
+  assert(asRecord(current.json)["rule"] === "genre:rap-fr", "rejected patch changed the rule");
 
   const listed = await call("GET", "/api/v1/playlists");
   expectSchema("listPlaylists", 200, listed.json);

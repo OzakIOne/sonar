@@ -230,6 +230,12 @@ export const createClient = (options: ClientOptions) => {
       requestJson(ApiSchemas.TrackList, { method: "GET", path: "/api/v1/tracks", query }),
     track: (trackId: string) =>
       requestJson(ApiSchemas.Track, { method: "GET", path: `/api/v1/tracks/${segment(trackId)}` }),
+    similarTracks: (trackId: string, query?: { readonly limit?: number }) =>
+      requestJson(ApiSchemas.TrackList, {
+        method: "GET",
+        path: `/api/v1/tracks/${segment(trackId)}/similar`,
+        query,
+      }),
     setFavorite: (input: { readonly trackId: string; readonly favorite: boolean }) =>
       requestVoid({
         method: input.favorite ? "PUT" : "DELETE",

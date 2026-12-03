@@ -144,6 +144,25 @@ export const QueueTrack = Command.make(
     }),
 );
 
+export const StartRadio = Command.make(
+  "trackList/StartRadio",
+  { args: { track: Track } },
+  ({ track }) =>
+    fetchFailure(() => api.library.similarTracks(track.id, { limit: 20 })).pipe(
+      Effect.match({
+        onSuccess: (list) => {
+          if (list.items.length === 0) {
+            playQueue([track], 0);
+            return done(t("track.toast.radioEmpty"));
+          }
+          playQueue([track, ...list.items], 0);
+          return done(t("track.toast.radioStarted", { count: list.items.length }), "success");
+        },
+        onFailure: () => done(t("track.toast.radioFailed"), "danger"),
+      }),
+    ),
+);
+
 export const ToggleOfflineTrack = Command.make(
   "trackList/ToggleOfflineTrack",
   { args: { track: Track, remove: Schema.Boolean } },
@@ -247,6 +266,7 @@ const menuItems = (options: {
   return [
     { value: "next", label: t("track.menu.playNext") },
     { value: "enqueue", label: t("track.menu.enqueue") },
+    { value: "radio", label: t("track.menu.radio") },
     { value: "playlist", label: t("track.menu.addToPlaylist") },
     { value: "tag", label: t("track.menu.tag") },
     {
@@ -335,6 +355,7 @@ export const TrackList = Html.component({
         const closed = $.evolve(closedMenu);
         if (value === "next" || value === "enqueue")
           return closed.run(QueueTrack.make({ track, next: value === "next" }));
+        if (value === "radio") return closed.run(StartRadio.make({ track }));
         if (value === "playlist")
           return $.evolve({ ...closedMenu, playlistTrackId: track.id, newPlaylistName: "" });
         if (value === "tag") return $.evolve({ ...closedMenu, taggingTrackId: track.id });
@@ -601,6 +622,9 @@ export const TrackList = Html.component({
                 menu
                   .item({ element: h.div.class("menu-item"), value: "enqueue" })
                   .children(t("track.menu.enqueue")),
+                menu
+                  .item({ element: h.div.class("menu-item"), value: "radio" })
+                  .children(t("track.menu.radio")),
                 menu
                   .item({ element: h.div.class("menu-item"), value: "playlist" })
                   .children(t("track.menu.addToPlaylist")),

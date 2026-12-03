@@ -3,6 +3,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig } from "../auth/server-config.ts";
 import * as read from "../library/read.ts";
 import { exportLibrary } from "../library/export.ts";
+import { listSimilarTracks } from "../library/similar.ts";
 import { setTrackFavorite } from "../repositories/track-favorites.ts";
 import { requireCsrf, requireUser } from "./guards.ts";
 import { integerParam, limitParam, offsetParam, textParam } from "./params.ts";
@@ -188,6 +189,30 @@ const trackFavoriteRoute = (method: "PUT" | "DELETE") =>
     ),
   );
 
+const similarTracksRoute = HttpRouter.add(
+  "GET",
+  "/api/v1/tracks/:trackId/similar",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const config = yield* ServerConfig;
+      const session = yield* requireUser(request, config);
+      const { trackId } = yield* trackFavoritePath;
+      const params = urlOf(request).searchParams;
+      const rawLimit = yield* integerParam(params, "limit");
+      const limit = rawLimit ?? 20;
+      if (limit < 1 || limit > 50) {
+        return yield* Effect.fail(httpError(422, "invalid_body", "limit must be between 1 and 50"));
+      }
+      const result = yield* listSimilarTracks({ trackId, userId: session.user.id, limit });
+      if (result === null) {
+        return yield* Effect.fail(httpError(404, "track_not_found", "Unknown track"));
+      }
+      return yield* HttpServerResponse.json(result);
+    }),
+  ),
+);
+
 const SearchTypes = Schema.Array(Schema.Literals(["track", "album", "artist", "tag"]));
 
 export const searchRoute = HttpRouter.add(
@@ -232,5 +257,6 @@ export const libraryRoutes = Layer.mergeAll(
   getTrackRoute,
   trackFavoriteRoute("PUT"),
   trackFavoriteRoute("DELETE"),
+  similarTracksRoute,
   searchRoute,
 );

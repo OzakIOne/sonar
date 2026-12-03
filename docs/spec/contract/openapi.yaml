@@ -461,6 +461,30 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/tracks/{trackId}/similar:
+    get:
+      tags: [Library]
+      operationId: listSimilarTracks
+      summary: List tracks similar to a seed track using effective tags, playlist co-occurrence and shared artists.
+      parameters:
+        - $ref: "#/components/parameters/TrackIdParam"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: Ranked list of similar tracks (excluding the seed track).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TrackList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
   /api/v1/search:
     get:
       tags: [Library]

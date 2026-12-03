@@ -841,9 +841,10 @@ test("volume boost extends range to 200%, drives a GainNode, and clamps when dis
   controller.setVolume(1.75);
   expect(controller.player.volume()).toBe(1.75);
   expect(contexts).toHaveLength(1);
-  expect(gains).toHaveLength(1);
+  expect(gains).toHaveLength(2);
   expect(audio?.volume).toBe(1);
   expect(gains[0]?.gain.value).toBe(1.75);
+  expect(gains[1]?.gain.value).toBe(1);
   expect(contexts[0]?.resume).toHaveBeenCalled();
 
   controller.setVolume(0.5);
@@ -984,4 +985,144 @@ test("equalizer drives 10 biquad filters, bypasses to 0 dB when off, and persist
 
   reloaded.resetEqualizer();
   expect(reloaded.player.equalizer().bands.every((gain) => gain === 0)).toBe(true);
+});
+
+test("gapless preloads the next track on a standby deck and hands off synchronously on ended", async () => {
+  const elements: Array<FakeAudio> = [];
+  vi.stubGlobal(
+    "Audio",
+    class extends FakeAudio {
+      constructor() {
+        super();
+        elements.push(this);
+      }
+    },
+  );
+  const storage = memoryStorage();
+  const controller = await reload(storage);
+  expect(controller.player.gapless()).toBe(true);
+
+  const a = { ...track("a", "A"), durationMs: 30_000 };
+  const b = { ...track("b", "B"), durationMs: 30_000 };
+  controller.playQueue([a, b], 0);
+  await flushMicrotasks();
+  expect(elements).toHaveLength(1);
+  const firstDeck = elements[0];
+  expect(firstDeck).toBeDefined();
+  if (firstDeck === undefined) return;
+  firstDeck.duration = 30;
+  firstDeck.currentTime = 20;
+  firstDeck.emit("timeupdate");
+  await flushMicrotasks();
+
+  expect(elements).toHaveLength(2);
+  const secondDeck = elements[1];
+  expect(secondDeck).toBeDefined();
+  if (secondDeck === undefined) return;
+  expect(secondDeck.src).toContain("/stream/b");
+  const loadsBeforeEnd = secondDeck.loadCalls;
+
+  firstDeck.ended = true;
+  firstDeck.emit("ended");
+  expect(controller.player.current()?.id).toBe("b");
+  expect(secondDeck.loadCalls).toBe(loadsBeforeEnd);
+  expect(secondDeck.paused).toBe(false);
+  expect(firstDeck.paused).toBe(true);
+
+  controller.setGapless(false);
+  const reloaded = await reload(storage);
+  expect(reloaded.player.gapless()).toBe(false);
+});
+
+test("crossfade ramps outgoing and incoming deck gains over configured seconds and cancels cleanly", async () => {
+  vi.useFakeTimers();
+  try {
+    const elements: Array<FakeAudio> = [];
+    vi.stubGlobal(
+      "Audio",
+      class extends FakeAudio {
+        constructor() {
+          super();
+          elements.push(this);
+        }
+      },
+    );
+    interface RampGain {
+      gain: {
+        value: number;
+        cancelScheduledValues: ReturnType<typeof vi.fn>;
+        setValueAtTime: ReturnType<typeof vi.fn>;
+        linearRampToValueAtTime: ReturnType<typeof vi.fn>;
+      };
+      connect: ReturnType<typeof vi.fn>;
+    }
+    const gains: Array<RampGain> = [];
+    class RampAudioContext {
+      state: AudioContextState = "suspended";
+      currentTime = 10;
+      readonly destination = {};
+      readonly resume = vi.fn(async () => {
+        this.state = "running";
+      });
+      readonly createMediaElementSource = vi.fn(() => ({ connect: vi.fn() }));
+      readonly createGain = vi.fn(() => {
+        const node: RampGain = {
+          gain: {
+            value: 1,
+            cancelScheduledValues: vi.fn(),
+            setValueAtTime: vi.fn(),
+            linearRampToValueAtTime: vi.fn(),
+          },
+          connect: vi.fn(),
+        };
+        gains.push(node);
+        return node;
+      });
+    }
+    vi.stubGlobal("AudioContext", RampAudioContext);
+    const storage = memoryStorage();
+    const controller = await reload(storage);
+    controller.setCrossfadeSeconds(4);
+    expect(controller.player.crossfadeSeconds()).toBe(4);
+
+    const a = { ...track("a", "A"), durationMs: 30_000 };
+    const b = { ...track("b", "B"), durationMs: 30_000 };
+    controller.playQueue([a, b], 0);
+    await flushMicrotasks();
+
+    const firstDeck = elements[0];
+    expect(firstDeck).toBeDefined();
+    if (firstDeck === undefined) return;
+    firstDeck.duration = 30;
+    firstDeck.currentTime = 22;
+    firstDeck.emit("timeupdate");
+    await flushMicrotasks();
+
+    const secondDeck = elements[1];
+    expect(secondDeck).toBeDefined();
+    if (secondDeck === undefined) return;
+    expect(secondDeck.src).toContain("/stream/b");
+
+    firstDeck.currentTime = 26.5;
+    firstDeck.emit("timeupdate");
+    expect(controller.player.current()?.id).toBe("b");
+    expect(secondDeck.paused).toBe(false);
+    expect(firstDeck.paused).toBe(false);
+
+    // gains[0] = masterGain, gains[1] = outgoing deckGain, gains[2] = incoming deckGain
+    expect(gains).toHaveLength(3);
+    expect(gains[1]?.gain.setValueAtTime).toHaveBeenCalledWith(1, 10);
+    expect(gains[1]?.gain.linearRampToValueAtTime).toHaveBeenCalledWith(0, 14);
+    expect(gains[2]?.gain.setValueAtTime).toHaveBeenCalledWith(0, 10);
+    expect(gains[2]?.gain.linearRampToValueAtTime).toHaveBeenCalledWith(1, 14);
+
+    vi.advanceTimersByTime(4000);
+    expect(firstDeck.paused).toBe(true);
+    expect(gains[2]?.gain.value).toBe(1);
+
+    const reloaded = await reload(storage);
+    expect(reloaded.player.crossfadeSeconds()).toBe(4);
+  } finally {
+    vi.useRealTimers();
+  }
 });

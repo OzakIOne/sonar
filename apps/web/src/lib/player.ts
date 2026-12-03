@@ -42,6 +42,8 @@ export interface PlayerState {
   readonly volume: number;
   readonly volumeBoost: boolean;
   readonly equalizer: EqualizerState;
+  readonly gapless: boolean;
+  readonly crossfadeSeconds: number;
   readonly muted: boolean;
   readonly rate: number;
   readonly shuffle: boolean;
@@ -52,6 +54,10 @@ export interface PlayerState {
 const VOLUME_KEY = "sonar.player.volume";
 const VOLUME_BOOST_KEY = "sonar.player.volume-boost";
 const EQUALIZER_KEY = "sonar.player.equalizer";
+const GAPLESS_KEY = "sonar.player.gapless";
+const CROSSFADE_KEY = "sonar.player.crossfade-seconds";
+const MAX_CROSSFADE_SECONDS = 12;
+const PRELOAD_LEAD_SECONDS = 15;
 const MUTED_KEY = "sonar.player.muted";
 const MAX_NORMAL_VOLUME = 1;
 const MAX_BOOSTED_VOLUME = 2;
@@ -126,6 +132,19 @@ const forget = (key: string): void => {
 const storedVolumeBoost = (): boolean => storedValue(VOLUME_BOOST_KEY) === "true";
 
 const storedEqualizer = (): EqualizerState => decodeEqualizerState(storedValue(EQUALIZER_KEY));
+
+const storedGapless = (): boolean => storedValue(GAPLESS_KEY) !== "false";
+
+const clampCrossfadeSeconds = (value: number): number => {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(MAX_CROSSFADE_SECONDS, Math.max(0, Math.round(value)));
+};
+
+const storedCrossfadeSeconds = (): number => {
+  const raw = storedValue(CROSSFADE_KEY);
+  if (raw === null) return 0;
+  return clampCrossfadeSeconds(Number(raw));
+};
 
 const storedVolume = (boost: boolean): number => {
   const raw = storedValue(VOLUME_KEY);
@@ -217,6 +236,8 @@ const initialState: PlayerState = {
   volume: storedVolume(initialBoost),
   volumeBoost: initialBoost,
   equalizer: storedEqualizer(),
+  gapless: storedGapless(),
+  crossfadeSeconds: storedCrossfadeSeconds(),
   muted: storedMuted(),
   rate: storedRate(),
   shuffle: storedShuffle(),
@@ -300,12 +321,27 @@ const at = (state: PlayerState, order: ReadonlyArray<number>, cursor: number): P
   playing: order.length > 0,
 });
 
-let audio: HTMLAudioElement | undefined;
+interface AudioDeck {
+  readonly element: HTMLAudioElement;
+  sourceUrl: string | undefined;
+  trackId: string | null;
+  ready: boolean;
+  sourceNode: MediaElementAudioSourceNode | undefined;
+  deckGain: GainNode | undefined;
+}
+
+let activeDeck: AudioDeck | undefined;
+let standbyDeck: AudioDeck | undefined;
+let outgoingDeck: AudioDeck | undefined;
 let audioContext: AudioContext | undefined;
 let eqFilters: ReadonlyArray<BiquadFilterNode> = [];
+let dspInput: AudioNode | undefined;
 let gainNode: GainNode | undefined;
-let source: string | undefined;
 let generation = 0;
+let preloadGeneration = 0;
+let preloadingTrackId: string | null = null;
+let crossfadeTimer: ReturnType<typeof setTimeout> | undefined;
+let crossfadeFallbackTimer: ReturnType<typeof setInterval> | undefined;
 let loadedTrackId: string | null = currentOf(initialState)?.id ?? null;
 let lastNotifiedTrackId: string | null = loadedTrackId;
 let awaitingSource = loadedTrackId !== null;
@@ -327,15 +363,14 @@ const markPlaying = (value: boolean): void => {
   mediaSession.playbackState = value ? "playing" : "paused";
 };
 
-const ensureAudioGraph = (element: HTMLAudioElement): GainNode | undefined => {
-  if (gainNode !== undefined) return gainNode;
+const ensureAudioContext = (): AudioContext | undefined => {
+  if (audioContext !== undefined) return audioContext;
   if (typeof AudioContext === "undefined") return undefined;
   let context: AudioContext | undefined;
   try {
     context = new AudioContext();
-    const mediaSource = context.createMediaElementSource(element);
-    const gain = context.createGain();
-    let tail: AudioNode = mediaSource;
+    const masterGain = context.createGain();
+    let input: AudioNode = masterGain;
     const filters: Array<BiquadFilterNode> = [];
     if (typeof context.createBiquadFilter === "function") {
       for (const frequency of EQUALIZER_FREQUENCIES) {
@@ -344,20 +379,51 @@ const ensureAudioGraph = (element: HTMLAudioElement): GainNode | undefined => {
         filter.frequency.value = frequency;
         filter.Q.value = EQUALIZER_Q;
         filter.gain.value = 0;
-        tail.connect(filter);
-        tail = filter;
         filters.push(filter);
       }
+      for (let index = 0; index < filters.length; index += 1) {
+        const current = filters[index];
+        const next = filters[index + 1];
+        if (current === undefined) continue;
+        current.connect(next ?? masterGain);
+      }
+      input = filters[0] ?? masterGain;
     }
-    tail.connect(gain);
-    gain.connect(context.destination);
+    masterGain.connect(context.destination);
     audioContext = context;
     eqFilters = filters;
-    gainNode = gain;
-    return gain;
+    dspInput = input;
+    gainNode = masterGain;
+    return context;
   } catch {
     void context?.close().catch(() => undefined);
     return undefined;
+  }
+};
+
+const connectDeckToGraph = (deck: AudioDeck): boolean => {
+  if (deck.deckGain !== undefined) return true;
+  const context = ensureAudioContext();
+  if (context === undefined || dspInput === undefined) return false;
+  try {
+    const mediaSource = context.createMediaElementSource(deck.element);
+    const deckGain = context.createGain();
+    deckGain.gain.value = 1;
+    mediaSource.connect(deckGain);
+    deckGain.connect(dspInput);
+    deck.sourceNode = mediaSource;
+    deck.deckGain = deckGain;
+    return true;
+  } catch {
+    if (activeDeck?.deckGain === undefined && standbyDeck?.deckGain === undefined) {
+      const failedContext = audioContext;
+      audioContext = undefined;
+      eqFilters = [];
+      dspInput = undefined;
+      gainNode = undefined;
+      void failedContext?.close().catch(() => undefined);
+    }
+    return false;
   }
 };
 
@@ -378,26 +444,85 @@ const applyEqualizerFilters = (equalizer: EqualizerState): void => {
 const needsAudioGraph = (state: PlayerState): boolean =>
   state.volume > MAX_NORMAL_VOLUME || state.equalizer.enabled;
 
-const applyOutput = (state: PlayerState): void => {
-  if (audio === undefined) return;
-  audio.muted = state.muted;
-  audio.playbackRate = state.rate;
-  if (needsAudioGraph(state) && gainNode === undefined) {
-    ensureAudioGraph(audio);
+const setDeckGainValue = (deck: AudioDeck, value: number): void => {
+  const param = deck.deckGain?.gain;
+  if (param === undefined) return;
+  if (typeof param.cancelScheduledValues === "function" && audioContext !== undefined) {
+    param.cancelScheduledValues(audioContext.currentTime);
   }
-  if (gainNode !== undefined) {
-    audio.volume = MAX_NORMAL_VOLUME;
+  param.value = value;
+};
+
+const applyOutput = (state: PlayerState): void => {
+  if (activeDeck === undefined) return;
+  activeDeck.element.muted = state.muted;
+  activeDeck.element.playbackRate = state.rate;
+  if (outgoingDeck !== undefined) {
+    outgoingDeck.element.muted = state.muted;
+    outgoingDeck.element.playbackRate = state.rate;
+  }
+  if (needsAudioGraph(state) && activeDeck.deckGain === undefined) {
+    connectDeckToGraph(activeDeck);
+  }
+  if (gainNode !== undefined && activeDeck.deckGain !== undefined) {
+    activeDeck.element.volume = MAX_NORMAL_VOLUME;
     applyEqualizerFilters(state.equalizer);
     gainNode.gain.value = state.muted ? 0 : state.volume;
+    if (outgoingDeck === undefined) {
+      setDeckGainValue(activeDeck, 1);
+    }
     resumeAudioContext();
     return;
   }
-  audio.volume = Math.min(MAX_NORMAL_VOLUME, Math.max(0, state.volume));
+  if (outgoingDeck === undefined) {
+    activeDeck.element.volume = Math.min(MAX_NORMAL_VOLUME, Math.max(0, state.volume));
+  }
 };
 
-const releaseSource = (): void => {
-  if (source !== undefined && source.startsWith("blob:")) URL.revokeObjectURL(source);
-  source = undefined;
+const releaseDeckSource = (deck: AudioDeck): void => {
+  if (deck.sourceUrl !== undefined && deck.sourceUrl.startsWith("blob:")) {
+    URL.revokeObjectURL(deck.sourceUrl);
+  }
+  deck.sourceUrl = undefined;
+};
+
+const resetDeck = (deck: AudioDeck): void => {
+  deck.element.pause();
+  deck.element.removeAttribute("src");
+  deck.element.load();
+  releaseDeckSource(deck);
+  deck.trackId = null;
+  deck.ready = false;
+  setDeckGainValue(deck, 1);
+};
+
+const clearStandby = (): void => {
+  preloadGeneration += 1;
+  preloadingTrackId = null;
+  if (standbyDeck !== undefined && standbyDeck !== outgoingDeck) {
+    resetDeck(standbyDeck);
+  }
+};
+
+const finishCrossfade = (): void => {
+  clearTimeout(crossfadeTimer);
+  crossfadeTimer = undefined;
+  clearInterval(crossfadeFallbackTimer);
+  crossfadeFallbackTimer = undefined;
+  const finished = outgoingDeck;
+  outgoingDeck = undefined;
+  if (finished !== undefined) {
+    resetDeck(finished);
+  }
+  if (activeDeck !== undefined) {
+    setDeckGainValue(activeDeck, 1);
+    applyOutput(read());
+  }
+};
+
+const cancelCrossfade = (): void => {
+  if (outgoingDeck === undefined && crossfadeTimer === undefined) return;
+  finishCrossfade();
 };
 
 const updateMediaPosition = (position: number): void => {
@@ -470,26 +595,28 @@ const playElement = (): void => {
     return;
   }
   if (pendingLoad) return;
-  const element = audio;
+  const element = activeDeck?.element;
   if (element === undefined) return;
   void element.play().catch(() => markPlaying(false));
 };
 
 const restart = (): void => {
+  cancelCrossfade();
   const current = currentOf(read());
   if (current === null) return;
   recordPosition(0);
-  if (awaitingSource || audio === undefined) {
+  if (awaitingSource || activeDeck === undefined) {
     load(current, 0);
     return;
   }
   if (pendingLoad) return;
-  audio.currentTime = 0;
+  activeDeck.element.currentTime = 0;
   playElement();
 };
 
 const stop = (): void => {
-  const element = audio;
+  cancelCrossfade();
+  const element = activeDeck?.element;
   markPlaying(false);
   if (element === undefined) return;
   element.pause();
@@ -539,6 +666,26 @@ const expireSleepTimer = (): boolean => {
   return true;
 };
 
+const nextNaturalCursor = (state: PlayerState): number | null => {
+  if (playerRegistry.get(sleepTimerAtom).mode === "track-end") return null;
+  if (state.order.length === 0 || state.repeat === "one") return null;
+  if (state.cursor + 1 < state.order.length) return state.cursor + 1;
+  if (state.repeat === "all" && state.order.length > 1) return 0;
+  return null;
+};
+
+const nextNaturalTrack = (state: PlayerState): CompactTrack | null => {
+  const cursor = nextNaturalCursor(state);
+  if (cursor === null) return null;
+  return state.queue[state.order[cursor] ?? -1] ?? null;
+};
+
+const trackDurationSeconds = (element: HTMLAudioElement, track: CompactTrack | null): number => {
+  if (Number.isFinite(element.duration) && element.duration > 0) return element.duration;
+  if (track !== null && track.durationMs > 0) return track.durationMs / 1000;
+  return 0;
+};
+
 export const advance = (): AdvanceResult => {
   if (expireSleepTimer()) return "stopped";
   if (playerRegistry.get(sleepTimerAtom).mode === "track-end") {
@@ -550,6 +697,18 @@ export const advance = (): AdvanceResult => {
   if (state.order.length === 0) return "stopped";
   const before = currentOf(state)?.id ?? null;
   const move = (cursor: number): AdvanceResult => {
+    const target = state.queue[state.order[cursor] ?? -1] ?? null;
+    if (
+      target !== null &&
+      target.id !== before &&
+      state.gapless &&
+      standbyDeck !== undefined &&
+      standbyDeck.trackId === target.id &&
+      outgoingDeck === undefined
+    ) {
+      promoteStandby(target, cursor, 0);
+      return "changed";
+    }
     write((current) => at(current, current.order, cursor));
     if ((currentOf(read())?.id ?? null) === before) {
       restart();
@@ -609,51 +768,85 @@ const bindMediaSession = (): void => {
   mediaSession.setActionHandler("stop", stop);
 };
 
-const bindAudio = (): HTMLAudioElement | undefined => {
+const createDeck = (): AudioDeck | undefined => {
   if (typeof Audio === "undefined") return undefined;
-  if (audio !== undefined) return audio;
   const created = new Audio();
   created.preload = "metadata";
+  const deck: AudioDeck = {
+    element: created,
+    sourceUrl: undefined,
+    trackId: null,
+    ready: false,
+    sourceNode: undefined,
+    deckGain: undefined,
+  };
   created.addEventListener("play", () => {
+    if (deck !== activeDeck) return;
     if (created.paused || pendingLoad || awaitingSource || expireSleepTimer()) return;
     pausedAtDeadline = false;
     resumeAudioContext();
     markPlaying(true);
   });
   created.addEventListener("playing", () => {
+    if (deck !== activeDeck) return;
     if (pendingLoad || awaitingSource) return;
     setStatus("ready");
     recordBuffered(created);
   });
   created.addEventListener("canplay", () => {
+    if (deck === standbyDeck) {
+      deck.ready = true;
+      return;
+    }
+    if (deck !== activeDeck) return;
     if (pendingLoad || awaitingSource) return;
     setStatus("ready");
     recordBuffered(created);
   });
   const markBuffering = (): void => {
+    if (deck !== activeDeck) return;
     if (!pendingLoad && !awaitingSource) setStatus("loading");
   };
   created.addEventListener("waiting", markBuffering);
   created.addEventListener("stalled", markBuffering);
   created.addEventListener("error", () => {
+    if (deck === standbyDeck) {
+      clearStandby();
+      return;
+    }
+    if (deck !== activeDeck) return;
     if (pendingLoad || awaitingSource || currentOf(read()) === null) return;
     setStatus("error");
     markPlaying(false);
   });
-  created.addEventListener("pause", () => markPlaying(false));
+  created.addEventListener("pause", () => {
+    if (deck !== activeDeck) return;
+    markPlaying(false);
+  });
   created.addEventListener("timeupdate", () => {
+    if (deck !== activeDeck) return;
     expireSleepTimer();
     if (pendingLoad || awaitingSource) return;
     recordPosition(created.currentTime);
     recordBuffered(created);
+    maybeHandleTransition(deck);
   });
-  created.addEventListener("progress", () => recordBuffered(created));
+  created.addEventListener("progress", () => {
+    if (deck !== activeDeck) return;
+    recordBuffered(created);
+  });
   created.addEventListener("seeked", () => {
+    if (deck !== activeDeck) return;
     if (pendingLoad || awaitingSource) return;
     recordPosition(created.currentTime);
     recordBuffered(created);
   });
   created.addEventListener("ended", () => {
+    if (deck === outgoingDeck) {
+      finishCrossfade();
+      return;
+    }
+    if (deck !== activeDeck) return;
     if (!created.ended || pendingLoad || awaitingSource || pausedAtDeadline) return;
     if (soughtToEnd && playerRegistry.get(sleepTimerAtom).mode === "track-end") {
       stop();
@@ -661,40 +854,194 @@ const bindAudio = (): HTMLAudioElement | undefined => {
     }
     advance();
   });
-  audio = created;
+  return deck;
+};
+
+const bindAudio = (): AudioDeck | undefined => {
+  if (activeDeck !== undefined) return activeDeck;
+  const created = createDeck();
+  if (created === undefined) return undefined;
+  activeDeck = created;
   applyOutput(read());
   bindMediaSession();
   return created;
 };
 
+const preloadNext = (track: CompactTrack): void => {
+  if (standbyDeck === undefined) {
+    standbyDeck = createDeck();
+  }
+  const deck = standbyDeck;
+  if (deck === undefined) return;
+  preloadGeneration += 1;
+  const token = preloadGeneration;
+  preloadingTrackId = track.id;
+  void streamUrlFor(track)
+    .then((url) => {
+      if (token !== preloadGeneration || url === null) {
+        if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
+        if (token === preloadGeneration) preloadingTrackId = null;
+        return;
+      }
+      preloadingTrackId = null;
+      releaseDeckSource(deck);
+      deck.sourceUrl = url;
+      deck.trackId = track.id;
+      deck.ready = false;
+      deck.element.preload = "auto";
+      deck.element.src = url;
+      deck.element.load();
+    })
+    .catch(() => {
+      if (token === preloadGeneration) preloadingTrackId = null;
+    });
+};
+
+const promoteStandby = (
+  nextTrack: CompactTrack,
+  nextCursor: number,
+  fadeDuration: number,
+): void => {
+  const incoming = standbyDeck;
+  const previous = activeDeck;
+  if (incoming === undefined || incoming.trackId !== nextTrack.id) return;
+  activeDeck = incoming;
+  standbyDeck = previous;
+  loadedTrackId = nextTrack.id;
+  awaitingSource = false;
+  pendingLoad = false;
+  soughtToEnd = false;
+  pausedAtDeadline = false;
+  if (fadeDuration > 0 && previous !== undefined) {
+    outgoingDeck = previous;
+  }
+  write((current) => ({ ...at(current, current.order, nextCursor), status: "ready" }));
+  announceTrackChange(nextTrack);
+  const mediaSession = mediaSessionOf();
+  if (mediaSession !== undefined) mediaSession.metadata = metadata(nextTrack);
+  updateMediaPosition(0);
+
+  const state = read();
+  if (fadeDuration > 0 && previous !== undefined) {
+    const connectedOut = connectDeckToGraph(previous);
+    const connectedIn = connectDeckToGraph(incoming);
+    incoming.element.muted = state.muted;
+    incoming.element.playbackRate = state.rate;
+    if (
+      connectedOut &&
+      connectedIn &&
+      audioContext !== undefined &&
+      previous.deckGain !== undefined &&
+      incoming.deckGain !== undefined &&
+      gainNode !== undefined
+    ) {
+      previous.element.volume = MAX_NORMAL_VOLUME;
+      incoming.element.volume = MAX_NORMAL_VOLUME;
+      applyEqualizerFilters(state.equalizer);
+      gainNode.gain.value = state.muted ? 0 : state.volume;
+      const now = audioContext.currentTime;
+      if (
+        typeof previous.deckGain.gain.setValueAtTime === "function" &&
+        typeof previous.deckGain.gain.linearRampToValueAtTime === "function" &&
+        typeof incoming.deckGain.gain.setValueAtTime === "function" &&
+        typeof incoming.deckGain.gain.linearRampToValueAtTime === "function"
+      ) {
+        previous.deckGain.gain.cancelScheduledValues?.(now);
+        previous.deckGain.gain.setValueAtTime(1, now);
+        previous.deckGain.gain.linearRampToValueAtTime(0, now + fadeDuration);
+        incoming.deckGain.gain.cancelScheduledValues?.(now);
+        incoming.deckGain.gain.setValueAtTime(0, now);
+        incoming.deckGain.gain.linearRampToValueAtTime(1, now + fadeDuration);
+      } else {
+        previous.deckGain.gain.value = 0;
+        incoming.deckGain.gain.value = 1;
+      }
+      resumeAudioContext();
+    } else {
+      const targetVolume = Math.min(MAX_NORMAL_VOLUME, Math.max(0, state.volume));
+      const startedAt = Date.now();
+      const durationMs = Math.max(50, fadeDuration * 1000);
+      incoming.element.volume = 0;
+      crossfadeFallbackTimer = setInterval(() => {
+        const progress = Math.min(1, (Date.now() - startedAt) / durationMs);
+        previous.element.volume = Math.max(0, targetVolume * (1 - progress));
+        incoming.element.volume = Math.min(targetVolume, targetVolume * progress);
+      }, 50);
+    }
+    void incoming.element.play().catch(() => markPlaying(false));
+    crossfadeTimer = setTimeout(finishCrossfade, Math.max(50, Math.round(fadeDuration * 1000)));
+    return;
+  }
+
+  if (previous !== undefined) resetDeck(previous);
+  applyOutput(state);
+  void incoming.element.play().catch(() => markPlaying(false));
+};
+
+const maybeHandleTransition = (deck: AudioDeck): void => {
+  const state = read();
+  if (!state.playing || outgoingDeck !== undefined) return;
+  if (!state.gapless && state.crossfadeSeconds <= 0) return;
+  const nextCursor = nextNaturalCursor(state);
+  const nextTrack =
+    nextCursor === null ? null : (state.queue[state.order[nextCursor] ?? -1] ?? null);
+  if (nextTrack === null || nextCursor === null) {
+    clearStandby();
+    return;
+  }
+  const duration = trackDurationSeconds(deck.element, currentOf(state));
+  if (duration <= 0) return;
+  const remaining = duration - deck.element.currentTime;
+  const leadWindow = Math.max(PRELOAD_LEAD_SECONDS, state.crossfadeSeconds + 3);
+  if (
+    remaining <= leadWindow &&
+    standbyDeck?.trackId !== nextTrack.id &&
+    preloadingTrackId !== nextTrack.id
+  ) {
+    preloadNext(nextTrack);
+  }
+  if (
+    state.crossfadeSeconds > 0 &&
+    standbyDeck !== undefined &&
+    standbyDeck.trackId === nextTrack.id &&
+    remaining > 0
+  ) {
+    const fadeDuration = Math.min(state.crossfadeSeconds, duration / 2);
+    if (fadeDuration > 0 && remaining <= fadeDuration) {
+      promoteStandby(nextTrack, nextCursor, fadeDuration);
+    }
+  }
+};
+
 const silence = (): void => {
+  cancelCrossfade();
+  clearStandby();
   generation += 1;
   awaitingSource = false;
   pendingLoad = false;
   lastNotifiedTrackId = null;
-  const element = audio;
-  if (element === undefined) return;
-  element.pause();
-  element.removeAttribute("src");
-  element.load();
-  releaseSource();
+  if (activeDeck === undefined) return;
+  resetDeck(activeDeck);
   write((current) => ({ ...current, status: "idle", buffered: 0 }));
   const mediaSession = mediaSessionOf();
   if (mediaSession !== undefined) mediaSession.metadata = null;
 };
 
 const load = (track: CompactTrack, startAt = 0, offlineUrl?: string): void => {
-  const element = bindAudio();
+  cancelCrossfade();
+  clearStandby();
+  const deck = bindAudio();
   generation += 1;
   awaitingSource = false;
   pendingLoad = false;
   soughtToEnd = false;
   pausedAtDeadline = false;
   const token = generation;
-  if (element === undefined) {
+  if (deck === undefined) {
     if (offlineUrl !== undefined) URL.revokeObjectURL(offlineUrl);
     return;
   }
+  const element = deck.element;
   element.pause();
   setStatus("loading");
   pendingLoad = true;
@@ -703,7 +1050,8 @@ const load = (track: CompactTrack, startAt = 0, offlineUrl?: string): void => {
     pendingLoad = false;
     if (offlinePlaybackId === track.id) {
       element.removeAttribute("src");
-      releaseSource();
+      releaseDeckSource(deck);
+      deck.trackId = null;
     }
     setStatus("error");
     markPlaying(false);
@@ -716,8 +1064,9 @@ const load = (track: CompactTrack, startAt = 0, offlineUrl?: string): void => {
       }
       if (url === null) return failed();
       pendingLoad = false;
-      releaseSource();
-      source = url;
+      releaseDeckSource(deck);
+      deck.sourceUrl = url;
+      deck.trackId = track.id;
       element.src = url;
       if (startAt > 0) {
         element.addEventListener(
@@ -766,8 +1115,15 @@ const syncAudio = (offlineUrl?: string): void => {
     return;
   }
   if (id === loadedTrackId) {
-    if (track !== null && state.playing && (awaitingSource || audio === undefined)) {
+    if (track !== null && state.playing && (awaitingSource || activeDeck === undefined)) {
       load(track, state.position);
+    } else if (
+      standbyDeck !== undefined &&
+      standbyDeck !== outgoingDeck &&
+      standbyDeck.trackId !== null &&
+      standbyDeck.trackId !== nextNaturalTrack(state)?.id
+    ) {
+      clearStandby();
     }
     return;
   }
@@ -784,6 +1140,9 @@ const fold = (state: PlayerState): CompactTrack | null => currentOf(state);
 const folded = stateAtom.pipe(Atom.map(fold));
 const volumeBoostAtom = stateAtom.pipe(Atom.map((state) => state.volumeBoost));
 const equalizerAtom = stateAtom.pipe(Atom.map((state) => state.equalizer));
+const transitionsAtom = stateAtom.pipe(
+  Atom.map((state) => ({ gapless: state.gapless, crossfadeSeconds: state.crossfadeSeconds })),
+);
 
 const snapshots = (): Stream.Stream<PlayerState> =>
   AtomRegistry.toStream(playerRegistry, stateAtom);
@@ -810,6 +1169,12 @@ export const player = {
   equalizer: (): EqualizerState => read().equalizer,
   equalizerChanges: (): Stream.Stream<EqualizerState> =>
     AtomRegistry.toStream(playerRegistry, equalizerAtom),
+  gapless: (): boolean => read().gapless,
+  crossfadeSeconds: (): number => read().crossfadeSeconds,
+  transitionsChanges: (): Stream.Stream<{
+    readonly gapless: boolean;
+    readonly crossfadeSeconds: number;
+  }> => AtomRegistry.toStream(playerRegistry, transitionsAtom),
   muted: (): boolean => read().muted,
   rate: (): number => read().rate,
   shuffle: (): boolean => read().shuffle,
@@ -1074,6 +1439,24 @@ export const resetEqualizer = (): void => {
   updateEqualizer({ ...read().equalizer, bands: [...EQUALIZER_PRESETS.flat] });
 };
 
+export const setGapless = (enabled: boolean): void => {
+  persist(GAPLESS_KEY, String(enabled));
+  write((state) => ({ ...state, gapless: enabled }));
+  if (!enabled && read().crossfadeSeconds === 0) clearStandby();
+};
+
+export const setCrossfadeSeconds = (seconds: number): void => {
+  const clamped = clampCrossfadeSeconds(seconds);
+  if (clamped === 0) {
+    forget(CROSSFADE_KEY);
+    cancelCrossfade();
+  } else {
+    persist(CROSSFADE_KEY, String(clamped));
+  }
+  write((state) => ({ ...state, crossfadeSeconds: clamped }));
+  if (clamped === 0 && !read().gapless) clearStandby();
+};
+
 export const toggleMute = (): void => {
   const muted = !read().muted;
   persist(MUTED_KEY, String(muted));
@@ -1095,24 +1478,28 @@ export const cycleRate = (): void => {
 };
 
 export const togglePlay = (): void => {
-  const element = bindAudio();
-  if (element === undefined) return;
-  if (element.paused) playElement();
-  else element.pause();
+  const deck = bindAudio();
+  if (deck === undefined) return;
+  if (deck.element.paused) playElement();
+  else {
+    cancelCrossfade();
+    deck.element.pause();
+  }
 };
 
 export const seekTo = (value: number): void => {
   if (pendingLoad) return;
+  cancelCrossfade();
   const target = Math.max(0, value);
   recordPosition(target);
-  const element = audio;
+  const element = activeDeck?.element;
   if (element === undefined || awaitingSource) return;
   soughtToEnd = target >= element.duration;
   element.currentTime = target;
 };
 
 export const seekBy = (delta: number): void => {
-  const element = audio;
+  const element = activeDeck?.element;
   if (element === undefined || awaitingSource) {
     seekTo(read().position + delta);
     return;

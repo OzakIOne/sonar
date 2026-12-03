@@ -19,6 +19,7 @@ import { SettingsEqualizer } from "./settings-equalizer.ts";
 import { SettingsNotifications } from "./settings-notifications.ts";
 import { SettingsShortcuts } from "./settings-shortcuts.ts";
 import { SettingsSleepTimer } from "./settings-sleep-timer.ts";
+import { SettingsTransitions } from "./settings-transitions.ts";
 import { SettingsVolumeBoost } from "./settings-volume-boost.ts";
 
 const t = createTranslator("fr");
@@ -383,6 +384,7 @@ const SettingsPageNoDeps = SettingsPageDef.make({
           SettingsNotifications(h, {}),
           SettingsVolumeBoost(h, {}),
           SettingsEqualizer(h, {}),
+          SettingsTransitions(h, {}),
           SettingsShortcuts(h, {}),
         ),
         h.div.class("settings-section").children(

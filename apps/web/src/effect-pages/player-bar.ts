@@ -26,16 +26,24 @@ import {
   type RepeatMode,
 } from "../lib/player.ts";
 import {
+  PlayerShortcutAction,
+  StoredPlayerShortcuts,
+  playerActionOf,
+  playerChord,
+  playerShortcutLabel,
+  playerShortcutPreferences,
+  shortcutAria,
+  shortcutCaps,
+  syncPlayerShortcuts,
+  type ShortcutOverrides,
+} from "../lib/player-shortcuts.ts";
+import {
   goShortcuts,
   hasInteractiveFocus,
   hasOpenDialog,
   isApple,
   listShortcuts,
   navigationShortcuts,
-  PLAYER_ACTIONS,
-  playerActionOf,
-  playerShortcuts,
-  type PlayerAction,
   type Shortcut,
 } from "../lib/shortcuts.ts";
 import { ShowToast } from "../lib/toast.ts";
@@ -121,7 +129,8 @@ export const PlayerBarMessage = UiSchema.TaggedEnum({
   ChangedVolume: { volume: Schema.Number },
   JumpedTo: { position: Schema.Number },
   RemovedFromQueue: { position: Schema.Number },
-  PressedShortcut: { key: Schema.Literals(PLAYER_ACTIONS) },
+  ChangedShortcuts: { shortcuts: Schema.toType(StoredPlayerShortcuts) },
+  PressedShortcut: { key: Schema.Union([PlayerShortcutAction, Schema.Literal("escape")]) },
 });
 
 type PlayerEvents = typeof PlayerBarMessage.Type;
@@ -421,19 +430,6 @@ const RunShortcut = Command.make("RunShortcut", { args: { key: PlaybackShortcutK
   }),
 );
 
-const shortcutOf = (key: {
-  readonly key: string;
-  readonly alt: boolean;
-  readonly ctrl: boolean;
-  readonly meta: boolean;
-  readonly editable: boolean;
-  readonly repeat: boolean;
-  readonly defaultPrevented: boolean;
-}): PlayerAction | undefined => {
-  if (key.defaultPrevented || key.editable || key.ctrl || key.meta || key.repeat) return undefined;
-  return playerActionOf(key);
-};
-
 const changeMessage = (state: PlayerState): PlayerEvents => {
   const track = state.queue[state.order[state.cursor] ?? -1] ?? null;
   return PlayerBarMessage.ReadPlayer({
@@ -530,11 +526,24 @@ const shortcutGroup = <Msg>(
       h.dl.children(options.rows),
     );
 
-const helpContent = <Msg>(h: Html.H<Msg>) =>
+const helpContent = <Msg>(h: Html.H<Msg>, overrides: ShortcutOverrides) =>
   h.div.class("shortcut-columns").children(
     shortcutGroup(h, {
       title: t("player.help.playback"),
-      rows: playerShortcuts.map((shortcut) => shortcutRow(h, shortcut).key(shortcut.action)),
+      rows: [
+        ...PlayerShortcutAction.literals.flatMap((action) => {
+          const chord = playerChord(overrides, action);
+          return chord === null
+            ? []
+            : [
+                shortcutRow(h, {
+                  label: playerShortcutLabel(action),
+                  combos: [shortcutCaps(chord)],
+                }).key(action),
+              ];
+        }),
+        shortcutRow(h, { label: "player.help.close", combos: [["Escape"]] }).key("escape"),
+      ],
     }),
     h.div.class("shortcut-stack").children(
       shortcutGroup(h, {
@@ -577,6 +586,7 @@ const PlayerBarDefinition = Html.component({
     panelVia: PanelVia,
     sheetOpen: Schema.Boolean,
     savingFavorites: Schema.Array(Schema.String),
+    shortcuts: Schema.toType(StoredPlayerShortcuts),
   }),
   message: PlayerBarMessage,
   restore: false,
@@ -606,6 +616,7 @@ const PlayerBarDefinition = Html.component({
       panelVia: "pointer",
       sheetOpen: false,
       savingFavorites: [],
+      shortcuts: playerShortcutPreferences.get(),
     };
   },
   head: ({ model }) =>
@@ -671,6 +682,7 @@ const PlayerBarDefinition = Html.component({
       JumpedTo: ({ position }) =>
         $.evolve({ queueOpen: false }).run(JumpToQueuePosition.make({ position })),
       RemovedFromQueue: ({ position }) => $.run(RemoveQueuePosition.make({ position })),
+      ChangedShortcuts: ({ shortcuts }) => $.evolve({ shortcuts }),
       PressedShortcut: ({ key }) => {
         switch (key) {
           case "escape":
@@ -704,13 +716,31 @@ const PlayerBarDefinition = Html.component({
     }),
   subscriptions: ({ model }) => [
     Subscription.make("player", playerFeed()),
+    Subscription.make("player-shortcut-storage", syncPlayerShortcuts),
+    Subscription.make(
+      "player-shortcuts",
+      playerShortcutPreferences.changes.pipe(
+        Stream.map((shortcuts) => PlayerBarMessage.ChangedShortcuts({ shortcuts })),
+      ),
+    ),
     HtmlSubscription.onDocument(
       "keydown",
       (key) => {
-        if (key.modal || hasOpenDialog()) return undefined;
-        const shortcut = shortcutOf(key);
+        if (
+          key.modal ||
+          hasOpenDialog() ||
+          key.defaultPrevented ||
+          key.editable ||
+          key.ctrl ||
+          key.meta ||
+          key.repeat ||
+          key.composing
+        )
+          return undefined;
+        if (key.key === " " && !key.alt && hasInteractiveFocus()) return undefined;
+        const shortcut =
+          key.key === "Escape" && !key.alt ? "escape" : playerActionOf(model.shortcuts, key);
         if (shortcut === undefined) return undefined;
-        if (shortcut === "space" && hasInteractiveFocus()) return undefined;
         if (shortcut === "queue" && model.track === null) return undefined;
         if (shortcut === "escape" && !model.queueOpen && !model.helpOpen) return undefined;
         return PlayerBarMessage.PressedShortcut({ key: shortcut });
@@ -719,6 +749,8 @@ const PlayerBarDefinition = Html.component({
     ),
   ],
   view: (h, model) => {
+    const ariaShortcut = (action: PlayerShortcutAction) =>
+      shortcutAria(playerChord(model.shortcuts, action));
     const helpDialog = (floating: boolean) =>
       h.div
         .class("player-panel", "player-panel--help")
@@ -738,7 +770,7 @@ const PlayerBarDefinition = Html.component({
                 .on("click", PlayerBarMessage.ClickedPanelClose())
                 .children(icon(h, closeIcon)),
             ),
-          helpContent(h),
+          helpContent(h, model.shortcuts),
         );
 
     const track = model.track;
@@ -777,7 +809,7 @@ const PlayerBarDefinition = Html.component({
             .class("player-btn", "player-btn--play", model.status === "loading" && "loading", extra)
             .attr("aria-label", model.playing ? t("player.pause") : t("player.play"))
             .attr("title", model.playing ? t("player.pause") : t("player.play"))
-            .attr("aria-keyshortcuts", "Space")
+            .attr("aria-keyshortcuts", ariaShortcut("space"))
             .on("click", PlayerBarMessage.ClickedToggle())
             .children(icon(h, model.playing ? pauseIcon : playIcon));
 
@@ -787,7 +819,7 @@ const PlayerBarDefinition = Html.component({
         .class("player-btn", "player-btn--step", extra)
         .attr("aria-disabled", hasNext ? "false" : "true")
         .attr("aria-label", nextLabel)
-        .attr("aria-keyshortcuts", "Alt+ArrowRight")
+        .attr("aria-keyshortcuts", ariaShortcut("next"))
         .attr("title", nextLabel)
         .on("click", PlayerBarMessage.ClickedNext())
         .children(icon(h, nextIcon));
@@ -798,7 +830,7 @@ const PlayerBarDefinition = Html.component({
         .class("player-btn", "player-btn--mode", model.shuffle && "active")
         .attr("aria-pressed", model.shuffle ? "true" : "false")
         .attr("aria-label", t("player.shuffle"))
-        .attr("aria-keyshortcuts", "S")
+        .attr("aria-keyshortcuts", ariaShortcut("shuffle"))
         .attr("title", t("player.shuffle"))
         .on("click", PlayerBarMessage.ClickedShuffle())
         .children(icon(h, shuffleIcon)),
@@ -806,7 +838,7 @@ const PlayerBarDefinition = Html.component({
         .attr("type", "button")
         .class("player-btn", "player-btn--step")
         .attr("aria-label", t("player.previous"))
-        .attr("aria-keyshortcuts", "Alt+ArrowLeft")
+        .attr("aria-keyshortcuts", ariaShortcut("previous"))
         .attr("title", t("player.previous"))
         .on("click", PlayerBarMessage.ClickedPrevious())
         .children(icon(h, previousIcon)),
@@ -831,7 +863,7 @@ const PlayerBarDefinition = Html.component({
         .class("player-btn", "player-btn--mode", model.repeat !== "off" && "active")
         .attr("aria-pressed", model.repeat !== "off" ? "true" : "false")
         .attr("aria-label", repeatLabel(model.repeat))
-        .attr("aria-keyshortcuts", "R")
+        .attr("aria-keyshortcuts", ariaShortcut("repeat"))
         .attr("title", repeatLabel(model.repeat))
         .on("click", PlayerBarMessage.ClickedRepeat())
         .children(
@@ -889,7 +921,7 @@ const PlayerBarDefinition = Html.component({
       .attr("type", "button")
       .class("player-btn", "player-btn--rate", model.rate !== 1 && "active")
       .attr("aria-label", t("player.rateValue", { value: rateNumber(model.rate) }))
-      .attr("aria-keyshortcuts", "V")
+      .attr("aria-keyshortcuts", ariaShortcut("rate"))
       .attr("title", t("player.rate"))
       .on("click", PlayerBarMessage.ClickedRate())
       .children(rateLabel(model.rate));
@@ -900,7 +932,7 @@ const PlayerBarDefinition = Html.component({
         .class("player-btn", model.muted && "active")
         .attr("aria-pressed", model.muted ? "true" : "false")
         .attr("aria-label", model.muted ? t("player.unmute") : t("player.mute"))
-        .attr("aria-keyshortcuts", "M")
+        .attr("aria-keyshortcuts", ariaShortcut("mute"))
         .attr("title", model.muted ? t("player.unmute") : t("player.mute"))
         .on("click", PlayerBarMessage.ClickedMute())
         .children(icon(h, volumeIconOf(model.muted, model.volume))),
@@ -911,6 +943,10 @@ const PlayerBarDefinition = Html.component({
         .attr("max", "1")
         .attr("step", "0.01")
         .attr("aria-label", t("player.volume"))
+        .attr(
+          "aria-keyshortcuts",
+          [ariaShortcut("louder"), ariaShortcut("quieter")].filter(Boolean).join(" ") || undefined,
+        )
         .attr(
           "aria-valuetext",
           t("player.volumeValue", { value: Math.round(effectiveVolume * 100) }),
@@ -983,7 +1019,7 @@ const PlayerBarDefinition = Html.component({
         .class("player-btn", model.queueOpen && "active")
         .attr("aria-expanded", model.queueOpen ? "true" : "false")
         .attr("aria-label", queueLabel)
-        .attr("aria-keyshortcuts", "F")
+        .attr("aria-keyshortcuts", ariaShortcut("queue"))
         .attr("title", queueLabel)
         .on("click", PlayerBarMessage.ClickedQueue())
         .children(
@@ -998,7 +1034,7 @@ const PlayerBarDefinition = Html.component({
         .class("player-btn", "player-btn--help", model.helpOpen && "active")
         .attr("aria-expanded", model.helpOpen ? "true" : "false")
         .attr("aria-label", t("player.shortcutsTitle"))
-        .attr("aria-keyshortcuts", "?")
+        .attr("aria-keyshortcuts", ariaShortcut("help"))
         .attr("title", t("player.shortcutsTitle"))
         .on("click", PlayerBarMessage.ClickedHelp())
         .children(icon(h, helpIcon)),

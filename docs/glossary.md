@@ -9,6 +9,7 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Inbox | `inbox` | Dossier d'arrivée des fichiers téléchargés, avant import. Jamais consulté par le client. |
 | Piste | `track` | Un fichier audio possédé, avec ses métadonnées. |
 | Minuteur de sommeil | `sleepTimer` | Réglage local à usage unique qui met le lecteur en pause après une durée ou à la prochaine fin naturelle d'une piste, sans modifier la file. |
+| Raccourci du lecteur | `playerShortcut` | Touche ou combinaison avec Alt associée à une action du lecteur. Le profil du navigateur peut la modifier ou la désactiver sans désactiver le contrôle visible. |
 | Favori de piste | `favorite` | Relation privée entre un compte et une piste. Ce n'est ni un tag ni un téléchargement. |
 | Album | `album` | Regroupement de pistes ; porte des tags hérités. |
 | Artiste | `artist` | Créateur ; porte des tags hérités. Plusieurs artistes par piste (positions + rôle). |

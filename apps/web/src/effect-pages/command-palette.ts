@@ -7,6 +7,13 @@ import { AsyncResult } from "effect/reactivity";
 import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
 import { next, player, playQueue, togglePlay, toggleShuffle } from "../lib/player.ts";
+import {
+  StoredPlayerShortcuts,
+  playerChord,
+  playerShortcutPreferences,
+  shortcutCaps,
+  type ShortcutOverrides,
+} from "../lib/player-shortcuts.ts";
 import { goShortcuts, hasOpenDialog, isApple } from "../lib/shortcuts.ts";
 import { confirmNavigation } from "./navigation-guard.ts";
 import { ApiFailure, fetchFailure } from "./queries.ts";
@@ -52,7 +59,6 @@ type PaletteActionItem =
       readonly actionKind: "player";
       readonly id: string;
       readonly label: string;
-      readonly hint: string;
       readonly playerAction: PlayerActionId;
     }
   | {
@@ -95,7 +101,6 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
       actionKind: "player",
       id: "toggle-play",
       label: t("palette.action.togglePlay"),
-      hint: t("player.key.space"),
       playerAction: "togglePlay",
     },
     {
@@ -103,7 +108,6 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
       actionKind: "player",
       id: "next-track",
       label: t("palette.action.next"),
-      hint: isApple ? "⌥→" : "Alt+→",
       playerAction: "next",
     },
     {
@@ -111,7 +115,6 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
       actionKind: "player",
       id: "toggle-shuffle",
       label: t("palette.action.shuffle"),
-      hint: "S",
       playerAction: "shuffle",
     },
   ];
@@ -179,6 +182,7 @@ export const CommandPaletteMessage = UiSchema.TaggedEnum({
   PressedGlobalSearch: {},
   NavigatedLibrarySearch: {},
   ChangedPlayingAlbum: { albumId: Schema.NullOr(Schema.String) },
+  ChangedShortcuts: { shortcuts: Schema.toType(StoredPlayerShortcuts) },
   RequestedOpenPalette: { triggerId: Schema.NullOr(Schema.String) },
   RequestedClosePalette: { reason: Schema.NullOr(Schema.String) },
   MovedSelection: { delta: Schema.Number },
@@ -336,6 +340,19 @@ const routeCommand = (route: typeof AppRoute.Type) =>
     ),
   );
 
+const rowHint = (row: PaletteRow, shortcuts: ShortcutOverrides): string => {
+  if (row.kind !== "action" || row.actionKind !== "player") return row.hint;
+  const chord = playerChord(
+    shortcuts,
+    row.playerAction === "togglePlay" ? "space" : row.playerAction,
+  );
+  if (chord === null) return "";
+  const caps = shortcutCaps(chord);
+  return isApple && chord.alt
+    ? caps.map((cap) => (cap === "Alt" ? "⌥" : cap)).join("")
+    : caps.join("+");
+};
+
 const isPlainKey = (key: { ctrl: boolean; meta: boolean; alt: boolean }) =>
   !key.ctrl && !key.meta && !key.alt;
 
@@ -346,6 +363,7 @@ export const CommandPalette = Html.component({
     query: Schema.String,
     selected: Schema.Number,
     playingAlbumId: Schema.NullOr(Schema.String),
+    shortcuts: Schema.toType(StoredPlayerShortcuts),
   }),
   message: CommandPaletteMessage,
   restore: false,
@@ -359,7 +377,11 @@ export const CommandPalette = Html.component({
   },
 })
   .make({
-    init: () => ({ ...closed(), playingAlbumId: currentPlayingAlbumId() }),
+    init: () => ({
+      ...closed(),
+      playingAlbumId: currentPlayingAlbumId(),
+      shortcuts: playerShortcutPreferences.get(),
+    }),
     update: {
       PressedPaletteToggle: ($) => $.evolve($.model.open ? closed() : opened()),
       PressedEscape: ($) => ($.model.open ? $.evolve(closed()) : $.model),
@@ -376,6 +398,7 @@ export const CommandPalette = Html.component({
         ),
       NavigatedLibrarySearch: ($) => $.run(FocusLibraryInput.make()),
       ChangedPlayingAlbum: ($, { albumId }) => $.evolve({ playingAlbumId: albumId }),
+      ChangedShortcuts: ($, { shortcuts }) => $.evolve({ shortcuts }),
       RequestedOpenPalette: ($) => $.evolve(opened()),
       RequestedClosePalette: ($) => $.evolve(closed()),
       MovedSelection: ($, { delta }) => {
@@ -419,6 +442,12 @@ export const CommandPalette = Html.component({
     },
     subscriptions: ({ model }) => [
       Subscription.make("palette-player", playingAlbumFeed()),
+      Subscription.make(
+        "palette-shortcuts",
+        playerShortcutPreferences.changes.pipe(
+          Stream.map((shortcuts) => CommandPaletteMessage.ChangedShortcuts({ shortcuts })),
+        ),
+      ),
       !model.open &&
         HtmlSubscription.keySequences(navigationSequences, {
           capture: true,
@@ -508,7 +537,9 @@ export const CommandPalette = Html.component({
                                     .on("click", CommandPaletteMessage.PickedRow({ index }))
                                     .children(
                                       h.span(row.label),
-                                      h.span.class("mono muted").children(row.hint),
+                                      h.span
+                                        .class("mono muted")
+                                        .children(rowHint(row, model.shortcuts)),
                                     );
                                 }),
                               ),

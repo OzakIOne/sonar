@@ -724,7 +724,7 @@ const QueueTracks = Command.make(
   ({ tracks, next }) =>
     Effect.sync(() => {
       if (next && player.state().order.length > 0) {
-        [...tracks].reverse().forEach((track) => enqueueNext(track));
+        tracks.toReversed().forEach((track) => enqueueNext(track));
       } else {
         tracks.forEach((track) => enqueue(track));
       }

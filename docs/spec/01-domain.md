@@ -182,6 +182,12 @@ si mode = hybrid :
 - À échéance, le lecteur se met en pause sans vider la file. En mode fin de piste, la pause précède tout enchaînement ou répétition. Un changement manuel de piste ou un déplacement dans la piste ne déclenche pas le minuteur à lui seul.
 - L'état armé survit au rechargement dans le même navigateur. Une échéance dépassée est consommée dès que le navigateur peut la traiter. Ni restauration ni expiration ne lancent la lecture. Aucun état de minuteur n'est envoyé au serveur.
 
+### Transfert d'écoute (P4)
+
+- Le transfert porte sur deux lecteurs du même compte. Le serveur attribue le contrôle au destinataire uniquement après réception de la confirmation d'arrêt du lecteur source pour la demande en cours.
+- À l'expiration sans confirmation, le destinataire reste silencieux. Une confirmation tardive ou liée à une ancienne version de contrôle n'attribue pas le contrôle.
+- L'instantané final contient la file, l'entrée jouée et la position capturée lors de l'arrêt. Les réglages du lecteur restent locaux. Voir la [spec P4](features/P4-device-handoff.md).
+
 ## 7. Acquisition
 
 - Recherche distante : `GET /discover/search?q=&providers=qobuz,deezer,youtube&limit=`. Chaque résultat : `{provider, providerId, title, artist, album, durationMs, isrc, year, coverUrl, qualityHint}`.

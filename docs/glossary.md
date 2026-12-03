@@ -11,6 +11,8 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Minuteur de sommeil | `sleepTimer` | Réglage local à usage unique qui met le lecteur en pause après une durée ou à la prochaine fin naturelle d'une piste, sans modifier la file. |
 | Raccourci du lecteur | `playerShortcut` | Touche ou combinaison avec Alt associée à une action du lecteur. Le profil du navigateur peut la modifier ou la désactiver sans désactiver le contrôle visible. |
 | Favori de piste | `favorite` | Relation privée entre un compte et une piste. Ce n'est ni un tag ni un téléchargement. |
+| Transfert d'écoute | `playback handoff` | Reprise d'une piste, de sa position et de sa file sur un autre navigateur du même compte, après confirmation d'arrêt par le navigateur source. |
+| Version de contrôle | `controlVersion` | Valeur qui change quand le serveur attribue le contrôle à un autre lecteur. Une confirmation fondée sur une ancienne version ne peut pas attribuer le contrôle. |
 | Album | `album` | Regroupement de pistes ; porte des tags hérités. |
 | Artiste | `artist` | Créateur ; porte des tags hérités. Plusieurs artistes par piste (positions + rôle). |
 | Facette | `facet` | Axe de classement typé : genre, mood, contexte, énergie, langue, époque, version, bpm, custom. Une facette n'est jamais un préfixe de nom de tag. |

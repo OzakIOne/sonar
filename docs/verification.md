@@ -8,26 +8,33 @@ Vérifications locales sur macOS arm64, Node 24 et pnpm 12. Les résultats GitHu
 pnpm check       # lint + typecheck + tests + fmt + contrat — tout doit passer
 ```
 
-`pnpm check` lance le lint typé, le lint Effect, le typage des paquets, Vitest, le contrôle du format et la validation du contrat. Résultat du 2 décembre 2026 : 295 tests sur 295, zéro avertissement de lint et format conforme. Le contrôle OpenAPI signale deux avertissements existants sur les chemins des plugins.
+`pnpm check` lance le lint typé, le lint Effect, le typage des paquets, Vitest, le contrôle du format et la validation du contrat. Résultat du 3 décembre 2026 avec `VITEST_MAX_WORKERS=4 pnpm check` : 347 tests sur 347, zéro avertissement de lint et format conforme. Le contrôle OpenAPI signale deux avertissements existants sur les chemins des plugins.
 
 ## Conformance (juge du contrat)
 
+Démarrez un backend de test sur un port libre, avec une base neuve. N'utilisez pas l'adresse de l'instance déployée : la suite écrit des données de test.
+
 ```bash
 pnpm conformance:fixtures
-mkdir -p /tmp/sonar-conf/{inbox,library,cache}
-cp -R packages/conformance/fixtures/library/. /tmp/sonar-conf/inbox/
-SONAR_DATA_DIR=/tmp/sonar-conf SONAR_DB_PATH=/tmp/sonar-conf/sonar.db \
-SONAR_INBOX_DIR=/tmp/sonar-conf/inbox \
+conf_dir=$(mktemp -d "${TMPDIR:-/tmp}/sonar-conf.XXXXXX")
+mkdir -p "$conf_dir"/{inbox,library,cache}
+cp -R packages/conformance/fixtures/library/. "$conf_dir/inbox/"
+SONAR_DATA_DIR="$conf_dir" SONAR_DB_PATH="$conf_dir/sonar.db" \
+SONAR_INBOX_DIR="$conf_dir/inbox" \
 SONAR_ACQUISITION_MANIFEST="$PWD/packages/conformance/fixtures/acquisition/manifest.json" \
 SONAR_IMPORT_DIR="$PWD/packages/conformance/fixtures/import" \
 SONAR_SCROBBLE_OFFLINE=1 \
-SONAR_LIBRARY_DIR=/tmp/sonar-conf/library SONAR_CACHE_DIR=/tmp/sonar-conf/cache \
-SONAR_PORT=8080 node apps/server-effect/src/main.ts
-
-SONAR_BASE_URL=http://127.0.0.1:8080 pnpm conformance
+SONAR_LIBRARY_DIR="$conf_dir/library" SONAR_CACHE_DIR="$conf_dir/cache" \
+SONAR_PORT=19320 node apps/server-effect/src/main.ts
 ```
 
-Résultat sur Effect : 33 contrôles sur 33, dont les favoris, le rejet de `special:downloaded` et l'égalité du contrat servi. Aucun résultat sur Go.
+Dans un second terminal, lancez la suite contre ce backend de test :
+
+```bash
+SONAR_BASE_URL=http://127.0.0.1:19320 pnpm conformance
+```
+
+Résultat sur Effect : 34 contrôles sur 34. La suite vérifie notamment les favoris, le rejet des corrections DSL invalides ou périmées, l'ordre enregistré d'une playlist après déplacement et l'égalité du contrat servi. Aucun résultat sur Go.
 
 La suite couvre : contrat servi = contrat gelé, auth/CSRF, scan/stats, pagination, stream (Range, HEAD, 304, 416), transcode, pochettes, tags/alias/parents/précédence, DSL, playlists (manuel/auto/hybride, conflit, gel), acquisition (découverte locale, doublon, idempotence, cache), scrobble (seuil, réglages sans fuite, outbox), import YouTube Music, export JSON, jobs, logout.
 
@@ -38,7 +45,7 @@ pnpm exec playwright install chromium   # une fois
 pnpm e2e
 ```
 
-Résultats Chromium du 2 décembre 2026 : 32 scénarios sur 32 avec `pnpm e2e`, dont le raccourci `g f` en cours de lecture et les favoris sur ordinateur et mobile.
+Résultats Chromium du 3 décembre 2026 : 43 scénarios sur 43 avec `pnpm e2e`, dont le minuteur, les raccourcis personnalisés et la réorganisation persistante des playlists. Pour isoler les ports, la passe a utilisé `SONAR_E2E_BACKEND_PORT=19318` et `SONAR_E2E_WEB_PORT=19319`.
 
 `pnpm e2e:pwa` construit le client statique et le sert avec l'API sur la même origine. Les quatre scénarios passent : rechargement du client hors-ligne, lecture réelle d'une piste téléchargée, absence de repli réseau après éviction et verrouillage après déconnexion.
 
@@ -69,7 +76,7 @@ Observé sur la pile réelle : `health` 200, `login` 200 (rendu client), `openap
 
 ## CI
 
-Le [run du 1er décembre 2026](https://github.com/OzakIOne/sonar/actions/runs/46729467173) a validé `check` et `conformance`. Deux scénarios E2E échouaient sur `g f` pendant la lecture. Le smoke test web Docker échouait avant que Caddy accepte les connexions. Les corrections ont été vérifiées en local, pas sur un nouveau run GitHub Actions.
+Le [run du 3 décembre 2026 sur `main`](https://github.com/OzakIOne/sonar/actions/runs/47108087800) est vert. Les résultats des raccourcis personnalisables et de la réorganisation de playlists ci-dessus proviennent des vérifications locales. Ils ne constituent pas encore un run GitHub Actions pour ces changements.
 
 ## Ce qui n'est PAS couvert
 

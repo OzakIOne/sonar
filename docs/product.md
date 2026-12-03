@@ -27,6 +27,8 @@ La page d'accueil rassemble la bibliothèque en rayons horizontaux : « Réécou
 - Les formats non supportés par le navigateur sont transcodés en **AAC** (priorité) ou **Opus** dans un cache LRU borné.
 - Le client utilise un `<audio>` unique et **MediaSession** : titre, artiste, pochette, pause/play, précédent/suivant — y compris les boutons du casque et de l'écran verrouillé.
 - Le bouton **Favori** du lecteur enregistre ou retire la piste pour le compte connecté. `special:favorite` retrouve ces pistes dans les requêtes. Le [lot P0](spec/features/P0-track-favorites.md) reste soumis à revue avant activation.
+- Dans **Réglages → Lecture**, le [minuteur de sommeil](spec/features/P1-sleep-timer.md) met la lecture en pause après une durée ou à la prochaine fin naturelle. Il ne vide pas la file.
+- Les [raccourcis du lecteur](spec/features/P1-player-shortcuts.md) peuvent être modifiés ou désactivés dans ces mêmes réglages. L'aide et la palette affichent les touches actives. Les choix restent dans le navigateur.
 - Pas de gapless, pas de crossfade : choix assumé (impossible en PWA), écrit dans l'ADR-0011.
 
 ## Recherche, tri, filtres
@@ -51,6 +53,7 @@ La page d'accueil rassemble la bibliothèque en rayons horizontaux : « Réécou
 ![Panneau règle](screens/playlist-rule.png)
 
 - Trois modes : **manuelle** (ordre stocké), **automatique** (règle DSL), **hybride** (règle + pins + exclusions).
+- Dans une playlist manuelle, les [boutons Monter et Descendre](spec/features/P2-playlist-order.md) déplacent une piste. Après confirmation du serveur, la lecture et le rechargement suivent le nouvel ordre.
 - Le panneau de droite édite la règle : mode, DSL, exemples, aperçu de résolution non enregistré, pins et exclusions listés et retirables.
 - Une règle invalide renvoie `422 invalid_query` avec le détail ; un pin et une exclusion sur la même piste renvoient `409 conflicting_item`.
 - **Geler** matérialise le contenu en mode manuel : la règle disparaît, le contenu reste. Irréversible, signalé dans l'UI.

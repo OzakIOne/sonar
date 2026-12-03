@@ -91,19 +91,7 @@ Suivez le [runbook de sauvegarde et de restauration](docs/runbook.md#sauvegarde)
 
 ## Conformité
 
-```bash
-pnpm conformance:fixtures
-SONAR_INBOX_DIR="$PWD/packages/conformance/fixtures/library" \
-SONAR_DB_PATH=/tmp/sonar-conformance/sonar.db \
-SONAR_DATA_DIR=/tmp/sonar-conformance \
-SONAR_LIBRARY_DIR=/tmp/sonar-conformance/library \
-SONAR_CACHE_DIR=/tmp/sonar-conformance/cache \
-pnpm --filter @sonar/server-effect server
-
-SONAR_BASE_URL=http://127.0.0.1:8080 pnpm conformance
-```
-
-Détails : [packages/conformance/README.md](packages/conformance/README.md).
+Lancez la suite contre une [instance de test isolée](docs/verification.md#conformance-juge-du-contrat), jamais contre l'instance déployée. Le [guide de conformité](packages/conformance/README.md) décrit les contrôles.
 
 Exploitation (Tailscale, sauvegardes, restauration, pannes) : [docs/runbook.md](docs/runbook.md).
 
@@ -113,7 +101,7 @@ Passation et décisions en attente : [docs/handoff.md](docs/handoff.md).
 
 ## État des vérifications
 
-Les résultats locaux et les limites de couverture vivent dans [le relevé de vérification](docs/verification.md). Le [run GitHub Actions du 1er décembre](https://github.com/OzakIOne/sonar/actions/runs/46729467173) a validé `check` et la conformité Effect. Playwright et le test de démarrage de l'image web ont échoué sur ce run. Voir les [runs suivants](https://github.com/OzakIOne/sonar/actions/workflows/ci.yml) pour l'état de `main`.
+Voir le [relevé de vérification](docs/verification.md) pour les résultats locaux et les limites de couverture. Les [runs GitHub Actions](https://github.com/OzakIOne/sonar/actions/workflows/ci.yml) indiquent l'état de `main`.
 
 ## Limites assumées
 

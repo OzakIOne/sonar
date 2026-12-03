@@ -6,14 +6,14 @@ Traiter les écarts de validation et de concurrence relevés lors de la revue du
 
 ## Critères d'acceptation
 
-- Un opérateur booléen sans opérande ou une directive `limit` non entière renvoie `422 invalid_query` avec une position numérique. Les alias de tri décrits dans le domaine, dont `sort:added-`, fonctionnent sans retirer les tris déjà acceptés.
+- Un opérateur booléen sans opérande ou une directive `limit` non entière renvoie `422 invalid_query` avec une position numérique. Les alias `sort:added-`, `sort:artist+` et `sort:playcount-` fonctionnent sans retirer les tris déjà acceptés.
 - Les mutations de vues et de playlists rejettent une expression invalide sans enregistrer le nom ni la règle. Une expression historique reste visible et corrigeable.
 - Sur PATCH d'une playlist, `If-Unmodified-Since` est évalué dans la transaction avant toute écriture. Un en-tête périmé renvoie `409 stale_write`. Le client sans précondition garde son comportement.
 - La suite partagée exerce les refus et lit l'état après le PATCH refusé contre le vrai backend.
 
 ## Hors périmètre
 
-Pas de réécriture automatique des règles, de modification des directives de tri destinées à l'API catalogue ni d'activation de la migration.
+Pas de réécriture automatique des règles, de nouveau mécanisme de tri (`sort:bpm-` ou `sort:random`), de modification du tri de l'API catalogue ni d'activation de la migration.
 
 ## Vérification
 

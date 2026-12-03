@@ -4,31 +4,7 @@ Juge de l'arène (ADR-0010). Un backend qui ne passe pas toute la matrice ne peu
 
 ## Prérequis
 
-- Un backend **neuf** (base vide) qui écoute.
-- Les fixtures générées : `pnpm conformance:fixtures`.
-- Le backend doit voir le dossier des fixtures comme inbox :
-
-```bash
-pnpm conformance:fixtures
-mkdir -p /tmp/sonar-conformance/inbox
-cp -R packages/conformance/fixtures/library/. /tmp/sonar-conformance/inbox/
-SONAR_DB_PATH=/tmp/sonar-conformance/sonar.db \
-SONAR_DATA_DIR=/tmp/sonar-conformance \
-SONAR_INBOX_DIR=/tmp/sonar-conformance/inbox \
-SONAR_ACQUISITION_MANIFEST="$PWD/packages/conformance/fixtures/acquisition/manifest.json" \
-SONAR_IMPORT_DIR="$PWD/packages/conformance/fixtures/import" \
-SONAR_SCROBBLE_OFFLINE=1 \
-SONAR_LIBRARY_DIR=/tmp/sonar-conformance/library \
-SONAR_CACHE_DIR=/tmp/sonar-conformance/cache \
-SONAR_PORT=8080 \
-pnpm --filter @sonar/server-effect server
-```
-
-Puis, dans un autre terminal :
-
-```bash
-SONAR_BASE_URL=http://127.0.0.1:8080 pnpm conformance
-```
+Suivez la [procédure de vérification](../../docs/verification.md#conformance-juge-du-contrat) pour démarrer un backend de test avec une base neuve, des fixtures et un port dédié. La suite écrit des données : ne ciblez pas une instance déployée.
 
 ## Ce que la suite fait
 
@@ -42,5 +18,5 @@ SONAR_BASE_URL=http://127.0.0.1:8080 pnpm conformance
 ## Limites actuelles
 
 - Suppose un backend local avec accès au dossier de fixtures.
-- Matrice S1 seulement : tags, playlists, acquisition et scrobble arrivent avec S3/S4/S5.
+- La suite vérifie aussi les tags, les favoris, le DSL, les playlists, l'acquisition et le scrobble. Le backend Go n'a pas encore passé cette suite.
 - Pas encore de mesure de performance (voir `docs/spec/arena.md`).

@@ -51,7 +51,7 @@ const album = {
   sortTitle: "Nuit",
   year: 2020,
   releaseDate: null,
-  releaseType: "album",
+  releaseType: "album" as const,
   mbid: null,
   coverId: null,
   trackCount: 1,
@@ -59,6 +59,8 @@ const album = {
   addedAt: "",
   artists,
 };
+
+const emptyTagList = { items: [], total: 0, limit: 200, offset: 0 };
 
 const albumDetail = { ...album, tracks: [track] };
 
@@ -96,7 +98,7 @@ test("library story: a filter change patches the URL and the model keeps only th
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* Story.make(LibraryPage, { q: "nuit" });
-        s.loaded("tags", { items: [] });
+        s.loaded("tags", emptyTagList);
         s.loaded("tracks", [{ items: [track], total: 120 }]);
         expect(trackArgs(s)).toStrictEqual({ q: "nuit", sort: "-addedAt", tagId: undefined });
         settlePatches(s);
@@ -128,7 +130,7 @@ test("library story: load more loads the next page while the list holds more", a
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* Story.make(LibraryPage, {});
-        s.loaded("tags", { items: [] });
+        s.loaded("tags", emptyTagList);
         s.loaded("tracks", [fullPage]);
         expect(s.loadingMore).toStrictEqual([]);
         s.send(LibraryPageMessage.ClickedLoadMore());
@@ -145,7 +147,7 @@ test("library scene: a loaded page renders filters, total and load-more button",
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(LibraryPage, { q: "nuit" });
-        s.loaded("tags", { items: [] })
+        s.loaded("tags", emptyTagList)
           .loaded("tracks", [{ items: [track], total: 12 }])
           .expect(Locator.text("12 morceaux"))
           .toExist()
@@ -165,7 +167,7 @@ test("library scene: a failed page shows the error, not an endless spinner", asy
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(LibraryPage, {});
-        s.loaded("tags", { items: [] })
+        s.loaded("tags", emptyTagList)
           .loadFailed("tracks", new ApiFailure({ code: "network_error", detail: "", status: 0 }))
           .expect(Locator.attr("class", "empty-state"))
           .toExist()
@@ -181,7 +183,7 @@ test("library scene: '/' focuses the search box, and a key typed in a field is l
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(LibraryPage, {});
-        s.loaded("tags", { items: [] });
+        s.loaded("tags", emptyTagList);
         s.loaded("tracks", [{ items: [track], total: 1 }]);
         s.fireDocument("keydown", { key: "x", editable: true }).expectIgnored();
         s.fireDocument("keydown", { key: "/" }).expectDefaultPrevented();

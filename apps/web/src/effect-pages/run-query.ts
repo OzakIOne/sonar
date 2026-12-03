@@ -4,7 +4,7 @@ import { SonarApiError } from "@sonar/api-client";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Option, Schema } from "effect";
 import { api } from "../lib/client.ts";
-import { Track } from "./schemas.ts";
+import { QueryResult } from "./schemas.ts";
 
 const t = createTranslator("fr");
 
@@ -47,16 +47,6 @@ export const queryFailure = (error: unknown): QueryFailure =>
           status: 0,
           position: null,
         });
-
-const QueryResult = Schema.Struct({
-  query: Schema.String,
-  sort: Schema.String,
-  items: Schema.Array(Track),
-  total: Schema.Number,
-  limit: Schema.Number,
-  offset: Schema.Number,
-  special: Schema.optional(Schema.Array(Schema.String)),
-});
 
 const decodeResult = (value: unknown) =>
   Schema.decodeUnknownEffect(QueryResult)(value).pipe(

@@ -7,6 +7,13 @@ import { ShowToast } from "../lib/toast.ts";
 import { ApiFailure } from "./queries.ts";
 import { ReplaceTags, TagEditor, TagEditorMessage, unsaved } from "./tag-editor.ts";
 
+const tagList = <Item>(items: Item[]) => ({
+  items,
+  total: items.length,
+  limit: 200,
+  offset: 0,
+});
+
 const tag = (id: string, name = id.toUpperCase()) => ({
   id,
   facet: "genre" as const,
@@ -38,9 +45,7 @@ test("tag editor is clean when loaded with existing manual tags and dirty only d
             },
           ],
         });
-        s.loaded("tags", {
-          items: [tag("t1", "Chill"), tag("t2", "Auto"), tag("t3", "Synthwave")],
-        });
+        s.loaded("tags", tagList([tag("t1", "Chill"), tag("t2", "Auto"), tag("t3", "Synthwave")]));
 
         expect(s.model.manual).toEqual([{ tagId: "t1", value: null }]);
         expect(s.model.saved).toEqual([{ tagId: "t1", value: null }]);
@@ -109,7 +114,7 @@ test("tag editor removes in one gesture, rolls back with danger toast on failure
             { tag: tag("t1", "Chill"), value: null, source: "manual", inherited: false, via: null },
           ],
         });
-        s.loaded("tags", { items: [tag("t1", "Chill"), tag("t2", "Fête")] });
+        s.loaded("tags", tagList([tag("t1", "Chill"), tag("t2", "Fête")]));
 
         s.send(TagEditorMessage.ClickedRemoveTag({ tagId: "t1" })).expectExact(ReplaceTags);
         expect(s.model.manual).toEqual([]);
@@ -146,7 +151,7 @@ test("tag editor preserves valued manual tags when adding or removing another ta
         s.loaded("assertions", {
           items: [{ tag: energy, value: 4, source: "manual", inherited: false, via: null }],
         });
-        s.loaded("tags", { items: [energy, chill] });
+        s.loaded("tags", tagList([energy, chill]));
 
         expect(s.model.manual).toEqual([{ tagId: "t1", value: 4 }]);
 
@@ -196,7 +201,7 @@ test("tag editor preserves valued manual tags when adding or removing another ta
           .loaded("assertions", {
             items: [{ tag: energy, value: 4, source: "manual", inherited: false, via: null }],
           })
-          .loaded("tags", { items: [energy, chill] })
+          .loaded("tags", tagList([energy, chill]))
           .expect(Locator.text("Énergie · 4"))
           .toExist();
       }),
@@ -214,7 +219,7 @@ test("tag editor ignores failed ListAssertions without clearing manual tags or a
             { tag: tag("t1", "Chill"), value: 4, source: "manual", inherited: false, via: null },
           ],
         });
-        s.loaded("tags", { items: [tag("t1", "Chill"), tag("t2", "Fête")] });
+        s.loaded("tags", tagList([tag("t1", "Chill"), tag("t2", "Fête")]));
 
         s.loadFailed(
           "assertions",
@@ -232,7 +237,7 @@ test("tag editor ignores failed ListAssertions without clearing manual tags or a
             "assertions",
             new ApiFailure({ code: "network_error", detail: "offline", status: 0 }),
           )
-          .loaded("tags", { items: [tag("t1", "Chill")] })
+          .loaded("tags", tagList([tag("t1", "Chill")]))
           .expect(Locator.text("Impossible de charger les tags."))
           .toExist()
           .expect(HtmlLocator.role("combobox", { name: "Ajouter un tag" }))
@@ -248,7 +253,7 @@ test("tag editor disables picker and shows empty catalog hint when no tags exist
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(TagEditor, { target: { type: "track", id: "tr1" } });
         s.loaded("assertions", { items: [] })
-          .loaded("tags", { items: [] })
+          .loaded("tags", tagList([]))
           .expect(Locator.text("Aucun tag disponible. Crée-en un dans Tags."))
           .toExist()
           .expect(HtmlLocator.role("combobox", { name: "Ajouter un tag" }))
@@ -276,7 +281,7 @@ test("tag editor renders each tag once without duplicates and labels the picker"
             },
           ],
         })
-          .loaded("tags", { items: [tag("t1", "Chill"), tag("t2", "Nocturne"), tag("t3", "Fête")] })
+          .loaded("tags", tagList([tag("t1", "Chill"), tag("t2", "Nocturne"), tag("t3", "Fête")]))
           .expect(HtmlLocator.role("button", { name: "Retirer Chill" }))
           .toHaveCount(1)
           .expect(Locator.attr("class", "chip"))

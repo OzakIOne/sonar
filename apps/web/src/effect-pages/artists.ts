@@ -9,20 +9,10 @@ import { countLabel } from "../lib/format.ts";
 import { hasInteractiveFocus, hasOpenDialog } from "../lib/shortcuts.ts";
 import { ArtistTile } from "./album-tile.ts";
 import { EmptyState, LinkButton, LoadError, PageHead, SkeletonTiles } from "./page-kit.ts";
-import { ApiFailure, fetchFailure } from "./queries.ts";
+import { ApiFailure, decodeFailure, fetchFailure } from "./queries.ts";
+import { Artist as ArtistSchema } from "./schemas.ts";
 
 const t = createTranslator("fr");
-
-const ArtistSchema = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  sortName: Schema.String,
-  mbid: Schema.NullOr(Schema.String),
-  imageId: Schema.NullOr(Schema.String),
-  trackCount: Schema.Number,
-  albumCount: Schema.Number,
-  addedAt: Schema.String,
-});
 
 type Artist = typeof ArtistSchema.Type;
 
@@ -39,11 +29,7 @@ class ListArtists extends Query.Service<ListArtists>()("catalogue/ListArtists", 
   static readonly layer = this.toLayer(({ limit, sort }) =>
     fetchFailure(() => api.library.artists({ limit, sort })).pipe(
       Effect.flatMap((page) => Schema.decodeUnknownEffect(ArtistPage)({ items: page.items })),
-      Effect.mapError((error) =>
-        error instanceof ApiFailure
-          ? error
-          : new ApiFailure({ code: "invalid_response", detail: error.message, status: 0 }),
-      ),
+      Effect.mapError(decodeFailure),
     ),
   );
 }

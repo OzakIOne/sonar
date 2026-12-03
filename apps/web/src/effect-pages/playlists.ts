@@ -7,16 +7,13 @@ import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
 import { countLabel, formatTotalDuration } from "../lib/format.ts";
 import { CoverArt } from "./cover-art.ts";
-import { ApiFailure, fetchFailure, RecentPlaylists } from "./queries.ts";
+import { ApiFailure, decodeFailure, fetchFailure, RecentPlaylists } from "./queries.ts";
 import { Playlist as PlaylistRecord } from "./schemas.ts";
 
 const t = createTranslator("fr");
 
 const nameFieldId = "new-playlist-name";
 const nameErrorId = "new-playlist-error";
-
-const decodeFailure = (issue: { readonly message: string }): ApiFailure =>
-  new ApiFailure({ code: "invalid_response", detail: issue.message, status: 0 });
 
 export class ListPlaylists extends Query.Service<ListPlaylists>()("playlists/ListPlaylists", {
   args: {},

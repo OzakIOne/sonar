@@ -10,53 +10,14 @@ import { AlbumTile } from "./album-tile.ts";
 import { CoverArt } from "./cover-art.ts";
 import { LoadError } from "./page-kit.ts";
 import { PlayAlbum } from "./play-album.ts";
-import { ApiFailure, fetchFailure } from "./queries.ts";
-import { Track } from "./schemas.ts";
+import { ApiFailure, decodeInto, fetchFailure } from "./queries.ts";
+import { Album as AlbumSchema, Artist as ArtistSchema, Track } from "./schemas.ts";
 import { TagEditor, trackTagsInvalidation } from "./tag-editor.ts";
 import { CollectionActions, TrackList } from "./track-list.ts";
 
 const t = createTranslator("fr");
 
-const artistRef = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  role: Schema.optional(Schema.NullOr(Schema.String)),
-});
-
-const AlbumSchema = Schema.Struct({
-  id: Schema.String,
-  title: Schema.String,
-  sortTitle: Schema.String,
-  year: Schema.NullOr(Schema.Number),
-  releaseDate: Schema.NullOr(Schema.String),
-  releaseType: Schema.String,
-  mbid: Schema.NullOr(Schema.String),
-  coverId: Schema.NullOr(Schema.String),
-  trackCount: Schema.Number,
-  durationMs: Schema.Number,
-  addedAt: Schema.String,
-  artists: Schema.Array(artistRef),
-});
-
-const ArtistSchema = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  sortName: Schema.String,
-  mbid: Schema.NullOr(Schema.String),
-  imageId: Schema.NullOr(Schema.String),
-  trackCount: Schema.Number,
-  albumCount: Schema.Number,
-  addedAt: Schema.String,
-});
-
-const decodeWith =
-  <Decoded extends Schema.Top>(schema: Decoded) =>
-  (value: unknown) =>
-    Schema.decodeUnknownEffect(schema)(value).pipe(
-      Effect.mapError(
-        (issue) => new ApiFailure({ code: "invalid_response", detail: issue.message, status: 0 }),
-      ),
-    );
+const decodeWith = decodeInto;
 
 class GetArtist extends Query.Service<GetArtist>()("catalogue/GetArtist", {
   args: { id: Schema.String },

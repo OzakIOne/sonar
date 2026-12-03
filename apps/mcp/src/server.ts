@@ -1,34 +1,35 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { SonarClient } from "@sonar/api-client";
+import {
+  ACQUISITION_PROVIDERS,
+  FACET_NAMES,
+  PLAYLIST_ITEM_ORIGINS,
+  PLAYLIST_MODES,
+} from "@sonar/api-client/schemas";
 
 export interface SonarMcpOptions {
   readonly client: SonarClient;
   readonly readOnly?: boolean;
 }
 
-const facets = [
-  "genre",
-  "mood",
-  "contexte",
-  "energie",
-  "langue",
-  "epoque",
-  "version",
-  "bpm",
-  "custom",
-] as const;
+const facets = FACET_NAMES;
+const playModes = PLAYLIST_MODES;
+const origins = PLAYLIST_ITEM_ORIGINS;
+const providers = ACQUISITION_PROVIDERS;
 
-const playModes = ["manual", "auto", "hybrid"] as const;
-const origins = ["manual", "pin", "exclusion"] as const;
+const ErrorShape = z.object({
+  code: z.string(),
+  detail: z.string().optional(),
+});
 
 const messageOf = (error: unknown): string => {
   if (error instanceof Error) return error.message;
-  if (typeof error === "object" && error !== null) {
-    const record = Object.fromEntries(Object.entries(error));
-    const code = record["code"];
-    const detail = record["detail"];
-    if (typeof code === "string") return typeof detail === "string" ? `${code}: ${detail}` : code;
+  const parsed = ErrorShape.safeParse(error);
+  if (parsed.success) {
+    return parsed.data.detail !== undefined
+      ? `${parsed.data.code}: ${parsed.data.detail}`
+      : parsed.data.code;
   }
   return String(error);
 };
@@ -452,7 +453,7 @@ export const createSonarMcpServer = (options: SonarMcpOptions) => {
         "Search configured acquisition providers. Nothing is downloaded; use request_acquisition explicitly.",
       inputSchema: {
         q: z.string().min(1),
-        providers: z.array(z.enum(["qobuz", "deezer", "youtube", "local"])).optional(),
+        providers: z.array(z.enum(providers)).optional(),
         limit: z.number().int().min(1).max(50).optional(),
       },
       annotations: { readOnlyHint: true },
@@ -474,7 +475,7 @@ export const createSonarMcpServer = (options: SonarMcpOptions) => {
       description:
         "Explicitly request one remote item. May return a duplicate with an existing trackId, or an accepted request with jobId.",
       inputSchema: {
-        provider: z.enum(["qobuz", "deezer", "youtube", "local"]),
+        provider: z.enum(providers),
         providerId: z.string().min(1),
         query: z.string().optional(),
       },

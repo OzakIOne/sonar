@@ -1,10 +1,11 @@
+import type { AcquisitionProvider } from "@sonar/contract/domain";
 import { Effect, FileSystem } from "effect";
 import { readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { httpError } from "../http/problem.ts";
 import { uuidv7 } from "../ids.ts";
 
-export type ProviderName = "qobuz" | "deezer" | "youtube" | "local" | "lidarr";
+export type ProviderName = AcquisitionProvider;
 
 export interface DiscoverResult {
   readonly provider: ProviderName;

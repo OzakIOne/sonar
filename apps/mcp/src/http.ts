@@ -2,34 +2,48 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { z } from "zod";
 import { createSonarSession } from "./api.ts";
 import { createSonarMcpServer } from "./server.ts";
-
-const baseUrl = process.env["SONAR_URL"] ?? "http://127.0.0.1:8080";
-const host = process.env["SONAR_MCP_HTTP_HOST"] ?? "127.0.0.1";
-const port = Number(process.env["SONAR_MCP_HTTP_PORT"] ?? 8090);
 
 const fail = (message: string): never => {
   process.stderr.write(`sonar MCP HTTP: ${message}\n`);
   process.exit(1);
 };
 
-const requireEnv = (name: string, minimum = 1): string => {
-  const value = process.env[name];
-  if (value === undefined || value.length < minimum) {
-    return fail(`${name} must be set${minimum > 1 ? ` to at least ${minimum} characters` : ""}`);
-  }
-  return value;
-};
+const HttpEnv = z.object({
+  SONAR_URL: z.string().url().default("http://127.0.0.1:8080"),
+  SONAR_MCP_HTTP_HOST: z.string().min(1).default("127.0.0.1"),
+  SONAR_MCP_HTTP_PORT: z.coerce.number().int().min(1).max(65535).default(8090),
+  SONAR_USERNAME: z.string().min(1),
+  SONAR_PASSWORD: z.string().min(1),
+  SONAR_MCP_TOKEN: z.string().min(16),
+  SONAR_MCP_READ_ONLY: z.string().optional(),
+});
 
-const username = requireEnv("SONAR_USERNAME");
-const password = requireEnv("SONAR_PASSWORD");
-const token = requireEnv("SONAR_MCP_TOKEN", 16);
+const parsedEnv = HttpEnv.safeParse(process.env);
+if (!parsedEnv.success) {
+  const details = parsedEnv.error.issues
+    .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+    .join("; ");
+  process.stderr.write(`sonar MCP HTTP: invalid environment (${details})\n`);
+  process.exit(1);
+}
+
+const config = {
+  baseUrl: parsedEnv.data.SONAR_URL,
+  host: parsedEnv.data.SONAR_MCP_HTTP_HOST,
+  port: parsedEnv.data.SONAR_MCP_HTTP_PORT,
+  username: parsedEnv.data.SONAR_USERNAME,
+  password: parsedEnv.data.SONAR_PASSWORD,
+  token: parsedEnv.data.SONAR_MCP_TOKEN,
+  readOnly: parsedEnv.data.SONAR_MCP_READ_ONLY === "1",
+};
 
 const authorized = (header: string | undefined): boolean => {
   if (header === undefined || !header.startsWith("Bearer ")) return false;
   const received = Buffer.from(header.slice("Bearer ".length));
-  const expected = Buffer.from(token);
+  const expected = Buffer.from(config.token);
   return received.length === expected.length && timingSafeEqual(received, expected);
 };
 
@@ -41,9 +55,11 @@ const readBody = (incoming: IncomingMessage): Promise<string> =>
     incoming.on("error", reject);
   });
 
-const client = await createSonarSession({ baseUrl, username, password }).catch((error: unknown) =>
-  fail(error instanceof Error ? error.message : String(error)),
-);
+const client = await createSonarSession({
+  baseUrl: config.baseUrl,
+  username: config.username,
+  password: config.password,
+}).catch((error: unknown) => fail(error instanceof Error ? error.message : String(error)));
 
 interface Session {
   readonly transport: StreamableHTTPServerTransport;
@@ -81,11 +97,26 @@ const server = createServer((incoming: IncomingMessage, outgoing: ServerResponse
       }
 
       const raw = incoming.method === "POST" ? await readBody(incoming) : "";
-      const parsed: unknown = raw.length === 0 ? undefined : JSON.parse(raw);
-      const mcp = createSonarMcpServer({
-        client,
-        readOnly: process.env["SONAR_MCP_READ_ONLY"] === "1",
-      });
+      let parsed: unknown = undefined;
+      if (raw.length > 0) {
+        try {
+          parsed = JSON.parse(raw);
+        } catch (parseError) {
+          outgoing.writeHead(400, { "content-type": "application/json" });
+          outgoing.end(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              error: {
+                code: -32700,
+                message: parseError instanceof Error ? parseError.message : "invalid JSON",
+              },
+              id: null,
+            }),
+          );
+          return;
+        }
+      }
+      const mcp = createSonarMcpServer({ client, readOnly: config.readOnly });
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: () => randomUUID(),
         enableJsonResponse: true,
@@ -101,13 +132,13 @@ const server = createServer((incoming: IncomingMessage, outgoing: ServerResponse
       }
     } catch (error) {
       if (!outgoing.headersSent) {
-        outgoing.writeHead(400, { "content-type": "application/json" });
+        outgoing.writeHead(500, { "content-type": "application/json" });
         outgoing.end(
           JSON.stringify({
             jsonrpc: "2.0",
             error: {
-              code: -32700,
-              message: error instanceof Error ? error.message : "invalid request",
+              code: -32603,
+              message: error instanceof Error ? error.message : "internal error",
             },
             id: null,
           }),
@@ -119,8 +150,8 @@ const server = createServer((incoming: IncomingMessage, outgoing: ServerResponse
   })();
 });
 
-server.listen(port, host, () => {
+server.listen(config.port, config.host, () => {
   process.stderr.write(
-    `sonar MCP HTTP ready on http://${host}:${port}/mcp (${process.env["SONAR_MCP_READ_ONLY"] === "1" ? "read-only" : "read-write"})\n`,
+    `sonar MCP HTTP ready on http://${config.host}:${config.port}/mcp (${config.readOnly ? "read-only" : "read-write"})\n`,
   );
 });

@@ -120,7 +120,7 @@ test("discover: distinguishes identical providerIds from different providers", a
               qualityHint: null,
             },
             {
-              provider: "tidal",
+              provider: "deezer",
               providerId: "42",
               title: "Nuit",
               artist: "QB9",
@@ -135,9 +135,9 @@ test("discover: distinguishes identical providerIds from different providers", a
         });
 
         s.send(
-          DiscoverPageMessage.ClickedAcquire({ provider: "tidal", providerId: "42" }),
-        ).expectExact(AcquireTrack.make({ provider: "tidal", providerId: "42" }));
-        expect(s.model.busy).toBe("tidal:42");
+          DiscoverPageMessage.ClickedAcquire({ provider: "deezer", providerId: "42" }),
+        ).expectExact(AcquireTrack.make({ provider: "deezer", providerId: "42" }));
+        expect(s.model.busy).toBe("deezer:42");
         s.resolve(AcquireTrack, DiscoverPageMessage.SucceededCreateRequest({ duplicate: false }));
         s.loaded("requests", { items: [] });
         s.resolve(ShowToast, Component.noop);

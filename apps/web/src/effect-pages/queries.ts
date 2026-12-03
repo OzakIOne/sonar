@@ -22,10 +22,22 @@ export const apiFailure = (error: unknown): ApiFailure =>
         status: 0,
       });
 
-const decodeFailure = (issue: { readonly message: string }): ApiFailure =>
-  new ApiFailure({ code: "invalid_response", detail: issue.message, status: 0 });
+export const decodeFailure = (issue: unknown): ApiFailure =>
+  issue instanceof ApiFailure
+    ? issue
+    : new ApiFailure({
+        code: "invalid_response",
+        detail:
+          typeof issue === "object" &&
+          issue !== null &&
+          "message" in issue &&
+          typeof issue.message === "string"
+            ? issue.message
+            : "",
+        status: 0,
+      });
 
-const decodeInto =
+export const decodeInto =
   <Decoded extends Schema.Top>(schema: Decoded) =>
   (value: unknown): Effect.Effect<Decoded["Type"], ApiFailure, Decoded["DecodingServices"]> =>
     Schema.decodeUnknownEffect(schema)(value).pipe(Effect.mapError(decodeFailure));
@@ -147,8 +159,8 @@ export class ScrobblingSettings extends Query.Service<ScrobblingSettings>()(
   );
 }
 
-const isRunningImport = (status: string | undefined): boolean =>
-  status !== undefined && status !== "succeeded" && status !== "failed";
+const isRunningImport = (status: typeof contract.JobState.Type): boolean =>
+  status !== "succeeded" && status !== "failed" && status !== "canceled";
 
 export class ImportReports extends Query.Service<ImportReports>()("sonar/ImportReports", {
   args: {},

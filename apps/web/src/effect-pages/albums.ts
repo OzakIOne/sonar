@@ -11,30 +11,10 @@ import { ShowToast } from "../lib/toast.ts";
 import { AlbumTile } from "./album-tile.ts";
 import { EmptyState, LinkButton, LoadError, PageHead, SkeletonTiles } from "./page-kit.ts";
 import { PlayAlbum } from "./play-album.ts";
-import { ApiFailure, fetchFailure } from "./queries.ts";
+import { ApiFailure, decodeFailure, fetchFailure } from "./queries.ts";
+import { Album as AlbumSchema } from "./schemas.ts";
 
 const t = createTranslator("fr");
-
-const artistRef = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  role: Schema.optional(Schema.NullOr(Schema.String)),
-});
-
-const AlbumSchema = Schema.Struct({
-  id: Schema.String,
-  title: Schema.String,
-  sortTitle: Schema.String,
-  year: Schema.NullOr(Schema.Number),
-  releaseDate: Schema.NullOr(Schema.String),
-  releaseType: Schema.String,
-  mbid: Schema.NullOr(Schema.String),
-  coverId: Schema.NullOr(Schema.String),
-  trackCount: Schema.Number,
-  durationMs: Schema.Number,
-  addedAt: Schema.String,
-  artists: Schema.Array(artistRef),
-});
 
 type Album = typeof AlbumSchema.Type;
 
@@ -51,11 +31,7 @@ class ListAlbums extends Query.Service<ListAlbums>()("catalogue/ListAlbums", {
   static readonly layer = this.toLayer(({ limit, sort }) =>
     fetchFailure(() => api.library.albums({ limit, sort })).pipe(
       Effect.flatMap((page) => Schema.decodeUnknownEffect(AlbumPage)({ items: page.items })),
-      Effect.mapError((error) =>
-        error instanceof ApiFailure
-          ? error
-          : new ApiFailure({ code: "invalid_response", detail: error.message, status: 0 }),
-      ),
+      Effect.mapError(decodeFailure),
     ),
   );
 }

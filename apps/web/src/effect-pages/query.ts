@@ -10,9 +10,9 @@ import { playQueue } from "../lib/player.ts";
 import { isApple } from "../lib/shortcuts.ts";
 import { ShowToast } from "../lib/toast.ts";
 import { CoverArt } from "./cover-art.ts";
-import { ApiFailure, fetchFailure } from "./queries.ts";
+import { ApiFailure, decodeFailure, fetchFailure } from "./queries.ts";
 import { QueryError, QueryFailure, RunQuery } from "./run-query.ts";
-import { Track } from "./schemas.ts";
+import { SavedView as savedViewSchema, Track } from "./schemas.ts";
 
 const t = createTranslator("fr");
 
@@ -51,19 +51,6 @@ const examples = [
   { query: "-genre:pop", label: "rules.example.noPop" },
   { query: "sort:-playCount", label: "rules.example.popular" },
 ] as const;
-
-const savedViewSchema = Schema.Struct({
-  id: Schema.String,
-  ownerId: Schema.optional(Schema.String),
-  name: Schema.String,
-  query: Schema.String,
-  sort: Schema.optional(Schema.NullOr(Schema.String)),
-  createdAt: Schema.optional(Schema.String),
-  updatedAt: Schema.optional(Schema.String),
-});
-
-const decodeFailure = (issue: { readonly message: string }): ApiFailure =>
-  new ApiFailure({ code: "invalid_response", detail: issue.message, status: 0 });
 
 const defaultQuery = "sort:title";
 

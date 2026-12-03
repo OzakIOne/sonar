@@ -72,7 +72,7 @@ const fetchPlayedTracks = async (): Promise<typeof contract.TrackList.Type> => {
   for (const track of tracks) {
     if (track !== null) found.push(track);
   }
-  return { items: found };
+  return { items: found, total: found.length, limit: FEATURED_LIMIT, offset: 0 };
 };
 
 class PlayedTracks extends Query.Service<PlayedTracks>()("sonar/PlayedTracks", {

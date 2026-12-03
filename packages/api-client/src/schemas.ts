@@ -1,0 +1,542 @@
+import { Schema } from "effect";
+import type { components } from "./generated.ts";
+
+type OpenApiSchemas = components["schemas"];
+
+type AssertCompatible<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+type RequireAllTrue<T extends ReadonlyArray<true>> = T;
+
+export const Uuid = Schema.String;
+export const Timestamp = Schema.String;
+export const ReleaseDate = Schema.String;
+export const TagValue = Schema.NullOr(Schema.Union([Schema.String, Schema.Number]));
+
+export const USER_ROLES = ["owner", "member"] as const;
+export const FACET_NAMES = [
+  "genre",
+  "mood",
+  "contexte",
+  "energie",
+  "langue",
+  "epoque",
+  "version",
+  "bpm",
+  "custom",
+] as const;
+export const VERSION_FACETS = [
+  "original",
+  "remix",
+  "live",
+  "edit",
+  "sped-up",
+  "slowed",
+  "instrumental",
+  "acapella",
+  "extended",
+] as const;
+export const SPECIAL_FILTERS = ["untagged", "explicit", "favorite", "missing"] as const;
+export const TAG_VALUE_TYPES = ["enum", "number", "date", "text"] as const;
+export const TAG_SOURCES = ["manual", "auto", "import"] as const;
+export const TARGET_TYPES = ["track", "album", "artist"] as const;
+export const PLAYLIST_MODES = ["manual", "auto", "hybrid"] as const;
+export const PLAYLIST_ITEM_ORIGINS = ["manual", "pin", "exclusion"] as const;
+export const JOB_KINDS = ["scan", "acquire", "import", "transcode", "backfill"] as const;
+export const JOB_STATES = ["queued", "running", "succeeded", "failed", "canceled"] as const;
+export const ACQUISITION_PROVIDERS = ["qobuz", "deezer", "youtube", "local", "lidarr"] as const;
+export const ACQUISITION_STATUSES = [
+  "queued",
+  "resolving",
+  "downloading",
+  "importing",
+  "done",
+  "failed",
+  "canceled",
+] as const;
+export const ACQUISITION_ERROR_CODES = [
+  "provider_unavailable",
+  "not_found",
+  "quality_rejected",
+  "duplicate",
+  "import_failed",
+  "canceled",
+] as const;
+export const RELEASE_TYPES = [
+  "album",
+  "single",
+  "ep",
+  "compilation",
+  "soundtrack",
+  "live",
+] as const;
+export const TRACK_FORMATS = ["flac", "m4a", "mp3", "opus", "ogg", "wav"] as const;
+export const PLAY_SOURCES = ["web", "pwa", "api"] as const;
+export const COVER_KINDS = ["album", "artist", "playlist"] as const;
+export const HEALTH_STATUSES = ["ok", "degraded"] as const;
+export const COMPONENT_STATUSES = ["ok", "degraded", "unavailable"] as const;
+export const IMPORT_SOURCES = ["ytmusic"] as const;
+
+export const UserRole = Schema.Literals(USER_ROLES);
+export const FacetName = Schema.Literals(FACET_NAMES);
+export const VersionFacet = Schema.Literals(VERSION_FACETS);
+export const SpecialFilter = Schema.Literals(SPECIAL_FILTERS);
+export const TagValueType = Schema.Literals(TAG_VALUE_TYPES);
+export const TagSource = Schema.Literals(TAG_SOURCES);
+export const TargetType = Schema.Literals(TARGET_TYPES);
+export const PlaylistMode = Schema.Literals(PLAYLIST_MODES);
+export const PlaylistItemOrigin = Schema.Literals(PLAYLIST_ITEM_ORIGINS);
+export const JobKind = Schema.Literals(JOB_KINDS);
+export const JobState = Schema.Literals(JOB_STATES);
+export const AcquisitionProvider = Schema.Literals(ACQUISITION_PROVIDERS);
+export const AcquisitionStatus = Schema.Literals(ACQUISITION_STATUSES);
+export const AcquisitionErrorCode = Schema.Literals(ACQUISITION_ERROR_CODES);
+export const ReleaseType = Schema.Literals(RELEASE_TYPES);
+export const TrackFormat = Schema.Literals(TRACK_FORMATS);
+export const PlaySource = Schema.Literals(PLAY_SOURCES);
+export const CoverKind = Schema.Literals(COVER_KINDS);
+export const HealthStatus = Schema.Literals(HEALTH_STATUSES);
+export const ComponentStatus = Schema.Literals(COMPONENT_STATUSES);
+export const ImportSource = Schema.Literals(IMPORT_SOURCES);
+export const ContractVersion = Schema.Literal("v1");
+
+export const ScrobblingStatus = Schema.Struct({
+  enabled: Schema.optionalKey(Schema.Boolean),
+  lastfmConnected: Schema.Boolean,
+  lastfmUsername: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  listenbrainzConnected: Schema.Boolean,
+  listenbrainzUsername: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  pendingScrobbles: Schema.optionalKey(Schema.Number),
+  lastDeliveredAt: Schema.optionalKey(Schema.NullOr(Timestamp)),
+});
+
+export const User = Schema.Struct({
+  id: Uuid,
+  username: Schema.String,
+  displayName: Schema.String,
+  role: UserRole,
+  createdAt: Timestamp,
+  lastSeenAt: Schema.optionalKey(Schema.NullOr(Timestamp)),
+  scrobbling: ScrobblingStatus,
+});
+
+export const ArtistRef = Schema.Struct({
+  id: Uuid,
+  name: Schema.String,
+  role: Schema.optionalKey(Schema.NullOr(Schema.String)),
+});
+
+export const Artist = Schema.Struct({
+  id: Uuid,
+  name: Schema.String,
+  sortName: Schema.String,
+  mbid: Schema.NullOr(Schema.String),
+  imageId: Schema.NullOr(Uuid),
+  trackCount: Schema.Number,
+  albumCount: Schema.Number,
+  addedAt: Timestamp,
+});
+
+export const Album = Schema.Struct({
+  id: Uuid,
+  title: Schema.String,
+  sortTitle: Schema.String,
+  year: Schema.NullOr(Schema.Number),
+  releaseDate: Schema.NullOr(ReleaseDate),
+  releaseType: ReleaseType,
+  mbid: Schema.NullOr(Schema.String),
+  coverId: Schema.NullOr(Uuid),
+  trackCount: Schema.Number,
+  durationMs: Schema.Number,
+  addedAt: Timestamp,
+  artists: Schema.mutable(Schema.Array(ArtistRef)),
+});
+
+export const Tag = Schema.Struct({
+  id: Uuid,
+  facet: FacetName,
+  slug: Schema.String,
+  name: Schema.String,
+  color: Schema.NullOr(Schema.String),
+  hidden: Schema.Boolean,
+  valueType: TagValueType,
+  parents: Schema.mutable(Schema.Array(Uuid)),
+  aliases: Schema.mutable(Schema.Array(Schema.String)),
+  createdAt: Timestamp,
+});
+
+export const FacetValue = Schema.Struct({
+  value: Schema.String,
+  count: Schema.Number,
+  tagId: Schema.optionalKey(Schema.NullOr(Uuid)),
+});
+
+export const Facet = Schema.Struct({
+  name: FacetName,
+  valueType: TagValueType,
+  multiValued: Schema.Boolean,
+  tagCount: Schema.Number,
+  values: Schema.optionalKey(Schema.mutable(Schema.Array(FacetValue))),
+});
+
+export const AssertionVia = Schema.Struct({
+  type: TargetType,
+  id: Uuid,
+});
+
+export const AssertionView = Schema.Struct({
+  tag: Tag,
+  value: TagValue,
+  source: TagSource,
+  inherited: Schema.Boolean,
+  via: Schema.NullOr(AssertionVia),
+});
+
+export const Track = Schema.Struct({
+  id: Uuid,
+  title: Schema.String,
+  albumId: Uuid,
+  albumTitle: Schema.String,
+  coverId: Schema.NullOr(Schema.String),
+  artists: Schema.mutable(Schema.Array(ArtistRef)),
+  trackNo: Schema.NullOr(Schema.Number),
+  discNo: Schema.NullOr(Schema.Number),
+  durationMs: Schema.Number,
+  addedAt: Timestamp,
+  releaseDate: Schema.NullOr(ReleaseDate),
+  isrc: Schema.NullOr(Schema.String),
+  mbid: Schema.NullOr(Schema.String),
+  path: Schema.String,
+  format: TrackFormat,
+  bitRate: Schema.NullOr(Schema.Number),
+  sampleRate: Schema.NullOr(Schema.Number),
+  channels: Schema.NullOr(Schema.Number),
+  sizeBytes: Schema.Number,
+  explicit: Schema.Boolean,
+  favorite: Schema.Boolean,
+  playCount: Schema.Number,
+  lastPlayedAt: Schema.NullOr(Timestamp),
+  tags: Schema.mutable(Schema.Array(AssertionView)),
+  version: Schema.optionalKey(Schema.NullOr(VersionFacet)),
+});
+
+export const AlbumDetail = Schema.Struct({
+  ...Album.fields,
+  tracks: Schema.mutable(Schema.Array(Track)),
+});
+
+export const Playlist = Schema.Struct({
+  id: Uuid,
+  ownerId: Uuid,
+  name: Schema.String,
+  description: Schema.NullOr(Schema.String),
+  mode: PlaylistMode,
+  rule: Schema.NullOr(Schema.String),
+  frozen: Schema.Boolean,
+  coverId: Schema.NullOr(Uuid),
+  itemCount: Schema.Number,
+  durationMs: Schema.Number,
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+  sortHint: Schema.String,
+});
+
+export const PlaylistItem = Schema.Struct({
+  trackId: Uuid,
+  position: Schema.Number,
+  origin: PlaylistItemOrigin,
+  addedAt: Timestamp,
+  addedBy: Schema.NullOr(Uuid),
+});
+
+export const PlaylistItemDetail = Schema.Struct({
+  ...PlaylistItem.fields,
+  track: Track,
+});
+
+export const PlaylistResolveResult = Schema.Struct({
+  playlistId: Uuid,
+  mode: PlaylistMode,
+  items: Schema.mutable(Schema.Array(PlaylistItemDetail)),
+  itemCount: Schema.Number,
+  durationMs: Schema.Number,
+});
+
+export const SavedView = Schema.Struct({
+  id: Uuid,
+  ownerId: Uuid,
+  name: Schema.String,
+  query: Schema.String,
+  sort: Schema.NullOr(Schema.String),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+
+const UnknownRecord = Schema.Record(Schema.String, Schema.Unknown);
+
+export const Job = Schema.Struct({
+  id: Uuid,
+  kind: JobKind,
+  state: JobState,
+  progress: Schema.Number,
+  message: Schema.NullOr(Schema.String),
+  payload: Schema.NullOr(UnknownRecord),
+  result: Schema.NullOr(UnknownRecord),
+  createdAt: Timestamp,
+  startedAt: Schema.NullOr(Timestamp),
+  finishedAt: Schema.NullOr(Timestamp),
+  errorCode: Schema.NullOr(Schema.String),
+});
+
+export const AcquisitionRequest = Schema.Struct({
+  id: Uuid,
+  requestedBy: Uuid,
+  provider: AcquisitionProvider,
+  providerId: Schema.String,
+  query: Schema.NullOr(Schema.String),
+  title: Schema.NullOr(Schema.String),
+  artist: Schema.NullOr(Schema.String),
+  album: Schema.NullOr(Schema.String),
+  status: AcquisitionStatus,
+  progress: Schema.Number,
+  jobId: Schema.NullOr(Uuid),
+  trackId: Schema.NullOr(Uuid),
+  errorCode: Schema.NullOr(AcquisitionErrorCode),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+
+export const AcquisitionAccepted = Schema.Struct({
+  requestId: Uuid,
+  jobId: Uuid,
+});
+
+export const AcquisitionDuplicate = Schema.Struct({
+  trackId: Uuid,
+  errorCode: AcquisitionErrorCode,
+});
+
+export const AcquisitionCreateResponse = Schema.Union([AcquisitionAccepted, AcquisitionDuplicate]);
+
+export const DiscoverResult = Schema.Struct({
+  provider: AcquisitionProvider,
+  providerId: Schema.String,
+  title: Schema.String,
+  artist: Schema.String,
+  album: Schema.NullOr(Schema.String),
+  durationMs: Schema.Number,
+  isrc: Schema.NullOr(Schema.String),
+  year: Schema.NullOr(Schema.Number),
+  coverUrl: Schema.NullOr(Schema.String),
+  qualityHint: Schema.NullOr(Schema.String),
+});
+
+export const Play = Schema.Struct({
+  id: Uuid,
+  userId: Uuid,
+  trackId: Uuid,
+  playedAt: Timestamp,
+  durationPlayedMs: Schema.Number,
+  source: PlaySource,
+  scrobbled: Schema.Boolean,
+});
+
+export const ImportStats = Schema.Struct({
+  playlists: Schema.Number,
+  tracks: Schema.Number,
+  resolved: Schema.Number,
+  skipped: Schema.Number,
+});
+
+export const UnresolvedTrack = Schema.Struct({
+  title: Schema.String,
+  artist: Schema.String,
+  album: Schema.NullOr(Schema.String),
+  reason: Schema.String,
+});
+
+export const ImportReport = Schema.Struct({
+  id: Uuid,
+  source: ImportSource,
+  status: JobState,
+  stats: ImportStats,
+  reportId: Uuid,
+  unresolved: Schema.mutable(Schema.Array(UnresolvedTrack)),
+});
+
+export const ImportAccepted = Schema.Struct({
+  importId: Uuid,
+  jobId: Uuid,
+});
+
+export const Health = Schema.Struct({
+  status: HealthStatus,
+  version: Schema.String,
+  db: ComponentStatus,
+  ffmpeg: ComponentStatus,
+  cacheBytes: Schema.Number,
+  libraryTracks: Schema.Number,
+});
+
+export const Version = Schema.Struct({
+  version: Schema.String,
+  commit: Schema.String,
+  builtAt: Timestamp,
+  contract: ContractVersion,
+});
+
+export const AuthStatus = Schema.Struct({
+  setupRequired: Schema.Boolean,
+  authenticated: Schema.Boolean,
+  user: Schema.optionalKey(Schema.NullOr(User)),
+});
+
+export const Me = Schema.Struct({
+  user: User,
+  csrfToken: Schema.String,
+});
+
+export const LibraryStats = Schema.Struct({
+  tracks: Schema.Number,
+  albums: Schema.Number,
+  artists: Schema.Number,
+  tags: Schema.Number,
+  playlists: Schema.Number,
+  totalBytes: Schema.Number,
+  totalDurationMs: Schema.Number,
+  lastScanAt: Schema.NullOr(Timestamp),
+});
+
+export const LibraryExport = Schema.Struct({
+  version: Schema.Number,
+  exportedAt: Timestamp,
+  facets: Schema.mutable(Schema.Array(Schema.Unknown)),
+  tags: Schema.mutable(Schema.Array(Schema.Unknown)),
+  tracks: Schema.mutable(Schema.Array(Schema.Unknown)),
+  assertions: Schema.mutable(Schema.Array(Schema.Unknown)),
+  playlists: Schema.mutable(Schema.Array(Schema.Unknown)),
+  views: Schema.mutable(Schema.Array(Schema.Unknown)),
+});
+
+export const BulkTagResult = Schema.Struct({
+  updated: Schema.Number,
+});
+
+export const LastfmStart = Schema.Struct({
+  url: Schema.String,
+});
+
+export const PluginAction = Schema.Struct({
+  name: Schema.String,
+  description: Schema.String,
+});
+
+export const PluginInfo = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  version: Schema.String,
+  description: Schema.String,
+  enabled: Schema.Boolean,
+  actions: Schema.mutable(Schema.Array(PluginAction)),
+});
+
+export const PluginActionResult = Schema.Struct({
+  ok: Schema.Boolean,
+  result: Schema.optionalKey(Schema.Unknown),
+});
+
+export const ListOf = <Item extends Schema.Top>(item: Item) =>
+  Schema.Struct({
+    items: Schema.mutable(Schema.Array(item)),
+    total: Schema.Number,
+    limit: Schema.Number,
+    offset: Schema.Number,
+  });
+
+export const UserList = ListOf(User);
+export const ArtistList = ListOf(Artist);
+export const AlbumList = ListOf(Album);
+export const TrackList = ListOf(Track);
+export const TagList = ListOf(Tag);
+export const FacetList = ListOf(Facet);
+export const AssertionViewList = ListOf(AssertionView);
+export const PlaylistList = ListOf(Playlist);
+export const PlaylistItemList = ListOf(PlaylistItemDetail);
+export const SavedViewList = ListOf(SavedView);
+export const PluginList = ListOf(PluginInfo);
+export const JobList = ListOf(Job);
+export const AcquisitionRequestList = ListOf(AcquisitionRequest);
+export const DiscoverResultList = ListOf(DiscoverResult);
+export const PlayList = ListOf(Play);
+export const ImportList = ListOf(ImportReport);
+
+export const SearchResponse = Schema.Struct({
+  query: Schema.String,
+  tracks: TrackList,
+  albums: AlbumList,
+  artists: ArtistList,
+  tags: TagList,
+});
+
+export const QueryResult = Schema.Struct({
+  query: Schema.String,
+  sort: Schema.String,
+  items: Schema.mutable(Schema.Array(Track)),
+  total: Schema.Number,
+  limit: Schema.Number,
+  offset: Schema.Number,
+  special: Schema.optionalKey(Schema.mutable(Schema.Array(SpecialFilter))),
+});
+
+export const ProblemSnippet = Schema.Struct({
+  code: Schema.String,
+  detail: Schema.optionalKey(Schema.String),
+});
+
+export const CsrfEnvelope = Schema.Struct({
+  csrfToken: Schema.String,
+});
+
+export const ListeningSummary = Schema.Struct({
+  plays: Schema.Number,
+  lastTitle: Schema.NullOr(Schema.String),
+  updatedAt: Schema.NullOr(Schema.String),
+});
+
+type _OpenApiChecks = RequireAllTrue<
+  [
+    AssertCompatible<typeof User.Type, OpenApiSchemas["User"]>,
+    AssertCompatible<typeof ScrobblingStatus.Type, OpenApiSchemas["ScrobblingStatus"]>,
+    AssertCompatible<typeof ArtistRef.Type, OpenApiSchemas["ArtistRef"]>,
+    AssertCompatible<typeof Artist.Type, OpenApiSchemas["Artist"]>,
+    AssertCompatible<typeof Album.Type, OpenApiSchemas["Album"]>,
+    AssertCompatible<typeof AlbumDetail.Type, OpenApiSchemas["AlbumDetail"]>,
+    AssertCompatible<typeof Track.Type, OpenApiSchemas["Track"]>,
+    AssertCompatible<typeof Tag.Type, OpenApiSchemas["Tag"]>,
+    AssertCompatible<typeof Facet.Type, OpenApiSchemas["Facet"]>,
+    AssertCompatible<typeof AssertionView.Type, OpenApiSchemas["AssertionView"]>,
+    AssertCompatible<typeof Playlist.Type, OpenApiSchemas["Playlist"]>,
+    AssertCompatible<typeof PlaylistItem.Type, OpenApiSchemas["PlaylistItem"]>,
+    AssertCompatible<typeof PlaylistItemDetail.Type, OpenApiSchemas["PlaylistItemDetail"]>,
+    AssertCompatible<typeof PlaylistResolveResult.Type, OpenApiSchemas["PlaylistResolveResult"]>,
+    AssertCompatible<typeof SavedView.Type, OpenApiSchemas["SavedView"]>,
+    AssertCompatible<typeof Job.Type, OpenApiSchemas["Job"]>,
+    AssertCompatible<typeof AcquisitionRequest.Type, OpenApiSchemas["AcquisitionRequest"]>,
+    AssertCompatible<typeof AcquisitionAccepted.Type, OpenApiSchemas["AcquisitionAccepted"]>,
+    AssertCompatible<typeof AcquisitionDuplicate.Type, OpenApiSchemas["AcquisitionDuplicate"]>,
+    AssertCompatible<typeof DiscoverResult.Type, OpenApiSchemas["DiscoverResult"]>,
+    AssertCompatible<typeof Play.Type, OpenApiSchemas["Play"]>,
+    AssertCompatible<typeof ImportReport.Type, OpenApiSchemas["ImportReport"]>,
+    AssertCompatible<typeof ImportAccepted.Type, OpenApiSchemas["ImportAccepted"]>,
+    AssertCompatible<typeof Health.Type, OpenApiSchemas["Health"]>,
+    AssertCompatible<typeof Version.Type, OpenApiSchemas["Version"]>,
+    AssertCompatible<typeof AuthStatus.Type, OpenApiSchemas["AuthStatus"]>,
+    AssertCompatible<typeof Me.Type, OpenApiSchemas["Me"]>,
+    AssertCompatible<typeof LibraryStats.Type, OpenApiSchemas["LibraryStats"]>,
+    AssertCompatible<typeof BulkTagResult.Type, OpenApiSchemas["BulkTagResult"]>,
+    AssertCompatible<typeof LastfmStart.Type, OpenApiSchemas["LastfmStart"]>,
+    AssertCompatible<typeof PluginInfo.Type, OpenApiSchemas["PluginInfo"]>,
+    AssertCompatible<typeof PluginActionResult.Type, OpenApiSchemas["PluginActionResult"]>,
+    AssertCompatible<typeof SearchResponse.Type, OpenApiSchemas["SearchResponse"]>,
+    AssertCompatible<typeof QueryResult.Type, OpenApiSchemas["QueryResult"]>,
+  ]
+>;
+export type OpenApiSchemaProof = _OpenApiChecks;

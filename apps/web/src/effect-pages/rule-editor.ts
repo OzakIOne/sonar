@@ -12,23 +12,17 @@ import { GetPlaylist, ListPlaylistItems } from "./playlist-detail.ts";
 import { ListPlaylists } from "./playlists.ts";
 import { RecentPlaylists } from "./queries.ts";
 import { QueryError, queryErrorText, queryFailure, RunQuery } from "./run-query.ts";
-import { Playlist as PlaylistSchema, Track } from "./schemas.ts";
+import {
+  Playlist as PlaylistSchema,
+  PlaylistItemDetail as PinnedItem,
+  PlaylistMode,
+} from "./schemas.ts";
 
 const t = createTranslator("fr");
 
-const PlaylistMode = Schema.Literals(["manual", "auto", "hybrid"]);
 type PlaylistMode = typeof PlaylistMode.Type;
 
 const modes: ReadonlyArray<PlaylistMode> = ["manual", "auto", "hybrid"];
-
-const PinnedItem = Schema.Struct({
-  trackId: Schema.String,
-  position: Schema.Number,
-  origin: Schema.Literals(["manual", "pin", "exclusion"]),
-  addedAt: Schema.String,
-  addedBy: Schema.NullOr(Schema.String),
-  track: Track,
-});
 
 const examples = [
   { query: "genre:rap-fr", label: "rules.example.rap" },

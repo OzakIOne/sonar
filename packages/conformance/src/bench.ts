@@ -19,6 +19,11 @@ const percentile = (values: ReadonlyArray<number>, ratio: number): number => {
   return Math.round((sorted[index] ?? 0) * 10) / 10;
 };
 
+const asRecord = (value: unknown): Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value))
+    : {};
+
 const api = async (
   method: string,
   path: string,
@@ -34,7 +39,7 @@ const api = async (
   const text = await response.text();
   let json: unknown = null;
   try {
-    json = JSON.parse(text) as unknown;
+    json = JSON.parse(text);
   } catch {
     json = null;
   }
@@ -43,21 +48,15 @@ const api = async (
       .getSetCookie()
       .find((value) => value.startsWith("sonar_session="));
     if (session !== undefined) cookie = session.split(";")[0] ?? "";
-    if (json !== null && typeof json === "object" && "csrfToken" in json) {
-      const token = (json as { csrfToken?: unknown }).csrfToken;
-      if (typeof token === "string") csrf = token;
-    }
+    const token = asRecord(json)["csrfToken"];
+    if (typeof token === "string") csrf = token;
   }
   return { status: response.status, json };
 };
 
 const authenticate = async (): Promise<boolean> => {
   const status = await api("GET", "/api/v1/auth/status");
-  const fresh =
-    status.json !== null &&
-    typeof status.json === "object" &&
-    "setupRequired" in status.json &&
-    (status.json as { setupRequired?: unknown }).setupRequired === true;
+  const fresh = asRecord(status.json)["setupRequired"] === true;
   if (fresh) {
     const setup = await api("POST", "/api/v1/auth/setup", { username, password });
     return setup.status === 201;
@@ -87,12 +86,8 @@ const scan = async (): Promise<ScanMeasurement> => {
     const body = job.json;
     const state = body !== null && typeof body === "object" && "state" in body ? body.state : null;
     if (state === "succeeded") {
-      const result =
-        body !== null && typeof body === "object" && "result" in body ? body.result : null;
-      const timings =
-        result !== null && typeof result === "object" && "timings" in result
-          ? (result as { timings?: unknown }).timings
-          : null;
+      const result = asRecord(asRecord(body)["result"]);
+      const timings = result["timings"] ?? null;
       return { millis: Math.round(performance.now() - started), timings };
     }
     if (state === "failed" || state === "canceled") {
@@ -104,8 +99,7 @@ const scan = async (): Promise<ScanMeasurement> => {
 
 const trackIds = async (limit: number): Promise<ReadonlyArray<string>> => {
   const response = await api("GET", `/api/v1/tracks?limit=${limit}&sort=addedAt`);
-  if (response.json === null || typeof response.json !== "object") return [];
-  const items = (response.json as { items?: unknown }).items;
+  const items = asRecord(response.json)["items"];
   if (!Array.isArray(items)) return [];
   return items
     .map((item) => (typeof item === "object" && item !== null && "id" in item ? item.id : null))
@@ -148,9 +142,9 @@ const processRssKb = async (): Promise<number | null> => {
 
 const stats = async (): Promise<{ tracks: number; albums: number; artists: number }> => {
   const response = await api("GET", "/api/v1/library/stats");
-  const body = response.json !== null && typeof response.json === "object" ? response.json : {};
+  const body = asRecord(response.json);
   const value = (key: string): number => {
-    const raw = (body as Record<string, unknown>)[key];
+    const raw = body[key];
     return typeof raw === "number" ? raw : 0;
   };
   return { tracks: value("tracks"), albums: value("albums"), artists: value("artists") };

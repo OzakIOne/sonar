@@ -1,3 +1,4 @@
+import { TRACK_FORMATS, type TrackFormat } from "@sonar/contract/domain";
 import { Effect, FileSystem, Option, Result, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 import { dirname, join, resolve } from "node:path";
@@ -33,19 +34,14 @@ export interface ScanSummary {
   readonly restored: number;
 }
 
-const AUDIO_FILE = /\.(flac|m4a|mp3|opus|ogg|wav)$/i;
-
-type TrackFormat = "flac" | "m4a" | "mp3" | "opus" | "ogg" | "wav";
+const TrackFormatSchema = Schema.Literals(TRACK_FORMATS);
+const decodeTrackFormat = Schema.decodeUnknownOption(TrackFormatSchema);
 
 const formatOf = (path: string): TrackFormat | null => {
-  const match = AUDIO_FILE.exec(path);
-  if (match === null) return null;
-  const extension = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
-  if (extension === "flac" || extension === "m4a" || extension === "mp3" || extension === "wav") {
-    return extension;
-  }
-  if (extension === "ogg" || extension === "opus") return extension;
-  return null;
+  const dot = path.lastIndexOf(".");
+  if (dot < 0) return null;
+  const extension = path.slice(dot + 1).toLowerCase();
+  return Option.getOrNull(decodeTrackFormat(extension));
 };
 
 const walkAudioFiles = (
@@ -62,7 +58,7 @@ const walkAudioFiles = (
       const path = join(root, entry.name);
       if (entry.type === "Directory") {
         files.push(...(yield* walkAudioFiles(path)));
-      } else if (entry.type === "File" && AUDIO_FILE.test(entry.name)) {
+      } else if (entry.type === "File" && formatOf(entry.name) !== null) {
         files.push(path);
       }
     }

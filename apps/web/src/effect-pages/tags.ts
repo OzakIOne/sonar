@@ -11,44 +11,12 @@ import { ShowToast } from "../lib/toast.ts";
 import { ConfirmDialog } from "./confirm-dialog.ts";
 import { guardedBlock } from "./navigation-guard.ts";
 import { EmptyState, LoadError, PageHead, SkeletonRows } from "./page-kit.ts";
-import { ApiFailure, FacetTags, fetchFailure } from "./queries.ts";
+import { ApiFailure, decodeFailure, FacetTags, fetchFailure } from "./queries.ts";
+import { Facet as FacetSchema, FacetName, Tag as TagSchema } from "./schemas.ts";
 
 const t = createTranslator("fr");
 
-const FacetName = Schema.Literals([
-  "genre",
-  "mood",
-  "contexte",
-  "energie",
-  "langue",
-  "epoque",
-  "version",
-  "bpm",
-  "custom",
-]);
-
 type FacetNameValue = typeof FacetName.Type;
-
-const TagSchema = Schema.Struct({
-  id: Schema.String,
-  facet: FacetName,
-  slug: Schema.String,
-  name: Schema.String,
-  color: Schema.NullOr(Schema.String),
-  hidden: Schema.Boolean,
-  valueType: Schema.Literals(["enum", "number", "date", "text"]),
-  parents: Schema.Array(Schema.String),
-  aliases: Schema.Array(Schema.String),
-  createdAt: Schema.String,
-});
-
-const FacetSchema = Schema.Struct({
-  name: FacetName,
-  valueType: Schema.Literals(["enum", "number", "date", "text"]),
-  multiValued: Schema.Boolean,
-  tagCount: Schema.Number,
-});
-
 type Tag = typeof TagSchema.Type;
 
 const facetOf = (value: string): FacetNameValue =>
@@ -99,15 +67,6 @@ const listTags = (client: SonarClient) => client.tags.list({ limit: 200, sort: "
 
 const decodeTags = (items: ReadonlyArray<unknown>) =>
   Schema.decodeUnknownEffect(Schema.Array(TagSchema))(items);
-
-const decodeFailure = (error: unknown): ApiFailure =>
-  error instanceof ApiFailure
-    ? error
-    : new ApiFailure({
-        code: "invalid_response",
-        detail: error instanceof Error ? error.message : "",
-        status: 0,
-      });
 
 const decodeFacets = (items: ReadonlyArray<unknown>) =>
   Schema.decodeUnknownEffect(Schema.Array(FacetSchema))(items);

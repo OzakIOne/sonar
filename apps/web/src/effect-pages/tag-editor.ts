@@ -9,51 +9,17 @@ import { facetLabel } from "../lib/format.ts";
 import { ShowToast } from "../lib/toast.ts";
 import { guardedBlock } from "./navigation-guard.ts";
 import { ApiFailure, FacetTags, fetchFailure } from "./queries.ts";
+import { AssertionView as AssertionSchema, TagValue, TargetType } from "./schemas.ts";
 
 const t = createTranslator("fr");
-
-const FacetName = Schema.Literals([
-  "genre",
-  "mood",
-  "contexte",
-  "energie",
-  "langue",
-  "epoque",
-  "version",
-  "bpm",
-  "custom",
-]);
-
-const TagValue = Schema.NullOr(Schema.Union([Schema.String, Schema.Number]));
 
 const ManualAssertion = Schema.Struct({
   tagId: Schema.String,
   value: TagValue,
 });
 
-const TagSchema = Schema.Struct({
-  id: Schema.String,
-  facet: FacetName,
-  slug: Schema.String,
-  name: Schema.String,
-  color: Schema.NullOr(Schema.String),
-  hidden: Schema.Boolean,
-  valueType: Schema.Literals(["enum", "number", "date", "text"]),
-  parents: Schema.Array(Schema.String),
-  aliases: Schema.Array(Schema.String),
-  createdAt: Schema.String,
-});
-
-const AssertionSchema = Schema.Struct({
-  tag: TagSchema,
-  value: TagValue,
-  source: Schema.Literals(["manual", "auto", "import"]),
-  inherited: Schema.Boolean,
-  via: Schema.NullOr(Schema.Struct({ type: Schema.String, id: Schema.String })),
-});
-
 const TagTarget = Schema.Struct({
-  type: Schema.Literals(["track", "album", "artist"]),
+  type: TargetType,
   id: Schema.String,
 });
 
@@ -200,9 +166,7 @@ const sourceKey = {
 
 const viaLabel = (via: Assertion["via"]): string | undefined => {
   if (via === null) return undefined;
-  if (via.type === "album" || via.type === "artist" || via.type === "track")
-    return t("tags.inherited", { source: t(sourceKey[via.type]) });
-  return undefined;
+  return t("tags.inherited", { source: t(sourceKey[via.type]) });
 };
 
 export const TagEditor = TagEditorDef.make({

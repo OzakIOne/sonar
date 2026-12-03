@@ -117,7 +117,7 @@ interface TrackRow {
   readonly bit_rate: number | null;
   readonly sample_rate: number | null;
   readonly channels: number | null;
-  readonly size_bytes: number;
+  readonly size_bytes: number | null;
   readonly explicit: number;
   readonly favorite: number;
   readonly version: string | null;
@@ -241,7 +241,7 @@ const toTrack = (
   bitRate: row.bit_rate,
   sampleRate: row.sample_rate,
   channels: row.channels,
-  sizeBytes: row.size_bytes,
+  sizeBytes: row.size_bytes ?? 0,
   explicit: row.explicit === 1,
   favorite: row.favorite === 1,
   playCount: row.play_count,

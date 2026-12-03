@@ -1,4 +1,5 @@
-import { Effect, Layer, Schema } from "effect";
+import { ACQUISITION_PROVIDERS, type AcquisitionProvider } from "@sonar/contract/domain";
+import { Effect, Layer, Option, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
 import { BackgroundRuntime } from "../background/runtime.ts";
@@ -14,6 +15,7 @@ import {
   runAcquisition,
 } from "../acquisition/service.ts";
 import { serveFile } from "../media/serve.ts";
+import { originalContentType } from "../media/service.ts";
 import * as acquisitions from "../repositories/acquisitions.ts";
 import { requireCsrf, requireOwner, requireUser, sessionToken } from "./guards.ts";
 import { limitParam, offsetParam, textParam } from "./params.ts";
@@ -31,8 +33,8 @@ const readJson = (request: HttpServerRequest.HttpServerRequest) =>
     return parsed._tag === "Failure" ? null : parsed.success;
   });
 
-const PROVIDERS = ["qobuz", "deezer", "youtube", "local", "lidarr"] as const;
-const ProviderName = Schema.Literals(PROVIDERS);
+const ProviderName = Schema.Literals(ACQUISITION_PROVIDERS);
+const decodeProvider = Schema.decodeUnknownOption(ProviderName);
 const CreateRequest = Schema.Struct({
   provider: ProviderName,
   providerId: Schema.String,
@@ -47,14 +49,8 @@ const requireMutation = (request: HttpServerRequest.HttpServerRequest, config: S
     return session;
   });
 
-const contentTypes: Record<string, string> = {
-  ".flac": "audio/flac",
-  ".m4a": "audio/mp4",
-  ".mp3": "audio/mpeg",
-  ".opus": "audio/ogg",
-  ".ogg": "audio/ogg",
-  ".wav": "audio/wav",
-};
+const contentTypeForPath = (filePath: string): string =>
+  originalContentType(extname(filePath).replace(/^\./, "").toLowerCase());
 
 export const discoverRoute = HttpRouter.add(
   "GET",
@@ -69,11 +65,14 @@ export const discoverRoute = HttpRouter.add(
       if (q === undefined)
         return yield* Effect.fail(httpError(422, "invalid_body", "q is required"));
       const rawProviders = params.getAll("providers");
-      const providers =
+      const providers: ReadonlyArray<AcquisitionProvider> | undefined =
         rawProviders.length === 0
           ? undefined
-          : rawProviders.filter((value): value is (typeof PROVIDERS)[number] =>
-              (PROVIDERS as ReadonlyArray<string>).includes(value),
+          : rawProviders.flatMap((value) =>
+              Option.match(decodeProvider(value), {
+                onNone: () => [],
+                onSome: (parsed) => [parsed],
+              }),
             );
       const limit = yield* limitParam(params);
       const results = yield* discover({ query: q, providers, limit, config });
@@ -262,12 +261,12 @@ export const remoteStreamRoute = HttpRouter.add(
       yield* requireUser(request, config);
       const parts = pathParts(urlOf(request));
       const providerId = parts[parts.length - 1] ?? "";
-      const provider = parts[parts.length - 2] ?? "";
-      if (!(PROVIDERS as ReadonlyArray<string>).includes(provider)) {
+      const provider = decodeProvider(parts[parts.length - 2] ?? "");
+      if (Option.isNone(provider)) {
         return yield* Effect.fail(httpError(404, "provider_not_found", "Unknown provider"));
       }
       const entry = yield* ensureRemoteCache({
-        provider: provider as (typeof PROVIDERS)[number],
+        provider: provider.value,
         providerId,
         config,
       });
@@ -276,7 +275,7 @@ export const remoteStreamRoute = HttpRouter.add(
         path: entry.path,
         size: entry.size_bytes,
         etag: `"${entry.id}-remote"`,
-        contentType: contentTypes[extname(entry.path)] ?? "application/octet-stream",
+        contentType: contentTypeForPath(entry.path),
         rangeHeader: request.headers["range"],
         ifNoneMatch: request.headers["if-none-match"],
         cacheControl: "private, max-age=300",

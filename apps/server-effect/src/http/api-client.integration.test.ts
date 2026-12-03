@@ -29,7 +29,7 @@ const seed = () =>
 const makeClient = async (filename: string) => {
   const web = createWebHandler({ filename, secret: "test-secret" });
   let sessionCookie = "";
-  const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+  const fetchImpl = async (input: string | URL | Request, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
     if (sessionCookie.length > 0) headers.set("cookie", sessionCookie);
     const url = input instanceof Request ? input.url : String(input);
@@ -39,7 +39,7 @@ const makeClient = async (filename: string) => {
       .find((value) => value.startsWith("sonar_session="));
     if (session !== undefined) sessionCookie = session.split(";")[0] ?? "";
     return response;
-  }) as typeof fetch;
+  };
   return {
     client: createClient({ baseUrl: "http://sonar", fetch: fetchImpl, credentials: "omit" }),
     dispose: web.dispose,

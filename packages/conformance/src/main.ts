@@ -59,7 +59,7 @@ const call = async (
   const text = await response.text();
   let json: unknown = null;
   try {
-    json = JSON.parse(text) as unknown;
+    json = JSON.parse(text);
   } catch {
     json = null;
   }
@@ -67,10 +67,8 @@ const call = async (
     const cookies = response.headers.getSetCookie();
     const session = cookies.find((value) => value.startsWith("sonar_session="));
     if (session !== undefined) cookie = session.split(";")[0] ?? "";
-    if (json !== null && typeof json === "object" && "csrfToken" in json) {
-      const token = (json as { csrfToken?: unknown }).csrfToken;
-      if (typeof token === "string") csrf = token;
-    }
+    const token = asRecord(json)["csrfToken"];
+    if (typeof token === "string") csrf = token;
   }
   return { status: response.status, headers: response.headers, json, text };
 };
@@ -82,10 +80,18 @@ const expectSchema = (
   contentType?: string,
 ): void => {
   const validation = validateResponse(operationId, status, body, contentType);
-  assert(
-    validation.errors.length === 0,
-    `${operationId} ${status} schema: ${validation.errors.join("; ")}`,
-  );
+  switch (validation.kind) {
+    case "valid":
+      return;
+    case "missing_schema":
+      throw new Error(validation.message);
+    case "invalid":
+      throw new Error(`${operationId} ${status} schema: ${validation.errors.join("; ")}`);
+    default: {
+      const _exhaustive: never = validation;
+      return _exhaustive;
+    }
+  }
 };
 
 const check = async (name: string, run: () => Promise<void>): Promise<void> => {
@@ -103,10 +109,7 @@ const setupSession = async (): Promise<void> => {
   const status = await call("GET", "/api/v1/auth/status");
   assert(status.status === 200, "auth status must answer 200");
   assert(
-    status.json !== null &&
-      typeof status.json === "object" &&
-      "setupRequired" in status.json &&
-      (status.json as { setupRequired?: unknown }).setupRequired === true,
+    asRecord(status.json)["setupRequired"] === true,
     "server is not fresh: run conformance against a new database",
   );
   const setup = await call("POST", "/api/v1/auth/setup", {
@@ -166,16 +169,15 @@ await check("auth: csrf is required on mutations", async () => {
 await check("library: scan imports the fixtures", async () => {
   const scan = await call("POST", "/api/v1/library/scan?wait=true", { mutate: true });
   assert(scan.status === 200, `scan answered ${scan.status}`);
-  const job = scan.json;
-  assert(job !== null && typeof job === "object" && "state" in job, "scan did not return a job");
-  assert((job as { state?: unknown }).state === "succeeded", "scan job did not succeed");
+  const job = asRecord(scan.json);
+  assert(job["state"] === "succeeded", "scan job did not succeed");
 });
 
 await check("library: stats match the fixtures", async () => {
   const response = await call("GET", "/api/v1/library/stats");
   assert(response.status === 200, `stats answered ${response.status}`);
   expectSchema("getLibraryStats", 200, response.json);
-  const stats = response.json as Record<string, unknown>;
+  const stats = asRecord(response.json);
   assert(stats["tracks"] === 12, `tracks=${String(stats["tracks"])}`);
   assert(stats["albums"] === 3, `albums=${String(stats["albums"])}`);
   assert(stats["artists"] === 4, `artists=${String(stats["artists"])}`);
@@ -195,7 +197,7 @@ await check("library: pagination is stable", async () => {
   const response = await call("GET", "/api/v1/tracks?limit=5&offset=5&sort=title");
   assert(response.status === 200, `tracks answered ${response.status}`);
   expectSchema("listTracks", 200, response.json);
-  const body = response.json as Record<string, unknown>;
+  const body = asRecord(response.json);
   assert(body["total"] === 12, `total=${String(body["total"])}`);
   assert(Array.isArray(body["items"]) && body["items"].length === 5, "expected 5 items");
 });
@@ -203,7 +205,7 @@ await check("library: pagination is stable", async () => {
 await check("library: invalid sort is 422", async () => {
   const response = await call("GET", "/api/v1/tracks?sort=bogus");
   assert(response.status === 422, `sort answered ${response.status}`);
-  const body = response.json as Record<string, unknown>;
+  const body = asRecord(response.json);
   assert(body["code"] === "invalid_sort", `code=${String(body["code"])}`);
 });
 
@@ -222,8 +224,8 @@ await check("search: accent insensitive across types", async () => {
   const response = await call("GET", "/api/v1/search?q=etienne");
   assert(response.status === 200, `search answered ${response.status}`);
   expectSchema("search", 200, response.json);
-  const body = response.json as Record<string, unknown>;
-  const artists = body["artists"] as Record<string, unknown>;
+  const body = asRecord(response.json);
+  const artists = asRecord(body["artists"]);
   assert(Number(artists["total"]) >= 1, "accent-insensitive artist search failed");
 });
 
@@ -858,8 +860,6 @@ await check("jobs: scan job is queryable", async () => {
 await check("auth: logout revokes the session", async () => {
   const logout = await call("POST", "/api/v1/auth/logout", { mutate: true });
   assert(logout.status === 204, `logout answered ${logout.status}`);
-  const saved = cookie;
-  cookie = saved;
   const me = await call("GET", "/api/v1/auth/me");
   assert(me.status === 401, `me after logout answered ${me.status}`);
 });

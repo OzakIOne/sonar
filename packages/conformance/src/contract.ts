@@ -68,10 +68,10 @@ const pointerOf = (
   return `/paths/${escape(operation.path)}/${operation.method}/responses/${status}/content/${escape(contentType)}/schema`;
 };
 
-export interface ValidationResult {
-  readonly checked: boolean;
-  readonly errors: ReadonlyArray<string>;
-}
+export type ValidationResult =
+  | { readonly kind: "missing_schema"; readonly message: string }
+  | { readonly kind: "valid" }
+  | { readonly kind: "invalid"; readonly errors: ReadonlyArray<string> };
 
 export const validateResponse = (
   operationId: string,
@@ -80,13 +80,18 @@ export const validateResponse = (
   contentType = "application/json",
 ): ValidationResult => {
   const pointer = pointerOf(operationId, status, contentType);
-  if (pointer === undefined) return { checked: false, errors: [] };
+  if (pointer === undefined) {
+    return {
+      kind: "missing_schema",
+      message: `No schema defined in OpenAPI for ${operationId} ${status} (${contentType})`,
+    };
+  }
   const validate = ajv.compile({ $ref: `contract#${pointer}` });
   const valid = validate(body);
-  if (valid) return { checked: true, errors: [] };
+  if (valid) return { kind: "valid" };
   const issues: ReadonlyArray<{ instancePath?: string; message?: string }> = validate.errors ?? [];
   const errors = issues.map(
     (error) => `${error.instancePath ?? "(root)"} ${error.message ?? "invalid"}`,
   );
-  return { checked: true, errors };
+  return { kind: "invalid", errors };
 };

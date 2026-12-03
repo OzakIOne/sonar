@@ -1,3 +1,4 @@
+import { AUDIO_MIME_BY_FORMAT, type TrackFormat } from "@sonar/contract/domain";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { Effect, FileSystem, Option, Result } from "effect";
@@ -11,17 +12,11 @@ export type TranscodeFormat = "aac" | "opus";
 const EXTENSIONS: Record<TranscodeFormat, string> = { aac: "m4a", opus: "opus" };
 const MIME: Record<TranscodeFormat, string> = { aac: "audio/mp4", opus: "audio/ogg" };
 
-const ORIGINAL_MIME: Record<string, string> = {
-  flac: "audio/flac",
-  m4a: "audio/mp4",
-  mp3: "audio/mpeg",
-  opus: "audio/ogg",
-  ogg: "audio/ogg",
-  wav: "audio/wav",
-};
+const isTrackFormat = (format: string): format is TrackFormat =>
+  Object.hasOwn(AUDIO_MIME_BY_FORMAT, format);
 
 export const originalContentType = (format: string): string =>
-  ORIGINAL_MIME[format] ?? "application/octet-stream";
+  isTrackFormat(format) ? AUDIO_MIME_BY_FORMAT[format] : "application/octet-stream";
 
 const runFfmpeg = (args: ReadonlyArray<string>): Promise<void> =>
   new Promise((resolve, reject) => {

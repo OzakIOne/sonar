@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { createClient, SonarApiError } from "./index.ts";
+import { createClient, SonarApiError, type FetchLike } from "./index.ts";
 
 interface Captured {
   readonly url: string;
@@ -9,15 +9,15 @@ interface Captured {
 
 const fakeFetch = (
   handler: (captured: Captured) => Response,
-): { readonly fetch: typeof fetch; readonly calls: Captured[] } => {
+): { readonly fetch: FetchLike; readonly calls: Captured[] } => {
   const calls: Captured[] = [];
-  const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+  const fetchImpl: FetchLike = async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
     const headers = Object.fromEntries(new Headers(init?.headers).entries());
     const captured = { url, method: init?.method ?? "GET", headers };
     calls.push(captured);
     return handler(captured);
-  }) as typeof fetch;
+  };
   return { fetch: fetchImpl, calls };
 };
 
@@ -27,10 +27,35 @@ const json = (body: unknown, status = 200): Response =>
     headers: { "content-type": "application/json" },
   });
 
+const validUser = {
+  id: "u",
+  username: "owner",
+  displayName: "Owner",
+  role: "owner" as const,
+  createdAt: "2026-01-01T00:00:00Z",
+  scrobbling: { lastfmConnected: false, listenbrainzConnected: false },
+};
+
+const validTag = {
+  id: "tag-1",
+  facet: "genre" as const,
+  slug: "rap",
+  name: "Rap",
+  color: null,
+  hidden: false,
+  valueType: "enum" as const,
+  parents: [],
+  aliases: [],
+  createdAt: "2026-01-01T00:00:00Z",
+};
+
 test("builds URLs, skips undefined params and sends the CSRF token", async () => {
   const fake = fakeFetch((captured) => {
     if (captured.url.endsWith("/api/v1/auth/login")) {
-      return json({ user: { id: "u", username: "owner" }, csrfToken: "csrf-1" });
+      return json({ user: validUser, csrfToken: "csrf-1" });
+    }
+    if (captured.url.endsWith("/api/v1/tags") && captured.method === "POST") {
+      return json(validTag, 201);
     }
     return json({ items: [], total: 0, limit: 50, offset: 0 });
   });
@@ -43,6 +68,16 @@ test("builds URLs, skips undefined params and sends the CSRF token", async () =>
   expect(fake.calls[1]?.headers["x-sonar-csrf"]).toBeUndefined();
   await client.tags.create({ facet: "genre", slug: "rap", name: "Rap" });
   expect(fake.calls[2]?.headers["x-sonar-csrf"]).toBe("csrf-1");
+});
+
+test("rejects malformed JSON and schema-violating 2xx payloads", async () => {
+  const badJson = fakeFetch(() => new Response("not-json", { status: 200 }));
+  const clientBadJson = createClient({ baseUrl: "http://server", fetch: badJson.fetch });
+  await expect(clientBadJson.auth.status()).rejects.toMatchObject({ code: "invalid_json" });
+
+  const badShape = fakeFetch(() => json({ setupRequired: "nope" }));
+  const clientBadShape = createClient({ baseUrl: "http://server", fetch: badShape.fetch });
+  await expect(clientBadShape.auth.status()).rejects.toMatchObject({ code: "invalid_response" });
 });
 
 test("maps problem+json to a typed error", async () => {

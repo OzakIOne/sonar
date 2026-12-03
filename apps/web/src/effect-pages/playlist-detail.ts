@@ -1,7 +1,6 @@
 import { Command, Component, Head, Query, Router, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Menu } from "@effect/ui-kit";
-import { SonarApiError } from "@sonar/api-client";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Layer, Option, Random, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -16,19 +15,10 @@ import { CoverArt } from "./cover-art.ts";
 import { DownloadButton } from "./download-button.ts";
 import { LoadError } from "./page-kit.ts";
 import { ListPlaylists } from "./playlists.ts";
-import { ApiFailure, fetchFailure, RecentPlaylists } from "./queries.ts";
-import { Playlist, Track } from "./schemas.ts";
+import { ApiFailure, apiFailure, decodeFailure, fetchFailure, RecentPlaylists } from "./queries.ts";
+import { Playlist, PlaylistItemDetail as playlistItemSchema, Track } from "./schemas.ts";
 
 const t = createTranslator("fr");
-
-const playlistItemSchema = Schema.Struct({
-  trackId: Schema.String,
-  position: Schema.Number,
-  origin: Schema.Literals(["manual", "pin", "exclusion"]),
-  addedAt: Schema.String,
-  addedBy: Schema.NullOr(Schema.String),
-  track: Track,
-});
 
 type PlaylistItem = typeof playlistItemSchema.Type;
 type PlaylistRecord = typeof Playlist.Type;
@@ -37,17 +27,7 @@ const PlaylistDetailProps = Schema.Struct({ playlistId: Schema.String });
 
 const renameFieldId = "playlist-rename-input";
 
-const decodeFailure = (issue: { readonly message: string }): ApiFailure =>
-  new ApiFailure({ code: "invalid_response", detail: issue.message, status: 0 });
-
-const codeOf = (error: unknown): string => {
-  if (error instanceof SonarApiError) return error.code;
-  if (typeof error === "object" && error !== null && "cause" in error) {
-    const cause = error.cause;
-    if (cause instanceof SonarApiError) return cause.code;
-  }
-  return "unexpected";
-};
+const codeOf = (error: unknown): string => apiFailure(error).code;
 
 const failureMessage = (code: string): string => {
   if (code === "conflicting_item") return t("playlist.error.conflict");

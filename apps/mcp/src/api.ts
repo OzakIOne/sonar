@@ -1,11 +1,10 @@
-import { createClient } from "@sonar/api-client";
-import type { SonarClient } from "@sonar/api-client";
+import { createClient, type FetchLike, type SonarClient } from "@sonar/api-client";
 
 export interface SessionOptions {
   readonly baseUrl: string;
   readonly username: string;
   readonly password: string;
-  readonly fetch?: typeof fetch;
+  readonly fetch?: FetchLike;
 }
 
 const mergeCookies = (jar: Map<string, string>, headers: ReadonlyArray<string>): void => {
@@ -26,14 +25,14 @@ const cookieHeader = (jar: Map<string, string>): string =>
 export const createSonarSession = async (options: SessionOptions): Promise<SonarClient> => {
   const jar = new Map<string, string>();
   const baseFetch = options.fetch ?? fetch;
-  const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+  const fetchImpl: FetchLike = async (input, init) => {
     const headers = new Headers(init?.headers);
     const cookies = cookieHeader(jar);
     if (cookies.length > 0) headers.set("cookie", cookies);
     const response = await baseFetch(input, { ...init, headers });
     mergeCookies(jar, response.headers.getSetCookie());
     return response;
-  }) as typeof fetch;
+  };
 
   const client = createClient({ baseUrl: options.baseUrl, fetch: fetchImpl, credentials: "omit" });
   const status = await client.auth.status();

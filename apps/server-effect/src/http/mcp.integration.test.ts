@@ -62,10 +62,10 @@ const createHarness = async (filename: string, readOnly = false): Promise<Harnes
     throw new Error(`setup failed: ${setup.status}`);
   }
 
-  const handlerFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+  const handlerFetch = async (input: string | URL | Request, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
     return web.handler(new Request(url, init));
-  }) as typeof fetch;
+  };
 
   const client = await createSonarSession({
     baseUrl: "http://sonar",

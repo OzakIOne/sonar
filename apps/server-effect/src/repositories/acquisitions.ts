@@ -1,16 +1,9 @@
+import type { AcquisitionProvider, AcquisitionStatus } from "@sonar/contract/domain";
 import { Effect, Option } from "effect";
 import { SqlClient } from "effect/sql";
 import { nowIso, uuidv7 } from "../ids.ts";
 
-export type AcquisitionProvider = "qobuz" | "deezer" | "youtube" | "local" | "lidarr";
-export type AcquisitionStatus =
-  | "queued"
-  | "resolving"
-  | "downloading"
-  | "importing"
-  | "done"
-  | "failed"
-  | "canceled";
+export type { AcquisitionProvider, AcquisitionStatus };
 
 export interface AcquisitionRequest {
   readonly id: string;

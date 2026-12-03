@@ -1,4 +1,6 @@
+import { Option, Schema } from "effect";
 import type { components } from "./generated.ts";
+import * as ApiSchemas from "./schemas.ts";
 
 type Schemas = components["schemas"];
 export type User = Schemas["User"];
@@ -18,6 +20,7 @@ export type Play = Schemas["Play"];
 export type ScrobblingStatus = Schemas["ScrobblingStatus"];
 export type DiscoverResult = Schemas["DiscoverResult"];
 export type AcquisitionRequest = Schemas["AcquisitionRequest"];
+export type AcquisitionCreateResult = typeof ApiSchemas.AcquisitionCreateResponse.Type;
 export type ImportReport = Schemas["ImportReport"];
 export type Job = Schemas["Job"];
 export type TrackList = Schemas["TrackList"];
@@ -30,34 +33,17 @@ export type SavedView = Schemas["SavedView"];
 export type PluginInfo = Schemas["PluginInfo"];
 export type PluginActionResult = Schemas["PluginActionResult"];
 export type PlaylistResolveResult = Schemas["PlaylistResolveResult"];
+export type FacetName = Schemas["FacetName"];
+export type AcquisitionProvider = Schemas["AcquisitionProvider"];
+export type CoverKind = Schemas["CoverKind"];
+export type LibraryExport = typeof ApiSchemas.LibraryExport.Type;
 
-export interface TagListDto {
-  readonly items: ReadonlyArray<Tag>;
-  readonly total: number;
-  readonly limit: number;
-  readonly offset: number;
-}
+export type TagListDto = Schemas["TagList"];
+export type PluginListDto = Schemas["PluginList"];
+export type PlaylistItemsList = Schemas["PlaylistItemList"];
+export type AssertionList = Schemas["AssertionViewList"];
 
-export interface PluginListDto {
-  readonly items: ReadonlyArray<PluginInfo>;
-  readonly total: number;
-  readonly limit: number;
-  readonly offset: number;
-}
-
-export interface PlaylistItemsList {
-  readonly items: ReadonlyArray<PlaylistItemDetail>;
-  readonly total: number;
-  readonly limit: number;
-  readonly offset: number;
-}
-
-export interface AssertionList {
-  readonly items: ReadonlyArray<AssertionView>;
-  readonly total: number;
-  readonly limit: number;
-  readonly offset: number;
-}
+export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 export class SonarApiError extends Error {
   readonly status: number;
@@ -77,7 +63,7 @@ export class SonarApiError extends Error {
 
 export interface ClientOptions {
   readonly baseUrl: string;
-  readonly fetch?: typeof fetch;
+  readonly fetch?: FetchLike;
   readonly credentials?: "omit" | "same-origin" | "include";
   readonly csrfCookieName?: string;
 }
@@ -101,52 +87,56 @@ const queryString = (query: Query | undefined): string => {
   return serialized.length === 0 ? "" : `?${serialized}`;
 };
 
+const GlobalWithDocumentCookie = Schema.Struct({
+  document: Schema.Struct({ cookie: Schema.String }),
+});
+const decodeGlobalCookie = Schema.decodeUnknownOption(GlobalWithDocumentCookie);
+const decodeProblem = Schema.decodeUnknownOption(ApiSchemas.ProblemSnippet);
+const decodeCsrf = Schema.decodeUnknownOption(ApiSchemas.CsrfEnvelope);
+const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
+
 const readCookie = (name: string): string | undefined => {
-  const doc: unknown = Reflect.get(globalThis, "document");
-  if (typeof doc !== "object" || doc === null) return undefined;
-  const cookie = Reflect.get(doc, "cookie");
-  if (typeof cookie !== "string") return undefined;
+  const parsed = decodeGlobalCookie(globalThis);
+  if (Option.isNone(parsed)) return undefined;
   const prefix = `${name}=`;
-  for (const part of cookie.split(";")) {
+  for (const part of parsed.value.document.cookie.split(";")) {
     const value = part.trim();
     if (value.startsWith(prefix)) return decodeURIComponent(value.slice(prefix.length));
   }
   return undefined;
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const asProblem = (value: unknown): { code: string; detail: string } => {
-  if (isRecord(value) && typeof value["code"] === "string") {
+const asProblem = (value: unknown): { readonly code: string; readonly detail: string } => {
+  const parsed = decodeProblem(value);
+  if (Option.isSome(parsed)) {
     return {
-      code: value["code"],
-      detail: typeof value["detail"] === "string" ? value["detail"] : value["code"],
+      code: parsed.value.code,
+      detail: parsed.value.detail ?? parsed.value.code,
     };
   }
-  return { code: "unknown_error", detail: "Unexpected server error" };
+  return { code: "http_error", detail: "Request failed" };
 };
 
+const segment = (value: string): string => encodeURIComponent(value);
+
 export const createClient = (options: ClientOptions) => {
-  const fetchImpl = options.fetch ?? fetch;
-  const baseUrl = options.baseUrl.replace(/\/$/, "");
-  const credentials = options.credentials ?? "same-origin";
+  const baseUrl = options.baseUrl.replace(/\/+$/, "");
+  const fetchImpl: FetchLike = options.fetch ?? fetch;
+  const credentials = options.credentials ?? "include";
+  const csrfCookie = options.csrfCookieName ?? "sonar_csrf";
   let csrfToken: string | undefined;
 
-  const csrfCookie = options.csrfCookieName ?? "sonar_csrf";
-
   const captureCsrf = (payload: unknown): void => {
-    if (isRecord(payload) && typeof payload["csrfToken"] === "string") {
-      csrfToken = payload["csrfToken"];
-    }
+    const parsed = decodeCsrf(payload);
+    if (Option.isSome(parsed)) csrfToken = parsed.value.csrfToken;
   };
 
-  const request = async <T>(input: {
-    readonly method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE" | "HEAD";
+  const send = async (input: {
+    readonly method: string;
     readonly path: string;
     readonly query?: Query | undefined;
     readonly body?: unknown;
-  }): Promise<T> => {
+  }): Promise<Response> => {
     const headers: Record<string, string> = {};
     if (input.body !== undefined) headers["content-type"] = "application/json";
     if (input.method !== "GET" && input.method !== "HEAD") {
@@ -155,163 +145,229 @@ export const createClient = (options: ClientOptions) => {
     }
     const init: RequestInit = { method: input.method, headers, credentials };
     if (input.body !== undefined) init.body = JSON.stringify(input.body);
-    const response = await fetchImpl(`${baseUrl}${input.path}${queryString(input.query)}`, init);
-    if (response.status === 204) {
-      captureCsrf(undefined);
-      return undefined as T;
-    }
+    return fetchImpl(`${baseUrl}${input.path}${queryString(input.query)}`, init);
+  };
+
+  const failFromResponse = async (response: Response): Promise<never> => {
     const text = await response.text();
-    let payload: unknown = null;
-    if (text.length > 0) {
-      try {
-        payload = JSON.parse(text) as unknown;
-      } catch {
-        payload = null;
-      }
-    }
-    if (!response.ok) {
-      const problem = asProblem(payload);
+    const parsed = text.length > 0 ? decodeJson(text) : Option.none();
+    const payload = Option.isSome(parsed) ? parsed.value : null;
+    const problem = asProblem(payload);
+    throw new SonarApiError({
+      status: response.status,
+      code: problem.code,
+      detail: problem.detail,
+      problem: payload,
+    });
+  };
+
+  const requestVoid = async (input: {
+    readonly method: string;
+    readonly path: string;
+    readonly query?: Query | undefined;
+    readonly body?: unknown;
+  }): Promise<void> => {
+    const response = await send(input);
+    if (!response.ok) return failFromResponse(response);
+  };
+
+  const requestJson = async <S extends Schema.Decoder<unknown, never>>(
+    schema: S,
+    input: {
+      readonly method: string;
+      readonly path: string;
+      readonly query?: Query | undefined;
+      readonly body?: unknown;
+    },
+  ): Promise<S["Type"]> => {
+    const response = await send(input);
+    if (!response.ok) return failFromResponse(response);
+    const text = await response.text();
+    const parsed = text.length > 0 ? decodeJson(text) : Option.none();
+    if (Option.isNone(parsed)) {
       throw new SonarApiError({
         status: response.status,
-        code: problem.code,
-        detail: problem.detail,
-        problem: payload,
+        code: "invalid_json",
+        detail: "Response body is not valid JSON",
+        problem: null,
       });
     }
-    captureCsrf(payload);
-    return payload as T;
+    captureCsrf(parsed.value);
+    try {
+      return Schema.decodeUnknownSync(schema)(parsed.value);
+    } catch (error) {
+      throw new SonarApiError({
+        status: response.status,
+        code: "invalid_response",
+        detail: error instanceof Error ? error.message : "Response does not match contract",
+        problem: parsed.value,
+      });
+    }
   };
 
   const auth = {
-    status: () => request<Schemas["AuthStatus"]>({ method: "GET", path: "/api/v1/auth/status" }),
+    status: () =>
+      requestJson(ApiSchemas.AuthStatus, { method: "GET", path: "/api/v1/auth/status" }),
     setup: (body: { username: string; password: string; displayName?: string }) =>
-      request<Me>({ method: "POST", path: "/api/v1/auth/setup", body }),
+      requestJson(ApiSchemas.Me, { method: "POST", path: "/api/v1/auth/setup", body }),
     login: (body: { username: string; password: string }) =>
-      request<Me>({ method: "POST", path: "/api/v1/auth/login", body }),
+      requestJson(ApiSchemas.Me, { method: "POST", path: "/api/v1/auth/login", body }),
     logout: async () => {
-      await request<void>({ method: "POST", path: "/api/v1/auth/logout" });
+      await requestVoid({ method: "POST", path: "/api/v1/auth/logout" });
       csrfToken = undefined;
     },
-    me: () => request<Me>({ method: "GET", path: "/api/v1/auth/me" }),
+    me: () => requestJson(ApiSchemas.Me, { method: "GET", path: "/api/v1/auth/me" }),
     updateMe: (body: { displayName?: string; currentPassword?: string; newPassword?: string }) =>
-      request<Me>({ method: "PATCH", path: "/api/v1/auth/me", body }),
-    users: () => request<Schemas["UserList"]>({ method: "GET", path: "/api/v1/users" }),
+      requestJson(ApiSchemas.Me, { method: "PATCH", path: "/api/v1/auth/me", body }),
+    users: () => requestJson(ApiSchemas.UserList, { method: "GET", path: "/api/v1/users" }),
     get csrf() {
       return csrfToken;
     },
   };
 
   const library = {
-    tracks: (query?: Query) => request<TrackList>({ method: "GET", path: "/api/v1/tracks", query }),
+    tracks: (query?: Query) =>
+      requestJson(ApiSchemas.TrackList, { method: "GET", path: "/api/v1/tracks", query }),
     track: (trackId: string) =>
-      request<Track>({ method: "GET", path: `/api/v1/tracks/${trackId}` }),
+      requestJson(ApiSchemas.Track, { method: "GET", path: `/api/v1/tracks/${segment(trackId)}` }),
     setFavorite: (input: { readonly trackId: string; readonly favorite: boolean }) =>
-      request<void>({
+      requestVoid({
         method: input.favorite ? "PUT" : "DELETE",
-        path: `/api/v1/tracks/${encodeURIComponent(input.trackId)}/favorite`,
+        path: `/api/v1/tracks/${segment(input.trackId)}/favorite`,
       }),
-    albums: (query?: Query) => request<AlbumList>({ method: "GET", path: "/api/v1/albums", query }),
+    albums: (query?: Query) =>
+      requestJson(ApiSchemas.AlbumList, { method: "GET", path: "/api/v1/albums", query }),
     album: (albumId: string) =>
-      request<Schemas["AlbumDetail"]>({ method: "GET", path: `/api/v1/albums/${albumId}` }),
+      requestJson(ApiSchemas.AlbumDetail, {
+        method: "GET",
+        path: `/api/v1/albums/${segment(albumId)}`,
+      }),
     artists: (query?: Query) =>
-      request<ArtistList>({ method: "GET", path: "/api/v1/artists", query }),
+      requestJson(ApiSchemas.ArtistList, { method: "GET", path: "/api/v1/artists", query }),
     artist: (artistId: string) =>
-      request<Artist>({ method: "GET", path: `/api/v1/artists/${artistId}` }),
+      requestJson(ApiSchemas.Artist, {
+        method: "GET",
+        path: `/api/v1/artists/${segment(artistId)}`,
+      }),
     search: (query: {
       q: string;
       types?: ReadonlyArray<string>;
       limit?: number;
       offset?: number;
-    }) => request<SearchResponse>({ method: "GET", path: "/api/v1/search", query }),
-    stats: () => request<Schemas["LibraryStats"]>({ method: "GET", path: "/api/v1/library/stats" }),
+    }) => requestJson(ApiSchemas.SearchResponse, { method: "GET", path: "/api/v1/search", query }),
+    stats: () =>
+      requestJson(ApiSchemas.LibraryStats, { method: "GET", path: "/api/v1/library/stats" }),
     export: () =>
-      request<Schemas["LibraryExport"]>({ method: "GET", path: "/api/v1/library/export" }),
+      requestJson(ApiSchemas.LibraryExport, { method: "GET", path: "/api/v1/library/export" }),
   };
 
   const tags = {
-    facets: () => request<Schemas["FacetList"]>({ method: "GET", path: "/api/v1/facets" }),
-    list: (query?: Query) => request<TagListDto>({ method: "GET", path: "/api/v1/tags", query }),
-    tag: (tagId: string) => request<Tag>({ method: "GET", path: `/api/v1/tags/${tagId}` }),
+    facets: () => requestJson(ApiSchemas.FacetList, { method: "GET", path: "/api/v1/facets" }),
+    list: (query?: Query) =>
+      requestJson(ApiSchemas.TagList, { method: "GET", path: "/api/v1/tags", query }),
+    tag: (tagId: string) =>
+      requestJson(ApiSchemas.Tag, { method: "GET", path: `/api/v1/tags/${segment(tagId)}` }),
     create: (body: {
-      facet: string;
+      facet: FacetName;
       slug: string;
       name: string;
       color?: string | null;
       hidden?: boolean;
       parents?: ReadonlyArray<string>;
       aliases?: ReadonlyArray<string>;
-    }) => request<Tag>({ method: "POST", path: "/api/v1/tags", body }),
+    }) => requestJson(ApiSchemas.Tag, { method: "POST", path: "/api/v1/tags", body }),
     update: (tagId: string, body: { name?: string; color?: string | null; hidden?: boolean }) =>
-      request<Tag>({ method: "PATCH", path: `/api/v1/tags/${tagId}`, body }),
-    remove: (tagId: string) => request<void>({ method: "DELETE", path: `/api/v1/tags/${tagId}` }),
+      requestJson(ApiSchemas.Tag, {
+        method: "PATCH",
+        path: `/api/v1/tags/${segment(tagId)}`,
+        body,
+      }),
+    remove: (tagId: string) =>
+      requestVoid({ method: "DELETE", path: `/api/v1/tags/${segment(tagId)}` }),
     addAlias: (tagId: string, alias: string) =>
-      request<Tag>({ method: "POST", path: `/api/v1/tags/${tagId}/aliases`, body: { alias } }),
+      requestJson(ApiSchemas.Tag, {
+        method: "POST",
+        path: `/api/v1/tags/${segment(tagId)}/aliases`,
+        body: { alias },
+      }),
     removeAlias: (tagId: string, alias: string) =>
-      request<void>({
+      requestVoid({
         method: "DELETE",
-        path: `/api/v1/tags/${tagId}/aliases/${encodeURIComponent(alias)}`,
+        path: `/api/v1/tags/${segment(tagId)}/aliases/${segment(alias)}`,
       }),
     replaceParents: (tagId: string, parents: ReadonlyArray<string>) =>
-      request<Tag>({ method: "PUT", path: `/api/v1/tags/${tagId}/parents`, body: { parents } }),
+      requestJson(ApiSchemas.Tag, {
+        method: "PUT",
+        path: `/api/v1/tags/${segment(tagId)}/parents`,
+        body: { parents },
+      }),
     tracks: (tagId: string, query?: Query) =>
-      request<TrackList>({ method: "GET", path: `/api/v1/tags/${tagId}/tracks`, query }),
-    forTrack: (trackId: string, includeInherited = true) =>
-      request<AssertionList>({
+      requestJson(ApiSchemas.TrackList, {
         method: "GET",
-        path: `/api/v1/tracks/${trackId}/tags`,
+        path: `/api/v1/tags/${segment(tagId)}/tracks`,
+        query,
+      }),
+    forTrack: (trackId: string, includeInherited = true) =>
+      requestJson(ApiSchemas.AssertionViewList, {
+        method: "GET",
+        path: `/api/v1/tracks/${segment(trackId)}/tags`,
         query: { includeInherited },
       }),
     replaceForTrack: (
       trackId: string,
       assertions: ReadonlyArray<{ tagId: string; value?: string | number | null }>,
     ) =>
-      request<AssertionList>({
+      requestJson(ApiSchemas.AssertionViewList, {
         method: "PUT",
-        path: `/api/v1/tracks/${trackId}/tags`,
+        path: `/api/v1/tracks/${segment(trackId)}/tags`,
         body: { assertions },
       }),
     replaceForAlbum: (
       albumId: string,
       assertions: ReadonlyArray<{ tagId: string; value?: string | number | null }>,
     ) =>
-      request<AssertionList>({
+      requestJson(ApiSchemas.AssertionViewList, {
         method: "PUT",
-        path: `/api/v1/albums/${albumId}/tags`,
+        path: `/api/v1/albums/${segment(albumId)}/tags`,
         body: { assertions },
       }),
     replaceForArtist: (
       artistId: string,
       assertions: ReadonlyArray<{ tagId: string; value?: string | number | null }>,
     ) =>
-      request<AssertionList>({
+      requestJson(ApiSchemas.AssertionViewList, {
         method: "PUT",
-        path: `/api/v1/artists/${artistId}/tags`,
+        path: `/api/v1/artists/${segment(artistId)}/tags`,
         body: { assertions },
       }),
     forAlbum: (albumId: string, includeInherited = true) =>
-      request<AssertionList>({
+      requestJson(ApiSchemas.AssertionViewList, {
         method: "GET",
-        path: `/api/v1/albums/${albumId}/tags`,
+        path: `/api/v1/albums/${segment(albumId)}/tags`,
         query: { includeInherited },
       }),
     forArtist: (artistId: string, includeInherited = true) =>
-      request<AssertionList>({
+      requestJson(ApiSchemas.AssertionViewList, {
         method: "GET",
-        path: `/api/v1/artists/${artistId}/tags`,
+        path: `/api/v1/artists/${segment(artistId)}/tags`,
         query: { includeInherited },
       }),
     bulk: (body: {
       targets: ReadonlyArray<{ type: "track" | "album" | "artist"; id: string }>;
       add: ReadonlyArray<string>;
       remove: ReadonlyArray<string>;
-    }) => request<Schemas["BulkTagResult"]>({ method: "POST", path: "/api/v1/tags/bulk", body }),
+    }) =>
+      requestJson(ApiSchemas.BulkTagResult, { method: "POST", path: "/api/v1/tags/bulk", body }),
   };
 
   const playlists = {
     list: (query?: Query) =>
-      request<PlaylistList>({ method: "GET", path: "/api/v1/playlists", query }),
+      requestJson(ApiSchemas.PlaylistList, { method: "GET", path: "/api/v1/playlists", query }),
     get: (playlistId: string) =>
-      request<Playlist>({ method: "GET", path: `/api/v1/playlists/${playlistId}` }),
+      requestJson(ApiSchemas.Playlist, {
+        method: "GET",
+        path: `/api/v1/playlists/${segment(playlistId)}`,
+      }),
     create: (body: {
       name: string;
       description?: string | null;
@@ -319,48 +375,55 @@ export const createClient = (options: ClientOptions) => {
       rule?: string | null;
       sortHint?: string;
       items?: ReadonlyArray<{ trackId: string; position?: number; origin?: string }>;
-    }) => request<Playlist>({ method: "POST", path: "/api/v1/playlists", body }),
-    update: (playlistId: string, body: Record<string, unknown>) =>
-      request<Playlist>({ method: "PATCH", path: `/api/v1/playlists/${playlistId}`, body }),
+    }) => requestJson(ApiSchemas.Playlist, { method: "POST", path: "/api/v1/playlists", body }),
+    update: (playlistId: string, body: Schemas["UpdatePlaylistRequest"]) =>
+      requestJson(ApiSchemas.Playlist, {
+        method: "PATCH",
+        path: `/api/v1/playlists/${segment(playlistId)}`,
+        body,
+      }),
     remove: (playlistId: string) =>
-      request<void>({ method: "DELETE", path: `/api/v1/playlists/${playlistId}` }),
+      requestVoid({ method: "DELETE", path: `/api/v1/playlists/${segment(playlistId)}` }),
     items: (playlistId: string, query?: Query) =>
-      request<PlaylistItemsList>({
+      requestJson(ApiSchemas.PlaylistItemList, {
         method: "GET",
-        path: `/api/v1/playlists/${playlistId}/items`,
+        path: `/api/v1/playlists/${segment(playlistId)}/items`,
         query,
       }),
     removeItem: (playlistId: string, trackId: string) =>
-      request<void>({
+      requestVoid({
         method: "DELETE",
-        path: `/api/v1/playlists/${playlistId}/items/${trackId}`,
+        path: `/api/v1/playlists/${segment(playlistId)}/items/${segment(trackId)}`,
       }),
     addItem: (
       playlistId: string,
       body: { trackId: string; position?: number; origin?: "manual" | "pin" | "exclusion" },
     ) =>
-      request<PlaylistItemDetail>({
+      requestJson(ApiSchemas.PlaylistItemDetail, {
         method: "POST",
-        path: `/api/v1/playlists/${playlistId}/items`,
+        path: `/api/v1/playlists/${segment(playlistId)}/items`,
         body,
       }),
     resolve: (playlistId: string) =>
-      request<Schemas["PlaylistResolveResult"]>({
+      requestJson(ApiSchemas.PlaylistResolveResult, {
         method: "POST",
-        path: `/api/v1/playlists/${playlistId}/resolve`,
+        path: `/api/v1/playlists/${segment(playlistId)}/resolve`,
       }),
     freeze: (playlistId: string) =>
-      request<Playlist>({ method: "POST", path: `/api/v1/playlists/${playlistId}/freeze` }),
+      requestJson(ApiSchemas.Playlist, {
+        method: "POST",
+        path: `/api/v1/playlists/${segment(playlistId)}/freeze`,
+      }),
   };
 
   const views = {
-    list: () => request<Schemas["SavedViewList"]>({ method: "GET", path: "/api/v1/views" }),
+    list: () => requestJson(ApiSchemas.SavedViewList, { method: "GET", path: "/api/v1/views" }),
     create: (body: { name: string; query: string; sort?: string | null }) =>
-      request<Schemas["SavedView"]>({ method: "POST", path: "/api/v1/views", body }),
+      requestJson(ApiSchemas.SavedView, { method: "POST", path: "/api/v1/views", body }),
     remove: (viewId: string) =>
-      request<void>({ method: "DELETE", path: `/api/v1/views/${viewId}` }),
+      requestVoid({ method: "DELETE", path: `/api/v1/views/${segment(viewId)}` }),
     run: (body: { query: string; limit?: number; offset?: number }) =>
-      request<QueryResult>({ method: "POST", path: "/api/v1/query", body }),
+      requestJson(ApiSchemas.QueryResult, { method: "POST", path: "/api/v1/query", body }),
   };
 
   const scrobbles = {
@@ -369,27 +432,34 @@ export const createClient = (options: ClientOptions) => {
       playedAt: string;
       durationPlayedMs: number;
       source: "web" | "pwa" | "api";
-    }) => request<Play>({ method: "POST", path: "/api/v1/scrobbles", body }),
+    }) => requestJson(ApiSchemas.Play, { method: "POST", path: "/api/v1/scrobbles", body }),
     list: (query?: Query) =>
-      request<Schemas["PlayList"]>({ method: "GET", path: "/api/v1/scrobbles", query }),
+      requestJson(ApiSchemas.PlayList, { method: "GET", path: "/api/v1/scrobbles", query }),
     settings: () =>
-      request<ScrobblingStatus>({ method: "GET", path: "/api/v1/settings/scrobbling" }),
+      requestJson(ApiSchemas.ScrobblingStatus, {
+        method: "GET",
+        path: "/api/v1/settings/scrobbling",
+      }),
     updateSettings: (body: { enabled?: boolean; listenbrainzToken?: string | null }) =>
-      request<ScrobblingStatus>({ method: "PATCH", path: "/api/v1/settings/scrobbling", body }),
+      requestJson(ApiSchemas.ScrobblingStatus, {
+        method: "PATCH",
+        path: "/api/v1/settings/scrobbling",
+        body,
+      }),
     lastfmStart: () =>
-      request<Schemas["LastfmStart"]>({ method: "POST", path: "/api/v1/lastfm/auth/start" }),
+      requestJson(ApiSchemas.LastfmStart, { method: "POST", path: "/api/v1/lastfm/auth/start" }),
     lastfmFinish: (token: string) =>
-      request<ScrobblingStatus>({
+      requestJson(ApiSchemas.ScrobblingStatus, {
         method: "POST",
         path: "/api/v1/lastfm/auth/finish",
         body: { token },
       }),
-    lastfmDisconnect: () => request<void>({ method: "DELETE", path: "/api/v1/lastfm/connection" }),
+    lastfmDisconnect: () => requestVoid({ method: "DELETE", path: "/api/v1/lastfm/connection" }),
   };
 
   const discovery = {
     search: (query: { q: string; providers?: ReadonlyArray<string>; limit?: number }) =>
-      request<Schemas["DiscoverResultList"]>({
+      requestJson(ApiSchemas.DiscoverResultList, {
         method: "GET",
         path: "/api/v1/discover/search",
         query,
@@ -397,67 +467,76 @@ export const createClient = (options: ClientOptions) => {
   };
 
   const acquisition = {
-    create: (body: { provider: string; providerId: string; query?: string | null }) =>
-      request<{ requestId?: string; jobId?: string; trackId?: string; errorCode?: string }>({
+    create: (body: { provider: AcquisitionProvider; providerId: string; query?: string | null }) =>
+      requestJson(ApiSchemas.AcquisitionCreateResponse, {
         method: "POST",
         path: "/api/v1/acquisition/requests",
         body,
       }),
     list: (query?: Query) =>
-      request<Schemas["AcquisitionRequestList"]>({
+      requestJson(ApiSchemas.AcquisitionRequestList, {
         method: "GET",
         path: "/api/v1/acquisition/requests",
         query,
       }),
     get: (requestId: string) =>
-      request<AcquisitionRequest>({
+      requestJson(ApiSchemas.AcquisitionRequest, {
         method: "GET",
-        path: `/api/v1/acquisition/requests/${requestId}`,
+        path: `/api/v1/acquisition/requests/${segment(requestId)}`,
       }),
     cancel: (requestId: string) =>
-      request<AcquisitionRequest>({
+      requestJson(ApiSchemas.AcquisitionRequest, {
         method: "POST",
-        path: `/api/v1/acquisition/requests/${requestId}/cancel`,
+        path: `/api/v1/acquisition/requests/${segment(requestId)}/cancel`,
       }),
   };
 
   const importApi = {
     ytmusic: (body: { headers?: Record<string, string>; takeoutPath?: string }) =>
-      request<Schemas["ImportAccepted"]>({ method: "POST", path: "/api/v1/imports/ytmusic", body }),
+      requestJson(ApiSchemas.ImportAccepted, {
+        method: "POST",
+        path: "/api/v1/imports/ytmusic",
+        body,
+      }),
     list: (query?: Query) =>
-      request<Schemas["ImportList"]>({ method: "GET", path: "/api/v1/imports", query }),
+      requestJson(ApiSchemas.ImportList, { method: "GET", path: "/api/v1/imports", query }),
     get: (importId: string) =>
-      request<ImportReport>({ method: "GET", path: `/api/v1/imports/${importId}` }),
+      requestJson(ApiSchemas.ImportReport, {
+        method: "GET",
+        path: `/api/v1/imports/${segment(importId)}`,
+      }),
   };
 
   const plugins = {
-    list: () => request<PluginListDto>({ method: "GET", path: "/api/v1/plugins" }),
+    list: () => requestJson(ApiSchemas.PluginList, { method: "GET", path: "/api/v1/plugins" }),
     action: (pluginId: string, action: string, input: unknown = null) =>
-      request<Schemas["PluginActionResult"]>({
+      requestJson(ApiSchemas.PluginActionResult, {
         method: "POST",
-        path: `/api/v1/plugins/${encodeURIComponent(pluginId)}/actions/${encodeURIComponent(action)}`,
+        path: `/api/v1/plugins/${segment(pluginId)}/actions/${segment(action)}`,
         body: { input },
       }),
   };
 
   const jobs = {
     list: (query?: Query) =>
-      request<Schemas["JobList"]>({ method: "GET", path: "/api/v1/jobs", query }),
-    get: (jobId: string) => request<Job>({ method: "GET", path: `/api/v1/jobs/${jobId}` }),
+      requestJson(ApiSchemas.JobList, { method: "GET", path: "/api/v1/jobs", query }),
+    get: (jobId: string) =>
+      requestJson(ApiSchemas.Job, { method: "GET", path: `/api/v1/jobs/${segment(jobId)}` }),
   };
 
   const urls = {
     stream: (trackId: string, query?: { format?: string; maxBitrate?: number }) =>
-      `${baseUrl}/api/v1/stream/${trackId}${queryString(query)}`,
-    download: (trackId: string) => `${baseUrl}/api/v1/download/${trackId}`,
-    cover: (kind: string, coverId: string) => `${baseUrl}/api/v1/cover/${kind}/${coverId}`,
-    remoteStream: (provider: string, providerId: string) =>
-      `${baseUrl}/api/v1/stream/remote/${provider}/${providerId}`,
+      `${baseUrl}/api/v1/stream/${segment(trackId)}${queryString(query)}`,
+    download: (trackId: string) => `${baseUrl}/api/v1/download/${segment(trackId)}`,
+    cover: (kind: CoverKind, coverId: string) =>
+      `${baseUrl}/api/v1/cover/${segment(kind)}/${segment(coverId)}`,
+    remoteStream: (provider: AcquisitionProvider, providerId: string) =>
+      `${baseUrl}/api/v1/stream/remote/${segment(provider)}/${segment(providerId)}`,
   };
 
   const system = {
-    health: () => request<Schemas["Health"]>({ method: "GET", path: "/health" }),
-    version: () => request<Schemas["Version"]>({ method: "GET", path: "/version" }),
+    health: () => requestJson(ApiSchemas.Health, { method: "GET", path: "/health" }),
+    version: () => requestJson(ApiSchemas.Version, { method: "GET", path: "/version" }),
   };
 
   return {

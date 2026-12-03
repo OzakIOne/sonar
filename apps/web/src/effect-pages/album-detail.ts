@@ -7,43 +7,16 @@ import { api } from "../lib/client.ts";
 import { countLabel, formatTotalDuration } from "../lib/format.ts";
 import { artistHref } from "./album-tile.ts";
 import { CoverArt } from "./cover-art.ts";
-import { ApiFailure, fetchFailure } from "./queries.ts";
-import { Track } from "./schemas.ts";
+import { ApiFailure, decodeInto, fetchFailure } from "./queries.ts";
+import { AlbumDetail as AlbumDetailSchema } from "./schemas.ts";
 import { TagEditor, trackTagsInvalidation } from "./tag-editor.ts";
 import { CollectionActions, TrackList } from "./track-list.ts";
 
 const t = createTranslator("fr");
 
-const artistRef = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  role: Schema.optional(Schema.NullOr(Schema.String)),
-});
-
-const AlbumDetailSchema = Schema.Struct({
-  id: Schema.String,
-  title: Schema.String,
-  sortTitle: Schema.String,
-  year: Schema.NullOr(Schema.Number),
-  releaseDate: Schema.NullOr(Schema.String),
-  releaseType: Schema.String,
-  mbid: Schema.NullOr(Schema.String),
-  coverId: Schema.NullOr(Schema.String),
-  trackCount: Schema.Number,
-  durationMs: Schema.Number,
-  addedAt: Schema.String,
-  artists: Schema.Array(artistRef),
-  tracks: Schema.Array(Track),
-});
-
 type AlbumDetail = typeof AlbumDetailSchema.Type;
 
-const decodeAlbum = (value: unknown) =>
-  Schema.decodeUnknownEffect(AlbumDetailSchema)(value).pipe(
-    Effect.mapError(
-      (issue) => new ApiFailure({ code: "invalid_response", detail: issue.message, status: 0 }),
-    ),
-  );
+const decodeAlbum = decodeInto(AlbumDetailSchema);
 
 class GetAlbum extends Query.Service<GetAlbum>()("catalogue/GetAlbum", {
   args: { id: Schema.String },

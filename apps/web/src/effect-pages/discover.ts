@@ -7,48 +7,25 @@ import { api } from "../lib/client.ts";
 import { countLabel, formatDuration } from "../lib/format.ts";
 import { ShowToast } from "../lib/toast.ts";
 import { EmptyState, LoadError, PageHead, SkeletonRows } from "./page-kit.ts";
-import { ApiFailure, fetchFailure } from "./queries.ts";
+import { ApiFailure, decodeFailure, fetchFailure } from "./queries.ts";
+import {
+  AcquisitionProvider,
+  AcquisitionRequest,
+  AcquisitionStatus,
+  DiscoverResult,
+} from "./schemas.ts";
 
 const t = createTranslator("fr");
 
-const DiscoverResultSchema = Schema.Struct({
-  provider: Schema.String,
-  providerId: Schema.String,
-  title: Schema.String,
-  artist: Schema.String,
-  album: Schema.NullOr(Schema.String),
-  durationMs: Schema.Number,
-  isrc: Schema.NullOr(Schema.String),
-  year: Schema.NullOr(Schema.Number),
-  coverUrl: Schema.NullOr(Schema.String),
-  qualityHint: Schema.NullOr(Schema.String),
-});
+const DiscoverResultsPage = Schema.Struct({ items: Schema.Array(DiscoverResult) });
+const AcquisitionListPage = Schema.Struct({ items: Schema.Array(AcquisitionRequest) });
 
-const AcquisitionRequestSchema = Schema.Struct({
-  id: Schema.String,
-  requestedBy: Schema.String,
-  provider: Schema.String,
-  providerId: Schema.String,
-  query: Schema.NullOr(Schema.String),
-  title: Schema.NullOr(Schema.String),
-  artist: Schema.NullOr(Schema.String),
-  album: Schema.NullOr(Schema.String),
-  status: Schema.String,
-  progress: Schema.Number,
-  jobId: Schema.NullOr(Schema.String),
-  trackId: Schema.NullOr(Schema.String),
-  errorCode: Schema.NullOr(Schema.String),
-  createdAt: Schema.String,
-  updatedAt: Schema.String,
-});
+type AcquisitionStatusValue = typeof AcquisitionStatus.Type;
 
-const DiscoverResultsPage = Schema.Struct({ items: Schema.Array(DiscoverResultSchema) });
-const AcquisitionListPage = Schema.Struct({ items: Schema.Array(AcquisitionRequestSchema) });
-
-const isSettledAcquisition = (status: string): boolean =>
+const isSettledAcquisition = (status: AcquisitionStatusValue): boolean =>
   status === "done" || status === "failed" || status === "canceled";
 
-const statusKeys: Readonly<Record<string, MessageKey>> = {
+const statusKeys: Readonly<Record<AcquisitionStatusValue, MessageKey>> = {
   queued: "discover.status.queued",
   resolving: "discover.status.resolving",
   downloading: "discover.status.downloading",
@@ -58,19 +35,7 @@ const statusKeys: Readonly<Record<string, MessageKey>> = {
   canceled: "discover.status.canceled",
 };
 
-const statusLabel = (status: string): string => {
-  const key = statusKeys[status];
-  return key === undefined ? status : t(key);
-};
-
-const decodeFailure = (error: unknown): ApiFailure =>
-  error instanceof ApiFailure
-    ? error
-    : new ApiFailure({
-        code: "invalid_response",
-        detail: error instanceof Error ? error.message : "",
-        status: 0,
-      });
+const statusLabel = (status: AcquisitionStatusValue): string => t(statusKeys[status]);
 
 export class SearchDiscover extends Query.Service<SearchDiscover>()("catalogue/SearchDiscover", {
   args: { q: Schema.String },
@@ -128,7 +93,7 @@ export const DiscoverPageMessage = UiSchema.TaggedEnum({
   UpdatedQuery: { query: Schema.String },
   SubmittedSearch: {},
   ClickedRetry: {},
-  ClickedAcquire: { provider: Schema.String, providerId: Schema.String },
+  ClickedAcquire: { provider: AcquisitionProvider, providerId: Schema.String },
   SucceededCreateRequest: {
     duplicate: Schema.Boolean,
   },
@@ -142,7 +107,7 @@ const DiscoverPageModel = Schema.Struct({
 });
 
 export class AcquireTrack extends Command.Service<AcquireTrack>()("catalogue/AcquireTrack", {
-  args: { provider: Schema.String, providerId: Schema.String },
+  args: { provider: AcquisitionProvider, providerId: Schema.String },
   success: DiscoverPageMessage,
   mode: "switch",
   invalidates: () => [ListAcquisitions.entry({})],
@@ -151,11 +116,10 @@ export class AcquireTrack extends Command.Service<AcquireTrack>()("catalogue/Acq
     fetchFailure(() => api.acquisition.create({ provider, providerId })).pipe(
       Effect.match({
         onSuccess: (outcome) => {
-          if (outcome.errorCode === "duplicate" && outcome.trackId !== undefined) {
-            return DiscoverPageMessage.SucceededCreateRequest({ duplicate: true });
-          }
-          if (outcome.requestId === undefined) {
-            return DiscoverPageMessage.FailedCreateRequest();
+          if ("errorCode" in outcome) {
+            return outcome.errorCode === "duplicate"
+              ? DiscoverPageMessage.SucceededCreateRequest({ duplicate: true })
+              : DiscoverPageMessage.FailedCreateRequest();
           }
           return DiscoverPageMessage.SucceededCreateRequest({ duplicate: false });
         },

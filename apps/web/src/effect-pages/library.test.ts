@@ -46,7 +46,7 @@ const album = {
   sortTitle: "Late Night Drive",
   year: 2022,
   releaseDate: null,
-  releaseType: "album",
+  releaseType: "album" as const,
   mbid: null,
   coverId: null,
   trackCount: 1,
@@ -71,7 +71,7 @@ test("library page shows Morceaux header, formatted meta, distinct filter labels
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(LibraryPage, {});
-        s.loaded("tags", { items: [] })
+        s.loaded("tags", { items: [], total: 0, limit: 200, offset: 0 })
           .loaded("tracks", [{ items: [track], total: 1 }])
           .expect(HtmlLocator.role("heading", { name: "Morceaux" }))
           .toExist()
@@ -95,7 +95,7 @@ test("library page updates input and query when props.q changes externally and g
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(LibraryPage, { q: "nuit" });
-        s.loaded("tags", { items: [] })
+        s.loaded("tags", { items: [], total: 0, limit: 200, offset: 0 })
           .loaded("tracks", [{ items: [track], total: 1 }])
           .expect(HtmlLocator.role("searchbox", { name: "Recherche" }))
           .toHaveValue("nuit");

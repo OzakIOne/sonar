@@ -33,6 +33,10 @@ La page d'accueil rassemble la bibliothèque en rayons horizontaux : « Réécou
 - L'[égaliseur graphique 10 bandes](spec/features/P3-equalizer.md) (32 Hz à 16 kHz, ±12 dB, préréglages intégrés) s'active à la demande via `BiquadFilterNode` Web Audio.
 - L'[enchaînement sans coupure (gapless) et le fondu enchaîné (crossfade, 0 à 12 s)](spec/features/P3-gapless-crossfade.md) préchargent la piste suivante sur une seconde platine `<audio>` (voir [ADR-0016](adr/0016-web-audio-dsp-and-dual-deck.md)).
 - La [normalisation EBU R128](spec/features/P3-loudness-normalization.md) mesure `loudness_lufs` et `loudness_peak_db` au scan via `ffmpeg` et aligne la lecture vers `-14 LUFS` sans écrêtage quand l'option est activée.
+- Les [paroles synchronisées](spec/features/P2-synced-lyrics.md) s'affichent dans un panneau latéral ouvrable depuis la barre de lecture (fichiers `.lrc` locaux prioritaires, puis **LRCLIB** documenté).
+- La [file d'attente](spec/features/P2-queue-reorder.md) supporte les insertions (**Lire ensuite**, **Ajouter à la file**), le déplacement au clavier (`Alt+↑`/`Alt+↓`) et le glisser-déposer sur les morceaux à venir.
+- La [radio et les pistes similaires](spec/features/P2-similar-radio.md) classent les pistes par tags effectifs partagés, co-occurrence en playlists et artistes communs.
+- Les [liens de partage public](spec/features/P2-public-shares.md) (titre, album, playlist) servent une page HTML publique (`/share/{token}`) avec métadonnées Open Graph, révocable à tout moment.
 - Les [raccourcis du lecteur](spec/features/P1-player-shortcuts.md) peuvent être modifiés ou désactivés dans ces mêmes réglages. L'aide et la palette affichent les touches actives. Les choix restent dans le navigateur.
 
 ## Recherche, tri, filtres

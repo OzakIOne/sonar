@@ -12,6 +12,7 @@ import {
   QueuePage,
   QueuePageMessage,
   RemoveFromQueue,
+  WatchQueueDrag,
   type QueueRow,
 } from "./queue.ts";
 
@@ -77,6 +78,7 @@ test("queue: splits into En cours, À suivre and Déjà écoutés with count and
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(QueuePage, {});
         s.subscription("queue", populated);
+        s.expectMount(WatchQueueDrag({}));
         s.expect(Locator.text("4 pistes · 12 min")).toExist();
         s.expect(Locator.text("En cours")).toExist();
         s.expect(Locator.text("À suivre (2)")).toExist();
@@ -84,6 +86,7 @@ test("queue: splits into En cours, À suivre and Déjà écoutés with count and
         s.expect(Locator.text("3:20")).toExist();
         s.expect(Locator.text("4:00")).toExist();
         s.expect(Locator.attr("aria-current", "true")).toHaveCount(1);
+        s.expect(Locator.attr("draggable", "true")).toHaveCount(2);
         s.expect(Locator.attr("aria-label", "Lire Nuit Blanche")).toExist();
       }),
     ),
@@ -131,6 +134,7 @@ test("queue: Alt+ArrowUp and Alt+ArrowDown on a focused row reorder and announce
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(QueuePage, {});
         s.subscription("queue", populated);
+        s.expectMount(WatchQueueDrag({}));
 
         s.fire(Locator.text("Troisième", { exact: true }), "keydown", {
           key: "ArrowUp",

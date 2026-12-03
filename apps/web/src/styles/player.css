@@ -784,6 +784,16 @@
 .queue-row {
   gap: var(--space-3);
 }
+.queue-row[draggable="true"] {
+  cursor: grab;
+}
+.queue-row[data-dragging="true"] {
+  opacity: 0.45;
+  cursor: grabbing;
+}
+.queue-row[data-drag-over="true"] {
+  box-shadow: inset 0 2px 0 0 var(--accent);
+}
 .queue-row:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;

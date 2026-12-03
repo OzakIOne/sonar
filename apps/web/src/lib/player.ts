@@ -526,7 +526,6 @@ const finishCrossfade = (): void => {
     resetDeck(finished);
   }
   if (activeDeck !== undefined) {
-    setDeckGainValue(activeDeck, 1);
     applyOutput(read());
   }
 };
@@ -715,6 +714,7 @@ export const advance = (): AdvanceResult => {
       state.gapless &&
       standbyDeck !== undefined &&
       standbyDeck.trackId === target.id &&
+      standbyDeck.ready &&
       outgoingDeck === undefined
     ) {
       promoteStandby(target, cursor, 0);
@@ -814,6 +814,9 @@ const createDeck = (): AudioDeck | undefined => {
     setStatus("ready");
     recordBuffered(created);
   });
+  created.addEventListener("canplaythrough", () => {
+    if (deck === standbyDeck) deck.ready = true;
+  });
   const markBuffering = (): void => {
     if (deck !== activeDeck) return;
     if (!pendingLoad && !awaitingSource) setStatus("loading");
@@ -821,6 +824,10 @@ const createDeck = (): AudioDeck | undefined => {
   created.addEventListener("waiting", markBuffering);
   created.addEventListener("stalled", markBuffering);
   created.addEventListener("error", () => {
+    if (deck === outgoingDeck) {
+      finishCrossfade();
+      return;
+    }
     if (deck === standbyDeck) {
       clearStandby();
       return;
@@ -889,7 +896,12 @@ const preloadNext = (track: CompactTrack): void => {
   preloadingTrackId = track.id;
   void streamUrlFor(track)
     .then((url) => {
-      if (token !== preloadGeneration || url === null) {
+      if (
+        token !== preloadGeneration ||
+        url === null ||
+        deck !== standbyDeck ||
+        deck === outgoingDeck
+      ) {
         if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
         if (token === preloadGeneration) preloadingTrackId = null;
         return;
@@ -972,14 +984,17 @@ const promoteStandby = (
       }
       resumeAudioContext();
     } else {
-      const targetVolume = Math.min(MAX_NORMAL_VOLUME, Math.max(0, state.volume));
       const startedAt = Date.now();
       const durationMs = Math.max(50, fadeDuration * 1000);
+      const outScale = Math.min(1, outgoingGain);
+      const inScale = Math.min(1, incomingGain);
       incoming.element.volume = 0;
       crossfadeFallbackTimer = setInterval(() => {
+        const live = read();
+        const base = live.muted ? 0 : Math.min(MAX_NORMAL_VOLUME, Math.max(0, live.volume));
         const progress = Math.min(1, (Date.now() - startedAt) / durationMs);
-        previous.element.volume = Math.max(0, targetVolume * (1 - progress));
-        incoming.element.volume = Math.min(targetVolume, targetVolume * progress);
+        previous.element.volume = Math.max(0, base * outScale * (1 - progress));
+        incoming.element.volume = Math.min(MAX_NORMAL_VOLUME, base * inScale * progress);
       }, 50);
     }
     void incoming.element.play().catch(() => markPlaying(false));
@@ -987,7 +1002,9 @@ const promoteStandby = (
     return;
   }
 
-  if (previous !== undefined) resetDeck(previous);
+  if (previous !== undefined && (previous.trackId !== null || previous.sourceUrl !== undefined)) {
+    resetDeck(previous);
+  }
   applyOutput(state);
   void incoming.element.play().catch(() => markPlaying(false));
 };
@@ -1006,9 +1023,10 @@ const maybeHandleTransition = (deck: AudioDeck): void => {
   const duration = trackDurationSeconds(deck.element, currentOf(state));
   if (duration <= 0) return;
   const remaining = duration - deck.element.currentTime;
+  const realRemaining = remaining / Math.max(0.25, state.rate);
   const leadWindow = Math.max(PRELOAD_LEAD_SECONDS, state.crossfadeSeconds + 3);
   if (
-    remaining <= leadWindow &&
+    realRemaining <= leadWindow &&
     standbyDeck?.trackId !== nextTrack.id &&
     preloadingTrackId !== nextTrack.id
   ) {
@@ -1018,10 +1036,12 @@ const maybeHandleTransition = (deck: AudioDeck): void => {
     state.crossfadeSeconds > 0 &&
     standbyDeck !== undefined &&
     standbyDeck.trackId === nextTrack.id &&
-    remaining > 0
+    standbyDeck.ready &&
+    realRemaining > 0
   ) {
-    const fadeDuration = Math.min(state.crossfadeSeconds, duration / 2);
-    if (fadeDuration > 0 && remaining <= fadeDuration) {
+    const maxFade = Math.min(state.crossfadeSeconds, duration / 2 / Math.max(0.25, state.rate));
+    if (maxFade > 0 && realRemaining <= maxFade) {
+      const fadeDuration = Math.min(maxFade, realRemaining);
       promoteStandby(nextTrack, nextCursor, fadeDuration);
     }
   }
@@ -1131,13 +1151,17 @@ const syncAudio = (offlineUrl?: string): void => {
   if (id === loadedTrackId) {
     if (track !== null && state.playing && (awaitingSource || activeDeck === undefined)) {
       load(track, state.position);
-    } else if (
-      standbyDeck !== undefined &&
-      standbyDeck !== outgoingDeck &&
-      standbyDeck.trackId !== null &&
-      standbyDeck.trackId !== nextNaturalTrack(state)?.id
-    ) {
-      clearStandby();
+    } else {
+      const expectedNextId = nextNaturalTrack(state)?.id ?? null;
+      const stalePreload = preloadingTrackId !== null && preloadingTrackId !== expectedNextId;
+      const staleStandby =
+        standbyDeck !== undefined &&
+        standbyDeck !== outgoingDeck &&
+        standbyDeck.trackId !== null &&
+        standbyDeck.trackId !== expectedNextId;
+      if (stalePreload || staleStandby) {
+        clearStandby();
+      }
     }
     return;
   }
@@ -1309,6 +1333,8 @@ export const snapshotQueue = (): QueueSnapshot => {
 
 export const restoreQueue = (snapshot: QueueSnapshot): void => {
   if (snapshot.queue.length === 0) return;
+  cancelCrossfade();
+  clearStandby();
   const target = snapshot.queue[snapshot.order[snapshot.cursor] ?? -1] ?? null;
   loadedTrackId = target?.id ?? null;
   lastNotifiedTrackId = loadedTrackId;

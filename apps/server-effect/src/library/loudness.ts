@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { Effect } from "effect";
 
 export interface LoudnessMeasurement {
@@ -12,6 +12,7 @@ const emptyLoudness: LoudnessMeasurement = {
 };
 
 const FFMPEG_TIMEOUT_MS = 15_000;
+const MAX_STDERR_TAIL_CHARS = 16_384;
 
 const parseFiniteNumber = (raw: string | undefined): number | null => {
   if (raw === undefined) return null;
@@ -35,19 +36,53 @@ export const parseEbuR128Summary = (stderr: string): LoudnessMeasurement => {
 
 export const measureLoudness = (path: string): Effect.Effect<LoudnessMeasurement> =>
   Effect.callback<LoudnessMeasurement>((resume) => {
-    const child = execFile(
+    let settled = false;
+    let tail = "";
+    const finish = (value: LoudnessMeasurement): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resume(Effect.succeed(value));
+    };
+
+    const child = spawn(
       "ffmpeg",
-      ["-nostats", "-hide_banner", "-i", path, "-af", "ebur128=peak=true", "-f", "null", "-"],
-      { timeout: FFMPEG_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 },
-      (error, _stdout, stderr) => {
-        if (error !== null) {
-          resume(Effect.succeed(emptyLoudness));
-          return;
-        }
-        resume(Effect.succeed(parseEbuR128Summary(stderr)));
-      },
+      [
+        "-nostats",
+        "-hide_banner",
+        "-vn",
+        "-i",
+        path,
+        "-af",
+        "ebur128=peak=true",
+        "-f",
+        "null",
+        "-",
+      ],
+      { stdio: ["ignore", "ignore", "pipe"] },
     );
-    return Effect.sync(() => {
+
+    const timer = setTimeout(() => {
       child.kill();
+      finish(emptyLoudness);
+    }, FFMPEG_TIMEOUT_MS);
+
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk: string) => {
+      tail = (tail + chunk).slice(-MAX_STDERR_TAIL_CHARS);
+    });
+
+    child.on("error", () => finish(emptyLoudness));
+    child.on("close", (code) => {
+      if (code !== 0) {
+        finish(emptyLoudness);
+        return;
+      }
+      finish(parseEbuR128Summary(tail));
+    });
+
+    return Effect.sync(() => {
+      clearTimeout(timer);
+      if (!settled) child.kill();
     });
   }).pipe(Effect.withSpan("library.measureLoudness"));

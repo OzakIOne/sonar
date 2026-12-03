@@ -22,5 +22,6 @@ describe("loudness normalization", () => {
     expect(normalizationGainDb({ loudnessLufs: -20, loudnessPeakDb: -2 })).toBe(2);
     expect(normalizationGainDb({ loudnessLufs: -40, loudnessPeakDb: -20 })).toBe(12);
     expect(normalizationGainDb({ loudnessLufs: 5, loudnessPeakDb: 0 })).toBe(-12);
+    expect(normalizationGainDb({ loudnessLufs: -15, loudnessPeakDb: 1.2 })).toBeCloseTo(-1.2, 5);
   });
 });

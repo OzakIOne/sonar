@@ -328,7 +328,7 @@ ul.field-error {
   gap: var(--space-2);
   font-size: var(--text-sm);
 }
-.settings-eq-band output {
+.settings-eq-band .settings-eq-value {
   text-align: end;
   font-variant-numeric: tabular-nums;
   color: var(--muted);

@@ -178,7 +178,7 @@ export const SettingsEqualizer = Html.component({
                   })
                   .value(String(gain))
                   .on("input", ({ value }) => Message.ChangedBand({ index, raw: value })),
-                h.output.attr("for", id).children(gainLabel),
+                h.span.class("settings-eq-value").children(gainLabel),
               );
             }),
           ),

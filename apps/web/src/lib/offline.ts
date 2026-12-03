@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Stream from "effect/Stream";
@@ -8,6 +8,29 @@ import { offlinePlaybackLocked } from "./offline-access.ts";
 
 const CACHE_NAME = "sonar-offline-v1";
 const META_KEY = "sonar-offline-meta";
+
+export class OfflineLockedError extends Schema.TaggedError<OfflineLockedError>()(
+  "sonar/web/OfflineLockedError",
+  {},
+) {}
+
+export class OfflineDownloadError extends Schema.TaggedError<OfflineDownloadError>()(
+  "sonar/web/OfflineDownloadError",
+  {
+    status: Schema.Number,
+    detail: Schema.String,
+  },
+) {}
+
+export type OfflineError = OfflineLockedError | OfflineDownloadError;
+
+export const toOfflineError = (error: unknown): OfflineError => {
+  if (error instanceof OfflineLockedError || error instanceof OfflineDownloadError) return error;
+  return new OfflineDownloadError({
+    status: 0,
+    detail: error instanceof Error ? error.message : String(error),
+  });
+};
 
 export const OfflineTrack = CompactTrackSchema;
 
@@ -36,7 +59,9 @@ interface OfflineIndex {
   readonly usage: OfflineUsage;
 }
 
-const Entries = Schema.Array(OfflineEntry);
+const EntriesJson = Schema.fromJsonString(Schema.Array(OfflineEntry));
+const decodeEntriesJson = Schema.decodeUnknownOption(EntriesJson);
+const encodeEntriesJson = Schema.encodeSync(EntriesJson);
 const emptyUsage: OfflineUsage = { usage: 0, quota: 0 };
 
 const storage = (): Storage | undefined => globalThis.localStorage;
@@ -45,14 +70,14 @@ const readMeta = (): ReadonlyArray<OfflineEntry> => {
   try {
     const raw = storage()?.getItem(META_KEY) ?? null;
     if (raw === null) return [];
-    return Schema.decodeUnknownSync(Entries)(JSON.parse(raw));
+    return Option.getOrElse(decodeEntriesJson(raw), () => []);
   } catch {
     return [];
   }
 };
 
 const writeMeta = (entries: ReadonlyArray<OfflineEntry>): void => {
-  storage()?.setItem(META_KEY, JSON.stringify(entries));
+  storage()?.setItem(META_KEY, encodeEntriesJson(entries));
 };
 
 const cacheKey = (trackId: string): string => `${api.urls.download(trackId)}`;
@@ -107,12 +132,17 @@ export const offline = {
   changes: (): Stream.Stream<OfflineIndex> => snapshots(),
   refresh: publish,
   async download(track: typeof OfflineTrack.Type): Promise<void> {
-    if (offlinePlaybackLocked()) throw new Error("offline storage locked");
+    if (offlinePlaybackLocked()) throw new OfflineLockedError();
     const response = await fetch(cacheKey(track.id), { credentials: "same-origin" });
-    if (!response.ok) throw new Error(`download ${response.status}`);
+    if (!response.ok) {
+      throw new OfflineDownloadError({
+        status: response.status,
+        detail: `download ${response.status}`,
+      });
+    }
     const buffer = await response.arrayBuffer();
     const cache = await cacheOf();
-    if (offlinePlaybackLocked()) throw new Error("offline storage locked");
+    if (offlinePlaybackLocked()) throw new OfflineLockedError();
     await cache.put(
       cacheKey(track.id),
       new Response(buffer, {
@@ -127,7 +157,7 @@ export const offline = {
   },
   async remove(trackId: string): Promise<void> {
     const cache = await cacheOf();
-    if (offlinePlaybackLocked()) throw new Error("offline storage locked");
+    if (offlinePlaybackLocked()) throw new OfflineLockedError();
     await cache.delete(cacheKey(trackId));
     writeMeta(readMeta().filter((entry) => entry.trackId !== trackId));
     await publish();

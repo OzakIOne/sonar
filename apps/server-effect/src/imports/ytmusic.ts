@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { Effect } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 import { httpError } from "../http/problem.ts";
 import { nowIso } from "../ids.ts";
@@ -7,59 +7,53 @@ import * as imports from "../repositories/imports.ts";
 import { createPlaylist } from "../repositories/playlists.ts";
 import { createTag } from "../repositories/tags.ts";
 
-interface ExportTrack {
-  readonly title: string;
-  readonly artist: string;
-  readonly album?: string | null;
-  readonly isrc?: string | null;
-}
+const ExportTrackSchema = Schema.Struct({
+  title: Schema.String,
+  artist: Schema.String,
+  album: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  isrc: Schema.optionalKey(Schema.NullOr(Schema.String)),
+});
+
+const ExportPlaylistRawSchema = Schema.Struct({
+  name: Schema.String,
+  tracks: Schema.Array(Schema.Unknown),
+});
+
+const ExportDocumentRawSchema = Schema.fromJsonString(
+  Schema.Struct({
+    playlists: Schema.Array(Schema.Unknown),
+  }),
+);
+
+type ExportTrack = typeof ExportTrackSchema.Type;
 
 interface ExportPlaylist {
   readonly name: string;
   readonly tracks: ReadonlyArray<ExportTrack>;
 }
 
-const asString = (value: unknown): string | null => (typeof value === "string" ? value : null);
+const decodeDocumentRaw = Schema.decodeUnknownEffect(ExportDocumentRawSchema);
+const decodePlaylistRaw = Schema.decodeUnknownOption(ExportPlaylistRawSchema);
+const decodeTrackRaw = Schema.decodeUnknownOption(ExportTrackSchema);
 
 const parseDocument = (text: string) =>
   Effect.gen(function* () {
-    const parsed = yield* Effect.try({
-      try: () => JSON.parse(text) as unknown,
-      catch: () => httpError(422, "invalid_import_format", "Export is not valid JSON"),
-    });
-    if (typeof parsed !== "object" || parsed === null || !("playlists" in parsed)) {
-      return yield* Effect.fail(
-        httpError(422, "invalid_import_format", "Export must contain a playlists array"),
-      );
-    }
-    const rawPlaylists = (parsed as { playlists?: unknown }).playlists;
-    if (!Array.isArray(rawPlaylists)) {
-      return yield* Effect.fail(
-        httpError(422, "invalid_import_format", "Export must contain a playlists array"),
-      );
-    }
+    const raw = yield* decodeDocumentRaw(text).pipe(
+      Effect.mapError(() =>
+        httpError(422, "invalid_import_format", "Export must be valid JSON with a playlists array"),
+      ),
+    );
     const playlists: ExportPlaylist[] = [];
-    for (const entry of rawPlaylists) {
-      if (typeof entry !== "object" || entry === null) continue;
-      const record = entry as Record<string, unknown>;
-      const name = asString(record["name"]);
-      const tracks = record["tracks"];
-      if (name === null || !Array.isArray(tracks)) continue;
-      const parsedTracks: ExportTrack[] = [];
-      for (const track of tracks) {
-        if (typeof track !== "object" || track === null) continue;
-        const item = track as Record<string, unknown>;
-        const title = asString(item["title"]);
-        const artist = asString(item["artist"]);
-        if (title === null || artist === null) continue;
-        parsedTracks.push({
-          title,
-          artist,
-          album: asString(item["album"]),
-          isrc: asString(item["isrc"]),
-        });
-      }
-      playlists.push({ name, tracks: parsedTracks });
+    for (const entry of raw.playlists) {
+      const playlist = decodePlaylistRaw(entry);
+      if (Option.isNone(playlist)) continue;
+      const parsedTracks = playlist.value.tracks.flatMap((candidate) =>
+        Option.match(decodeTrackRaw(candidate), {
+          onNone: () => [],
+          onSome: (track) => [track],
+        }),
+      );
+      playlists.push({ name: playlist.value.name, tracks: parsedTracks });
     }
     return playlists;
   });
@@ -70,7 +64,9 @@ const findResolved = (track: ExportTrack) =>
     if (track.isrc !== null && track.isrc !== undefined) {
       const byIsrc = yield* sql<{ id: string }>`
         SELECT id FROM tracks WHERE isrc = ${track.isrc} LIMIT 2`;
-      if (byIsrc.length === 1) return { kind: "found" as const, id: byIsrc[0]?.id ?? "" };
+      const [first] = byIsrc;
+      if (byIsrc.length === 1 && first !== undefined)
+        return { kind: "found" as const, id: first.id };
       if (byIsrc.length > 1) return { kind: "ambiguous" as const };
     }
     const byTitleArtist = yield* sql<{ id: string }>`
@@ -81,8 +77,9 @@ const findResolved = (track: ExportTrack) =>
           WHERE ta.track_id = t.id AND a.name = ${track.artist} COLLATE NOCASE
         )
       LIMIT 2`;
-    if (byTitleArtist.length === 1) {
-      return { kind: "found" as const, id: byTitleArtist[0]?.id ?? "" };
+    const [first] = byTitleArtist;
+    if (byTitleArtist.length === 1 && first !== undefined) {
+      return { kind: "found" as const, id: first.id };
     }
     if (byTitleArtist.length > 1) return { kind: "ambiguous" as const };
     return { kind: "missing" as const };

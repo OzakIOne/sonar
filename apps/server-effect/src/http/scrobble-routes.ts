@@ -134,7 +134,7 @@ export const scrobblingSettingsRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       const session = yield* requireUser(request, config);
-      const status = yield* scrobblingStatus(session.user.id, config.secret);
+      const status = yield* scrobblingStatus(session.user.id);
       return yield* HttpServerResponse.json(status);
     }),
   ),

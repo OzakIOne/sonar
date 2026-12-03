@@ -133,6 +133,7 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
         readonly size: number;
         readonly mtime: number;
         readonly previous: library.ExistingTrack | undefined;
+        readonly format: TrackFormat;
       }> = [];
 
       // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- stat order matches candidates
@@ -153,8 +154,9 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
           continue;
         }
 
-        if (formatOf(file) === null) continue;
-        candidates.push({ file, size, mtime, previous });
+        const format = formatOf(file);
+        if (format === null) continue;
+        candidates.push({ file, size, mtime, previous, format });
       }
 
       const planMillis = Math.round(performance.now() - planStartedAt);
@@ -163,15 +165,13 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
         candidates,
         (candidate) =>
           Effect.gen(function* () {
-            const format = formatOf(candidate.file);
-            if (format === null) return null;
             const probe = yield* probeAudio(candidate.file);
             const contentHash = yield* hashFile(candidate.file).pipe(
               Effect.mapError(
                 (error) => new ScanError({ message: error.message, path: candidate.file }),
               ),
             );
-            return { ...candidate, format, probe, contentHash };
+            return { ...candidate, probe, contentHash };
           }),
         { concurrency: 16 },
       );
@@ -213,7 +213,6 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
       const persist = Effect.gen(function* () {
         // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- one transaction, ordered writes
         for (const item of prepared) {
-          if (item === null) continue;
           const { file, size, mtime, previous, format, probe, contentHash } = item;
 
           const knownId = hashIndex.get(contentHash);
@@ -222,12 +221,13 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
             continue;
           }
 
-          const artistIds: string[] = [yield* artistIdOf(probe.albumArtist)];
+          const primaryArtistId = yield* artistIdOf(probe.albumArtist);
+          const artistIds: string[] = [primaryArtistId];
           // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- artist insertion order defines ids
           for (const name of probe.artists) {
             artistIds.push(yield* artistIdOf(name));
           }
-          const albumId = yield* albumIdOf(probe, artistIds[0] ?? "");
+          const albumId = yield* albumIdOf(probe, primaryArtistId);
 
           if (probe.picture !== null && !coverAttempted.has(albumId)) {
             const stored = yield* Effect.result(

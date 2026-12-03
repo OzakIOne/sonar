@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Effect } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { httpError } from "../http/problem.ts";
 import * as scrobbles from "../repositories/scrobbles.ts";
 import { encryptSecret } from "./crypto.ts";
@@ -14,7 +14,29 @@ export interface ScrobblingStatus {
   readonly lastDeliveredAt: string | null;
 }
 
-export const scrobblingStatus = (userId: string, _secret: string) =>
+class LastfmApiError extends Schema.TaggedError<LastfmApiError>()("LastfmApiError", {
+  message: Schema.String,
+}) {}
+
+const LastfmErrorPayload = Schema.Struct({
+  error: Schema.Number,
+  message: Schema.optionalKey(Schema.String),
+});
+
+const LastfmTokenPayload = Schema.Struct({
+  token: Schema.String,
+});
+
+const LastfmSessionPayload = Schema.Struct({
+  session: Schema.Struct({
+    key: Schema.String,
+    name: Schema.String,
+  }),
+});
+
+const decodeLastfmError = Schema.decodeUnknownOption(LastfmErrorPayload);
+
+export const scrobblingStatus = (userId: string) =>
   Effect.gen(function* () {
     const settings = yield* scrobbles.readSettings(userId);
     const pending = yield* scrobbles.pendingCount(userId);
@@ -32,10 +54,10 @@ export const scrobblingStatus = (userId: string, _secret: string) =>
     }
     const row = settings.value;
     return {
-      enabled: row.scrobble_lastfm === 1 || row.scrobble_listenbrainz === 1,
-      lastfmConnected: row.lastfm_session_enc !== null,
-      lastfmUsername: row.lastfm_username,
-      listenbrainzConnected: row.listenbrainz_token_enc !== null,
+      enabled: row.lastfmEnabled || row.listenbrainzEnabled,
+      lastfmConnected: row.lastfmSessionEnc !== null,
+      lastfmUsername: row.lastfmUsername,
+      listenbrainzConnected: row.listenbrainzTokenEnc !== null,
       listenbrainzUsername: null,
       pendingScrobbles: pending,
       lastDeliveredAt: lastDelivered,
@@ -54,30 +76,30 @@ export const updateScrobblingSettings = (input: {
         return yield* Effect.fail(httpError(422, "invalid_body", "Token must not be empty"));
       }
       yield* scrobbles.writeSettings(input.userId, {
-        lastfm: input.enabled === undefined ? undefined : input.enabled ? 1 : 0,
-        listenbrainz: input.enabled === undefined ? undefined : input.enabled ? 1 : 0,
+        lastfm: input.enabled,
+        listenbrainz: input.enabled,
         listenbrainzTokenEnc: encryptSecret(input.secret, input.listenbrainzToken),
         lastfmSessionEnc: undefined,
         lastfmUsername: undefined,
       });
     } else if (input.listenbrainzToken === null) {
       yield* scrobbles.writeSettings(input.userId, {
-        lastfm: input.enabled === undefined ? undefined : input.enabled ? 1 : 0,
-        listenbrainz: input.enabled === undefined ? undefined : input.enabled ? 1 : 0,
+        lastfm: input.enabled,
+        listenbrainz: input.enabled,
         listenbrainzTokenEnc: null,
         lastfmSessionEnc: undefined,
         lastfmUsername: undefined,
       });
     } else if (input.enabled !== undefined) {
       yield* scrobbles.writeSettings(input.userId, {
-        lastfm: input.enabled ? 1 : 0,
-        listenbrainz: input.enabled ? 1 : 0,
+        lastfm: input.enabled,
+        listenbrainz: input.enabled,
         listenbrainzTokenEnc: undefined,
         lastfmSessionEnc: undefined,
         lastfmUsername: undefined,
       });
     }
-    return yield* scrobblingStatus(input.userId, input.secret);
+    return yield* scrobblingStatus(input.userId);
   });
 
 export const recordScrobble = (input: {
@@ -107,23 +129,18 @@ export const recordScrobble = (input: {
       );
     }
     const settings = yield* scrobbles.readSettings(input.userId);
-    const services: Array<"lastfm" | "listenbrainz"> = [];
+    const services: Array<scrobbles.ScrobbleService> = [];
     if (settings._tag === "Some") {
-      if (settings.value.scrobble_lastfm === 1 && settings.value.lastfm_session_enc !== null) {
+      if (settings.value.lastfmEnabled && settings.value.lastfmSessionEnc !== null) {
         services.push("lastfm");
       }
-      if (
-        settings.value.scrobble_listenbrainz === 1 &&
-        settings.value.listenbrainz_token_enc !== null
-      ) {
+      if (settings.value.listenbrainzEnabled && settings.value.listenbrainzTokenEnc !== null) {
         services.push("listenbrainz");
       }
     }
     yield* scrobbles.queueOutbox(play.id, services);
     return { play, queued: services.length };
   });
-
-const asString = (value: unknown): string => (typeof value === "string" ? value : "");
 
 export const lastfmSignature = (
   params: Readonly<Record<string, string>>,
@@ -136,57 +153,71 @@ export const lastfmSignature = (
   return createHash("md5").update(`${sorted}${secret}`).digest("hex");
 };
 
-const lastfmCall = (
-  params: Readonly<Record<string, string>>,
-  apiKey: string,
-  sharedSecret: string,
-): Promise<Record<string, unknown>> => {
-  const payload = {
-    ...params,
-    api_key: apiKey,
-    format: "json",
-    api_sig: lastfmSignature({ ...params, api_key: apiKey }, sharedSecret),
-  };
-  return fetch("https://ws.audioscrobbler.com/2.0/", {
-    method: "POST",
-    signal: AbortSignal.timeout(10_000),
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams(payload).toString(),
-  }).then(async (response) => {
-    const body = (await response.json()) as Record<string, unknown>;
-    if (!response.ok || typeof body["error"] === "number") {
-      throw new Error(asString(body["message"]) || `Last.fm error ${response.status}`);
+const lastfmCall = <S extends Schema.Decoder<unknown, never>>(input: {
+  readonly params: Readonly<Record<string, string>>;
+  readonly apiKey: string;
+  readonly sharedSecret: string;
+  readonly schema: S;
+}): Effect.Effect<S["Type"], LastfmApiError> =>
+  Effect.gen(function* () {
+    const payload = {
+      ...input.params,
+      api_key: input.apiKey,
+      format: "json",
+      api_sig: lastfmSignature({ ...input.params, api_key: input.apiKey }, input.sharedSecret),
+    };
+    const response = yield* Effect.tryPromise({
+      try: () =>
+        fetch("https://ws.audioscrobbler.com/2.0/", {
+          method: "POST",
+          signal: AbortSignal.timeout(10_000),
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams(payload).toString(),
+        }),
+      catch: (error) =>
+        new LastfmApiError({ message: error instanceof Error ? error.message : "Last.fm failed" }),
+    });
+    const raw: unknown = yield* Effect.tryPromise({
+      try: () => response.json(),
+      catch: () => new LastfmApiError({ message: `Last.fm invalid JSON (${response.status})` }),
+    });
+    const apiError = decodeLastfmError(raw);
+    if (!response.ok || Option.isSome(apiError)) {
+      const message = Option.isSome(apiError)
+        ? (apiError.value.message ?? `Last.fm error ${response.status}`)
+        : `Last.fm error ${response.status}`;
+      return yield* Effect.fail(new LastfmApiError({ message }));
     }
-    return body;
+    return yield* Schema.decodeUnknownEffect(input.schema)(raw).pipe(
+      Effect.mapError(() => new LastfmApiError({ message: "Unexpected Last.fm payload" })),
+    );
   });
-};
 
 export const lastfmAuthorizeUrl = (input: {
   readonly apiKey: string | undefined;
   readonly sharedSecret: string | undefined;
 }) =>
   Effect.gen(function* () {
-    if (input.apiKey === undefined || input.sharedSecret === undefined) {
+    const { apiKey, sharedSecret } = input;
+    if (apiKey === undefined || sharedSecret === undefined) {
       return yield* Effect.fail(
         httpError(503, "lastfm_not_configured", "Last.fm API keys are missing"),
       );
     }
-    const body = yield* Effect.tryPromise({
-      try: () =>
-        lastfmCall(
-          { method: "auth.getToken" },
-          input.apiKey as string,
-          input.sharedSecret as string,
-        ),
-      catch: () => httpError(502, "lastfm_unavailable", "Last.fm did not return a token"),
-    });
-    const token = asString(body["token"]);
-    if (token.length === 0) {
+    const body = yield* lastfmCall({
+      params: { method: "auth.getToken" },
+      apiKey,
+      sharedSecret,
+      schema: LastfmTokenPayload,
+    }).pipe(
+      Effect.mapError(() => httpError(502, "lastfm_unavailable", "Last.fm did not return a token")),
+    );
+    if (body.token.length === 0) {
       return yield* Effect.fail(
         httpError(502, "lastfm_unavailable", "Last.fm returned an empty token"),
       );
     }
-    return { url: `https://www.last.fm/api/auth/?api_key=${input.apiKey}&token=${token}` };
+    return { url: `https://www.last.fm/api/auth/?api_key=${apiKey}&token=${body.token}` };
   });
 
 export const lastfmFinish = (input: {
@@ -197,48 +228,41 @@ export const lastfmFinish = (input: {
   readonly token: string;
 }) =>
   Effect.gen(function* () {
-    if (input.apiKey === undefined || input.sharedSecret === undefined) {
+    const { apiKey, sharedSecret } = input;
+    if (apiKey === undefined || sharedSecret === undefined) {
       return yield* Effect.fail(
         httpError(503, "lastfm_not_configured", "Last.fm API keys are missing"),
       );
     }
-    const body = yield* Effect.tryPromise({
-      try: () =>
-        lastfmCall(
-          { method: "auth.getSession", token: input.token },
-          input.apiKey as string,
-          input.sharedSecret as string,
-        ),
-      catch: () => httpError(502, "lastfm_unavailable", "Last.fm session exchange failed"),
-    });
-    const session = body["session"];
-    const sessionKey =
-      typeof session === "object" && session !== null && "key" in session
-        ? asString((session as { key?: unknown }).key)
-        : "";
-    const username =
-      typeof session === "object" && session !== null && "name" in session
-        ? asString((session as { name?: unknown }).name)
-        : "";
-    if (sessionKey.length === 0) {
+    const body = yield* lastfmCall({
+      params: { method: "auth.getSession", token: input.token },
+      apiKey,
+      sharedSecret,
+      schema: LastfmSessionPayload,
+    }).pipe(
+      Effect.mapError(() =>
+        httpError(502, "lastfm_unavailable", "Last.fm session exchange failed"),
+      ),
+    );
+    if (body.session.key.length === 0) {
       return yield* Effect.fail(
         httpError(502, "lastfm_unavailable", "Last.fm returned no session"),
       );
     }
     yield* scrobbles.writeSettings(input.userId, {
-      lastfm: 1,
+      lastfm: true,
       listenbrainz: undefined,
       listenbrainzTokenEnc: undefined,
-      lastfmSessionEnc: encryptSecret(input.secret, sessionKey),
-      lastfmUsername: username,
+      lastfmSessionEnc: encryptSecret(input.secret, body.session.key),
+      lastfmUsername: body.session.name,
     });
-    return yield* scrobblingStatus(input.userId, input.secret);
+    return yield* scrobblingStatus(input.userId);
   });
 
 export const lastfmDisconnect = (userId: string) =>
   Effect.gen(function* () {
     yield* scrobbles.writeSettings(userId, {
-      lastfm: 0,
+      lastfm: false,
       listenbrainz: undefined,
       listenbrainzTokenEnc: undefined,
       lastfmSessionEnc: null,

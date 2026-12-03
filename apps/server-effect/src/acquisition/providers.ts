@@ -1,5 +1,5 @@
 import type { AcquisitionProvider } from "@sonar/contract/domain";
-import { Effect, FileSystem } from "effect";
+import { Effect, FileSystem, Option, Schema } from "effect";
 import { readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { httpError } from "../http/problem.ts";
@@ -39,9 +39,24 @@ interface ManifestEntry {
   readonly year?: number;
 }
 
+const ManifestEntrySchema = Schema.Struct({
+  providerId: Schema.String,
+  title: Schema.String,
+  artist: Schema.String,
+  album: Schema.String,
+  file: Schema.String,
+  durationMs: Schema.optionalKey(Schema.Number),
+  isrc: Schema.optionalKey(Schema.String),
+  year: Schema.optionalKey(Schema.Number),
+});
+const decodeManifestArray = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Array(Schema.Unknown)),
+);
+const decodeManifestEntry = Schema.decodeUnknownOption(ManifestEntrySchema);
+
 const manifestCache = new Map<string, ReadonlyArray<ManifestEntry>>();
 
-const loadManifest = (path: string) =>
+export const loadLocalManifest = (path: string) =>
   Effect.gen(function* () {
     const cached = manifestCache.get(path);
     if (cached !== undefined) return cached;
@@ -49,52 +64,33 @@ const loadManifest = (path: string) =>
       try: () => readFile(path, "utf8"),
       catch: () => httpError(503, "provider_unavailable", "Local acquisition manifest is missing"),
     });
-    const parsed = yield* Effect.try({
-      try: () => JSON.parse(text) as unknown,
-      catch: () => httpError(503, "provider_unavailable", "Local acquisition manifest is invalid"),
-    });
-    if (!Array.isArray(parsed)) {
-      return yield* Effect.fail(
-        httpError(503, "provider_unavailable", "Local manifest must be a list"),
-      );
-    }
+    const parsed = yield* decodeManifestArray(text).pipe(
+      Effect.mapError(() =>
+        httpError(503, "provider_unavailable", "Local acquisition manifest is invalid"),
+      ),
+    );
     const entries = parsed.flatMap((item): ReadonlyArray<ManifestEntry> => {
-      if (typeof item !== "object" || item === null) return [];
-      const record = item as Record<string, unknown>;
-      const stringValue = (key: string): string | undefined =>
-        typeof record[key] === "string" ? record[key] : undefined;
-      const title = stringValue("title");
-      const artist = stringValue("artist");
-      const album = stringValue("album");
-      const file = stringValue("file");
-      const providerId = stringValue("providerId");
-      if (
-        title === undefined ||
-        artist === undefined ||
-        album === undefined ||
-        file === undefined ||
-        providerId === undefined
-      ) {
-        return [];
-      }
-      const isrc = stringValue("isrc");
-      const year = typeof record["year"] === "number" ? record["year"] : undefined;
+      const decoded = decodeManifestEntry(item);
+      if (Option.isNone(decoded)) return [];
+      const entry = decoded.value;
       return [
         {
-          providerId,
-          title,
-          artist,
-          album,
-          file,
-          durationMs: typeof record["durationMs"] === "number" ? record["durationMs"] : 0,
-          ...(isrc === undefined ? {} : { isrc }),
-          ...(year === undefined ? {} : { year }),
+          providerId: entry.providerId,
+          title: entry.title,
+          artist: entry.artist,
+          album: entry.album,
+          file: entry.file,
+          durationMs: entry.durationMs ?? 0,
+          ...(entry.isrc === undefined ? {} : { isrc: entry.isrc }),
+          ...(entry.year === undefined ? {} : { year: entry.year }),
         },
       ];
     });
     manifestCache.set(path, entries);
     return entries;
   });
+
+const loadManifest = loadLocalManifest;
 
 export const discoverWithLocalProvider = (input: {
   readonly query: string;

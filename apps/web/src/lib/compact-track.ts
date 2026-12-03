@@ -1,4 +1,3 @@
-import type { Track } from "@sonar/api-client";
 import * as Schema from "effect/Schema";
 
 export const CompactTrackSchema = Schema.Struct({
@@ -11,9 +10,10 @@ export const CompactTrackSchema = Schema.Struct({
   durationMs: Schema.Number,
 });
 
-type CompactTrack = typeof CompactTrackSchema.Type;
+export type CompactTrack = typeof CompactTrackSchema.Type;
+export type PlayableTrack = CompactTrack;
 
-export const compactTrack = (track: Track): CompactTrack => ({
+export const compactTrack = (track: PlayableTrack): CompactTrack => ({
   id: track.id,
   title: track.title,
   albumId: track.albumId,
@@ -21,32 +21,4 @@ export const compactTrack = (track: Track): CompactTrack => ({
   coverId: track.coverId,
   artists: track.artists.map((artist) => ({ id: artist.id, name: artist.name })),
   durationMs: track.durationMs,
-});
-
-export const expandTrack = (compact: CompactTrack): Track => ({
-  id: compact.id,
-  title: compact.title,
-  albumId: compact.albumId,
-  albumTitle: compact.albumTitle,
-  coverId: compact.coverId,
-  artists: compact.artists.map((artist) => ({ id: artist.id, name: artist.name })),
-  trackNo: null,
-  discNo: null,
-  durationMs: compact.durationMs,
-  addedAt: "",
-  releaseDate: null,
-  isrc: null,
-  mbid: null,
-  path: "",
-  format: "flac",
-  bitRate: null,
-  sampleRate: null,
-  channels: null,
-  sizeBytes: 0,
-  explicit: false,
-  favorite: false,
-  playCount: 0,
-  lastPlayedAt: null,
-  tags: [],
-  version: null,
 });

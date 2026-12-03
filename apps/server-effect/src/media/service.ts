@@ -1,7 +1,7 @@
 import { AUDIO_MIME_BY_FORMAT, type TrackFormat } from "@sonar/contract/domain";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { Effect, FileSystem, Option, Result } from "effect";
+import { Effect, FileSystem, Option, Result, Schema } from "effect";
 import { join } from "node:path";
 import { httpError } from "../http/problem.ts";
 import { uuidv7 } from "../ids.ts";
@@ -167,6 +167,20 @@ export const storeCover = (input: {
     return Option.some(finalBlob);
   });
 
+const FfprobeOutput = Schema.fromJsonString(
+  Schema.Struct({
+    streams: Schema.optionalKey(
+      Schema.Array(
+        Schema.Struct({
+          width: Schema.optionalKey(Schema.Number),
+          height: Schema.optionalKey(Schema.Number),
+        }),
+      ),
+    ),
+  }),
+);
+const decodeFfprobe = Schema.decodeUnknownOption(FfprobeOutput);
+
 export const coverDimensions = (path: string): Promise<{ width: number; height: number }> =>
   new Promise((resolve, reject) => {
     execFile(
@@ -178,17 +192,12 @@ export const coverDimensions = (path: string): Promise<{ width: number; height: 
           reject(error);
           return;
         }
-        try {
-          const parsed = JSON.parse(stdout) as {
-            streams?: ReadonlyArray<{ width?: number; height?: number }>;
-          };
-          resolve({
-            width: parsed.streams?.[0]?.width ?? 1,
-            height: parsed.streams?.[0]?.height ?? 1,
-          });
-        } catch {
-          resolve({ width: 1, height: 1 });
-        }
+        const parsed = decodeFfprobe(stdout);
+        const first = Option.isSome(parsed) ? parsed.value.streams?.[0] : undefined;
+        resolve({
+          width: first?.width ?? 1,
+          height: first?.height ?? 1,
+        });
       },
     );
   });

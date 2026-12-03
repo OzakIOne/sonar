@@ -2,7 +2,6 @@ import { Command, Component, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema, Stream } from "effect";
-import { expandTrack } from "../lib/compact-track.ts";
 import { OfflineEntry, offline } from "../lib/offline.ts";
 import { offlinePlaybackLocked } from "../lib/offline-access.ts";
 import { playOfflineTrack } from "../lib/player.ts";
@@ -69,17 +68,15 @@ const failedPlay = () => OfflineMessage.FailedPlay({ locked: offlinePlaybackLock
 
 const PlayEntry = Command.make("PlayOfflineEntry", { args: { entry: OfflineEntry } }, ({ entry }) =>
   Effect.tryPromise(() =>
-    playOfflineTrack(
-      expandTrack({
-        id: entry.trackId,
-        title: entry.title,
-        albumId: entry.albumId ?? "",
-        albumTitle: entry.albumTitle,
-        coverId: entry.coverId ?? null,
-        artists: entry.artists ?? (entry.artist === "" ? [] : [{ id: "", name: entry.artist }]),
-        durationMs: entry.durationMs,
-      }),
-    ),
+    playOfflineTrack({
+      id: entry.trackId,
+      title: entry.title,
+      albumId: entry.albumId ?? "",
+      albumTitle: entry.albumTitle,
+      coverId: entry.coverId ?? null,
+      artists: entry.artists ?? (entry.artist === "" ? [] : [{ id: "", name: entry.artist }]),
+      durationMs: entry.durationMs,
+    }),
   ).pipe(
     Effect.match({
       onFailure: failedPlay,

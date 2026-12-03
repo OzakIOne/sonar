@@ -1,61 +1,68 @@
-import { Effect, Option } from "effect";
+import { JOB_STATES, type ImportSource, type JobState } from "@sonar/contract/domain";
+import { Effect, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql";
+import { decodeRowOption, decodeRows } from "../db/decode.ts";
 import { nowIso, uuidv7 } from "../ids.ts";
 
-export interface ImportStats {
-  readonly playlists: number;
-  readonly tracks: number;
-  readonly resolved: number;
-  readonly skipped: number;
-}
+const ImportStatsSchema = Schema.Struct({
+  playlists: Schema.Number,
+  tracks: Schema.Number,
+  resolved: Schema.Number,
+  skipped: Schema.Number,
+});
 
-export interface UnresolvedTrack {
-  readonly title: string;
-  readonly artist: string;
-  readonly album: string | null;
-  readonly reason: string;
-}
+const UnresolvedTrackSchema = Schema.Struct({
+  title: Schema.String,
+  artist: Schema.String,
+  album: Schema.NullOr(Schema.String),
+  reason: Schema.String,
+});
+
+const ImportReportPayloadSchema = Schema.Struct({
+  unresolved: Schema.optionalKey(Schema.Array(UnresolvedTrackSchema)),
+});
+
+const ImportRowSchema = Schema.Struct({
+  id: Schema.String,
+  source: Schema.Literal("ytmusic"),
+  status: Schema.Literals(JOB_STATES),
+  stats: Schema.NullOr(Schema.String),
+  report: Schema.NullOr(Schema.String),
+  job_id: Schema.NullOr(Schema.String),
+  created_at: Schema.String,
+  updated_at: Schema.String,
+});
+
+export type ImportStats = typeof ImportStatsSchema.Type;
+export type UnresolvedTrack = typeof UnresolvedTrackSchema.Type;
 
 export interface ImportReportDto {
   readonly id: string;
-  readonly source: "ytmusic";
-  readonly status: string;
+  readonly source: ImportSource;
+  readonly status: JobState;
   readonly stats: ImportStats;
   readonly reportId: string;
   readonly unresolved: ReadonlyArray<UnresolvedTrack>;
 }
 
-interface Row {
-  readonly id: string;
-  readonly source: "ytmusic";
-  readonly status: string;
-  readonly stats: string | null;
-  readonly report: string | null;
-  readonly job_id: string | null;
-  readonly created_at: string;
-  readonly updated_at: string;
-}
-
+const decodeStatsJson = Schema.decodeUnknownOption(Schema.fromJsonString(ImportStatsSchema));
+const decodeReportJson = Schema.decodeUnknownOption(
+  Schema.fromJsonString(ImportReportPayloadSchema),
+);
 const emptyStats: ImportStats = { playlists: 0, tracks: 0, resolved: 0, skipped: 0 };
 
-const toReport = (row: Row): ImportReportDto => {
-  let stats: ImportStats = emptyStats;
-  let unresolved: ReadonlyArray<UnresolvedTrack> = [];
-  if (row.stats !== null) {
-    try {
-      stats = JSON.parse(row.stats) as ImportStats;
-    } catch {
-      stats = emptyStats;
-    }
-  }
-  if (row.report !== null) {
-    try {
-      const parsed = JSON.parse(row.report) as { unresolved?: ReadonlyArray<UnresolvedTrack> };
-      unresolved = parsed.unresolved ?? [];
-    } catch {
-      unresolved = [];
-    }
-  }
+const toReport = (row: typeof ImportRowSchema.Type): ImportReportDto => {
+  const stats =
+    row.stats === null
+      ? emptyStats
+      : Option.getOrElse(decodeStatsJson(row.stats), () => emptyStats);
+  const unresolved =
+    row.report === null
+      ? []
+      : Option.match(decodeReportJson(row.report), {
+          onNone: () => [],
+          onSome: (parsed) => parsed.unresolved ?? [],
+        });
   return {
     id: row.id,
     source: row.source,
@@ -102,8 +109,9 @@ export const updateImport = (
 export const getImport = (id: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<Row>`${sql.literal(SELECT)} WHERE id = ${id}`;
-    return Option.map(Option.fromUndefinedOr(rows[0]), toReport);
+    const rows = yield* sql`${sql.literal(SELECT)} WHERE id = ${id}`;
+    const row = yield* decodeRowOption(ImportRowSchema, rows[0]);
+    return Option.map(row, toReport);
   });
 
 export const listImports = (input: {
@@ -113,11 +121,12 @@ export const listImports = (input: {
 }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<Row>`
+    const rawRows = yield* sql`
       ${sql.literal(SELECT)}
       WHERE (${input.status ?? null} IS NULL OR status = ${input.status ?? null})
       ORDER BY created_at DESC, id DESC
       LIMIT ${input.limit} OFFSET ${input.offset}`;
+    const rows = yield* decodeRows(ImportRowSchema, rawRows);
     const total = yield* sql<{ total: number }>`
       SELECT COUNT(*) AS total FROM imports
       WHERE (${input.status ?? null} IS NULL OR status = ${input.status ?? null})`;

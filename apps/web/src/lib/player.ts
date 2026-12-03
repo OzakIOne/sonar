@@ -1,11 +1,15 @@
-import type { Track } from "@sonar/api-client";
 import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { api } from "./client.ts";
-import { CompactTrackSchema, compactTrack, expandTrack } from "./compact-track.ts";
+import {
+  CompactTrackSchema,
+  compactTrack,
+  type CompactTrack,
+  type PlayableTrack,
+} from "./compact-track.ts";
 import { offline } from "./offline.ts";
 import { minuteMs, SleepMinutes, SleepTimer, sleepTimerOff } from "./sleep-timer.ts";
 
@@ -16,7 +20,7 @@ export type AdvanceResult = "changed" | "restart" | "stopped";
 export type PlaybackStatus = "idle" | "loading" | "ready" | "error";
 
 export interface PlayerState {
-  readonly queue: ReadonlyArray<Track>;
+  readonly queue: ReadonlyArray<CompactTrack>;
   readonly order: ReadonlyArray<number>;
   readonly cursor: number;
   readonly playing: boolean;
@@ -130,12 +134,14 @@ const StoredQueue = Schema.fromJsonString(
   }),
 );
 
+const SleepTimerJson = Schema.fromJsonString(SleepTimer);
 const decodeStoredQueue = Schema.decodeUnknownOption(StoredQueue);
 const decodeTrack = Schema.decodeUnknownOption(CompactTrackSchema);
-const decodeSleepTimer = Schema.decodeUnknownOption(Schema.fromJsonString(SleepTimer));
+const decodeSleepTimer = Schema.decodeUnknownOption(SleepTimerJson);
+const encodeSleepTimer = Schema.encodeSync(SleepTimerJson);
 
 export interface QueueSnapshot {
-  readonly queue: ReadonlyArray<Track>;
+  readonly queue: ReadonlyArray<CompactTrack>;
   readonly order: ReadonlyArray<number>;
   readonly cursor: number;
   readonly position: number;
@@ -155,10 +161,10 @@ const storedQueue = (): RestoredQueue => {
   const stored = decodeStoredQueue(raw);
   if (Option.isNone(stored)) return emptyQueue;
   const decoded = stored.value.tracks.map((candidate) => decodeTrack(candidate));
-  const queue: Array<Track> = [];
+  const queue: Array<CompactTrack> = [];
   const renumbered = decoded.map((candidate) => {
     if (Option.isNone(candidate)) return -1;
-    queue.push(expandTrack(candidate.value));
+    queue.push(candidate.value);
     return queue.length - 1;
   });
   if (queue.length === 0) return emptyQueue;
@@ -173,7 +179,7 @@ const storedQueue = (): RestoredQueue => {
   return { queue, order, cursor, position: Math.max(0, stored.value.position) };
 };
 
-const scrobbleThreshold = (track: Track): number => Math.min(240, track.durationMs / 2000);
+const scrobbleThreshold = (track: CompactTrack): number => Math.min(240, track.durationMs / 2000);
 
 const restored = storedQueue();
 
@@ -252,7 +258,8 @@ const write = (update: (state: PlayerState) => PlayerState, offlineUrl?: string)
 
 const queueIndexOf = (state: PlayerState): number => state.order[state.cursor] ?? -1;
 
-const currentOf = (state: PlayerState): Track | null => state.queue[queueIndexOf(state)] ?? null;
+const currentOf = (state: PlayerState): CompactTrack | null =>
+  state.queue[queueIndexOf(state)] ?? null;
 
 const at = (state: PlayerState, order: ReadonlyArray<number>, cursor: number): PlayerState => ({
   ...state,
@@ -318,7 +325,7 @@ const updateMediaPosition = (position: number): void => {
   }
 };
 
-const completeScrobble = (track: Track, value: number): void => {
+const completeScrobble = (track: CompactTrack, value: number): void => {
   void api.scrobbles
     .create({
       trackId: track.id,
@@ -410,7 +417,7 @@ const scheduleSleepWakeup = (timer: SleepTimer): void => {
 
 const saveSleepTimer = (timer: SleepTimer): void => {
   if (timer.mode === "off") forget(SLEEP_TIMER_KEY);
-  else persist(SLEEP_TIMER_KEY, JSON.stringify(timer));
+  else persist(SLEEP_TIMER_KEY, encodeSleepTimer(timer));
   playerRegistry.set(sleepTimerAtom, timer);
   scheduleSleepWakeup(timer);
 };
@@ -472,7 +479,7 @@ export const advance = (): AdvanceResult => {
   return move(0);
 };
 
-const metadata = (track: Track): MediaMetadata => {
+const metadata = (track: CompactTrack): MediaMetadata => {
   const artwork =
     track.coverId === null
       ? []
@@ -582,7 +589,7 @@ const silence = (): void => {
   if (mediaSession !== undefined) mediaSession.metadata = null;
 };
 
-const load = (track: Track, startAt = 0, offlineUrl?: string): void => {
+const load = (track: CompactTrack, startAt = 0, offlineUrl?: string): void => {
   const element = bindAudio();
   generation += 1;
   awaitingSource = false;
@@ -668,13 +675,13 @@ const syncAudio = (offlineUrl?: string): void => {
   else load(track);
 };
 
-const fold = (state: PlayerState): Track | null => currentOf(state);
+const fold = (state: PlayerState): CompactTrack | null => currentOf(state);
 const folded = stateAtom.pipe(Atom.map(fold));
 
 const snapshots = (): Stream.Stream<PlayerState> =>
   AtomRegistry.toStream(playerRegistry, stateAtom);
 
-const streamUrlFor = async (track: Track): Promise<string | null> => {
+const streamUrlFor = async (track: CompactTrack): Promise<string | null> => {
   const offlineOnly = offlinePlaybackId === track.id;
   const cached = await offline.streamUrl(track.id);
   return offlineOnly ? cached : (cached ?? api.urls.stream(track.id, { format: "aac" }));
@@ -682,9 +689,9 @@ const streamUrlFor = async (track: Track): Promise<string | null> => {
 
 export const player = {
   state: (): PlayerState => read(),
-  queue: (): ReadonlyArray<Track> => read().queue,
+  queue: (): ReadonlyArray<CompactTrack> => read().queue,
   index: (): number => queueIndexOf(read()),
-  current: (): Track | null => playerRegistry.get(folded),
+  current: (): CompactTrack | null => playerRegistry.get(folded),
   playing: (): boolean => read().playing,
   status: (): PlaybackStatus => read().status,
   position: (): number => read().position,
@@ -698,7 +705,7 @@ export const player = {
   sleepTimerChanges: (): Stream.Stream<SleepTimer> =>
     AtomRegistry.toStream(playerRegistry, sleepTimerAtom),
   changes: snapshots,
-  states: (): Stream.Stream<Track | null> => AtomRegistry.toStream(playerRegistry, folded),
+  states: (): Stream.Stream<CompactTrack | null> => AtomRegistry.toStream(playerRegistry, folded),
 };
 
 export const stopForSignOut = (): void => {
@@ -712,7 +719,7 @@ export const retry = (): void => {
   write((state) => ({ ...state, status: "loading", buffered: 0 }));
 };
 
-export const playOfflineTrack = async (track: Track): Promise<boolean> => {
+export const playOfflineTrack = async (track: PlayableTrack): Promise<boolean> => {
   const token = generation;
   const url = await offline.streamUrl(track.id);
   if (url === null) return false;
@@ -721,35 +728,38 @@ export const playOfflineTrack = async (track: Track): Promise<boolean> => {
     return false;
   }
   offlinePlaybackId = track.id;
-  write((state) => at({ ...state, queue: [track] }, [0], 0), url);
+  write((state) => at({ ...state, queue: [compactTrack(track)] }, [0], 0), url);
   return true;
 };
 
-export const playQueue = (tracks: ReadonlyArray<Track>, start: number): void => {
+export const playQueue = (tracks: ReadonlyArray<PlayableTrack>, start: number): void => {
   offlinePlaybackId = null;
   const previousId = currentOf(read())?.id ?? null;
+  const normalized = tracks.map(compactTrack);
   write((state) => {
-    const last = Math.max(tracks.length - 1, 0);
+    const last = Math.max(normalized.length - 1, 0);
     const first = Math.min(Math.max(start, 0), last);
     const order = state.shuffle
-      ? shuffledOrder(tracks.length, first)
-      : identityOrder(tracks.length);
-    return at({ ...state, queue: [...tracks] }, order, state.shuffle ? 0 : first);
+      ? shuffledOrder(normalized.length, first)
+      : identityOrder(normalized.length);
+    return at({ ...state, queue: normalized }, order, state.shuffle ? 0 : first);
   });
   if (previousId !== null && currentOf(read())?.id === previousId) restart();
 };
 
-export const enqueue = (track: Track): void => {
+export const enqueue = (track: PlayableTrack): void => {
+  const normalized = compactTrack(track);
   write((state) => {
-    const queue = [...state.queue, track];
+    const queue = [...state.queue, normalized];
     if (state.order.length === 0) return at({ ...state, queue }, [0], 0);
     return { ...state, queue, order: [...state.order, queue.length - 1] };
   });
 };
 
-export const enqueueNext = (track: Track): void => {
+export const enqueueNext = (track: PlayableTrack): void => {
+  const normalized = compactTrack(track);
   write((state) => {
-    const queue = [...state.queue, track];
+    const queue = [...state.queue, normalized];
     const appended = queue.length - 1;
     const order = [
       ...state.order.slice(0, state.cursor + 1),

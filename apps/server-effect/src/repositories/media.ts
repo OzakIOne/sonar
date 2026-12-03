@@ -1,54 +1,63 @@
-import { Effect, Option } from "effect";
+import { Effect, Schema } from "effect";
 import { SqlClient } from "effect/sql";
+import { decodeRowOption } from "../db/decode.ts";
 
-export interface TrackMediaRow {
-  readonly id: string;
-  readonly path: string;
-  readonly format: string;
-  readonly content_hash: string | null;
-  readonly album_id: string | null;
-  readonly duration_ms: number;
-}
+const TrackMediaRowSchema = Schema.Struct({
+  id: Schema.String,
+  path: Schema.String,
+  format: Schema.String,
+  content_hash: Schema.NullOr(Schema.String),
+  album_id: Schema.NullOr(Schema.String),
+  duration_ms: Schema.Number,
+});
+
+export type TrackMediaRow = typeof TrackMediaRowSchema.Type;
+
+const CoverRowSchema = Schema.Struct({
+  cover_id: Schema.NullOr(Schema.String),
+});
+
+const BlobRowSchema = Schema.Struct({
+  id: Schema.String,
+  mime: Schema.String,
+  size_bytes: Schema.Number,
+  path: Schema.String,
+  sha256: Schema.String,
+});
+
+export type BlobRow = typeof BlobRowSchema.Type;
 
 export const getTrackMedia = (trackId: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<TrackMediaRow>`
+    const rows = yield* sql`
       SELECT id, path, format, content_hash, album_id, duration_ms
       FROM tracks WHERE id = ${trackId}`;
-    return Option.fromUndefinedOr(rows[0]);
+    return yield* decodeRowOption(TrackMediaRowSchema, rows[0]);
   });
 
 export const getAlbumCoverId = (albumId: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<{ cover_id: string | null }>`
+    const rows = yield* sql`
       SELECT cover_id FROM albums WHERE id = ${albumId}`;
-    return Option.fromUndefinedOr(rows[0]);
+    return yield* decodeRowOption(CoverRowSchema, rows[0]);
   });
-
-export interface BlobRow {
-  readonly id: string;
-  readonly mime: string;
-  readonly size_bytes: number;
-  readonly path: string;
-  readonly sha256: string;
-}
 
 export const findBlobBySha = (sha256: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const rows =
-      yield* sql<BlobRow>`SELECT id, mime, size_bytes, path, sha256 FROM blobs WHERE sha256 = ${sha256}`;
-    return Option.fromUndefinedOr(rows[0]);
+      yield* sql`SELECT id, mime, size_bytes, path, sha256 FROM blobs WHERE sha256 = ${sha256}`;
+    return yield* decodeRowOption(BlobRowSchema, rows[0]);
   });
 
 export const findBlob = (blobId: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<BlobRow>`
+    const rows = yield* sql`
       SELECT id, mime, size_bytes, path, sha256 FROM blobs WHERE id = ${blobId}`;
-    return Option.fromUndefinedOr(rows[0]);
+    return yield* decodeRowOption(BlobRowSchema, rows[0]);
   });
 
 export const insertBlob = (input: BlobRow) =>

@@ -1,5 +1,6 @@
-import { Effect, Option } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql";
+import { decodeRowOption, decodeRows } from "../db/decode.ts";
 import { nowIso, uuidv7 } from "../ids.ts";
 import { validateQuery } from "../library/query.ts";
 
@@ -13,17 +14,17 @@ export interface SavedView {
   readonly updatedAt: string;
 }
 
-interface ViewRow {
-  readonly id: string;
-  readonly owner_id: string;
-  readonly name: string;
-  readonly query: string;
-  readonly sort: string | null;
-  readonly created_at: string;
-  readonly updated_at: string;
-}
+const ViewRowSchema = Schema.Struct({
+  id: Schema.String,
+  owner_id: Schema.String,
+  name: Schema.String,
+  query: Schema.String,
+  sort: Schema.NullOr(Schema.String),
+  created_at: Schema.String,
+  updated_at: Schema.String,
+});
 
-const toView = (row: ViewRow): SavedView => ({
+const toView = (row: typeof ViewRowSchema.Type): SavedView => ({
   id: row.id,
   ownerId: row.owner_id,
   name: row.name,
@@ -36,20 +37,22 @@ const toView = (row: ViewRow): SavedView => ({
 export const listViews = (ownerId: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<ViewRow>`
+    const rawRows = yield* sql`
       SELECT id, owner_id, name, query, sort, created_at, updated_at
       FROM saved_views WHERE owner_id = ${ownerId}
       ORDER BY name COLLATE NOCASE`;
+    const rows = yield* decodeRows(ViewRowSchema, rawRows);
     return rows.map(toView);
   });
 
 export const getView = (ownerId: string, viewId: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<ViewRow>`
+    const rows = yield* sql`
       SELECT id, owner_id, name, query, sort, created_at, updated_at
       FROM saved_views WHERE id = ${viewId} AND owner_id = ${ownerId}`;
-    return Option.map(Option.fromUndefinedOr(rows[0]), toView);
+    const row = yield* decodeRowOption(ViewRowSchema, rows[0]);
+    return Option.map(row, toView);
   });
 
 export const createView = (input: {

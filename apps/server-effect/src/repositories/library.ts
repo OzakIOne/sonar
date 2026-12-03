@@ -183,3 +183,10 @@ export const finishJob = (
         result = ${JSON.stringify(result)}, error_code = ${errorCode}, finished_at = ${nowIso()}
       WHERE id = ${id}`;
   });
+
+export const checkHealth = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`SELECT 1 AS ok`;
+  const tracks = yield* sql<{ total: number }>`SELECT COUNT(*) AS total FROM tracks`;
+  return { libraryTracks: tracks[0]?.total ?? 0 };
+});

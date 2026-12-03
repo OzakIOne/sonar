@@ -1,6 +1,37 @@
-import { Effect, Option } from "effect";
+import type { PlaySource } from "@sonar/contract/domain";
+import { Effect, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql";
+import { decodeRowOption, decodeRows } from "../db/decode.ts";
 import { nowIso, uuidv7 } from "../ids.ts";
+
+export type ScrobbleService = "lastfm" | "listenbrainz";
+
+export interface ScrobbleSettings {
+  readonly lastfmEnabled: boolean;
+  readonly listenbrainzEnabled: boolean;
+  readonly listenbrainzTokenEnc: string | null;
+  readonly lastfmSessionEnc: string | null;
+  readonly lastfmUsername: string | null;
+}
+
+const SettingsRowSchema = Schema.Struct({
+  scrobble_lastfm: Schema.Number,
+  scrobble_listenbrainz: Schema.Number,
+  listenbrainz_token_enc: Schema.NullOr(Schema.String),
+  lastfm_session_enc: Schema.NullOr(Schema.String),
+  lastfm_username: Schema.NullOr(Schema.String),
+});
+
+const PendingRowSchema = Schema.Struct({
+  play_id: Schema.String,
+  service: Schema.Literals(["lastfm", "listenbrainz"]),
+  attempts: Schema.Number,
+  played_at: Schema.String,
+  title: Schema.String,
+  album_title: Schema.NullOr(Schema.String),
+  artist: Schema.NullOr(Schema.String),
+  next_attempt_at: Schema.NullOr(Schema.String),
+});
 
 export interface Play {
   readonly id: string;
@@ -8,7 +39,7 @@ export interface Play {
   readonly trackId: string;
   readonly playedAt: string;
   readonly durationPlayedMs: number;
-  readonly source: "web" | "pwa" | "api";
+  readonly source: PlaySource;
   readonly scrobbled: boolean;
 }
 
@@ -152,16 +183,17 @@ export const lastDeliveredAt = (userId: string) =>
 export const readSettings = (userId: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<{
-      scrobble_lastfm: number;
-      scrobble_listenbrainz: number;
-      listenbrainz_token_enc: string | null;
-      lastfm_session_enc: string | null;
-      lastfm_username: string | null;
-    }>`
+    const rows = yield* sql`
       SELECT scrobble_lastfm, scrobble_listenbrainz, listenbrainz_token_enc, lastfm_session_enc, lastfm_username
       FROM user_settings WHERE user_id = ${userId}`;
-    return Option.fromUndefinedOr(rows[0]);
+    const row = yield* decodeRowOption(SettingsRowSchema, rows[0]);
+    return Option.map(row, (value): ScrobbleSettings => ({
+      lastfmEnabled: value.scrobble_lastfm === 1,
+      listenbrainzEnabled: value.scrobble_listenbrainz === 1,
+      listenbrainzTokenEnc: value.listenbrainz_token_enc,
+      lastfmSessionEnc: value.lastfm_session_enc,
+      lastfmUsername: value.lastfm_username,
+    }));
   });
 
 export const ensureSettings = (userId: string) =>
@@ -174,8 +206,8 @@ export const ensureSettings = (userId: string) =>
 export const writeSettings = (
   userId: string,
   input: {
-    readonly lastfm: number | undefined;
-    readonly listenbrainz: number | undefined;
+    readonly lastfm: boolean | undefined;
+    readonly listenbrainz: boolean | undefined;
     readonly listenbrainzTokenEnc: string | null | undefined;
     readonly lastfmSessionEnc: string | null | undefined;
     readonly lastfmUsername: string | null | undefined;
@@ -184,26 +216,26 @@ export const writeSettings = (
   Effect.gen(function* () {
     yield* ensureSettings(userId);
     const current = yield* readSettings(userId);
-    const base =
+    const base: ScrobbleSettings =
       current._tag === "Some"
         ? current.value
         : {
-            scrobble_lastfm: 0,
-            scrobble_listenbrainz: 0,
-            listenbrainz_token_enc: null,
-            lastfm_session_enc: null,
-            lastfm_username: null,
+            lastfmEnabled: false,
+            listenbrainzEnabled: false,
+            listenbrainzTokenEnc: null,
+            lastfmSessionEnc: null,
+            lastfmUsername: null,
           };
-    const lastfm = input.lastfm ?? base.scrobble_lastfm;
-    const listenbrainz = input.listenbrainz ?? base.scrobble_listenbrainz;
+    const lastfm = (input.lastfm ?? base.lastfmEnabled) ? 1 : 0;
+    const listenbrainz = (input.listenbrainz ?? base.listenbrainzEnabled) ? 1 : 0;
     const tokenEnc =
       input.listenbrainzTokenEnc === undefined
-        ? base.listenbrainz_token_enc
+        ? base.listenbrainzTokenEnc
         : input.listenbrainzTokenEnc;
     const sessionEnc =
-      input.lastfmSessionEnc === undefined ? base.lastfm_session_enc : input.lastfmSessionEnc;
+      input.lastfmSessionEnc === undefined ? base.lastfmSessionEnc : input.lastfmSessionEnc;
     const username =
-      input.lastfmUsername === undefined ? base.lastfm_username : input.lastfmUsername;
+      input.lastfmUsername === undefined ? base.lastfmUsername : input.lastfmUsername;
     const sql = yield* SqlClient.SqlClient;
     yield* sql`
       UPDATE user_settings SET
@@ -218,7 +250,7 @@ export const writeSettings = (
 
 export interface PendingScrobble {
   readonly playId: string;
-  readonly service: "lastfm" | "listenbrainz";
+  readonly service: ScrobbleService;
   readonly attempts: number;
   readonly playedAt: string;
   readonly title: string;
@@ -229,16 +261,7 @@ export interface PendingScrobble {
 export const pendingOutbox = (userId: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<{
-      play_id: string;
-      service: "lastfm" | "listenbrainz";
-      attempts: number;
-      played_at: string;
-      title: string;
-      album_title: string | null;
-      artist: string | null;
-      next_attempt_at: string | null;
-    }>`
+    const rawRows = yield* sql`
       SELECT o.play_id, o.service, o.attempts, o.next_attempt_at,
              p.played_at, t.title, al.title AS album_title,
              (SELECT MIN(a.name) FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
@@ -251,6 +274,7 @@ export const pendingOutbox = (userId: string) =>
         AND (o.next_attempt_at IS NULL OR o.next_attempt_at <= ${nowIso()})
       ORDER BY p.played_at ASC
       LIMIT 50`;
+    const rows = yield* decodeRows(PendingRowSchema, rawRows);
     return rows.map((row): PendingScrobble => ({
       playId: row.play_id,
       service: row.service,
@@ -262,7 +286,7 @@ export const pendingOutbox = (userId: string) =>
     }));
   });
 
-export const markOutboxAttempt = (playId: string, service: string) =>
+export const markOutboxAttempt = (playId: string, service: ScrobbleService) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     yield* sql`
@@ -271,7 +295,7 @@ export const markOutboxAttempt = (playId: string, service: string) =>
       WHERE play_id = ${playId} AND service = ${service}`;
   });
 
-export const markOutboxDelivered = (playId: string, service: string) =>
+export const markOutboxDelivered = (playId: string, service: ScrobbleService) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     yield* sql`
@@ -280,9 +304,13 @@ export const markOutboxDelivered = (playId: string, service: string) =>
     yield* sql`UPDATE plays SET scrobbled = 1 WHERE id = ${playId}`;
   });
 
-export const markOutboxError = (playId: string, service: string, message: string) =>
+export const markOutboxError = (input: {
+  readonly playId: string;
+  readonly service: ScrobbleService;
+  readonly message: string;
+}) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     yield* sql`
-      UPDATE scrobble_outbox SET last_error = ${message} WHERE play_id = ${playId} AND service = ${service}`;
+      UPDATE scrobble_outbox SET last_error = ${input.message} WHERE play_id = ${input.playId} AND service = ${input.service}`;
   });

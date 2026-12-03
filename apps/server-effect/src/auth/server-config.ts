@@ -1,4 +1,11 @@
-import { Config, ConfigProvider, Context, Effect, Layer, Option } from "effect";
+import { Config, ConfigProvider, Context, Effect, Layer, Option, Schema } from "effect";
+
+export class ServerConfigError extends Schema.TaggedError<ServerConfigError>()(
+  "ServerConfigError",
+  {
+    message: Schema.String,
+  },
+) {}
 
 export interface ServerConfigShape {
   readonly secret: string;
@@ -32,6 +39,13 @@ export interface ServerConfigShape {
   readonly pluginsDir: string;
   readonly otlpEndpoint: string;
   readonly logFormat: "json" | "pretty";
+  readonly ffmpegPath: string;
+  readonly ffprobePath: string;
+  readonly contractPath: string | undefined;
+  readonly version: string;
+  readonly commit: string;
+  readonly builtAt: string;
+  readonly prototypesEnabled: boolean;
 }
 
 export class ServerConfig extends Context.Service<ServerConfig, ServerConfigShape>()(
@@ -39,6 +53,7 @@ export class ServerConfig extends Context.Service<ServerConfig, ServerConfigShap
 ) {}
 
 const DEFAULT_SECRETS = new Set(["dev-secret-change-me", "change-me", "test-secret"]);
+const DEFAULT_BUILT_AT = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 
 const optionalString = (name: string) =>
   Config.String(name).pipe(Config.option, Effect.map(Option.getOrUndefined));
@@ -78,14 +93,18 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
       (DEFAULT_SECRETS.has(effectiveSecret) || effectiveSecret.length < 32)
     ) {
       return yield* Effect.fail(
-        new Error("SONAR_SECRET must be set to at least 32 characters in production"),
+        new ServerConfigError({
+          message: "SONAR_SECRET must be set to at least 32 characters in production",
+        }),
       );
     }
     const apiToken =
       overrides?.apiToken ?? (yield* Config.String("SONAR_API_TOKEN").pipe(Config.withDefault("")));
     if (apiToken.length > 0 && apiToken.length < 24) {
       return yield* Effect.fail(
-        new Error("SONAR_API_TOKEN must be at least 24 characters when set"),
+        new ServerConfigError({
+          message: "SONAR_API_TOKEN must be at least 24 characters when set",
+        }),
       );
     }
     const lidarrUrl =
@@ -96,11 +115,22 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
       (yield* Config.String("SONAR_LIDARR_API_KEY").pipe(Config.withDefault("")));
     if (lidarrUrl.length > 0 !== lidarrApiKey.length > 0) {
       return yield* Effect.fail(
-        new Error("SONAR_LIDARR_URL and SONAR_LIDARR_API_KEY must be set together"),
+        new ServerConfigError({
+          message: "SONAR_LIDARR_URL and SONAR_LIDARR_API_KEY must be set together",
+        }),
       );
     }
+    const ffmpegPath = yield* Config.String("SONAR_FFMPEG").pipe(Config.withDefault("ffmpeg"));
+    const ffprobePath = yield* Config.String("SONAR_FFPROBE").pipe(Config.withDefault("ffprobe"));
+    const contractPath = yield* optionalString("SONAR_CONTRACT_PATH");
+    const version = yield* Config.String("SONAR_VERSION").pipe(Config.withDefault("1.0.0"));
+    const commit = yield* Config.String("SONAR_COMMIT").pipe(Config.withDefault("dev"));
+    const builtAt = yield* Config.String("SONAR_BUILT_AT").pipe(
+      Config.withDefault(DEFAULT_BUILT_AT),
+    );
+    const prototypesFlag = yield* Config.String("SONAR_PROTOTYPES").pipe(Config.withDefault(""));
+
     return {
-      secret: effectiveSecret,
       sessionTtlMs: 30 * 24 * 60 * 60 * 1000,
       sessionCookie: "sonar_session",
       csrfCookie: "sonar_csrf",
@@ -112,27 +142,22 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
       acquisitionManifestPath: yield* Config.String("SONAR_ACQUISITION_MANIFEST").pipe(
         Config.withDefault(""),
       ),
-      apiToken,
-      lidarrUrl: lidarrUrl.replace(/\/+$/, ""),
-      lidarrApiKey,
-      lidarrRootFolder:
-        overrides?.lidarrRootFolder ??
-        (yield* Config.String("SONAR_LIDARR_ROOT_FOLDER").pipe(Config.withDefault(""))),
-      lidarrQualityProfileId:
-        overrides?.lidarrQualityProfileId ??
-        (yield* Config.Int("SONAR_LIDARR_QUALITY_PROFILE_ID").pipe(Config.withDefault(0))),
-      lidarrMetadataProfileId:
-        overrides?.lidarrMetadataProfileId ??
-        (yield* Config.Int("SONAR_LIDARR_METADATA_PROFILE_ID").pipe(Config.withDefault(0))),
+      lidarrRootFolder: yield* Config.String("SONAR_LIDARR_ROOT_FOLDER").pipe(
+        Config.withDefault(""),
+      ),
+      lidarrQualityProfileId: yield* Config.Int("SONAR_LIDARR_QUALITY_PROFILE_ID").pipe(
+        Config.withDefault(0),
+      ),
+      lidarrMetadataProfileId: yield* Config.Int("SONAR_LIDARR_METADATA_PROFILE_ID").pipe(
+        Config.withDefault(0),
+      ),
       lastfmApiKey:
-        overrides?.lastfmApiKey ??
         (yield* optionalString("SONAR_LASTFM_API_KEY")) ??
         (yield* optionalString("LASTFM_API_KEY")),
       lastfmSharedSecret:
-        overrides?.lastfmSharedSecret ??
         (yield* optionalString("SONAR_LASTFM_SHARED_SECRET")) ??
         (yield* optionalString("LASTFM_SHARED_SECRET")),
-      scrobbleOffline: overrides?.scrobbleOffline ?? scrobbleOffline === "1",
+      scrobbleOffline: scrobbleOffline === "1",
       listenbrainzApiUrl: yield* Config.String("SONAR_LISTENBRAINZ_URL").pipe(
         Config.withDefault("https://api.listenbrainz.org"),
       ),
@@ -146,20 +171,31 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
         Config.withDefault("./data/imports"),
       ),
       cacheDir: yield* Config.String("SONAR_CACHE_DIR").pipe(Config.withDefault("./data/cache")),
-      transcodeCacheBytes: overrides?.transcodeCacheBytes ?? transcodeCacheBytes,
-      port: overrides?.port ?? port,
-      host: overrides?.host ?? host,
-      dataDir: overrides?.dataDir ?? dataDir,
-      pluginsDir: overrides?.pluginsDir ?? pluginsDir,
-      otlpEndpoint: overrides?.otlpEndpoint ?? otlpEndpoint,
-      logFormat: (overrides?.logFormat ?? logFormat) === "json" ? "json" : "pretty",
+      transcodeCacheBytes,
+      port,
+      host,
+      dataDir,
+      pluginsDir,
+      otlpEndpoint,
+      ffmpegPath,
+      ffprobePath,
+      contractPath,
+      version,
+      commit,
+      builtAt,
+      prototypesEnabled: prototypesFlag === "1",
       ...overrides,
+      secret: effectiveSecret,
+      apiToken,
+      lidarrUrl: lidarrUrl.replace(/\/+$/, ""),
+      lidarrApiKey,
+      logFormat: (overrides?.logFormat ?? logFormat) === "json" ? "json" : "pretty",
     } satisfies ServerConfigShape;
   });
 
 export const loadServerConfig = (
   overrides?: Partial<ServerConfigShape>,
-): Effect.Effect<ServerConfigShape, import("effect/Config").ConfigError | Error> => {
+): Effect.Effect<ServerConfigShape, import("effect/Config").ConfigError | ServerConfigError> => {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
       (entry): entry is [string, string] => entry[1] !== undefined,
@@ -174,5 +210,5 @@ export const loadServerConfig = (
 
 export const serverConfigLayer = (
   overrides?: Partial<ServerConfigShape>,
-): Layer.Layer<ServerConfig, import("effect/Config").ConfigError | Error> =>
+): Layer.Layer<ServerConfig, import("effect/Config").ConfigError | ServerConfigError> =>
   Layer.effect(ServerConfig, loadServerConfig(overrides));

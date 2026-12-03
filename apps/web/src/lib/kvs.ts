@@ -50,8 +50,17 @@ const memoryKvs = (): KeyValueStore.KeyValueStore => {
   });
 };
 
-export const browserKeyValueStore: Layer.Layer<KeyValueStore.KeyValueStore> = Layer.unwrap(
+const browserLocalStorage = () =>
   attempt("localStorage", () => globalThis.localStorage).pipe(
+    Effect.flatMap((storage) =>
+      storage === undefined
+        ? Effect.fail(storageFailure("localStorage", "localStorage unavailable"))
+        : Effect.succeed(storage),
+    ),
+  );
+
+export const browserKeyValueStore: Layer.Layer<KeyValueStore.KeyValueStore> = Layer.unwrap(
+  browserLocalStorage().pipe(
     Effect.map((storage) => Layer.succeed(KeyValueStore.KeyValueStore, localStorageKvs(storage))),
     Effect.catchTag("KeyValueStoreError", () =>
       Effect.succeed(Layer.succeed(KeyValueStore.KeyValueStore, memoryKvs())),

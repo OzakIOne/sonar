@@ -208,8 +208,8 @@ describe("scrobble delivery", () => {
       await Effect.runPromise(
         Effect.provide(
           settingsRepo.writeSettings(actualUserId, {
-            lastfm: 1,
-            listenbrainz: 0,
+            lastfm: true,
+            listenbrainz: false,
             listenbrainzTokenEnc: undefined,
             lastfmSessionEnc: encryptSecret(SECRET, "session-key"),
             lastfmUsername: "owner",

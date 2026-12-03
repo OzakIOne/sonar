@@ -1,14 +1,47 @@
-import { Effect, Option } from "effect";
+import { USER_ROLES, type UserRole } from "@sonar/contract/domain";
+import { Effect, Schema } from "effect";
 import { SqlClient } from "effect/sql";
+import { decodeRowOption, decodeRows } from "../db/decode.ts";
 
-export interface UserRow {
+const UserRowSchema = Schema.Struct({
+  id: Schema.String,
+  username: Schema.String,
+  display_name: Schema.String,
+  password_hash: Schema.String,
+  role: Schema.Literals(USER_ROLES),
+  created_at: Schema.String,
+  last_seen_at: Schema.NullOr(Schema.String),
+});
+
+export type UserRow = typeof UserRowSchema.Type;
+
+const UserListRowSchema = Schema.Struct({
+  id: Schema.String,
+  username: Schema.String,
+  display_name: Schema.String,
+  role: Schema.Literals(USER_ROLES),
+  created_at: Schema.String,
+  last_seen_at: Schema.NullOr(Schema.String),
+  lastfm_connected: Schema.Number,
+  lastfm_username: Schema.NullOr(Schema.String),
+  listenbrainz_connected: Schema.Number,
+  scrobbling_enabled: Schema.Number,
+});
+
+export interface ListedUser {
   readonly id: string;
   readonly username: string;
-  readonly display_name: string;
-  readonly password_hash: string;
-  readonly role: "owner" | "member";
-  readonly created_at: string;
-  readonly last_seen_at: string | null;
+  readonly displayName: string;
+  readonly role: UserRole;
+  readonly createdAt: string;
+  readonly lastSeenAt: string | null;
+  readonly scrobbling: {
+    readonly enabled: boolean;
+    readonly lastfmConnected: boolean;
+    readonly lastfmUsername: string | null;
+    readonly listenbrainzConnected: boolean;
+    readonly listenbrainzUsername: null;
+  };
 }
 
 const selectUser = `
@@ -26,7 +59,7 @@ export const insertUser = (input: {
   readonly username: string;
   readonly displayName: string;
   readonly passwordHash: string;
-  readonly role: "owner" | "member";
+  readonly role: UserRole;
   readonly createdAt: string;
 }) =>
   Effect.gen(function* () {
@@ -39,16 +72,15 @@ export const insertUser = (input: {
 export const findUserByUsername = (username: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const rows =
-      yield* sql<UserRow>`${sql.literal(selectUser)} WHERE username = ${username} COLLATE NOCASE`;
-    return Option.fromUndefinedOr(rows[0]);
+    const rows = yield* sql`${sql.literal(selectUser)} WHERE username = ${username} COLLATE NOCASE`;
+    return yield* decodeRowOption(UserRowSchema, rows[0]);
   });
 
 export const findUserById = (id: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<UserRow>`${sql.literal(selectUser)} WHERE id = ${id}`;
-    return Option.fromUndefinedOr(rows[0]);
+    const rows = yield* sql`${sql.literal(selectUser)} WHERE id = ${id}`;
+    return yield* decodeRowOption(UserRowSchema, rows[0]);
   });
 
 export const updateLastSeen = (id: string, lastSeenAt: string) =>
@@ -69,23 +101,10 @@ export const updatePasswordHash = (id: string, passwordHash: string) =>
     yield* sql`UPDATE users SET password_hash = ${passwordHash} WHERE id = ${id}`;
   });
 
-export interface UserListRow {
-  readonly id: string;
-  readonly username: string;
-  readonly display_name: string;
-  readonly role: "owner" | "member";
-  readonly created_at: string;
-  readonly last_seen_at: string | null;
-  readonly lastfm_connected: number;
-  readonly lastfm_username: string | null;
-  readonly listenbrainz_connected: number;
-  readonly scrobbling_enabled: number;
-}
-
 export const listUsers = (input: { readonly limit: number; readonly offset: number }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<UserListRow>`
+    const rawRows = yield* sql`
       SELECT u.id, u.username, u.display_name, u.role, u.created_at, u.last_seen_at,
         CASE WHEN s.lastfm_session_enc IS NULL THEN 0 ELSE 1 END AS lastfm_connected,
         s.lastfm_username AS lastfm_username,
@@ -95,6 +114,22 @@ export const listUsers = (input: { readonly limit: number; readonly offset: numb
       FROM users u LEFT JOIN user_settings s ON s.user_id = u.id
       ORDER BY u.created_at, u.id
       LIMIT ${input.limit} OFFSET ${input.offset}`;
+    const rows = yield* decodeRows(UserListRowSchema, rawRows);
     const total = yield* sql<{ total: number }>`SELECT COUNT(*) AS total FROM users`;
-    return { rows, total: total[0]?.total ?? 0 };
+    const items = rows.map((row): ListedUser => ({
+      id: row.id,
+      username: row.username,
+      displayName: row.display_name,
+      role: row.role,
+      createdAt: row.created_at,
+      lastSeenAt: row.last_seen_at,
+      scrobbling: {
+        enabled: row.scrobbling_enabled === 1,
+        lastfmConnected: row.lastfm_connected === 1,
+        lastfmUsername: row.lastfm_username,
+        listenbrainzConnected: row.listenbrainz_connected === 1,
+        listenbrainzUsername: null,
+      },
+    }));
+    return { items, total: total[0]?.total ?? 0 };
   });

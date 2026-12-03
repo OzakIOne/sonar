@@ -1,10 +1,10 @@
 import { Command, Component, Head, Subscription, UiSchema } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
 import { Drawer } from "@effect/ui-kit";
-import type { Track } from "@sonar/api-client";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema, Stream } from "effect";
 import { api } from "../lib/client.ts";
+import type { CompactTrack } from "../lib/compact-track.ts";
 import { countLabel, formatDuration, formatTotalDuration } from "../lib/format.ts";
 import {
   cycleRate,
@@ -124,7 +124,7 @@ export const PlayerBarMessage = UiSchema.TaggedEnum({
 
 type PlayerEvents = typeof PlayerBarMessage.Type;
 
-const nowPlaying = (track: Track | null): typeof NowPlaying.Type =>
+const nowPlaying = (track: CompactTrack | null): typeof NowPlaying.Type =>
   track === null
     ? null
     : {

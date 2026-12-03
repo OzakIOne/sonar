@@ -322,11 +322,36 @@ export const replaceParents = (tagId: string, parents: ReadonlyArray<string>) =>
     );
   });
 
-const assertionsTable = (target: TargetType): string =>
-  target === "track" ? "track_tags" : target === "album" ? "album_tags" : "artist_tags";
+const ASSERTIONS_TABLE: Readonly<Record<TargetType, string>> = {
+  track: "track_tags",
+  album: "album_tags",
+  artist: "artist_tags",
+};
 
-const targetColumn = (target: TargetType): string =>
-  target === "track" ? "track_id" : target === "album" ? "album_id" : "artist_id";
+const TARGET_COLUMN: Readonly<Record<TargetType, string>> = {
+  track: "track_id",
+  album: "album_id",
+  artist: "artist_id",
+};
+
+const ENTITY_TABLE: Readonly<Record<TargetType, string>> = {
+  track: "tracks",
+  album: "albums",
+  artist: "artists",
+};
+
+const assertionsTable = (target: TargetType): string => ASSERTIONS_TABLE[target];
+
+const targetColumn = (target: TargetType): string => TARGET_COLUMN[target];
+
+export const targetExists = (input: { readonly target: TargetType; readonly id: string }) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const table = ENTITY_TABLE[input.target];
+    const rows = yield* sql<{ id: string }>`
+      SELECT id FROM ${sql.literal(table)} WHERE id = ${input.id}`;
+    return rows.length > 0;
+  });
 
 interface AssertionRow {
   readonly tag_id: string;
@@ -438,16 +463,17 @@ export const effectiveAssertions = (target: TargetType, id: string) =>
     return applyPrecedence(views);
   });
 
-const valueColumns = (tag: Tag, value: string | number | null) => {
-  if (value === null) {
-    return { text: null as string | null, num: null as number | null, date: null as string | null };
-  }
-  if (typeof value === "number") {
-    return { text: null as string | null, num: value, date: null as string | null };
-  }
-  if (tag.valueType === "date")
-    return { text: null as string | null, num: null as number | null, date: value };
-  return { text: value, num: null as number | null, date: null as string | null };
+interface ValueColumns {
+  readonly text: string | null;
+  readonly num: number | null;
+  readonly date: string | null;
+}
+
+const valueColumns = (tag: Tag, value: string | number | null): ValueColumns => {
+  if (value === null) return { text: null, num: null, date: null };
+  if (typeof value === "number") return { text: null, num: value, date: null };
+  if (tag.valueType === "date") return { text: null, num: null, date: value };
+  return { text: value, num: null, date: null };
 };
 
 export const replaceManualAssertions = (

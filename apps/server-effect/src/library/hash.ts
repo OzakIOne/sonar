@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 
-export class HashError extends Error {}
+export class HashError extends Schema.TaggedError<HashError>()("HashError", {
+  message: Schema.String,
+}) {}
 
 export const hashFile = (path: string): Effect.Effect<string, HashError> =>
   Effect.tryPromise({
@@ -10,9 +12,12 @@ export const hashFile = (path: string): Effect.Effect<string, HashError> =>
       new Promise<string>((resolve, reject) => {
         const hash = createHash("sha256");
         const stream = createReadStream(path);
-        stream.on("error", (error) => reject(new HashError(error.message)));
+        stream.on("error", (error) => reject(new HashError({ message: error.message })));
         stream.on("data", (chunk) => hash.update(chunk));
         stream.on("end", () => resolve(hash.digest("hex")));
       }),
-    catch: (cause) => new HashError(cause instanceof Error ? cause.message : "hash failed"),
+    catch: (cause) =>
+      cause instanceof HashError
+        ? cause
+        : new HashError({ message: cause instanceof Error ? cause.message : "hash failed" }),
   });

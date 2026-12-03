@@ -1,27 +1,29 @@
-import { Effect, Option } from "effect";
+import { JOB_KINDS, JOB_STATES, type JobKind, type JobState } from "@sonar/contract/domain";
+import { Effect, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql";
+import { decodeRowOption, decodeRows } from "../db/decode.ts";
 import { startJob } from "./library.ts";
 
 export { startJob } from "./library.ts";
 
-interface JobRow {
-  readonly id: string;
-  readonly kind: string;
-  readonly state: string;
-  readonly progress: number;
-  readonly message: string | null;
-  readonly payload: string | null;
-  readonly result: string | null;
-  readonly error_code: string | null;
-  readonly created_at: string;
-  readonly started_at: string | null;
-  readonly finished_at: string | null;
-}
+const JobRowSchema = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.Literals(JOB_KINDS),
+  state: Schema.Literals(JOB_STATES),
+  progress: Schema.Number,
+  message: Schema.NullOr(Schema.String),
+  payload: Schema.NullOr(Schema.String),
+  result: Schema.NullOr(Schema.String),
+  error_code: Schema.NullOr(Schema.String),
+  created_at: Schema.String,
+  started_at: Schema.NullOr(Schema.String),
+  finished_at: Schema.NullOr(Schema.String),
+});
 
 export interface JobDto {
   readonly id: string;
-  readonly kind: string;
-  readonly state: string;
+  readonly kind: JobKind;
+  readonly state: JobState;
   readonly progress: number;
   readonly message: string | null;
   readonly payload: unknown;
@@ -32,16 +34,12 @@ export interface JobDto {
   readonly errorCode: string | null;
 }
 
-const parseJson = (value: string | null): unknown => {
-  if (value === null) return null;
-  try {
-    return JSON.parse(value) as unknown;
-  } catch {
-    return null;
-  }
-};
+const decodeJsonUnknown = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
 
-const toJob = (row: JobRow): JobDto => ({
+const parseJson = (value: string | null): unknown =>
+  value === null ? null : Option.getOrNull(decodeJsonUnknown(value));
+
+const toJob = (row: typeof JobRowSchema.Type): JobDto => ({
   id: row.id,
   kind: row.kind,
   state: row.state,
@@ -63,8 +61,9 @@ const SELECT = `
 export const getJob = (jobId: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<JobRow>`${sql.literal(SELECT)} WHERE id = ${jobId}`;
-    return Option.map(Option.fromUndefinedOr(rows[0]), toJob);
+    const rows = yield* sql`${sql.literal(SELECT)} WHERE id = ${jobId}`;
+    const row = yield* decodeRowOption(JobRowSchema, rows[0]);
+    return Option.map(row, toJob);
   });
 
 export const listJobs = (input: {
@@ -75,12 +74,13 @@ export const listJobs = (input: {
 }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<JobRow>`
+    const rawRows = yield* sql`
       ${sql.literal(SELECT)}
       WHERE (${input.state ?? null} IS NULL OR state = ${input.state ?? null})
         AND (${input.kind ?? null} IS NULL OR kind = ${input.kind ?? null})
       ORDER BY created_at DESC, id DESC
       LIMIT ${input.limit} OFFSET ${input.offset}`;
+    const rows = yield* decodeRows(JobRowSchema, rawRows);
     const total = yield* sql<{ total: number }>`
       SELECT COUNT(*) AS total FROM jobs
       WHERE (${input.state ?? null} IS NULL OR state = ${input.state ?? null})

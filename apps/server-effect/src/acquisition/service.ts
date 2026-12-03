@@ -1,8 +1,7 @@
 import { Effect, FileSystem } from "effect";
-import { readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { ServerConfigShape } from "../auth/server-config.ts";
-import { httpError } from "../http/problem.ts";
+import { HttpError, httpError } from "../http/problem.ts";
 import { uuidv7 } from "../ids.ts";
 import { scanLibrary } from "../library/scan.ts";
 import * as acquisitions from "../repositories/acquisitions.ts";
@@ -10,6 +9,7 @@ import { finishJob } from "../repositories/library.ts";
 import {
   discoverWithLocalProvider,
   fetchWithLocalProvider,
+  loadLocalManifest,
   type DiscoverResult,
   type ProviderName,
 } from "./providers.ts";
@@ -79,35 +79,12 @@ export const discover = (input: {
 
 const localEntryById = (providerId: string, manifestPath: string) =>
   Effect.gen(function* () {
-    const text = yield* Effect.tryPromise({
-      try: () => readFile(manifestPath, "utf8"),
-      catch: () => localUnavailable(),
-    });
-    const parsed = yield* Effect.try({
-      try: () => JSON.parse(text) as unknown,
-      catch: () => httpError(503, "provider_unavailable", "Local manifest is invalid"),
-    });
-    if (!Array.isArray(parsed)) {
-      return yield* Effect.fail(
-        httpError(503, "provider_unavailable", "Local manifest is invalid"),
-      );
+    const entries = yield* loadLocalManifest(manifestPath);
+    const entry = entries.find((candidate) => candidate.providerId === providerId);
+    if (entry === undefined) {
+      return yield* Effect.fail(httpError(404, "provider_not_found", "Unknown provider item"));
     }
-    for (const item of parsed) {
-      if (typeof item !== "object" || item === null) continue;
-      const record = item as Record<string, unknown>;
-      if (record["providerId"] !== providerId) continue;
-      const stringValue = (key: string): string =>
-        typeof record[key] === "string" ? record[key] : "";
-      return {
-        providerId,
-        title: stringValue("title"),
-        artist: stringValue("artist"),
-        album: stringValue("album"),
-        durationMs: typeof record["durationMs"] === "number" ? record["durationMs"] : 0,
-        file: stringValue("file"),
-      };
-    }
-    return yield* Effect.fail(httpError(404, "provider_not_found", "Unknown provider item"));
+    return entry;
   });
 
 export interface RequestOutcome {
@@ -342,14 +319,7 @@ export const runAcquisition = (input: {
     const result = yield* Effect.result(run);
     if (result._tag === "Failure") {
       const error = result.failure;
-      const code =
-        typeof error === "object" &&
-        error !== null &&
-        "_tag" in error &&
-        error._tag === "HttpError" &&
-        "code" in error
-          ? String(error.code)
-          : "import_failed";
+      const code = error instanceof HttpError ? error.code : "import_failed";
       yield* fail(code);
     }
   });

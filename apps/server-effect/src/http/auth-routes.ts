@@ -9,6 +9,7 @@ import {
   readMe,
   requireSession,
   setupAccount,
+  type PublicUser,
 } from "../auth/service.ts";
 import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
 import { HttpError, httpError } from "./problem.ts";
@@ -79,11 +80,10 @@ const withSession = (
     });
   });
 
-const meResponse = (user: unknown, token: string, config: ServerConfigShape) =>
-  ({ user, csrfToken: deriveCsrfToken(config.secret, token) }) satisfies {
-    user: unknown;
-    csrfToken: string;
-  };
+const meResponse = (user: PublicUser, token: string, config: ServerConfigShape) => ({
+  user,
+  csrfToken: deriveCsrfToken(config.secret, token),
+});
 
 export const statusRoute = HttpRouter.add(
   "GET",
@@ -212,23 +212,8 @@ export const listUsersRoute = HttpRouter.add(
       const limit = yield* limitParam(url.searchParams);
       const offset = yield* offsetParam(url.searchParams);
       const listed = yield* listUsers({ limit, offset });
-      const items = listed.rows.map((row) => ({
-        id: row.id,
-        username: row.username,
-        displayName: row.display_name,
-        role: row.role,
-        createdAt: row.created_at,
-        lastSeenAt: row.last_seen_at,
-        scrobbling: {
-          enabled: row.scrobbling_enabled === 1,
-          lastfmConnected: row.lastfm_connected === 1,
-          lastfmUsername: row.lastfm_username,
-          listenbrainzConnected: row.listenbrainz_connected === 1,
-          listenbrainzUsername: null,
-        },
-      }));
       return yield* HttpServerResponse.json({
-        items,
+        items: listed.items,
         total: listed.total,
         limit,
         offset,

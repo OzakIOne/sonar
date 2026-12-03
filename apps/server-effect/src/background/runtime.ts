@@ -48,7 +48,12 @@ export const backgroundRuntimeLayer = (options: BackgroundRuntimeOptions) =>
       Effect.map((runtime) => ({
         spawn: (effect) =>
           Effect.sync(() => {
-            void runtime.runPromise(effect).catch(() => undefined);
+            runtime.runFork(
+              effect.pipe(
+                Effect.asVoid,
+                Effect.catchCause((cause) => Effect.logError("background.task_failed", cause)),
+              ),
+            );
           }),
       })),
     ),

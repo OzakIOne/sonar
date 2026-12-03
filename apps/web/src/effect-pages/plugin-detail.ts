@@ -22,16 +22,22 @@ const PluginDetailPageMessage = UiSchema.TaggedEnum({
   FailedRunAction: { message: Schema.String },
 });
 
+const JsonUnknown = Schema.fromJsonString(Schema.Unknown);
+
 class RunPluginAction extends Command.Service<RunPluginAction>()("sonar/web/RunPluginAction", {
   args: { pluginId: Schema.String, action: Schema.String, input: Schema.String },
   success: PluginDetailPageMessage,
 }) {
   static readonly layer = this.toLayer((args) =>
     Effect.gen(function* () {
-      const parsed = yield* Effect.try({
-        try: () => (args.input.trim().length === 0 ? null : JSON.parse(args.input)),
-        catch: () => new ApiFailure({ code: "invalid_json", detail: "", status: 0 }),
-      });
+      const parsed =
+        args.input.trim().length === 0
+          ? null
+          : yield* Schema.decodeUnknownEffect(JsonUnknown)(args.input).pipe(
+              Effect.mapError(
+                () => new ApiFailure({ code: "invalid_json", detail: "", status: 0 }),
+              ),
+            );
       const response = yield* Effect.tryPromise({
         try: () => api.plugins.action(args.pluginId, args.action, parsed),
         catch: apiFailure,

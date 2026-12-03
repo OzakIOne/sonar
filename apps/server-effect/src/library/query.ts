@@ -21,7 +21,6 @@ const FACETS = new Set([
   "bpm",
   "custom",
 ]);
-const TEXT_SCALARS = new Set(["version", "langue", "epoque"]);
 const NUMBER_SCALARS = new Set(["energie", "bpm"]);
 const DATE_FIELDS = new Set(["added", "released", "played"]);
 const TEXT_FIELDS = new Set(["title", "artist", "album"]);
@@ -171,11 +170,24 @@ const parsePredicate = (token: {
       position: token.position,
     };
   }
+  const parseOperator = (raw: string): Operator => {
+    switch (raw) {
+      case ">=":
+      case "<=":
+      case ">":
+      case "<":
+      case "=":
+        return raw;
+      default:
+        return ":";
+    }
+  };
+
   const comparison = /^([A-Za-z]+)(>=|<=|>|<|=)(.+)$/.exec(raw);
   if (comparison !== null) {
     return {
       field: comparison[1] ?? "",
-      op: (comparison[2] ?? ":") as Operator,
+      op: parseOperator(comparison[2] ?? ":"),
       values: [unquote(comparison[3] ?? "")],
       position: token.position,
     };
@@ -219,9 +231,6 @@ const compilePredicate = (predicate: Predicate): Node => {
         });
       }
       return { kind: "tag", facet: field, value: values[0] ?? "", position };
-    }
-    if (NUMBER_SCALARS.has(field) || TEXT_SCALARS.has(field)) {
-      return { kind: "scalar", facet: field, op, values, position };
     }
     return { kind: "scalar", facet: field, op, values, position };
   }

@@ -1,5 +1,4 @@
 import { Effect, Layer, Option, Schema } from "effect";
-import { SqlClient } from "effect/sql";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
 import * as tags from "../repositories/tags.ts";
@@ -246,19 +245,17 @@ export const replaceParentsRoute = HttpRouter.add(
   ),
 );
 
+const NOT_FOUND_CODE: Readonly<Record<tags.TargetType, string>> = {
+  track: "track_not_found",
+  album: "album_not_found",
+  artist: "artist_not_found",
+};
+
 const assertTargetExists = (target: tags.TargetType, id: string) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const table = target === "track" ? "tracks" : target === "album" ? "albums" : "artists";
-    const rows = yield* sql<{ id: string }>`SELECT id FROM ${sql.literal(table)} WHERE id = ${id}`;
-    if (rows.length === 0) {
-      const code =
-        target === "track"
-          ? "track_not_found"
-          : target === "album"
-            ? "album_not_found"
-            : "artist_not_found";
-      return yield* Effect.fail(httpError(404, code, `Unknown ${target}`));
+    const exists = yield* tags.targetExists({ target, id });
+    if (!exists) {
+      return yield* Effect.fail(httpError(404, NOT_FOUND_CODE[target], `Unknown ${target}`));
     }
   });
 

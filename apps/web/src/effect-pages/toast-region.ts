@@ -59,6 +59,32 @@ const closeIcon = (h: Html.H<typeof ToastRegionMessage.Type>) =>
     }),
   );
 
+const toneIcon = (h: Html.H<typeof ToastRegionMessage.Type>, type: string | undefined) => {
+  if (type !== "success" && type !== "danger") return false;
+  const glyph = type === "success" ? "M5.5 8.2 7.2 9.9 10.6 6.4" : "M8 4.8v3.6M8 11.1h.01";
+  return h.svg
+    .class("toast-icon", `toast-icon--${type}`)
+    .attrs({ viewBox: "0 0 16 16", width: "16", height: "16", "aria-hidden": "true" })
+    .children(
+      h.circle.attrs({
+        cx: "8",
+        cy: "8",
+        r: "6.25",
+        stroke: "currentColor",
+        "stroke-width": "1.4",
+        fill: "none",
+      }),
+      h.path.attrs({
+        d: glyph,
+        stroke: "currentColor",
+        "stroke-width": "1.5",
+        "stroke-linecap": "round",
+        "stroke-linejoin": "round",
+        fill: "none",
+      }),
+    );
+};
+
 const ToastRegionNoDeps = Html.component({
   name: "ToastRegion",
   model: Schema.Struct({ actions: Schema.Array(ToastActionLabel) }),
@@ -87,6 +113,7 @@ const ToastRegionNoDeps = Html.component({
                 const action = model.actions.find((candidate) => candidate.id === toast.id);
                 return provider.root({ element: h.div.class("toast"), toast }).children(
                   provider.content({ element: h.div.class("toast-content"), toast }).children(
+                    toneIcon(h, toast.type),
                     provider
                       .title({ element: h.p.class("toast-message"), toast })
                       .children(toast.title ?? ""),

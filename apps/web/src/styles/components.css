@@ -133,7 +133,8 @@
 .input:focus-visible,
 .select:focus-visible,
 .textarea:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
@@ -154,43 +155,45 @@
     border-color: var(--fg-subtle);
   }
 }
-@supports (appearance: base-select) {
-  .select,
-  .select::picker(select) {
-    appearance: base-select;
-  }
-  .select {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-  .select::picker(select) {
-    margin-top: var(--space-1);
-    padding: var(--space-1);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-md);
-    background: var(--surface-overlay);
-    color: var(--fg);
-    box-shadow: var(--shadow-pop);
-  }
-  .select::picker-icon {
-    color: var(--fg-muted);
-  }
-  .select option {
-    gap: var(--space-2);
-    padding: var(--space-1-5) var(--space-2);
-    border-radius: var(--radius-sm);
-  }
-  .select option:focus-visible {
-    background: var(--surface-3);
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .select option:hover {
+@media (pointer: fine) {
+  @supports (appearance: base-select) {
+    .select,
+    .select::picker(select) {
+      appearance: base-select;
+    }
+    .select {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+    }
+    .select::picker(select) {
+      margin-top: var(--space-1);
+      padding: var(--space-1);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      background: var(--surface-overlay);
+      color: var(--fg);
+      box-shadow: var(--shadow-pop);
+    }
+    .select::picker-icon {
+      color: var(--fg-muted);
+    }
+    .select option {
+      gap: var(--space-2);
+      padding: var(--space-1-5) var(--space-2);
+      border-radius: var(--radius-sm);
+    }
+    .select option:focus-visible {
       background: var(--surface-3);
     }
-  }
-  .select option::checkmark {
-    color: var(--accent);
+    @media (hover: hover) {
+      .select option:hover {
+        background: var(--surface-3);
+      }
+    }
+    .select option::checkmark {
+      color: var(--accent);
+    }
   }
 }
 
@@ -618,6 +621,7 @@ a.tile:active :where(.cover, .tile-cover) {
 }
 .cover--generated::after {
   content: attr(data-initial);
+  content: attr(data-initial) / "";
   position: absolute;
   left: 10%;
   bottom: 6%;

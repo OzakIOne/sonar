@@ -61,3 +61,33 @@ test("the action button runs the effect it was given", () =>
       yield* play.expect(HtmlLocator.role("button", { name: "Annuler" })).toBeAbsent();
     }).pipe(Effect.scoped, Effect.provide(provided)),
   ));
+
+test("success and danger toasts render distinct decorative icons rather than color alone", () =>
+  run(
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(Harness, {});
+      yield* showToast({ message: "Échec", tone: "danger" });
+      yield* showToast({ message: "OK", tone: "success" });
+      yield* showToast({ message: "Info", tone: "neutral" });
+      yield* TestHost.settle;
+      yield* play
+        .expect(
+          Locator.inside(
+            Locator.attr("data-type", "success"),
+            Locator.attr("class", "toast-icon toast-icon--success"),
+          ),
+        )
+        .toHaveAttributes({ "aria-hidden": "true" });
+      yield* play
+        .expect(
+          Locator.inside(
+            Locator.attr("data-type", "danger"),
+            Locator.attr("class", "toast-icon toast-icon--danger"),
+          ),
+        )
+        .toHaveAttributes({ "aria-hidden": "true" });
+      yield* play
+        .expect(Locator.inside(Locator.attr("data-type", "neutral"), Locator.tag("svg")))
+        .toHaveCount(1);
+    }).pipe(Effect.scoped, Effect.provide(provided)),
+  ));

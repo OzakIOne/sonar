@@ -87,19 +87,14 @@
   line-height: var(--leading-snug);
   overflow-wrap: anywhere;
 }
-.toast[data-type="success"] .toast-message::before,
-.toast[data-type="danger"] .toast-message::before {
-  content: "";
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: var(--space-2);
-  border-radius: var(--radius-full);
-  background: var(--success);
-  vertical-align: 1px;
+.toast-icon {
+  flex: none;
 }
-.toast[data-type="danger"] .toast-message::before {
-  background: var(--danger);
+.toast-icon--success {
+  color: var(--success);
+}
+.toast-icon--danger {
+  color: var(--danger);
 }
 .toast-action,
 .toast-close {
@@ -317,6 +312,7 @@
 }
 .menu-item--sub::after {
   content: "›";
+  content: "›" / "";
   position: absolute;
   right: var(--space-3);
   top: 50%;
@@ -353,5 +349,17 @@
   .menu-popup[data-starting-style],
   .menu-popup[data-ending-style] {
     transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .toast,
+  .confirm-dialog-popup,
+  .menu-popup {
+    border: 1px solid CanvasText;
+  }
+  .menu-item[data-highlighted] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }

@@ -68,6 +68,7 @@
 }
 .player-album::before {
   content: "·";
+  content: "·" / "";
   margin-right: var(--space-1);
   color: var(--fg-subtle);
 }
@@ -310,7 +311,6 @@
   height: 16px;
   appearance: none;
   background: none;
-  accent-color: var(--accent);
   cursor: pointer;
 }
 .player-range--overlay {
@@ -1090,5 +1090,23 @@
   .player-btn--play.loading::before {
     animation: none;
     border-color: var(--accent);
+  }
+}
+
+@media (forced-colors: active) {
+  .player-panel {
+    border: 1px solid CanvasText;
+  }
+  .player-btn--play {
+    border: 1px solid ButtonText;
+  }
+  .player-seek-track {
+    border: 1px solid ButtonBorder;
+  }
+  .player-seek-played {
+    border-top: 4px solid Highlight;
+  }
+  .player-seek-thumb {
+    border: 2px solid Highlight;
   }
 }

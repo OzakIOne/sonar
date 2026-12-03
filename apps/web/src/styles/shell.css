@@ -527,3 +527,10 @@
     opacity: 0;
   }
 }
+
+@media (forced-colors: active) {
+  .palette,
+  .sheet {
+    border: 1px solid CanvasText;
+  }
+}

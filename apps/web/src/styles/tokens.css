@@ -1,5 +1,6 @@
 :root {
   color-scheme: dark;
+  accent-color: var(--accent);
 
   --surface-0: #0b0c0e;
   --surface-1: #111317;
@@ -119,5 +120,25 @@
 @media (max-width: 760px) {
   :root {
     --player-height: 64px;
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    --fg: CanvasText;
+    --fg-muted: CanvasText;
+    --fg-subtle: GrayText;
+    --surface-0: Canvas;
+    --surface-1: Canvas;
+    --surface-2: Canvas;
+    --surface-3: Canvas;
+    --surface-overlay: Canvas;
+    --border-subtle: ButtonBorder;
+    --border: ButtonBorder;
+    --border-strong: CanvasText;
+    --accent: Highlight;
+    --accent-hover: Highlight;
+    --accent-fg: HighlightText;
+    --focus-ring: Highlight;
   }
 }

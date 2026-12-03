@@ -223,7 +223,7 @@ const trackLyricsRoute = HttpRouter.add(
       const config = yield* ServerConfig;
       yield* requireUser(request, config);
       const { trackId } = yield* trackFavoritePath;
-      const lyrics = yield* getTrackLyrics(trackId);
+      const lyrics = yield* getTrackLyrics({ trackId, offline: config.lyricsOffline });
       if (lyrics === null) {
         return yield* Effect.fail(httpError(404, "track_not_found", "Unknown track"));
       }

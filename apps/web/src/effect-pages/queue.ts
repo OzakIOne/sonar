@@ -286,7 +286,12 @@ export const WatchQueueDrag = Mount.makeStream("WatchQueueDrag", {}, (container:
         };
 
         const onDragLeave = (event: DragEvent): void => {
-          if (event.target === hovered) clearHovered();
+          if (
+            hovered !== null &&
+            (!(event.relatedTarget instanceof Node) || !hovered.contains(event.relatedTarget))
+          ) {
+            clearHovered();
+          }
         };
 
         const onDrop = (event: DragEvent): void => {

@@ -61,7 +61,8 @@ const targetExists = (input: {
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     if (input.targetType === "track") {
-      const rows = yield* sql<{ id: string }>`SELECT id FROM tracks WHERE id = ${input.targetId}`;
+      const rows = yield* sql<{ id: string }>`
+        SELECT id FROM tracks WHERE id = ${input.targetId} AND missing = 0`;
       return rows.length > 0;
     }
     if (input.targetType === "album") {
@@ -166,7 +167,7 @@ export const resolvePublicShare = (token: string) =>
         SELECT t.id, t.title, t.duration_ms, COALESCE(al.title, '') AS album_title
         FROM tracks t
         LEFT JOIN albums al ON al.id = t.album_id
-        WHERE t.id = ${link.target_id}`;
+        WHERE t.id = ${link.target_id} AND t.missing = 0`;
       const track = tracks[0];
       if (track === undefined) return null;
       const artistMap = yield* artistsOfTracks([track.id]);

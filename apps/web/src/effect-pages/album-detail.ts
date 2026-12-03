@@ -9,6 +9,7 @@ import { artistHref } from "./album-tile.ts";
 import { CoverArt } from "./cover-art.ts";
 import { ApiFailure, decodeInto, fetchFailure } from "./queries.ts";
 import { AlbumDetail as AlbumDetailSchema } from "./schemas.ts";
+import { ShareButton } from "./share-button.ts";
 import { TagEditor, trackTagsInvalidation } from "./tag-editor.ts";
 import { CollectionActions, TrackList } from "./track-list.ts";
 
@@ -130,6 +131,10 @@ const AlbumDetailPageNoDeps = Html.component({
               tracks: [...detail.tracks],
               ...(firstArtist !== undefined ? { artistId: firstArtist.id } : {}),
             },
+          }),
+          ShareButton(h, {
+            key: `album-share-${detail.id}`,
+            props: { targetType: "album", targetId: detail.id },
           }),
         ),
       ),

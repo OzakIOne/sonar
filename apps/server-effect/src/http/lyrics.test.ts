@@ -31,10 +31,8 @@ describe("lyrics parser & HTTP API", () => {
   let cookie = "";
   let handle: (request: Request) => Promise<Response>;
   let dispose: () => Promise<void>;
-  const previousOffline = process.env["SONAR_LYRICS_OFFLINE"];
 
   beforeEach(async () => {
-    process.env["SONAR_LYRICS_OFFLINE"] = "1";
     dir = await mkdtemp(join(tmpdir(), "sonar-lyrics-"));
     filename = join(dir, `db-${randomUUID()}.db`);
     const audioPath = join(dir, "01 Nuit Blanche.flac");
@@ -65,7 +63,11 @@ describe("lyrics parser & HTTP API", () => {
       }).pipe(Effect.provide(databaseLayer({ filename }))),
     );
 
-    const built = createWebHandler({ filename, secret: "lyrics-secret" });
+    const built = createWebHandler({
+      filename,
+      secret: "lyrics-secret",
+      config: { lyricsOffline: true },
+    });
     handle = built.handler;
     dispose = built.dispose;
     const setup = await handle(
@@ -77,8 +79,6 @@ describe("lyrics parser & HTTP API", () => {
   });
 
   afterEach(async () => {
-    if (previousOffline === undefined) delete process.env["SONAR_LYRICS_OFFLINE"];
-    else process.env["SONAR_LYRICS_OFFLINE"] = previousOffline;
     await dispose();
     await rm(dir, { recursive: true, force: true });
   });

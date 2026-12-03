@@ -14,6 +14,7 @@ import { ConfirmDialog } from "./confirm-dialog.ts";
 import { CoverArt } from "./cover-art.ts";
 import { DownloadButton } from "./download-button.ts";
 import { LoadError } from "./page-kit.ts";
+import { ShareButton } from "./share-button.ts";
 import {
   MoveDirection,
   PlaylistMove,
@@ -739,6 +740,10 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
             .disabled(items.length === 0)
             .on("click", PlaylistDetailMessage.ClickedShuffle())
             .children(t("playlist.detail.shuffle")),
+          ShareButton(h, {
+            key: `playlist-share-${playlist.id}`,
+            props: { targetType: "playlist", targetId: playlist.id },
+          }),
           menu,
         ),
       ),

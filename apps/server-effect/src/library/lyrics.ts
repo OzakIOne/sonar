@@ -90,8 +90,9 @@ const fetchLrclib = async (input: {
   readonly artist: string;
   readonly album: string;
   readonly durationMs: number;
+  readonly offline: boolean;
 }): Promise<{ readonly synced: string | null; readonly plain: string | null } | null> => {
-  if (process.env["SONAR_LYRICS_OFFLINE"] === "1") return null;
+  if (input.offline) return null;
   const params = new URLSearchParams({
     track_name: input.title,
     artist_name: input.artist,
@@ -116,7 +117,7 @@ const fetchLrclib = async (input: {
   }
 };
 
-export const getTrackLyrics = (trackId: string) =>
+export const getTrackLyrics = (input: { readonly trackId: string; readonly offline: boolean }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<{
@@ -144,7 +145,7 @@ export const getTrackLyrics = (trackId: string) =>
         ), '') AS artist_name
       FROM tracks t
       LEFT JOIN albums al ON al.id = t.album_id
-      WHERE t.id = ${trackId}`;
+      WHERE t.id = ${input.trackId}`;
 
     const track = rows[0];
     if (track === undefined) return null;
@@ -172,6 +173,7 @@ export const getTrackLyrics = (trackId: string) =>
         artist: track.artist_name,
         album: track.album_title,
         durationMs: track.duration_ms,
+        offline: input.offline,
       }),
     );
     if (remote !== null) {

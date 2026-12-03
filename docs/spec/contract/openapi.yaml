@@ -589,7 +589,11 @@ paths:
           content:
             text/html:
               schema: { type: string }
-        "404": { $ref: "#/components/responses/NotFound" }
+        "404":
+          description: Share link not found or expired.
+          content:
+            text/html:
+              schema: { type: string }
         "500": { $ref: "#/components/responses/InternalServerError" }
   /api/v1/search:
     get:

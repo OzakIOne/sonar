@@ -189,4 +189,35 @@ describe("public share links & Open Graph HTML", () => {
     expect((await handle(req("GET", `/api/v1/public/shares/${token}`))).status).toBe(404);
     expect((await handle(req("GET", `/share/${token}`))).status).toBe(404);
   });
+
+  test("shares tracks, rejects expired links, and sanitizes forwarded headers for og:url", async () => {
+    const trackShareResp = await handle(
+      req("POST", "/api/v1/shares", {
+        cookie,
+        csrf,
+        body: { targetType: "track", targetId: TRACK_ID },
+      }),
+    );
+    expect(trackShareResp.status).toBe(201);
+    const trackToken = readStringField(await trackShareResp.json(), "token");
+
+    const hostile = new Request(`http://sonar.test/share/${trackToken}`, {
+      headers: {
+        "x-forwarded-proto": "javascript, https",
+        "x-forwarded-host": "evil.com/path",
+      },
+    });
+    const html = await (await handle(hostile)).text();
+    expect(html).toContain('property="og:type" content="music.song"');
+    expect(html).toContain(`property="og:url" content="http://sonar.local/share/${trackToken}"`);
+
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`UPDATE share_links SET expires_at = '2020-01-01T00:00:00.000Z' WHERE token = ${trackToken}`;
+      }).pipe(Effect.provide(databaseLayer({ filename }))),
+    );
+    expect((await handle(req("GET", `/api/v1/public/shares/${trackToken}`))).status).toBe(404);
+    expect((await handle(req("GET", `/share/${trackToken}`))).status).toBe(404);
+  });
 });

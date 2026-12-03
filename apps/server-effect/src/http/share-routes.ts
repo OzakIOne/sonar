@@ -109,6 +109,21 @@ const getPublicShareRoute = HttpRouter.add(
   ),
 );
 
+const SAFE_HOST_RE = /^[A-Za-z0-9.-]+(?::\d{1,5})?$/;
+
+const canonicalOriginOf = (headers: Readonly<Record<string, string | undefined>>): string => {
+  const rawProto = (headers["x-forwarded-proto"] ?? "").split(",")[0]?.trim().toLowerCase();
+  const proto = rawProto === "https" ? "https" : "http";
+  const forwardedHost = (headers["x-forwarded-host"] ?? "").split(",")[0]?.trim() ?? "";
+  const directHost = (headers["host"] ?? "").trim();
+  const host = SAFE_HOST_RE.test(forwardedHost)
+    ? forwardedHost
+    : SAFE_HOST_RE.test(directHost)
+      ? directHost
+      : "sonar.local";
+  return `${proto}://${host}`;
+};
+
 const renderPublicShareRoute = HttpRouter.add(
   "GET",
   "/share/:token",
@@ -123,9 +138,7 @@ const renderPublicShareRoute = HttpRouter.add(
           { status: 404, contentType: "text/html; charset=utf-8" },
         );
       }
-      const host = request.headers["host"] ?? "sonar.local";
-      const proto = request.headers["x-forwarded-proto"] ?? "http";
-      const canonicalUrl = `${proto}://${host}/share/${encodeURIComponent(token)}`;
+      const canonicalUrl = `${canonicalOriginOf(request.headers)}/share/${encodeURIComponent(token)}`;
       return HttpServerResponse.text(renderPublicShareHtml(resolved, canonicalUrl), {
         status: 200,
         contentType: "text/html; charset=utf-8",

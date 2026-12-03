@@ -95,6 +95,7 @@ export const PlayerBarMessage = UiSchema.TaggedEnum({
     position: Schema.Number,
     buffered: Schema.Number,
     volume: Schema.Number,
+    volumeBoost: Schema.Boolean,
     muted: Schema.Boolean,
     rate: Schema.Number,
     shuffle: Schema.Boolean,
@@ -439,6 +440,7 @@ const changeMessage = (state: PlayerState): PlayerEvents => {
     position: state.position,
     buffered: state.buffered,
     volume: state.volume,
+    volumeBoost: state.volumeBoost,
     muted: state.muted,
     rate: state.rate,
     shuffle: state.shuffle,
@@ -570,6 +572,7 @@ const PlayerBarDefinition = Html.component({
     position: Schema.Number,
     buffered: Schema.Number,
     volume: Schema.Number,
+    volumeBoost: Schema.Boolean,
     muted: Schema.Boolean,
     rate: Schema.Number,
     shuffle: Schema.Boolean,
@@ -600,6 +603,7 @@ const PlayerBarDefinition = Html.component({
       position: state.position,
       buffered: state.buffered,
       volume: state.volume,
+      volumeBoost: state.volumeBoost,
       muted: state.muted,
       rate: state.rate,
       shuffle: state.shuffle,
@@ -940,7 +944,7 @@ const PlayerBarDefinition = Html.component({
         .class("player-range", "player-volume")
         .attr("type", "range")
         .attr("min", "0")
-        .attr("max", "1")
+        .attr("max", model.volumeBoost ? "2" : "1")
         .attr("step", "0.01")
         .attr("aria-label", t("player.volume"))
         .attr(

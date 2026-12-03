@@ -42,6 +42,12 @@ export const settingsCatalog = defineCatalog({
     "settings.notifications.denied":
       "Refusées dans le navigateur. Autorise-les dans les réglages du navigateur pour les activer.",
     "settings.notifications.unsupported": "Non prises en charge par ce navigateur.",
+    "settings.volumeBoost.title": "Amplification du volume",
+    "settings.volumeBoost.hint": "Autorise le volume jusqu'à 200 % via Web Audio.",
+    "settings.volumeBoost.enable": "Activer",
+    "settings.volumeBoost.disable": "Désactiver",
+    "settings.volumeBoost.on": "Activée (plafond à 200 %).",
+    "settings.volumeBoost.off": "Désactivée (plafond à 100 %).",
     "settings.scrobbling": "Scrobble",
     "settings.scrobbling.hint":
       "Désactivé par défaut. Tes identifiants restent chiffrés sur ton serveur.",
@@ -130,6 +136,12 @@ export const settingsCatalog = defineCatalog({
     "settings.notifications.denied":
       "Blocked in this browser. Allow notifications in browser settings to turn them on.",
     "settings.notifications.unsupported": "Not supported by this browser.",
+    "settings.volumeBoost.title": "Volume boost",
+    "settings.volumeBoost.hint": "Allows volume up to 200% using Web Audio.",
+    "settings.volumeBoost.enable": "Turn on",
+    "settings.volumeBoost.disable": "Turn off",
+    "settings.volumeBoost.on": "Enabled (up to 200%).",
+    "settings.volumeBoost.off": "Disabled (up to 100%).",
     "settings.scrobbling": "Scrobbling",
     "settings.scrobbling.hint": "Off by default. Your credentials stay encrypted on your server.",
     "settings.scrobbling.toggle": "Send my plays",

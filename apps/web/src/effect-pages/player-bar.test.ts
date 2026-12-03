@@ -31,6 +31,7 @@ const reading = (overrides: Partial<Parameters<typeof PlayerBarMessage.ReadPlaye
     position: 20,
     buffered: 60,
     volume: 0.5,
+    volumeBoost: false,
     muted: false,
     rate: 1,
     shuffle: false,

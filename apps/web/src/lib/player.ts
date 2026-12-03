@@ -29,6 +29,7 @@ export interface PlayerState {
   readonly position: number;
   readonly buffered: number;
   readonly volume: number;
+  readonly volumeBoost: boolean;
   readonly muted: boolean;
   readonly rate: number;
   readonly shuffle: boolean;
@@ -37,7 +38,10 @@ export interface PlayerState {
 }
 
 const VOLUME_KEY = "sonar.player.volume";
+const VOLUME_BOOST_KEY = "sonar.player.volume-boost";
 const MUTED_KEY = "sonar.player.muted";
+const MAX_NORMAL_VOLUME = 1;
+const MAX_BOOSTED_VOLUME = 2;
 const RATE_KEY = "sonar.player.rate";
 const SHUFFLE_KEY = "sonar.player.shuffle";
 const REPEAT_KEY = "sonar.player.repeat";
@@ -67,7 +71,10 @@ const shuffledOrder = (length: number, first: number): ReadonlyArray<number> => 
   ...shuffleIndices(identityOrder(length).filter((index) => index !== first)),
 ];
 
-const clampVolume = (value: number): number => Math.min(1, Math.max(0, value));
+const maxVolumeFor = (boost: boolean): number => (boost ? MAX_BOOSTED_VOLUME : MAX_NORMAL_VOLUME);
+
+const clampVolume = (value: number, boost: boolean): number =>
+  Math.min(maxVolumeFor(boost), Math.max(0, value));
 
 const clampRate = (value: number): number => (RATES.includes(value) ? value : 1);
 
@@ -103,11 +110,13 @@ const forget = (key: string): void => {
   }
 };
 
-const storedVolume = (): number => {
+const storedVolumeBoost = (): boolean => storedValue(VOLUME_BOOST_KEY) === "true";
+
+const storedVolume = (boost: boolean): number => {
   const raw = storedValue(VOLUME_KEY);
   if (raw === null) return 1;
   const parsed = Number(raw);
-  return Number.isFinite(parsed) ? clampVolume(parsed) : 1;
+  return Number.isFinite(parsed) ? clampVolume(parsed, boost) : 1;
 };
 
 const storedMuted = (): boolean => storedValue(MUTED_KEY) === "true";
@@ -183,13 +192,15 @@ const storedQueue = (): RestoredQueue => {
 const scrobbleThreshold = (track: CompactTrack): number => Math.min(240, track.durationMs / 2000);
 
 const restored = storedQueue();
+const initialBoost = storedVolumeBoost();
 
 const initialState: PlayerState = {
   ...restored,
   playing: false,
   status: "idle",
   buffered: 0,
-  volume: storedVolume(),
+  volume: storedVolume(initialBoost),
+  volumeBoost: initialBoost,
   muted: storedMuted(),
   rate: storedRate(),
   shuffle: storedShuffle(),
@@ -274,6 +285,8 @@ const at = (state: PlayerState, order: ReadonlyArray<number>, cursor: number): P
 });
 
 let audio: HTMLAudioElement | undefined;
+let audioContext: AudioContext | undefined;
+let gainNode: GainNode | undefined;
 let source: string | undefined;
 let generation = 0;
 let loadedTrackId: string | null = currentOf(initialState)?.id ?? null;
@@ -297,11 +310,43 @@ const markPlaying = (value: boolean): void => {
   mediaSession.playbackState = value ? "playing" : "paused";
 };
 
+const ensureGainNode = (element: HTMLAudioElement): GainNode | undefined => {
+  if (gainNode !== undefined) return gainNode;
+  if (typeof AudioContext === "undefined") return undefined;
+  try {
+    const context = new AudioContext();
+    const mediaSource = context.createMediaElementSource(element);
+    const gain = context.createGain();
+    mediaSource.connect(gain);
+    gain.connect(context.destination);
+    audioContext = context;
+    gainNode = gain;
+    return gain;
+  } catch {
+    return undefined;
+  }
+};
+
+const resumeAudioContext = (): void => {
+  if (audioContext?.state === "suspended") {
+    void audioContext.resume().catch(() => undefined);
+  }
+};
+
 const applyOutput = (state: PlayerState): void => {
   if (audio === undefined) return;
-  audio.volume = state.volume;
   audio.muted = state.muted;
   audio.playbackRate = state.rate;
+  if (state.volume > MAX_NORMAL_VOLUME && gainNode === undefined) {
+    ensureGainNode(audio);
+  }
+  if (gainNode !== undefined) {
+    audio.volume = MAX_NORMAL_VOLUME;
+    gainNode.gain.value = state.muted ? 0 : state.volume;
+    if (state.playing) resumeAudioContext();
+    return;
+  }
+  audio.volume = Math.min(MAX_NORMAL_VOLUME, Math.max(0, state.volume));
 };
 
 const releaseSource = (): void => {
@@ -380,6 +425,7 @@ const playElement = (): void => {
   if (pendingLoad) return;
   const element = audio;
   if (element === undefined) return;
+  resumeAudioContext();
   void element.play().catch(() => markPlaying(false));
 };
 
@@ -522,9 +568,6 @@ const bindAudio = (): HTMLAudioElement | undefined => {
   if (audio !== undefined) return audio;
   const created = new Audio();
   created.preload = "metadata";
-  created.volume = read().volume;
-  created.muted = read().muted;
-  created.playbackRate = read().rate;
   created.addEventListener("play", () => {
     if (created.paused || pendingLoad || awaitingSource || expireSleepTimer()) return;
     pausedAtDeadline = false;
@@ -572,6 +615,7 @@ const bindAudio = (): HTMLAudioElement | undefined => {
     advance();
   });
   audio = created;
+  applyOutput(read());
   bindMediaSession();
   return created;
 };
@@ -691,6 +735,7 @@ const syncAudio = (offlineUrl?: string): void => {
 
 const fold = (state: PlayerState): CompactTrack | null => currentOf(state);
 const folded = stateAtom.pipe(Atom.map(fold));
+const volumeBoostAtom = stateAtom.pipe(Atom.map((state) => state.volumeBoost));
 
 const snapshots = (): Stream.Stream<PlayerState> =>
   AtomRegistry.toStream(playerRegistry, stateAtom);
@@ -711,6 +756,10 @@ export const player = {
   position: (): number => read().position,
   buffered: (): number => read().buffered,
   volume: (): number => read().volume,
+  volumeBoost: (): boolean => read().volumeBoost,
+  maxVolume: (): number => maxVolumeFor(read().volumeBoost),
+  volumeBoostChanges: (): Stream.Stream<boolean> =>
+    AtomRegistry.toStream(playerRegistry, volumeBoostAtom),
   muted: (): boolean => read().muted,
   rate: (): number => read().rate,
   shuffle: (): boolean => read().shuffle,
@@ -928,9 +977,19 @@ export const cycleRepeat = (): void => {
 };
 
 export const setVolume = (value: number): void => {
-  const volume = clampVolume(value);
+  const volume = clampVolume(value, read().volumeBoost);
   persist(VOLUME_KEY, String(volume));
   write((state) => ({ ...state, volume, muted: volume > 0 ? false : state.muted }));
+  applyOutput(read());
+};
+
+export const setVolumeBoost = (enabled: boolean): void => {
+  if (enabled) persist(VOLUME_BOOST_KEY, "true");
+  else forget(VOLUME_BOOST_KEY);
+  const before = read();
+  const volume = clampVolume(before.volume, enabled);
+  if (volume !== before.volume) persist(VOLUME_KEY, String(volume));
+  write((state) => ({ ...state, volumeBoost: enabled, volume }));
   applyOutput(read());
 };
 

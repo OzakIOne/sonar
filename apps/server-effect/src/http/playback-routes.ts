@@ -34,15 +34,15 @@ const SnapshotBody = Schema.Struct({
   wasPlaying: Schema.Boolean,
 });
 
-const ConfirmHandoffBody = Schema.Struct({
+const ConfirmHandoffEnvelope = Schema.Struct({
   requestId: Schema.String,
   controlVersion: Schema.Number,
-  snapshot: SnapshotBody,
+  snapshot: Schema.Unknown,
 });
 
 const RemoteCommandBody = Schema.Struct({
   action: Schema.Literals(["play", "pause", "next", "previous", "seek"]),
-  positionMs: Schema.optional(Schema.Number),
+  positionMs: Schema.optional(Schema.NullOr(Schema.Number)),
 });
 
 const offerIdPath = HttpRouter.schemaPathParams(Schema.Struct({ offerId: Schema.String }));
@@ -59,16 +59,15 @@ const parseIntQueryParam = (
   min: number,
   max: number,
   label: string,
+  code: string,
 ) => {
   if (value === null || value === "") return Effect.succeed(fallback);
   if (!/^\d+$/.test(value)) {
-    return Effect.fail(httpError(422, "invalid_query", `${label} must be an integer`));
+    return Effect.fail(httpError(422, code, `${label} must be an integer`));
   }
   const parsed = Number.parseInt(value, 10);
   if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) {
-    return Effect.fail(
-      httpError(422, "invalid_query", `${label} must be between ${min} and ${max}`),
-    );
+    return Effect.fail(httpError(422, code, `${label} must be between ${min} and ${max}`));
   }
   return Effect.succeed(parsed);
 };
@@ -113,13 +112,21 @@ const listOffersRoute = HttpRouter.add(
         proof: request.headers[PLAYER_PROOF_HEADER],
       });
       const url = parseUrl(request);
-      const limit = yield* parseIntQueryParam(url.searchParams.get("limit"), 50, 1, 100, "limit");
+      const limit = yield* parseIntQueryParam(
+        url.searchParams.get("limit"),
+        50,
+        1,
+        200,
+        "limit",
+        "invalid_limit",
+      );
       const offset = yield* parseIntQueryParam(
         url.searchParams.get("offset"),
         0,
         0,
         1_000_000,
         "offset",
+        "invalid_offset",
       );
       const result = yield* listPlaybackOffers({
         userId: session.user.id,
@@ -205,7 +212,7 @@ const requestHandoffRoute = HttpRouter.add(
       const body = yield* Schema.decodeUnknownEffect(RequestHandoffBody)(raw).pipe(
         Effect.mapError(() => httpError(422, "invalid_body", "Invalid handoff request body")),
       );
-      if (!Number.isInteger(body.controlVersion) || body.controlVersion < 1) {
+      if (!Number.isSafeInteger(body.controlVersion) || body.controlVersion < 1) {
         return yield* Effect.fail(
           httpError(422, "invalid_body", "controlVersion must be a positive integer"),
         );
@@ -242,27 +249,30 @@ const confirmHandoffRoute = HttpRouter.add(
         );
       }
       const raw = yield* parseJsonBody(request);
-      const body = yield* Schema.decodeUnknownEffect(ConfirmHandoffBody)(raw).pipe(
-        Effect.mapError(() =>
-          httpError(422, "invalid_playback_snapshot", "Invalid handoff confirmation body"),
-        ),
+      const envelope = yield* Schema.decodeUnknownEffect(ConfirmHandoffEnvelope)(raw).pipe(
+        Effect.mapError(() => httpError(422, "invalid_body", "Invalid handoff confirmation body")),
       );
       if (
-        !isUuid(body.requestId) ||
-        !Number.isInteger(body.controlVersion) ||
-        body.controlVersion < 1
+        !isUuid(envelope.requestId) ||
+        !Number.isSafeInteger(envelope.controlVersion) ||
+        envelope.controlVersion < 1
       ) {
         return yield* Effect.fail(
           httpError(422, "invalid_body", "requestId and controlVersion must be valid"),
         );
       }
+      const snapshot = yield* Schema.decodeUnknownEffect(SnapshotBody)(envelope.snapshot).pipe(
+        Effect.mapError(() =>
+          httpError(422, "invalid_playback_snapshot", "Invalid playback snapshot payload"),
+        ),
+      );
       const granted = yield* confirmPlaybackHandoff({
         userId: session.user.id,
         caller: player,
         offerId,
-        requestId: body.requestId,
-        controlVersion: body.controlVersion,
-        snapshot: body.snapshot,
+        requestId: envelope.requestId,
+        controlVersion: envelope.controlVersion,
+        snapshot,
       });
       return yield* HttpServerResponse.json(granted);
     }),
@@ -293,12 +303,14 @@ const remoteCommandRoute = HttpRouter.add(
       const body = yield* Schema.decodeUnknownEffect(RemoteCommandBody)(raw).pipe(
         Effect.mapError(() => httpError(422, "invalid_body", "Invalid remote command body")),
       );
+      const positionMs =
+        body.positionMs === undefined || body.positionMs === null ? undefined : body.positionMs;
       const ack = yield* sendPlaybackRemoteCommand({
         userId: session.user.id,
         caller: player,
         offerId,
         action: body.action,
-        ...(body.positionMs === undefined ? {} : { positionMs: body.positionMs }),
+        ...(positionMs === undefined ? {} : { positionMs }),
       });
       return yield* HttpServerResponse.json(ack, { status: 202 });
     }),
@@ -313,9 +325,7 @@ const streamEventsRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       const session = yield* requireUser(request, config);
-      const url = parseUrl(request);
-      const proof =
-        request.headers[PLAYER_PROOF_HEADER] ?? url.searchParams.get("proof") ?? undefined;
+      const proof = request.headers[PLAYER_PROOF_HEADER];
       const player = yield* authenticatePlaybackPlayer({
         userId: session.user.id,
         sessionId: session.session.session_id,
@@ -326,30 +336,50 @@ const streamEventsRoute = HttpRouter.add(
         evaluate: () => {
           let unsubscribe: (() => void) | null = null;
           let heartbeat: ReturnType<typeof setInterval> | null = null;
+          const cleanup = (): void => {
+            if (unsubscribe !== null) {
+              unsubscribe();
+              unsubscribe = null;
+            }
+            if (heartbeat !== null) {
+              clearInterval(heartbeat);
+              heartbeat = null;
+            }
+          };
           return new ReadableStream<Uint8Array>({
             start: (controller) => {
               controller.enqueue(encoder.encode(": connected\n\n"));
-              unsubscribe = subscribePlaybackEvents(session.user.id, player.id, (event) => {
-                try {
-                  controller.enqueue(
-                    encoder.encode(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`),
-                  );
-                } catch {
-                  // Stream already closed by client
-                }
-              });
+              unsubscribe = subscribePlaybackEvents(
+                session.user.id,
+                session.session.session_id,
+                player.id,
+                (event) => {
+                  try {
+                    controller.enqueue(
+                      encoder.encode(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`),
+                    );
+                  } catch {
+                    cleanup();
+                  }
+                },
+                () => {
+                  cleanup();
+                  try {
+                    controller.close();
+                  } catch {
+                    // Already closed
+                  }
+                },
+              );
               heartbeat = setInterval(() => {
                 try {
                   controller.enqueue(encoder.encode(": ping\n\n"));
                 } catch {
-                  if (heartbeat !== null) clearInterval(heartbeat);
+                  cleanup();
                 }
               }, 25_000);
             },
-            cancel: () => {
-              if (unsubscribe !== null) unsubscribe();
-              if (heartbeat !== null) clearInterval(heartbeat);
-            },
+            cancel: cleanup,
           });
         },
         onError: (cause) => ({ _tag: "SseStreamError" as const, cause }),

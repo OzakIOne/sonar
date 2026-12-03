@@ -271,7 +271,6 @@ export const PublicShare = Schema.Struct({
 
 export const PlaybackPlayerRegistration = Schema.Struct({
   playerId: Uuid,
-  name: Schema.String,
   proof: Schema.String,
 });
 
@@ -667,6 +666,25 @@ type _OpenApiChecks = RequireAllTrue<
     AssertCompatible<typeof PluginActionResult.Type, OpenApiSchemas["PluginActionResult"]>,
     AssertCompatible<typeof SearchResponse.Type, OpenApiSchemas["SearchResponse"]>,
     AssertCompatible<typeof QueryResult.Type, OpenApiSchemas["QueryResult"]>,
+    AssertCompatible<
+      typeof PlaybackPlayerRegistration.Type,
+      OpenApiSchemas["PlaybackPlayerRegistration"]
+    >,
+    AssertCompatible<typeof PlaybackSnapshot.Type, OpenApiSchemas["PlaybackSnapshot"]>,
+    AssertCompatible<typeof PlaybackOffered.Type, OpenApiSchemas["PlaybackOffered"]>,
+    AssertCompatible<typeof PlaybackPending.Type, OpenApiSchemas["PlaybackPending"]>,
+    AssertCompatible<typeof PlaybackGranted.Type, OpenApiSchemas["PlaybackGranted"]>,
+    AssertCompatible<typeof PlaybackExpired.Type, OpenApiSchemas["PlaybackExpired"]>,
+    AssertCompatible<typeof PlaybackHandoff.Type, OpenApiSchemas["PlaybackHandoff"]>,
+    AssertCompatible<
+      typeof RequestedPlaybackHandoff.Type,
+      OpenApiSchemas["RequestedPlaybackHandoff"]
+    >,
+    AssertCompatible<typeof PlaybackOfferList.Type, OpenApiSchemas["PlaybackOfferList"]>,
+    AssertCompatible<
+      typeof PlaybackRemoteCommandAck.Type,
+      OpenApiSchemas["PlaybackRemoteCommandAck"]
+    >,
   ]
 >;
 export type OpenApiSchemaProof = _OpenApiChecks;

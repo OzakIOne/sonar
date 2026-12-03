@@ -90,10 +90,14 @@ describe("P4 playback handoff HTTP & SSE conformance", () => {
     expect(res.status).toBe(201);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     const json: unknown = await res.json();
+    expect(Object.keys(typeof json === "object" && json !== null ? json : {}).sort()).toEqual([
+      "playerId",
+      "proof",
+    ]);
     return {
       ...session,
       playerId: readString(json, "playerId"),
-      name: readString(json, "name"),
+      name,
       proof: readString(json, "proof"),
     };
   };
@@ -199,6 +203,7 @@ describe("P4 playback handoff HTTP & SSE conformance", () => {
     const offer1: unknown = await created.json();
     const offerId = readString(offer1, "offerId");
     const expiresAt = readString(offer1, "expiresAt");
+    expect(expiresAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
     expect(readString(offer1, "state")).toBe("offered");
     expect(readNumber(offer1, "controlVersion")).toBe(1);
 
@@ -660,13 +665,22 @@ describe("P4 playback handoff HTTP & SSE conformance", () => {
     );
   });
 
-  test("12. SSE presence stream & remote control command delivery after grant", async () => {
+  test("12. SSE presence stream (header-only proof), remote command & logout revocation", async () => {
     const source = await registerPlayer(ownerSession1, "Source");
     const dest = await registerPlayer(ownerSession2, "Destination");
 
-    const sseRes = await handle(
+    // Proof in query string without header must be rejected (proof is never part of a URL)
+    const queryProofRes = await handle(
       req("GET", `/api/v1/playback/events?proof=${encodeURIComponent(dest.proof)}`, {
         cookie: dest.cookie,
+      }),
+    );
+    expect(queryProofRes.status).toBe(403);
+
+    const sseRes = await handle(
+      req("GET", "/api/v1/playback/events", {
+        cookie: dest.cookie,
+        proof: dest.proof,
       }),
     );
     expect(sseRes.status).toBe(200);
@@ -750,6 +764,9 @@ describe("P4 playback handoff HTTP & SSE conformance", () => {
     expect(cmdEvent).toContain("event: remote.command");
     expect(cmdEvent).toContain('"action":"pause"');
 
-    await reader.cancel();
+    // Revoking destination session closes its active SSE stream immediately
+    await handle(req("POST", "/api/v1/auth/logout", { cookie: dest.cookie, csrf: dest.csrf }));
+    const closed = await reader.read();
+    expect(closed.done).toBe(true);
   });
 });

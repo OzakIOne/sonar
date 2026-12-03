@@ -1,18 +1,15 @@
-import * as Atom from "effect/reactivity/Atom";
-import * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 import type { Track } from "@sonar/api-client";
+import { SonarApiError } from "@sonar/api-client";
 import type {
   PlaybackGranted as PlaybackGrantedSchema,
   PlaybackOffered as PlaybackOfferedSchema,
   PlaybackRemoteAction as PlaybackRemoteActionSchema,
 } from "@sonar/api-client/schemas";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import { api } from "./client.ts";
-
-type PlaybackGranted = typeof PlaybackGrantedSchema.Type;
-type PlaybackOffered = typeof PlaybackOfferedSchema.Type;
-type PlaybackRemoteAction = typeof PlaybackRemoteActionSchema.Type;
 import {
   applyHandoffSnapshot,
   next,
@@ -21,7 +18,12 @@ import {
   seekTo,
   stopForHandoff,
   togglePlay,
+  type HandoffPlaybackSnapshot,
 } from "./player.ts";
+
+type PlaybackGranted = typeof PlaybackGrantedSchema.Type;
+type PlaybackOffered = typeof PlaybackOfferedSchema.Type;
+type PlaybackRemoteAction = typeof PlaybackRemoteActionSchema.Type;
 
 export type HandoffPhase = "idle" | "offering" | "confirming" | "claiming" | "remote";
 
@@ -77,11 +79,16 @@ const write = (update: (state: HandoffState) => HandoffState): HandoffState => {
 };
 
 let proof: string | null = null;
-let eventSource: EventSource | null = null;
+let sseAbort: AbortController | null = null;
+let sseReconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let registerPromise: Promise<string | null> | null = null;
 let pendingClaimOfferId: string | null = null;
 let confirmingOfferId: string | null = null;
+let capturedForRequest: {
+  readonly key: string;
+  readonly snapshot: HandoffPlaybackSnapshot;
+} | null = null;
 const appliedGrants = new Set<string>();
 
 const OfferUpdatedEvent = Schema.Struct({
@@ -185,6 +192,7 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
     const status = await api.library.playback.getOffer(currentProof, offerId);
     if (status.state === "offered") return;
     if (status.state === "expired") {
+      capturedForRequest = null;
       stopPolling();
       write((state) => ({
         ...state,
@@ -195,6 +203,7 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
       return;
     }
     if (status.state === "granted") {
+      capturedForRequest = null;
       stopPolling();
       write((state) => ({
         ...state,
@@ -206,10 +215,12 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
       }));
       return;
     }
-    // status.state === "pending": stop local audio BEFORE confirming on server
+    // status.state === "pending": stop local audio BEFORE confirming on server, preserving snapshot across retries
     confirmingOfferId = offerId;
     write((state) => ({ ...state, phase: "confirming" }));
-    const snapshot = stopForHandoff();
+    const requestKey = `${offerId}:${status.requestId}`;
+    const snapshot =
+      capturedForRequest?.key === requestKey ? capturedForRequest.snapshot : stopForHandoff();
     if (snapshot === null) {
       confirmingOfferId = null;
       stopPolling();
@@ -221,6 +232,7 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
       }));
       return;
     }
+    capturedForRequest = { key: requestKey, snapshot };
     const granted = await api.library.playback.confirmHandoff(currentProof, offerId, {
       requestId: status.requestId,
       controlVersion: status.controlVersion,
@@ -232,6 +244,7 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
       },
     });
     confirmingOfferId = null;
+    capturedForRequest = null;
     stopPolling();
     write((state) => ({
       ...state,
@@ -244,9 +257,17 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
     }));
   } catch (err) {
     confirmingOfferId = null;
+    const terminal =
+      err instanceof SonarApiError &&
+      (err.status === 404 || err.status === 409 || err.status === 422);
+    if (terminal) {
+      capturedForRequest = null;
+      stopPolling();
+    }
     write((state) => ({
       ...state,
-      phase: state.activeOffer !== null ? "offering" : "idle",
+      phase: terminal ? "idle" : state.activeOffer !== null ? "offering" : "idle",
+      activeOffer: terminal ? null : state.activeOffer,
       error: err instanceof Error ? err.message : "handoff_failed",
     }));
   }
@@ -275,17 +296,24 @@ const checkDestinationClaim = async (offerId: string): Promise<void> => {
   }
 };
 
-const connectEvents = (currentProof: string): void => {
-  if (typeof EventSource === "undefined") return;
-  if (eventSource !== null) {
-    eventSource.close();
-    eventSource = null;
+const handleSseBlock = (block: string): void => {
+  let eventName = "";
+  const dataLines: string[] = [];
+  for (const rawLine of block.split("\n")) {
+    const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+    if (line.startsWith(":") || line.length === 0) continue;
+    if (line.startsWith("event:")) {
+      eventName = line.slice(6).trim();
+    } else if (line.startsWith("data:")) {
+      dataLines.push(line.slice(5).trim());
+    }
   }
-  const source = new EventSource(api.library.playback.eventsUrl(currentProof));
-  source.addEventListener("offer.updated", (rawEvent) => {
-    if (!(rawEvent instanceof MessageEvent) || typeof rawEvent.data !== "string") return;
-    try {
-      const parsed = Schema.decodeUnknownSync(OfferUpdatedEvent)(JSON.parse(rawEvent.data));
+  if (dataLines.length === 0) return;
+  const payloadText = dataLines.join("\n");
+  try {
+    const json: unknown = JSON.parse(payloadText);
+    if (eventName === "offer.updated") {
+      const parsed = Schema.decodeUnknownSync(OfferUpdatedEvent)(json);
       const state = read();
       if (
         parsed.state === "pending" &&
@@ -297,20 +325,68 @@ const connectEvents = (currentProof: string): void => {
         void checkDestinationClaim(parsed.offerId);
       }
       void refreshOffers();
-    } catch {
-      // Ignore malformed SSE frames
-    }
-  });
-  source.addEventListener("remote.command", (rawEvent) => {
-    if (!(rawEvent instanceof MessageEvent) || typeof rawEvent.data !== "string") return;
-    try {
-      const parsed = Schema.decodeUnknownSync(RemoteCommandEvent)(JSON.parse(rawEvent.data));
+    } else if (eventName === "remote.command") {
+      const parsed = Schema.decodeUnknownSync(RemoteCommandEvent)(json);
       executeRemoteCommand(parsed.action, parsed.positionMs);
-    } catch {
-      // Ignore malformed SSE frames
     }
-  });
-  eventSource = source;
+  } catch {
+    // Ignore malformed SSE frames
+  }
+};
+
+const stopEvents = (): void => {
+  if (sseReconnectTimer !== null) {
+    clearTimeout(sseReconnectTimer);
+    sseReconnectTimer = null;
+  }
+  if (sseAbort !== null) {
+    sseAbort.abort();
+    sseAbort = null;
+  }
+};
+
+const connectEvents = (currentProof: string): void => {
+  if (typeof fetch === "undefined") return;
+  stopEvents();
+  const controller = new AbortController();
+  sseAbort = controller;
+
+  const scheduleReconnect = (): void => {
+    if (controller.signal.aborted || proof !== currentProof) return;
+    sseReconnectTimer = setTimeout(() => {
+      sseReconnectTimer = null;
+      if (!controller.signal.aborted && proof === currentProof) {
+        connectEvents(currentProof);
+      }
+    }, 3000);
+  };
+
+  void (async () => {
+    try {
+      const response = await api.library.playback.openEvents(currentProof, controller.signal);
+      if (!response.ok || response.body === null) {
+        if (response.status !== 401 && response.status !== 403) scheduleReconnect();
+        return;
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (!controller.signal.aborted) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let boundary = buffer.indexOf("\n\n");
+        while (boundary !== -1) {
+          handleSseBlock(buffer.slice(0, boundary));
+          buffer = buffer.slice(boundary + 2);
+          boundary = buffer.indexOf("\n\n");
+        }
+      }
+      scheduleReconnect();
+    } catch {
+      scheduleReconnect();
+    }
+  })();
 };
 
 export const ensureRegistered = async (preferredName?: string): Promise<string | null> => {
@@ -325,7 +401,7 @@ export const ensureRegistered = async (preferredName?: string): Promise<string |
         ...state,
         registered: true,
         playerId: registration.playerId,
-        playerName: registration.name,
+        playerName: chosenName,
         error: null,
       }));
       connectEvents(registration.proof);
@@ -450,13 +526,11 @@ export const exitRemoteMode = (): void => {
 
 export const resetHandoff = (): void => {
   stopPolling();
-  if (eventSource !== null) {
-    eventSource.close();
-    eventSource = null;
-  }
+  stopEvents();
   proof = null;
   pendingClaimOfferId = null;
   confirmingOfferId = null;
+  capturedForRequest = null;
   appliedGrants.clear();
   handoffRegistry.set(handoffAtom, initialState());
 };

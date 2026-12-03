@@ -325,8 +325,16 @@ export const createClient = (options: ClientOptions) => {
           body,
           headers: { "x-sonar-playback-player": proof },
         }),
-      eventsUrl: (proof: string): string =>
-        `${baseUrl}/api/v1/playback/events?proof=${encodeURIComponent(proof)}`,
+      openEvents: (proof: string, signal?: AbortSignal): Promise<Response> =>
+        fetchImpl(`${baseUrl}/api/v1/playback/events`, {
+          method: "GET",
+          credentials,
+          headers: {
+            accept: "text/event-stream",
+            "x-sonar-playback-player": proof,
+          },
+          ...(signal === undefined ? {} : { signal }),
+        }),
     },
     setFavorite: (input: { readonly trackId: string; readonly favorite: boolean }) =>
       requestVoid({

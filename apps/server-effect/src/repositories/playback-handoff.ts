@@ -104,18 +104,22 @@ export type PlaybackSseEvent =
     };
 
 interface EventSubscriber {
+  readonly sessionId: string;
   readonly playerId: string;
   readonly send: (event: PlaybackSseEvent) => void;
+  readonly close: () => void;
 }
 
 const subscribersByUser = new Map<string, Set<EventSubscriber>>();
 
 export const subscribePlaybackEvents = (
   userId: string,
+  sessionId: string,
   playerId: string,
   send: (event: PlaybackSseEvent) => void,
+  close: () => void,
 ): (() => void) => {
-  const entry: EventSubscriber = { playerId, send };
+  const entry: EventSubscriber = { sessionId, playerId, send, close };
   let bucket = subscribersByUser.get(userId);
   if (bucket === undefined) {
     bucket = new Set();
@@ -128,6 +132,17 @@ export const subscribePlaybackEvents = (
     current.delete(entry);
     if (current.size === 0) subscribersByUser.delete(userId);
   };
+};
+
+export const disconnectPlaybackSession = (sessionId: string): void => {
+  for (const [userId, bucket] of subscribersByUser) {
+    for (const subscriber of bucket) {
+      if (subscriber.sessionId !== sessionId) continue;
+      bucket.delete(subscriber);
+      subscriber.close();
+    }
+    if (bucket.size === 0) subscribersByUser.delete(userId);
+  }
 };
 
 const publishPlaybackEvent = (
@@ -143,7 +158,7 @@ const publishPlaybackEvent = (
   }
 };
 
-const isoAt = (ms: number): string => new Date(ms).toISOString();
+const isoAt = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 
 const isRetained = (row: PlaybackOfferRow, nowMs: number): boolean => {
   if (row.state === "granted") {
@@ -266,7 +281,7 @@ export const registerPlaybackPlayer = (input: {
     yield* sql`
       INSERT INTO playback_players (id, user_id, session_id, name, proof_hash, created_at)
       VALUES (${playerId}, ${input.userId}, ${input.sessionId}, ${trimmed}, ${proofHash}, ${isoAt(nowMs)})`;
-    return { playerId, name: trimmed, proof };
+    return { playerId, proof };
   });
 
 export const authenticatePlaybackPlayer = (input: {
@@ -594,10 +609,10 @@ const validateSnapshotTracks = (snapshot: PlaybackSnapshot) =>
     if (
       snapshot.trackIds.length < 1 ||
       snapshot.trackIds.length > MAX_SNAPSHOT_TRACKS ||
-      !Number.isInteger(snapshot.currentIndex) ||
+      !Number.isSafeInteger(snapshot.currentIndex) ||
       snapshot.currentIndex < 0 ||
       snapshot.currentIndex >= snapshot.trackIds.length ||
-      !Number.isInteger(snapshot.positionMs) ||
+      !Number.isSafeInteger(snapshot.positionMs) ||
       snapshot.positionMs < 0
     ) {
       return yield* Effect.fail(

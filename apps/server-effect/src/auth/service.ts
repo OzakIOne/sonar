@@ -2,6 +2,7 @@ import { Clock, Effect, Option } from "effect";
 import { httpError } from "../http/problem.ts";
 import { nowIso, uuidv7 } from "../ids.ts";
 import * as sessions from "../repositories/sessions.ts";
+import { disconnectPlaybackSession } from "../repositories/playback-handoff.ts";
 import * as users from "../repositories/users.ts";
 import { hashPassword, verifyPassword } from "./password.ts";
 import { createSessionToken, hashToken } from "./tokens.ts";
@@ -206,7 +207,12 @@ export const loginAccount = (input: {
 
 export const logoutSession = (token: string) =>
   Effect.gen(function* () {
-    yield* sessions.deleteSession(hashToken(token));
+    const tokenHash = hashToken(token);
+    const existing = yield* sessions.findSession(tokenHash, nowIso());
+    yield* sessions.deleteSession(tokenHash);
+    if (Option.isSome(existing)) {
+      disconnectPlaybackSession(existing.value.session_id);
+    }
   });
 
 export const readMe = (token: string) =>

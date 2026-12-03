@@ -1229,9 +1229,19 @@ const PlayerBarDefinition = Html.component({
                 ),
                 timeline,
                 transport,
-                h.div
-                  .class("player-sheet-tools")
-                  .children(favorite("mobile"), rateButton, volumeGroup),
+                h.div.class("player-sheet-tools").children(
+                  favorite("mobile"),
+                  rateButton,
+                  h.button
+                    .attr("type", "button")
+                    .class("player-btn", model.devicesOpen && "active")
+                    .attr("aria-expanded", model.devicesOpen ? "true" : "false")
+                    .attr("aria-label", t("player.devices"))
+                    .attr("title", t("player.devices"))
+                    .on("click", PlayerBarMessage.ClickedDevices())
+                    .children(icon(h, devicesIcon)),
+                  volumeGroup,
+                ),
               ),
             ),
           ),

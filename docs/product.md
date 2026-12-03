@@ -37,6 +37,7 @@ La page d'accueil rassemble la bibliothèque en rayons horizontaux : « Réécou
 - La [file d'attente](spec/features/P2-queue-reorder.md) supporte les insertions (**Lire ensuite**, **Ajouter à la file**), le déplacement au clavier (`Alt+↑`/`Alt+↓`) et le glisser-déposer sur les morceaux à venir.
 - La [radio et les pistes similaires](spec/features/P2-similar-radio.md) classent les pistes par tags effectifs partagés, co-occurrence en playlists et artistes communs.
 - Les [liens de partage public](spec/features/P2-public-shares.md) (titre, album, playlist) servent une page HTML publique (`/share/{token}`) avec métadonnées Open Graph, révocable à tout moment.
+- Le [transfert d'écoute confirmé entre appareils](spec/features/P4-device-handoff.md) (voir [ADR-0015](adr/0015-confirm-device-handoff.md)) permet de proposer sa lecture depuis le panneau **Appareils**, de la reprendre sur un autre appareil après arrêt effectif de la source, puis de piloter la destination en mode télécommande via SSE (`/api/v1/playback/events`).
 - Les [raccourcis du lecteur](spec/features/P1-player-shortcuts.md) peuvent être modifiés ou désactivés dans ces mêmes réglages. L'aide et la palette affichent les touches actives. Les choix restent dans le navigateur.
 
 ## Recherche, tri, filtres

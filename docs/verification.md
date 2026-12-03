@@ -8,7 +8,7 @@ Vérifications locales sur macOS arm64, Node 24 et pnpm 12. Les résultats GitHu
 pnpm check       # lint + typecheck + tests + fmt + contrat — tout doit passer
 ```
 
-`pnpm check` lance le lint typé, le lint Effect, le typage des paquets, Vitest, le contrôle du format et la validation du contrat. Résultat du 4 décembre 2026 avec `VITEST_MAX_WORKERS=4 pnpm check` : 384 tests sur 384 (62 fichiers), zéro avertissement de lint et format conforme. Le contrôle OpenAPI signale deux avertissements existants sur les chemins des plugins.
+`pnpm check` lance le lint typé, le lint Effect, le typage des paquets, Vitest, le contrôle du format et la validation du contrat. Résultat du 4 décembre 2026 avec `VITEST_MAX_WORKERS=4 pnpm check` : 401 tests sur 401 (64 fichiers), zéro avertissement de lint et format conforme. Le contrôle OpenAPI signale deux avertissements existants sur les chemins des plugins.
 
 ## Conformance (juge du contrat)
 
@@ -45,7 +45,7 @@ pnpm exec playwright install chromium   # une fois
 pnpm e2e
 ```
 
-Résultats Chromium du 4 décembre 2026 : 51 scénarios sur 51 avec `pnpm e2e`, dont le minuteur, les notifications de changement de piste, l'amplification du volume, l'égaliseur, les transitions (gapless/crossfade), la normalisation EBU R128, le parcours file clavier + glisser-déposer, le lien de partage public Open Graph, les raccourcis personnalisés et la réorganisation persistante des playlists. Pour isoler les ports, la passe a utilisé `SONAR_E2E_BACKEND_PORT=18080` et `SONAR_E2E_WEB_PORT=13000`.
+Résultats Chromium du 4 décembre 2026 : 52 scénarios avec `pnpm e2e`, dont le minuteur, les notifications de changement de piste, l'amplification du volume, l'égaliseur, les transitions (gapless/crossfade), la normalisation EBU R128, le parcours file clavier + glisser-déposer, le lien de partage public Open Graph, le transfert d'écoute confirmé entre deux navigateurs et télécommande SSE (`device-handoff.spec.ts`), les raccourcis personnalisés et la réorganisation persistante des playlists. Pour isoler les ports, la passe a utilisé `SONAR_E2E_BACKEND_PORT=18080` et `SONAR_E2E_WEB_PORT=13000`.
 
 `pnpm e2e:pwa` construit le client statique et le sert avec l'API sur la même origine. Les quatre scénarios passent : rechargement du client hors-ligne, lecture réelle d'une piste téléchargée, absence de repli réseau après éviction et verrouillage après déconnexion.
 

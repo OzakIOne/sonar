@@ -12,6 +12,7 @@ export interface CoverArtOptions {
   readonly shape?: "square" | "round";
   readonly alt?: string;
   readonly smart?: boolean;
+  readonly priority?: "high" | "eager" | "lazy";
 }
 
 export const coverHue = (seed: string): number => {
@@ -31,13 +32,15 @@ export const CoverArt = <Msg>(h: Html.H<Msg>, options: CoverArtOptions) => {
   const round = options.shape === "round" && "cover--circle";
   const hue = String(coverHue(`${options.kind}:${options.id}`));
   if (options.coverId !== null) {
+    const priority = options.priority ?? "lazy";
     return h.img
       .class("cover", size, round)
       .style({ "--cover-hue": hue })
       .attrs({
         src: api.urls.cover(options.kind, options.coverId),
         alt: options.alt ?? "",
-        loading: "lazy",
+        loading: priority === "lazy" ? "lazy" : undefined,
+        fetchpriority: priority === "high" ? "high" : undefined,
         decoding: "async",
       });
   }

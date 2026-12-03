@@ -41,6 +41,34 @@ describe("CoverArt", () => {
     expect(html).toContain("/api/v1/cover/album/c1");
     expect(html).toContain('alt="Lumière"');
     expect(html).toContain('loading="lazy"');
+    expect(html).not.toContain("fetchpriority=");
+  });
+
+  test("elevates LCP hero covers with high fetchpriority and no lazy loading", async () => {
+    const html = await render({
+      kind: "album",
+      id: "al1",
+      coverId: "c1",
+      title: "Lumière",
+      size: "lg",
+      alt: "Lumière",
+      priority: "high",
+    });
+    expect(html).toContain('fetchpriority="high"');
+    expect(html).not.toContain('loading="lazy"');
+  });
+
+  test("omits loading and fetchpriority for eager standard-priority covers", async () => {
+    const html = await render({
+      kind: "album",
+      id: "al1",
+      coverId: "c1",
+      title: "Lumière",
+      size: "sm",
+      priority: "eager",
+    });
+    expect(html).not.toContain("loading=");
+    expect(html).not.toContain("fetchpriority=");
   });
 
   test("draws a decorative generated cover from the id and the first letter", async () => {

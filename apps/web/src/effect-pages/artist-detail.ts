@@ -185,6 +185,7 @@ const ArtistDetailPageNoDeps = Html.component({
           size: "lg",
           shape: "round",
           alt: detail.name,
+          priority: "high",
         }),
         h.div.class("detail-head-body").children(
           h.h1.class("detail-title").children(detail.name),

@@ -562,6 +562,7 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
         title: playlist.name,
         size: "lg",
         smart: ruleDriven,
+        priority: "high",
       }),
       h.div.class("playlist-head-text").children(
         h.a

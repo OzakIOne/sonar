@@ -112,6 +112,7 @@ const AlbumDetailPageNoDeps = Html.component({
           title: detail.title,
           size: "lg",
           alt: detail.title,
+          priority: "high",
         }),
         h.div.class("detail-head-body").children(
           h.h1.class("detail-title").children(detail.title),

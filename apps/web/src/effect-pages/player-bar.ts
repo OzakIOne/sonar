@@ -474,6 +474,7 @@ const coverOf = <Msg>(h: Html.H<Msg>, track: NowPlayingTrack, size: "sm" | "lg")
     coverId: track.coverId,
     title: track.albumTitle ?? track.title,
     size,
+    priority: "eager",
   });
 
 const artistsText = (track: NowPlayingTrack): string =>

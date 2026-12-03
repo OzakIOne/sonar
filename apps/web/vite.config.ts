@@ -11,7 +11,12 @@ const backendProxy = (target: string): Plugin => ({
   configureServer(server) {
     server.middlewares.use((incoming, outgoing, next) => {
       const url = incoming.url ?? "";
-      if (url !== "/health" && url !== "/version" && !url.startsWith("/sonar-api/")) {
+      if (
+        url !== "/health" &&
+        url !== "/version" &&
+        !url.startsWith("/sonar-api/") &&
+        !url.startsWith("/share/")
+      ) {
         next();
         return;
       }
@@ -40,7 +45,9 @@ const backendProxy = (target: string): Plugin => ({
 
 export default defineConfig({
   server: { port: 3000 },
-  ...(previewBackend === undefined ? {} : { preview: { proxy: { "/api/": previewBackend } } }),
+  ...(previewBackend === undefined
+    ? {}
+    : { preview: { proxy: { "/api/": previewBackend, "/share/": previewBackend } } }),
   resolve: { tsconfigPaths: true },
   build: { outDir: ".output/public" },
   plugins: [backendProxy(backend), DevToolsVite.plugin({ port: 4785, dispatch: true })],

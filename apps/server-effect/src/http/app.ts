@@ -15,6 +15,7 @@ import { importRoutes } from "./import-routes.ts";
 import { pluginRoutes } from "./plugin-routes.ts";
 import { emptyPluginHost, PluginHost, type PluginHostShape } from "../plugins/host.ts";
 import { jobsRoutes } from "./jobs-routes.ts";
+import { shareRoutes } from "./share-routes.ts";
 import { backgroundRuntimeLayer } from "../background/runtime.ts";
 import { systemRoutes } from "./system-routes.ts";
 
@@ -37,7 +38,7 @@ export const makeAppLayer = (_options: AppOptions) =>
         ),
       ),
     ),
-    Layer.merge(jobsRoutes, systemRoutes),
+    Layer.merge(Layer.merge(jobsRoutes, shareRoutes), systemRoutes),
   );
 
 export const appServicesLayer = (options: AppOptions) =>

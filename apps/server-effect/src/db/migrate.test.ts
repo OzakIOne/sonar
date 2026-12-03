@@ -25,6 +25,7 @@ describe("initial migration", () => {
       [2, "lidarr_provider"],
       [3, "track_favorites"],
       [4, "track_loudness"],
+      [5, "share_links"],
     ]);
     expect(result.facets.map((facet) => facet.key)).toEqual([
       "bpm",
@@ -72,6 +73,7 @@ describe("initial migration", () => {
     expect(result.applied).toEqual([
       [3, "track_favorites"],
       [4, "track_loudness"],
+      [5, "share_links"],
     ]);
     expect(result.views).toEqual([{ query: "special:downloaded" }]);
     expect(result.playlists).toEqual([{ rule: "-special:downloaded" }]);
@@ -85,13 +87,16 @@ describe("initial migration", () => {
         const sql = yield* SqlClient.SqlClient;
         yield* sql.unsafe("ALTER TABLE tracks DROP COLUMN loudness_lufs");
         yield* sql.unsafe("ALTER TABLE tracks DROP COLUMN loudness_peak_db");
-        yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id = 4`;
+        yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 4`;
         const applied = yield* runMigrations;
         const columns = yield* sql<{ name: string }>`SELECT name FROM pragma_table_info('tracks')`;
         return { applied, columns: columns.map((column) => column.name) };
       }).pipe(Effect.provide(databaseLayer({ filename: ":memory:" }))),
     );
-    expect(result.applied).toEqual([[4, "track_loudness"]]);
+    expect(result.applied).toEqual([
+      [4, "track_loudness"],
+      [5, "share_links"],
+    ]);
     expect(result.columns).toEqual(expect.arrayContaining(["loudness_lufs", "loudness_peak_db"]));
   });
 });

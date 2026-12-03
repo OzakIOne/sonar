@@ -501,6 +501,96 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/shares:
+    get:
+      tags: [Library]
+      operationId: listShareLinks
+      summary: List public share links created by the current user.
+      responses:
+        "200":
+          description: List of share links.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ShareLinkList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    post:
+      tags: [Library]
+      operationId: createShareLink
+      summary: Create a revocable public share link for a track, album, or playlist.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateShareLinkRequest" }
+      responses:
+        "201":
+          description: Share link created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ShareLink" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/shares/{shareId}:
+    delete:
+      tags: [Library]
+      operationId: deleteShareLink
+      summary: Revoke a share link created by the current user.
+      parameters:
+        - name: shareId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Uuid" }
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "204": { description: Share link revoked. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/public/shares/{token}:
+    get:
+      tags: [Library]
+      operationId: getPublicShare
+      summary: Resolve a public share token without authentication.
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        "200":
+          description: Public metadata for the shared track, album, or playlist.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicShare" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /share/{token}:
+    get:
+      tags: [Library]
+      operationId: renderPublicSharePage
+      summary: Render the public HTML page with Open Graph metadata for a share token.
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        "200":
+          description: Public HTML page with Open Graph tags.
+          content:
+            text/html:
+              schema: { type: string }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
   /api/v1/search:
     get:
       tags: [Library]
@@ -2807,6 +2897,69 @@ components:
           type: [string, "null"]
         attribution:
           type: [string, "null"]
+    ShareTargetType:
+      type: string
+      enum: [track, album, playlist]
+    CreateShareLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [targetType, targetId]
+      properties:
+        targetType: { $ref: "#/components/schemas/ShareTargetType" }
+        targetId: { $ref: "#/components/schemas/Uuid" }
+        expiresInDays:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 365
+    ShareLink:
+      type: object
+      additionalProperties: false
+      required: [id, token, targetType, targetId, path, createdAt, expiresAt]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        token: { type: string }
+        targetType: { $ref: "#/components/schemas/ShareTargetType" }
+        targetId: { $ref: "#/components/schemas/Uuid" }
+        path: { type: string }
+        createdAt: { $ref: "#/components/schemas/Timestamp" }
+        expiresAt:
+          oneOf:
+            - { $ref: "#/components/schemas/Timestamp" }
+            - { type: "null" }
+    ShareLinkList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ShareLink" }
+    PublicShareTrack:
+      type: object
+      additionalProperties: false
+      required: [title, artists, durationMs]
+      properties:
+        title: { type: string }
+        artists: { type: string }
+        durationMs: { type: integer, minimum: 0 }
+    PublicShare:
+      type: object
+      additionalProperties: false
+      required: [token, targetType, title, subtitle, description, tracks, createdAt, expiresAt]
+      properties:
+        token: { type: string }
+        targetType: { $ref: "#/components/schemas/ShareTargetType" }
+        title: { type: string }
+        subtitle: { type: string }
+        description: { type: string }
+        tracks:
+          type: array
+          items: { $ref: "#/components/schemas/PublicShareTrack" }
+        createdAt: { $ref: "#/components/schemas/Timestamp" }
+        expiresAt:
+          oneOf:
+            - { $ref: "#/components/schemas/Timestamp" }
+            - { type: "null" }
     Tag:
       type: object
       required: [id, facet, slug, name, color, hidden, valueType, parents, aliases, createdAt]

@@ -23,10 +23,11 @@ EXPECTED = %w[
   /api/v1/cache /api/v1/scrobbles /api/v1/settings/scrobbling /api/v1/lastfm/auth/start
   /api/v1/lastfm/auth/finish /api/v1/lastfm/connection /api/v1/imports/ytmusic
   /api/v1/imports /api/v1/imports/{importId} /api/v1/jobs /api/v1/jobs/{jobId}
-  /health /version /openapi.json
+  /api/v1/shares /api/v1/shares/{shareId} /api/v1/public/shares/{token}
+  /health /version /openapi.json /share/{token}
 ].freeze
 
-ROOT_PATHS = %w[/health /version /openapi.json].freeze
+ROOT_PATHS = %w[/health /version /openapi.json /share/{token}].freeze
 MUTATIONS = %w[post put patch delete].freeze
 
 errors = []

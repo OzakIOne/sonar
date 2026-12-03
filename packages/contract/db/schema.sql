@@ -409,3 +409,14 @@ INSERT INTO facets (id, key, name, value_type, multiple) VALUES
   ('fct_version', 'version', 'Version', 'enum', 0),
   ('fct_bpm', 'bpm', 'BPM', 'number', 0),
   ('fct_custom', 'custom', 'Custom', 'text', 1);
+
+CREATE TABLE IF NOT EXISTS share_links (
+  id TEXT PRIMARY KEY,
+  token TEXT NOT NULL UNIQUE,
+  created_by TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  target_type TEXT NOT NULL CHECK (target_type IN ('track', 'album', 'playlist')),
+  target_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT
+);
+CREATE INDEX IF NOT EXISTS share_links_owner ON share_links (created_by, created_at DESC);

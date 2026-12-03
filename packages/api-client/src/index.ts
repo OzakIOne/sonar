@@ -241,6 +241,21 @@ export const createClient = (options: ClientOptions) => {
         method: "GET",
         path: `/api/v1/tracks/${segment(trackId)}/lyrics`,
       }),
+    shares: {
+      list: () => requestJson(ApiSchemas.ShareLinkList, { method: "GET", path: "/api/v1/shares" }),
+      create: (body: {
+        readonly targetType: "track" | "album" | "playlist";
+        readonly targetId: string;
+        readonly expiresInDays?: number | null;
+      }) => requestJson(ApiSchemas.ShareLink, { method: "POST", path: "/api/v1/shares", body }),
+      remove: (shareId: string) =>
+        requestVoid({ method: "DELETE", path: `/api/v1/shares/${segment(shareId)}` }),
+      resolvePublic: (token: string) =>
+        requestJson(ApiSchemas.PublicShare, {
+          method: "GET",
+          path: `/api/v1/public/shares/${segment(token)}`,
+        }),
+    },
     setFavorite: (input: { readonly trackId: string; readonly favorite: boolean }) =>
       requestVoid({
         method: input.favorite ? "PUT" : "DELETE",

@@ -74,9 +74,25 @@ const trackLoudness = Effect.gen(function* () {
   }
 });
 
+const shareLinks = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS share_links (
+      id TEXT PRIMARY KEY,
+      token TEXT NOT NULL UNIQUE,
+      created_by TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      target_type TEXT NOT NULL CHECK (target_type IN ('track', 'album', 'playlist')),
+      target_id TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      expires_at TEXT
+    )`;
+  yield* sql`CREATE INDEX IF NOT EXISTS share_links_owner ON share_links (created_by, created_at DESC)`;
+});
+
 export const migrations = {
   "1_initial_schema": initialSchema,
   "2_lidarr_provider": lidarrProvider,
   "3_track_favorites": trackFavorites,
   "4_track_loudness": trackLoudness,
+  "5_share_links": shareLinks,
 };

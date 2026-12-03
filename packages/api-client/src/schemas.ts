@@ -236,6 +236,39 @@ export const TrackLyrics = Schema.Struct({
   attribution: Schema.NullOr(Schema.String),
 });
 
+export const ShareTargetType = Schema.Literals(["track", "album", "playlist"]);
+
+export const ShareLink = Schema.Struct({
+  id: Uuid,
+  token: Schema.String,
+  targetType: ShareTargetType,
+  targetId: Uuid,
+  path: Schema.String,
+  createdAt: Timestamp,
+  expiresAt: Schema.NullOr(Timestamp),
+});
+
+export const ShareLinkList = Schema.Struct({
+  items: Schema.mutable(Schema.Array(ShareLink)),
+});
+
+export const PublicShareTrack = Schema.Struct({
+  title: Schema.String,
+  artists: Schema.String,
+  durationMs: Schema.Number,
+});
+
+export const PublicShare = Schema.Struct({
+  token: Schema.String,
+  targetType: ShareTargetType,
+  title: Schema.String,
+  subtitle: Schema.String,
+  description: Schema.String,
+  tracks: Schema.mutable(Schema.Array(PublicShareTrack)),
+  createdAt: Timestamp,
+  expiresAt: Schema.NullOr(Timestamp),
+});
+
 export const AlbumDetail = Schema.Struct({
   ...Album.fields,
   tracks: Schema.mutable(Schema.Array(Track)),

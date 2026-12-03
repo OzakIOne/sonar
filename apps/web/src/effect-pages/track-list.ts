@@ -163,6 +163,25 @@ export const StartRadio = Command.make(
     ),
 );
 
+export const ShareTrack = Command.make(
+  "trackList/ShareTrack",
+  { args: { trackId: Schema.String } },
+  ({ trackId }) =>
+    fetchFailure(() => api.library.shares.create({ targetType: "track", targetId: trackId })).pipe(
+      Effect.match({
+        onSuccess: (link) => {
+          const origin = typeof window === "undefined" ? "" : window.location.origin;
+          const fullUrl = `${origin}${link.path}`;
+          if (typeof navigator !== "undefined" && navigator.clipboard !== undefined) {
+            void navigator.clipboard.writeText(fullUrl).catch(() => undefined);
+          }
+          return done(t("track.toast.shared", { url: fullUrl }), "success");
+        },
+        onFailure: () => done(t("track.toast.shareFailed"), "danger"),
+      }),
+    ),
+);
+
 export const ToggleOfflineTrack = Command.make(
   "trackList/ToggleOfflineTrack",
   { args: { track: Track, remove: Schema.Boolean } },
@@ -267,6 +286,7 @@ const menuItems = (options: {
     { value: "next", label: t("track.menu.playNext") },
     { value: "enqueue", label: t("track.menu.enqueue") },
     { value: "radio", label: t("track.menu.radio") },
+    { value: "share", label: t("track.menu.share") },
     { value: "playlist", label: t("track.menu.addToPlaylist") },
     { value: "tag", label: t("track.menu.tag") },
     {
@@ -356,6 +376,7 @@ export const TrackList = Html.component({
         if (value === "next" || value === "enqueue")
           return closed.run(QueueTrack.make({ track, next: value === "next" }));
         if (value === "radio") return closed.run(StartRadio.make({ track }));
+        if (value === "share") return closed.run(ShareTrack.make({ trackId: track.id }));
         if (value === "playlist")
           return $.evolve({ ...closedMenu, playlistTrackId: track.id, newPlaylistName: "" });
         if (value === "tag") return $.evolve({ ...closedMenu, taggingTrackId: track.id });
@@ -625,6 +646,9 @@ export const TrackList = Html.component({
                 menu
                   .item({ element: h.div.class("menu-item"), value: "radio" })
                   .children(t("track.menu.radio")),
+                menu
+                  .item({ element: h.div.class("menu-item"), value: "share" })
+                  .children(t("track.menu.share")),
                 menu
                   .item({ element: h.div.class("menu-item"), value: "playlist" })
                   .children(t("track.menu.addToPlaylist")),

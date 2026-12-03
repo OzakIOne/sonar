@@ -15,6 +15,7 @@ import {
   fetchFailure,
   settingsLayer,
 } from "./queries.ts";
+import { SettingsEqualizer } from "./settings-equalizer.ts";
 import { SettingsNotifications } from "./settings-notifications.ts";
 import { SettingsShortcuts } from "./settings-shortcuts.ts";
 import { SettingsSleepTimer } from "./settings-sleep-timer.ts";
@@ -381,6 +382,7 @@ const SettingsPageNoDeps = SettingsPageDef.make({
           SettingsSleepTimer(h, {}),
           SettingsNotifications(h, {}),
           SettingsVolumeBoost(h, {}),
+          SettingsEqualizer(h, {}),
           SettingsShortcuts(h, {}),
         ),
         h.div.class("settings-section").children(

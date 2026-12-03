@@ -911,3 +911,77 @@ test("volume boost degrades cleanly when AudioContext is missing or fails", asyn
   await flushMicrotasks();
   expect(elements.at(-1)?.volume).toBe(1);
 });
+
+test("equalizer drives 10 biquad filters, bypasses to 0 dB when off, and persists", async () => {
+  interface FakeFilter {
+    type: BiquadFilterType;
+    frequency: { value: number };
+    Q: { value: number };
+    gain: { value: number };
+    connect: ReturnType<typeof vi.fn>;
+  }
+  const filters: Array<FakeFilter> = [];
+  const contexts: Array<{ state: AudioContextState; resume: ReturnType<typeof vi.fn> }> = [];
+
+  class EqAudioContext {
+    state: AudioContextState = "suspended";
+    readonly destination = {};
+    readonly resume = vi.fn(async () => {
+      this.state = "running";
+    });
+    readonly createMediaElementSource = vi.fn(() => ({ connect: vi.fn() }));
+    readonly createGain = vi.fn(() => ({ gain: { value: 1 }, connect: vi.fn() }));
+    readonly createBiquadFilter = vi.fn(() => {
+      const node: FakeFilter = {
+        type: "lowpass",
+        frequency: { value: 0 },
+        Q: { value: 0 },
+        gain: { value: 0 },
+        connect: vi.fn(),
+      };
+      filters.push(node);
+      return node;
+    });
+    constructor() {
+      contexts.push(this);
+    }
+  }
+
+  vi.stubGlobal("Audio", FakeAudio);
+  vi.stubGlobal("AudioContext", EqAudioContext);
+  const storage = memoryStorage();
+  const controller = await reload(storage);
+
+  controller.playQueue([track("a", "A")], 0);
+  await flushMicrotasks();
+  expect(contexts).toHaveLength(0);
+
+  controller.applyEqualizerPreset("bass");
+  expect(controller.player.equalizer().enabled).toBe(false);
+  expect(controller.player.equalizer().bands[0]).toBe(6);
+  expect(contexts).toHaveLength(0);
+
+  controller.setEqualizerEnabled(true);
+  expect(contexts).toHaveLength(1);
+  expect(filters).toHaveLength(10);
+  expect(filters[0]?.type).toBe("peaking");
+  expect(filters[0]?.frequency.value).toBe(32);
+  expect(filters[0]?.gain.value).toBe(6);
+  expect(filters[9]?.frequency.value).toBe(16000);
+  expect(filters[9]?.gain.value).toBe(2);
+
+  controller.setEqualizerBand(4, 4.5);
+  expect(filters[4]?.gain.value).toBe(4.5);
+
+  controller.setEqualizerEnabled(false);
+  expect(filters.every((filter) => filter.gain.value === 0)).toBe(true);
+
+  controller.setEqualizerEnabled(true);
+  const reloaded = await reload(storage);
+  expect(reloaded.player.equalizer().enabled).toBe(true);
+  expect(reloaded.player.equalizer().bands[0]).toBe(6);
+  expect(reloaded.player.equalizer().bands[4]).toBe(4.5);
+
+  reloaded.resetEqualizer();
+  expect(reloaded.player.equalizer().bands.every((gain) => gain === 0)).toBe(true);
+});

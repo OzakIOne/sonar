@@ -11,6 +11,17 @@ import {
   type PlayableTrack,
 } from "./compact-track.ts";
 import { offline } from "./offline.ts";
+import {
+  EQUALIZER_FREQUENCIES,
+  EQUALIZER_PRESETS,
+  EQUALIZER_Q,
+  clampBandGain,
+  decodeEqualizerState,
+  encodeEqualizerState,
+  normalizeEqualizerBands,
+  type BuiltinEqualizerPreset,
+  type EqualizerState,
+} from "./equalizer.ts";
 import { minuteMs, SleepMinutes, SleepTimer, sleepTimerOff } from "./sleep-timer.ts";
 import { notifyTrackChange } from "./track-notifications.ts";
 
@@ -30,6 +41,7 @@ export interface PlayerState {
   readonly buffered: number;
   readonly volume: number;
   readonly volumeBoost: boolean;
+  readonly equalizer: EqualizerState;
   readonly muted: boolean;
   readonly rate: number;
   readonly shuffle: boolean;
@@ -39,6 +51,7 @@ export interface PlayerState {
 
 const VOLUME_KEY = "sonar.player.volume";
 const VOLUME_BOOST_KEY = "sonar.player.volume-boost";
+const EQUALIZER_KEY = "sonar.player.equalizer";
 const MUTED_KEY = "sonar.player.muted";
 const MAX_NORMAL_VOLUME = 1;
 const MAX_BOOSTED_VOLUME = 2;
@@ -111,6 +124,8 @@ const forget = (key: string): void => {
 };
 
 const storedVolumeBoost = (): boolean => storedValue(VOLUME_BOOST_KEY) === "true";
+
+const storedEqualizer = (): EqualizerState => decodeEqualizerState(storedValue(EQUALIZER_KEY));
 
 const storedVolume = (boost: boolean): number => {
   const raw = storedValue(VOLUME_KEY);
@@ -201,6 +216,7 @@ const initialState: PlayerState = {
   buffered: 0,
   volume: storedVolume(initialBoost),
   volumeBoost: initialBoost,
+  equalizer: storedEqualizer(),
   muted: storedMuted(),
   rate: storedRate(),
   shuffle: storedShuffle(),
@@ -286,6 +302,7 @@ const at = (state: PlayerState, order: ReadonlyArray<number>, cursor: number): P
 
 let audio: HTMLAudioElement | undefined;
 let audioContext: AudioContext | undefined;
+let eqFilters: ReadonlyArray<BiquadFilterNode> = [];
 let gainNode: GainNode | undefined;
 let source: string | undefined;
 let generation = 0;
@@ -310,7 +327,7 @@ const markPlaying = (value: boolean): void => {
   mediaSession.playbackState = value ? "playing" : "paused";
 };
 
-const ensureGainNode = (element: HTMLAudioElement): GainNode | undefined => {
+const ensureAudioGraph = (element: HTMLAudioElement): GainNode | undefined => {
   if (gainNode !== undefined) return gainNode;
   if (typeof AudioContext === "undefined") return undefined;
   let context: AudioContext | undefined;
@@ -318,9 +335,24 @@ const ensureGainNode = (element: HTMLAudioElement): GainNode | undefined => {
     context = new AudioContext();
     const mediaSource = context.createMediaElementSource(element);
     const gain = context.createGain();
-    mediaSource.connect(gain);
+    let tail: AudioNode = mediaSource;
+    const filters: Array<BiquadFilterNode> = [];
+    if (typeof context.createBiquadFilter === "function") {
+      for (const frequency of EQUALIZER_FREQUENCIES) {
+        const filter = context.createBiquadFilter();
+        filter.type = "peaking";
+        filter.frequency.value = frequency;
+        filter.Q.value = EQUALIZER_Q;
+        filter.gain.value = 0;
+        tail.connect(filter);
+        tail = filter;
+        filters.push(filter);
+      }
+    }
+    tail.connect(gain);
     gain.connect(context.destination);
     audioContext = context;
+    eqFilters = filters;
     gainNode = gain;
     return gain;
   } catch {
@@ -335,15 +367,27 @@ const resumeAudioContext = (): void => {
   }
 };
 
+const applyEqualizerFilters = (equalizer: EqualizerState): void => {
+  for (let index = 0; index < eqFilters.length; index += 1) {
+    const filter = eqFilters[index];
+    if (filter === undefined) continue;
+    filter.gain.value = equalizer.enabled ? (equalizer.bands[index] ?? 0) : 0;
+  }
+};
+
+const needsAudioGraph = (state: PlayerState): boolean =>
+  state.volume > MAX_NORMAL_VOLUME || state.equalizer.enabled;
+
 const applyOutput = (state: PlayerState): void => {
   if (audio === undefined) return;
   audio.muted = state.muted;
   audio.playbackRate = state.rate;
-  if (state.volume > MAX_NORMAL_VOLUME && gainNode === undefined) {
-    ensureGainNode(audio);
+  if (needsAudioGraph(state) && gainNode === undefined) {
+    ensureAudioGraph(audio);
   }
   if (gainNode !== undefined) {
     audio.volume = MAX_NORMAL_VOLUME;
+    applyEqualizerFilters(state.equalizer);
     gainNode.gain.value = state.muted ? 0 : state.volume;
     resumeAudioContext();
     return;
@@ -739,6 +783,7 @@ const syncAudio = (offlineUrl?: string): void => {
 const fold = (state: PlayerState): CompactTrack | null => currentOf(state);
 const folded = stateAtom.pipe(Atom.map(fold));
 const volumeBoostAtom = stateAtom.pipe(Atom.map((state) => state.volumeBoost));
+const equalizerAtom = stateAtom.pipe(Atom.map((state) => state.equalizer));
 
 const snapshots = (): Stream.Stream<PlayerState> =>
   AtomRegistry.toStream(playerRegistry, stateAtom);
@@ -762,6 +807,9 @@ export const player = {
   volumeBoost: (): boolean => read().volumeBoost,
   volumeBoostChanges: (): Stream.Stream<boolean> =>
     AtomRegistry.toStream(playerRegistry, volumeBoostAtom),
+  equalizer: (): EqualizerState => read().equalizer,
+  equalizerChanges: (): Stream.Stream<EqualizerState> =>
+    AtomRegistry.toStream(playerRegistry, equalizerAtom),
   muted: (): boolean => read().muted,
   rate: (): number => read().rate,
   shuffle: (): boolean => read().shuffle,
@@ -993,6 +1041,37 @@ export const setVolumeBoost = (enabled: boolean): void => {
   if (volume !== before.volume) persist(VOLUME_KEY, String(volume));
   write((state) => ({ ...state, volumeBoost: enabled, volume }));
   applyOutput(read());
+};
+
+const updateEqualizer = (next: EqualizerState): void => {
+  const normalized: EqualizerState = {
+    enabled: next.enabled,
+    bands: normalizeEqualizerBands(next.bands),
+  };
+  persist(EQUALIZER_KEY, encodeEqualizerState(normalized));
+  write((state) => ({ ...state, equalizer: normalized }));
+  applyOutput(read());
+};
+
+export const setEqualizerEnabled = (enabled: boolean): void => {
+  updateEqualizer({ ...read().equalizer, enabled });
+};
+
+export const setEqualizerBand = (index: number, gainDb: number): void => {
+  if (index < 0 || index >= EQUALIZER_FREQUENCIES.length) return;
+  const current = read().equalizer;
+  const bands = current.bands.map((value, bandIndex) =>
+    bandIndex === index ? clampBandGain(gainDb) : value,
+  );
+  updateEqualizer({ ...current, bands });
+};
+
+export const applyEqualizerPreset = (preset: BuiltinEqualizerPreset): void => {
+  updateEqualizer({ ...read().equalizer, bands: [...EQUALIZER_PRESETS[preset]] });
+};
+
+export const resetEqualizer = (): void => {
+  updateEqualizer({ ...read().equalizer, bands: [...EQUALIZER_PRESETS.flat] });
 };
 
 export const toggleMute = (): void => {

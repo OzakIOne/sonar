@@ -10,6 +10,10 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Piste | `track` | Un fichier audio possédé, avec ses métadonnées. |
 | Minuteur de sommeil | `sleepTimer` | Réglage local à usage unique qui met le lecteur en pause après une durée ou à la prochaine fin naturelle d'une piste, sans modifier la file. |
 | Raccourci du lecteur | `playerShortcut` | Touche ou combinaison avec Alt associée à une action du lecteur. Le profil du navigateur peut la modifier ou la désactiver sans désactiver le contrôle visible. |
+| Égaliseur | `equalizer` | Banque locale de 10 filtres biquad (32 Hz à 16 kHz, ±12 dB) activable dans les réglages de lecture. |
+| Enchaînement sans coupure | `gapless` | Préchargement de la piste suivante sur une seconde platine `<audio>` pour éviter le silence d'attente au changement de piste. |
+| Fondu enchaîné | `crossfade` | Transition progressive (0 à 12 s) mêlant la fin de la piste active et le début de la piste suivante. |
+| Normalisation EBU R128 | `loudnessLufs` / `loudnessPeakDb` | Intensité intégrée (LUFS) et pic vrai (dBTP) mesurés au scan via `ffmpeg` pour aligner le niveau perçu vers -14 LUFS sans écrêtage. |
 | Favori de piste | `favorite` | Relation privée entre un compte et une piste. Ce n'est ni un tag ni un téléchargement. |
 | Transfert d'écoute | `playback handoff` | Reprise d'une piste, de sa position et de sa file sur un autre navigateur du même compte, après confirmation d'arrêt par le navigateur source. |
 | Version de contrôle | `controlVersion` | Valeur qui change quand le serveur attribue le contrôle à un autre lecteur. Une confirmation fondée sur une ancienne version ne peut pas attribuer le contrôle. |

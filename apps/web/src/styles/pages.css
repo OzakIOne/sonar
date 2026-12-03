@@ -316,6 +316,27 @@ ul.field-error {
   display: grid;
   padding: var(--space-3);
 }
+.settings-eq-bands {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-2) var(--space-4);
+}
+.settings-eq-band {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) 4.2rem;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+.settings-eq-band output {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.settings-eq-band input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+}
 .settings-link-row {
   color: var(--fg);
   text-decoration: none;

@@ -5,6 +5,7 @@ import {
   onOfflinePlaybackLocked,
   unlockOfflinePlayback,
 } from "./offline-access.ts";
+import { resetHandoff } from "./handoff.ts";
 import { stopForSignOut } from "./player.ts";
 import { makeState } from "./state.ts";
 
@@ -59,5 +60,6 @@ export const signOut = async (): Promise<void> => {
   await api.auth.logout();
   if (user !== null) lockOfflinePlayback(user.id);
   stopForSignOut();
+  resetHandoff();
   setUser(null);
 };

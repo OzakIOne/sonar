@@ -49,6 +49,7 @@ import {
 import { ShowToast } from "../lib/toast.ts";
 import { CoverArt } from "./cover-art.ts";
 import { FavoriteButton, FavoriteChange, FavoriteKey, TrackFavorite } from "./favorite-button.ts";
+import { HandoffPanel } from "./handoff-panel.ts";
 import { LyricsPanel } from "./lyrics-panel.ts";
 import { ApiFailure, fetchFailure } from "./queries.ts";
 
@@ -117,6 +118,7 @@ export const PlayerBarMessage = UiSchema.TaggedEnum({
   ClickedRetry: {},
   ClickedQueue: {},
   ClickedLyrics: {},
+  ClickedDevices: {},
   ClickedHelp: {},
   ClickedPanelClose: {},
   ClickedDuration: {},
@@ -220,6 +222,11 @@ const volumeHighIcon = [
 const muteIcon = ["M11 5 6 9H2v6h4l5 4V5z", "m22 9-6 6", "m16 9 6 6"];
 const queueIcon = ["M8 6h13M8 12h13M8 18h13", "M3 6h.01M3 12h.01M3 18h.01"];
 const lyricsIcon = ["M4 6h16", "M4 12h12", "M4 18h8", "M19 14v5a2 2 0 1 1-2-2h2"];
+const devicesIcon = [
+  "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z",
+  "M8 20h8",
+  "M12 15v5",
+];
 const rewindIcon = ["M11 19 3 12l8-7v14z", "M21 19l-8-7 8-7v14z"];
 const forwardIcon = ["m13 5 8 7-8 7V5z", "M3 5l8 7-8 7V5z"];
 const helpIcon = [
@@ -589,6 +596,7 @@ const PlayerBarDefinition = Html.component({
     showRemaining: Schema.Boolean,
     queueOpen: Schema.Boolean,
     lyricsOpen: Schema.Boolean,
+    devicesOpen: Schema.Boolean,
     helpOpen: Schema.Boolean,
     panelVia: PanelVia,
     sheetOpen: Schema.Boolean,
@@ -621,6 +629,7 @@ const PlayerBarDefinition = Html.component({
       showRemaining: false,
       queueOpen: false,
       lyricsOpen: false,
+      devicesOpen: false,
       helpOpen: false,
       panelVia: "pointer",
       sheetOpen: false,
@@ -652,6 +661,7 @@ const PlayerBarDefinition = Html.component({
         $.evolve({
           queueOpen: !$.model.queueOpen,
           lyricsOpen: false,
+          devicesOpen: false,
           helpOpen: false,
           panelVia: "pointer",
         }),
@@ -659,6 +669,15 @@ const PlayerBarDefinition = Html.component({
         $.evolve({
           lyricsOpen: !$.model.lyricsOpen,
           queueOpen: false,
+          devicesOpen: false,
+          helpOpen: false,
+          panelVia: "pointer",
+        }),
+      ClickedDevices: () =>
+        $.evolve({
+          devicesOpen: !$.model.devicesOpen,
+          queueOpen: false,
+          lyricsOpen: false,
           helpOpen: false,
           panelVia: "pointer",
         }),
@@ -667,9 +686,11 @@ const PlayerBarDefinition = Html.component({
           helpOpen: !$.model.helpOpen,
           queueOpen: false,
           lyricsOpen: false,
+          devicesOpen: false,
           panelVia: "pointer",
         }),
-      ClickedPanelClose: () => $.evolve({ queueOpen: false, lyricsOpen: false, helpOpen: false }),
+      ClickedPanelClose: () =>
+        $.evolve({ queueOpen: false, lyricsOpen: false, devicesOpen: false, helpOpen: false }),
       ClickedDuration: () => $.evolve({ showRemaining: !$.model.showRemaining }),
       ToggledFavorite: ({ userId, trackId, favorite }) => {
         if (userId !== $.props.userId || trackId !== $.model.track?.trackId) return $.model;
@@ -698,7 +719,13 @@ const PlayerBarDefinition = Html.component({
           : step;
       },
       RequestedOpenSheet: () =>
-        $.evolve({ sheetOpen: true, queueOpen: false, lyricsOpen: false, helpOpen: false }),
+        $.evolve({
+          sheetOpen: true,
+          queueOpen: false,
+          lyricsOpen: false,
+          devicesOpen: false,
+          helpOpen: false,
+        }),
       RequestedCloseSheet: () => $.evolve({ sheetOpen: false }),
       SeekedBackward: () => $.run(SeekBySeconds.make({ delta: -SkipSeconds })),
       SeekedForward: () => $.run(SeekBySeconds.make({ delta: SkipSeconds })),
@@ -713,13 +740,19 @@ const PlayerBarDefinition = Html.component({
       PressedShortcut: ({ key }) => {
         switch (key) {
           case "escape":
-            return $.evolve({ queueOpen: false, lyricsOpen: false, helpOpen: false });
+            return $.evolve({
+              queueOpen: false,
+              lyricsOpen: false,
+              devicesOpen: false,
+              helpOpen: false,
+            });
           case "queue":
             return $.model.track === null
               ? $.model
               : $.evolve({
                   queueOpen: !$.model.queueOpen,
                   lyricsOpen: false,
+                  devicesOpen: false,
                   helpOpen: false,
                   panelVia: "keyboard",
                 });
@@ -728,6 +761,7 @@ const PlayerBarDefinition = Html.component({
               helpOpen: !$.model.helpOpen,
               queueOpen: false,
               lyricsOpen: false,
+              devicesOpen: false,
               panelVia: "keyboard",
             });
           case "space":
@@ -775,7 +809,13 @@ const PlayerBarDefinition = Html.component({
           key.key === "Escape" && !key.alt ? "escape" : playerActionOf(model.shortcuts, key);
         if (shortcut === undefined) return undefined;
         if (shortcut === "queue" && model.track === null) return undefined;
-        if (shortcut === "escape" && !model.queueOpen && !model.lyricsOpen && !model.helpOpen)
+        if (
+          shortcut === "escape" &&
+          !model.queueOpen &&
+          !model.lyricsOpen &&
+          !model.devicesOpen &&
+          !model.helpOpen
+        )
           return undefined;
         return PlayerBarMessage.PressedShortcut({ key: shortcut });
       },
@@ -809,9 +849,23 @@ const PlayerBarDefinition = Html.component({
 
     const track = model.track;
     if (track === null) {
-      return model.helpOpen
-        ? h.div.class("player-idle").children(h.span.attr("hidden", ""), helpDialog(true))
-        : h.span.attr("hidden", "");
+      return h.div.class("player-idle").children(
+        h.button
+          .attr("type", "button")
+          .class("player-btn", "player-idle-devices", model.devicesOpen && "active")
+          .attr("aria-expanded", model.devicesOpen ? "true" : "false")
+          .attr("aria-label", t("player.devices"))
+          .attr("title", t("player.devices"))
+          .on("click", PlayerBarMessage.ClickedDevices())
+          .children(icon(h, devicesIcon)),
+        model.devicesOpen
+          ? HandoffPanel(h, {
+              props: { canPublish: false },
+              onEmit: { RequestedClose: () => PlayerBarMessage.ClickedPanelClose() },
+            })
+          : h.span.attr("hidden", ""),
+        model.helpOpen ? helpDialog(true) : h.span.attr("hidden", ""),
+      );
     }
     const duration = Math.max(track.durationMs, 1000) / 1000;
     const shown = model.scrub ?? model.position;
@@ -1073,6 +1127,14 @@ const PlayerBarDefinition = Html.component({
         .children(icon(h, lyricsIcon)),
       h.button
         .attr("type", "button")
+        .class("player-btn", model.devicesOpen && "active")
+        .attr("aria-expanded", model.devicesOpen ? "true" : "false")
+        .attr("aria-label", t("player.devices"))
+        .attr("title", t("player.devices"))
+        .on("click", PlayerBarMessage.ClickedDevices())
+        .children(icon(h, devicesIcon)),
+      h.button
+        .attr("type", "button")
         .class("player-btn", "player-btn--help", model.helpOpen && "active")
         .attr("aria-expanded", model.helpOpen ? "true" : "false")
         .attr("aria-label", t("player.shortcutsTitle"))
@@ -1256,6 +1318,12 @@ const PlayerBarDefinition = Html.component({
               title: track.title,
               positionSeconds: model.position,
             },
+            onEmit: { RequestedClose: () => PlayerBarMessage.ClickedPanelClose() },
+          })
+        : h.span.attr("hidden", ""),
+      model.devicesOpen
+        ? HandoffPanel(h, {
+            props: { canPublish: true },
             onEmit: { RequestedClose: () => PlayerBarMessage.ClickedPanelClose() },
           })
         : h.span.attr("hidden", ""),

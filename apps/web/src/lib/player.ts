@@ -1234,6 +1234,68 @@ export const stopForSignOut = (): void => {
   awaitingSource = currentOf(read()) !== null;
 };
 
+export interface HandoffPlaybackSnapshot {
+  readonly trackIds: ReadonlyArray<string>;
+  readonly currentIndex: number;
+  readonly positionMs: number;
+  readonly wasPlaying: boolean;
+}
+
+export const stopForHandoff = (): HandoffPlaybackSnapshot | null => {
+  const state = read();
+  const ordered = state.order
+    .map((index) => state.queue[index])
+    .filter((item): item is CompactTrack => item !== undefined);
+  if (ordered.length === 0) return null;
+  const currentIndex = Math.min(Math.max(state.cursor, 0), ordered.length - 1);
+  const current = ordered[currentIndex];
+  const rawPositionMs = Math.max(0, Math.round(state.position * 1000));
+  const maxDurationMs = current?.durationMs ?? 0;
+  const positionMs = maxDurationMs > 0 ? Math.min(rawPositionMs, maxDurationMs) : rawPositionMs;
+  const wasPlaying = state.playing;
+  stop();
+  silence();
+  awaitingSource = true;
+  return {
+    trackIds: ordered.map((track) => track.id),
+    currentIndex,
+    positionMs,
+    wasPlaying,
+  };
+};
+
+export const applyHandoffSnapshot = (
+  tracks: ReadonlyArray<PlayableTrack>,
+  currentIndex: number,
+  positionMs: number,
+  wasPlaying: boolean,
+): void => {
+  if (tracks.length === 0) return;
+  offlinePlaybackId = null;
+  cancelCrossfade();
+  clearStandby();
+  const normalized = tracks.map(compactTrack);
+  const clampedIndex = Math.min(Math.max(currentIndex, 0), normalized.length - 1);
+  const positionSeconds = Math.max(0, positionMs / 1000);
+  const target = normalized[clampedIndex] ?? null;
+  loadedTrackId = wasPlaying ? null : (target?.id ?? null);
+  lastNotifiedTrackId = target?.id ?? null;
+  awaitingSource = !wasPlaying;
+  pendingLoad = false;
+  write((state) => ({
+    ...state,
+    queue: normalized,
+    order: identityOrder(normalized.length),
+    cursor: clampedIndex,
+    position: positionSeconds,
+    buffered: 0,
+    shuffle: false,
+    scrobbled: false,
+    status: wasPlaying ? "loading" : "ready",
+    playing: wasPlaying,
+  }));
+};
+
 export const retry = (): void => {
   loadedTrackId = null;
   write((state) => ({ ...state, status: "loading", buffered: 0 }));

@@ -306,7 +306,7 @@ export const createClient = (options: ClientOptions) => {
         },
       ) =>
         requestJson(ApiSchemas.PlaybackGranted, {
-          method: "POST",
+          method: "PUT",
           path: `/api/v1/playback/offers/${segment(offerId)}/confirmation`,
           body,
           headers: { "x-sonar-playback-player": proof },

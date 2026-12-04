@@ -9,7 +9,8 @@ import { api } from "../lib/client.ts";
 import { countLabel, formatDuration, formatTotalDuration } from "../lib/format.ts";
 import { FocusPlaylist, focusPlaylist, inspector } from "../lib/inspector.ts";
 import { player, playQueue, toggleShuffle } from "../lib/player.ts";
-import { ShowToast } from "../lib/toast.ts";
+import { ShowToast, ToastTone } from "../lib/toast.ts";
+import { startCollectionRadio } from "./collection-commands.ts";
 import { ConfirmDialog } from "./confirm-dialog.ts";
 import { CoverArt } from "./cover-art.ts";
 import { DownloadButton } from "./download-button.ts";
@@ -119,7 +120,17 @@ export const PlaylistDetailMessage = UiSchema.TaggedEnum({
   SucceededWriteItems: { action: RowAction },
   ClickedRetryItems: {},
   FailedAction: { code: Schema.String },
+  CompletedCollectionAction: { message: Schema.String, tone: ToastTone },
 });
+
+const StartPlaylistRadio = Command.make(
+  "playlistDetail/StartPlaylistRadio",
+  { args: { tracks: Schema.Array(Track) } },
+  ({ tracks }) =>
+    startCollectionRadio(tracks).pipe(
+      Effect.map((outcome) => PlaylistDetailMessage.CompletedCollectionAction(outcome)),
+    ),
+);
 
 const PlaylistDetailModel = Schema.Struct({
   menuOpen: Schema.Boolean,
@@ -459,6 +470,10 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
           renameDraft: playlist?.name ?? "",
         });
       }
+      if (value === "radio") {
+        const tracks = visibleItems($.queries.items).map((item) => item.track);
+        return $.evolve({ menuOpen: false }).run(StartPlaylistRadio.make({ tracks }));
+      }
       if (value === "freeze") return $.evolve({ menuOpen: false, confirm: "freeze" });
       if (value === "delete") return $.evolve({ menuOpen: false, confirm: "delete" });
       return $.evolve({ menuOpen: false });
@@ -568,6 +583,7 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
       $.evolve({ busy: false, confirm: null, pendingTrackId: null }).run(
         ShowToast.make({ message: failureMessage(code), tone: "danger" }),
       ),
+    CompletedCollectionAction: ($, { message, tone }) => $.run(ShowToast.make({ message, tone })),
   },
   subscriptions: ({ props }) => [
     Subscription.make("playlistDetail/inspector", props.playlistId, (playlistId) =>
@@ -636,6 +652,7 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
     const items = visibleItems(itemsResult);
     const ruleDriven = usesRule(playlist);
     const menuItems = [
+      ...(items.length > 0 ? [{ value: "radio", label: t("track.menu.radio") }] : []),
       { value: "rename", label: t("playlist.detail.rename") },
       ...(ruleDriven && !playlist.frozen
         ? [{ value: "freeze", label: t("playlist.detail.freeze") }]

@@ -18,6 +18,7 @@ import { albumHref, artistHref } from "./album-tile.ts";
 import { CoverArt } from "./cover-art.ts";
 import { toggleOffline } from "./download-button.ts";
 import { ListPlaylists } from "./playlists.ts";
+import { startCollectionRadio } from "./collection-commands.ts";
 import { ApiFailure, fetchFailure, RecentPlaylists } from "./queries.ts";
 import { Playlist, Track } from "./schemas.ts";
 import { TagEditor } from "./tag-editor.ts";
@@ -786,8 +787,17 @@ const CollectionActionsMessage = UiSchema.TaggedEnum({
   RequestedOpenMenu: {},
   RequestedCloseMenu: {},
   PickedMenuItem: { value: Schema.String },
-  CompletedAction: { message: Schema.String },
+  CompletedAction: { message: Schema.String, tone: ToastTone },
 });
+
+const StartCollectionRadio = Command.make(
+  "trackList/StartCollectionRadio",
+  { args: { tracks: Tracks } },
+  ({ tracks }) =>
+    startCollectionRadio(tracks).pipe(
+      Effect.map((outcome) => CollectionActionsMessage.CompletedAction(outcome)),
+    ),
+);
 
 const QueueTracks = Command.make(
   "trackList/QueueTracks",
@@ -805,6 +815,7 @@ const QueueTracks = Command.make(
           one: "track.toast.queuedMany.one",
           other: "track.toast.queuedMany.other",
         }),
+        tone: "neutral",
       });
     }),
 );
@@ -828,12 +839,13 @@ export const CollectionActions = Html.component({
     RequestedOpenMenu: ($) => $.evolve({ menuOpen: true }),
     RequestedCloseMenu: ($) => $.evolve({ menuOpen: false }),
     PickedMenuItem: ($, { value }) => {
-      if (value !== "next" && value !== "enqueue") return $.evolve({ menuOpen: false });
-      return $.evolve({ menuOpen: false }).run(
-        QueueTracks.make({ tracks: $.props.tracks, next: value === "next" }),
-      );
+      const closed = $.evolve({ menuOpen: false });
+      if (value === "radio")
+        return closed.run(StartCollectionRadio.make({ tracks: $.props.tracks }));
+      if (value !== "next" && value !== "enqueue") return closed;
+      return closed.run(QueueTracks.make({ tracks: $.props.tracks, next: value === "next" }));
     },
-    CompletedAction: ($, { message }) => $.run(ShowToast.make({ message, tone: "neutral" })),
+    CompletedAction: ($, { message, tone }) => $.run(ShowToast.make({ message, tone })),
   },
   view: (h, model) => {
     const empty = h.props.tracks.length === 0;
@@ -844,6 +856,7 @@ export const CollectionActions = Html.component({
         items: [
           { value: "next", label: t("track.menu.playNext") },
           { value: "enqueue", label: t("track.menu.enqueue") },
+          { value: "radio", label: t("track.menu.radio") },
           ...(Option.isSome(artistId)
             ? [{ value: "artist", label: t("track.menu.goArtist") }]
             : []),
@@ -891,6 +904,9 @@ export const CollectionActions = Html.component({
               menu
                 .item({ element: h.div.class("menu-item"), value: "enqueue" })
                 .children(t("track.menu.enqueue")),
+              menu
+                .item({ element: h.div.class("menu-item"), value: "radio" })
+                .children(t("track.menu.radio")),
               Option.isSome(artistId) &&
                 menu
                   .linkItem({

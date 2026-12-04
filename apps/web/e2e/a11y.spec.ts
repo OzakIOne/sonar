@@ -8,6 +8,7 @@ const pages = [
   "/tags",
   "/playlists",
   "/queue",
+  "/history",
   "/query",
   "/discover",
   "/offline",

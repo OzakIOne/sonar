@@ -7,6 +7,7 @@ import { Effect, Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { api } from "../lib/client.ts";
 import { countLabel, facetLabel, plural } from "../lib/format.ts";
+import { autoAliasesForTag, slugifyTag } from "../lib/tag-helpers.ts";
 import { ShowToast } from "../lib/toast.ts";
 import { ConfirmDialog } from "./confirm-dialog.ts";
 import { guardedBlock } from "./navigation-guard.ts";
@@ -22,24 +23,7 @@ type Tag = typeof TagSchema.Type;
 const facetOf = (value: string): FacetNameValue =>
   Option.getOrElse(Schema.decodeUnknownOption(FacetName)(value), () => "genre");
 
-const shortHash = (value: string): string => {
-  let hash = 2166136261;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(36);
-};
-
-const slugify = (name: string): string => {
-  const normalized = name
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  return normalized.length > 0 ? normalized : `tag-${shortHash(name.trim())}`;
-};
+const slugify = slugifyTag;
 
 const errorText = (error: unknown): string => {
   if (error instanceof SonarApiError) {
@@ -236,7 +220,15 @@ export class CreateTag extends Command.Service<CreateTag>()("tags/CreateTag", {
 }) {
   static readonly layer = this.toLayer(({ facet, slug, name }) =>
     runTagRequest({
-      run: () => api.tags.create({ facet, slug, name }),
+      run: () => {
+        const aliases = autoAliasesForTag(name, slug);
+        return api.tags.create({
+          facet,
+          slug,
+          name,
+          ...(aliases.length > 0 ? { aliases: [...aliases] } : {}),
+        });
+      },
       onSuccess: (tag) => TagsMessage.SucceededCreateTag({ tag }),
       onFailure: (message) => TagsMessage.FailedCreateTag({ message }),
     }),

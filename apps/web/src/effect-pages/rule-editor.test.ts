@@ -8,7 +8,14 @@ import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
 import { FocusPlaylist, focusPlaylist } from "../lib/inspector.ts";
 import { ShowToast, toastsLayer } from "../lib/toast.ts";
-import { ListPinned, RuleEditor, RuleEditorMessage, SaveRule } from "./rule-editor.ts";
+import {
+  CreateMissingTag,
+  ListPinned,
+  PromptCreateMissingTag,
+  RuleEditor,
+  RuleEditorMessage,
+  SaveRule,
+} from "./rule-editor.ts";
 import { QueryFailure } from "./run-query.ts";
 
 const playlist = {
@@ -74,6 +81,7 @@ test("focused playlist seeds mode, rule and reloads pins", async () => {
         s.expectExact(ListPinned);
         s.resolve(ListPinned, RuleEditorMessage.SucceededListPinned({ pinned: [pinned] }));
         s.keepPending("preview");
+        s.keepPending("tags");
         expect(s.model.pinned).toHaveLength(1);
         s.send(RuleEditorMessage.UpdatedRule({ rule: "sort:-playCount" }));
         s.keepPending("preview");
@@ -91,6 +99,7 @@ test("save sends modified rule and emits a success toast", async () => {
         s.send(RuleEditorMessage.FocusedPlaylist({ playlist }));
         s.resolve(ListPinned, RuleEditorMessage.SucceededListPinned({ pinned: [] }));
         s.keepPending("preview");
+        s.keepPending("tags");
         s.send(RuleEditorMessage.UpdatedRule({ rule: "genre:rap-fr" }));
         s.keepPending("preview");
         s.send(RuleEditorMessage.ClickedSave()).expectExact(SaveRule);
@@ -127,6 +136,7 @@ test("switching an auto playlist to manual saves a null rule", async () => {
         s.send(RuleEditorMessage.FocusedPlaylist({ playlist }));
         s.resolve(ListPinned, RuleEditorMessage.SucceededListPinned({ pinned: [] }));
         s.keepPending("preview");
+        s.keepPending("tags");
         s.send(RuleEditorMessage.UpdatedMode({ mode: "manual" }));
         s.send(RuleEditorMessage.ClickedSave()).expectExact(SaveRule);
         expect(s.pending[0]?.command.args).toEqual({
@@ -161,6 +171,7 @@ test("a refocus of the same playlist reloads pins without discarding the draft",
         s.send(RuleEditorMessage.FocusedPlaylist({ playlist }));
         s.resolve(ListPinned, RuleEditorMessage.SucceededListPinned({ pinned: [] }));
         s.keepPending("preview");
+        s.keepPending("tags");
         s.send(RuleEditorMessage.UpdatedRule({ rule: "sort:-playCount" }));
         s.keepPending("preview");
         s.send(RuleEditorMessage.UpdatedMode({ mode: "hybrid" }));
@@ -184,6 +195,7 @@ test("focusing a different playlist or discarding draft resets back to saved val
         s.send(RuleEditorMessage.FocusedPlaylist({ playlist }));
         s.resolve(ListPinned, RuleEditorMessage.SucceededListPinned({ pinned: [] }));
         s.keepPending("preview");
+        s.keepPending("tags");
         s.send(RuleEditorMessage.UpdatedRule({ rule: "draft" }));
         s.keepPending("preview");
         s.send(RuleEditorMessage.DiscardedDraft());
@@ -214,6 +226,7 @@ test("scene: draft rule preview displays count and duration, and renders invalid
         Effect.gen(function* () {
           const s = yield* HtmlScene.make(RuleEditor, {});
           s.keepPending("preview")
+            .keepPending("tags")
             .type(HtmlLocator.role("textbox", { name: "Règle" }), "genre:chill")
             .loaded("preview", {
               query: "genre:chill",
@@ -255,6 +268,7 @@ test("scene: manual playlist offers conversion CTA to automatic mode", async () 
           s.expect(HtmlLocator.role("button", { name: "Passer en automatique" }))
             .toExist()
             .click(HtmlLocator.role("button", { name: "Passer en automatique" }))
+            .keepPending("tags")
             .expect(HtmlLocator.role("textbox", { name: "Règle" }))
             .toExist();
         }),
@@ -314,6 +328,7 @@ test("ClickedDiscard and DiscardedDraft preserve pinned items", async () => {
         s.send(RuleEditorMessage.FocusedPlaylist({ playlist }));
         s.resolve(ListPinned, RuleEditorMessage.SucceededListPinned({ pinned: [pinned] }));
         s.keepPending("preview");
+        s.keepPending("tags");
 
         s.send(RuleEditorMessage.UpdatedRule({ rule: "genre:rap-fr" }));
         s.keepPending("preview");
@@ -352,6 +367,7 @@ test("mismatched playlistId prop ignores stale inspector playlist on init and up
           s.expectExact(ListPinned);
           s.resolve(ListPinned, RuleEditorMessage.SucceededListPinned({ pinned: [] }));
           s.keepPending("preview");
+          s.keepPending("tags");
         }),
       ),
     );
@@ -367,6 +383,7 @@ test("clicking example chips sets empty draft, appends/toggles criteria, and rep
         const s = yield* Story.make(RuleEditor, {});
         s.send(RuleEditorMessage.FocusedPlaylist({ playlist: { ...playlist, rule: "" } }));
         s.resolve(ListPinned, RuleEditorMessage.SucceededListPinned({ pinned: [] }));
+        s.keepPending("tags");
 
         s.send(RuleEditorMessage.ClickedExample({ example: "genre:rap-fr" }));
         s.keepPending("preview");
@@ -401,14 +418,15 @@ test("scene: preview omits partial duration when loaded items are fewer than tot
       Effect.scoped(
         Effect.gen(function* () {
           const s = yield* HtmlScene.make(RuleEditor, {});
-          s.loaded("preview", {
-            query: "sort:title",
-            sort: "title",
-            items: [track],
-            total: 600,
-            limit: 500,
-            offset: 0,
-          })
+          s.keepPending("tags")
+            .loaded("preview", {
+              query: "sort:title",
+              sort: "title",
+              items: [track],
+              total: 600,
+              limit: 500,
+              offset: 0,
+            })
             .expect(Locator.text("La règle trouve 600 pistes"))
             .toHaveText("La règle trouve 600 pistes");
         }),
@@ -417,4 +435,89 @@ test("scene: preview omits partial duration when loaded items are fewer than tot
   } finally {
     focusPlaylist(null);
   }
+});
+
+test("scene: autocomplete suggests available tags by facet and applies clicked suggestion", async () => {
+  focusPlaylist({ ...playlist, rule: "genre:" });
+  try {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const s = yield* HtmlScene.make(RuleEditor, {});
+          s.keepPending("preview")
+            .loaded("tags", {
+              items: [
+                {
+                  id: "tg1",
+                  facet: "genre",
+                  slug: "r-b",
+                  name: "R&B",
+                  color: null,
+                  hidden: false,
+                  parents: [],
+                  aliases: ["rnb"],
+                  trackCount: 2,
+                  createdAt: "",
+                },
+              ],
+            })
+            .expect(HtmlLocator.role("listbox", { name: "Suggestions de règle" }))
+            .toExist()
+            .click(HtmlLocator.role("option", { name: /R&B/ }))
+            .keepPending("preview")
+            .expect(HtmlLocator.role("textbox", { name: "Règle" }))
+            .toHaveValue("genre:r-b ");
+        }),
+      ),
+    );
+  } finally {
+    focusPlaylist(null);
+  }
+});
+
+test("saving a rule with a missing genre tag prompts auto-creation via toast and inline button", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* Story.make(RuleEditor, {});
+        s.send(RuleEditorMessage.FocusedPlaylist({ playlist }));
+        s.resolve(ListPinned, RuleEditorMessage.SucceededListPinned({ pinned: [] }));
+        s.keepPending("preview");
+        s.loaded("tags", { items: [] });
+
+        s.send(RuleEditorMessage.UpdatedRule({ rule: "genre:synth-wave" }));
+        s.keepPending("preview");
+        s.send(RuleEditorMessage.ClickedSave()).expectExact(SaveRule);
+        s.resolve(
+          SaveRule,
+          RuleEditorMessage.SucceededSaveRule({
+            playlist: { ...playlist, rule: "genre:synth-wave" },
+          }),
+        );
+        s.expectExact(FocusPlaylist, PromptCreateMissingTag);
+        expect(s.pending[1]?.command.args).toEqual({
+          facet: "genre",
+          rawValue: "synth-wave",
+          slug: "synth-wave",
+        });
+        s.resolve(FocusPlaylist, Component.noop);
+        s.resolve(PromptCreateMissingTag, Component.noop);
+
+        s.send(
+          RuleEditorMessage.ClickedCreateMissingTag({
+            facet: "genre",
+            rawValue: "R&B",
+            slug: "r-b",
+          }),
+        ).expectExact(CreateMissingTag);
+        s.resolve(
+          CreateMissingTag,
+          RuleEditorMessage.SucceededCreateMissingTag({ name: "R&B", aliasCount: 4 }),
+        );
+        s.expectExact(ShowToast);
+        s.resolve(ShowToast, Component.noop);
+      }),
+    ),
+  );
+  focusPlaylist(null);
 });

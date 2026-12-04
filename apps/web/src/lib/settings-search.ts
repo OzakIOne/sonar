@@ -1,6 +1,5 @@
 export type SettingsItemId =
   | "account"
-  | "playback.queue"
   | "playback.sleepTimer"
   | "playback.notifications"
   | "playback.volumeBoost"
@@ -39,19 +38,6 @@ export const SETTINGS_SEARCH_ENTRIES: ReadonlyArray<SettingsSearchEntry> = [
       "session",
       "utilisateur",
       "appareil",
-    ],
-  },
-  {
-    id: "playback.queue",
-    keywords: [
-      "lecture",
-      "playback",
-      "file d'attente",
-      "queue",
-      "morceaux",
-      "ordre",
-      "suivants",
-      "up next",
     ],
   },
   {

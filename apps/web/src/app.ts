@@ -51,6 +51,7 @@ type NavItem = { readonly path: string; readonly label: string };
 
 const destinations = {
   home: { path: "/", label: t("nav.home") },
+  queue: { path: "/queue", label: t("nav.queue") },
   library: { path: "/library", label: t("nav.library") },
   tracks: { path: "/library", label: t("nav.tracks") },
   albums: { path: "/albums", label: t("nav.albums") },
@@ -68,7 +69,7 @@ const railGroups: ReadonlyArray<{
   readonly label: string | null;
   readonly items: ReadonlyArray<NavItem>;
 }> = [
-  { id: "start", label: null, items: [destinations.home] },
+  { id: "start", label: null, items: [destinations.home, destinations.queue] },
   {
     id: "library",
     label: t("nav.library"),
@@ -84,6 +85,7 @@ const railFooter: ReadonlyArray<NavItem> = [
 ];
 
 const moreItems: ReadonlyArray<NavItem> = [
+  destinations.queue,
   destinations.albums,
   destinations.artists,
   destinations.tags,

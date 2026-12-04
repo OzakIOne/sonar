@@ -129,7 +129,7 @@ test("scene: settings shows Account, Playback, Scrobble, Library, Extensions, Ab
           .expect(Locator.text("Lecture"))
           .toExist()
           .expect(Locator.text("File d'attente"))
-          .toExist()
+          .toBeAbsent()
           .expect(Locator.text("Bibliothèque"))
           .toExist()
           .expect(Locator.text("Imports"))

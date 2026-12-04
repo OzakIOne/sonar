@@ -340,7 +340,6 @@ const SettingsPageNoDeps = SettingsPageDef.make({
     const isFiltering = trimmedSearch.length > 0;
     const showAccount = visible.has("account");
     const showPlayback = hasAnySetting(visible, [
-      "playback.queue",
       "playback.sleepTimer",
       "playback.notifications",
       "playback.volumeBoost",
@@ -454,24 +453,18 @@ const SettingsPageNoDeps = SettingsPageDef.make({
                 ),
             ),
         showPlayback &&
-          h.div.class("settings-section").children(
-            h.h2(t("settings.playback")),
-            visible.has("playback.queue") &&
-              h.div.class("panel").children(
-                SettingsLinkRow(h, {
-                  href: "/queue",
-                  title: t("settings.playback.queue"),
-                  hint: t("settings.playback.queueHint"),
-                }),
-              ),
-            visible.has("playback.sleepTimer") && SettingsSleepTimer(h, {}),
-            visible.has("playback.notifications") && SettingsNotifications(h, {}),
-            visible.has("playback.volumeBoost") && SettingsVolumeBoost(h, {}),
-            visible.has("playback.normalization") && SettingsNormalization(h, {}),
-            visible.has("playback.equalizer") && SettingsEqualizer(h, {}),
-            visible.has("playback.transitions") && SettingsTransitions(h, {}),
-            visible.has("playback.shortcuts") && SettingsShortcuts(h, {}),
-          ),
+          h.div
+            .class("settings-section")
+            .children(
+              h.h2(t("settings.playback")),
+              visible.has("playback.sleepTimer") && SettingsSleepTimer(h, {}),
+              visible.has("playback.notifications") && SettingsNotifications(h, {}),
+              visible.has("playback.volumeBoost") && SettingsVolumeBoost(h, {}),
+              visible.has("playback.normalization") && SettingsNormalization(h, {}),
+              visible.has("playback.equalizer") && SettingsEqualizer(h, {}),
+              visible.has("playback.transitions") && SettingsTransitions(h, {}),
+              visible.has("playback.shortcuts") && SettingsShortcuts(h, {}),
+            ),
         showScrobbling &&
           h.div.class("settings-section").children(
             h.div

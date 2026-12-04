@@ -29,6 +29,7 @@ describe("App shell (Effect UI)", () => {
         });
         expect(Story.head(s.current)).toEqual([Head.title("Page introuvable. · sonar")]);
         s.expect(HtmlLocator.role("navigation", { name: "Navigation principale" })).toExist();
+        s.expect(HtmlLocator.role("link", { name: "File d'attente" })).toExist();
       }).pipe(Effect.scoped, Effect.provide(makeLayer("/missing"))),
     );
   });

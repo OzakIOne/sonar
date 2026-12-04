@@ -717,3 +717,101 @@ ul.field-error {
     transform: none;
   }
 }
+
+.recap-layout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-6);
+}
+
+.recap-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: min(100%, 360px);
+  aspect-ratio: 9 / 16;
+  padding: var(--space-6) var(--space-5);
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(circle 433px at 0 0, rgb(124 156 255 / 45%), transparent),
+    radial-gradient(circle 383px at 100% 100%, rgb(232 180 92 / 30%), transparent), var(--surface-0);
+  color: var(--fg);
+}
+
+.recap-card p,
+.recap-card dl,
+.recap-card dd,
+.recap-card ol,
+.recap-card h2 {
+  margin: 0;
+}
+
+.recap-card-brand,
+.recap-card-label {
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+
+.recap-card-year {
+  font-size: 4.5rem;
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.04em;
+  line-height: 0.9;
+}
+
+.recap-card-figures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.recap-card-figures > div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.recap-card-figure {
+  font-size: 1.75rem;
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.recap-card-list ol {
+  display: grid;
+  list-style: decimal inside;
+  gap: var(--space-1);
+  padding: 0;
+  font-size: var(--text-sm);
+}
+
+.recap-card-list li {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.recap-card-list li::marker {
+  color: var(--fg-muted);
+  font-weight: var(--weight-semibold);
+}
+
+.recap-card-secondary {
+  color: var(--fg-muted);
+}
+
+.recap-card .recap-card-foot {
+  margin-top: auto;
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+}
+
+.recap-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

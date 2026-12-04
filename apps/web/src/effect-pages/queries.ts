@@ -1,6 +1,6 @@
 import { Query } from "@effect/ui";
 import { SonarApiError } from "@sonar/api-client";
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
 import { api } from "../lib/client.ts";
 import * as contract from "./schemas.ts";
 
@@ -12,6 +12,15 @@ export class ApiFailure extends Schema.TaggedError<ApiFailure>()("sonar/web/ApiF
 
 export const fetchFailure = <Value>(task: () => Promise<Value>): Effect.Effect<Value, ApiFailure> =>
   Effect.tryPromise({ try: task, catch: apiFailure });
+
+export const trackOrMissing = (trackId: string) =>
+  fetchFailure(() => api.library.track(trackId)).pipe(
+    Effect.map(Option.some),
+    Effect.catchIf(
+      (failure) => failure.status === 404,
+      () => Effect.succeed(Option.none()),
+    ),
+  );
 
 export const apiFailure = (error: unknown): ApiFailure =>
   error instanceof SonarApiError

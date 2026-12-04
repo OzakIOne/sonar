@@ -19,6 +19,8 @@ import { PlayerBar } from "./effect-pages/player-bar.ts";
 import { PlaylistDetailPage } from "./effect-pages/playlist-detail.ts";
 import { PlaylistsPage } from "./effect-pages/playlists.ts";
 import { HistoryPage } from "./effect-pages/history.ts";
+import { RecapPage } from "./effect-pages/recap.ts";
+import { recapYearOf } from "./lib/recap.ts";
 import { QueuePage } from "./effect-pages/queue.ts";
 import { RuleEditor } from "./effect-pages/rule-editor.ts";
 import { TagsPage } from "./effect-pages/tags.ts";
@@ -177,6 +179,7 @@ const titleOf = (route: (typeof AppRoute)["Type"]): string =>
     Query: () => t("nav.query"),
     Queue: () => t("nav.queue"),
     History: () => t("nav.history"),
+    Recap: () => t("recap.entry"),
     Offline: () => t("nav.offline"),
     Imports: () => t("nav.imports"),
     Plugins: () => t("nav.plugins"),
@@ -375,6 +378,14 @@ export const App = Html.component({
         }),
       Queue: () => QueuePage(h, {}),
       History: () => HistoryPage(h, {}),
+      Recap: (value) => {
+        const now = new Date();
+        const year = recapYearOf({ requested: value.search.year, now });
+        return RecapPage(h, {
+          key: `recap-${year}`,
+          props: { year, currentYear: now.getFullYear() },
+        });
+      },
       Offline: () =>
         OfflinePage(h, {
           fallback: (result) =>

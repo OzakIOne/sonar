@@ -5,7 +5,8 @@ import { Cache, Clock, Effect, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { api } from "../lib/client.ts";
 import { groupHistoryByDay, type HistoryDayLabel } from "../lib/history.ts";
-import { ApiFailure, fetchFailure } from "./queries.ts";
+import { LinkButton, PageHead } from "./page-kit.ts";
+import { ApiFailure, fetchFailure, trackOrMissing } from "./queries.ts";
 import { Track } from "./schemas.ts";
 import { TrackList } from "./track-list.ts";
 
@@ -28,15 +29,6 @@ const HistoryPlaysPage = Schema.Struct({
   nextOffset: Schema.Number,
   fetchedAt: Schema.Number,
 });
-
-const trackOrMissing = (trackId: string) =>
-  fetchFailure(() => api.library.track(trackId)).pipe(
-    Effect.map(Option.some),
-    Effect.catchIf(
-      (failure) => failure.status === 404,
-      () => Effect.succeed(Option.none()),
-    ),
-  );
 
 class ListHistory extends Query.InfiniteService<ListHistory>()("history/ListHistory", {
   args: {},
@@ -150,7 +142,10 @@ const HistoryPageNoDeps = Html.component({
     const days = groupHistoryByDay({ entries, now: new Date(fetchedAt) });
     const more = moreTag(result);
     return h.section.class("history").children(
-      h.header.class("page-head").children(h.div(h.h1(t("history.title")))),
+      PageHead(h, {
+        title: t("history.title"),
+        actions: LinkButton(h, { href: "/recap", label: t("recap.entry"), primary: false }),
+      }),
       phase === "error" &&
         h.div
           .class("empty-state")

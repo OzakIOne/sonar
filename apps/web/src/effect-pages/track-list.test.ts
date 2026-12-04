@@ -5,11 +5,9 @@ import { Effect, Layer } from "effect";
 import { expect, test } from "vitest";
 import { clearQueue, enqueue, player } from "../lib/player.ts";
 import { ShowToast, toastsLayer } from "../lib/toast.ts";
-import { Playlist, Track } from "./schemas.ts";
+import { Track } from "./schemas.ts";
 import {
-  AddToPlaylist,
   CollectionActions,
-  CreatePlaylistWith,
   PlayTracks,
   QueueTrack,
   ToggleOfflineTrack,
@@ -85,30 +83,6 @@ const trackThird: typeof Track.Type = {
   tags: [],
 };
 
-const manualPlaylist: typeof Playlist.Type = {
-  id: "pl-manual",
-  ownerId: "u1",
-  name: "Trajet",
-  description: null,
-  mode: "manual",
-  rule: null,
-  frozen: false,
-  coverId: null,
-  itemCount: 0,
-  durationMs: 0,
-  createdAt: "",
-  updatedAt: "",
-  sortHint: "manual",
-};
-
-const autoPlaylist: typeof Playlist.Type = {
-  ...manualPlaylist,
-  id: "pl-auto",
-  name: "Soirée",
-  mode: "auto",
-  rule: "genre:chill",
-};
-
 test("track list renders max 2 tag chips with title, hides original version, formats duration, and shows equalizer", async () => {
   await Effect.runPromise(
     Effect.scoped(
@@ -118,8 +92,7 @@ test("track list renders max 2 tag chips with title, hides original version, for
           label: "Morceaux",
           showAlbum: true,
         });
-        s.loaded("playlists", { items: [manualPlaylist, autoPlaylist] })
-          .expect(Locator.text("Pluie"))
+        s.expect(Locator.text("Pluie"))
           .toExist()
           .expect(Locator.text("3:03"))
           .toExist()
@@ -185,8 +158,7 @@ test("track list omits orphan separator, encodes hrefs, plays on title click, an
           label: "Morceaux",
           showAlbum: true,
         });
-        s.loaded("playlists", { items: [] })
-          .expect(Locator.attr("href", "/albums/al%2F1%3Fx"))
+        s.expect(Locator.attr("href", "/albums/al%2F1%3Fx"))
           .toExist()
           .expect(Locator.attr("href", "/artists/ar%2F1%3Fy"))
           .toExist()
@@ -204,7 +176,7 @@ test("track list omits orphan separator, encodes hrefs, plays on title click, an
   );
 });
 
-test("track list menu dispatches play next, enqueue, playlist dialog add with right origin, tagger, offline, and new playlist", async () => {
+test("track list menu dispatches play next, enqueue, playlist dialog, tagger and offline", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -213,7 +185,6 @@ test("track list menu dispatches play next, enqueue, playlist dialog add with ri
           label: "Morceaux",
           showAlbum: true,
         });
-        s.loaded("playlists", { items: [manualPlaylist, autoPlaylist] });
 
         s.send(TrackListMessage.ClickedPlay({ index: 1 })).expectExact(PlayTracks);
         expect(s.pending[0]?.command.args).toMatchObject({ start: 1, shuffle: false });
@@ -242,56 +213,8 @@ test("track list menu dispatches play next, enqueue, playlist dialog add with ri
         s.send(TrackListMessage.RequestedOpenMenu({ triggerId: "track-menu-tr1" }));
         s.send(TrackListMessage.PickedMenuItem({ value: "playlist" })).expectNone();
         expect(s.model.playlistTrackId).toBe("tr1");
-        s.send(TrackListMessage.PickedPlaylist({ playlistId: "pl-manual" })).expectExact(
-          AddToPlaylist,
-        );
+        s.send(TrackListMessage.RequestedClosePlaylists()).expectNone();
         expect(s.model.playlistTrackId).toBe("");
-        expect(s.pending[0]?.command.args).toEqual({
-          playlistId: "pl-manual",
-          name: "Trajet",
-          trackId: "tr1",
-          origin: "manual",
-        });
-        s.resolve(
-          AddToPlaylist,
-          TrackListMessage.CompletedAction({ message: "Ajouté à « Trajet »", tone: "success" }),
-        ).expectExact(ShowToast);
-        expect(s.pending[0]?.command.args).toEqual({
-          message: "Ajouté à « Trajet »",
-          tone: "success",
-        });
-        s.resolve(ShowToast, Component.noop);
-
-        s.send(TrackListMessage.RequestedOpenMenu({ triggerId: "track-menu-tr1" }));
-        s.send(TrackListMessage.PickedMenuItem({ value: "playlist" })).expectNone();
-        s.send(TrackListMessage.PickedPlaylist({ playlistId: "pl-auto" })).expectExact(
-          AddToPlaylist,
-        );
-        expect(s.pending[0]?.command.args).toEqual({
-          playlistId: "pl-auto",
-          name: "Soirée",
-          trackId: "tr1",
-          origin: "pin",
-        });
-        s.resolve(
-          AddToPlaylist,
-          TrackListMessage.CompletedAction({ message: "Ajouté à « Soirée »", tone: "success" }),
-        ).expectExact(ShowToast);
-        s.resolve(ShowToast, Component.noop);
-
-        s.send(TrackListMessage.RequestedOpenMenu({ triggerId: "track-menu-tr1" }));
-        s.send(TrackListMessage.PickedMenuItem({ value: "playlist" })).expectNone();
-        s.send(TrackListMessage.UpdatedNewPlaylistName({ name: "Route de nuit" }));
-        s.send(TrackListMessage.SubmittedNewPlaylist()).expectExact(CreatePlaylistWith);
-        expect(s.pending[0]?.command.args).toEqual({
-          name: "Route de nuit",
-          trackId: "tr1",
-        });
-        s.resolve(
-          CreatePlaylistWith,
-          TrackListMessage.CompletedAction({ message: "Playlist créée", tone: "success" }),
-        ).expectExact(ShowToast);
-        s.resolve(ShowToast, Component.noop);
 
         s.send(TrackListMessage.RequestedOpenMenu({ triggerId: "track-menu-tr1" }));
         s.send(TrackListMessage.PickedMenuItem({ value: "offline" })).expectExact(

@@ -356,3 +356,22 @@ test("player bar: volume slider extends to 200% only when volume boost is enable
     ),
   );
 });
+
+test("player bar: the add-to-playlist button opens the picker only with a current track", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* Story.make(PlayerBar, {});
+        s.send(reading({ track: null })).expectNone();
+        s.send(PlayerBarMessage.ClickedAddToPlaylist()).expectNone();
+        expect(s.model.playlistPickerOpen).toBe(false);
+
+        s.send(reading()).expectNone();
+        s.send(PlayerBarMessage.ClickedAddToPlaylist()).expectNone();
+        expect(s.model.playlistPickerOpen).toBe(true);
+        s.send(PlayerBarMessage.ClosedPlaylistPicker()).expectNone();
+        expect(s.model.playlistPickerOpen).toBe(false);
+      }),
+    ),
+  );
+});

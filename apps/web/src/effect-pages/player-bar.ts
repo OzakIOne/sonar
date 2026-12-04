@@ -48,6 +48,7 @@ import {
 } from "../lib/shortcuts.ts";
 import { ShowToast } from "../lib/toast.ts";
 import { CoverArt } from "./cover-art.ts";
+import { PlaylistPicker } from "./playlist-picker.ts";
 import { FavoriteButton, FavoriteChange, FavoriteKey, TrackFavorite } from "./favorite-button.ts";
 import { HandoffPanel } from "./handoff-panel.ts";
 import { LyricsPanel } from "./lyrics-panel.ts";
@@ -122,6 +123,8 @@ export const PlayerBarMessage = UiSchema.TaggedEnum({
   ClickedHelp: {},
   ClickedPanelClose: {},
   ClickedDuration: {},
+  ClickedAddToPlaylist: {},
+  ClosedPlaylistPicker: {},
   ToggledFavorite: FavoriteChange,
   SucceededSaveFavorite: FavoriteKey,
   FailedSaveFavorite: FavoriteKey,
@@ -235,6 +238,7 @@ const helpIcon = [
   "M12 17h.01",
 ];
 const closeIcon = ["m18 6-12 12", "m6 6 12 12"];
+const addToPlaylistIcon = ["M3 6h12", "M3 12h12", "M3 18h7", "M18 13v8", "M14 17h8"];
 const chevronDownIcon = ["m6 9 6 6 6-6"];
 const errorIcon = ["M12 8v5", "M12 16h.01", "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"];
 
@@ -601,6 +605,7 @@ const PlayerBarDefinition = Html.component({
     panelVia: PanelVia,
     sheetOpen: Schema.Boolean,
     savingFavorites: Schema.Array(Schema.String),
+    playlistPickerOpen: Schema.Boolean,
     shortcuts: Schema.toType(StoredPlayerShortcuts),
   }),
   message: PlayerBarMessage,
@@ -634,6 +639,7 @@ const PlayerBarDefinition = Html.component({
       panelVia: "pointer",
       sheetOpen: false,
       savingFavorites: [],
+      playlistPickerOpen: false,
       shortcuts: playerShortcutPreferences.get(),
     };
   },
@@ -692,6 +698,9 @@ const PlayerBarDefinition = Html.component({
       ClickedPanelClose: () =>
         $.evolve({ queueOpen: false, lyricsOpen: false, devicesOpen: false, helpOpen: false }),
       ClickedDuration: () => $.evolve({ showRemaining: !$.model.showRemaining }),
+      ClickedAddToPlaylist: () =>
+        $.model.track === null ? $.model : $.evolve({ playlistPickerOpen: true }),
+      ClosedPlaylistPicker: () => $.evolve({ playlistPickerOpen: false }),
       ToggledFavorite: ({ userId, trackId, favorite }) => {
         if (userId !== $.props.userId || trackId !== $.model.track?.trackId) return $.model;
         const key = favoriteKey({ userId, trackId });
@@ -1077,6 +1086,15 @@ const PlayerBarDefinition = Html.component({
       });
     };
 
+    const addToPlaylist = h.button
+      .attr("type", "button")
+      .class("player-btn", model.playlistPickerOpen && "active")
+      .attr("aria-haspopup", "dialog")
+      .attr("aria-label", t("track.menu.addToPlaylist"))
+      .attr("title", t("track.menu.addToPlaylist"))
+      .on("click", PlayerBarMessage.ClickedAddToPlaylist())
+      .children(icon(h, addToPlaylistIcon));
+
     const now = h.div.class("player-now").children(
       album === null
         ? h.span.class("player-cover").children(coverOf(h, track, "sm"))
@@ -1098,6 +1116,7 @@ const PlayerBarDefinition = Html.component({
           byline,
         ),
       favorite("desktop"),
+      addToPlaylist,
     );
 
     const side = h.div.class("player-side").children(
@@ -1231,6 +1250,7 @@ const PlayerBarDefinition = Html.component({
                 transport,
                 h.div.class("player-sheet-tools").children(
                   favorite("mobile"),
+                  addToPlaylist,
                   rateButton,
                   h.button
                     .attr("type", "button")
@@ -1338,6 +1358,11 @@ const PlayerBarDefinition = Html.component({
           })
         : h.span.attr("hidden", ""),
       model.helpOpen ? helpDialog(false) : h.span.attr("hidden", ""),
+      PlaylistPicker(h, {
+        key: "player-playlist-picker",
+        props: { trackId: track.trackId, title: track.title, open: model.playlistPickerOpen },
+        onEmit: { Closed: () => PlayerBarMessage.ClosedPlaylistPicker() },
+      }),
     );
   },
 });

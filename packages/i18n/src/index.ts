@@ -21,6 +21,7 @@ import { pluginsCatalog } from "./catalogs/plugins.ts";
 import { paletteCatalog } from "./catalogs/palette.ts";
 import { countCatalog } from "./catalogs/count.ts";
 import { uiCatalog } from "./catalogs/ui.ts";
+import { historyCatalog } from "./catalogs/history.ts";
 import type { Locale } from "./define-catalog.ts";
 
 export type { Locale } from "./define-catalog.ts";
@@ -50,6 +51,7 @@ export const catalogs = {
     ...paletteCatalog.fr,
     ...countCatalog.fr,
     ...uiCatalog.fr,
+    ...historyCatalog.fr,
   },
   en: {
     ...navCatalog.en,
@@ -75,6 +77,7 @@ export const catalogs = {
     ...paletteCatalog.en,
     ...countCatalog.en,
     ...uiCatalog.en,
+    ...historyCatalog.en,
   },
 };
 

@@ -22,6 +22,7 @@ export const AppRoute = Route.union({
     search: { query: Schema.optional(Schema.String) },
   }),
   Queue: Route.make("/queue"),
+  History: Route.make("/history"),
   Offline: Route.make("/offline"),
   Imports: Route.make("/imports"),
   Plugins: Route.make("/plugins"),

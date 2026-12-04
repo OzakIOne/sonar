@@ -54,6 +54,7 @@ export const goShortcuts: ReadonlyArray<GoShortcut> = [
   { key: "d", place: "nav.discover", route: () => AppRoute.Discover(), paletteGoTo: true },
   { key: "o", place: "nav.offline", route: () => AppRoute.Offline(), paletteGoTo: true },
   { key: "f", place: "nav.queue", route: () => AppRoute.Queue(), paletteGoTo: false },
+  { key: "e", place: "nav.history", route: () => AppRoute.History(), paletteGoTo: true },
   { key: "i", place: "nav.imports", route: () => AppRoute.Imports(), paletteGoTo: false },
   { key: "x", place: "nav.plugins", route: () => AppRoute.Plugins(), paletteGoTo: false },
   { key: "s", place: "nav.settings", route: () => AppRoute.Settings(), paletteGoTo: false },

@@ -18,6 +18,7 @@ import { NavigationGuard } from "./effect-pages/navigation-guard.ts";
 import { PlayerBar } from "./effect-pages/player-bar.ts";
 import { PlaylistDetailPage } from "./effect-pages/playlist-detail.ts";
 import { PlaylistsPage } from "./effect-pages/playlists.ts";
+import { HistoryPage } from "./effect-pages/history.ts";
 import { QueuePage } from "./effect-pages/queue.ts";
 import { RuleEditor } from "./effect-pages/rule-editor.ts";
 import { TagsPage } from "./effect-pages/tags.ts";
@@ -52,6 +53,7 @@ type NavItem = { readonly path: string; readonly label: string };
 const destinations = {
   home: { path: "/", label: t("nav.home") },
   queue: { path: "/queue", label: t("nav.queue") },
+  history: { path: "/history", label: t("nav.history") },
   library: { path: "/library", label: t("nav.library") },
   tracks: { path: "/library", label: t("nav.tracks") },
   albums: { path: "/albums", label: t("nav.albums") },
@@ -69,7 +71,11 @@ const railGroups: ReadonlyArray<{
   readonly label: string | null;
   readonly items: ReadonlyArray<NavItem>;
 }> = [
-  { id: "start", label: null, items: [destinations.home, destinations.queue] },
+  {
+    id: "start",
+    label: null,
+    items: [destinations.home, destinations.queue, destinations.history],
+  },
   {
     id: "library",
     label: t("nav.library"),
@@ -86,6 +92,7 @@ const railFooter: ReadonlyArray<NavItem> = [
 
 const moreItems: ReadonlyArray<NavItem> = [
   destinations.queue,
+  destinations.history,
   destinations.albums,
   destinations.artists,
   destinations.tags,
@@ -169,6 +176,7 @@ const titleOf = (route: (typeof AppRoute)["Type"]): string =>
     Discover: () => t("nav.discover"),
     Query: () => t("nav.query"),
     Queue: () => t("nav.queue"),
+    History: () => t("nav.history"),
     Offline: () => t("nav.offline"),
     Imports: () => t("nav.imports"),
     Plugins: () => t("nav.plugins"),
@@ -366,6 +374,7 @@ export const App = Html.component({
               .children(result._tag === "Failure" ? t("nav.loadFailed") : t("nav.loading")),
         }),
       Queue: () => QueuePage(h, {}),
+      History: () => HistoryPage(h, {}),
       Offline: () =>
         OfflinePage(h, {
           fallback: (result) =>

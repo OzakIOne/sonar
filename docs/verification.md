@@ -34,7 +34,7 @@ Dans un second terminal, lancez la suite contre ce backend de test :
 SONAR_BASE_URL=http://127.0.0.1:19320 pnpm conformance
 ```
 
-Résultat sur Effect : 34 contrôles sur 34 (repassé après le lot P7, client seul). La suite vérifie notamment les favoris, le rejet des corrections DSL invalides ou périmées, l'ordre enregistré d'une playlist après déplacement et l'égalité du contrat servi. Aucun résultat sur Go.
+Résultat sur Effect : 34 contrôles sur 34 (repassé après le récapitulatif annuel P6, client seul). `pnpm conformance` refuse de démarrer sans `SONAR_BASE_URL` : l'ancien défaut `127.0.0.1:8080` visait l'instance OrbStack. La suite vérifie notamment les favoris, le rejet des corrections DSL invalides ou périmées, l'ordre enregistré d'une playlist après déplacement et l'égalité du contrat servi. Aucun résultat sur Go.
 
 La suite couvre : contrat servi = contrat gelé, auth/CSRF, scan/stats, pagination, stream (Range, HEAD, 304, 416), transcode, pochettes, tags/alias/parents/précédence, DSL, playlists (manuel/auto/hybride, conflit, gel), acquisition (découverte locale, doublon, idempotence, cache), scrobble (seuil, réglages sans fuite, outbox), import YouTube Music, export JSON, jobs, logout.
 
@@ -50,6 +50,8 @@ Résultats Chromium du 4 décembre 2026 : 52 scénarios avec `pnpm e2e`, dont le
 `pnpm e2e:pwa` construit le client statique et le sert avec l'API sur la même origine. Les quatre scénarios passent : rechargement du client hors-ligne, lecture réelle d'une piste téléchargée, absence de repli réseau après éviction et verrouillage après déconnexion.
 
 Lot P7 (4 décembre 2026, mêmes ports) : `quick-wins.spec.ts` passe 5 scénarios sur 5 (lecture automatique, radio d'album, album hors-ligne, ajout depuis la barre de lecture, Historique). `a11y.spec.ts` couvre `/history` sans violation. Sur cette machine chargée, deux pages a11y différentes à chaque passe ont expiré à la connexion (`/artists` et `/tags`, puis `/offline` et `/imports`) ; elles ne touchent pas au code du lot.
+
+Récapitulatif annuel P6 (4 décembre 2026, mêmes ports) : `recap.spec.ts` passe (écoutes déclarées, classement, export PNG 1080 × 1920 vérifié par son en-tête, année précédente vide) ; `a11y.spec.ts` couvre `/recap` et `/history` sans violation ; le scénario Historique de `quick-wins.spec.ts` passe toujours. Le serveur E2E tourne avec `VITE_SONAR_DEVTOOLS=off` : le bouton de l'inspecteur Effect UI, fixé en haut à droite, interceptait les clics sur les actions d'en-tête de page. Sans l'inspecteur, la suite complète passe **60 scénarios sur 60** en 1,8 min (`pnpm exec playwright test`, mêmes ports). Elle a révélé deux violations axe sur `/settings`, que la CI ne voyait pas avec l'inspecteur actif : le graphique TanStack de l'égaliseur était focusable dans un bloc `aria-hidden`, et l'opacité 0,6 du bloc désactivé faisait tomber le contraste des libellés à 2,7:1. Les deux sont corrigées.
 
 Captures : `/tmp/sonar-e2e-shots` (curatées dans `docs/screens/`).
 

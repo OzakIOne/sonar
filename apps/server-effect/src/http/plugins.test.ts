@@ -10,6 +10,11 @@ import { runMigrations } from "../db/migrate.ts";
 import { loadPlugins } from "../plugins/loader.ts";
 import { insertUser } from "../repositories/users.ts";
 import { createWebHandler } from "./app.ts";
+import {
+  jsonRequest as request,
+  readJsonObject as readJson,
+  sessionCookie,
+} from "./test-helpers.ts";
 
 interface TestApp {
   readonly handle: (request: Request) => Promise<Response>;
@@ -19,32 +24,6 @@ interface TestApp {
   readonly csrf: string;
   readonly root: string;
 }
-
-const readJson = async (response: Response): Promise<Record<string, unknown>> => {
-  const parsed: unknown = await response.json();
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw new Error("expected an object");
-  }
-  return Object.fromEntries(Object.entries(parsed));
-};
-
-const request = (
-  method: string,
-  path: string,
-  options: { cookie?: string; csrf?: string; body?: unknown } = {},
-): Request => {
-  const headers: Record<string, string> = { "content-type": "application/json" };
-  if (options.cookie !== undefined) headers["cookie"] = options.cookie;
-  if (options.csrf !== undefined) headers["x-sonar-csrf"] = options.csrf;
-  const init: RequestInit = { method, headers };
-  if (options.body !== undefined) init.body = JSON.stringify(options.body);
-  return new Request(`http://localhost${path}`, init);
-};
-
-const sessionCookie = (response: Response): string =>
-  (response.headers.getSetCookie().find((value) => value.startsWith("sonar_session=")) ?? "").split(
-    ";",
-  )[0] ?? "";
 
 const createApp = async (): Promise<TestApp> => {
   const root = await mkdtemp(join(tmpdir(), `sonar-plugins-${randomUUID()}-`));

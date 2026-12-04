@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { databaseLayer } from "../db/database.ts";
 import { runMigrations } from "../db/migrate.ts";
 import { createWebHandler } from "./app.ts";
+import { readJsonObject as readJson } from "./test-helpers.ts";
 
 interface TestApp {
   readonly handle: (request: Request) => Promise<Response>;
@@ -19,14 +20,6 @@ interface TestApp {
 }
 
 const base = join(tmpdir(), `sonar-system-${randomUUID()}`);
-
-const readJson = async (response: Response): Promise<Record<string, unknown>> => {
-  const parsed: unknown = await response.json();
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw new Error("expected an object");
-  }
-  return Object.fromEntries(Object.entries(parsed));
-};
 
 const createApp = async (): Promise<TestApp> => {
   const filename = join(base, "sonar.db");

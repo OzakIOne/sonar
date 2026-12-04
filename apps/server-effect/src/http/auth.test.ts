@@ -9,6 +9,14 @@ import { databaseLayer } from "../db/database.ts";
 import { runMigrations } from "../db/migrate.ts";
 import { createWebHandler } from "./app.ts";
 import { hashPassword } from "../auth/password.ts";
+import {
+  asRecordArray,
+  asRecordOrEmpty as asRecord,
+  csrfOf,
+  jsonRequest,
+  readJsonObject,
+  sessionCookie,
+} from "./test-helpers.ts";
 
 interface TestApp {
   readonly handle: (request: Request) => Promise<Response>;
@@ -21,48 +29,6 @@ const createApp = async (): Promise<TestApp> => {
   await Effect.runPromise(Effect.provide(runMigrations, databaseLayer({ filename })));
   const web = createWebHandler({ filename, secret: "test-secret" });
   return { handle: web.handler, dispose: web.dispose, filename };
-};
-
-const readJsonObject = async (response: Response): Promise<Record<string, unknown>> => {
-  const parsed: unknown = await response.json();
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw new Error("expected a JSON object");
-  }
-  return Object.fromEntries(Object.entries(parsed));
-};
-
-const jsonRequest = (
-  method: string,
-  path: string,
-  options: { body?: unknown; cookie?: string; csrf?: string } = {},
-): Request => {
-  const headers: Record<string, string> = { "content-type": "application/json" };
-  if (options.cookie !== undefined) headers["cookie"] = options.cookie;
-  if (options.csrf !== undefined) headers["x-sonar-csrf"] = options.csrf;
-  const init: RequestInit = { method, headers };
-  if (options.body !== undefined) init.body = JSON.stringify(options.body);
-  return new Request(`http://localhost${path}`, init);
-};
-
-const sessionCookie = (response: Response): string => {
-  const cookies = response.headers.getSetCookie();
-  const session = cookies.find((cookie) => cookie.startsWith("sonar_session="));
-  if (session === undefined) throw new Error("missing sonar_session cookie");
-  return session.split(";")[0] ?? "";
-};
-
-const asRecord = (value: unknown): Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value))
-    : {};
-
-const asRecordArray = (value: unknown): ReadonlyArray<Record<string, unknown>> =>
-  Array.isArray(value) ? value.map(asRecord) : [];
-
-const csrfOf = (body: Record<string, unknown>): string => {
-  const value = body["csrfToken"];
-  if (typeof value !== "string") throw new Error("missing csrfToken");
-  return value;
 };
 
 describe("auth", () => {

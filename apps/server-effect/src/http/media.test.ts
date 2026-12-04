@@ -13,6 +13,7 @@ import { databaseLayer } from "../db/database.ts";
 import { runMigrations } from "../db/migrate.ts";
 import { storeCover } from "../media/service.ts";
 import { createWebHandler } from "./app.ts";
+import { sessionCookie } from "./test-helpers.ts";
 
 const exec = (file: string, args: ReadonlyArray<string>): Promise<unknown> =>
   new Promise((resolve, reject) => {
@@ -29,13 +30,6 @@ const request = (method: string, path: string, cookie?: string, range?: string):
   if (cookie !== undefined) headers["cookie"] = cookie;
   if (range !== undefined) headers["range"] = range;
   return new Request(`http://localhost${path}`, { method, headers });
-};
-
-const sessionCookie = (response: Response): string => {
-  const cookies = response.headers.getSetCookie();
-  const session = cookies.find((cookie) => cookie.startsWith("sonar_session="));
-  if (session === undefined) throw new Error("missing sonar_session cookie");
-  return session.split(";")[0] ?? "";
 };
 
 describe("media API", () => {

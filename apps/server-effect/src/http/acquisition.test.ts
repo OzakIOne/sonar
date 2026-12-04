@@ -10,6 +10,7 @@ import { databaseLayer } from "../db/database.ts";
 import { runMigrations } from "../db/migrate.ts";
 import { insertUser } from "../repositories/users.ts";
 import { createWebHandler } from "./app.ts";
+import { jsonRequest as request, readJsonObject as readJson } from "./test-helpers.ts";
 
 const base = join(tmpdir(), `sonar-acquisition-${randomUUID()}`);
 
@@ -20,33 +21,6 @@ interface TestApp {
   readonly cookie: string;
   readonly csrf: string;
 }
-
-const readJson = async (response: Response): Promise<Record<string, unknown>> => {
-  const parsed: unknown = await response.json();
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw new Error("expected an object");
-  }
-  return Object.fromEntries(Object.entries(parsed));
-};
-
-const request = (
-  method: string,
-  path: string,
-  options: {
-    cookie?: string;
-    csrf?: string;
-    body?: unknown;
-    headers?: Record<string, string>;
-  } = {},
-): Request => {
-  const headers: Record<string, string> = { "content-type": "application/json" };
-  if (options.headers !== undefined) Object.assign(headers, options.headers);
-  if (options.cookie !== undefined) headers["cookie"] = options.cookie;
-  if (options.csrf !== undefined) headers["x-sonar-csrf"] = options.csrf;
-  const init: RequestInit = { method, headers };
-  if (options.body !== undefined) init.body = JSON.stringify(options.body);
-  return new Request(`http://localhost${path}`, init);
-};
 
 const makeAudio = (path: string, title: string): Promise<void> =>
   new Promise((resolve, reject) => {

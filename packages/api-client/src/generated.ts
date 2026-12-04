@@ -1333,7 +1333,7 @@ export interface paths {
         put?: never;
         /**
          * Run one plugin action.
-         * @description Actions are declared by the plugin manifest and executed in-process. The body is free-form `input`, validated by the plugin, not the server. Owner-only for mutating actions is the plugin's responsibility; the server authenticates the session and requires CSRF.
+         * @description Actions are declared by the plugin manifest and executed in-process. The body is free-form `input`, validated by the plugin, not the server. The server requires an authenticated owner session and CSRF for every action because plugin state can be shared across accounts.
          */
         post: operations["runPluginAction"];
         delete?: never;

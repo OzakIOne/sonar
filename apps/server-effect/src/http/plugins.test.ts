@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { hashPassword } from "../auth/password.ts";
 import { databaseLayer } from "../db/database.ts";
 import { runMigrations } from "../db/migrate.ts";
 import { loadPlugins } from "../plugins/loader.ts";
+import { insertUser } from "../repositories/users.ts";
 import { createWebHandler } from "./app.ts";
 
 interface TestApp {
@@ -39,6 +41,11 @@ const request = (
   return new Request(`http://localhost${path}`, init);
 };
 
+const sessionCookie = (response: Response): string =>
+  (response.headers.getSetCookie().find((value) => value.startsWith("sonar_session=")) ?? "").split(
+    ";",
+  )[0] ?? "";
+
 const createApp = async (): Promise<TestApp> => {
   const root = await mkdtemp(join(tmpdir(), `sonar-plugins-${randomUUID()}-`));
   const pluginDir = join(root, "plugins", "echo");
@@ -56,7 +63,7 @@ const createApp = async (): Promise<TestApp> => {
   );
   await writeFile(
     join(pluginDir, "plugin.js"),
-    "export default { actions: { echo: async (input) => ({ echoed: input }) } };\n",
+    "export default { actions: { echo: async (input, context) => { await context.storage.write(input); return { echoed: input }; } } };\n",
   );
   const host = await loadPlugins({
     directory: join(root, "plugins"),
@@ -76,15 +83,12 @@ const createApp = async (): Promise<TestApp> => {
       body: { username: "owner", password: "correct horse" },
     }),
   );
-  const cookies = setup.headers.getSetCookie();
-  const cookie =
-    (cookies.find((value) => value.startsWith("sonar_session=")) ?? "").split(";")[0] ?? "";
   const body = await readJson(setup);
   return {
     handle: web.handler,
     dispose: web.dispose,
     filename,
-    cookie,
+    cookie: sessionCookie(setup),
     csrf: String(body["csrfToken"]),
     root,
   };
@@ -137,5 +141,51 @@ describe("plugin HTTP API", () => {
     );
     expect(unknown.status).toBe(404);
     expect(await readJson(unknown)).toMatchObject({ code: "action_not_found" });
+  });
+
+  test("denies plugin actions to an authenticated member with valid CSRF", async () => {
+    const password = "member-password";
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const passwordHash = yield* hashPassword(password);
+        yield* insertUser({
+          id: randomUUID(),
+          username: "member",
+          displayName: "Member",
+          passwordHash,
+          role: "member",
+          createdAt: "2026-01-01T00:00:00Z",
+        });
+      }).pipe(Effect.provide(databaseLayer({ filename: app.filename }))),
+    );
+    const login = await app.handle(
+      request("POST", "/api/v1/auth/login", { body: { username: "member", password } }),
+    );
+    expect(login.status).toBe(200);
+    const cookie = sessionCookie(login);
+    const csrf = String((await readJson(login))["csrfToken"]);
+
+    const ownerState = { source: "owner" };
+    const initialized = await app.handle(
+      request("POST", "/api/v1/plugins/echo/actions/echo", {
+        cookie: app.cookie,
+        csrf: app.csrf,
+        body: { input: ownerState },
+      }),
+    );
+    expect(initialized.status).toBe(200);
+    expect((await app.handle(request("GET", "/api/v1/plugins", { cookie }))).status).toBe(200);
+
+    const refused = await app.handle(
+      request("POST", "/api/v1/plugins/echo/actions/echo", {
+        cookie,
+        csrf,
+        body: { input: { source: "member" } },
+      }),
+    );
+    expect(refused.status).toBe(403);
+    expect(await readJson(refused)).toMatchObject({ code: "forbidden" });
+    const stored = await readFile(join(app.root, "plugins", "echo", "state.json"), "utf8");
+    expect(JSON.parse(stored)).toEqual(ownerState);
   });
 });

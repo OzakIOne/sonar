@@ -59,7 +59,7 @@ POST /api/v1/plugins/{pluginId}/actions/{action}
 { "input": { ... } }
 ```
 
-La réponse est `{ "ok": true, "result": ... }`. Session obligatoire, CSRF obligatoire, erreurs du plugin → `500 plugin_error`. Les actions sont exécutées **en série** dans la requête : garde-les rapides, ou délègue à un job.
+La réponse est `{ "ok": true, "result": ... }`. Session de propriétaire et CSRF obligatoires, erreurs du plugin → `500 plugin_error`. Les actions sont exécutées **en série** dans la requête : garde-les rapides, ou délègue à un job.
 
 ### Hooks
 
@@ -100,7 +100,7 @@ La page `/plugins/<id>` rend le composant s'il existe, sinon le panneau généri
 ## Sécurité et limites
 
 - Code de confiance, pas de sandbox ; ne charge que des plugins locaux relus.
-- Les actions sont authentifiées (session) et protégées par CSRF ; le contrôle owner/member est à la charge du plugin (`context.role`).
+- Le serveur réserve les actions aux propriétaires et exige un jeton CSRF. Les membres peuvent voir le catalogue des plugins mais ne peuvent pas exécuter leurs actions ni lire leur état partagé par ce biais.
 - Les plugins ne peuvent pas déclarer de routes HTTP arbitraires : uniquement des actions nommées.
 - Pas de rechargement à chaud : redémarre le serveur après modification.
 - Pas d'accès direct à la base : passer par l'API ou le storage du plugin.

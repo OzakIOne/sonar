@@ -60,6 +60,9 @@ export const makePluginHost = (
       })),
     run: ({ pluginId, action, user, input }) =>
       Effect.gen(function* () {
+        if (user.role !== "owner") {
+          return yield* Effect.fail(httpError(403, "forbidden", "Owner only"));
+        }
         const plugin = byId.get(pluginId);
         if (plugin === undefined) {
           return yield* Effect.fail(httpError(404, "plugin_not_found", "Unknown plugin"));

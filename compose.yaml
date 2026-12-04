@@ -3,6 +3,8 @@ services:
     build: .
     image: sonar-server:dev
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     environment:
       SONAR_SECRET: ${SONAR_SECRET:?SONAR_SECRET must be set to at least 32 characters}
       SONAR_VERSION: ${SONAR_VERSION:-1.0.0}
@@ -45,10 +47,20 @@ services:
       dockerfile: apps/web/Dockerfile
     image: sonar-web:dev
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
 
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
@@ -57,7 +69,7 @@ services:
       server:
         condition: service_healthy
       web:
-        condition: service_started
+        condition: service_healthy
 
 volumes:
   otel-data:

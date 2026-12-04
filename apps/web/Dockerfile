@@ -1,18 +1,23 @@
+# syntax=docker/dockerfile:1
+
 FROM node:24-bookworm-slim AS build
 
-RUN npm install -g pnpm@12.23.0
+RUN npm install -g pnpm@12.26.0
 
 WORKDIR /app
 
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json tsconfig.base.json ./
-COPY apps/web/package.json apps/web/
+COPY apps/mcp/package.json apps/mcp/
 COPY apps/server-effect/package.json apps/server-effect/
-COPY packages/contract/package.json packages/contract/
-COPY packages/conformance/package.json packages/conformance/
+COPY apps/web/package.json apps/web/
 COPY packages/api-client/package.json packages/api-client/
+COPY packages/conformance/package.json packages/conformance/
+COPY packages/contract/package.json packages/contract/
 COPY packages/i18n/package.json packages/i18n/
 
-RUN pnpm install --frozen-lockfile --filter "@sonar/web..."
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+  pnpm config set store-dir /pnpm/store \
+  && pnpm install --frozen-lockfile --filter "@sonar/web..."
 
 COPY apps/web apps/web
 COPY packages/api-client packages/api-client
@@ -28,3 +33,6 @@ COPY --from=build /app/apps/web/.output/public /srv
 COPY apps/web/Caddyfile /etc/caddy/Caddyfile
 
 EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
+  CMD wget --spider -q http://127.0.0.1:3000/ || exit 1

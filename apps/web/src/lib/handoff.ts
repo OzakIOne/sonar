@@ -20,6 +20,7 @@ import {
   togglePlay,
   type HandoffPlaybackSnapshot,
 } from "./player.ts";
+import { consumeSseStream, type SseFrame } from "./sse.ts";
 
 type PlaybackGranted = typeof PlaybackGrantedSchema.Type;
 type PlaybackOffered = typeof PlaybackOfferedSchema.Type;
@@ -78,18 +79,32 @@ const write = (update: (state: HandoffState) => HandoffState): HandoffState => {
   return nextState;
 };
 
-let proof: string | null = null;
-let sseAbort: AbortController | null = null;
-let sseReconnectTimer: ReturnType<typeof setTimeout> | null = null;
-let pollTimer: ReturnType<typeof setInterval> | null = null;
-let registerPromise: Promise<string | null> | null = null;
-let pendingClaimOfferId: string | null = null;
-let confirmingOfferId: string | null = null;
-let capturedForRequest: {
-  readonly key: string;
-  readonly snapshot: HandoffPlaybackSnapshot;
-} | null = null;
-const appliedGrants = new Set<string>();
+interface HandoffRuntime {
+  proof: string | null;
+  sseAbort: AbortController | null;
+  sseReconnectTimer: ReturnType<typeof setTimeout> | null;
+  pollTimer: ReturnType<typeof setInterval> | null;
+  registerPromise: Promise<string | null> | null;
+  pendingClaimOfferId: string | null;
+  confirmingOfferId: string | null;
+  capturedForRequest: {
+    readonly key: string;
+    readonly snapshot: HandoffPlaybackSnapshot;
+  } | null;
+  readonly appliedGrants: Set<string>;
+}
+
+const runtime: HandoffRuntime = {
+  proof: null,
+  sseAbort: null,
+  sseReconnectTimer: null,
+  pollTimer: null,
+  registerPromise: null,
+  pendingClaimOfferId: null,
+  confirmingOfferId: null,
+  capturedForRequest: null,
+  appliedGrants: new Set<string>(),
+};
 
 const OfferUpdatedEvent = Schema.Struct({
   type: Schema.Literal("offer.updated"),
@@ -107,22 +122,22 @@ const RemoteCommandEvent = Schema.Struct({
 });
 
 const stopPolling = (): void => {
-  if (pollTimer !== null) {
-    clearInterval(pollTimer);
-    pollTimer = null;
+  if (runtime.pollTimer !== null) {
+    clearInterval(runtime.pollTimer);
+    runtime.pollTimer = null;
   }
 };
 
 const ensurePolling = (): void => {
-  if (pollTimer !== null) return;
-  pollTimer = setInterval(() => {
+  if (runtime.pollTimer !== null) return;
+  runtime.pollTimer = setInterval(() => {
     const state = read();
     if (state.phase === "offering" && state.activeOffer !== null) {
       void checkSourceOffer(state.activeOffer.offerId);
       return;
     }
-    if (state.phase === "claiming" && pendingClaimOfferId !== null) {
-      void checkDestinationClaim(pendingClaimOfferId);
+    if (state.phase === "claiming" && runtime.pendingClaimOfferId !== null) {
+      void checkDestinationClaim(runtime.pendingClaimOfferId);
       return;
     }
     stopPolling();
@@ -153,8 +168,8 @@ const executeRemoteCommand = (action: PlaybackRemoteAction, positionMs?: number)
 
 const applyGrantedOnce = async (granted: PlaybackGranted): Promise<void> => {
   const key = `${granted.offerId}:${granted.controlVersion}`;
-  if (appliedGrants.has(key)) return;
-  appliedGrants.add(key);
+  if (runtime.appliedGrants.has(key)) return;
+  runtime.appliedGrants.add(key);
   const uniqueIds = [...new Set(granted.snapshot.trackIds)];
   const resolved = new Map<string, Track>();
   await Promise.all(
@@ -173,7 +188,7 @@ const applyGrantedOnce = async (granted: PlaybackGranted): Promise<void> => {
     granted.snapshot.positionMs,
     granted.snapshot.wasPlaying,
   );
-  pendingClaimOfferId = null;
+  runtime.pendingClaimOfferId = null;
   stopPolling();
   write((state) => ({
     ...state,
@@ -186,13 +201,13 @@ const applyGrantedOnce = async (granted: PlaybackGranted): Promise<void> => {
 };
 
 const checkSourceOffer = async (offerId: string): Promise<void> => {
-  const currentProof = proof;
-  if (currentProof === null || confirmingOfferId === offerId) return;
+  const currentProof = runtime.proof;
+  if (currentProof === null || runtime.confirmingOfferId === offerId) return;
   try {
     const status = await api.library.playback.getOffer(currentProof, offerId);
     if (status.state === "offered") return;
     if (status.state === "expired") {
-      capturedForRequest = null;
+      runtime.capturedForRequest = null;
       stopPolling();
       write((state) => ({
         ...state,
@@ -203,7 +218,7 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
       return;
     }
     if (status.state === "granted") {
-      capturedForRequest = null;
+      runtime.capturedForRequest = null;
       stopPolling();
       write((state) => ({
         ...state,
@@ -215,14 +230,15 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
       }));
       return;
     }
-    // status.state === "pending": stop local audio BEFORE confirming on server, preserving snapshot across retries
-    confirmingOfferId = offerId;
+    runtime.confirmingOfferId = offerId;
     write((state) => ({ ...state, phase: "confirming" }));
     const requestKey = `${offerId}:${status.requestId}`;
     const snapshot =
-      capturedForRequest?.key === requestKey ? capturedForRequest.snapshot : stopForHandoff();
+      runtime.capturedForRequest?.key === requestKey
+        ? runtime.capturedForRequest.snapshot
+        : stopForHandoff();
     if (snapshot === null) {
-      confirmingOfferId = null;
+      runtime.confirmingOfferId = null;
       stopPolling();
       write((state) => ({
         ...state,
@@ -232,7 +248,7 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
       }));
       return;
     }
-    capturedForRequest = { key: requestKey, snapshot };
+    runtime.capturedForRequest = { key: requestKey, snapshot };
     const granted = await api.library.playback.confirmHandoff(currentProof, offerId, {
       requestId: status.requestId,
       controlVersion: status.controlVersion,
@@ -243,8 +259,8 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
         wasPlaying: snapshot.wasPlaying,
       },
     });
-    confirmingOfferId = null;
-    capturedForRequest = null;
+    runtime.confirmingOfferId = null;
+    runtime.capturedForRequest = null;
     stopPolling();
     write((state) => ({
       ...state,
@@ -256,12 +272,12 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
       error: null,
     }));
   } catch (err) {
-    confirmingOfferId = null;
+    runtime.confirmingOfferId = null;
     const terminal =
       err instanceof SonarApiError &&
       (err.status === 404 || err.status === 409 || err.status === 422);
     if (terminal) {
-      capturedForRequest = null;
+      runtime.capturedForRequest = null;
       stopPolling();
     }
     write((state) => ({
@@ -274,7 +290,7 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
 };
 
 const checkDestinationClaim = async (offerId: string): Promise<void> => {
-  const currentProof = proof;
+  const currentProof = runtime.proof;
   if (currentProof === null) return;
   try {
     const status = await api.library.playback.getOffer(currentProof, offerId);
@@ -283,7 +299,7 @@ const checkDestinationClaim = async (offerId: string): Promise<void> => {
       return;
     }
     if (status.state === "expired") {
-      pendingClaimOfferId = null;
+      runtime.pendingClaimOfferId = null;
       stopPolling();
       write((state) => ({
         ...state,
@@ -296,23 +312,10 @@ const checkDestinationClaim = async (offerId: string): Promise<void> => {
   }
 };
 
-const handleSseBlock = (block: string): void => {
-  let eventName = "";
-  const dataLines: string[] = [];
-  for (const rawLine of block.split("\n")) {
-    const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
-    if (line.startsWith(":") || line.length === 0) continue;
-    if (line.startsWith("event:")) {
-      eventName = line.slice(6).trim();
-    } else if (line.startsWith("data:")) {
-      dataLines.push(line.slice(5).trim());
-    }
-  }
-  if (dataLines.length === 0) return;
-  const payloadText = dataLines.join("\n");
+const handleSseFrame = (frame: SseFrame): void => {
   try {
-    const json: unknown = JSON.parse(payloadText);
-    if (eventName === "offer.updated") {
+    const json: unknown = JSON.parse(frame.data);
+    if (frame.event === "offer.updated") {
       const parsed = Schema.decodeUnknownSync(OfferUpdatedEvent)(json);
       const state = read();
       if (
@@ -321,11 +324,11 @@ const handleSseBlock = (block: string): void => {
         state.activeOffer.offerId === parsed.offerId
       ) {
         void checkSourceOffer(parsed.offerId);
-      } else if (parsed.state === "granted" && pendingClaimOfferId === parsed.offerId) {
+      } else if (parsed.state === "granted" && runtime.pendingClaimOfferId === parsed.offerId) {
         void checkDestinationClaim(parsed.offerId);
       }
       void refreshOffers();
-    } else if (eventName === "remote.command") {
+    } else if (frame.event === "remote.command") {
       const parsed = Schema.decodeUnknownSync(RemoteCommandEvent)(json);
       executeRemoteCommand(parsed.action, parsed.positionMs);
     }
@@ -335,13 +338,13 @@ const handleSseBlock = (block: string): void => {
 };
 
 const stopEvents = (): void => {
-  if (sseReconnectTimer !== null) {
-    clearTimeout(sseReconnectTimer);
-    sseReconnectTimer = null;
+  if (runtime.sseReconnectTimer !== null) {
+    clearTimeout(runtime.sseReconnectTimer);
+    runtime.sseReconnectTimer = null;
   }
-  if (sseAbort !== null) {
-    sseAbort.abort();
-    sseAbort = null;
+  if (runtime.sseAbort !== null) {
+    runtime.sseAbort.abort();
+    runtime.sseAbort = null;
   }
 };
 
@@ -349,13 +352,13 @@ const connectEvents = (currentProof: string): void => {
   if (typeof fetch === "undefined") return;
   stopEvents();
   const controller = new AbortController();
-  sseAbort = controller;
+  runtime.sseAbort = controller;
 
   const scheduleReconnect = (): void => {
-    if (controller.signal.aborted || proof !== currentProof) return;
-    sseReconnectTimer = setTimeout(() => {
-      sseReconnectTimer = null;
-      if (!controller.signal.aborted && proof === currentProof) {
+    if (controller.signal.aborted || runtime.proof !== currentProof) return;
+    runtime.sseReconnectTimer = setTimeout(() => {
+      runtime.sseReconnectTimer = null;
+      if (!controller.signal.aborted && runtime.proof === currentProof) {
         connectEvents(currentProof);
       }
     }, 3000);
@@ -368,20 +371,7 @@ const connectEvents = (currentProof: string): void => {
         if (response.status !== 401 && response.status !== 403) scheduleReconnect();
         return;
       }
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      while (!controller.signal.aborted) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        let boundary = buffer.indexOf("\n\n");
-        while (boundary !== -1) {
-          handleSseBlock(buffer.slice(0, boundary));
-          buffer = buffer.slice(boundary + 2);
-          boundary = buffer.indexOf("\n\n");
-        }
-      }
+      await consumeSseStream(response.body, controller.signal, handleSseFrame);
       scheduleReconnect();
     } catch {
       scheduleReconnect();
@@ -390,13 +380,13 @@ const connectEvents = (currentProof: string): void => {
 };
 
 export const ensureRegistered = async (preferredName?: string): Promise<string | null> => {
-  if (proof !== null) return proof;
-  if (registerPromise !== null) return registerPromise;
+  if (runtime.proof !== null) return runtime.proof;
+  if (runtime.registerPromise !== null) return runtime.registerPromise;
   const chosenName = (preferredName ?? read().playerName).trim() || defaultPlayerName();
-  registerPromise = api.library.playback
+  runtime.registerPromise = api.library.playback
     .registerPlayer({ name: chosenName })
     .then((registration) => {
-      proof = registration.proof;
+      runtime.proof = registration.proof;
       write((state) => ({
         ...state,
         registered: true,
@@ -415,9 +405,9 @@ export const ensureRegistered = async (preferredName?: string): Promise<string |
       return null;
     })
     .finally(() => {
-      registerPromise = null;
+      runtime.registerPromise = null;
     });
-  return registerPromise;
+  return runtime.registerPromise;
 };
 
 export const refreshOffers = async (): Promise<void> => {
@@ -480,7 +470,7 @@ export const claimOffer = async (offer: PlaybackOffered): Promise<void> => {
       void refreshOffers();
       return;
     }
-    pendingClaimOfferId = offer.offerId;
+    runtime.pendingClaimOfferId = offer.offerId;
     ensurePolling();
   } catch (err) {
     write((state) => ({
@@ -496,7 +486,7 @@ export const sendRemoteCommand = async (
   action: PlaybackRemoteAction,
   positionMs?: number,
 ): Promise<boolean> => {
-  const currentProof = proof;
+  const currentProof = runtime.proof;
   const offerId = read().remoteOfferId;
   if (currentProof === null || offerId === null) return false;
   try {
@@ -527,11 +517,12 @@ export const exitRemoteMode = (): void => {
 export const resetHandoff = (): void => {
   stopPolling();
   stopEvents();
-  proof = null;
-  pendingClaimOfferId = null;
-  confirmingOfferId = null;
-  capturedForRequest = null;
-  appliedGrants.clear();
+  runtime.proof = null;
+  runtime.registerPromise = null;
+  runtime.pendingClaimOfferId = null;
+  runtime.confirmingOfferId = null;
+  runtime.capturedForRequest = null;
+  runtime.appliedGrants.clear();
   handoffRegistry.set(handoffAtom, initialState());
 };
 

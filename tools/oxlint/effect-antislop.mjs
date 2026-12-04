@@ -246,6 +246,83 @@ const plugin = {
         };
       },
     },
+    "no-direct-process-env": {
+      meta: { schema: effectOptionsSchema },
+      create(context) {
+        return {
+          MemberExpression(node) {
+            if (!inScope(context, "paths", ["/apps/server-effect/src/"])) return;
+            if (node.object?.type !== "Identifier" || node.object.name !== "process") return;
+            if (memberName(node) !== "env") return;
+            context.report({
+              node,
+              message:
+                "Read configuration through ServerConfig / Effect Config instead of process.env directly.",
+            });
+          },
+        };
+      },
+    },
+    "no-sql-in-http-routes": {
+      meta: { schema: effectOptionsSchema },
+      create(context) {
+        return {
+          ImportDeclaration(node) {
+            if (!inScope(context, "paths", ["/apps/server-effect/src/http/"])) return;
+            const source = typeof node.source?.value === "string" ? node.source.value : "";
+            if (
+              source !== "effect/sql" &&
+              source !== "@effect/sql" &&
+              !source.startsWith("@effect/sql/")
+            ) {
+              return;
+            }
+            context.report({
+              node,
+              message:
+                "HTTP routes must not query SQL directly; delegate database access to a repository.",
+            });
+          },
+        };
+      },
+    },
+    "no-throw-in-effect-gen": {
+      meta: { schema: effectOptionsSchema },
+      create(context) {
+        const stack = [];
+        const isEffectGenParent = (parent) => {
+          if (parent?.type !== "CallExpression") return false;
+          if (isEffectMethod(parent, "gen") || isEffectMethod(parent, "fnUntraced")) return true;
+          return (
+            parent.callee?.type === "CallExpression" &&
+            (isEffectMethod(parent.callee, "fn") || isEffectMethod(parent.callee, "fnUntraced"))
+          );
+        };
+        const enterFn = (node) => {
+          stack.push(Boolean(node.generator) && isEffectGenParent(node.parent));
+        };
+        const exitFn = () => {
+          stack.pop();
+        };
+        return {
+          FunctionExpression: enterFn,
+          "FunctionExpression:exit": exitFn,
+          FunctionDeclaration: enterFn,
+          "FunctionDeclaration:exit": exitFn,
+          ArrowFunctionExpression: enterFn,
+          "ArrowFunctionExpression:exit": exitFn,
+          ThrowStatement(node) {
+            if (!inScope(context, "implementationPaths", ["/src/"])) return;
+            if (stack.at(-1) !== true) return;
+            context.report({
+              node,
+              message:
+                "Do not throw inside Effect.gen / Effect.fn; return yield* Effect.fail(...) with a typed error.",
+            });
+          },
+        };
+      },
+    },
   },
 };
 

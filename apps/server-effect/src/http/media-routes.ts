@@ -90,6 +90,7 @@ const streamRoute = HttpRouter.add(
         bitrate,
         cacheDir: config.cacheDir,
         maxBytes: config.transcodeCacheBytes,
+        ffmpegPath: config.ffmpegPath,
       });
       return yield* serveFile({
         method: request.method,
@@ -155,7 +156,7 @@ const coverRoute = HttpRouter.add(
       const value = blob.value;
       if ((request.headers["accept"] ?? "").includes("application/json")) {
         const dimensions = yield* Effect.tryPromise({
-          try: () => coverDimensions(value.path),
+          try: () => coverDimensions(value.path, config.ffprobePath),
           catch: () => httpError(500, "internal_error", "Cannot read cover dimensions"),
         });
         return yield* HttpServerResponse.json({

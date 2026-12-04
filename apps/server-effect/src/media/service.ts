@@ -18,17 +18,12 @@ const isTrackFormat = (format: string): format is TrackFormat =>
 export const originalContentType = (format: string): string =>
   isTrackFormat(format) ? AUDIO_MIME_BY_FORMAT[format] : "application/octet-stream";
 
-const runFfmpeg = (args: ReadonlyArray<string>): Promise<void> =>
+const runFfmpeg = (ffmpegPath: string, args: ReadonlyArray<string>): Promise<void> =>
   new Promise((resolve, reject) => {
-    execFile(
-      process.env["SONAR_FFMPEG"] ?? "ffmpeg",
-      [...args],
-      { timeout: 120000, maxBuffer: 4 * 1024 * 1024 },
-      (error) => {
-        if (error) reject(error);
-        else resolve();
-      },
-    );
+    execFile(ffmpegPath, [...args], { timeout: 120000, maxBuffer: 4 * 1024 * 1024 }, (error) => {
+      if (error) reject(error);
+      else resolve();
+    });
   });
 
 export const transcodeEtag = (
@@ -80,6 +75,7 @@ export const ensureTranscode = (input: {
   readonly bitrate: number;
   readonly cacheDir: string;
   readonly maxBytes: number;
+  readonly ffmpegPath: string;
 }) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -107,7 +103,7 @@ export const ensureTranscode = (input: {
     const transcoded = yield* Effect.result(
       Effect.tryPromise({
         try: () =>
-          runFfmpeg([
+          runFfmpeg(input.ffmpegPath, [
             "-v",
             "error",
             "-y",
@@ -181,10 +177,13 @@ const FfprobeOutput = Schema.fromJsonString(
 );
 const decodeFfprobe = Schema.decodeUnknownOption(FfprobeOutput);
 
-export const coverDimensions = (path: string): Promise<{ width: number; height: number }> =>
+export const coverDimensions = (
+  path: string,
+  ffprobePath = "ffprobe",
+): Promise<{ width: number; height: number }> =>
   new Promise((resolve, reject) => {
     execFile(
-      process.env["SONAR_FFPROBE"] ?? "ffprobe",
+      ffprobePath,
       ["-v", "quiet", "-print_format", "json", "-show_streams", path],
       { timeout: 30000 },
       (error, stdout) => {

@@ -1,11 +1,11 @@
 import { mkdirSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname } from "node:path";
 import { Effect } from "effect";
 import { databaseLayer } from "../db/database.ts";
 import { runMigrations } from "../db/migrate.ts";
+import { resolveCliPaths } from "./paths.ts";
 
-const dataDirectory = resolve(process.env.SONAR_DATA_DIR ?? "./data");
-const filename = resolve(process.env.SONAR_DB_PATH ?? join(dataDirectory, "sonar.db"));
+const { dbPath: filename } = resolveCliPaths();
 mkdirSync(dirname(filename), { recursive: true });
 
 const program = Effect.gen(function* () {

@@ -152,7 +152,13 @@ const evictOldest = (): void => {
 };
 
 const isBlocked = (key: string, now: number): boolean => {
-  const recent = (attempts.get(key) ?? []).filter((at) => now - at < WINDOW_MS);
+  const existing = attempts.get(key);
+  if (existing === undefined) return false;
+  const recent = existing.filter((at) => now - at < WINDOW_MS);
+  if (recent.length === 0) {
+    attempts.delete(key);
+    return false;
+  }
   attempts.set(key, recent);
   return recent.length >= MAX_ATTEMPTS;
 };

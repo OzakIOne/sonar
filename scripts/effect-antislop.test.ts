@@ -169,4 +169,59 @@ describe("effect-antislop oxlint rules", () => {
     ]);
     expect(lintSnippet("apps/web/src/effect-pages/loop-ok.ts", valid)).toEqual([]);
   });
+
+  it("enforces no-direct-process-env in server-effect outside server-config, cli, and tests", () => {
+    const snippet = `export const value = process.env["SONAR_FFMPEG"] ?? "ffmpeg";\n`;
+
+    expect(lintSnippet("apps/server-effect/src/media/env-bad.ts", snippet)).toEqual([
+      { code: "effect-antislop(no-direct-process-env)", severity: "error" },
+    ]);
+    expect(lintSnippet("apps/server-effect/src/auth/server-config.ts", snippet)).toEqual([]);
+    expect(lintSnippet("apps/server-effect/src/cli/env-ok.ts", snippet)).toEqual([]);
+    expect(lintSnippet("apps/server-effect/src/media/env-ok.test.ts", snippet)).toEqual([]);
+  });
+
+  it("enforces no-sql-in-http-routes outside tests", () => {
+    const snippet = `import { SqlClient } from "effect/sql";\nexport const ref = SqlClient;\n`;
+
+    expect(lintSnippet("apps/server-effect/src/http/sql-bad.ts", snippet)).toEqual([
+      { code: "effect-antislop(no-sql-in-http-routes)", severity: "error" },
+    ]);
+    expect(lintSnippet("apps/server-effect/src/http/sql-ok.test.ts", snippet)).toEqual([]);
+    expect(lintSnippet("apps/server-effect/src/repositories/sql-ok.ts", snippet)).toEqual([]);
+  });
+
+  it("enforces no-throw-in-effect-gen while allowing throw inside nested Effect.try callbacks", () => {
+    const invalidGen = [
+      `import { Effect } from "effect";`,
+      `export const bad = Effect.gen(function* () {`,
+      `  yield* Effect.void;`,
+      `  throw new Error("boom");`,
+      `});`,
+    ].join("\n");
+    const invalidFn = [
+      `import { Effect } from "effect";`,
+      `export const badFn = Effect.fn("badFn")(function* () {`,
+      `  yield* Effect.void;`,
+      `  throw new Error("boom");`,
+      `});`,
+    ].join("\n");
+    const validTry = [
+      `import { Effect } from "effect";`,
+      `export const ok = Effect.gen(function* () {`,
+      `  return yield* Effect.try(() => {`,
+      `    throw new Error("caught");`,
+      `  });`,
+      `});`,
+    ].join("\n");
+
+    expect(lintSnippet("apps/server-effect/src/library/throw-bad.ts", invalidGen)).toEqual([
+      { code: "effect-antislop(no-throw-in-effect-gen)", severity: "error" },
+    ]);
+    expect(lintSnippet("apps/server-effect/src/library/throw-fn-bad.ts", invalidFn)).toEqual([
+      { code: "effect-antislop(no-throw-in-effect-gen)", severity: "error" },
+    ]);
+    expect(lintSnippet("apps/server-effect/src/library/throw-ok.ts", validTry)).toEqual([]);
+    expect(lintSnippet("apps/server-effect/src/library/throw-ok.test.ts", invalidGen)).toEqual([]);
+  });
 });

@@ -5,9 +5,9 @@ import { Effect, Layer } from "effect";
 import { databaseLayer } from "../db/database.ts";
 import { exportLibrary } from "../library/export.ts";
 import { serverConfigLayer } from "../auth/server-config.ts";
+import { resolveCliPaths } from "./paths.ts";
 
-const dataDirectory = resolve(process.env["SONAR_DATA_DIR"] ?? "./data");
-const filename = resolve(process.env["SONAR_DB_PATH"] ?? join(dataDirectory, "sonar.db"));
+const { dataDirectory, dbPath: filename } = resolveCliPaths();
 const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
 const target = process.argv[2] ?? join(dataDirectory, "exports", `sonar-export-${timestamp}.json`);
 

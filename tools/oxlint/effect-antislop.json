@@ -82,6 +82,38 @@
           "/generated.ts"
         ]
       }
+    ],
+    "effect-antislop/no-direct-process-env": [
+      "error",
+      {
+        "paths": ["/apps/server-effect/src/"],
+        "excludePaths": [
+          "/apps/server-effect/src/auth/server-config.ts",
+          "/apps/server-effect/src/cli/",
+          "/test/",
+          "/tests/",
+          ".test.ts",
+          "/fixtures/"
+        ]
+      }
+    ],
+    "effect-antislop/no-sql-in-http-routes": [
+      "error",
+      {
+        "paths": ["/apps/server-effect/src/http/"],
+        "excludePaths": ["/test/", "/tests/", ".test.ts", "/fixtures/"]
+      }
+    ],
+    "effect-antislop/no-throw-in-effect-gen": [
+      "error",
+      {
+        "implementationPaths": [
+          "/apps/server-effect/src/",
+          "/apps/web/src/",
+          "/packages/api-client/src/"
+        ],
+        "excludePaths": ["/test/", "/tests/", ".test.ts", "/fixtures/", "/generated.ts"]
+      }
     ]
   }
 }

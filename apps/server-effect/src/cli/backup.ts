@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { resolveCliPaths } from "./paths.ts";
 
 export interface BackupResult {
   readonly source: string;
@@ -47,8 +48,7 @@ export const backupDatabase = (input: {
 };
 
 if (import.meta.main) {
-  const dataDirectory = resolve(process.env["SONAR_DATA_DIR"] ?? "./data");
-  const source = resolve(process.env["SONAR_DB_PATH"] ?? join(dataDirectory, "sonar.db"));
+  const { dataDirectory, dbPath: source } = resolveCliPaths();
   const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
   const destination = process.argv[2] ?? join(dataDirectory, "backups", `sonar-${timestamp}.db`);
   const result = backupDatabase({ source, destination });

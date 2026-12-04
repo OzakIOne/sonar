@@ -772,3 +772,72 @@ a.tile:active :where(.cover, .tile-cover) {
   color: var(--fg-muted);
   font-size: var(--text-sm);
 }
+
+.context-menu-root {
+  position: relative;
+}
+
+.context-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  background: transparent;
+}
+
+.context-menu-popup {
+  position: fixed;
+  z-index: 120;
+  min-width: 224px;
+  max-width: min(280px, calc(100vw - 16px));
+  padding: var(--space-1-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-2, 0 12px 32px rgba(0, 0, 0, 0.45));
+}
+
+.context-menu-head {
+  padding: var(--space-1-5) var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--fg-muted);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: var(--space-1);
+}
+
+.context-menu-primary {
+  font-weight: var(--weight-semibold);
+  color: var(--accent, var(--fg));
+}
+
+.context-menu-tag-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.context-menu-tag-dialog {
+  position: relative;
+  z-index: 131;
+  width: min(460px, 100%);
+  max-height: min(80vh, 640px);
+  overflow-y: auto;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-2, 0 18px 48px rgba(0, 0, 0, 0.5));
+  display: grid;
+  gap: var(--space-3);
+}
+
+.context-menu-tag-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}

@@ -56,6 +56,7 @@ export const AlbumTile = <Msg>(
   options: {
     readonly album: AlbumTileData;
     readonly onPlay: Msg;
+    readonly onContextMenu?: (pos: { readonly x: number; readonly y: number }) => Msg;
     readonly selected?: boolean;
     readonly meta?: string;
     readonly index?: number;
@@ -76,33 +77,39 @@ export const AlbumTile = <Msg>(
         )
       : titleWithFocus;
 
-  return h.div
+  const onContextMenu = options.onContextMenu;
+  const tileBase = h.div
     .key(options.album.id)
-    .class("tile album-tile", options.selected === true && "selected")
-    .children(
-      h.div.class("tile-cover").children(
-        h.a
-          .class("tile-cover-link")
-          .attrs({ href, tabindex: "-1", "aria-hidden": "true" })
-          .children(
-            CoverArt(h, {
-              kind: "album",
-              id: options.album.id,
-              coverId: options.album.coverId,
-              title: options.album.title,
-              size: "md",
-            }),
-          ),
-        h.button
-          .attr("type", "button")
-          .class("tile-play")
-          .attr("aria-label", t("albums.play", { title: options.album.title }))
-          .on("click", options.onPlay)
-          .children(PlayIcon(h)),
-      ),
-      titleLink.children(options.album.title),
-      h.small(options.meta ?? albumMeta(options.album)),
-    );
+    .class("tile album-tile", options.selected === true && "selected");
+  const tileWithMenu =
+    onContextMenu === undefined
+      ? tileBase
+      : tileBase.on("contextmenu", ({ x, y }) => onContextMenu({ x, y }), { preventDefault: true });
+
+  return tileWithMenu.children(
+    h.div.class("tile-cover").children(
+      h.a
+        .class("tile-cover-link")
+        .attrs({ href, tabindex: "-1", "aria-hidden": "true" })
+        .children(
+          CoverArt(h, {
+            kind: "album",
+            id: options.album.id,
+            coverId: options.album.coverId,
+            title: options.album.title,
+            size: "md",
+          }),
+        ),
+      h.button
+        .attr("type", "button")
+        .class("tile-play")
+        .attr("aria-label", t("albums.play", { title: options.album.title }))
+        .on("click", options.onPlay)
+        .children(PlayIcon(h)),
+    ),
+    titleLink.children(options.album.title),
+    h.small(options.meta ?? albumMeta(options.album)),
+  );
 };
 
 export const ArtistTile = <Msg>(

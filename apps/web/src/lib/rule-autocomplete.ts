@@ -2,12 +2,12 @@ import { slugifyTag } from "./tag-helpers.ts";
 
 export const TAG_FACETS = [
   "genre",
-  "humeur",
+  "mood",
   "contexte",
   "version",
   "langue",
-  "instrumentation",
-  "voix",
+  "epoque",
+  "custom",
 ] as const;
 
 export type TagFacet = (typeof TAG_FACETS)[number];
@@ -47,12 +47,12 @@ const STATIC_COMPLETIONS: ReadonlyArray<RuleSuggestion> = [
     facet: "genre",
   },
   {
-    id: "f:humeur",
-    label: "humeur:",
+    id: "f:mood",
+    label: "mood:",
     detail: "Facet",
-    insert: "humeur:",
+    insert: "mood:",
     kind: "facet",
-    facet: "humeur",
+    facet: "mood",
   },
   {
     id: "f:contexte",
@@ -79,14 +79,21 @@ const STATIC_COMPLETIONS: ReadonlyArray<RuleSuggestion> = [
     facet: "langue",
   },
   {
-    id: "f:instrumentation",
-    label: "instrumentation:",
+    id: "f:epoque",
+    label: "epoque:",
     detail: "Facet",
-    insert: "instrumentation:",
+    insert: "epoque:",
     kind: "facet",
-    facet: "instrumentation",
+    facet: "epoque",
   },
-  { id: "f:voix", label: "voix:", detail: "Facet", insert: "voix:", kind: "facet", facet: "voix" },
+  {
+    id: "f:custom",
+    label: "custom:",
+    detail: "Facet",
+    insert: "custom:",
+    kind: "facet",
+    facet: "custom",
+  },
   { id: "f:tag", label: "tag:", detail: "Facet", insert: "tag:", kind: "facet" },
   { id: "f:energie", label: "energie>=4", detail: "Scalar", insert: "energie>=4", kind: "facet" },
   { id: "f:bpm", label: "bpm>=120", detail: "Scalar", insert: "bpm>=120", kind: "facet" },

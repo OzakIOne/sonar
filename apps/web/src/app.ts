@@ -9,6 +9,7 @@ import { AlbumsPage } from "./effect-pages/albums.ts";
 import { ArtistDetailPage } from "./effect-pages/artist-detail.ts";
 import { ArtistsPage } from "./effect-pages/artists.ts";
 import { CommandPalette } from "./effect-pages/command-palette.ts";
+import { ContextMenu } from "./effect-pages/context-menu.ts";
 import { DiscoverPage } from "./effect-pages/discover.ts";
 import { HomePage } from "./effect-pages/home.ts";
 import { LibraryPage } from "./effect-pages/library.ts";
@@ -528,6 +529,7 @@ export const App = Html.component({
             ),
         ),
       ToastRegion(h, {}),
+      ContextMenu(h, {}),
       NavigationGuard(h, {}),
     );
   },

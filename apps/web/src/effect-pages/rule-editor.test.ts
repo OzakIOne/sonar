@@ -452,14 +452,17 @@ test("scene: autocomplete suggests available tags by facet and applies clicked s
                   facet: "genre",
                   slug: "r-b",
                   name: "R&B",
+                  valueType: "enum",
                   color: null,
                   hidden: false,
                   parents: [],
                   aliases: ["rnb"],
-                  trackCount: 2,
                   createdAt: "",
                 },
               ],
+              total: 1,
+              limit: 200,
+              offset: 0,
             })
             .expect(HtmlLocator.role("listbox", { name: "Suggestions de règle" }))
             .toExist()
@@ -483,7 +486,7 @@ test("saving a rule with a missing genre tag prompts auto-creation via toast and
         s.send(RuleEditorMessage.FocusedPlaylist({ playlist }));
         s.resolve(ListPinned, RuleEditorMessage.SucceededListPinned({ pinned: [] }));
         s.keepPending("preview");
-        s.loaded("tags", { items: [] });
+        s.loaded("tags", { items: [], total: 0, limit: 200, offset: 0 });
 
         s.send(RuleEditorMessage.UpdatedRule({ rule: "genre:synth-wave" }));
         s.keepPending("preview");

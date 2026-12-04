@@ -5,6 +5,8 @@ import { createTranslator } from "@sonar/i18n";
 import { Effect, Layer, Option, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { api } from "../lib/client.ts";
+import { compactTrack } from "../lib/compact-track.ts";
+import { ContextMenuTarget, OpenContextMenu } from "../lib/context-menu.ts";
 import { countLabel, formatDuration } from "../lib/format.ts";
 import { NowPlaying, nowPlaying, nowPlayingOf } from "../lib/now-playing.ts";
 import { player, playQueue } from "../lib/player.ts";
@@ -45,6 +47,7 @@ const HomePageMessage = UiSchema.TaggedEnum({
   ChangedNowPlaying: { nowPlaying: NowPlaying },
   ClickedPlayTrack: { trackId: Schema.String, shelfId: Schema.optionalKey(Schema.String) },
   ClickedPlayAlbum: { albumId: Schema.String, title: Schema.String },
+  OpenedContextMenu: { x: Schema.Number, y: Schema.Number, target: ContextMenuTarget },
   FailedPlayAlbum: { title: Schema.String },
   ClickedRetry: {},
 });
@@ -212,6 +215,20 @@ const TrackRow = (
         ...(shelfId === undefined ? {} : { shelfId }),
       }),
     )
+    .on(
+      "contextmenu",
+      ({ x, y }) =>
+        HomePageMessage.OpenedContextMenu({
+          x,
+          y,
+          target: {
+            kind: "track",
+            track: compactTrack(track),
+            artistId: track.artists[0]?.id ?? null,
+          },
+        }),
+      { preventDefault: true },
+    )
     .children(
       h.span.class("home-track-cover").children(
         CoverArt(h, {
@@ -349,6 +366,7 @@ const HomePageNoDeps = HomePageDef.make({
           }),
         ),
       ),
+    OpenedContextMenu: ($, { x, y, target }) => $.run(OpenContextMenu.make({ x, y, target })),
     FailedPlayAlbum: ($, { title }) =>
       $.run(ShowToast.make({ message: t("home.playFailed", { title }), tone: "danger" })),
     ClickedRetry: ($) => $.run(RetryHome.make({})),
@@ -455,6 +473,12 @@ const HomePageNoDeps = HomePageDef.make({
                     albumId: album.id,
                     title: album.title,
                   }),
+                  onContextMenu: ({ x, y }) =>
+                    HomePageMessage.OpenedContextMenu({
+                      x,
+                      y,
+                      target: { kind: "album", albumId: album.id, title: album.title },
+                    }),
                 }),
               ),
             ),

@@ -6,6 +6,8 @@ import { Effect, Layer, Option, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
+import { compactTrack } from "../lib/compact-track.ts";
+import { OpenContextMenu } from "../lib/context-menu.ts";
 import { formatDuration, plural, versionLabel } from "../lib/format.ts";
 import { nowPlaying } from "../lib/now-playing.ts";
 import { offline } from "../lib/offline.ts";
@@ -78,6 +80,7 @@ export const TrackListMessage = UiSchema.TaggedEnum({
   PressedMove: { delta: Schema.Number },
   CompletedFocusRow: {},
   RequestedOpenMenu: { triggerId: Schema.NullOr(Schema.String) },
+  OpenedContextMenu: { index: Schema.Number, x: Schema.Number, y: Schema.Number },
   RequestedCloseMenu: {},
   PickedMenuItem: { value: Schema.String },
   RequestedClosePlaylists: {},
@@ -368,6 +371,21 @@ export const TrackList = Html.component({
         if (trackId === "") return $.model;
         return $.evolve({ menuTrackId: trackId });
       },
+      OpenedContextMenu: ($, { index, x, y }) => {
+        const track = $.props.tracks[index];
+        if (track === undefined) return $.model;
+        return $.evolve(closedMenu).run(
+          OpenContextMenu.make({
+            x,
+            y,
+            target: {
+              kind: "track",
+              track: compactTrack(track),
+              artistId: track.artists[0]?.id ?? null,
+            },
+          }),
+        );
+      },
       RequestedCloseMenu: ($) => $.evolve(closedMenu),
       PickedMenuItem: ($, { value }) => {
         const track = $.props.tracks.find((candidate) => candidate.id === $.model.menuTrackId);
@@ -512,6 +530,11 @@ export const TrackList = Html.component({
                         (key === "Enter" || key === "ArrowDown" || key === "ArrowUp")
                           ? TrackListMessage.PressedRowKey({ index, key })
                           : undefined,
+                      { preventDefault: true },
+                    )
+                    .on(
+                      "contextmenu",
+                      ({ x, y }) => TrackListMessage.OpenedContextMenu({ index, x, y }),
                       { preventDefault: true },
                     );
                   const row = (

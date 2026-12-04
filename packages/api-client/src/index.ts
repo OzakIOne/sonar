@@ -221,10 +221,24 @@ export const createClient = (options: ClientOptions) => {
     me: () => requestJson(ApiSchemas.Me, { method: "GET", path: "/api/v1/auth/me" }),
     updateMe: (body: { displayName?: string; currentPassword?: string; newPassword?: string }) =>
       requestJson(ApiSchemas.Me, { method: "PATCH", path: "/api/v1/auth/me", body }),
-    users: () => requestJson(ApiSchemas.UserList, { method: "GET", path: "/api/v1/users" }),
     get csrf() {
       return csrfToken;
     },
+  };
+
+  const users = {
+    list: (query?: Query) =>
+      requestJson(ApiSchemas.UserList, { method: "GET", path: "/api/v1/users", query }),
+    create: (body: { username: string; password: string; displayName?: string }) =>
+      requestJson(ApiSchemas.User, { method: "POST", path: "/api/v1/users", body }),
+    update: (userId: string, body: { displayName?: string; password?: string }) =>
+      requestJson(ApiSchemas.User, {
+        method: "PATCH",
+        path: `/api/v1/users/${segment(userId)}`,
+        body,
+      }),
+    remove: (userId: string) =>
+      requestVoid({ method: "DELETE", path: `/api/v1/users/${segment(userId)}` }),
   };
 
   const library = {
@@ -657,6 +671,7 @@ export const createClient = (options: ClientOptions) => {
 
   return {
     auth,
+    users,
     library,
     tags,
     playlists,

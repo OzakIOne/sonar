@@ -172,3 +172,38 @@ test("exposes playback URLs without fetching", () => {
   );
   expect(client.urls.cover("album", "c1")).toBe("http://server/api/v1/cover/album/c1");
 });
+
+test("manages member accounts with CSRF on every mutation", async () => {
+  const member = { ...validUser, id: "m", username: "lea", displayName: "Léa", role: "member" };
+  const fake = fakeFetch((captured) => {
+    if (captured.url.endsWith("/api/v1/auth/login")) {
+      return json({ user: validUser, csrfToken: "csrf-owner" });
+    }
+    if (captured.method === "DELETE") return new Response(null, { status: 204 });
+    if (captured.method === "GET") {
+      return json({ items: [validUser, member], total: 2, limit: 50, offset: 0 });
+    }
+    return json(member, captured.method === "POST" ? 201 : 200);
+  });
+  const client = createClient({ baseUrl: "http://sonar.test", fetch: fake.fetch });
+  await client.auth.login({ username: "owner", password: "pw" });
+  await expect(client.users.list()).resolves.toMatchObject({ total: 2 });
+  await expect(
+    client.users.create({ username: "lea", password: "secret", displayName: "Léa" }),
+  ).resolves.toMatchObject({ role: "member" });
+  await expect(client.users.update("m", { password: "reset" })).resolves.toMatchObject({
+    id: "m",
+  });
+  await expect(client.users.remove("m")).resolves.toBeUndefined();
+  const calls = fake.calls.slice(1).map((call) => ({
+    method: call.method,
+    url: call.url,
+    csrf: call.headers["x-sonar-csrf"],
+  }));
+  expect(calls).toEqual([
+    { method: "GET", url: "http://sonar.test/api/v1/users", csrf: undefined },
+    { method: "POST", url: "http://sonar.test/api/v1/users", csrf: "csrf-owner" },
+    { method: "PATCH", url: "http://sonar.test/api/v1/users/m", csrf: "csrf-owner" },
+    { method: "DELETE", url: "http://sonar.test/api/v1/users/m", csrf: "csrf-owner" },
+  ]);
+});

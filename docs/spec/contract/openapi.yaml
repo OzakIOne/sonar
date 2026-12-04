@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Sonar API
-  version: 1.1.0
+  version: 1.2.0
   summary: Frozen HTTP contract for the Sonar self-hosted music server.
   description: >
     Frozen contract for sonar, the self-hosted music application. Every
@@ -190,7 +190,7 @@ paths:
       tags: [Auth]
       operationId: listUsers
       summary: List accounts.
-      description: v1 exposes a single owner account. Members are listed too once the family milestone lands.
+      description: Owner only. Lists the owner and every member account, oldest first. A member answers 403.
       parameters:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
@@ -203,6 +203,96 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    post:
+      tags: [Auth]
+      operationId: createUser
+      summary: Create a member account.
+      description: >
+        Owner only, cookie session and CSRF. Creates a `member` account with the
+        same username and password rules as setup. `displayName` defaults to the
+        username. A username already used by any account, compared without case,
+        answers 409 `username_taken`. The new member starts without a session.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateUserRequest" }
+      responses:
+        "201":
+          description: Member account created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/users/{userId}:
+    patch:
+      tags: [Auth]
+      operationId: updateUser
+      summary: Rename a member or reset its password.
+      description: >
+        Owner only, cookie session and CSRF. Changes `displayName`, `password`
+        or both. Resetting the password revokes every session of the member and
+        the playback players attached to them, in the same transaction; the
+        member must sign in again with the new password. The owner account is
+        never managed here: targeting it answers 409 `owner_protected`, and the
+        owner changes its own profile through `PATCH /auth/me`. An unknown
+        account answers 404 `user_not_found`.
+      parameters:
+        - $ref: "#/components/parameters/UserIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateUserRequest" }
+      responses:
+        "200":
+          description: Updated member account.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    delete:
+      tags: [Auth]
+      operationId: deleteUser
+      summary: Delete a member account and its private data.
+      description: >
+        Owner only, cookie session and CSRF. Irreversible. In one transaction,
+        deletes the member and every row it owns: sessions, playback players and
+        offers, favorites, plays and their scrobble outbox, scrobbling settings,
+        playlists with their items, saved views, share links, acquisition
+        requests and imports it created. Playlist items it added elsewhere keep
+        their track and lose `addedBy`. The library, tags and the owner's data
+        are not touched. Open playback event streams of the member are closed.
+        The owner account cannot be deleted (409 `owner_protected`). An unknown
+        account answers 404 `user_not_found`.
+      parameters:
+        - $ref: "#/components/parameters/UserIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "204":
+          description: Member and its private data deleted.
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
   /api/v1/library/stats:
@@ -229,6 +319,8 @@ paths:
         Returns the portable export documented in `docs/spec/export.md`:
         facets, tags with aliases and parents, tracks, assertions with
         provenance, playlists and saved views. Audio files are not included.
+        Owner only: the export is a backup of the whole server, including the
+        playlists and views of every account, so a member answers 403.
       responses:
         "200":
           description: Metadata export.
@@ -236,6 +328,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/LibraryExport" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
 
@@ -1850,6 +1943,7 @@ paths:
       tags: [Acquisition]
       operationId: listAcquisitionRequests
       summary: List acquisition requests.
+      description: Owner only. The list spans every account; a member answers 403.
       parameters:
         - name: status
           in: query
@@ -1869,6 +1963,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AcquisitionRequestList" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/UnprocessableEntity" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
@@ -1877,6 +1972,7 @@ paths:
       tags: [Acquisition]
       operationId: getAcquisitionRequest
       summary: Read one acquisition request.
+      description: Owner only; a member answers 403 without the request data.
       parameters:
         - $ref: "#/components/parameters/RequestIdParam"
       responses:
@@ -1886,6 +1982,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AcquisitionRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
@@ -2246,6 +2343,7 @@ paths:
       tags: [Import]
       operationId: listImports
       summary: List YouTube Music import reports.
+      description: Owner only; a member answers 403.
       parameters:
         - name: status
           in: query
@@ -2274,7 +2372,7 @@ paths:
       tags: [Import]
       operationId: getImport
       summary: Read one import report.
-      description: Includes stats and unresolved entries with their reason. Tags created by the import are `custom/legacy-ytmusic` and `custom/legacy-playlist-<slug>`.
+      description: Owner only; a member answers 403 without the report. Includes stats and unresolved entries with their reason. Tags created by the import are `custom/legacy-ytmusic` and `custom/legacy-playlist-<slug>`.
       parameters:
         - $ref: "#/components/parameters/ImportIdParam"
       responses:
@@ -2293,7 +2391,7 @@ paths:
       tags: [Jobs]
       operationId: listJobs
       summary: List background jobs.
-      description: Polling is supported and tested; SSE would be additive and is not part of v1.
+      description: Owner only; a member answers 403. Polling is supported and tested; SSE would be additive and is not part of v1.
       parameters:
         - name: state
           in: query
@@ -2313,6 +2411,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/JobList" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/UnprocessableEntity" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
@@ -2321,6 +2420,7 @@ paths:
       tags: [Jobs]
       operationId: getJob
       summary: Read one job.
+      description: Owner only; a member answers 403 without the job data.
       parameters:
         - $ref: "#/components/parameters/JobIdParam"
       responses:
@@ -2330,6 +2430,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Job" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
@@ -2609,6 +2710,11 @@ components:
       in: path
       required: true
       schema: { $ref: "#/components/schemas/Uuid" }
+    UserIdParam:
+      name: userId
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Uuid" }
     ViewIdParam:
       name: viewId
       in: path
@@ -2646,7 +2752,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
     NotFound:
-      description: "Unknown resource or unknown route. `code=not_found` unless a specific code applies, such as `track_not_found`, `album_not_found`, `artist_not_found`, `tag_not_found`, `playlist_not_found` or `job_not_found`."
+      description: "Unknown resource or unknown route. `code=not_found` unless a specific code applies, such as `track_not_found`, `album_not_found`, `artist_not_found`, `tag_not_found`, `playlist_not_found`, `job_not_found` or `user_not_found`."
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
@@ -2654,7 +2760,8 @@ components:
       description: >
         State, concurrency or idempotency conflict. Stable codes include
         `stale_write`, `conflicting_item`, `invalid_state`, `already_setup`,
-        `slug_conflict`, `parent_cycle` and `not_acquired`.
+        `slug_conflict`, `parent_cycle`, `not_acquired`, `username_taken` and
+        `owner_protected`.
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
@@ -3819,6 +3926,23 @@ components:
         username: { type: string, minLength: 1, maxLength: 64 }
         password: { type: string, minLength: 1, maxLength: 256 }
         displayName: { type: string, minLength: 1, maxLength: 128 }
+    CreateUserRequest:
+      type: object
+      description: New member account. Same username and password rules as setup.
+      required: [username, password]
+      additionalProperties: false
+      properties:
+        username: { type: string, minLength: 1, maxLength: 64 }
+        password: { type: string, writeOnly: true, minLength: 1, maxLength: 256 }
+        displayName: { type: string, minLength: 1, maxLength: 128 }
+    UpdateUserRequest:
+      type: object
+      description: Owner edit of a member. `password` resets it and revokes the member sessions.
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 128 }
+        password: { type: string, writeOnly: true, minLength: 1, maxLength: 256 }
     UpdateMeRequest:
       type: object
       description: Partial profile update. Changing the password requires `currentPassword`.
@@ -3861,7 +3985,10 @@ components:
         albums: { type: integer, minimum: 0 }
         artists: { type: integer, minimum: 0 }
         tags: { type: integer, minimum: 0 }
-        playlists: { type: integer, minimum: 0 }
+        playlists:
+          type: integer
+          minimum: 0
+          description: Playlists owned by the current account. Other accounts' playlists are never counted.
         totalBytes: { type: integer, minimum: 0 }
         totalDurationMs: { type: integer, minimum: 0 }
         lastScanAt:

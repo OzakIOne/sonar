@@ -117,15 +117,43 @@ export interface paths {
         };
         /**
          * List accounts.
-         * @description v1 exposes a single owner account. Members are listed too once the family milestone lands.
+         * @description Owner only. Lists the owner and every member account, oldest first. A member answers 403.
          */
         get: operations["listUsers"];
         put?: never;
-        post?: never;
+        /**
+         * Create a member account.
+         * @description Owner only, cookie session and CSRF. Creates a `member` account with the same username and password rules as setup. `displayName` defaults to the username. A username already used by any account, compared without case, answers 409 `username_taken`. The new member starts without a session.
+         */
+        post: operations["createUser"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a member account and its private data.
+         * @description Owner only, cookie session and CSRF. Irreversible. In one transaction, deletes the member and every row it owns: sessions, playback players and offers, favorites, plays and their scrobble outbox, scrobbling settings, playlists with their items, saved views, share links, acquisition requests and imports it created. Playlist items it added elsewhere keep their track and lose `addedBy`. The library, tags and the owner's data are not touched. Open playback event streams of the member are closed. The owner account cannot be deleted (409 `owner_protected`). An unknown account answers 404 `user_not_found`.
+         */
+        delete: operations["deleteUser"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename a member or reset its password.
+         * @description Owner only, cookie session and CSRF. Changes `displayName`, `password` or both. Resetting the password revokes every session of the member and the playback players attached to them, in the same transaction; the member must sign in again with the new password. The owner account is never managed here: targeting it answers 409 `owner_protected`, and the owner changes its own profile through `PATCH /auth/me`. An unknown account answers 404 `user_not_found`.
+         */
+        patch: operations["updateUser"];
         trace?: never;
     };
     "/api/v1/library/stats": {
@@ -157,7 +185,7 @@ export interface paths {
         };
         /**
          * Export the rich metadata snapshot as JSON.
-         * @description Returns the portable export documented in `docs/spec/export.md`: facets, tags with aliases and parents, tracks, assertions with provenance, playlists and saved views. Audio files are not included.
+         * @description Returns the portable export documented in `docs/spec/export.md`: facets, tags with aliases and parents, tracks, assertions with provenance, playlists and saved views. Audio files are not included. Owner only: the export is a backup of the whole server, including the playlists and views of every account, so a member answers 403.
          */
         get: operations["exportLibrary"];
         put?: never;
@@ -1099,7 +1127,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List acquisition requests. */
+        /**
+         * List acquisition requests.
+         * @description Owner only. The list spans every account; a member answers 403.
+         */
         get: operations["listAcquisitionRequests"];
         put?: never;
         /**
@@ -1120,7 +1151,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read one acquisition request. */
+        /**
+         * Read one acquisition request.
+         * @description Owner only; a member answers 403 without the request data.
+         */
         get: operations["getAcquisitionRequest"];
         put?: never;
         post?: never;
@@ -1369,7 +1403,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List YouTube Music import reports. */
+        /**
+         * List YouTube Music import reports.
+         * @description Owner only; a member answers 403.
+         */
         get: operations["listImports"];
         put?: never;
         post?: never;
@@ -1388,7 +1425,7 @@ export interface paths {
         };
         /**
          * Read one import report.
-         * @description Includes stats and unresolved entries with their reason. Tags created by the import are `custom/legacy-ytmusic` and `custom/legacy-playlist-<slug>`.
+         * @description Owner only; a member answers 403 without the report. Includes stats and unresolved entries with their reason. Tags created by the import are `custom/legacy-ytmusic` and `custom/legacy-playlist-<slug>`.
          */
         get: operations["getImport"];
         put?: never;
@@ -1408,7 +1445,7 @@ export interface paths {
         };
         /**
          * List background jobs.
-         * @description Polling is supported and tested; SSE would be additive and is not part of v1.
+         * @description Owner only; a member answers 403. Polling is supported and tested; SSE would be additive and is not part of v1.
          */
         get: operations["listJobs"];
         put?: never;
@@ -1426,7 +1463,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read one job. */
+        /**
+         * Read one job.
+         * @description Owner only; a member answers 403 without the job data.
+         */
         get: operations["getJob"];
         put?: never;
         post?: never;
@@ -2128,6 +2168,17 @@ export interface components {
             password: string;
             displayName?: string;
         };
+        /** @description New member account. Same username and password rules as setup. */
+        CreateUserRequest: {
+            username: string;
+            password: string;
+            displayName?: string;
+        };
+        /** @description Owner edit of a member. `password` resets it and revokes the member sessions. */
+        UpdateUserRequest: {
+            displayName?: string;
+            password?: string;
+        };
         /** @description Partial profile update. Changing the password requires `currentPassword`. */
         UpdateMeRequest: {
             displayName?: string;
@@ -2159,6 +2210,7 @@ export interface components {
             albums: number;
             artists: number;
             tags: number;
+            /** @description Playlists owned by the current account. Other accounts' playlists are never counted. */
             playlists: number;
             totalBytes: number;
             totalDurationMs: number;
@@ -2404,7 +2456,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description Unknown resource or unknown route. `code=not_found` unless a specific code applies, such as `track_not_found`, `album_not_found`, `artist_not_found`, `tag_not_found`, `playlist_not_found` or `job_not_found`. */
+        /** @description Unknown resource or unknown route. `code=not_found` unless a specific code applies, such as `track_not_found`, `album_not_found`, `artist_not_found`, `tag_not_found`, `playlist_not_found`, `job_not_found` or `user_not_found`. */
         NotFound: {
             headers: {
                 [name: string]: unknown;
@@ -2413,7 +2465,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description State, concurrency or idempotency conflict. Stable codes include `stale_write`, `conflicting_item`, `invalid_state`, `already_setup`, `slug_conflict`, `parent_cycle` and `not_acquired`. */
+        /** @description State, concurrency or idempotency conflict. Stable codes include `stale_write`, `conflicting_item`, `invalid_state`, `already_setup`, `slug_conflict`, `parent_cycle`, `not_acquired`, `username_taken` and `owner_protected`. */
         Conflict: {
             headers: {
                 [name: string]: unknown;
@@ -2638,6 +2690,7 @@ export interface components {
         TrackIdParam: components["schemas"]["Uuid"];
         TagIdParam: components["schemas"]["Uuid"];
         PlaylistIdParam: components["schemas"]["Uuid"];
+        UserIdParam: components["schemas"]["Uuid"];
         ViewIdParam: components["schemas"]["Uuid"];
         JobIdParam: components["schemas"]["Uuid"];
         RequestIdParam: components["schemas"]["Uuid"];
@@ -2853,6 +2906,106 @@ export interface operations {
             500: components["responses"]["InternalServerError"];
         };
     };
+    createUser: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Member account created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    deleteUser: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                userId: components["parameters"]["UserIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Member and its private data deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    updateUser: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                userId: components["parameters"]["UserIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated member account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
     getLibraryStats: {
         parameters: {
             query?: never;
@@ -2895,6 +3048,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
         };
@@ -4941,6 +5095,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
@@ -5011,6 +5166,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
@@ -5540,6 +5696,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
@@ -5566,6 +5723,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];

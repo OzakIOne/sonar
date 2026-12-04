@@ -96,6 +96,11 @@ pnpm --filter @sonar/server-effect start
 | Scrobble | réglages | token ListenBrainz accepté en écriture, **jamais** renvoyé ; `pendingScrobbles` ≥ 1 en mode hors-ligne |
 | Scrobble | Last.fm absent | `auth/start` sans clés serveur → 503 `lastfm_not_configured` |
 | Import | export YT Music | 2 résolus / 1 non résolu, playlist créée, rapport avec `unresolved[].reason` |
+| Famille | création d'un membre | `POST /users` → 201 `role=member`, doublon sans casse → 409 `username_taken`, bornes du setup → 422 |
+| Famille | lectures d'administration | membre : 403 sur export, jobs, imports, demandes d'acquisition et `GET /users`, sans données ; anonyme : 401 |
+| Famille | isolation | le membre lit la bibliothèque et ses favoris, ne voit ni les playlists ni les vues du propriétaire, `stats.playlists` = 0 |
+| Famille | réinitialisation | `PATCH /users/{id}` avec `password` révoque la session du membre ; l'ancien mot de passe échoue, le nouveau réussit |
+| Famille | suppression | `DELETE /users/{id}` → 204, la session du membre répond 401 ; le propriétaire → 409 `owner_protected` |
 
 Toute case de la matrice est un test nommé `NOM_DU_GROUPE > description` ; le rapport liste les échecs avec la requête et la réponse.
 

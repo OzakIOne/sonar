@@ -14,7 +14,7 @@ html {
 html,
 body {
   margin: 0;
-  overscroll-behavior: none;
+  overscroll-behavior-y: none;
 }
 
 body {

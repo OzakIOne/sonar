@@ -419,6 +419,45 @@ test("volume clamps between silence and full scale", () => {
   expect(player.muted()).toBe(false);
 });
 
+test("raising volume while muted persists unmuted state across reload", async () => {
+  const store = new Map<string, string>();
+  const storage: Storage = {
+    get length() {
+      return store.size;
+    },
+    clear: () => store.clear(),
+    getItem: (key) => store.get(key) ?? null,
+    key: (index) => [...store.keys()][index] ?? null,
+    removeItem: (key) => {
+      store.delete(key);
+    },
+    setItem: (key, value) => {
+      store.set(key, value);
+    },
+  };
+  vi.stubGlobal("localStorage", storage);
+  try {
+    vi.resetModules();
+    const first = await import("./player.ts");
+    first.toggleMute();
+    expect(first.player.muted()).toBe(true);
+    expect(store.get("sonar.player.muted")).toBe("true");
+
+    first.setVolume(0.65);
+    expect(first.player.muted()).toBe(false);
+    expect(first.player.volume()).toBe(0.65);
+    expect(store.get("sonar.player.muted")).toBe("false");
+    expect(store.get("sonar.player.volume")).toBe("0.65");
+
+    vi.resetModules();
+    const reloaded = await import("./player.ts");
+    expect(reloaded.player.muted()).toBe(false);
+    expect(reloaded.player.volume()).toBe(0.65);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 class FakeAudio {
   src = "";
   preload = "";

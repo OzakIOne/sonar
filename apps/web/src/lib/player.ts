@@ -1248,9 +1248,12 @@ export const cycleRepeat = (): void => {
 };
 
 export const setVolume = (value: number): void => {
-  const volume = clampVolume(value, read().volumeBoost);
+  const before = read();
+  const volume = clampVolume(value, before.volumeBoost);
+  const muted = volume > 0 ? false : before.muted;
   persist(VOLUME_KEY, String(volume));
-  write((state) => ({ ...state, volume, muted: volume > 0 ? false : state.muted }));
+  if (muted !== before.muted) persist(MUTED_KEY, String(muted));
+  write((state) => ({ ...state, volume, muted }));
   applyOutput(read());
 };
 

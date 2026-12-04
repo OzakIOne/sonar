@@ -17,6 +17,7 @@ import {
   settingsLayer,
 } from "./queries.ts";
 import { SettingsEqualizer } from "./settings-equalizer.ts";
+import { SettingsAutoplay } from "./settings-autoplay.ts";
 import { SettingsNormalization } from "./settings-normalization.ts";
 import { SettingsNotifications } from "./settings-notifications.ts";
 import { SettingsShortcuts } from "./settings-shortcuts.ts";
@@ -340,6 +341,7 @@ const SettingsPageNoDeps = SettingsPageDef.make({
     const isFiltering = trimmedSearch.length > 0;
     const showAccount = visible.has("account");
     const showPlayback = hasAnySetting(visible, [
+      "playback.autoplay",
       "playback.sleepTimer",
       "playback.notifications",
       "playback.volumeBoost",
@@ -457,6 +459,7 @@ const SettingsPageNoDeps = SettingsPageDef.make({
             .class("settings-section")
             .children(
               h.h2(t("settings.playback")),
+              visible.has("playback.autoplay") && SettingsAutoplay(h, {}),
               visible.has("playback.sleepTimer") && SettingsSleepTimer(h, {}),
               visible.has("playback.notifications") && SettingsNotifications(h, {}),
               visible.has("playback.volumeBoost") && SettingsVolumeBoost(h, {}),

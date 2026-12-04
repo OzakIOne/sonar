@@ -1,6 +1,12 @@
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Stream from "effect/Stream";
+import {
+  AUTOPLAY_SIMILAR_LIMIT,
+  autoplaySeeds,
+  freshCandidates,
+  shouldExtendQueue,
+} from "./autoplay.ts";
 import { api } from "./client.ts";
 import { compactTrack, type CompactTrack, type PlayableTrack } from "./compact-track.ts";
 import { offline } from "./offline.ts";
@@ -16,6 +22,7 @@ import {
 import { normalizationLinearGain } from "./loudness.ts";
 import { createPlayerDspGraph, type AudioDeck } from "./player-dsp.ts";
 import {
+  AUTOPLAY_KEY,
   CROSSFADE_KEY,
   EQUALIZER_KEY,
   GAPLESS_KEY,
@@ -39,6 +46,7 @@ import {
   persistQueue,
   persistSleepTimer,
   shuffledOrder,
+  storedAutoplay,
   storedCrossfadeSeconds,
   storedEqualizer,
   storedGapless,
@@ -81,6 +89,7 @@ export interface PlayerState {
   readonly rate: number;
   readonly shuffle: boolean;
   readonly repeat: RepeatMode;
+  readonly autoplay: boolean;
   readonly scrobbled: boolean;
 }
 
@@ -107,6 +116,7 @@ const initialState: PlayerState = {
   rate: storedRate(),
   shuffle: storedShuffle(),
   repeat: storedRepeat(),
+  autoplay: storedAutoplay(),
   scrobbled: (() => {
     const track = restored.queue[restored.order[restored.cursor] ?? -1];
     return track !== undefined && restored.position >= scrobbleThreshold(track);
@@ -153,6 +163,72 @@ const write = (update: (state: PlayerState) => PlayerState, offlineUrl?: string)
     scheduleQueueSave();
   }
   syncAudio(offlineUrl);
+  maybeExtendQueue(after);
+};
+
+let autoplayAttempt: { readonly queue: ReadonlyArray<CompactTrack>; readonly tail: string } | null =
+  null;
+let autoplayInFlight = false;
+
+const playOrderIds = (state: PlayerState): ReadonlyArray<string> =>
+  state.order.flatMap((index) => {
+    const track = state.queue[index];
+    return track === undefined ? [] : [track.id];
+  });
+
+const appendAutoplayTracks = (tracks: ReadonlyArray<PlayableTrack>): void => {
+  const normalized = tracks.map(compactTrack);
+  write((state) => {
+    const queue = [...state.queue, ...normalized];
+    const added = normalized.map((_, offset) => state.queue.length + offset);
+    return { ...state, queue, order: [...state.order, ...added] };
+  });
+};
+
+const extendQueue = async (seeds: ReadonlyArray<string>, tail: string): Promise<void> => {
+  for (const seed of seeds) {
+    const similar = await api.library
+      .similarTracks(seed, { limit: AUTOPLAY_SIMILAR_LIMIT })
+      .catch(() => null);
+    if (similar === null) return;
+    const state = read();
+    if (!state.autoplay || playOrderIds(state).at(-1) !== tail) return;
+    const fresh = freshCandidates({
+      queuedIds: new Set(state.queue.map((track) => track.id)),
+      candidates: similar.items,
+    });
+    if (fresh.length === 0) continue;
+    appendAutoplayTracks(fresh);
+    return;
+  }
+};
+
+const maybeExtendQueue = (state: PlayerState): void => {
+  if (autoplayInFlight) return;
+  const trigger = shouldExtendQueue({
+    enabled: state.autoplay,
+    playing: state.playing,
+    repeat: state.repeat,
+    sleepUntilTrackEnd: playerRegistry.get(sleepTimerAtom).mode === "track-end",
+    offlinePlayback: offlinePlaybackId !== null,
+    cursor: state.cursor,
+    orderLength: state.order.length,
+  });
+  if (!trigger) return;
+  const ids = playOrderIds(state);
+  const tail = ids.at(-1);
+  if (tail === undefined) return;
+  if (
+    autoplayAttempt !== null &&
+    autoplayAttempt.queue === state.queue &&
+    autoplayAttempt.tail === tail
+  )
+    return;
+  autoplayAttempt = { queue: state.queue, tail };
+  autoplayInFlight = true;
+  void extendQueue(autoplaySeeds(ids), tail).finally(() => {
+    autoplayInFlight = false;
+  });
 };
 
 const queueIndexOf = (state: PlayerState): number => state.order[state.cursor] ?? -1;
@@ -932,6 +1008,7 @@ const transitionsAtom = stateAtom.pipe(
   Atom.map((state) => ({ gapless: state.gapless, crossfadeSeconds: state.crossfadeSeconds })),
 );
 const normalizationAtom = stateAtom.pipe(Atom.map((state) => state.normalization));
+const autoplayAtom = stateAtom.pipe(Atom.map((state) => state.autoplay));
 
 const snapshots = (): Stream.Stream<PlayerState> =>
   AtomRegistry.toStream(playerRegistry, stateAtom);
@@ -971,6 +1048,9 @@ export const player = {
   rate: (): number => read().rate,
   shuffle: (): boolean => read().shuffle,
   repeat: (): RepeatMode => read().repeat,
+  autoplay: (): boolean => read().autoplay,
+  autoplayChanges: (): Stream.Stream<boolean> =>
+    AtomRegistry.toStream(playerRegistry, autoplayAtom),
   sleepTimer: (): SleepTimer => playerRegistry.get(sleepTimerAtom),
   sleepTimerChanges: (): Stream.Stream<SleepTimer> =>
     AtomRegistry.toStream(playerRegistry, sleepTimerAtom),
@@ -1321,6 +1401,11 @@ export const setNormalization = (enabled: boolean): void => {
   else forget(NORMALIZATION_KEY);
   write((state) => ({ ...state, normalization: enabled }));
   applyOutput(read());
+};
+
+export const setAutoplay = (enabled: boolean): void => {
+  persist(AUTOPLAY_KEY, String(enabled));
+  write((state) => ({ ...state, autoplay: enabled }));
 };
 
 export const toggleMute = (): void => {

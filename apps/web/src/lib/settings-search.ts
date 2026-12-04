@@ -1,5 +1,6 @@
 export type SettingsItemId =
   | "account"
+  | "playback.autoplay"
   | "playback.sleepTimer"
   | "playback.notifications"
   | "playback.volumeBoost"
@@ -84,6 +85,22 @@ export const SETTINGS_SEARCH_ENTRIES: ReadonlyArray<SettingsSearchEntry> = [
       "son",
       "gain",
       "web audio",
+    ],
+  },
+  {
+    id: "playback.autoplay",
+    keywords: [
+      "lecture",
+      "playback",
+      "lecture automatique",
+      "autoplay",
+      "auto",
+      "radio",
+      "similaires",
+      "similar",
+      "fin de file",
+      "queue end",
+      "continuer",
     ],
   },
   {

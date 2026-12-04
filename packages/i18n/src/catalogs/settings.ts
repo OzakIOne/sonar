@@ -87,6 +87,13 @@ export const settingsCatalog = defineCatalog({
     "settings.transitions.crossfadeLabel": "Fondu enchaîné (crossfade)",
     "settings.transitions.crossfadeOff": "Désactivé (0 s)",
     "settings.transitions.crossfadeSeconds": "{seconds} s",
+    "settings.autoplay.title": "Lecture automatique",
+    "settings.autoplay.hint":
+      "Quand la file arrive à son dernier morceau, ajoute des morceaux proches pour que la musique continue.",
+    "settings.autoplay.enable": "Activer",
+    "settings.autoplay.disable": "Désactiver",
+    "settings.autoplay.on": "Activée.",
+    "settings.autoplay.off": "Désactivée : la lecture s'arrête en fin de file.",
     "settings.normalization.title": "Normalisation du volume (EBU R128)",
     "settings.normalization.hint":
       "Aligne le niveau des pistes mesurées au scan vers -14 LUFS sans écrêtage.",
@@ -226,6 +233,13 @@ export const settingsCatalog = defineCatalog({
     "settings.transitions.crossfadeLabel": "Crossfade",
     "settings.transitions.crossfadeOff": "Off (0 s)",
     "settings.transitions.crossfadeSeconds": "{seconds} s",
+    "settings.autoplay.title": "Autoplay",
+    "settings.autoplay.hint":
+      "When the queue reaches its last track, add similar tracks so the music keeps going.",
+    "settings.autoplay.enable": "Turn on",
+    "settings.autoplay.disable": "Turn off",
+    "settings.autoplay.on": "Enabled.",
+    "settings.autoplay.off": "Disabled: playback stops at the end of the queue.",
     "settings.normalization.title": "Volume normalization (EBU R128)",
     "settings.normalization.hint":
       "Levels scanned tracks toward -14 LUFS while preventing clipping.",

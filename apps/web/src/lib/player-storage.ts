@@ -33,6 +33,7 @@ export const SHUFFLE_KEY = "sonar.player.shuffle";
 export const REPEAT_KEY = "sonar.player.repeat";
 export const QUEUE_KEY = "sonar.player.queue";
 export const SLEEP_TIMER_KEY = "sonar.player.sleep-timer";
+export const AUTOPLAY_KEY = "sonar.player.autoplay";
 
 export const MAX_CROSSFADE_SECONDS = 12;
 export const MAX_NORMAL_VOLUME = 1;
@@ -125,6 +126,8 @@ export const storedVolume = (boost: boolean): number => {
   const parsed = Number(raw);
   return Number.isFinite(parsed) ? clampVolume(parsed, boost) : 1;
 };
+
+export const storedAutoplay = (): boolean => storedValue(AUTOPLAY_KEY) !== "false";
 
 export const storedMuted = (): boolean => storedValue(MUTED_KEY) === "true";
 

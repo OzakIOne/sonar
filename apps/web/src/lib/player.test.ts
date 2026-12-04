@@ -1290,3 +1290,45 @@ test("loudness normalization applies EBU R128 deck gain toward -14 LUFS and pers
     vi.useRealTimers();
   }
 });
+
+const similarFetch = (items: ReadonlyArray<Track>) => {
+  const requested: Array<string> = [];
+  const fetchStub = async (input: string) => {
+    requested.push(input);
+    if (!input.includes("/similar")) return new Response("{}", { status: 404 });
+    return new Response(JSON.stringify({ items, total: items.length, limit: 20, offset: 0 }), {
+      headers: { "content-type": "application/json" },
+    });
+  };
+  return { requested, fetchStub };
+};
+
+test("autoplay appends fresh similar tracks once the last track plays", async () => {
+  const similar = similarFetch([track("a", "A"), track("s1", "S1"), track("s2", "S2")]);
+  vi.stubGlobal("fetch", similar.fetchStub);
+  vi.stubGlobal("Audio", FakeAudio);
+  const reloaded = await reload(memoryStorage());
+  reloaded.playQueue([track("a", "A")], 0);
+  await vi.waitFor(() => expect(ids(reloaded.player.queue())).toEqual(["a", "s1", "s2"]));
+  expect(similar.requested.filter((url) => url.includes("/similar"))).toHaveLength(1);
+  expect(reloaded.player.current()?.id).toBe("a");
+});
+
+test("autoplay stays silent when disabled or repeating", async () => {
+  const similar = similarFetch([track("s1", "S1")]);
+  vi.stubGlobal("fetch", similar.fetchStub);
+  vi.stubGlobal("Audio", FakeAudio);
+  const storage = memoryStorage();
+  const reloaded = await reload(storage);
+  reloaded.setAutoplay(false);
+  expect(storage.getItem("sonar.player.autoplay")).toBe("false");
+  reloaded.playQueue([track("a", "A")], 0);
+  reloaded.cycleRepeat();
+  reloaded.setAutoplay(true);
+  reloaded.playQueue([track("b", "B")], 0);
+  await flushMicrotasks();
+  expect(similar.requested.filter((url) => url.includes("/similar"))).toHaveLength(0);
+  expect(ids(reloaded.player.queue())).toEqual(["b"]);
+  const restored = await reload(storage);
+  expect(restored.player.autoplay()).toBe(true);
+});

@@ -1,4 +1,4 @@
-import { Effect, Layer, Schema, Stream } from "effect";
+import { Cause, Effect, Layer, Queue, Schedule, Schema, Stream } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig } from "../auth/server-config.ts";
 import { subscribePlaybackEvents } from "../playback/hub.ts";
@@ -332,58 +332,27 @@ const streamEventsRoute = HttpRouter.add(
         proof,
       });
       const encoder = new TextEncoder();
-      const bodyStream = Stream.fromReadableStream({
-        evaluate: () => {
-          let unsubscribe: (() => void) | null = null;
-          let heartbeat: ReturnType<typeof setInterval> | null = null;
-          const cleanup = (): void => {
-            if (unsubscribe !== null) {
-              unsubscribe();
-              unsubscribe = null;
-            }
-            if (heartbeat !== null) {
-              clearInterval(heartbeat);
-              heartbeat = null;
-            }
-          };
-          return new ReadableStream<Uint8Array>({
-            start: (controller) => {
-              controller.enqueue(encoder.encode(": connected\n\n"));
-              unsubscribe = subscribePlaybackEvents(
-                session.user.id,
-                session.session.session_id,
-                player.id,
-                (event) => {
-                  try {
-                    controller.enqueue(
-                      encoder.encode(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`),
-                    );
-                  } catch {
-                    cleanup();
-                  }
-                },
-                () => {
-                  cleanup();
-                  try {
-                    controller.close();
-                  } catch {
-                    // Already closed
-                  }
-                },
-              );
-              heartbeat = setInterval(() => {
-                try {
-                  controller.enqueue(encoder.encode(": ping\n\n"));
-                } catch {
-                  cleanup();
-                }
-              }, 25_000);
-            },
-            cancel: cleanup,
-          });
+      const queue = yield* Queue.unbounded<Uint8Array, Cause.Done>();
+      Queue.offerUnsafe(queue, encoder.encode(": connected\n\n"));
+      const unsubscribe = subscribePlaybackEvents(
+        session.user.id,
+        session.session.session_id,
+        player.id,
+        (event) => {
+          Queue.offerUnsafe(
+            queue,
+            encoder.encode(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`),
+          );
         },
-        onError: (cause) => ({ _tag: "SseStreamError" as const, cause }),
-      });
+        () => {
+          Queue.endUnsafe(queue);
+        },
+      );
+      const events = Stream.fromQueue(queue).pipe(Stream.ensuring(Effect.sync(unsubscribe)));
+      const heartbeats = Stream.fromSchedule(Schedule.spaced("25 seconds")).pipe(
+        Stream.map(() => encoder.encode(": ping\n\n")),
+      );
+      const bodyStream = Stream.merge(events, heartbeats, { haltStrategy: "left" });
       return HttpServerResponse.stream(bodyStream, {
         status: 200,
         contentType: "text/event-stream; charset=utf-8",

@@ -6,6 +6,7 @@ import { AsyncResult } from "effect/reactivity";
 import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
 import { session, signOut } from "../lib/session.ts";
+import { hasAnySetting, visibleSettingsItems } from "../lib/settings-search.ts";
 import { ShowToast } from "../lib/toast.ts";
 import { LoadError, PageHead, SkeletonRows } from "./page-kit.ts";
 import {
@@ -77,6 +78,8 @@ export const ScrobblingValidation = Validation.make(
 
 export const SettingsPageMessage = UiSchema.TaggedEnum({
   ChangedSession: { username: Schema.NullOr(Schema.String) },
+  UpdatedSearch: { query: Schema.String },
+  ClickedClearSearch: {},
   ClickedSignOut: {},
   SignedOut: {},
   FailedSignOut: {},
@@ -240,6 +243,7 @@ const SettingsPageDef = Html.component({
   name: "SettingsPage",
   model: Schema.Struct({
     username: Schema.NullOr(Schema.String),
+    searchQuery: Schema.String,
     form: ScrobblingValidation.State,
     lastfmUnavailable: Schema.Boolean,
   }),
@@ -254,11 +258,14 @@ const SettingsPageDef = Html.component({
 const SettingsPageNoDeps = SettingsPageDef.make({
   init: () => ({
     username: null,
+    searchQuery: "",
     form: ScrobblingValidation.init({ token: Redacted.make("") }),
     lastfmUnavailable: false,
   }),
   update: {
     ChangedSession: ($, { username }) => $.evolve({ username }),
+    UpdatedSearch: ($, { query }) => $.evolve({ searchQuery: query }),
+    ClickedClearSearch: ($) => $.evolve({ searchQuery: "" }),
     ClickedSignOut: ($) => $.run(SignOutCommand.make()),
     SignedOut: ($) => $.run(Router.push(AppRoute, AppRoute.Login()).pipe(Command.asNoop)),
     FailedSignOut: ($) =>
@@ -328,276 +335,362 @@ const SettingsPageNoDeps = SettingsPageDef.make({
       onFailure: () => t("settings.about.unknown"),
       onSuccess: ({ value }) => `v${value.version}`,
     });
+    const visible = visibleSettingsItems(model.searchQuery);
+    const trimmedSearch = model.searchQuery.trim();
+    const isFiltering = trimmedSearch.length > 0;
+    const showAccount = visible.has("account");
+    const showPlayback = hasAnySetting(visible, [
+      "playback.queue",
+      "playback.sleepTimer",
+      "playback.notifications",
+      "playback.volumeBoost",
+      "playback.normalization",
+      "playback.equalizer",
+      "playback.transitions",
+      "playback.shortcuts",
+    ]);
+    const showScrobbling = hasAnySetting(visible, [
+      "scrobbling.status",
+      "scrobbling.listenbrainz",
+      "scrobbling.lastfm",
+    ]);
+    const showLibrary = hasAnySetting(visible, [
+      "library.imports",
+      "library.offline",
+      "library.export",
+    ]);
+    const showExtensions = visible.has("extensions.plugins");
+    const showAbout = visible.has("about.version");
 
     return h.section(
       PageHead(h, { title: t("settings.title") }),
+      h.div.class("settings-search").children(
+        h.div.class("settings-search-bar").children(
+          h.input
+            .class("input")
+            .attr("type", "search")
+            .attrs({
+              id: "settings-search",
+              placeholder: t("settings.search.placeholder"),
+              "aria-label": t("settings.search.label"),
+              autocomplete: "off",
+            })
+            .value(model.searchQuery)
+            .on("input", ({ value }) => SettingsPageMessage.UpdatedSearch({ query: value }))
+            .on("keydown", ({ key }) =>
+              key === "Escape" && isFiltering
+                ? SettingsPageMessage.ClickedClearSearch()
+                : undefined,
+            ),
+          isFiltering &&
+            h.button
+              .attr("type", "button")
+              .class("btn btn-ghost btn-sm")
+              .on("click", SettingsPageMessage.ClickedClearSearch())
+              .children(t("settings.search.clear")),
+        ),
+        isFiltering &&
+          visible.size > 0 &&
+          h.p
+            .class("muted settings-search-meta")
+            .attr("aria-live", "polite")
+            .children(
+              visible.size === 1
+                ? t("settings.search.countOne")
+                : t("settings.search.countMany", { count: String(visible.size) }),
+            ),
+      ),
       h.div.class("settings-stack").children(
-        h.div
-          .class("settings-section")
-          .children(
-            h.h2(t("settings.account")),
+        visible.size === 0 &&
+          h.div
+            .class("panel settings-search-empty")
+            .children(
+              h.p.class("muted").children(t("settings.search.empty", { query: trimmedSearch })),
+              h.button
+                .attr("type", "button")
+                .class("btn btn-secondary btn-sm")
+                .on("click", SettingsPageMessage.ClickedClearSearch())
+                .children(t("settings.search.reset")),
+            ),
+        showAccount &&
+          h.div
+            .class("settings-section")
+            .children(
+              h.h2(t("settings.account")),
+              h.div
+                .class("panel")
+                .children(
+                  model.username === null
+                    ? h.div
+                        .class("row")
+                        .children(
+                          h.div
+                            .class("title")
+                            .children(
+                              h.span(t("settings.account")),
+                              h.small(t("settings.account.signedOut")),
+                            ),
+                          h.a
+                            .class("btn btn-primary btn-sm")
+                            .attr("href", "/login")
+                            .children(t("settings.account.signIn")),
+                        )
+                    : h.div
+                        .class("row")
+                        .children(
+                          h.div
+                            .class("title")
+                            .children(
+                              h.span(t("settings.account.signedInAs", { name: model.username })),
+                              h.small(t("settings.account.hint")),
+                            ),
+                          h.button
+                            .attr("type", "button")
+                            .class("btn btn-danger btn-sm")
+                            .disabled(h.isRunning(SignOutCommand))
+                            .on("click", SettingsPageMessage.ClickedSignOut())
+                            .children(t("auth.signOut")),
+                        ),
+                ),
+            ),
+        showPlayback &&
+          h.div.class("settings-section").children(
+            h.h2(t("settings.playback")),
+            visible.has("playback.queue") &&
+              h.div.class("panel").children(
+                SettingsLinkRow(h, {
+                  href: "/queue",
+                  title: t("settings.playback.queue"),
+                  hint: t("settings.playback.queueHint"),
+                }),
+              ),
+            visible.has("playback.sleepTimer") && SettingsSleepTimer(h, {}),
+            visible.has("playback.notifications") && SettingsNotifications(h, {}),
+            visible.has("playback.volumeBoost") && SettingsVolumeBoost(h, {}),
+            visible.has("playback.normalization") && SettingsNormalization(h, {}),
+            visible.has("playback.equalizer") && SettingsEqualizer(h, {}),
+            visible.has("playback.transitions") && SettingsTransitions(h, {}),
+            visible.has("playback.shortcuts") && SettingsShortcuts(h, {}),
+          ),
+        showScrobbling &&
+          h.div.class("settings-section").children(
             h.div
-              .class("panel")
+              .class("settings-section-head")
               .children(
-                model.username === null
-                  ? h.div
-                      .class("row")
-                      .children(
+                h.h2(t("settings.scrobbling")),
+                h.p.class("muted").children(t("settings.scrobbling.hint")),
+              ),
+            AsyncResult.match(h.queries.status, {
+              onInitial: () => SkeletonRows(h, 3),
+              onFailure: () =>
+                LoadError(h, {
+                  message: t("settings.loadFailed"),
+                  retry: SettingsPageMessage.ClickedRetry(),
+                }),
+              onSuccess: ({ value: current }) => {
+                const pending = current.pendingScrobbles ?? 0;
+                return h.div.class("settings-cards").children(
+                  visible.has("scrobbling.status") &&
+                    h.div.class("panel").children(
+                      h.div.class("row").children(
                         h.div
                           .class("title")
                           .children(
-                            h.span(t("settings.account")),
-                            h.small(t("settings.account.signedOut")),
+                            h.span(t("settings.scrobbling.toggle")),
+                            h.small(t("settings.scrobbling.toggleHint")),
                           ),
-                        h.a
-                          .class("btn btn-primary btn-sm")
-                          .attr("href", "/login")
-                          .children(t("settings.account.signIn")),
-                      )
-                  : h.div
-                      .class("row")
-                      .children(
-                        h.div
-                          .class("title")
+                        h.span
+                          .class("chip")
+                          .attr("data-kind", current.enabled === true ? "gen" : "ctx")
                           .children(
-                            h.span(t("settings.account.signedInAs", { name: model.username })),
-                            h.small(t("settings.account.hint")),
+                            current.enabled === true
+                              ? t("settings.scrobbling.on")
+                              : t("settings.scrobbling.off"),
                           ),
                         h.button
+                          .class("btn btn-secondary btn-sm")
                           .attr("type", "button")
-                          .class("btn btn-danger btn-sm")
-                          .disabled(h.isRunning(SignOutCommand))
-                          .on("click", SettingsPageMessage.ClickedSignOut())
-                          .children(t("auth.signOut")),
+                          .disabled(h.isRunning(SaveScrobblingSettings))
+                          .on("click", SettingsPageMessage.ClickedToggleScrobbling())
+                          .children(
+                            current.enabled === true
+                              ? t("settings.scrobbling.disable")
+                              : t("settings.scrobbling.enable"),
+                          ),
                       ),
-              ),
-          ),
-        h.div.class("settings-section").children(
-          h.h2(t("settings.playback")),
-          h.div.class("panel").children(
-            SettingsLinkRow(h, {
-              href: "/queue",
-              title: t("settings.playback.queue"),
-              hint: t("settings.playback.queueHint"),
+                      h.div.class("row").children(
+                        h.div.class("title").children(
+                          h.span(t("settings.scrobbling.pending")),
+                          h.small(
+                            current.lastDeliveredAt == null
+                              ? t("settings.scrobbling.neverSent")
+                              : t("settings.scrobbling.lastSent", {
+                                  date: formatTimestamp(current.lastDeliveredAt),
+                                }),
+                          ),
+                        ),
+                        pending > 0 && h.span.class("chip").children(String(pending)),
+                      ),
+                    ),
+                  visible.has("scrobbling.listenbrainz") &&
+                    h.form
+                      .class("panel settings-subpanel")
+                      .attr("novalidate", "")
+                      .on("submit", SettingsPageMessage.SubmittedToken())
+                      .children(
+                        h.h3("ListenBrainz"),
+                        h.p
+                          .class("muted")
+                          .attr("id", "listenbrainz-hint")
+                          .children(
+                            current.listenbrainzConnected
+                              ? t("settings.listenbrainz.connected")
+                              : t("settings.listenbrainz.missing"),
+                          ),
+                        h.div.class("inline-form").children(
+                          h.input
+                            .class("input")
+                            .attr("type", "password")
+                            .attrs({
+                              id: "listenbrainz-token",
+                              placeholder: t("settings.listenbrainz.token"),
+                              "aria-label": t("settings.listenbrainz.token"),
+                              autocomplete: "off",
+                              "aria-invalid": tokenField._tag === "Invalid" ? "true" : undefined,
+                              "aria-describedby":
+                                tokenErrors.length === 0
+                                  ? "listenbrainz-hint"
+                                  : "listenbrainz-hint listenbrainz-token-error",
+                            })
+                            .value(Redacted.value(tokenField.value))
+                            .on("input", ({ value }) =>
+                              SettingsPageMessage.UpdatedToken({ token: Redacted.make(value) }),
+                            )
+                            .on("blur", () => SettingsPageMessage.BlurredToken()),
+                          h.button
+                            .attr("type", "submit")
+                            .class("btn btn-primary")
+                            .disabled(h.isRunning(SaveScrobblingSettings))
+                            .children(t("settings.listenbrainz.save")),
+                          current.listenbrainzConnected &&
+                            h.button
+                              .attr("type", "button")
+                              .class("btn btn-ghost btn-sm")
+                              .disabled(h.isRunning(SaveScrobblingSettings))
+                              .on("click", SettingsPageMessage.ClickedClearToken())
+                              .children(t("settings.listenbrainz.clear")),
+                        ),
+                        tokenErrors.length > 0 &&
+                          h.ul
+                            .class("field-error")
+                            .attr("id", "listenbrainz-token-error")
+                            .children(
+                              tokenErrors.map((message, index) =>
+                                h.li.key(String(index)).children(message),
+                              ),
+                            ),
+                      ),
+                  visible.has("scrobbling.lastfm") &&
+                    h.div.class("panel settings-subpanel").children(
+                      h.h3("Last.fm"),
+                      current.lastfmConnected
+                        ? h.div.class("row").children(
+                            h.div.class("title").children(
+                              h.span(
+                                t("settings.lastfm.connectedAs", {
+                                  name: current.lastfmUsername ?? "Last.fm",
+                                }),
+                              ),
+                            ),
+                            h.button
+                              .attr("type", "button")
+                              .class("btn btn-ghost btn-sm")
+                              .disabled(h.isRunning(DisconnectLastfm))
+                              .on("click", SettingsPageMessage.ClickedDisconnectLastfm())
+                              .children(t("settings.lastfm.disconnect")),
+                          )
+                        : model.lastfmUnavailable
+                          ? h.p.class("muted").children(t("settings.lastfm.unavailable"))
+                          : [
+                              h.p.class("muted").children(t("settings.lastfm.hint")),
+                              h.div
+                                .class("actions")
+                                .children(
+                                  h.button
+                                    .attr("type", "button")
+                                    .class("btn btn-secondary")
+                                    .disabled(h.isRunning(ConnectLastfm))
+                                    .on("click", SettingsPageMessage.ClickedConnectLastfm())
+                                    .children(t("settings.lastfm.connect")),
+                                ),
+                            ],
+                    ),
+                );
+              },
             }),
           ),
-          SettingsSleepTimer(h, {}),
-          SettingsNotifications(h, {}),
-          SettingsVolumeBoost(h, {}),
-          SettingsNormalization(h, {}),
-          SettingsEqualizer(h, {}),
-          SettingsTransitions(h, {}),
-          SettingsShortcuts(h, {}),
-        ),
-        h.div.class("settings-section").children(
-          h.div
-            .class("settings-section-head")
-            .children(
-              h.h2(t("settings.scrobbling")),
-              h.p.class("muted").children(t("settings.scrobbling.hint")),
-            ),
-          AsyncResult.match(h.queries.status, {
-            onInitial: () => SkeletonRows(h, 3),
-            onFailure: () =>
-              LoadError(h, {
-                message: t("settings.loadFailed"),
-                retry: SettingsPageMessage.ClickedRetry(),
-              }),
-            onSuccess: ({ value: current }) => {
-              const pending = current.pendingScrobbles ?? 0;
-              return h.div.class("settings-cards").children(
-                h.div.class("panel").children(
-                  h.div.class("row").children(
+        showLibrary &&
+          h.div.class("settings-section").children(
+            h.h2(t("settings.library")),
+            h.div.class("panel").children(
+              visible.has("library.imports") &&
+                SettingsLinkRow(h, {
+                  href: "/imports",
+                  title: t("settings.library.imports"),
+                  hint: t("settings.library.importsHint"),
+                }),
+              visible.has("library.offline") &&
+                SettingsLinkRow(h, {
+                  href: "/offline",
+                  title: t("settings.library.offline"),
+                  hint: t("settings.library.offlineHint"),
+                }),
+              visible.has("library.export") &&
+                h.div
+                  .class("row")
+                  .children(
                     h.div
                       .class("title")
                       .children(
-                        h.span(t("settings.scrobbling.toggle")),
-                        h.small(t("settings.scrobbling.toggleHint")),
-                      ),
-                    h.span
-                      .class("chip")
-                      .attr("data-kind", current.enabled === true ? "gen" : "ctx")
-                      .children(
-                        current.enabled === true
-                          ? t("settings.scrobbling.on")
-                          : t("settings.scrobbling.off"),
+                        h.span(t("settings.library.export")),
+                        h.small(t("settings.library.exportHint")),
                       ),
                     h.button
                       .class("btn btn-secondary btn-sm")
                       .attr("type", "button")
-                      .disabled(h.isRunning(SaveScrobblingSettings))
-                      .on("click", SettingsPageMessage.ClickedToggleScrobbling())
-                      .children(
-                        current.enabled === true
-                          ? t("settings.scrobbling.disable")
-                          : t("settings.scrobbling.enable"),
-                      ),
+                      .disabled(h.isRunning(ExportLibrary))
+                      .on("click", SettingsPageMessage.ClickedExport())
+                      .children(t("settings.library.exportAction")),
                   ),
-                  h.div.class("row").children(
-                    h.div.class("title").children(
-                      h.span(t("settings.scrobbling.pending")),
-                      h.small(
-                        current.lastDeliveredAt == null
-                          ? t("settings.scrobbling.neverSent")
-                          : t("settings.scrobbling.lastSent", {
-                              date: formatTimestamp(current.lastDeliveredAt),
-                            }),
-                      ),
+            ),
+          ),
+        showExtensions &&
+          h.div.class("settings-section").children(
+            h.h2(t("settings.extensions")),
+            h.div.class("panel").children(
+              SettingsLinkRow(h, {
+                href: "/plugins",
+                title: t("settings.extensions.plugins"),
+                hint: t("settings.extensions.pluginsHint"),
+              }),
+            ),
+          ),
+        showAbout &&
+          h.div
+            .class("settings-section")
+            .children(
+              h.h2(t("settings.about")),
+              h.div
+                .class("panel")
+                .children(
+                  h.div
+                    .class("row settings-about-row")
+                    .children(
+                      h.span.class("title").children(t("settings.about.version")),
+                      h.span.class("mono muted").children(versionText),
                     ),
-                    pending > 0 && h.span.class("chip").children(String(pending)),
-                  ),
                 ),
-                h.form
-                  .class("panel settings-subpanel")
-                  .attr("novalidate", "")
-                  .on("submit", SettingsPageMessage.SubmittedToken())
-                  .children(
-                    h.h3("ListenBrainz"),
-                    h.p
-                      .class("muted")
-                      .attr("id", "listenbrainz-hint")
-                      .children(
-                        current.listenbrainzConnected
-                          ? t("settings.listenbrainz.connected")
-                          : t("settings.listenbrainz.missing"),
-                      ),
-                    h.div.class("inline-form").children(
-                      h.input
-                        .class("input")
-                        .attr("type", "password")
-                        .attrs({
-                          id: "listenbrainz-token",
-                          placeholder: t("settings.listenbrainz.token"),
-                          "aria-label": t("settings.listenbrainz.token"),
-                          autocomplete: "off",
-                          "aria-invalid": tokenField._tag === "Invalid" ? "true" : undefined,
-                          "aria-describedby":
-                            tokenErrors.length === 0
-                              ? "listenbrainz-hint"
-                              : "listenbrainz-hint listenbrainz-token-error",
-                        })
-                        .value(Redacted.value(tokenField.value))
-                        .on("input", ({ value }) =>
-                          SettingsPageMessage.UpdatedToken({ token: Redacted.make(value) }),
-                        )
-                        .on("blur", () => SettingsPageMessage.BlurredToken()),
-                      h.button
-                        .attr("type", "submit")
-                        .class("btn btn-primary")
-                        .disabled(h.isRunning(SaveScrobblingSettings))
-                        .children(t("settings.listenbrainz.save")),
-                      current.listenbrainzConnected &&
-                        h.button
-                          .attr("type", "button")
-                          .class("btn btn-ghost btn-sm")
-                          .disabled(h.isRunning(SaveScrobblingSettings))
-                          .on("click", SettingsPageMessage.ClickedClearToken())
-                          .children(t("settings.listenbrainz.clear")),
-                    ),
-                    tokenErrors.length > 0 &&
-                      h.ul
-                        .class("field-error")
-                        .attr("id", "listenbrainz-token-error")
-                        .children(
-                          tokenErrors.map((message, index) =>
-                            h.li.key(String(index)).children(message),
-                          ),
-                        ),
-                  ),
-                h.div.class("panel settings-subpanel").children(
-                  h.h3("Last.fm"),
-                  current.lastfmConnected
-                    ? h.div.class("row").children(
-                        h.div.class("title").children(
-                          h.span(
-                            t("settings.lastfm.connectedAs", {
-                              name: current.lastfmUsername ?? "Last.fm",
-                            }),
-                          ),
-                        ),
-                        h.button
-                          .attr("type", "button")
-                          .class("btn btn-ghost btn-sm")
-                          .disabled(h.isRunning(DisconnectLastfm))
-                          .on("click", SettingsPageMessage.ClickedDisconnectLastfm())
-                          .children(t("settings.lastfm.disconnect")),
-                      )
-                    : model.lastfmUnavailable
-                      ? h.p.class("muted").children(t("settings.lastfm.unavailable"))
-                      : [
-                          h.p.class("muted").children(t("settings.lastfm.hint")),
-                          h.div
-                            .class("actions")
-                            .children(
-                              h.button
-                                .attr("type", "button")
-                                .class("btn btn-secondary")
-                                .disabled(h.isRunning(ConnectLastfm))
-                                .on("click", SettingsPageMessage.ClickedConnectLastfm())
-                                .children(t("settings.lastfm.connect")),
-                            ),
-                        ],
-                ),
-              );
-            },
-          }),
-        ),
-        h.div.class("settings-section").children(
-          h.h2(t("settings.library")),
-          h.div.class("panel").children(
-            SettingsLinkRow(h, {
-              href: "/imports",
-              title: t("settings.library.imports"),
-              hint: t("settings.library.importsHint"),
-            }),
-            SettingsLinkRow(h, {
-              href: "/offline",
-              title: t("settings.library.offline"),
-              hint: t("settings.library.offlineHint"),
-            }),
-            h.div
-              .class("row")
-              .children(
-                h.div
-                  .class("title")
-                  .children(
-                    h.span(t("settings.library.export")),
-                    h.small(t("settings.library.exportHint")),
-                  ),
-                h.button
-                  .class("btn btn-secondary btn-sm")
-                  .attr("type", "button")
-                  .disabled(h.isRunning(ExportLibrary))
-                  .on("click", SettingsPageMessage.ClickedExport())
-                  .children(t("settings.library.exportAction")),
-              ),
-          ),
-        ),
-        h.div.class("settings-section").children(
-          h.h2(t("settings.extensions")),
-          h.div.class("panel").children(
-            SettingsLinkRow(h, {
-              href: "/plugins",
-              title: t("settings.extensions.plugins"),
-              hint: t("settings.extensions.pluginsHint"),
-            }),
-          ),
-        ),
-        h.div
-          .class("settings-section")
-          .children(
-            h.h2(t("settings.about")),
-            h.div
-              .class("panel")
-              .children(
-                h.div
-                  .class("row settings-about-row")
-                  .children(
-                    h.span.class("title").children(t("settings.about.version")),
-                    h.span.class("mono muted").children(versionText),
-                  ),
-              ),
-          ),
+            ),
       ),
     );
   },

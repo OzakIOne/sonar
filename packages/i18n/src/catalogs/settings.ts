@@ -3,6 +3,14 @@ import { defineCatalog } from "../define-catalog.ts";
 export const settingsCatalog = defineCatalog({
   fr: {
     "settings.title": "Réglages",
+    "settings.search.label": "Rechercher un réglage",
+    "settings.search.placeholder":
+      "Rechercher un réglage (égaliseur, raccourcis, scrobble, export…)",
+    "settings.search.clear": "Effacer la recherche",
+    "settings.search.countOne": "1 réglage trouvé",
+    "settings.search.countMany": "{count} réglages trouvés",
+    "settings.search.empty": "Aucun réglage ne correspond à « {query} ».",
+    "settings.search.reset": "Afficher tous les réglages",
     "settings.account": "Compte",
     "settings.account.signedInAs": "Connecté en tant que {name}",
     "settings.account.hint": "Tu restes connecté sur cet appareil jusqu'à ta déconnexion.",
@@ -133,6 +141,13 @@ export const settingsCatalog = defineCatalog({
   },
   en: {
     "settings.title": "Settings",
+    "settings.search.label": "Search settings",
+    "settings.search.placeholder": "Search settings (equalizer, shortcuts, scrobble, export…)",
+    "settings.search.clear": "Clear search",
+    "settings.search.countOne": "1 setting found",
+    "settings.search.countMany": "{count} settings found",
+    "settings.search.empty": "No settings match “{query}”.",
+    "settings.search.reset": "Show all settings",
     "settings.account": "Account",
     "settings.account.signedInAs": "Signed in as {name}",
     "settings.account.hint": "You stay signed in on this device until you sign out.",

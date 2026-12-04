@@ -187,3 +187,36 @@ test("scene: an empty token submit shows its error on the field", async () => {
     ),
   );
 });
+
+test("scene: settings search filters sections and supports clear and empty-state reset", async () => {
+  await Effect.runPromise(
+    withRouter(
+      Effect.gen(function* () {
+        const s = yield* HtmlScene.make(SettingsPage, {});
+        s.loaded("status", status)
+          .loaded("version", { version: "1.0.0" })
+          .type(HtmlLocator.role("searchbox", { name: "Rechercher un réglage" }), "lastfm")
+          .expect(Locator.text("1 réglage trouvé"))
+          .toExist()
+          .expect(Locator.text("Last.fm"))
+          .toExist()
+          .expect(Locator.text("ListenBrainz"))
+          .toBeAbsent()
+          .expect(Locator.text("Compte"))
+          .toBeAbsent()
+          .expect(Locator.text("Bibliothèque"))
+          .toBeAbsent()
+          .type(HtmlLocator.role("searchbox", { name: "Rechercher un réglage" }), "inexistant-xyz")
+          .expect(Locator.text("Aucun réglage ne correspond à « inexistant-xyz »."))
+          .toExist()
+          .click(HtmlLocator.role("button", { name: "Afficher tous les réglages" }))
+          .expect(Locator.text("Compte"))
+          .toExist()
+          .expect(Locator.text("Lecture"))
+          .toExist()
+          .expect(Locator.text("Bibliothèque"))
+          .toExist();
+      }),
+    ),
+  );
+});

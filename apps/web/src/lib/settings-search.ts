@@ -1,0 +1,273 @@
+export type SettingsItemId =
+  | "account"
+  | "playback.queue"
+  | "playback.sleepTimer"
+  | "playback.notifications"
+  | "playback.volumeBoost"
+  | "playback.normalization"
+  | "playback.equalizer"
+  | "playback.transitions"
+  | "playback.shortcuts"
+  | "scrobbling.status"
+  | "scrobbling.listenbrainz"
+  | "scrobbling.lastfm"
+  | "library.imports"
+  | "library.offline"
+  | "library.export"
+  | "extensions.plugins"
+  | "about.version";
+
+interface SettingsSearchEntry {
+  readonly id: SettingsItemId;
+  readonly keywords: ReadonlyArray<string>;
+}
+
+export const SETTINGS_SEARCH_ENTRIES: ReadonlyArray<SettingsSearchEntry> = [
+  {
+    id: "account",
+    keywords: [
+      "compte",
+      "account",
+      "connexion",
+      "deconnexion",
+      "connecter",
+      "se deconnecter",
+      "sign in",
+      "sign out",
+      "login",
+      "logout",
+      "session",
+      "utilisateur",
+      "appareil",
+    ],
+  },
+  {
+    id: "playback.queue",
+    keywords: [
+      "lecture",
+      "playback",
+      "file d'attente",
+      "queue",
+      "morceaux",
+      "ordre",
+      "suivants",
+      "up next",
+    ],
+  },
+  {
+    id: "playback.sleepTimer",
+    keywords: [
+      "lecture",
+      "playback",
+      "minuteur",
+      "sommeil",
+      "sleep",
+      "timer",
+      "minutes",
+      "arret",
+      "fin de piste",
+      "nuit",
+      "dodo",
+    ],
+  },
+  {
+    id: "playback.notifications",
+    keywords: [
+      "lecture",
+      "playback",
+      "notifications",
+      "notification",
+      "changement de piste",
+      "systeme",
+      "navigateur",
+      "alertes",
+      "track change",
+    ],
+  },
+  {
+    id: "playback.volumeBoost",
+    keywords: [
+      "lecture",
+      "playback",
+      "volume",
+      "amplification",
+      "boost",
+      "200%",
+      "200",
+      "fort",
+      "son",
+      "gain",
+      "web audio",
+    ],
+  },
+  {
+    id: "playback.normalization",
+    keywords: [
+      "lecture",
+      "playback",
+      "normalisation",
+      "normalization",
+      "volume",
+      "ebu",
+      "r128",
+      "lufs",
+      "-14",
+      "replaygain",
+      "loudness",
+      "niveau",
+      "clipping",
+      "saturation",
+    ],
+  },
+  {
+    id: "playback.equalizer",
+    keywords: [
+      "lecture",
+      "playback",
+      "egaliseur",
+      "equalizer",
+      "eq",
+      "bandes",
+      "frequences",
+      "basses",
+      "bass",
+      "voix",
+      "vocal",
+      "aigus",
+      "treble",
+      "nocturne",
+      "night",
+      "prereglage",
+      "preset",
+      "web audio",
+      "son",
+    ],
+  },
+  {
+    id: "playback.transitions",
+    keywords: [
+      "lecture",
+      "playback",
+      "transitions",
+      "enchainement",
+      "sans coupure",
+      "gapless",
+      "fondu",
+      "crossfade",
+      "pistes",
+      "silence",
+    ],
+  },
+  {
+    id: "playback.shortcuts",
+    keywords: [
+      "lecture",
+      "playback",
+      "raccourcis",
+      "shortcuts",
+      "clavier",
+      "keyboard",
+      "touches",
+      "keybindings",
+      "hotkeys",
+      "lecteur",
+    ],
+  },
+  {
+    id: "scrobbling.status",
+    keywords: [
+      "scrobbling",
+      "scrobble",
+      "ecoutes",
+      "envoyer",
+      "historique",
+      "en attente",
+      "pending",
+      "plays",
+    ],
+  },
+  {
+    id: "scrobbling.listenbrainz",
+    keywords: ["scrobbling", "scrobble", "listenbrainz", "jeton", "token", "api"],
+  },
+  {
+    id: "scrobbling.lastfm",
+    keywords: ["scrobbling", "scrobble", "last.fm", "lastfm", "connecter", "deconnecter"],
+  },
+  {
+    id: "library.imports",
+    keywords: ["bibliotheque", "library", "imports", "import", "youtube music", "ytm", "playlists"],
+  },
+  {
+    id: "library.offline",
+    keywords: [
+      "bibliotheque",
+      "library",
+      "hors-ligne",
+      "hors ligne",
+      "offline",
+      "telechargement",
+      "cache",
+      "appareil",
+    ],
+  },
+  {
+    id: "library.export",
+    keywords: [
+      "bibliotheque",
+      "library",
+      "exporter",
+      "export",
+      "json",
+      "sauvegarde",
+      "backup",
+      "tags",
+      "playlists",
+      "vues",
+    ],
+  },
+  {
+    id: "extensions.plugins",
+    keywords: ["extensions", "plugins", "plugin", "modules", "serveur", "addons"],
+  },
+  {
+    id: "about.version",
+    keywords: ["a propos", "about", "version", "serveur", "sonar", "info"],
+  },
+];
+
+export const normalizeSettingsQuery = (value: string): string =>
+  value
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, " ");
+
+const NORMALIZED_INDEX: ReadonlyArray<{
+  readonly id: SettingsItemId;
+  readonly haystack: string;
+}> = SETTINGS_SEARCH_ENTRIES.map((entry) => ({
+  id: entry.id,
+  haystack: normalizeSettingsQuery(entry.keywords.join(" ")),
+}));
+
+export const visibleSettingsItems = (query: string): ReadonlySet<SettingsItemId> => {
+  const normalized = normalizeSettingsQuery(query);
+  if (normalized === "") {
+    return new Set(SETTINGS_SEARCH_ENTRIES.map((entry) => entry.id));
+  }
+  const tokens = normalized.split(" ");
+  const matched = new Set<SettingsItemId>();
+  for (const item of NORMALIZED_INDEX) {
+    if (tokens.every((token) => item.haystack.includes(token))) {
+      matched.add(item.id);
+    }
+  }
+  return matched;
+};
+
+export const hasAnySetting = (
+  visible: ReadonlySet<SettingsItemId>,
+  ids: ReadonlyArray<SettingsItemId>,
+): boolean => ids.some((id) => visible.has(id));

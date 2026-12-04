@@ -8,7 +8,7 @@ Vérifications locales sur macOS arm64, Node 24 et pnpm 12. Les résultats GitHu
 pnpm check       # lint + typecheck + tests + fmt + contrat — tout doit passer
 ```
 
-`pnpm check` lance le lint typé, le lint Effect, le typage des paquets, Vitest, le contrôle du format et la validation du contrat. Résultat du 4 décembre 2026 avec `VITEST_MAX_WORKERS=4 pnpm check` : 401 tests sur 401 (64 fichiers), zéro avertissement de lint et format conforme. Le contrôle OpenAPI signale deux avertissements existants sur les chemins des plugins.
+`pnpm check` lance le lint typé, le lint Effect, le typage des paquets, Vitest, le contrôle du format et la validation du contrat. Résultat du 4 décembre 2026 avec `VITEST_MAX_WORKERS=4 pnpm check` après le lot P7 : 524 tests sur 524 (86 fichiers), zéro avertissement de lint et format conforme. Le contrôle OpenAPI signale deux avertissements existants sur les chemins des plugins.
 
 ## Conformance (juge du contrat)
 
@@ -34,7 +34,7 @@ Dans un second terminal, lancez la suite contre ce backend de test :
 SONAR_BASE_URL=http://127.0.0.1:19320 pnpm conformance
 ```
 
-Résultat sur Effect : 34 contrôles sur 34. La suite vérifie notamment les favoris, le rejet des corrections DSL invalides ou périmées, l'ordre enregistré d'une playlist après déplacement et l'égalité du contrat servi. Aucun résultat sur Go.
+Résultat sur Effect : 34 contrôles sur 34 (repassé après le lot P7, client seul). La suite vérifie notamment les favoris, le rejet des corrections DSL invalides ou périmées, l'ordre enregistré d'une playlist après déplacement et l'égalité du contrat servi. Aucun résultat sur Go.
 
 La suite couvre : contrat servi = contrat gelé, auth/CSRF, scan/stats, pagination, stream (Range, HEAD, 304, 416), transcode, pochettes, tags/alias/parents/précédence, DSL, playlists (manuel/auto/hybride, conflit, gel), acquisition (découverte locale, doublon, idempotence, cache), scrobble (seuil, réglages sans fuite, outbox), import YouTube Music, export JSON, jobs, logout.
 
@@ -48,6 +48,8 @@ pnpm e2e
 Résultats Chromium du 4 décembre 2026 : 52 scénarios avec `pnpm e2e`, dont le minuteur, les notifications de changement de piste, l'amplification du volume, l'égaliseur, les transitions (gapless/crossfade), la normalisation EBU R128, le parcours file clavier + glisser-déposer, le lien de partage public Open Graph, le transfert d'écoute confirmé entre deux navigateurs et télécommande SSE (`device-handoff.spec.ts`), les raccourcis personnalisés et la réorganisation persistante des playlists. Pour isoler les ports, la passe a utilisé `SONAR_E2E_BACKEND_PORT=18080` et `SONAR_E2E_WEB_PORT=13000`.
 
 `pnpm e2e:pwa` construit le client statique et le sert avec l'API sur la même origine. Les quatre scénarios passent : rechargement du client hors-ligne, lecture réelle d'une piste téléchargée, absence de repli réseau après éviction et verrouillage après déconnexion.
+
+Lot P7 (4 décembre 2026, mêmes ports) : `quick-wins.spec.ts` passe 5 scénarios sur 5 (lecture automatique, radio d'album, album hors-ligne, ajout depuis la barre de lecture, Historique). `a11y.spec.ts` couvre `/history` sans violation. Sur cette machine chargée, deux pages a11y différentes à chaque passe ont expiré à la connexion (`/artists` et `/tags`, puis `/offline` et `/imports`) ; elles ne touchent pas au code du lot.
 
 Captures : `/tmp/sonar-e2e-shots` (curatées dans `docs/screens/`).
 

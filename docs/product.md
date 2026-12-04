@@ -35,10 +35,18 @@ La page d'accueil rassemble la bibliothèque en rayons horizontaux : « Réécou
 - La [normalisation EBU R128](spec/features/P3-loudness-normalization.md) mesure `loudness_lufs` et `loudness_peak_db` au scan via `ffmpeg` et aligne la lecture vers `-14 LUFS` sans écrêtage quand l'option est activée.
 - Les [paroles synchronisées](spec/features/P2-synced-lyrics.md) s'affichent dans un panneau latéral ouvrable depuis la barre de lecture (fichiers `.lrc` locaux prioritaires, puis **LRCLIB** documenté).
 - La [file d'attente](spec/features/P2-queue-reorder.md) supporte les insertions (**Lire ensuite**, **Ajouter à la file**), le déplacement au clavier (`Alt+↑`/`Alt+↓`) et le glisser-déposer sur les morceaux à venir.
-- La [radio et les pistes similaires](spec/features/P2-similar-radio.md) classent les pistes par tags effectifs partagés, co-occurrence en playlists et artistes communs.
+- La [radio et les pistes similaires](spec/features/P2-similar-radio.md) classent les pistes par tags effectifs partagés, co-occurrence en playlists et artistes communs. **Lancer la radio** existe aussi sur un album, un artiste, une playlist et la bibliothèque filtrée (par exemple par tag) : quelques morceaux de la collection entrelacés avec leurs similaires, 40 morceaux au plus ([P7](spec/features/P7-quick-wins.md)).
+- La **lecture automatique** (Réglages → Lecture, activée par défaut) ajoute jusqu'à 10 morceaux similaires dès que le dernier morceau de la file commence. Elle se tait avec la répétition, le minuteur « fin de piste » et la lecture depuis la page Hors-ligne.
+- Le bouton **Ajouter à une playlist** de la barre de lecture range le morceau en cours (celui de l'ouverture du dialogue) dans une playlist existante ou nouvelle.
 - Les [liens de partage public](spec/features/P2-public-shares.md) (titre, album, playlist) servent une page HTML publique (`/share/{token}`) avec métadonnées Open Graph, révocable à tout moment.
 - Le [transfert d'écoute confirmé entre appareils](spec/features/P4-device-handoff.md) (voir [ADR-0015](adr/0015-confirm-device-handoff.md)) permet de proposer sa lecture depuis le panneau **Appareils**, de la reprendre sur un autre appareil après arrêt effectif de la source, puis de piloter la destination en mode télécommande via SSE (`/api/v1/playback/events`).
 - Les [raccourcis du lecteur](spec/features/P1-player-shortcuts.md) peuvent être modifiés ou désactivés dans ces mêmes réglages. L'aide et la palette affichent les touches actives. Les choix restent dans le navigateur.
+
+## Historique
+
+- La page **Historique** (`/history`, raccourci `g e`) liste les écoutes du compte, groupées par jour local (« Aujourd'hui », « Hier », puis la date), un morceau par jour, par pages de 50.
+- Une écoute dont le morceau a disparu (`404`) est ignorée ; toute autre erreur propose de réessayer.
+- Pas d'effacement de l'historique : le contrat n'expose pas de `DELETE /scrobbles`.
 
 ## Recherche, tri, filtres
 
@@ -80,7 +88,7 @@ La page d'accueil rassemble la bibliothèque en rayons horizontaux : « Réécou
 
 ![Hors-ligne](screens/offline.png)
 
-- **Garder hors-ligne** télécharge la piste dans le cache du navigateur.
+- **Garder hors-ligne** télécharge la piste dans le cache du navigateur. Sur un album ou une playlist, l'action du menu télécharge les morceaux manquants un par un (**Téléchargement…** pendant la série), puis devient **Retirer du hors-ligne** quand tout est gardé.
 - La page **Hors-ligne** montre l'espace utilisé et le quota. Elle permet de lire ou de retirer une piste. La lecture depuis cette page utilise le cache local, sans repli sur le réseau.
 - La déconnexion explicite verrouille la lecture des téléchargements sans effacer le cache. Pour la déverrouiller, reconnectez le même compte. Le stockage reste partagé dans le profil du navigateur.
 - Le navigateur peut purger le cache, y compris sur iOS. Si les octets ont disparu, retéléchargez la piste.
@@ -115,4 +123,5 @@ La page d'accueil rassemble la bibliothèque en rayons horizontaux : « Réécou
 - Démarrage hors-ligne et lecture épinglée testés en production ; la navigation vers toutes les pages hors-ligne dépend des chunks visités auparavant.
 - Retirer un pin supprime toutes les lignes de cette piste dans la playlist.
 - Cinq onglets mobiles seulement ; le reste passe par les réglages.
+- Radio et hors-ligne d'une playlist portent sur ses 200 premiers éléments ; la radio de la bibliothèque, sur les pages déjà chargées.
 - Arène backend B : fork buildé, timebox non lancé.

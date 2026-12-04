@@ -323,6 +323,74 @@ const plugin = {
         };
       },
     },
+    "no-schema-class": {
+      meta: { schema: effectOptionsSchema },
+      create(context) {
+        return {
+          MemberExpression(node) {
+            if (!inScope(context, "implementationPaths", ["/src/"])) return;
+            if (node.object?.type !== "Identifier" || node.object.name !== "Schema") return;
+            const prop = memberName(node);
+            if (prop !== "Class" && prop !== "TaggedClass") return;
+            context.report({
+              node,
+              message:
+                "Prefer Schema.Struct + interface or Schema.TaggedStruct over Schema.Class / Schema.TaggedClass.",
+            });
+          },
+        };
+      },
+    },
+    "no-handrolled-error-class": {
+      meta: { schema: effectOptionsSchema },
+      create(context) {
+        const checkClass = (node) => {
+          if (!inScope(context, "paths", ["/apps/server-effect/src/"])) return;
+          if (node.superClass?.type !== "Identifier" || node.superClass.name !== "Error") return;
+          context.report({
+            node,
+            message:
+              "Model typed Effect errors with Schema.TaggedError instead of extending Error directly.",
+          });
+        };
+        return {
+          ClassDeclaration: checkClass,
+          ClassExpression: checkClass,
+        };
+      },
+    },
+    "no-effect-sleep-in-tests": {
+      meta: { schema: effectOptionsSchema },
+      create(context) {
+        return {
+          CallExpression(node) {
+            if (!inScope(context, "paths", [".test.ts"])) return;
+            if (!isEffectMethod(node, "sleep")) return;
+            context.report({
+              node,
+              message:
+                "Do not use Effect.sleep in tests; use TestClock, Deferred, Queue, or Latch for deterministic synchronization.",
+            });
+          },
+        };
+      },
+    },
+    "no-effect-sleep-in-web-pages": {
+      meta: { schema: effectOptionsSchema },
+      create(context) {
+        return {
+          CallExpression(node) {
+            if (!inScope(context, "paths", ["/apps/web/src/effect-pages/"])) return;
+            if (!isEffectMethod(node, "sleep")) return;
+            context.report({
+              node,
+              message:
+                "Do not poll with Effect.sleep in Effect UI pages; use Query refetchInterval or subscriptions instead.",
+            });
+          },
+        };
+      },
+    },
   },
 };
 

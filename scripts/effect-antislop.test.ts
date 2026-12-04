@@ -224,4 +224,41 @@ describe("effect-antislop oxlint rules", () => {
     expect(lintSnippet("apps/server-effect/src/library/throw-ok.ts", validTry)).toEqual([]);
     expect(lintSnippet("apps/server-effect/src/library/throw-ok.test.ts", invalidGen)).toEqual([]);
   });
+
+  it("enforces no-schema-class for Schema.Class and Schema.TaggedClass", () => {
+    const invalidClass = `import { Schema } from "effect";\nexport class User extends Schema.Class<User>("User")({ id: Schema.String }) {}\n`;
+    const invalidTagged = `import { Schema } from "effect";\nexport class Event extends Schema.TaggedClass<Event>()("Event", { id: Schema.String }) {}\n`;
+    const valid = `import { Schema } from "effect";\nexport const User = Schema.Struct({ id: Schema.String });\n`;
+
+    expect(lintSnippet("apps/server-effect/src/library/schema-class.ts", invalidClass)).toEqual([
+      { code: "effect-antislop(no-schema-class)", severity: "error" },
+    ]);
+    expect(lintSnippet("apps/web/src/lib/schema-tagged.ts", invalidTagged)).toEqual([
+      { code: "effect-antislop(no-schema-class)", severity: "error" },
+    ]);
+    expect(lintSnippet("apps/server-effect/src/library/schema-ok.ts", valid)).toEqual([]);
+  });
+
+  it("enforces no-handrolled-error-class in server-effect", () => {
+    const invalid = `export class CustomError extends Error {}\n`;
+    const valid = `import { Schema } from "effect";\nexport class CustomError extends Schema.TaggedError<CustomError>()("CustomError", {}) {}\n`;
+
+    expect(lintSnippet("apps/server-effect/src/library/err-bad.ts", invalid)).toEqual([
+      { code: "effect-antislop(no-handrolled-error-class)", severity: "error" },
+    ]);
+    expect(lintSnippet("apps/server-effect/src/library/err-ok.ts", valid)).toEqual([]);
+    expect(lintSnippet("apps/server-effect/src/library/err-ok.test.ts", invalid)).toEqual([]);
+  });
+
+  it("enforces no-effect-sleep-in-tests and no-effect-sleep-in-web-pages", () => {
+    const sleepSnippet = `import { Effect } from "effect";\nexport const wait = Effect.sleep("100 millis");\n`;
+
+    expect(lintSnippet("apps/server-effect/src/library/sleep.test.ts", sleepSnippet)).toEqual([
+      { code: "effect-antislop(no-effect-sleep-in-tests)", severity: "error" },
+    ]);
+    expect(lintSnippet("apps/web/src/effect-pages/poll.ts", sleepSnippet)).toEqual([
+      { code: "effect-antislop(no-effect-sleep-in-web-pages)", severity: "error" },
+    ]);
+    expect(lintSnippet("apps/server-effect/src/acquisition/poll.ts", sleepSnippet)).toEqual([]);
+  });
 });

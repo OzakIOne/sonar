@@ -114,6 +114,44 @@
         ],
         "excludePaths": ["/test/", "/tests/", ".test.ts", "/fixtures/", "/generated.ts"]
       }
+    ],
+    "effect-antislop/no-schema-class": [
+      "error",
+      {
+        "implementationPaths": [
+          "/apps/server-effect/src/",
+          "/apps/web/src/",
+          "/packages/api-client/src/"
+        ],
+        "excludePaths": ["/test/", "/tests/", ".test.ts", "/fixtures/", "/generated.ts"]
+      }
+    ],
+    "effect-antislop/no-handrolled-error-class": [
+      "error",
+      {
+        "paths": ["/apps/server-effect/src/"],
+        "excludePaths": [
+          "/apps/server-effect/src/cli/",
+          "/test/",
+          "/tests/",
+          ".test.ts",
+          "/fixtures/"
+        ]
+      }
+    ],
+    "effect-antislop/no-effect-sleep-in-tests": [
+      "error",
+      {
+        "paths": [".test.ts"],
+        "excludePaths": []
+      }
+    ],
+    "effect-antislop/no-effect-sleep-in-web-pages": [
+      "error",
+      {
+        "paths": ["/apps/web/src/effect-pages/"],
+        "excludePaths": ["/test/", "/tests/", ".test.ts", "/fixtures/"]
+      }
     ]
   }
 }

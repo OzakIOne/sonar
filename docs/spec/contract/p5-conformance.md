@@ -31,4 +31,17 @@ Préparer une base isolée avec trois comptes : l'hôte, l'invité et un tiers. 
 | Révoquer | Chacun des deux comptes retrouve ses consentements depuis une nouvelle session sans identifiant local, puis peut retirer son accord. Après la révocation, une nouvelle lecture ne renvoie aucun résultat, même si les mêmes personnes sont encore dans le salon. |
 | Protéger les résultats | Aucun tiers ne lit l'invitation, le score ou les titres. Les réponses privées ne doivent pas être mises en cache par un intermédiaire. |
 
+### Vecteurs de calcul
+
+Les lettres représentent des identifiants de piste distincts en ordre croissant. Les deux consentements sont actifs. Les mêmes données doivent produire le même résultat après reconnexion ou après disparition de l'état local.
+
+| Favoris disponibles de l'émetteur | Favoris disponibles du destinataire | Résultat |
+| --- | --- | --- |
+| A B C D | A B C D E | `insufficient_signal`, sans score ni sélection |
+| A B C D E | F G H I J | 0 %, A B F G |
+| A B C D E | A B C D E | 100 %, A B |
+| A B C D E | A C D F G H | 38 % (3 sur 8, arrondi supérieur à mi-chemin), A B C E F G |
+
+Rejouer le dernier cas avec un favori supplémentaire dont la piste n'est plus disponible : ni le dénominateur ni la sélection ne changent. Vérifier aussi qu'inverser les deux comptes conserve le score et l'ordre des titres.
+
 La suite doit aussi vérifier l'égalité de `GET /openapi.json` avec le contrat gelé. Une réussite Effect ne prouve pas la conformité Go.

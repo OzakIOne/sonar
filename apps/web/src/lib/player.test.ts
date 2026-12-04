@@ -1326,9 +1326,74 @@ test("autoplay stays silent when disabled or repeating", async () => {
   reloaded.cycleRepeat();
   reloaded.setAutoplay(true);
   reloaded.playQueue([track("b", "B")], 0);
-  await flushMicrotasks();
+  await new Promise((resolve) => setTimeout(resolve, 20));
   expect(similar.requested.filter((url) => url.includes("/similar"))).toHaveLength(0);
   expect(ids(reloaded.player.queue())).toEqual(["b"]);
   const restored = await reload(storage);
   expect(restored.player.autoplay()).toBe(true);
+});
+
+const similarRequests = (requested: ReadonlyArray<string>) =>
+  requested.filter((url) => url.includes("/similar")).map((url) => url.replace(/.*\/tracks\//, ""));
+
+test("autoplay walks back through earlier seeds when the current one brings nothing new", async () => {
+  const requested: Array<string> = [];
+  vi.stubGlobal("fetch", async (input: string) => {
+    requested.push(input);
+    const items = input.includes("/tracks/b/similar") ? [track("a", "A")] : [track("s1", "S1")];
+    return new Response(JSON.stringify({ items, total: items.length, limit: 20, offset: 0 }), {
+      headers: { "content-type": "application/json" },
+    });
+  });
+  vi.stubGlobal("Audio", FakeAudio);
+  const reloaded = await reload(memoryStorage());
+  reloaded.playQueue([track("a", "A"), track("b", "B")], 1);
+  await vi.waitFor(() => expect(ids(reloaded.player.queue())).toEqual(["a", "b", "s1"]));
+  expect(similarRequests(requested)).toEqual(["b/similar?limit=20", "a/similar?limit=20"]);
+});
+
+test("autoplay does not retry after a network failure until the queue changes", async () => {
+  const requested: Array<string> = [];
+  vi.stubGlobal("fetch", async (input: string) => {
+    requested.push(input);
+    return new Response("{}", { status: 503 });
+  });
+  vi.stubGlobal("Audio", FakeAudio);
+  const reloaded = await reload(memoryStorage());
+  reloaded.playQueue([track("a", "A")], 0);
+  await vi.waitFor(() => expect(similarRequests(requested)).toHaveLength(1));
+  reloaded.seekTo(1);
+  reloaded.setVolume(0.4);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(similarRequests(requested)).toHaveLength(1);
+  expect(ids(reloaded.player.queue())).toEqual(["a"]);
+});
+
+test("autoplay drops a late answer once repeat was turned on", async () => {
+  let asked = false;
+  let answer: (response: Response) => void = () => undefined;
+  vi.stubGlobal(
+    "fetch",
+    (input: string) =>
+      new Promise<Response>((resolve) => {
+        if (!input.includes("/similar")) {
+          resolve(new Response("{}", { status: 404 }));
+          return;
+        }
+        asked = true;
+        answer = resolve;
+      }),
+  );
+  vi.stubGlobal("Audio", FakeAudio);
+  const reloaded = await reload(memoryStorage());
+  reloaded.playQueue([track("a", "A")], 0);
+  await vi.waitFor(() => expect(asked).toBe(true));
+  reloaded.cycleRepeat();
+  answer(
+    new Response(JSON.stringify({ items: [track("s1", "S1")], total: 1, limit: 20, offset: 0 }), {
+      headers: { "content-type": "application/json" },
+    }),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(ids(reloaded.player.queue())).toEqual(["a"]);
 });

@@ -176,6 +176,20 @@ const playOrderIds = (state: PlayerState): ReadonlyArray<string> =>
     return track === undefined ? [] : [track.id];
   });
 
+const tailOf = (state: PlayerState): string | undefined =>
+  state.queue[state.order[state.order.length - 1] ?? -1]?.id;
+
+const wantsMoreTracks = (state: PlayerState): boolean =>
+  shouldExtendQueue({
+    enabled: state.autoplay,
+    playing: state.playing,
+    repeat: state.repeat,
+    sleepUntilTrackEnd: playerRegistry.get(sleepTimerAtom).mode === "track-end",
+    offlinePlayback: offlinePlaybackId !== null,
+    cursor: state.cursor,
+    orderLength: state.order.length,
+  });
+
 const appendAutoplayTracks = (tracks: ReadonlyArray<PlayableTrack>): void => {
   const normalized = tracks.map(compactTrack);
   write((state) => {
@@ -192,7 +206,10 @@ const extendQueue = async (seeds: ReadonlyArray<string>, tail: string): Promise<
       .catch(() => null);
     if (similar === null) return;
     const state = read();
-    if (!state.autoplay || playOrderIds(state).at(-1) !== tail) return;
+    if (!wantsMoreTracks(state) || tailOf(state) !== tail) {
+      autoplayAttempt = null;
+      return;
+    }
     const fresh = freshCandidates({
       queuedIds: new Set(state.queue.map((track) => track.id)),
       candidates: similar.items,
@@ -204,19 +221,8 @@ const extendQueue = async (seeds: ReadonlyArray<string>, tail: string): Promise<
 };
 
 const maybeExtendQueue = (state: PlayerState): void => {
-  if (autoplayInFlight) return;
-  const trigger = shouldExtendQueue({
-    enabled: state.autoplay,
-    playing: state.playing,
-    repeat: state.repeat,
-    sleepUntilTrackEnd: playerRegistry.get(sleepTimerAtom).mode === "track-end",
-    offlinePlayback: offlinePlaybackId !== null,
-    cursor: state.cursor,
-    orderLength: state.order.length,
-  });
-  if (!trigger) return;
-  const ids = playOrderIds(state);
-  const tail = ids.at(-1);
+  if (autoplayInFlight || !wantsMoreTracks(state)) return;
+  const tail = tailOf(state);
   if (tail === undefined) return;
   if (
     autoplayAttempt !== null &&
@@ -226,8 +232,9 @@ const maybeExtendQueue = (state: PlayerState): void => {
     return;
   autoplayAttempt = { queue: state.queue, tail };
   autoplayInFlight = true;
-  void extendQueue(autoplaySeeds(ids), tail).finally(() => {
+  void extendQueue(autoplaySeeds(playOrderIds(state)), tail).finally(() => {
     autoplayInFlight = false;
+    maybeExtendQueue(read());
   });
 };
 

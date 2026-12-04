@@ -108,6 +108,7 @@ const TrackListProps = Schema.Struct({
   tracks: Tracks,
   label: Schema.String,
   showAlbum: Schema.Boolean,
+  listShortcuts: Schema.optional(Schema.Boolean),
 });
 
 const done = (message: string, tone: typeof ToastTone.Type = "neutral") =>
@@ -330,7 +331,7 @@ export const TrackList = Html.component({
     ChangedOffline: ($, { trackIds }) => $.evolve({ offlineIds: trackIds }),
     CompletedAction: ($, { message, tone }) => $.run(ShowToast.make({ message, tone })),
   },
-  subscriptions: ({ model }) => [
+  subscriptions: ({ model, props }) => [
     Subscription.make("trackList/now-playing", "player", () =>
       nowPlaying().pipe(Stream.map((state) => TrackListMessage.ChangedNowPlaying(state))),
     ),
@@ -340,7 +341,8 @@ export const TrackList = Html.component({
         Stream.map((trackIds) => TrackListMessage.ChangedOffline({ trackIds })),
       ),
     ),
-    model.menuTrackId === "" &&
+    props.listShortcuts !== false &&
+      model.menuTrackId === "" &&
       model.playlistTrackId === "" &&
       HtmlSubscription.onDocument(
         "keydown",
@@ -613,6 +615,7 @@ const CollectionActionsMessage = UiSchema.TaggedEnum({
   RequestedCloseMenu: {},
   PickedMenuItem: { value: Schema.String },
   CompletedAction: { message: Schema.String, tone: ToastTone },
+  CompletedCollectionAction: { message: Schema.String, tone: ToastTone },
   ChangedOffline: { trackIds: Schema.Array(Schema.String) },
 });
 
@@ -621,7 +624,7 @@ const ToggleCollectionOffline = Command.make(
   { args: { tracks: Tracks, remove: Schema.Boolean } },
   (options) =>
     toggleCollectionOffline(options).pipe(
-      Effect.map((outcome) => CollectionActionsMessage.CompletedAction(outcome)),
+      Effect.map((outcome) => CollectionActionsMessage.CompletedCollectionAction(outcome)),
     ),
 );
 
@@ -630,7 +633,7 @@ const StartCollectionRadio = Command.make(
   { args: { tracks: Tracks } },
   ({ tracks }) =>
     startCollectionRadio(tracks).pipe(
-      Effect.map((outcome) => CollectionActionsMessage.CompletedAction(outcome)),
+      Effect.map((outcome) => CollectionActionsMessage.CompletedCollectionAction(outcome)),
     ),
 );
 
@@ -662,11 +665,15 @@ export const CollectionActions = Html.component({
     artistId: Schema.optional(Schema.String),
     offline: Schema.optional(Schema.Boolean),
   }),
-  model: Schema.Struct({ menuOpen: Schema.Boolean, offlineIds: Schema.Array(Schema.String) }),
+  model: Schema.Struct({
+    menuOpen: Schema.Boolean,
+    offlineIds: Schema.Array(Schema.String),
+    busy: Schema.Boolean,
+  }),
   message: CollectionActionsMessage,
-  restore: (model) => ({ ...model, menuOpen: false }),
+  restore: (model) => ({ ...model, menuOpen: false, busy: false }),
 }).make({
-  init: () => ({ menuOpen: false, offlineIds: [] }),
+  init: () => ({ menuOpen: false, offlineIds: [], busy: false }),
   update: {
     ClickedPlay: ($) =>
       $.run(PlayTracks.make({ tracks: $.props.tracks, start: 0, shuffle: false })),
@@ -676,19 +683,23 @@ export const CollectionActions = Html.component({
     RequestedCloseMenu: ($) => $.evolve({ menuOpen: false }),
     PickedMenuItem: ($, { value }) => {
       const closed = $.evolve({ menuOpen: false });
+      if ((value === "radio" || value === "offline") && $.model.busy) return closed;
+      const working = $.evolve({ menuOpen: false, busy: true });
       if (value === "radio")
-        return closed.run(StartCollectionRadio.make({ tracks: $.props.tracks }));
+        return working.run(StartCollectionRadio.make({ tracks: $.props.tracks }));
       if (value === "offline") {
         const remove = isCollectionOffline({
           trackIds: $.props.tracks.map((track) => track.id),
           offlineIds: $.model.offlineIds,
         });
-        return closed.run(ToggleCollectionOffline.make({ tracks: $.props.tracks, remove }));
+        return working.run(ToggleCollectionOffline.make({ tracks: $.props.tracks, remove }));
       }
       if (value !== "next" && value !== "enqueue") return closed;
       return closed.run(QueueTracks.make({ tracks: $.props.tracks, next: value === "next" }));
     },
     CompletedAction: ($, { message, tone }) => $.run(ShowToast.make({ message, tone })),
+    CompletedCollectionAction: ($, { message, tone }) =>
+      $.evolve({ busy: false }).run(ShowToast.make({ message, tone })),
     ChangedOffline: ($, { trackIds }) => $.evolve({ offlineIds: trackIds }),
   },
   subscriptions: ({ props }) => [
@@ -703,22 +714,26 @@ export const CollectionActions = Html.component({
   view: (h, model) => {
     const empty = h.props.tracks.length === 0;
     const artistId = Option.fromUndefinedOr(h.props.artistId);
-    const offlineLabel = t(
-      isCollectionOffline({
-        trackIds: h.props.tracks.map((track) => track.id),
-        offlineIds: model.offlineIds,
-      })
-        ? "track.menu.removeOffline"
-        : "track.menu.keepOffline",
-    );
+    const offlineLabel = model.busy
+      ? t("track.toast.collectionOfflineBusy")
+      : t(
+          isCollectionOffline({
+            trackIds: h.props.tracks.map((track) => track.id),
+            offlineIds: model.offlineIds,
+          })
+            ? "track.menu.removeOffline"
+            : "track.menu.keepOffline",
+        );
     return Menu(h, {
       props: {
         open: model.menuOpen,
         items: [
           { value: "next", label: t("track.menu.playNext") },
           { value: "enqueue", label: t("track.menu.enqueue") },
-          { value: "radio", label: t("track.menu.radio") },
-          ...(h.props.offline === true ? [{ value: "offline", label: offlineLabel }] : []),
+          { value: "radio", label: t("track.menu.radio"), disabled: model.busy },
+          ...(h.props.offline === true
+            ? [{ value: "offline", label: offlineLabel, disabled: model.busy }]
+            : []),
           ...(Option.isSome(artistId)
             ? [{ value: "artist", label: t("track.menu.goArtist") }]
             : []),

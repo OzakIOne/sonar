@@ -176,6 +176,22 @@ test("track list omits orphan separator, encodes hrefs, plays on title click, an
   );
 });
 
+test("track list ignores j and k when list shortcuts are off", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* HtmlScene.make(TrackList, {
+          tracks: [trackOne, trackLive],
+          label: "Aujourd'hui",
+          showAlbum: true,
+          listShortcuts: false,
+        });
+        expect(() => s.fireDocument("keydown", { key: "j" })).toThrow(/nothing listens/);
+      }),
+    ),
+  );
+});
+
 test("track list menu dispatches play next, enqueue, playlist dialog, tagger and offline", async () => {
   await Effect.runPromise(
     Effect.scoped(

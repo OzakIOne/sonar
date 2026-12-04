@@ -21,6 +21,8 @@ describe("settings-search", () => {
     expect([...visibleSettingsItems("égaliseur")]).toEqual(["playback.equalizer"]);
     expect([...visibleSettingsItems("eq bass")]).toEqual(["playback.equalizer"]);
     expect([...visibleSettingsItems("replaygain")]).toEqual(["playback.normalization"]);
+    expect([...visibleSettingsItems("autoplay")]).toEqual(["playback.autoplay"]);
+    expect([...visibleSettingsItems("lecture automatique")]).toEqual(["playback.autoplay"]);
     expect([...visibleSettingsItems("crossfade")]).toEqual(["playback.transitions"]);
     expect([...visibleSettingsItems("lastfm")]).toEqual(["scrobbling.lastfm"]);
     expect([...visibleSettingsItems("backup json")]).toEqual(["library.export"]);

@@ -158,6 +158,7 @@ const PlaylistDetailModel = Schema.Struct({
   renaming: Schema.Boolean,
   renameDraft: Schema.String,
   offlineIds: Schema.Array(Schema.String),
+  collectionBusy: Schema.Boolean,
 });
 
 const playlistEntries = (playlistId: string) => [
@@ -387,6 +388,7 @@ const PlaylistDetailDef = Html.component({
     retryOrderFocused: false,
     renaming: false,
     renameDraft: "",
+    collectionBusy: false,
   }),
   props: PlaylistDetailProps,
   model: PlaylistDetailModel,
@@ -463,6 +465,7 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
     renaming: false,
     renameDraft: "",
     offlineIds: [],
+    collectionBusy: false,
   }),
   update: {
     FocusedPlaylist: ($, { playlist }) => $.run(FocusPlaylist.make({ playlist })),
@@ -487,9 +490,13 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
           renameDraft: playlist?.name ?? "",
         });
       }
+      if ((value === "radio" || value === "offline") && $.model.collectionBusy)
+        return $.evolve({ menuOpen: false });
       if (value === "radio") {
         const tracks = visibleItems($.queries.items).map((item) => item.track);
-        return $.evolve({ menuOpen: false }).run(StartPlaylistRadio.make({ tracks }));
+        return $.evolve({ menuOpen: false, collectionBusy: true }).run(
+          StartPlaylistRadio.make({ tracks }),
+        );
       }
       if (value === "offline") {
         const tracks = visibleItems($.queries.items).map((item) => item.track);
@@ -497,7 +504,9 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
           trackIds: tracks.map((track) => track.id),
           offlineIds: $.model.offlineIds,
         });
-        return $.evolve({ menuOpen: false }).run(TogglePlaylistOffline.make({ tracks, remove }));
+        return $.evolve({ menuOpen: false, collectionBusy: true }).run(
+          TogglePlaylistOffline.make({ tracks, remove }),
+        );
       }
       if (value === "freeze") return $.evolve({ menuOpen: false, confirm: "freeze" });
       if (value === "delete") return $.evolve({ menuOpen: false, confirm: "delete" });
@@ -608,7 +617,8 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
       $.evolve({ busy: false, confirm: null, pendingTrackId: null }).run(
         ShowToast.make({ message: failureMessage(code), tone: "danger" }),
       ),
-    CompletedCollectionAction: ($, { message, tone }) => $.run(ShowToast.make({ message, tone })),
+    CompletedCollectionAction: ($, { message, tone }) =>
+      $.evolve({ collectionBusy: false }).run(ShowToast.make({ message, tone })),
     ChangedOffline: ($, { trackIds }) => $.evolve({ offlineIds: trackIds }),
   },
   subscriptions: ({ props }) => [
@@ -686,17 +696,20 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
     const menuItems = [
       ...(items.length > 0
         ? [
-            { value: "radio", label: t("track.menu.radio") },
+            { value: "radio", label: t("track.menu.radio"), disabled: model.collectionBusy },
             {
               value: "offline",
-              label: t(
-                isCollectionOffline({
-                  trackIds: items.map((item) => item.trackId),
-                  offlineIds: model.offlineIds,
-                })
-                  ? "track.menu.removeOffline"
-                  : "track.menu.keepOffline",
-              ),
+              disabled: model.collectionBusy,
+              label: model.collectionBusy
+                ? t("track.toast.collectionOfflineBusy")
+                : t(
+                    isCollectionOffline({
+                      trackIds: items.map((item) => item.trackId),
+                      offlineIds: model.offlineIds,
+                    })
+                      ? "track.menu.removeOffline"
+                      : "track.menu.keepOffline",
+                  ),
             },
           ]
         : []),

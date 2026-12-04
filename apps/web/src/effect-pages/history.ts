@@ -1,7 +1,7 @@
 import { Component, Query, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { Clock, Effect, Option, Schema } from "effect";
+import { Cache, Clock, Effect, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { api } from "../lib/client.ts";
 import { groupHistoryByDay, type HistoryDayLabel } from "../lib/history.ts";
@@ -13,53 +13,30 @@ const t = createTranslator("fr");
 
 const HISTORY_PAGE_SIZE = 50;
 const HYDRATION_CONCURRENCY = 6;
+const TRACK_CACHE_CAPACITY = 500;
 
-const HistoryEntry = Schema.Struct({
+const HistoryPlay = Schema.Struct({
   playId: Schema.String,
   playedAt: Schema.String,
   track: Track,
 });
 
 const HistoryPlaysPage = Schema.Struct({
-  entries: Schema.Array(HistoryEntry),
+  entries: Schema.Array(HistoryPlay),
   total: Schema.Number,
   fetched: Schema.Number,
   nextOffset: Schema.Number,
   fetchedAt: Schema.Number,
 });
 
-const decodeHistoryPage = (value: unknown) =>
-  Schema.decodeUnknownEffect(HistoryPlaysPage)(value).pipe(
-    Effect.mapError(
-      (issue) => new ApiFailure({ code: "invalid_response", detail: issue.message, status: 0 }),
+const trackOrMissing = (trackId: string) =>
+  fetchFailure(() => api.library.track(trackId)).pipe(
+    Effect.map(Option.some),
+    Effect.catchIf(
+      (failure) => failure.status === 404,
+      () => Effect.succeed(Option.none()),
     ),
   );
-
-const trackById = (trackId: string) =>
-  Effect.tryPromise(() => api.library.track(trackId)).pipe(Effect.option);
-
-const fetchHistoryPage = Effect.fn("History.fetchPage")(function* (offset: number) {
-  const plays = yield* fetchFailure(() =>
-    api.scrobbles.list({ sort: "-playedAt", limit: HISTORY_PAGE_SIZE, offset }),
-  );
-  const trackIds = [...new Set(plays.items.map((play) => play.trackId))];
-  const tracks = yield* Effect.forEach(trackIds, trackById, {
-    concurrency: HYDRATION_CONCURRENCY,
-  });
-  const found = tracks.flatMap((track) => (Option.isSome(track) ? [track.value] : []));
-  const entries = plays.items.flatMap((play) => {
-    const track = found.find((candidate) => candidate.id === play.trackId);
-    return track === undefined ? [] : [{ playId: play.id, playedAt: play.playedAt, track }];
-  });
-  const fetchedAt = yield* Clock.currentTimeMillis;
-  return yield* decodeHistoryPage({
-    entries,
-    total: plays.total,
-    fetched: plays.items.length,
-    nextOffset: offset + plays.items.length,
-    fetchedAt,
-  });
-});
 
 class ListHistory extends Query.InfiniteService<ListHistory>()("history/ListHistory", {
   args: {},
@@ -74,8 +51,43 @@ class ListHistory extends Query.InfiniteService<ListHistory>()("history/ListHist
       : Option.none(),
   staleTime: "30 seconds",
 }) {
-  static readonly layer = this.toLayer((_, cursor) =>
-    fetchHistoryPage(Option.getOrElse(cursor, () => 0)),
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const tracks = yield* Cache.make({
+        lookup: trackOrMissing,
+        capacity: TRACK_CACHE_CAPACITY,
+        timeToLive: "5 minutes",
+      });
+      return Effect.fn("History.fetchPage")(function* (_: object, cursor: Option.Option<number>) {
+        const offset = Option.getOrElse(cursor, () => 0);
+        const plays = yield* fetchFailure(() =>
+          api.scrobbles.list({ sort: "-playedAt", limit: HISTORY_PAGE_SIZE, offset }),
+        );
+        const trackIds = [...new Set(plays.items.map((play) => play.trackId))];
+        const found = yield* Effect.forEach(
+          trackIds,
+          (trackId) =>
+            Cache.get(tracks, trackId).pipe(
+              Effect.tapError(() => Cache.invalidate(tracks, trackId)),
+            ),
+          { concurrency: HYDRATION_CONCURRENCY },
+        );
+        const byId = new Map(
+          found.flatMap((track) => (Option.isSome(track) ? [[track.value.id, track.value]] : [])),
+        );
+        const entries = plays.items.flatMap((play) => {
+          const track = byId.get(play.trackId);
+          return track === undefined ? [] : [{ playId: play.id, playedAt: play.playedAt, track }];
+        });
+        return {
+          entries,
+          total: plays.total,
+          fetched: plays.items.length,
+          nextOffset: offset + plays.items.length,
+          fetchedAt: yield* Clock.currentTimeMillis,
+        };
+      });
+    }),
   );
 }
 
@@ -173,7 +185,12 @@ const HistoryPageNoDeps = Html.component({
             h.h2.attr("id", `history-day-${day.key}`).children(dayLabel(day.label)),
             TrackList(h, {
               key: `history-${day.key}`,
-              props: { tracks: [...day.tracks], label: dayLabel(day.label), showAlbum: true },
+              props: {
+                tracks: [...day.tracks],
+                label: dayLabel(day.label),
+                showAlbum: true,
+                listShortcuts: false,
+              },
             }),
           ),
       ),

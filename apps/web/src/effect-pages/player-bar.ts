@@ -605,7 +605,7 @@ const PlayerBarDefinition = Html.component({
     panelVia: PanelVia,
     sheetOpen: Schema.Boolean,
     savingFavorites: Schema.Array(Schema.String),
-    playlistPickerOpen: Schema.Boolean,
+    playlistPicker: Schema.NullOr(Schema.Struct({ trackId: Schema.String, title: Schema.String })),
     shortcuts: Schema.toType(StoredPlayerShortcuts),
   }),
   message: PlayerBarMessage,
@@ -639,7 +639,7 @@ const PlayerBarDefinition = Html.component({
       panelVia: "pointer",
       sheetOpen: false,
       savingFavorites: [],
-      playlistPickerOpen: false,
+      playlistPicker: null,
       shortcuts: playerShortcutPreferences.get(),
     };
   },
@@ -654,6 +654,7 @@ const PlayerBarDefinition = Html.component({
           ...played,
           scrub: played.track?.trackId === $.model.track?.trackId ? $.model.scrub : null,
           sheetOpen: played.track === null ? false : $.model.sheetOpen,
+          playlistPicker: played.track === null ? null : $.model.playlistPicker,
         }),
       ClickedToggle: () => $.run(TogglePlayback.make()),
       ClickedNext: () => $.run(SkipNext.make()),
@@ -699,8 +700,12 @@ const PlayerBarDefinition = Html.component({
         $.evolve({ queueOpen: false, lyricsOpen: false, devicesOpen: false, helpOpen: false }),
       ClickedDuration: () => $.evolve({ showRemaining: !$.model.showRemaining }),
       ClickedAddToPlaylist: () =>
-        $.model.track === null ? $.model : $.evolve({ playlistPickerOpen: true }),
-      ClosedPlaylistPicker: () => $.evolve({ playlistPickerOpen: false }),
+        $.model.track === null
+          ? $.model
+          : $.evolve({
+              playlistPicker: { trackId: $.model.track.trackId, title: $.model.track.title },
+            }),
+      ClosedPlaylistPicker: () => $.evolve({ playlistPicker: null }),
       ToggledFavorite: ({ userId, trackId, favorite }) => {
         if (userId !== $.props.userId || trackId !== $.model.track?.trackId) return $.model;
         const key = favoriteKey({ userId, trackId });
@@ -1088,8 +1093,9 @@ const PlayerBarDefinition = Html.component({
 
     const addToPlaylist = h.button
       .attr("type", "button")
-      .class("player-btn", model.playlistPickerOpen && "active")
+      .class("player-btn", model.playlistPicker !== null && "active")
       .attr("aria-haspopup", "dialog")
+      .attr("aria-expanded", model.playlistPicker !== null ? "true" : "false")
       .attr("aria-label", t("track.menu.addToPlaylist"))
       .attr("title", t("track.menu.addToPlaylist"))
       .on("click", PlayerBarMessage.ClickedAddToPlaylist())
@@ -1360,7 +1366,11 @@ const PlayerBarDefinition = Html.component({
       model.helpOpen ? helpDialog(false) : h.span.attr("hidden", ""),
       PlaylistPicker(h, {
         key: "player-playlist-picker",
-        props: { trackId: track.trackId, title: track.title, open: model.playlistPickerOpen },
+        props: {
+          trackId: model.playlistPicker?.trackId ?? "",
+          title: model.playlistPicker?.title ?? "",
+          open: model.playlistPicker !== null,
+        },
         onEmit: { Closed: () => PlayerBarMessage.ClosedPlaylistPicker() },
       }),
     );

@@ -55,6 +55,8 @@ export const SettingsAutoplay = Html.component({
             h.button
               .class("btn btn-secondary btn-sm")
               .attr("type", "button")
+              .attr("aria-pressed", enabled ? "true" : "false")
+              .attr("aria-describedby", "autoplay-title")
               .on("click", Message.ClickedToggle({ enabled }))
               .children(enabled ? t("settings.autoplay.disable") : t("settings.autoplay.enable")),
           ),

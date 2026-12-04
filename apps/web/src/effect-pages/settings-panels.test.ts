@@ -18,6 +18,7 @@ import {
 } from "../lib/player-shortcuts.ts";
 import { SleepMinutes, sleepTimerOff } from "../lib/sleep-timer.ts";
 import { MountEqChart, SettingsEqualizer } from "./settings-equalizer.ts";
+import { SettingsAutoplay } from "./settings-autoplay.ts";
 import { SettingsNormalization } from "./settings-normalization.ts";
 import { SettingsNotifications } from "./settings-notifications.ts";
 import { SettingsShortcuts } from "./settings-shortcuts.ts";
@@ -80,6 +81,10 @@ const ToggleGapless = Command.make("ToggleGapless", { args: { enabled: Schema.Bo
   Effect.succeed(Component.noop),
 );
 const SetCrossfade = Command.make("SetCrossfade", { args: { seconds: Schema.Number } }, () =>
+  Effect.succeed(Component.noop),
+);
+
+const ToggleAutoplay = Command.make("ToggleAutoplay", { args: { enabled: Schema.Boolean } }, () =>
   Effect.succeed(Component.noop),
 );
 
@@ -442,6 +447,33 @@ test("SettingsTransitions: toggles gapless playback and adjusts crossfade second
           .expectNone();
 
         s.type(slider, "NaN").expectNone();
+      }),
+    ),
+  );
+});
+
+test("SettingsAutoplay: shows the state and toggles autoplay", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* HtmlScene.make(SettingsAutoplay, {});
+        s.loaded("autoplay", true)
+          .expect(HtmlLocator.role("status"))
+          .toHaveText(t("settings.autoplay.on"))
+          .expect(HtmlLocator.role("button", { name: t("settings.autoplay.disable") }))
+          .toHaveAttribute("aria-pressed", "true")
+          .click(HtmlLocator.role("button", { name: t("settings.autoplay.disable") }))
+          .expectExact(ToggleAutoplay.make({ enabled: false }))
+          .resolve(ToggleAutoplay, Component.noop)
+          .expectNone();
+
+        s.loaded("autoplay", false)
+          .expect(HtmlLocator.role("status"))
+          .toHaveText(t("settings.autoplay.off"))
+          .click(HtmlLocator.role("button", { name: t("settings.autoplay.enable") }))
+          .expectExact(ToggleAutoplay.make({ enabled: true }))
+          .resolve(ToggleAutoplay, Component.noop)
+          .expectNone();
       }),
     ),
   );

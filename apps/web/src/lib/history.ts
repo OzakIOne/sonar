@@ -1,4 +1,4 @@
-export interface HistoryEntry<Track extends { readonly id: string }> {
+interface HistoryEntry<Track extends { readonly id: string }> {
   readonly playId: string;
   readonly playedAt: string;
   readonly track: Track;
@@ -9,7 +9,7 @@ export type HistoryDayLabel =
   | { readonly kind: "yesterday" }
   | { readonly kind: "date"; readonly date: Date };
 
-export interface HistoryDay<Track extends { readonly id: string }> {
+interface HistoryDay<Track extends { readonly id: string }> {
   readonly key: string;
   readonly label: HistoryDayLabel;
   readonly tracks: ReadonlyArray<Track>;

@@ -357,20 +357,42 @@ test("player bar: volume slider extends to 200% only when volume boost is enable
   );
 });
 
-test("player bar: the add-to-playlist button opens the picker only with a current track", async () => {
+test("player bar: the picker keeps the track chosen at opening and closes when playback stops", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* Story.make(PlayerBar, {});
         s.send(reading({ track: null })).expectNone();
         s.send(PlayerBarMessage.ClickedAddToPlaylist()).expectNone();
-        expect(s.model.playlistPickerOpen).toBe(false);
+        expect(s.model.playlistPicker).toBeNull();
 
         s.send(reading()).expectNone();
         s.send(PlayerBarMessage.ClickedAddToPlaylist()).expectNone();
-        expect(s.model.playlistPickerOpen).toBe(true);
+        expect(s.model.playlistPicker).toEqual({ trackId: "t1", title: "Nuit Blanche" });
+
+        s.send(
+          reading({
+            track: {
+              trackId: "t2",
+              title: "Deuxième",
+              artists: [],
+              albumId: null,
+              albumTitle: null,
+              coverId: null,
+              durationMs: 1000,
+            },
+          }),
+        ).expectNone();
+        expect(s.model.playlistPicker).toEqual({ trackId: "t1", title: "Nuit Blanche" });
+
+        s.send(reading({ track: null })).expectNone();
+        expect(s.model.playlistPicker).toBeNull();
+        s.send(reading()).expectNone();
+        expect(s.model.playlistPicker).toBeNull();
+
+        s.send(PlayerBarMessage.ClickedAddToPlaylist()).expectNone();
         s.send(PlayerBarMessage.ClosedPlaylistPicker()).expectNone();
-        expect(s.model.playlistPickerOpen).toBe(false);
+        expect(s.model.playlistPicker).toBeNull();
       }),
     ),
   );

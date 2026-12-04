@@ -1,32 +1,63 @@
-import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { api } from "./client.ts";
-import {
-  CompactTrackSchema,
-  compactTrack,
-  type CompactTrack,
-  type PlayableTrack,
-} from "./compact-track.ts";
+import { compactTrack, type CompactTrack, type PlayableTrack } from "./compact-track.ts";
 import { offline } from "./offline.ts";
 import {
   EQUALIZER_FREQUENCIES,
   EQUALIZER_PRESETS,
-  EQUALIZER_Q,
   clampBandGain,
-  decodeEqualizerState,
   encodeEqualizerState,
   normalizeEqualizerBands,
   type BuiltinEqualizerPreset,
   type EqualizerState,
 } from "./equalizer.ts";
 import { normalizationLinearGain } from "./loudness.ts";
+import { createPlayerDspGraph, type AudioDeck } from "./player-dsp.ts";
+import {
+  CROSSFADE_KEY,
+  EQUALIZER_KEY,
+  GAPLESS_KEY,
+  MAX_NORMAL_VOLUME,
+  MUTED_KEY,
+  NORMALIZATION_KEY,
+  QUEUE_SAVE_DELAY_MS,
+  RATES,
+  RATE_KEY,
+  REPEAT_KEY,
+  SHUFFLE_KEY,
+  VOLUME_BOOST_KEY,
+  VOLUME_KEY,
+  browserStorage,
+  clampCrossfadeSeconds,
+  clampRate,
+  clampVolume,
+  forget,
+  identityOrder,
+  persist,
+  persistQueue,
+  persistSleepTimer,
+  shuffledOrder,
+  storedCrossfadeSeconds,
+  storedEqualizer,
+  storedGapless,
+  storedMuted,
+  storedNormalization,
+  storedQueue,
+  storedRate,
+  storedRepeat,
+  storedShuffle,
+  storedSleepTimer,
+  storedVolume,
+  storedVolumeBoost,
+  type QueueSnapshot,
+  type RepeatMode,
+} from "./player-storage.ts";
 import { minuteMs, SleepMinutes, SleepTimer, sleepTimerOff } from "./sleep-timer.ts";
 import { notifyTrackChange } from "./track-notifications.ts";
 
-export type RepeatMode = "off" | "all" | "one";
+export type { QueueSnapshot, RepeatMode };
 
 export type AdvanceResult = "changed" | "restart" | "stopped";
 
@@ -53,180 +84,8 @@ export interface PlayerState {
   readonly scrobbled: boolean;
 }
 
-const VOLUME_KEY = "sonar.player.volume";
-const VOLUME_BOOST_KEY = "sonar.player.volume-boost";
-const EQUALIZER_KEY = "sonar.player.equalizer";
-const GAPLESS_KEY = "sonar.player.gapless";
-const CROSSFADE_KEY = "sonar.player.crossfade-seconds";
-const NORMALIZATION_KEY = "sonar.player.normalization";
-const MAX_CROSSFADE_SECONDS = 12;
 const PRELOAD_LEAD_SECONDS = 15;
-const MUTED_KEY = "sonar.player.muted";
-const MAX_NORMAL_VOLUME = 1;
-const MAX_BOOSTED_VOLUME = 2;
-const RATE_KEY = "sonar.player.rate";
-const SHUFFLE_KEY = "sonar.player.shuffle";
-const REPEAT_KEY = "sonar.player.repeat";
-const QUEUE_KEY = "sonar.player.queue";
-const SLEEP_TIMER_KEY = "sonar.player.sleep-timer";
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
-const QUEUE_SAVE_DELAY_MS = 1000;
-
-const RATES: ReadonlyArray<number> = [1, 1.25, 1.5, 1.75, 2, 0.75];
-
-const identityOrder = (length: number): ReadonlyArray<number> =>
-  Array.from({ length }, (_, index) => index);
-
-const shuffleIndices = (indices: ReadonlyArray<number>): ReadonlyArray<number> => {
-  const shuffled = [...indices];
-  for (let index = shuffled.length - 1; index > 0; index -= 1) {
-    const swap = Math.floor(Math.random() * (index + 1));
-    const value = shuffled[index] ?? 0;
-    shuffled[index] = shuffled[swap] ?? 0;
-    shuffled[swap] = value;
-  }
-  return shuffled;
-};
-
-const shuffledOrder = (length: number, first: number): ReadonlyArray<number> => [
-  first,
-  ...shuffleIndices(identityOrder(length).filter((index) => index !== first)),
-];
-
-const maxVolumeFor = (boost: boolean): number => (boost ? MAX_BOOSTED_VOLUME : MAX_NORMAL_VOLUME);
-
-const clampVolume = (value: number, boost: boolean): number =>
-  Math.min(maxVolumeFor(boost), Math.max(0, value));
-
-const clampRate = (value: number): number => (RATES.includes(value) ? value : 1);
-
-const browserStorage = (): Storage | undefined => {
-  try {
-    return globalThis.localStorage;
-  } catch {
-    return undefined;
-  }
-};
-
-const storedValue = (key: string): string | null => {
-  try {
-    return browserStorage()?.getItem(key) ?? null;
-  } catch {
-    return null;
-  }
-};
-
-const persist = (key: string, value: string): void => {
-  try {
-    browserStorage()?.setItem(key, value);
-  } catch {
-    return;
-  }
-};
-
-const forget = (key: string): void => {
-  try {
-    browserStorage()?.removeItem(key);
-  } catch {
-    return;
-  }
-};
-
-const storedVolumeBoost = (): boolean => storedValue(VOLUME_BOOST_KEY) === "true";
-
-const storedEqualizer = (): EqualizerState => decodeEqualizerState(storedValue(EQUALIZER_KEY));
-
-const storedGapless = (): boolean => storedValue(GAPLESS_KEY) !== "false";
-
-const clampCrossfadeSeconds = (value: number): number => {
-  if (!Number.isFinite(value)) return 0;
-  return Math.min(MAX_CROSSFADE_SECONDS, Math.max(0, Math.round(value)));
-};
-
-const storedCrossfadeSeconds = (): number => {
-  const raw = storedValue(CROSSFADE_KEY);
-  if (raw === null) return 0;
-  return clampCrossfadeSeconds(Number(raw));
-};
-
-const storedNormalization = (): boolean => storedValue(NORMALIZATION_KEY) === "true";
-
-const storedVolume = (boost: boolean): number => {
-  const raw = storedValue(VOLUME_KEY);
-  if (raw === null) return 1;
-  const parsed = Number(raw);
-  return Number.isFinite(parsed) ? clampVolume(parsed, boost) : 1;
-};
-
-const storedMuted = (): boolean => storedValue(MUTED_KEY) === "true";
-
-const storedShuffle = (): boolean => storedValue(SHUFFLE_KEY) === "true";
-
-const storedRepeat = (): RepeatMode => {
-  const raw = storedValue(REPEAT_KEY);
-  return raw === "all" || raw === "one" ? raw : "off";
-};
-
-const storedRate = (): number => {
-  const raw = storedValue(RATE_KEY);
-  if (raw === null) return 1;
-  const parsed = Number(raw);
-  return Number.isFinite(parsed) ? clampRate(parsed) : 1;
-};
-
-const StoredQueue = Schema.fromJsonString(
-  Schema.Struct({
-    tracks: Schema.Array(Schema.Unknown),
-    order: Schema.Array(Schema.Number),
-    cursor: Schema.Number,
-    position: Schema.Number,
-  }),
-);
-
-const SleepTimerJson = Schema.fromJsonString(SleepTimer);
-const decodeStoredQueue = Schema.decodeUnknownOption(StoredQueue);
-const decodeTrack = Schema.decodeUnknownOption(CompactTrackSchema);
-const decodeSleepTimer = Schema.decodeUnknownOption(SleepTimerJson);
-const encodeSleepTimer = Schema.encodeSync(SleepTimerJson);
-
-export interface QueueSnapshot {
-  readonly queue: ReadonlyArray<CompactTrack>;
-  readonly order: ReadonlyArray<number>;
-  readonly cursor: number;
-  readonly position: number;
-  readonly scrobbled: boolean;
-}
-
-type RestoredQueue = Pick<PlayerState, "queue" | "order" | "cursor" | "position">;
-
-const emptyQueue: RestoredQueue = { queue: [], order: [], cursor: -1, position: 0 };
-
-const isPermutation = (order: ReadonlyArray<number>, length: number): boolean =>
-  order.length === length && new Set(order).size === length;
-
-const storedQueue = (): RestoredQueue => {
-  const raw = storedValue(QUEUE_KEY);
-  if (raw === null) return emptyQueue;
-  const stored = decodeStoredQueue(raw);
-  if (Option.isNone(stored)) return emptyQueue;
-  const decoded = stored.value.tracks.map((candidate) => decodeTrack(candidate));
-  const queue: Array<CompactTrack> = [];
-  const renumbered = decoded.map((candidate) => {
-    if (Option.isNone(candidate)) return -1;
-    queue.push(candidate.value);
-    return queue.length - 1;
-  });
-  if (queue.length === 0) return emptyQueue;
-  const kept = stored.value.order.flatMap((index) => {
-    const next = renumbered[index] ?? -1;
-    return next < 0 ? [] : [next];
-  });
-  const order = isPermutation(kept, queue.length) ? kept : identityOrder(queue.length);
-  const current = renumbered[stored.value.order[stored.value.cursor] ?? -1] ?? -1;
-  const cursor = order.indexOf(current);
-  if (cursor < 0) return { queue, order, cursor: 0, position: 0 };
-  return { queue, order, cursor, position: Math.max(0, stored.value.position) };
-};
 
 const scrobbleThreshold = (track: CompactTrack): number => Math.min(240, track.durationMs / 2000);
 
@@ -256,9 +115,7 @@ const initialState: PlayerState = {
 
 const stateAtom = Atom.make(initialState).pipe(Atom.keepAlive);
 const playerRegistry = AtomRegistry.make();
-const sleepTimerAtom = Atom.make<SleepTimer>(
-  Option.getOrElse(decodeSleepTimer(storedValue(SLEEP_TIMER_KEY)), () => sleepTimerOff),
-).pipe(Atom.keepAlive);
+const sleepTimerAtom = Atom.make<SleepTimer>(storedSleepTimer()).pipe(Atom.keepAlive);
 playerRegistry.mount(stateAtom);
 
 const read = (): PlayerState => playerRegistry.get(stateAtom);
@@ -267,20 +124,7 @@ let queueSave: ReturnType<typeof setTimeout> | undefined;
 
 const saveQueue = (): void => {
   queueSave = undefined;
-  const state = read();
-  if (state.queue.length === 0) {
-    forget(QUEUE_KEY);
-    return;
-  }
-  persist(
-    QUEUE_KEY,
-    JSON.stringify({
-      tracks: state.queue.map(compactTrack),
-      order: state.order,
-      cursor: state.cursor,
-      position: state.position,
-    }),
-  );
+  persistQueue(read());
 };
 
 const scheduleQueueSave = (): void => {
@@ -327,22 +171,10 @@ const at = (state: PlayerState, order: ReadonlyArray<number>, cursor: number): P
   playing: order.length > 0,
 });
 
-interface AudioDeck {
-  readonly element: HTMLAudioElement;
-  sourceUrl: string | undefined;
-  trackId: string | null;
-  ready: boolean;
-  sourceNode: MediaElementAudioSourceNode | undefined;
-  deckGain: GainNode | undefined;
-}
-
+const dsp = createPlayerDspGraph();
 let activeDeck: AudioDeck | undefined;
 let standbyDeck: AudioDeck | undefined;
 let outgoingDeck: AudioDeck | undefined;
-let audioContext: AudioContext | undefined;
-let eqFilters: ReadonlyArray<BiquadFilterNode> = [];
-let dspInput: AudioNode | undefined;
-let gainNode: GainNode | undefined;
 let generation = 0;
 let preloadGeneration = 0;
 let preloadingTrackId: string | null = null;
@@ -369,83 +201,8 @@ const markPlaying = (value: boolean): void => {
   mediaSession.playbackState = value ? "playing" : "paused";
 };
 
-const ensureAudioContext = (): AudioContext | undefined => {
-  if (audioContext !== undefined) return audioContext;
-  if (typeof AudioContext === "undefined") return undefined;
-  let context: AudioContext | undefined;
-  try {
-    context = new AudioContext();
-    const masterGain = context.createGain();
-    let input: AudioNode = masterGain;
-    const filters: Array<BiquadFilterNode> = [];
-    if (typeof context.createBiquadFilter === "function") {
-      for (const frequency of EQUALIZER_FREQUENCIES) {
-        const filter = context.createBiquadFilter();
-        filter.type = "peaking";
-        filter.frequency.value = frequency;
-        filter.Q.value = EQUALIZER_Q;
-        filter.gain.value = 0;
-        filters.push(filter);
-      }
-      for (let index = 0; index < filters.length; index += 1) {
-        const current = filters[index];
-        const next = filters[index + 1];
-        if (current === undefined) continue;
-        current.connect(next ?? masterGain);
-      }
-      input = filters[0] ?? masterGain;
-    }
-    masterGain.connect(context.destination);
-    audioContext = context;
-    eqFilters = filters;
-    dspInput = input;
-    gainNode = masterGain;
-    return context;
-  } catch {
-    void context?.close().catch(() => undefined);
-    return undefined;
-  }
-};
-
-const connectDeckToGraph = (deck: AudioDeck): boolean => {
-  if (deck.deckGain !== undefined) return true;
-  const context = ensureAudioContext();
-  if (context === undefined || dspInput === undefined) return false;
-  try {
-    const mediaSource = context.createMediaElementSource(deck.element);
-    const deckGain = context.createGain();
-    deckGain.gain.value = 1;
-    mediaSource.connect(deckGain);
-    deckGain.connect(dspInput);
-    deck.sourceNode = mediaSource;
-    deck.deckGain = deckGain;
-    return true;
-  } catch {
-    if (activeDeck?.deckGain === undefined && standbyDeck?.deckGain === undefined) {
-      const failedContext = audioContext;
-      audioContext = undefined;
-      eqFilters = [];
-      dspInput = undefined;
-      gainNode = undefined;
-      void failedContext?.close().catch(() => undefined);
-    }
-    return false;
-  }
-};
-
-const resumeAudioContext = (): void => {
-  if (audioContext?.state === "suspended") {
-    void audioContext.resume().catch(() => undefined);
-  }
-};
-
-const applyEqualizerFilters = (equalizer: EqualizerState): void => {
-  for (let index = 0; index < eqFilters.length; index += 1) {
-    const filter = eqFilters[index];
-    if (filter === undefined) continue;
-    filter.gain.value = equalizer.enabled ? (equalizer.bands[index] ?? 0) : 0;
-  }
-};
+const connectDeckToGraph = (deck: AudioDeck): boolean =>
+  dsp.connectDeck(deck, activeDeck?.deckGain !== undefined || standbyDeck?.deckGain !== undefined);
 
 const needsAudioGraph = (state: PlayerState): boolean =>
   state.volume > MAX_NORMAL_VOLUME || state.equalizer.enabled || state.normalization;
@@ -453,14 +210,7 @@ const needsAudioGraph = (state: PlayerState): boolean =>
 const deckGainForTrack = (track: CompactTrack | null, state: PlayerState): number =>
   normalizationLinearGain(track, state.normalization);
 
-const setDeckGainValue = (deck: AudioDeck, value: number): void => {
-  const param = deck.deckGain?.gain;
-  if (param === undefined) return;
-  if (typeof param.cancelScheduledValues === "function" && audioContext !== undefined) {
-    param.cancelScheduledValues(audioContext.currentTime);
-  }
-  param.value = value;
-};
+const setDeckGainValue = (deck: AudioDeck, value: number): void => dsp.setDeckGain(deck, value);
 
 const applyOutput = (state: PlayerState): void => {
   if (activeDeck === undefined) return;
@@ -474,14 +224,14 @@ const applyOutput = (state: PlayerState): void => {
     connectDeckToGraph(activeDeck);
   }
   const trackGain = deckGainForTrack(currentOf(state), state);
-  if (gainNode !== undefined && activeDeck.deckGain !== undefined) {
+  if (dsp.hasMasterGain() && activeDeck.deckGain !== undefined) {
     activeDeck.element.volume = MAX_NORMAL_VOLUME;
-    applyEqualizerFilters(state.equalizer);
-    gainNode.gain.value = state.muted ? 0 : state.volume;
+    dsp.applyEqualizer(state.equalizer);
+    dsp.setMasterGain(state.muted ? 0 : state.volume);
     if (outgoingDeck === undefined) {
       setDeckGainValue(activeDeck, trackGain);
     }
-    resumeAudioContext();
+    dsp.resume();
     return;
   }
   if (outgoingDeck === undefined) {
@@ -598,7 +348,7 @@ const setStatus = (status: PlaybackStatus): void => {
 const playElement = (): void => {
   if (expireSleepTimer()) return;
   soughtToEnd = false;
-  resumeAudioContext();
+  dsp.resume();
   const track = currentOf(read());
   if (awaitingSource && track !== null) {
     load(track, read().position);
@@ -647,8 +397,7 @@ const scheduleSleepWakeup = (timer: SleepTimer): void => {
 };
 
 const saveSleepTimer = (timer: SleepTimer): void => {
-  if (timer.mode === "off") forget(SLEEP_TIMER_KEY);
-  else persist(SLEEP_TIMER_KEY, encodeSleepTimer(timer));
+  persistSleepTimer(timer);
   playerRegistry.set(sleepTimerAtom, timer);
   scheduleSleepWakeup(timer);
 };
@@ -795,7 +544,7 @@ const createDeck = (): AudioDeck | undefined => {
     if (deck !== activeDeck) return;
     if (created.paused || pendingLoad || awaitingSource || expireSleepTimer()) return;
     pausedAtDeadline = false;
-    resumeAudioContext();
+    dsp.resume();
     markPlaying(true);
   });
   created.addEventListener("playing", () => {
@@ -953,18 +702,19 @@ const promoteStandby = (
     const connectedIn = connectDeckToGraph(incoming);
     incoming.element.muted = state.muted;
     incoming.element.playbackRate = state.rate;
+    const audioContext = dsp.context();
     if (
       connectedOut &&
       connectedIn &&
       audioContext !== undefined &&
       previous.deckGain !== undefined &&
       incoming.deckGain !== undefined &&
-      gainNode !== undefined
+      dsp.hasMasterGain()
     ) {
       previous.element.volume = MAX_NORMAL_VOLUME;
       incoming.element.volume = MAX_NORMAL_VOLUME;
-      applyEqualizerFilters(state.equalizer);
-      gainNode.gain.value = state.muted ? 0 : state.volume;
+      dsp.applyEqualizer(state.equalizer);
+      dsp.setMasterGain(state.muted ? 0 : state.volume);
       const now = audioContext.currentTime;
       if (
         typeof previous.deckGain.gain.setValueAtTime === "function" &&
@@ -982,7 +732,7 @@ const promoteStandby = (
         previous.deckGain.gain.value = 0;
         incoming.deckGain.gain.value = incomingGain;
       }
-      resumeAudioContext();
+      dsp.resume();
     } else {
       const startedAt = Date.now();
       const durationMs = Math.max(50, fadeDuration * 1000);

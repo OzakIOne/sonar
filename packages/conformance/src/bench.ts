@@ -2,7 +2,13 @@ import { execFile } from "node:child_process";
 import { stat, mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
-const baseUrl = process.env["SONAR_BASE_URL"] ?? "http://127.0.0.1:8080";
+const baseUrl = process.env["SONAR_BASE_URL"];
+if (baseUrl === undefined) {
+  console.error(
+    "SONAR_BASE_URL is required. Point it at a disposable test backend, never at a deployed instance: see docs/verification.md#conformance-juge-du-contrat",
+  );
+  process.exit(1);
+}
 const username = process.env["SONAR_BENCH_USER"] ?? "arena";
 const password = process.env["SONAR_BENCH_PASSWORD"] ?? "arena-password";
 const databasePath = process.env["SONAR_DB_PATH"];

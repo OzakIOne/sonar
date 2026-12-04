@@ -2,7 +2,13 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { loadContract, validateResponse } from "./contract.ts";
 
-const baseUrl = process.env["SONAR_BASE_URL"] ?? "http://127.0.0.1:8080";
+const baseUrl = process.env["SONAR_BASE_URL"];
+if (baseUrl === undefined) {
+  console.error(
+    "SONAR_BASE_URL is required. Point it at a disposable test backend, never at a deployed instance: see docs/verification.md#conformance-juge-du-contrat",
+  );
+  process.exit(1);
+}
 const reportPath = resolve(import.meta.dirname, "../report/conformance.json");
 
 interface Result {

@@ -5,8 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { hashPassword } from "../auth/password.ts";
 import { databaseLayer } from "../db/database.ts";
 import { runMigrations } from "../db/migrate.ts";
+import { insertUser } from "../repositories/users.ts";
 import { createWebHandler } from "./app.ts";
 
 const base = join(tmpdir(), `sonar-acquisition-${randomUUID()}`);
@@ -255,6 +257,53 @@ describe("acquisition", () => {
     expect(cleared.status).toBe(200);
     const after = await app.handle(request("GET", "/api/v1/cache", auth()));
     expect(((await readJson(after))["items"] as ReadonlyArray<unknown>).length).toBe(0);
+  });
+
+  test("lists populated cache entries only for the owner", async () => {
+    const password = "member-password";
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const passwordHash = yield* hashPassword(password);
+        yield* insertUser({
+          id: randomUUID(),
+          username: "member",
+          displayName: "Member",
+          passwordHash,
+          role: "member",
+          createdAt: "2026-01-01T00:00:00Z",
+        });
+      }).pipe(Effect.provide(databaseLayer({ filename: app.filename }))),
+    );
+    const login = await app.handle(
+      request("POST", "/api/v1/auth/login", { body: { username: "member", password } }),
+    );
+    expect(login.status).toBe(200);
+    const memberCookie = login.headers
+      .getSetCookie()
+      .find((value) => value.startsWith("sonar_session="))
+      ?.split(";")[0];
+    expect(memberCookie).toMatch(/^sonar_session=.+/);
+
+    const remote = await app.handle(request("GET", "/api/v1/stream/remote/local/local-1", auth()));
+    expect(remote.status).toBe(200);
+    expect((await remote.arrayBuffer()).byteLength).toBeGreaterThan(0);
+
+    const owner = await app.handle(request("GET", "/api/v1/cache", auth()));
+    expect(owner.status).toBe(200);
+    expect(await readJson(owner)).toMatchObject({
+      items: [{ provider: "local", providerId: "local-1" }],
+      total: 1,
+    });
+
+    const member = await app.handle(
+      request("GET", "/api/v1/cache", { cookie: memberCookie ?? "" }),
+    );
+    expect(member.status).toBe(403);
+    expect(await readJson(member)).toMatchObject({ code: "forbidden" });
+
+    const anonymous = await app.handle(request("GET", "/api/v1/cache"));
+    expect(anonymous.status).toBe(401);
+    expect(await readJson(anonymous)).toMatchObject({ code: "unauthenticated" });
   });
 
   test("cancels a finished request without corruption", async () => {

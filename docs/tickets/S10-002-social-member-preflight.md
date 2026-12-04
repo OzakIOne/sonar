@@ -10,7 +10,9 @@ Le [setup actuel](../../apps/server-effect/src/auth/service.ts) initialise un se
 
 Le [stockage d'extension](../../apps/server-effect/src/plugins/loader.ts) est propre à l'extension, pas au compte. La tranche extensions réserve donc leurs actions aux propriétaires et vérifie le refus pour un membre connecté. Le catalogue des extensions reste lisible par les membres.
 
-La revue statique a identifié d'autres droits à vérifier avant l'enrôlement : l'[export de bibliothèque](../../apps/server-effect/src/http/library-routes.ts), l'[inventaire du cache et les demandes d'acquisition](../../apps/server-effect/src/http/acquisition-routes.ts), les [jobs](../../apps/server-effect/src/http/jobs-routes.ts) et les [imports](../../apps/server-effect/src/http/import-routes.ts). Ces opérations lisent des données partagées ; leurs restrictions doivent être documentées et testées séparément. L'[import YouTube Music](../../apps/server-effect/src/imports/ytmusic.ts) crée aussi des tags de bibliothèque à partir des playlists importées. Avant d'ouvrir l'accès aux membres, décider si ces annotations sont volontairement partagées et traiter les tags déjà créés sans supprimer de données.
+L'inventaire du cache est réservé au propriétaire par le contrat existant. Un [test HTTP](../../apps/server-effect/src/http/acquisition.test.ts#L262-L306) vérifie que le propriétaire reçoit la liste peuplée, le membre reçoit `403` et une requête sans session reçoit `401`. La lecture audio distante n'est pas modifiée.
+
+Les autres lectures administratives à revoir sont regroupées dans [S10-006](S10-006-admin-read-boundary.md). L'[import YouTube Music](../../apps/server-effect/src/imports/ytmusic.ts) crée aussi des tags de bibliothèque à partir des playlists importées. Avant d'ouvrir l'accès aux membres, décider si ces annotations sont volontairement partagées et traiter les tags déjà créés sans supprimer de données.
 
 ## Critères d'acceptation
 

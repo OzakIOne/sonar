@@ -213,7 +213,7 @@ export const cacheRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
+      yield* requireOwner(request, config);
       const stats = yield* cacheStats(config);
       const entries = yield* acquisitions.listMediaCache;
       const items = entries.map((entry) => ({

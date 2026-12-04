@@ -80,10 +80,10 @@ Observé sur la pile réelle : `health` 200, `login` 200 (rendu client), `openap
 
 Le [run du 3 décembre 2026 sur `main`](https://github.com/OzakIOne/sonar/actions/runs/47108087800) est vert. Les résultats des raccourcis personnalisables et de la réorganisation de playlists ci-dessus proviennent des vérifications locales. Ils ne constituent pas encore un run GitHub Actions pour ces changements.
 
-Le [run du 4 décembre 2026 après le lot P7](https://github.com/OzakIOne/sonar/actions/runs/47418071862) (`1df041f9`) passe `check` et `conformance`. Le job `e2e` passe 57 scénarios sur 58, dont les 5 de `quick-wins.spec.ts` et toutes les pages de `a11y.spec.ts`. Deux jobs restent rouges, comme avant le lot ([run 47389052055](https://github.com/OzakIOne/sonar/actions/runs/47389052055)) :
+Le [run du 4 décembre 2026 après le lot P7](https://github.com/OzakIOne/sonar/actions/runs/47418071862) passait `check` et `conformance`, avec deux échecs qui dataient d'avant le lot. Les deux sont corrigés, et le [run 47423869336](https://github.com/OzakIOne/sonar/actions/runs/47423869336) (`660822e8`) est **entièrement vert** : `check`, `conformance`, `e2e` et `docker`.
 
-- `e2e` : `device-handoff.spec.ts` attend `Matin (Live)` et lit `Train` sur le second navigateur.
-- `docker` : le conteneur coupe la connexion au premier `curl /health` (`Connection reset by peer`), puis ne répond plus sur le port 8080.
+- `device-handoff.spec.ts` dépendait du temps qui passe. Les pistes du jeu de test durent quelques secondes, donc la lecture avançait avant le transfert. La source est maintenant mise en pause avant de proposer le transfert. La destination doit reprendre le même morceau, en pause, puis la télécommande passe au suivant. Le test ouvre deux contextes navigateur et dispose de 120 s. Il passe 3 fois sur 3 en local.
+- `docker` : l'image tournait sous l'uid 1000, et le dossier `data/` du runner appartient à l'uid 1001. Le serveur s'arrêtait sur `SqlError: Failed to open database`. Le code de `/app` appartient désormais à root et reste lisible par tout uid ; seul `/data` est inscriptible. Le smoke test lance le conteneur avec `--user "$(id -u):$(id -g)"`. Vérifié sous OrbStack avec un volume de l'uid 1000 (utilisateur par défaut) et de l'uid 1001 (`--user`) : `/health` et `/version` répondent 200, et `/app` n'est pas modifiable.
 
 ## Ce qui n'est PAS couvert
 

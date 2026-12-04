@@ -2,7 +2,7 @@ import { Clock, Effect, Option } from "effect";
 import { httpError } from "../http/problem.ts";
 import { nowIso, uuidv7 } from "../ids.ts";
 import * as sessions from "../repositories/sessions.ts";
-import { disconnectPlaybackSession } from "../repositories/playback-handoff.ts";
+import { disconnectPlaybackSession } from "../playback/hub.ts";
 import * as users from "../repositories/users.ts";
 import { hashPassword, verifyPassword } from "./password.ts";
 import { createSessionToken, hashToken } from "./tokens.ts";

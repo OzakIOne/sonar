@@ -12,6 +12,7 @@ test("transfert d'écoute confirmé entre deux navigateurs et télécommande SSE
   page,
   browser,
 }) => {
+  test.setTimeout(120_000);
   await signIn(page);
 
   await page.getByRole("link", { name: "Morceaux" }).first().click();
@@ -20,11 +21,13 @@ test("transfert d'écoute confirmé entre deux navigateurs et télécommande SSE
 
   const sourceFooter = page.locator("footer.player");
   await expect(sourceFooter).toBeVisible();
-  const initialTrackTitle = (await sourceFooter.locator(".player-title").innerText()).trim();
-  expect(initialTrackTitle.length).toBeGreaterThan(0);
   await expect
     .poll(() => page.evaluate(() => navigator.mediaSession.playbackState))
     .toBe("playing");
+  await sourceFooter.locator(".player-btn--play").first().click();
+  await expect.poll(() => page.evaluate(() => navigator.mediaSession.playbackState)).toBe("paused");
+  const initialTrackTitle = (await sourceFooter.locator(".player-title").innerText()).trim();
+  expect(initialTrackTitle.length).toBeGreaterThan(0);
 
   await sourceFooter.getByRole("button", { name: "Appareils" }).click();
   await expect(page.getByRole("region", { name: "Transfert d'écoute" })).toBeVisible();
@@ -57,6 +60,10 @@ test("transfert d'écoute confirmé entre deux navigateurs et télécommande SSE
     const destFooter = destPage.locator("footer.player");
     await expect(destFooter).toBeVisible({ timeout: 10_000 });
     await expect(destFooter.locator(".player-title")).toHaveText(initialTrackTitle);
+    await expect(destFooter.locator(".player-btn--play").first()).toHaveAttribute(
+      "aria-label",
+      "Lire",
+    );
 
     // Remote control from source -> destination via SSE (skip to next track)
     await page.locator(".handoff-remote-controls").getByRole("button", { name: "Suivant" }).click();

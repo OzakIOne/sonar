@@ -188,6 +188,11 @@ si mode = hybrid :
 - À l'expiration sans confirmation, le destinataire reste silencieux. Une confirmation tardive ou liée à une ancienne version de contrôle n'attribue pas le contrôle.
 - L'instantané final contient la file, l'entrée jouée et la position capturée lors de l'arrêt. Les réglages du lecteur restent locaux. Voir la [spec P4](features/P4-device-handoff.md).
 
+### Salon privé et fusion de goûts (P5)
+
+- Un salon accueille deux comptes du même serveur après invitation et acceptation. Le serveur fixe l'ordre des pistes à venir. Les deux comptes peuvent modifier cette file par version ; seul l'hôte joue l'audio. Le salon n'étend pas les droits de P4.
+- La fusion de goûts nécessite deux consentements séparés de l'adhésion au salon. Elle utilise les favoris disponibles, sans publier d'historique ou de favoris bruts. La révocation retire l'accès à un nouveau résultat. Voir la [spec P5](features/P5-social.md).
+
 ## 7. Acquisition
 
 - Recherche distante : `GET /discover/search?q=&providers=qobuz,deezer,youtube&limit=`. Chaque résultat : `{provider, providerId, title, artist, album, durationMs, isrc, year, coverUrl, qualityHint}`.

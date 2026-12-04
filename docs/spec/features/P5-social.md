@@ -1,28 +1,27 @@
 # P5. Écouter ensemble et croiser ses goûts
 
-Statut : cadrage. Voir l'[epic #1](https://github.com/OzakIOne/sonar/issues/1). Les parcours suivants sont des propositions tant que leurs décisions produit ne sont pas validées. Aucun contrat public ni migration n'est gelé.
+Statut : lecture chez l'hôte validée. Le contrat et toute migration restent à relire avant fusion. Voir l'[epic #1](https://github.com/OzakIOne/sonar/issues/1) et l'[ADR-0016](../../adr/0016-host-only-social-room.md).
 
 ## Session partagée
 
 Un compte ouvre une session privée et invite un autre compte du même serveur. Une fois l'invitation acceptée, les deux membres voient la même file. Tous deux peuvent ajouter, déplacer et retirer les pistes à venir. L'invitation ne donne pas accès aux favoris, à l'historique, aux playlists privées ni aux commandes de la lecture P4 du compte hôte.
 
-### Où joue le son ?
+### Lecture chez l'hôte
 
-- **Sur l'appareil de l'hôte (recommandé).** Les invités coéditent la file dans leur navigateur. Ils n'entendent pas le son de la session sur leur appareil. L'hôte garde les commandes audio. Une session partagée n'est pas un transfert P4 entre comptes.
-- **Sur chaque appareil.** Chaque participant lit l'audio depuis le serveur. Il faut définir une horloge commune, le rattrapage après retard réseau, les limites de dérive et le comportement si l'hôte disparaît. La convergence de la file seule ne prouve pas cette synchronisation.
+Seul le navigateur de l'hôte joue le son. L'invité coédite les pistes à venir, sans commande audio ni lecture locale lancée par le salon. Une déconnexion ne transfère jamais le rôle d'hôte. La première version ne synchronise ni la position audio, ni les horloges. Elle ne modifie pas les droits de P4.
 
-### Règles communes proposées
+### Règles de la première version
 
-- La file appartient à la session côté serveur. Les modifications portent sur des entrées identifiées et non sur leurs indices. Une piste peut apparaître plusieurs fois sans que ses occurrences soient confondues.
+- Un salon accueille un hôte et un invité. L'hôte saisit le nom de compte du destinataire et lui transmet l'identifiant d'invitation hors de Sonar. L'identifiant seul ne donne aucun droit. La réponse de création ne révèle pas si le compte cible existe. La file appartient au salon côté serveur. Les modifications portent sur des entrées identifiées et non sur leurs indices. Une piste peut apparaître plusieurs fois sans que ses occurrences soient confondues.
 - Deux modifications concurrentes partent d'une version de file. Le serveur en accepte au plus une pour cette version. L'autre client recharge l'ordre confirmé avant de réessayer. Répéter une opération dont la réponse a été perdue ne crée aucun doublon.
-- L'hôte peut fermer le salon ou retirer un invité. Un invité peut partir. Après révocation, la lecture de l'état, les modifications et les prochains événements sont refusés. Une reconnexion relit l'état complet avant d'appliquer les mises à jour suivantes.
-- Une file partagée ne modifie pas une playlist ni la file personnelle sauvegardée. Pas de salon public, de découverte d'inconnus ni de droit d'édition transmis par simple possession d'un identifiant de session.
+- L'hôte peut fermer le salon ou retirer l'invité. Un invité peut partir. La première version ne remplace pas un invité dans un salon existant. Après révocation, l'ancien invité ne voit plus la file et ne peut plus la modifier. Une reconnexion relit l'état complet. La première version interroge le serveur tant que le salon est ouvert, sans ajouter de flux SSE.
+- Une file partagée ne modifie pas une playlist ni la file personnelle sauvegardée. L'hôte décide seul quand une piste quitte les pistes à venir pour être lue. Un conflit sur cette action se traite comme un autre conflit de version. Pas de salon public, de découverte d'inconnus ni de droit d'édition transmis par simple possession d'un identifiant de session.
 
 ## Fusion de goûts
 
 Deux comptes autorisent explicitement le calcul d'une sélection commune. Rejoindre une session partagée ne vaut pas consentement pour ce calcul. Le résultat est visible à la paire, pas à tout le serveur.
 
-Proposition v1 : prendre les favoris comme signal volontaire, comparer leur intersection et leur union et construire une sélection équilibrée des pistes communes et des pistes propres à chacun. Afficher la base de calcul avec le score. Si un compte n'a pas assez de favoris, afficher « données insuffisantes », pas un score nul. Éviter les notifications ou classements automatiques.
+La première proposition utilise uniquement les favoris dont la piste est encore disponible. Si un compte en a moins de cinq, le résultat est « données insuffisantes ». Sinon, le score est le pourcentage arrondi de pistes communes parmi les favoris distincts des deux comptes. Un score nul signifie que les deux ensembles sont suffisants mais ne se recouvrent pas. La sélection contient au plus 30 pistes distinctes : jusqu'à 10 favoris communs, puis une alternance entre les favoris exclusifs de chaque compte tant qu'il en reste. Dans chaque groupe, l'ordre `trackId` croissant rend le résultat reproductible. Les pistes du résultat ne sont pas attribuées à un compte.
 
 Même sans transmettre les favoris bruts, la sélection peut révéler qu'une piste plaît à l'autre personne. Le consentement doit le dire avant d'afficher le résultat. La révocation retire l'accès aux futurs résultats ; elle ne peut pas faire oublier ce que l'autre personne a déjà vu ou exporté.
 

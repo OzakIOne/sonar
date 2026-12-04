@@ -67,74 +67,73 @@ const openSession = (input: {
     return { token, expiresAt };
   });
 
-export const getAuthStatus = (token: string | undefined) =>
-  Effect.gen(function* () {
-    const total = yield* users.countUsers;
-    if (total === 0) {
-      return { setupRequired: true, authenticated: false, user: null };
-    }
-    if (token === undefined) {
-      return { setupRequired: false, authenticated: false, user: null };
-    }
-    const session = yield* sessions.findSession(hashToken(token), nowIso());
-    if (Option.isNone(session)) {
-      return { setupRequired: false, authenticated: false, user: null };
-    }
-    const record = yield* users.findUserById(session.value.user_id);
-    if (Option.isNone(record)) {
-      return { setupRequired: false, authenticated: false, user: null };
-    }
-    return { setupRequired: false, authenticated: true, user: toPublicUser(record.value) };
-  });
+export const getAuthStatus = Effect.fn("Auth.getAuthStatus")(function* (token: string | undefined) {
+  const total = yield* users.countUsers;
+  if (total === 0) {
+    return { setupRequired: true, authenticated: false, user: null };
+  }
+  if (token === undefined) {
+    return { setupRequired: false, authenticated: false, user: null };
+  }
+  const session = yield* sessions.findSession(hashToken(token), nowIso());
+  if (Option.isNone(session)) {
+    return { setupRequired: false, authenticated: false, user: null };
+  }
+  const record = yield* users.findUserById(session.value.user_id);
+  if (Option.isNone(record)) {
+    return { setupRequired: false, authenticated: false, user: null };
+  }
+  return { setupRequired: false, authenticated: true, user: toPublicUser(record.value) };
+});
 
-export const requireSession = (token: string | undefined) =>
-  Effect.gen(function* () {
-    if (token === undefined) {
-      return yield* Effect.fail(httpError(401, "unauthenticated", "Session cookie required"));
-    }
-    const tokenHash = hashToken(token);
-    const session = yield* sessions.findSession(tokenHash, nowIso());
-    if (Option.isNone(session)) {
-      return yield* Effect.fail(httpError(401, "unauthenticated", "Session expired or unknown"));
-    }
-    const record = yield* users.findUserById(session.value.user_id);
-    if (Option.isNone(record)) {
-      return yield* Effect.fail(httpError(401, "unauthenticated", "Unknown user"));
-    }
-    return { user: record.value, session: session.value, token };
-  });
+export const requireSession = Effect.fn("Auth.requireSession")(function* (
+  token: string | undefined,
+) {
+  if (token === undefined) {
+    return yield* Effect.fail(httpError(401, "unauthenticated", "Session cookie required"));
+  }
+  const tokenHash = hashToken(token);
+  const session = yield* sessions.findSession(tokenHash, nowIso());
+  if (Option.isNone(session)) {
+    return yield* Effect.fail(httpError(401, "unauthenticated", "Session expired or unknown"));
+  }
+  const record = yield* users.findUserById(session.value.user_id);
+  if (Option.isNone(record)) {
+    return yield* Effect.fail(httpError(401, "unauthenticated", "Unknown user"));
+  }
+  return { user: record.value, session: session.value, token };
+});
 
-export const setupAccount = (input: {
+export const setupAccount = Effect.fn("Auth.setupAccount")(function* (input: {
   readonly username: string;
   readonly password: string;
   readonly displayName: string | undefined;
   readonly userAgent: string | null;
   readonly ip: string | null;
-}) =>
-  Effect.gen(function* () {
-    const total = yield* users.countUsers;
-    if (total > 0) {
-      return yield* Effect.fail(httpError(409, "already_setup", "Owner account already exists"));
-    }
-    yield* validateCredentials(input.username, input.password);
-    const passwordHash = yield* hashPassword(input.password);
-    const createdAt = nowIso();
-    const id = uuidv7();
-    yield* users.insertUser({
-      id,
-      username: input.username,
-      displayName: input.displayName ?? input.username,
-      passwordHash,
-      role: "owner",
-      createdAt,
-    });
-    const session = yield* openSession({ userId: id, userAgent: input.userAgent, ip: input.ip });
-    const record = yield* users.findUserById(id);
-    if (Option.isNone(record)) {
-      return yield* Effect.fail(httpError(500, "internal_error", "User vanished after creation"));
-    }
-    return { user: toPublicUser(record.value), token: session.token };
+}) {
+  const total = yield* users.countUsers;
+  if (total > 0) {
+    return yield* Effect.fail(httpError(409, "already_setup", "Owner account already exists"));
+  }
+  yield* validateCredentials(input.username, input.password);
+  const passwordHash = yield* hashPassword(input.password);
+  const createdAt = nowIso();
+  const id = uuidv7();
+  yield* users.insertUser({
+    id,
+    username: input.username,
+    displayName: input.displayName ?? input.username,
+    passwordHash,
+    role: "owner",
+    createdAt,
   });
+  const session = yield* openSession({ userId: id, userAgent: input.userAgent, ip: input.ip });
+  const record = yield* users.findUserById(id);
+  if (Option.isNone(record)) {
+    return yield* Effect.fail(httpError(500, "internal_error", "User vanished after creation"));
+  }
+  return { user: toPublicUser(record.value), token: session.token };
+});
 
 const attempts = new Map<string, ReadonlyArray<number>>();
 const WINDOW_MS = 15 * 60 * 1000;
@@ -172,97 +171,93 @@ export const resetLoginAttempts = (): void => {
   attempts.clear();
 };
 
-export const loginAccount = (input: {
+export const loginAccount = Effect.fn("Auth.loginAccount")(function* (input: {
   readonly username: string;
   readonly password: string;
   readonly userAgent: string | null;
   readonly ip: string | null;
-}) =>
-  Effect.gen(function* () {
-    const key = `${input.ip ?? "unknown"}:${input.username.toLowerCase()}`;
-    const now = yield* Clock.currentTimeMillis;
-    if (isBlocked(key, now)) {
-      return yield* Effect.fail(httpError(429, "rate_limited", "Too many login attempts"));
-    }
-    const record = yield* users.findUserByUsername(input.username);
-    if (Option.isNone(record)) {
-      recordFailure(key, now);
-      return yield* Effect.fail(
-        httpError(401, "invalid_credentials", "Invalid username or password"),
-      );
-    }
-    const valid = yield* verifyPassword(input.password, record.value.password_hash);
-    if (!valid) {
-      recordFailure(key, now);
-      return yield* Effect.fail(
-        httpError(401, "invalid_credentials", "Invalid username or password"),
-      );
-    }
-    attempts.delete(key);
-    yield* users.updateLastSeen(record.value.id, nowIso());
-    const session = yield* openSession({
-      userId: record.value.id,
-      userAgent: input.userAgent,
-      ip: input.ip,
-    });
-    return {
-      user: toPublicUser({ ...record.value, last_seen_at: nowIso() }),
-      token: session.token,
-    };
+}) {
+  const key = `${input.ip ?? "unknown"}:${input.username.toLowerCase()}`;
+  const now = yield* Clock.currentTimeMillis;
+  if (isBlocked(key, now)) {
+    return yield* Effect.fail(httpError(429, "rate_limited", "Too many login attempts"));
+  }
+  const record = yield* users.findUserByUsername(input.username);
+  if (Option.isNone(record)) {
+    recordFailure(key, now);
+    return yield* Effect.fail(
+      httpError(401, "invalid_credentials", "Invalid username or password"),
+    );
+  }
+  const valid = yield* verifyPassword(input.password, record.value.password_hash);
+  if (!valid) {
+    recordFailure(key, now);
+    return yield* Effect.fail(
+      httpError(401, "invalid_credentials", "Invalid username or password"),
+    );
+  }
+  attempts.delete(key);
+  yield* users.updateLastSeen(record.value.id, nowIso());
+  const session = yield* openSession({
+    userId: record.value.id,
+    userAgent: input.userAgent,
+    ip: input.ip,
   });
+  return {
+    user: toPublicUser({ ...record.value, last_seen_at: nowIso() }),
+    token: session.token,
+  };
+});
 
-export const logoutSession = (token: string) =>
-  Effect.gen(function* () {
-    const tokenHash = hashToken(token);
-    const existing = yield* sessions.findSession(tokenHash, nowIso());
-    yield* sessions.deleteSession(tokenHash);
-    if (Option.isSome(existing)) {
-      disconnectPlaybackSession(existing.value.session_id);
-    }
-  });
+export const logoutSession = Effect.fn("Auth.logoutSession")(function* (token: string) {
+  const tokenHash = hashToken(token);
+  const existing = yield* sessions.findSession(tokenHash, nowIso());
+  yield* sessions.deleteSession(tokenHash);
+  if (Option.isSome(existing)) {
+    disconnectPlaybackSession(existing.value.session_id);
+  }
+});
 
-export const readMe = (token: string) =>
-  Effect.gen(function* () {
-    const context = yield* requireSession(token);
-    yield* sessions.touchSession(context.session.session_id, nowIso());
-    yield* users.updateLastSeen(context.user.id, nowIso());
-    return toPublicUser(context.user);
-  });
+export const readMe = Effect.fn("Auth.readMe")(function* (token: string) {
+  const context = yield* requireSession(token);
+  yield* sessions.touchSession(context.session.session_id, nowIso());
+  yield* users.updateLastSeen(context.user.id, nowIso());
+  return toPublicUser(context.user);
+});
 
-export const changeProfile = (input: {
+export const changeProfile = Effect.fn("Auth.changeProfile")(function* (input: {
   readonly token: string;
   readonly displayName: string | undefined;
   readonly currentPassword: string | undefined;
   readonly newPassword: string | undefined;
-}) =>
-  Effect.gen(function* () {
-    const context = yield* requireSession(input.token);
-    if (input.newPassword !== undefined) {
-      if (input.currentPassword === undefined) {
-        return yield* Effect.fail(
-          httpError(422, "invalid_body", "currentPassword is required to change the password"),
-        );
-      }
-      const valid = yield* verifyPassword(input.currentPassword, context.user.password_hash);
-      if (!valid) {
-        return yield* Effect.fail(
-          httpError(401, "invalid_credentials", "Current password is invalid"),
-        );
-      }
-      const passwordHash = yield* hashPassword(input.newPassword);
-      yield* users.updatePasswordHash(context.user.id, passwordHash);
+}) {
+  const context = yield* requireSession(input.token);
+  if (input.newPassword !== undefined) {
+    if (input.currentPassword === undefined) {
+      return yield* Effect.fail(
+        httpError(422, "invalid_body", "currentPassword is required to change the password"),
+      );
     }
-    if (input.displayName !== undefined) {
-      if (input.displayName.length < 1 || input.displayName.length > 128) {
-        return yield* Effect.fail(
-          httpError(422, "invalid_body", "displayName must be 1-128 characters"),
-        );
-      }
-      yield* users.updateDisplayName(context.user.id, input.displayName);
+    const valid = yield* verifyPassword(input.currentPassword, context.user.password_hash);
+    if (!valid) {
+      return yield* Effect.fail(
+        httpError(401, "invalid_credentials", "Current password is invalid"),
+      );
     }
-    const record = yield* users.findUserById(context.user.id);
-    if (Option.isNone(record)) {
-      return yield* Effect.fail(httpError(500, "internal_error", "User vanished after update"));
+    const passwordHash = yield* hashPassword(input.newPassword);
+    yield* users.updatePasswordHash(context.user.id, passwordHash);
+  }
+  if (input.displayName !== undefined) {
+    if (input.displayName.length < 1 || input.displayName.length > 128) {
+      return yield* Effect.fail(
+        httpError(422, "invalid_body", "displayName must be 1-128 characters"),
+      );
     }
-    return toPublicUser(record.value);
-  });
+    yield* users.updateDisplayName(context.user.id, input.displayName);
+  }
+  const record = yield* users.findUserById(context.user.id);
+  if (Option.isNone(record)) {
+    return yield* Effect.fail(httpError(500, "internal_error", "User vanished after update"));
+  }
+  return toPublicUser(record.value);
+});

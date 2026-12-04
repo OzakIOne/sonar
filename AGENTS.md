@@ -54,6 +54,7 @@ Chaque tranche suit cet ordre. Ne jamais sauter une étape parce que « c'est é
 
 ### Effect — garde-fous
 
+- Suivre le skill projet `.agents/skills/effect/SKILL.md` (Effect v4 : `Effect.fn("Domain.operation")`, `Context.Service` + `Layer.effect`, `Schema.TaggedError`, `Config`, `Cache` plutôt que des `Map` manuelles, `Schedule`, `Stream`).
 - `Effect.gen` + `Effect.fn` + `Effect.withSpan` ; `Schema` aux frontières ; `Config` pour toute configuration ; pas de `throw` dans `Effect.gen` ; pas de `Effect.run*` dans un service ; erreurs typées (`Schema.TaggedError`).
 - Une seule façon d'atteindre la base : la couche de repository. Aucun composant HTTP n'écrit de SQL.
 - Les handlers HTTP ne font que : valider (Schema), appeler un service, sérialiser. La logique vit dans les services.

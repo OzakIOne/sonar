@@ -56,48 +56,49 @@ const decodeManifestEntry = Schema.decodeUnknownOption(ManifestEntrySchema);
 
 const manifestCache = new Map<string, ReadonlyArray<ManifestEntry>>();
 
-export const loadLocalManifest = (path: string) =>
-  Effect.gen(function* () {
-    const cached = manifestCache.get(path);
-    if (cached !== undefined) return cached;
-    const text = yield* Effect.tryPromise({
-      try: () => readFile(path, "utf8"),
-      catch: () => httpError(503, "provider_unavailable", "Local acquisition manifest is missing"),
-    });
-    const parsed = yield* decodeManifestArray(text).pipe(
-      Effect.mapError(() =>
-        httpError(503, "provider_unavailable", "Local acquisition manifest is invalid"),
-      ),
-    );
-    const entries = parsed.flatMap((item): ReadonlyArray<ManifestEntry> => {
-      const decoded = decodeManifestEntry(item);
-      if (Option.isNone(decoded)) return [];
-      const entry = decoded.value;
-      return [
-        {
-          providerId: entry.providerId,
-          title: entry.title,
-          artist: entry.artist,
-          album: entry.album,
-          file: entry.file,
-          durationMs: entry.durationMs ?? 0,
-          ...(entry.isrc === undefined ? {} : { isrc: entry.isrc }),
-          ...(entry.year === undefined ? {} : { year: entry.year }),
-        },
-      ];
-    });
-    manifestCache.set(path, entries);
-    return entries;
+export const loadLocalManifest = Effect.fn("Acquisition.loadLocalManifest")(function* (
+  path: string,
+) {
+  const cached = manifestCache.get(path);
+  if (cached !== undefined) return cached;
+  const text = yield* Effect.tryPromise({
+    try: () => readFile(path, "utf8"),
+    catch: () => httpError(503, "provider_unavailable", "Local acquisition manifest is missing"),
   });
+  const parsed = yield* decodeManifestArray(text).pipe(
+    Effect.mapError(() =>
+      httpError(503, "provider_unavailable", "Local acquisition manifest is invalid"),
+    ),
+  );
+  const entries = parsed.flatMap((item): ReadonlyArray<ManifestEntry> => {
+    const decoded = decodeManifestEntry(item);
+    if (Option.isNone(decoded)) return [];
+    const entry = decoded.value;
+    return [
+      {
+        providerId: entry.providerId,
+        title: entry.title,
+        artist: entry.artist,
+        album: entry.album,
+        file: entry.file,
+        durationMs: entry.durationMs ?? 0,
+        ...(entry.isrc === undefined ? {} : { isrc: entry.isrc }),
+        ...(entry.year === undefined ? {} : { year: entry.year }),
+      },
+    ];
+  });
+  manifestCache.set(path, entries);
+  return entries;
+});
 
 const loadManifest = loadLocalManifest;
 
-export const discoverWithLocalProvider = (input: {
-  readonly query: string;
-  readonly limit: number;
-  readonly manifestPath: string;
-}) =>
-  Effect.gen(function* () {
+export const discoverWithLocalProvider = Effect.fn("Acquisition.discoverWithLocalProvider")(
+  function* (input: {
+    readonly query: string;
+    readonly limit: number;
+    readonly manifestPath: string;
+  }) {
     const entries = yield* loadManifest(input.manifestPath);
     const needle = input.query.toLowerCase();
     return entries
@@ -117,14 +118,15 @@ export const discoverWithLocalProvider = (input: {
         coverUrl: null,
         qualityHint: "local",
       }));
-  });
+  },
+);
 
-export const fetchWithLocalProvider = (input: {
-  readonly providerId: string;
-  readonly manifestPath: string;
-  readonly inboxDir: string;
-}) =>
-  Effect.gen(function* () {
+export const fetchWithLocalProvider = Effect.fn("Acquisition.fetchWithLocalProvider")(
+  function* (input: {
+    readonly providerId: string;
+    readonly manifestPath: string;
+    readonly inboxDir: string;
+  }) {
     const entries = yield* loadManifest(input.manifestPath);
     const entry = entries.find((candidate) => candidate.providerId === input.providerId);
     if (entry === undefined) {
@@ -147,7 +149,8 @@ export const fetchWithLocalProvider = (input: {
       album: entry.album,
       durationMs: entry.durationMs,
     } satisfies ProviderFile;
-  });
+  },
+);
 
 export const unavailableProvider = (provider: ProviderName) =>
   httpError(503, "provider_unavailable", `${provider} is not configured`);

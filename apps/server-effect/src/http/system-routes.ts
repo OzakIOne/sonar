@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { Effect, FileSystem, Layer, Result } from "effect";
+import { Cache, Duration, Effect, Exit, FileSystem, Layer, Result } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { parse } from "yaml";
 import { ServerConfig } from "../auth/server-config.ts";
@@ -22,28 +22,18 @@ const findContractPath = (configured: string | undefined): string => {
   return resolve(process.cwd(), "docs/spec/contract/openapi.yaml");
 };
 
-const contractCache = new Map<string, unknown>();
-
-const readContract = (
-  configuredPath: string | undefined,
-): Effect.Effect<unknown, ReturnType<typeof httpError>, FileSystem.FileSystem> =>
-  Effect.gen(function* () {
-    const path = findContractPath(configuredPath);
-    const cached = contractCache.get(path);
-    if (cached !== undefined) return cached;
-    const fs = yield* FileSystem.FileSystem;
-    const text = yield* fs
-      .readFileString(path)
-      .pipe(
-        Effect.mapError(() => httpError(500, "internal_error", "Cannot read the frozen contract")),
-      );
-    const parsed = yield* Effect.try({
-      try: () => parse(text) as unknown,
-      catch: () => httpError(500, "internal_error", "Cannot parse the frozen contract"),
-    });
-    contractCache.set(path, parsed);
-    return parsed;
+const readContractUncached = Effect.fn("System.readContract")(function* (path: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const text = yield* fs
+    .readFileString(path)
+    .pipe(
+      Effect.mapError(() => httpError(500, "internal_error", "Cannot read the frozen contract")),
+    );
+  return yield* Effect.try({
+    try: () => parse(text) as unknown,
+    catch: () => httpError(500, "internal_error", "Cannot parse the frozen contract"),
   });
+});
 
 const ffmpegAvailable = (ffmpegPath: string): Effect.Effect<boolean> =>
   Effect.promise(
@@ -55,22 +45,21 @@ const ffmpegAvailable = (ffmpegPath: string): Effect.Effect<boolean> =>
       }),
   );
 
-const directoryBytes = (directory: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const exists = yield* Effect.result(fs.exists(directory));
-    if (!Result.isSuccess(exists) || !exists.success) return 0;
-    const entries = yield* Effect.result(fs.readDirectoryEntries(directory));
-    if (!Result.isSuccess(entries)) return 0;
-    let total = 0;
-    for (const entry of entries.success) {
-      if (entry.type === "File") {
-        const info = yield* Effect.result(fs.stat(`${directory}/${entry.name}`));
-        if (Result.isSuccess(info)) total += Number(info.success.size);
-      }
+const directoryBytes = Effect.fn("System.directoryBytes")(function* (directory: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const exists = yield* Effect.result(fs.exists(directory));
+  if (!Result.isSuccess(exists) || !exists.success) return 0;
+  const entries = yield* Effect.result(fs.readDirectoryEntries(directory));
+  if (!Result.isSuccess(entries)) return 0;
+  let total = 0;
+  for (const entry of entries.success) {
+    if (entry.type === "File") {
+      const info = yield* Effect.result(fs.stat(`${directory}/${entry.name}`));
+      if (Result.isSuccess(info)) total += Number(info.success.size);
     }
-    return total;
-  });
+  }
+  return total;
+});
 
 export const healthRoute = HttpRouter.add(
   "GET",
@@ -113,16 +102,24 @@ export const versionRoute = HttpRouter.add(
   ),
 );
 
-export const openapiRoute = HttpRouter.add(
-  "GET",
-  "/openapi.json",
-  respond(
-    Effect.gen(function* () {
-      const config = yield* ServerConfig;
-      const contract = yield* readContract(config.contractPath);
-      return yield* HttpServerResponse.json(contract);
-    }),
-  ),
+export const openapiRoute = Layer.unwrap(
+  Effect.gen(function* () {
+    const contractCache = yield* Cache.makeWith(readContractUncached, {
+      capacity: 4,
+      timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.infinity : Duration.zero),
+    });
+    return HttpRouter.add(
+      "GET",
+      "/openapi.json",
+      respond(
+        Effect.gen(function* () {
+          const config = yield* ServerConfig;
+          const contract = yield* Cache.get(contractCache, findContractPath(config.contractPath));
+          return yield* HttpServerResponse.json(contract);
+        }),
+      ),
+    );
+  }),
 );
 
 const prototypeDirectory = (enabled: boolean): string | null => {

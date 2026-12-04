@@ -67,7 +67,7 @@ const evict = (directory: string, maxBytes: number) =>
     }
   });
 
-export const ensureTranscode = (input: {
+export const ensureTranscode = Effect.fn("Media.ensureTranscode")(function* (input: {
   readonly trackId: string;
   readonly sourcePath: string;
   readonly contentHash: string;
@@ -76,92 +76,90 @@ export const ensureTranscode = (input: {
   readonly cacheDir: string;
   readonly maxBytes: number;
   readonly ffmpegPath: string;
-}) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const directory = join(input.cacheDir, "transcode");
-    yield* fs.makeDirectory(directory, { recursive: true });
-    const target = join(
-      directory,
-      `${input.trackId}-${input.format}-${input.bitrate}.${EXTENSIONS[input.format]}`,
-    );
-    const exists = yield* fs.exists(target);
-    if (exists) {
-      const info = yield* fs.stat(target);
-      yield* Effect.result(fs.utimes(target, new Date(), new Date()));
-      return {
-        path: target,
-        size: Number(info.size),
-        contentType: MIME[input.format],
-        etag: transcodeEtag(input.contentHash, input.format, input.bitrate),
-      };
-    }
-
-    const temporary = temporaryOf(target);
-    const codec =
-      input.format === "aac" ? ["-c:a", "aac", "-movflags", "+faststart"] : ["-c:a", "libopus"];
-    const transcoded = yield* Effect.result(
-      Effect.tryPromise({
-        try: () =>
-          runFfmpeg(input.ffmpegPath, [
-            "-v",
-            "error",
-            "-y",
-            "-i",
-            input.sourcePath,
-            "-vn",
-            ...codec,
-            "-b:a",
-            `${input.bitrate}k`,
-            temporary,
-          ]),
-        catch: () => httpError(500, "transcode_failed", "ffmpeg could not transcode the track"),
-      }),
-    );
-    if (Result.isFailure(transcoded)) {
-      yield* Effect.ignore(fs.remove(temporary));
-      return yield* Effect.fail(transcoded.failure);
-    }
-    yield* fs.rename(temporary, target);
-    yield* evict(directory, input.maxBytes);
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const directory = join(input.cacheDir, "transcode");
+  yield* fs.makeDirectory(directory, { recursive: true });
+  const target = join(
+    directory,
+    `${input.trackId}-${input.format}-${input.bitrate}.${EXTENSIONS[input.format]}`,
+  );
+  const exists = yield* fs.exists(target);
+  if (exists) {
     const info = yield* fs.stat(target);
+    yield* Effect.result(fs.utimes(target, new Date(), new Date()));
     return {
       path: target,
       size: Number(info.size),
       contentType: MIME[input.format],
       etag: transcodeEtag(input.contentHash, input.format, input.bitrate),
     };
-  });
+  }
 
-export const storeCover = (input: {
+  const temporary = temporaryOf(target);
+  const codec =
+    input.format === "aac" ? ["-c:a", "aac", "-movflags", "+faststart"] : ["-c:a", "libopus"];
+  const transcoded = yield* Effect.result(
+    Effect.tryPromise({
+      try: () =>
+        runFfmpeg(input.ffmpegPath, [
+          "-v",
+          "error",
+          "-y",
+          "-i",
+          input.sourcePath,
+          "-vn",
+          ...codec,
+          "-b:a",
+          `${input.bitrate}k`,
+          temporary,
+        ]),
+      catch: () => httpError(500, "transcode_failed", "ffmpeg could not transcode the track"),
+    }),
+  );
+  if (Result.isFailure(transcoded)) {
+    yield* Effect.ignore(fs.remove(temporary));
+    return yield* Effect.fail(transcoded.failure);
+  }
+  yield* fs.rename(temporary, target);
+  yield* evict(directory, input.maxBytes);
+  const info = yield* fs.stat(target);
+  return {
+    path: target,
+    size: Number(info.size),
+    contentType: MIME[input.format],
+    etag: transcodeEtag(input.contentHash, input.format, input.bitrate),
+  };
+});
+
+export const storeCover = Effect.fn("Media.storeCover")(function* (input: {
   readonly albumId: string;
   readonly mime: string;
   readonly data: Uint8Array;
   readonly cacheDir: string;
-}) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const directory = join(input.cacheDir, "covers");
-    yield* fs.makeDirectory(directory, { recursive: true });
-    const extension = input.mime === "image/png" ? "png" : "jpg";
-    const target = join(directory, `${input.albumId}.${extension}`);
-    const existed = yield* fs.exists(target);
-    if (!existed) {
-      yield* fs.writeFile(target, input.data);
-    }
-    const blob: media.BlobRow = {
-      id: uuidv7(),
-      mime: input.mime,
-      size_bytes: input.data.byteLength,
-      path: target,
-      sha256: createHash("sha256").update(input.data).digest("hex"),
-    };
-    yield* media.insertBlob(blob);
-    const stored = yield* media.findBlobBySha(blob.sha256);
-    const finalBlob = Option.isSome(stored) ? stored.value : blob;
-    yield* media.setAlbumCover(input.albumId, finalBlob.id);
-    return Option.some(finalBlob);
-  });
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const directory = join(input.cacheDir, "covers");
+  yield* fs.makeDirectory(directory, { recursive: true });
+  const extension = input.mime === "image/png" ? "png" : "jpg";
+  const target = join(directory, `${input.albumId}.${extension}`);
+  const existed = yield* fs.exists(target);
+  if (!existed) {
+    yield* fs.writeFile(target, input.data);
+  }
+  const blob: media.BlobRow = {
+    id: uuidv7(),
+    mime: input.mime,
+    size_bytes: input.data.byteLength,
+    path: target,
+    sha256: createHash("sha256").update(input.data).digest("hex"),
+  };
+  yield* media.insertBlob(blob);
+  const stored = yield* media.findBlobBySha(blob.sha256);
+  const finalBlob = Option.isSome(stored) ? stored.value : blob;
+  yield* media.setAlbumCover(input.albumId, finalBlob.id);
+  return Option.some(finalBlob);
+});
 
 const FfprobeOutput = Schema.fromJsonString(
   Schema.Struct({

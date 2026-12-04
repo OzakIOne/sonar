@@ -56,3 +56,7 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Porte à double sens | `two-way door` | Changement réversible sans migration ni perte de données. |
 | Porte à sens unique | `one-way door` | Changement coûteux à inverser : migration, format de fichier, surface publique. Revue humaine requise. |
 | Rétro | `retro` | Analyse des sessions et reviews pour corriger le système, pas seulement le code. |
+| Lecture automatique | `autoplay` | Prolongement de la file par des morceaux similaires quand le dernier morceau commence. Réglage client, activé par défaut. |
+| Radio de collection | `collection radio` | File construite depuis quelques graines d'un album, d'un artiste, d'une playlist ou d'un filtre, entrelacées avec leurs morceaux similaires. |
+| Historique | `history` | Liste des écoutes (`Play`) du compte, groupées par jour local, un morceau par jour. |
+| Collection hors-ligne | `offline collection` | Album ou playlist dont tous les morceaux sont gardés dans le cache du navigateur. |

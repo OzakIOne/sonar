@@ -4,6 +4,7 @@ import { defineConfig, type Plugin } from "vite";
 
 const backend = process.env["SONAR_DEV_BACKEND"] ?? "http://127.0.0.1:8080";
 const previewBackend = process.env["SONAR_PREVIEW_BACKEND"];
+const devtoolsEnabled = process.env["VITE_SONAR_DEVTOOLS"] !== "off";
 
 const backendProxy = (target: string): Plugin => ({
   name: "sonar-backend-proxy",
@@ -56,5 +57,8 @@ export default defineConfig({
     : { preview: { proxy: { "/api/": previewBackend, "/share/": previewBackend } } }),
   resolve: { tsconfigPaths: true },
   build: { outDir: ".output/public" },
-  plugins: [backendProxy(backend), DevToolsVite.plugin({ port: 4785, dispatch: true })],
+  plugins: [
+    backendProxy(backend),
+    ...(devtoolsEnabled ? [DevToolsVite.plugin({ port: 4785, dispatch: true })] : []),
+  ],
 });

@@ -24,11 +24,12 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
   void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
 }
 
-const devTools = import.meta.env.DEV
-  ? await import("@effect/ui-devtools").then((module) =>
-      module.DevTools.layer({ position: "TopRight" }),
-    )
-  : Layer.empty;
+const devTools =
+  import.meta.env.DEV && import.meta.env["VITE_SONAR_DEVTOOLS"] !== "off"
+    ? await import("@effect/ui-devtools").then((module) =>
+        module.DevTools.layer({ position: "TopRight" }),
+      )
+    : Layer.empty;
 
 const persistence = QueryPersistence.layerKvs({
   prefix: "sonar",

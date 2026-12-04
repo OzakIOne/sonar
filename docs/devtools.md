@@ -4,10 +4,12 @@ L'app web monte l'inspecteur Effect UI en développement uniquement. Il donne un
 
 ## Où c'est branché
 
-- `apps/web/src/main.ts` : `DevTools.layer({ position: "BottomRight" })` derrière `import.meta.env.DEV`. Le build de production ne charge pas le paquet.
+- `apps/web/src/main.ts` : `DevTools.layer({ position: "TopRight" })` derrière `import.meta.env.DEV`. Le build de production ne charge pas le paquet.
 - `apps/web/vite.config.ts` : `DevToolsVite.plugin({ port: 4785, dispatch: true })`. Le plugin démarre le serveur MCP avec `vite dev` et injecte une balise `<meta>` que l'overlay lit pour s'y connecter.
 
-Le bouton de l'inspecteur apparaît en bas à droite. Il compte les entrées depuis la dernière fermeture du panneau ; un clic ouvre la timeline.
+Le bouton de l'inspecteur apparaît en haut à droite. Il compte les entrées depuis la dernière fermeture du panneau ; un clic ouvre la timeline.
+
+`VITE_SONAR_DEVTOOLS=off` retire l'inspecteur et son serveur MCP. `playwright.config.ts` le pose pour les E2E : le bouton recouvrait les actions d'en-tête de page, et le port 4785 entrait en conflit avec un `vite dev` déjà lancé.
 
 `dispatch: true` autorise l'outil MCP `dispatch` à envoyer de vrais Messages (donc à exécuter les vraies Commands). Sans ce flag, l'agent peut tout lire mais pas agir.
 

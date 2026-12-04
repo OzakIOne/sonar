@@ -370,10 +370,6 @@ ul.field-error {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface-0);
-  transition: opacity var(--dur-hover) ease;
-}
-.settings-eq-rack[data-disabled="true"] {
-  opacity: 0.6;
 }
 .settings-eq-gutter {
   display: flex;

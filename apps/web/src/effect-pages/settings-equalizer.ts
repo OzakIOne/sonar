@@ -50,6 +50,7 @@ const buildTanStackChartOptions = (args: {
   }));
   const accent = args.enabled ? "var(--accent)" : "var(--fg-subtle)";
   const definition = defineChart({
+    keyboard: false,
     margin: { top: EQ_PLOT_PADDING_Y, right: 0, bottom: EQ_PLOT_PADDING_Y, left: 0 },
     marks: [
       ruleY([0], {

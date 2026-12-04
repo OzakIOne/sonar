@@ -60,3 +60,4 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Radio de collection | `collection radio` | File construite depuis quelques graines d'un album, d'un artiste, d'une playlist ou d'un filtre, entrelacées avec leurs morceaux similaires. |
 | Historique | `history` | Liste des écoutes (`Play`) du compte, groupées par jour local, un morceau par jour. |
 | Collection hors-ligne | `offline collection` | Album ou playlist dont tous les morceaux sont gardés dans le cache du navigateur. |
+| Récapitulatif annuel | `year recap` | Bilan d'une année d'écoute du compte (minutes, top morceaux et artistes, genre, mois record), calculé côté client et exportable en image 9:16. |

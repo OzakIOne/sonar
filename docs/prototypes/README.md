@@ -33,3 +33,7 @@ pnpm --filter @sonar/server-effect server
 
 - **Réel** : login, bibliothèque, recherche, stream audio (`?format=aac`, repli Opus si le navigateur ne décode pas l'AAC), navigation clavier, transport, file d'attente.
 - **Démo (S3)** : les chips de tags, la règle de playlist et la provenance sont générées côté client pour montrer la place du modèle. Aucune écriture, aucun faux appel API.
+
+# Prototype P6 — carte du récapitulatif annuel
+
+`p6-recap-card.html` compare trois directions de carte, sur données de démonstration : **A · Story 9:16**, **B · Carré 1:1**, **C · Ticket**. Variante retenue : **A**, la plus partageable et la seule qui tient les deux classements. Le fichier s'ouvre directement dans un navigateur.

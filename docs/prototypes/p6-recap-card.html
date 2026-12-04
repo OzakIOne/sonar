@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Prototype P6 — carte du récap annuel</title>
+<style>
+  :root {
+    --bg: #0b0c0e; --surface: #14161b; --fg: #eceef2; --muted: #8f96a1;
+    --border: #262a31; --accent: #7c9cff; --accent-soft: rgb(124 156 255 / 14%);
+    --font-sans: -apple-system, "SF Pro Text", Inter, system-ui, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #050506; color: var(--fg); font-family: var(--font-sans); padding: 24px; }
+  h1 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+  .lede { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+  .row { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; }
+  figure { display: grid; gap: 8px; }
+  figcaption { font-size: 13px; color: var(--muted); }
+  figcaption b { color: var(--fg); }
+  .cover { border-radius: 6px; background: linear-gradient(135deg, #3a4a8c, #7c9cff 60%, #e8b45c); }
+
+  .story { width: 270px; height: 480px; border-radius: 14px; padding: 22px 20px; background:
+      radial-gradient(120% 70% at 0% 0%, rgb(124 156 255 / 45%), transparent 60%),
+      radial-gradient(90% 60% at 100% 100%, rgb(232 180 92 / 30%), transparent 60%), var(--bg);
+    display: flex; flex-direction: column; gap: 14px; }
+  .story .brand { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .story .year { font-size: 56px; font-weight: 700; letter-spacing: -.04em; line-height: .9; }
+  .story .big { font-size: 26px; font-weight: 700; letter-spacing: -.02em; }
+  .story .label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  .story ol { padding-left: 16px; font-size: 12px; display: grid; gap: 5px; }
+  .story ol span { color: var(--muted); }
+  .story .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .story .foot { margin-top: auto; font-size: 10px; color: var(--muted); }
+
+  .square { width: 340px; height: 340px; border-radius: 14px; padding: 20px; background: var(--surface);
+    border: 1px solid var(--border); display: grid; grid-template-rows: auto 1fr auto; gap: 14px; }
+  .square header { display: flex; justify-content: space-between; align-items: baseline; }
+  .square header strong { font-size: 20px; letter-spacing: -.02em; }
+  .square header span { font-size: 11px; color: var(--muted); }
+  .square .hero { display: grid; grid-template-columns: 120px 1fr; gap: 14px; align-items: center; }
+  .square .hero .cover { width: 120px; height: 120px; }
+  .square .hero small { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  .square .hero p { font-size: 18px; font-weight: 600; margin: 4px 0; }
+  .square .hero em { font-style: normal; color: var(--accent); font-size: 12px; }
+  .square .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .square .stats div { background: var(--accent-soft); border-radius: 8px; padding: 8px; }
+  .square .stats b { display: block; font-size: 17px; }
+  .square .stats span { font-size: 10px; color: var(--muted); }
+  .square .tags { display: flex; gap: 6px; flex-wrap: wrap; }
+  .square .tags span { font-size: 11px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px; }
+
+  .receipt { width: 260px; padding: 18px 16px 24px; background: #f4f1ea; color: #1b1b1b; font-family: var(--font-mono);
+    font-size: 11px; line-height: 1.45; clip-path: polygon(0 0,100% 0,100% 97%,95% 100%,90% 97%,85% 100%,80% 97%,75% 100%,70% 97%,65% 100%,60% 97%,55% 100%,50% 97%,45% 100%,40% 97%,35% 100%,30% 97%,25% 100%,20% 97%,15% 100%,10% 97%,5% 100%,0 97%); }
+  .receipt .center { text-align: center; }
+  .receipt hr { border: 0; border-top: 1px dashed #777; margin: 8px 0; }
+  .receipt .line { display: flex; justify-content: space-between; gap: 8px; }
+  .receipt .line span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .receipt .total { font-weight: 700; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>Carte du récap annuel — trois directions</h1>
+<p class="lede">Données de démonstration. La carte réelle est dessinée sur un canvas puis exportée en PNG ; ici on ne juge que la direction visuelle.</p>
+<div class="row">
+  <figure>
+    <div class="story">
+      <div class="brand">Sonar · mon année</div>
+      <div class="year">2026</div>
+      <div class="duo">
+        <div><div class="big">18 412</div><div class="label">minutes</div></div>
+        <div><div class="big">1 203</div><div class="label">morceaux</div></div>
+      </div>
+      <div><div class="label">Top morceaux</div>
+        <ol><li>Matin (Live) <span>· Fauve</span></li><li>Train <span>· Odezenne</span></li><li>Nightcall <span>· Kavinsky</span></li><li>Alors on danse <span>· Stromae</span></li><li>Intro <span>· The xx</span></li></ol></div>
+      <div><div class="label">Top artistes</div>
+        <ol><li>Odezenne</li><li>Fauve</li><li>Kavinsky</li></ol></div>
+      <div class="foot">Mois le plus écouté : mars · Tag : #électro</div>
+    </div>
+    <figcaption><b>A · Story 9:16</b> — format stories, liste top 5, lecture verticale.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="square">
+      <header><strong>Mon année 2026</strong><span>Sonar</span></header>
+      <div class="hero">
+        <div class="cover"></div>
+        <div><small>Artiste n°1</small><p>Odezenne</p><em>412 écoutes · 27 h</em>
+          <div class="tags" style="margin-top:10px"><span>#électro</span><span>#rap-fr</span><span>#live</span></div></div>
+      </div>
+      <div class="stats">
+        <div><b>18 412</b><span>minutes</span></div>
+        <div><b>1 203</b><span>morceaux</span></div>
+        <div><b>mars</b><span>mois record</span></div>
+      </div>
+    </div>
+    <figcaption><b>B · Carré 1:1</b> — pochette du n°1 en héros, trois chiffres, tags.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="receipt">
+      <div class="center"><b>SONAR</b><br>RÉCAP 2026<br>compte : clement</div>
+      <hr>
+      <div class="line"><span>01 Matin (Live)</span><span>142</span></div>
+      <div class="line"><span>02 Train</span><span>131</span></div>
+      <div class="line"><span>03 Nightcall</span><span>97</span></div>
+      <div class="line"><span>04 Alors on danse</span><span>88</span></div>
+      <div class="line"><span>05 Intro</span><span>80</span></div>
+      <hr>
+      <div class="line"><span>ARTISTE</span><span>Odezenne</span></div>
+      <div class="line"><span>TAG</span><span>#électro</span></div>
+      <div class="line"><span>MOIS RECORD</span><span>mars</span></div>
+      <hr>
+      <div class="line total"><span>TOTAL</span><span>18 412 min</span></div>
+      <div class="center" style="margin-top:8px">merci de votre écoute</div>
+    </div>
+    <figcaption><b>C · Ticket</b> — façon reçu de caisse, monospace, très lisible.</figcaption>
+  </figure>
+</div>
+</body>
+</html>

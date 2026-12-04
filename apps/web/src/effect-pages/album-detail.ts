@@ -129,6 +129,7 @@ const AlbumDetailPageNoDeps = Html.component({
             key: `album-actions-${detail.id}`,
             props: {
               tracks: [...detail.tracks],
+              offline: true,
               ...(firstArtist !== undefined ? { artistId: firstArtist.id } : {}),
             },
           }),

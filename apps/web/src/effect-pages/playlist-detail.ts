@@ -10,7 +10,12 @@ import { countLabel, formatDuration, formatTotalDuration } from "../lib/format.t
 import { FocusPlaylist, focusPlaylist, inspector } from "../lib/inspector.ts";
 import { player, playQueue, toggleShuffle } from "../lib/player.ts";
 import { ShowToast, ToastTone } from "../lib/toast.ts";
-import { startCollectionRadio } from "./collection-commands.ts";
+import {
+  isCollectionOffline,
+  startCollectionRadio,
+  toggleCollectionOffline,
+} from "./collection-commands.ts";
+import { offline } from "../lib/offline.ts";
 import { ConfirmDialog } from "./confirm-dialog.ts";
 import { CoverArt } from "./cover-art.ts";
 import { DownloadButton } from "./download-button.ts";
@@ -121,7 +126,17 @@ export const PlaylistDetailMessage = UiSchema.TaggedEnum({
   ClickedRetryItems: {},
   FailedAction: { code: Schema.String },
   CompletedCollectionAction: { message: Schema.String, tone: ToastTone },
+  ChangedOffline: { trackIds: Schema.Array(Schema.String) },
 });
+
+const TogglePlaylistOffline = Command.make(
+  "playlistDetail/TogglePlaylistOffline",
+  { args: { tracks: Schema.Array(Track), remove: Schema.Boolean } },
+  (options) =>
+    toggleCollectionOffline(options).pipe(
+      Effect.map((outcome) => PlaylistDetailMessage.CompletedCollectionAction(outcome)),
+    ),
+);
 
 const StartPlaylistRadio = Command.make(
   "playlistDetail/StartPlaylistRadio",
@@ -142,6 +157,7 @@ const PlaylistDetailModel = Schema.Struct({
   retryOrderFocused: Schema.Boolean,
   renaming: Schema.Boolean,
   renameDraft: Schema.String,
+  offlineIds: Schema.Array(Schema.String),
 });
 
 const playlistEntries = (playlistId: string) => [
@@ -446,6 +462,7 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
     retryOrderFocused: false,
     renaming: false,
     renameDraft: "",
+    offlineIds: [],
   }),
   update: {
     FocusedPlaylist: ($, { playlist }) => $.run(FocusPlaylist.make({ playlist })),
@@ -473,6 +490,14 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
       if (value === "radio") {
         const tracks = visibleItems($.queries.items).map((item) => item.track);
         return $.evolve({ menuOpen: false }).run(StartPlaylistRadio.make({ tracks }));
+      }
+      if (value === "offline") {
+        const tracks = visibleItems($.queries.items).map((item) => item.track);
+        const remove = isCollectionOffline({
+          trackIds: tracks.map((track) => track.id),
+          offlineIds: $.model.offlineIds,
+        });
+        return $.evolve({ menuOpen: false }).run(TogglePlaylistOffline.make({ tracks, remove }));
       }
       if (value === "freeze") return $.evolve({ menuOpen: false, confirm: "freeze" });
       if (value === "delete") return $.evolve({ menuOpen: false, confirm: "delete" });
@@ -584,6 +609,7 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
         ShowToast.make({ message: failureMessage(code), tone: "danger" }),
       ),
     CompletedCollectionAction: ($, { message, tone }) => $.run(ShowToast.make({ message, tone })),
+    ChangedOffline: ($, { trackIds }) => $.evolve({ offlineIds: trackIds }),
   },
   subscriptions: ({ props }) => [
     Subscription.make("playlistDetail/inspector", props.playlistId, (playlistId) =>
@@ -597,6 +623,12 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
               if (inspector.playlist()?.id === playlistId) focusPlaylist(null);
             }),
         ).pipe(Effect.as(Stream.never)),
+      ),
+    ),
+    Subscription.make("playlistDetail/offline", "offline", () =>
+      offline.entries().pipe(
+        Stream.map((entries) => entries.map((entry) => entry.trackId)),
+        Stream.map((trackIds) => PlaylistDetailMessage.ChangedOffline({ trackIds })),
       ),
     ),
   ],
@@ -652,7 +684,22 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
     const items = visibleItems(itemsResult);
     const ruleDriven = usesRule(playlist);
     const menuItems = [
-      ...(items.length > 0 ? [{ value: "radio", label: t("track.menu.radio") }] : []),
+      ...(items.length > 0
+        ? [
+            { value: "radio", label: t("track.menu.radio") },
+            {
+              value: "offline",
+              label: t(
+                isCollectionOffline({
+                  trackIds: items.map((item) => item.trackId),
+                  offlineIds: model.offlineIds,
+                })
+                  ? "track.menu.removeOffline"
+                  : "track.menu.keepOffline",
+              ),
+            },
+          ]
+        : []),
       { value: "rename", label: t("playlist.detail.rename") },
       ...(ruleDriven && !playlist.frozen
         ? [{ value: "freeze", label: t("playlist.detail.freeze") }]

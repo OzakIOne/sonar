@@ -18,7 +18,11 @@ import { albumHref, artistHref } from "./album-tile.ts";
 import { CoverArt } from "./cover-art.ts";
 import { toggleOffline } from "./download-button.ts";
 import { ListPlaylists } from "./playlists.ts";
-import { startCollectionRadio } from "./collection-commands.ts";
+import {
+  isCollectionOffline,
+  startCollectionRadio,
+  toggleCollectionOffline,
+} from "./collection-commands.ts";
 import { ApiFailure, fetchFailure, RecentPlaylists } from "./queries.ts";
 import { Playlist, Track } from "./schemas.ts";
 import { TagEditor } from "./tag-editor.ts";
@@ -788,7 +792,17 @@ const CollectionActionsMessage = UiSchema.TaggedEnum({
   RequestedCloseMenu: {},
   PickedMenuItem: { value: Schema.String },
   CompletedAction: { message: Schema.String, tone: ToastTone },
+  ChangedOffline: { trackIds: Schema.Array(Schema.String) },
 });
+
+const ToggleCollectionOffline = Command.make(
+  "trackList/ToggleCollectionOffline",
+  { args: { tracks: Tracks, remove: Schema.Boolean } },
+  (options) =>
+    toggleCollectionOffline(options).pipe(
+      Effect.map((outcome) => CollectionActionsMessage.CompletedAction(outcome)),
+    ),
+);
 
 const StartCollectionRadio = Command.make(
   "trackList/StartCollectionRadio",
@@ -825,12 +839,13 @@ export const CollectionActions = Html.component({
   props: Schema.Struct({
     tracks: Tracks,
     artistId: Schema.optional(Schema.String),
+    offline: Schema.optional(Schema.Boolean),
   }),
-  model: Schema.Struct({ menuOpen: Schema.Boolean }),
+  model: Schema.Struct({ menuOpen: Schema.Boolean, offlineIds: Schema.Array(Schema.String) }),
   message: CollectionActionsMessage,
-  restore: () => ({ menuOpen: false }),
+  restore: (model) => ({ ...model, menuOpen: false }),
 }).make({
-  init: () => ({ menuOpen: false }),
+  init: () => ({ menuOpen: false, offlineIds: [] }),
   update: {
     ClickedPlay: ($) =>
       $.run(PlayTracks.make({ tracks: $.props.tracks, start: 0, shuffle: false })),
@@ -842,14 +857,39 @@ export const CollectionActions = Html.component({
       const closed = $.evolve({ menuOpen: false });
       if (value === "radio")
         return closed.run(StartCollectionRadio.make({ tracks: $.props.tracks }));
+      if (value === "offline") {
+        const remove = isCollectionOffline({
+          trackIds: $.props.tracks.map((track) => track.id),
+          offlineIds: $.model.offlineIds,
+        });
+        return closed.run(ToggleCollectionOffline.make({ tracks: $.props.tracks, remove }));
+      }
       if (value !== "next" && value !== "enqueue") return closed;
       return closed.run(QueueTracks.make({ tracks: $.props.tracks, next: value === "next" }));
     },
     CompletedAction: ($, { message, tone }) => $.run(ShowToast.make({ message, tone })),
+    ChangedOffline: ($, { trackIds }) => $.evolve({ offlineIds: trackIds }),
   },
+  subscriptions: ({ props }) => [
+    props.offline === true &&
+      Subscription.make("collectionActions/offline", "offline", () =>
+        offline.entries().pipe(
+          Stream.map((entries) => entries.map((entry) => entry.trackId)),
+          Stream.map((trackIds) => CollectionActionsMessage.ChangedOffline({ trackIds })),
+        ),
+      ),
+  ],
   view: (h, model) => {
     const empty = h.props.tracks.length === 0;
     const artistId = Option.fromUndefinedOr(h.props.artistId);
+    const offlineLabel = t(
+      isCollectionOffline({
+        trackIds: h.props.tracks.map((track) => track.id),
+        offlineIds: model.offlineIds,
+      })
+        ? "track.menu.removeOffline"
+        : "track.menu.keepOffline",
+    );
     return Menu(h, {
       props: {
         open: model.menuOpen,
@@ -857,6 +897,7 @@ export const CollectionActions = Html.component({
           { value: "next", label: t("track.menu.playNext") },
           { value: "enqueue", label: t("track.menu.enqueue") },
           { value: "radio", label: t("track.menu.radio") },
+          ...(h.props.offline === true ? [{ value: "offline", label: offlineLabel }] : []),
           ...(Option.isSome(artistId)
             ? [{ value: "artist", label: t("track.menu.goArtist") }]
             : []),
@@ -907,6 +948,10 @@ export const CollectionActions = Html.component({
               menu
                 .item({ element: h.div.class("menu-item"), value: "radio" })
                 .children(t("track.menu.radio")),
+              h.props.offline === true &&
+                menu
+                  .item({ element: h.div.class("menu-item"), value: "offline" })
+                  .children(offlineLabel),
               Option.isSome(artistId) &&
                 menu
                   .linkItem({

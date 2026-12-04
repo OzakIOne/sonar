@@ -34,6 +34,8 @@ curl -fsS http://127.0.0.1:8080/version
 
 `/health` répond 503 si la base ou ffmpeg est indisponible. Premier démarrage : `GET /auth/status` → `setupRequired`, puis `POST /auth/setup`.
 
+Le serveur tourne sans privilèges : le code de `/app` appartient à root et reste en lecture seule ; seul `/data` est inscriptible. Par défaut, le processus utilise l'uid 1000 (`node`). Sous Linux, si `./data` appartient à un autre utilisateur, lancez le conteneur avec l'uid du propriétaire : `docker run --user "$(id -u):$(id -g)" …`, ou `user: "1001:1001"` dans `compose.yaml`. OrbStack sur Mac fait cette correspondance tout seul.
+
 Trois conteneurs : `server`, `web`, `caddy`. Caddy sert le client et proxifie `/api`, `/health`, `/version`, `/openapi.json` et `/download` vers le serveur — une seule origine, donc cookies de session valides.
 
 Le serveur marque au démarrage tout job `queued`/`running` comme `failed` code `interrupted` : un scan interrompu ne bloque plus la file.
@@ -109,3 +111,4 @@ Format : [docs/spec/export.md](spec/export.md). À faire avant toute opération 
 | Stream 404 sur une piste existante | fichier déplacé hors de l'arbre | relancer un scan ; la piste passe `missing` |
 | Transcodes qui remplissent le disque | plafond trop haut | baisser `SONAR_TRANSCODE_CACHE_BYTES`, purger `data/cache` |
 | Scrobbles `pending` qui ne partent pas | token/clés absents ou hors-ligne | vérifier `GET /settings/scrobbling`, relancer après configuration |
+| Démarrage en échec, `SqlError: Failed to open database` | `./data` non inscriptible par l'uid du conteneur (1000 par défaut) | lancer avec `--user "$(id -u):$(id -g)"` ou `chown -R 1000:1000 data` |

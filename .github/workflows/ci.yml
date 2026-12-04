@@ -101,6 +101,7 @@ jobs:
           mkdir -p data/inbox data/library data/cache
           test_secret=$(openssl rand -hex 32)
           SONAR_SECRET="$test_secret" docker run -d --name sonar -e SONAR_SECRET \
+            --user "$(id -u):$(id -g)" \
             -p 127.0.0.1:8080:8080 -v "$PWD/data:/data" sonar:ci
           curl --retry 15 --retry-all-errors --retry-delay 1 --max-time 2 --retry-max-time 20 -fsS \
             http://127.0.0.1:8080/health

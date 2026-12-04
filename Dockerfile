@@ -27,15 +27,15 @@ RUN apt-get update \
 
 WORKDIR /app
 
-RUN mkdir -p /data && chown -R node:node /app /data
+RUN mkdir -p /data && chown node:node /data
 
-COPY --from=deps --chown=node:node /app/package.json /app/pnpm-workspace.yaml ./
-COPY --from=deps --chown=node:node /app/node_modules ./node_modules
-COPY --from=deps --chown=node:node /app/apps/server-effect/node_modules ./apps/server-effect/node_modules
+COPY --from=deps /app/package.json /app/pnpm-workspace.yaml ./
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/apps/server-effect/node_modules ./apps/server-effect/node_modules
 
-COPY --chown=node:node packages/contract packages/contract
-COPY --chown=node:node apps/server-effect apps/server-effect
-COPY --chown=node:node docs/spec/contract docs/spec/contract
+COPY --chmod=u=rwX,go=rX packages/contract packages/contract
+COPY --chmod=u=rwX,go=rX apps/server-effect apps/server-effect
+COPY --chmod=u=rwX,go=rX docs/spec/contract docs/spec/contract
 
 ENV NODE_ENV=production \
     SONAR_HOST=0.0.0.0 \

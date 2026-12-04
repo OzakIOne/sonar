@@ -80,6 +80,11 @@ Observé sur la pile réelle : `health` 200, `login` 200 (rendu client), `openap
 
 Le [run du 3 décembre 2026 sur `main`](https://github.com/OzakIOne/sonar/actions/runs/47108087800) est vert. Les résultats des raccourcis personnalisables et de la réorganisation de playlists ci-dessus proviennent des vérifications locales. Ils ne constituent pas encore un run GitHub Actions pour ces changements.
 
+Le [run du 4 décembre 2026 après le lot P7](https://github.com/OzakIOne/sonar/actions/runs/47418071862) (`1df041f9`) passe `check` et `conformance`. Le job `e2e` passe 57 scénarios sur 58, dont les 5 de `quick-wins.spec.ts` et toutes les pages de `a11y.spec.ts`. Deux jobs restent rouges, comme avant le lot ([run 47389052055](https://github.com/OzakIOne/sonar/actions/runs/47389052055)) :
+
+- `e2e` : `device-handoff.spec.ts` attend `Matin (Live)` et lit `Train` sur le second navigateur.
+- `docker` : le conteneur coupe la connexion au premier `curl /health` (`Connection reset by peer`), puis ne répond plus sur le port 8080.
+
 ## Ce qui n'est PAS couvert
 
 - Providers Qobuz/Deezer/YouTube (interfaces seules, `503 provider_unavailable`).

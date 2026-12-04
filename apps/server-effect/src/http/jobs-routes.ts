@@ -1,8 +1,7 @@
-import { Effect, Layer, Option, Result, Schema } from "effect";
+import { Duration, Effect, Layer, Metric, Option, Result, Schedule, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig } from "../auth/server-config.ts";
 import { BackgroundRuntime } from "../background/runtime.ts";
-import { Duration, Metric } from "effect";
 import { scanDuration, scanRuns } from "../observability/metrics.ts";
 import { scanLibrary } from "../library/scan.ts";
 import * as jobs from "../repositories/jobs.ts";
@@ -70,18 +69,22 @@ const launchScan = (jobId: string, full: boolean) =>
     );
   });
 
-const waitForJob = (jobId: string) =>
-  Effect.gen(function* () {
-    for (let attempt = 0; attempt < 3600; attempt += 1) {
-      const job = yield* jobs.getJob(jobId);
-      if (Option.isSome(job)) {
-        const state = job.value.state;
-        if (state === "succeeded" || state === "failed" || state === "canceled") return job.value;
-      }
-      yield* Effect.sleep("500 millis");
-    }
-    return yield* Effect.fail(httpError(504, "scan_timeout", "Scan did not finish in time"));
-  });
+const isTerminalJobState = (state: string): boolean =>
+  state === "succeeded" || state === "failed" || state === "canceled";
+
+const waitForJob = Effect.fn("Jobs.waitForJob")(function* (jobId: string) {
+  const job = yield* jobs.getJob(jobId).pipe(
+    Effect.repeat({
+      schedule: Schedule.spaced("500 millis"),
+      times: 3600,
+      until: (current) => Option.isSome(current) && isTerminalJobState(current.value.state),
+    }),
+  );
+  if (Option.isSome(job) && isTerminalJobState(job.value.state)) {
+    return job.value;
+  }
+  return yield* Effect.fail(httpError(504, "scan_timeout", "Scan did not finish in time"));
+});
 
 export const scanRoute = HttpRouter.add(
   "POST",

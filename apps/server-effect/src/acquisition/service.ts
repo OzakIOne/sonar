@@ -1,4 +1,4 @@
-import { Effect, FileSystem } from "effect";
+import { Clock, Effect, FileSystem, Schedule } from "effect";
 import { basename, join } from "node:path";
 import type { ServerConfigShape } from "../auth/server-config.ts";
 import { HttpError, httpError } from "../http/problem.ts";
@@ -219,29 +219,36 @@ const runLidarrRequest = (input: {
       config: input.config,
       foreignAlbumId: input.providerId,
     });
-    const deadline = Date.now() + LIDARR_DEADLINE_MS;
-    let state = yield* albumState({
-      config: input.config,
-      foreignAlbumId: input.providerId,
-    });
-    while (
-      state.trackFileCount === 0 ||
-      (state.trackCount > 0 && state.trackFileCount < state.trackCount)
-    ) {
-      if (yield* isCanceled(input.requestId)) {
-        yield* finishJob(input.jobId, "canceled", null, "canceled");
-        return;
-      }
-      if (Date.now() > deadline) {
-        return yield* Effect.fail(
-          httpError(503, "provider_unavailable", "Lidarr did not import the album in time"),
-        );
-      }
-      yield* Effect.sleep(`${LIDARR_POLL_INTERVAL_MS} millis`);
-      state = yield* albumState({
+    const startedAt = yield* Clock.currentTimeMillis;
+    const deadline = startedAt + LIDARR_DEADLINE_MS;
+    const pollStep = Effect.gen(function* () {
+      const state = yield* albumState({
         config: input.config,
         foreignAlbumId: input.providerId,
       });
+      const ready =
+        state.trackFileCount > 0 &&
+        (state.trackCount === 0 || state.trackFileCount >= state.trackCount);
+      if (ready) return "ready" as const;
+      if (yield* isCanceled(input.requestId)) return "canceled" as const;
+      const now = yield* Clock.currentTimeMillis;
+      if (now > deadline) return "timeout" as const;
+      return "pending" as const;
+    });
+    const outcome = yield* pollStep.pipe(
+      Effect.repeat({
+        schedule: Schedule.spaced(`${LIDARR_POLL_INTERVAL_MS} millis`),
+        until: (status) => status !== "pending",
+      }),
+    );
+    if (outcome === "canceled") {
+      yield* finishJob(input.jobId, "canceled", null, "canceled");
+      return;
+    }
+    if (outcome === "timeout") {
+      return yield* Effect.fail(
+        httpError(503, "provider_unavailable", "Lidarr did not import the album in time"),
+      );
     }
     yield* acquisitions.updateRequest(input.requestId, { status: "importing", progress: 0.6 });
     yield* scanLibrary();

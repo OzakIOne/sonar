@@ -1,6 +1,17 @@
 # S10-001. Cadrer le contrat des sessions sociales
 
-Statut : [proposition OpenAPI](../spec/contract/p5-openapi.draft.yaml) à relire. Elle est distincte du contrat servi. Aucune route P5 n'est implémentée.
+Statut : gelé dans [`openapi.yaml`](../spec/contract/openapi.yaml) en version 1.2.0, sur la branche `p5/social`. L'humain relit encore le contrat et la migration avant toute fusion sur `main`. La proposition `p5-openapi.draft.yaml` est supprimée : le contrat servi la remplace.
+
+## Écarts par rapport à la proposition
+
+Défauts trouvés pendant l'implémentation et corrigés dans le contrat gelé :
+
+- L'hôte n'avait aucun moyen explicite de se réserver la prochaine entrée : la proposition réutilisait `remove`, ouvert aux deux membres et à n'importe quelle entrée. Le contrat ajoute l'édition `claim`, réservée à l'hôte et à la première entrée. Un invité reçoit `403 forbidden` ; une autre entrée renvoie `422 room_queue_entry_invalid`.
+- Un corps de mutation hors schéma n'avait pas de statut : la réponse `422` n'accepte que deux codes. Un corps invalide ou une clé `Idempotency-Key` absente ou mal formée renvoie `400 invalid_request`.
+- Un identifiant social mal formé renvoie `404 not_found`, comme une ressource inconnue, au lieu de `400`. La réponse ne distingue donc pas un identifiant inventé d'un identifiant expiré.
+- Un invité qui tente de fermer le salon reçoit `404`, conformément à la réponse `SocialNotFound` (opération non accessible), et non `403`.
+- La section `requestBodies` n'existe pas dans le contrat servi : le corps `SocialRecipient` est déclaré directement dans les deux opérations.
+- La description de `getRoom` recommande une interrogation toutes les 3 secondes environ.
 
 ## Objectif
 
@@ -21,7 +32,7 @@ Pas de modification des opérations P4, de route applicative, de déploiement ni
 ## Vérification
 
 ```sh
-npm_config_manage_package_manager_versions=false pnpm dlx --package=typescript@5.9.3 --package=openapi-typescript@7.13.0 openapi-typescript docs/spec/contract/p5-openapi.draft.yaml -o packages/conformance/src/p5-openapi/generated.ts
+pnpm --filter @sonar/api-client generate
 pnpm exec vitest run packages/conformance/src/social-contract.test.ts
 pnpm check:contract
 pnpm check

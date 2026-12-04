@@ -167,6 +167,7 @@ export const createClient = (options: ClientOptions) => {
     readonly path: string;
     readonly query?: Query | undefined;
     readonly body?: unknown;
+    readonly headers?: Readonly<Record<string, string>> | undefined;
   }): Promise<void> => {
     const response = await send(input);
     if (!response.ok) return failFromResponse(response);
@@ -650,6 +651,76 @@ export const createClient = (options: ClientOptions) => {
       `${baseUrl}/api/v1/stream/remote/${segment(provider)}/${segment(providerId)}`,
   };
 
+  const social = {
+    rooms: {
+      list: (query?: { readonly limit?: number; readonly offset?: number }) =>
+        requestJson(ApiSchemas.MyRooms, { method: "GET", path: "/api/v1/rooms", query }),
+      create: (body: { readonly recipientUsername: string }) =>
+        requestJson(ApiSchemas.RoomCreated, { method: "POST", path: "/api/v1/rooms", body }),
+      get: (roomId: string) =>
+        requestJson(ApiSchemas.Room, { method: "GET", path: `/api/v1/rooms/${segment(roomId)}` }),
+      mutateQueue: (input: {
+        readonly roomId: string;
+        readonly idempotencyKey: string;
+        readonly body: typeof ApiSchemas.RoomQueueMutation.Type;
+      }) =>
+        requestVoid({
+          method: "PATCH",
+          path: `/api/v1/rooms/${segment(input.roomId)}`,
+          body: input.body,
+          headers: { "idempotency-key": input.idempotencyKey },
+        }),
+      close: (roomId: string) =>
+        requestVoid({ method: "DELETE", path: `/api/v1/rooms/${segment(roomId)}` }),
+      invitation: (invitationId: string) =>
+        requestJson(ApiSchemas.SocialInvitation, {
+          method: "GET",
+          path: `/api/v1/room-invitations/${segment(invitationId)}`,
+        }),
+      accept: (invitationId: string) =>
+        requestJson(ApiSchemas.RoomJoined, {
+          method: "PUT",
+          path: `/api/v1/room-invitations/${segment(invitationId)}/acceptance`,
+        }),
+      endInvitation: (invitationId: string) =>
+        requestVoid({
+          method: "DELETE",
+          path: `/api/v1/room-invitations/${segment(invitationId)}`,
+        }),
+    },
+    tasteBlends: {
+      list: (query?: { readonly limit?: number; readonly offset?: number }) =>
+        requestJson(ApiSchemas.MyTasteBlends, {
+          method: "GET",
+          path: "/api/v1/taste-blends",
+          query,
+        }),
+      invite: (body: { readonly recipientUsername: string }) =>
+        requestJson(ApiSchemas.TasteBlendCreated, {
+          method: "POST",
+          path: "/api/v1/taste-blends",
+          body,
+        }),
+      invitation: (blendId: string) =>
+        requestJson(ApiSchemas.SocialInvitation, {
+          method: "GET",
+          path: `/api/v1/taste-blends/${segment(blendId)}`,
+        }),
+      accept: (blendId: string) =>
+        requestVoid({
+          method: "PUT",
+          path: `/api/v1/taste-blends/${segment(blendId)}/acceptance`,
+        }),
+      revoke: (blendId: string) =>
+        requestVoid({ method: "DELETE", path: `/api/v1/taste-blends/${segment(blendId)}` }),
+      result: (blendId: string) =>
+        requestJson(ApiSchemas.TasteBlendResult, {
+          method: "GET",
+          path: `/api/v1/taste-blends/${segment(blendId)}/result`,
+        }),
+    },
+  };
+
   const system = {
     health: () => requestJson(ApiSchemas.Health, { method: "GET", path: "/health" }),
     version: () => requestJson(ApiSchemas.Version, { method: "GET", path: "/version" }),
@@ -668,6 +739,7 @@ export const createClient = (options: ClientOptions) => {
     plugins,
     jobs,
     urls,
+    social,
     system,
   };
 };

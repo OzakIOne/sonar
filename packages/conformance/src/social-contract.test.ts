@@ -1,8 +1,7 @@
-import { readFileSync } from "node:fs";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { expect, expectTypeOf, test } from "vitest";
-import { parse } from "yaml";
-import type { components, operations } from "./p5-openapi/generated.ts";
+import type { components, operations } from "../../api-client/src/generated.ts";
+import { loadContract, validateResponse } from "./contract.ts";
 
 type Schemas = components["schemas"];
 
@@ -29,63 +28,10 @@ const insufficient = {
   basis: "favorites",
 } satisfies Schemas["TasteBlendInsufficientSignal"];
 
-const draftUrl = new URL("../../../docs/spec/contract/p5-openapi.draft.yaml", import.meta.url);
-const readYaml = (url: URL): unknown => parse(readFileSync(url, "utf8"));
-const isYamlObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-const yamlEntries = (value: unknown) => {
-  if (!isYamlObject(value)) throw new Error("Expected an OpenAPI object");
-  return Object.entries(value);
-};
-const draft = Object.fromEntries(yamlEntries(readYaml(draftUrl)));
 const ajv = new Ajv2020({ strict: false, validateFormats: false });
-ajv.addSchema(draft, "draft");
+ajv.addSchema(loadContract(), "contract");
 const validateQueueBody = ajv.compile({
-  $ref: "draft#/paths/~1api~1v1~1rooms~1{roomId}/patch/requestBody/content/application~1json/schema",
-});
-
-const responseLocations = {
-  listMyRooms: "/rooms/get",
-  createRoom: "/rooms/post",
-  getRoom: "/rooms~1{roomId}/get",
-  getRoomInvitation: "/room-invitations~1{invitationId}/get",
-  mutateRoomQueue: "/rooms~1{roomId}/patch",
-  listMyTasteBlends: "/taste-blends/get",
-  inviteTasteBlend: "/taste-blends/post",
-  getTasteBlendInvitation: "/taste-blends~1{blendId}/get",
-  getTasteBlendResult: "/taste-blends~1{blendId}~1result/get",
-} satisfies Partial<Record<keyof operations, string>>;
-
-const validateResponse = (
-  operationId: keyof typeof responseLocations,
-  status: number,
-  body: unknown,
-  contentType = "application/json",
-) => {
-  const location = responseLocations[operationId].replace(/^\//, "~1");
-  const content = contentType.replace("/", "~1");
-  const validate = ajv.compile({
-    $ref: `draft#/paths/~1api~1v1${location}/responses/${status}/content/${content}/schema`,
-  });
-  return { kind: validate(body) ? "valid" : "invalid" };
-};
-
-test("P5 paths are absent from the served contract and reused components match it", () => {
-  const stable = Object.fromEntries(yamlEntries(readYaml(new URL("openapi.yaml", draftUrl))));
-  const stablePaths = Object.fromEntries(yamlEntries(stable["paths"]));
-  for (const [path] of yamlEntries(draft["paths"])) {
-    expect(stablePaths[path], path).toBeUndefined();
-  }
-  const stableComponents = Object.fromEntries(yamlEntries(stable["components"]));
-  for (const [kind, components] of yamlEntries(draft["components"])) {
-    const stableGroup = Object.fromEntries(yamlEntries(stableComponents[kind] ?? {}));
-    for (const [name, component] of yamlEntries(components)) {
-      if (Object.hasOwn(stableGroup, name)) {
-        expect(component, `${kind}/${name}`).toEqual(stableGroup[name]);
-      }
-    }
-  }
-  expect(draft["security"]).toEqual(stable["security"]);
+  $ref: "contract#/paths/~1api~1v1~1rooms~1{roomId}/patch/requestBody/content/application~1json/schema",
 });
 
 test("queue request selects one edit by entry ID and requires a version", () => {
@@ -98,6 +44,7 @@ test("queue request selects one edit by entry ID and requires a version", () => 
     { kind: "move", entryId: id(3), beforeEntryId: null },
     { kind: "move", entryId: id(3), beforeEntryId: id(5) },
     { kind: "remove", entryId: id(3) },
+    { kind: "claim", entryId: id(3) },
   ];
   for (const edit of edits) expect(validateQueueBody({ expectedVersion: 1, edit })).toBe(true);
   for (const request of [
@@ -108,6 +55,8 @@ test("queue request selects one edit by entry ID and requires a version", () => 
     { expectedVersion: 1, edit: { kind: "remove", index: 0 } },
     { expectedVersion: 1, edit: { kind: "remove", entryId: id(3), trackId: id(4) } },
     { expectedVersion: 1, edit: { kind: "play", entryId: id(3) } },
+    { expectedVersion: 1, edit: { kind: "claim" } },
+    { expectedVersion: 1, edit: { kind: "claim", entryId: id(3), beforeEntryId: null } },
   ]) {
     expect(validateQueueBody(request)).toBe(false);
   }

@@ -28,6 +28,10 @@ EXPECTED = %w[
   /api/v1/playback/players /api/v1/playback/offers /api/v1/playback/offers/{offerId}
   /api/v1/playback/offers/{offerId}/request /api/v1/playback/offers/{offerId}/confirmation
   /api/v1/playback/offers/{offerId}/command /api/v1/playback/events
+  /api/v1/rooms /api/v1/rooms/{roomId} /api/v1/room-invitations/{invitationId}
+  /api/v1/room-invitations/{invitationId}/acceptance /api/v1/taste-blends
+  /api/v1/taste-blends/{blendId} /api/v1/taste-blends/{blendId}/acceptance
+  /api/v1/taste-blends/{blendId}/result
   /health /version /openapi.json /share/{token}
 ].freeze
 

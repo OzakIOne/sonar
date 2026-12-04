@@ -347,6 +347,136 @@ export const PlaybackRemoteCommandAck = Schema.Struct({
   action: PlaybackRemoteAction,
 });
 
+export const SocialPeer = Schema.Struct({
+  id: Uuid,
+  displayName: Schema.String,
+});
+
+export const SocialInvitation = Schema.Struct({
+  inviter: SocialPeer,
+  expiresAt: Timestamp,
+});
+
+export const MyHostedRoom = Schema.Struct({
+  kind: Schema.Literal("hosted"),
+  roomId: Uuid,
+  invitationId: Schema.NullOr(Uuid),
+});
+
+export const MyPendingRoomInvitation = Schema.Struct({
+  kind: Schema.Literal("pending_invitation"),
+  invitationId: Uuid,
+  inviter: SocialPeer,
+  expiresAt: Timestamp,
+});
+
+export const MyGuestRoom = Schema.Struct({
+  kind: Schema.Literal("guest"),
+  roomId: Uuid,
+  invitationId: Uuid,
+});
+
+export const MyRooms = Schema.Struct({
+  items: Schema.mutable(
+    Schema.Array(Schema.Union([MyHostedRoom, MyPendingRoomInvitation, MyGuestRoom])),
+  ),
+  total: Schema.Number,
+  limit: Schema.Number,
+  offset: Schema.Number,
+});
+
+export const RoomCreated = Schema.Struct({
+  roomId: Uuid,
+  invitationId: Uuid,
+  expiresAt: Timestamp,
+});
+
+export const RoomJoined = Schema.Struct({
+  roomId: Uuid,
+});
+
+export const RoomQueueEntry = Schema.Struct({
+  entryId: Uuid,
+  trackId: Uuid,
+});
+
+export const Room = Schema.Struct({
+  roomId: Uuid,
+  host: SocialPeer,
+  guest: Schema.NullOr(SocialPeer),
+  queueVersion: Schema.Number,
+  queue: Schema.mutable(Schema.Array(RoomQueueEntry)),
+});
+
+export const RoomQueueEdit = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("append"), trackId: Uuid }),
+  Schema.Struct({
+    kind: Schema.Literal("move"),
+    entryId: Uuid,
+    beforeEntryId: Schema.NullOr(Uuid),
+  }),
+  Schema.Struct({ kind: Schema.Literal("remove"), entryId: Uuid }),
+  Schema.Struct({ kind: Schema.Literal("claim"), entryId: Uuid }),
+]);
+
+export const RoomQueueMutation = Schema.Struct({
+  expectedVersion: Schema.Number,
+  edit: RoomQueueEdit,
+});
+
+export const MySentTasteBlendInvitation = Schema.Struct({
+  kind: Schema.Literal("pending_sent"),
+  blendId: Uuid,
+  expiresAt: Timestamp,
+});
+
+export const MyReceivedTasteBlendInvitation = Schema.Struct({
+  kind: Schema.Literal("pending_received"),
+  blendId: Uuid,
+  inviter: SocialPeer,
+  expiresAt: Timestamp,
+});
+
+export const MyActiveTasteBlend = Schema.Struct({
+  kind: Schema.Literal("active"),
+  blendId: Uuid,
+  peer: SocialPeer,
+});
+
+export const MyTasteBlends = Schema.Struct({
+  items: Schema.mutable(
+    Schema.Array(
+      Schema.Union([
+        MySentTasteBlendInvitation,
+        MyReceivedTasteBlendInvitation,
+        MyActiveTasteBlend,
+      ]),
+    ),
+  ),
+  total: Schema.Number,
+  limit: Schema.Number,
+  offset: Schema.Number,
+});
+
+export const TasteBlendCreated = Schema.Struct({
+  blendId: Uuid,
+  expiresAt: Timestamp,
+});
+
+export const TasteBlendReady = Schema.Struct({
+  state: Schema.Literal("ready"),
+  basis: Schema.Literal("favorites"),
+  scorePercent: Schema.Number,
+  trackIds: Schema.mutable(Schema.Array(Uuid)),
+});
+
+export const TasteBlendInsufficientSignal = Schema.Struct({
+  state: Schema.Literal("insufficient_signal"),
+  basis: Schema.Literal("favorites"),
+});
+
+export const TasteBlendResult = Schema.Union([TasteBlendReady, TasteBlendInsufficientSignal]);
+
 export const AlbumDetail = Schema.Struct({
   ...Album.fields,
   tracks: Schema.mutable(Schema.Array(Track)),
@@ -685,6 +815,15 @@ type _OpenApiChecks = RequireAllTrue<
       typeof PlaybackRemoteCommandAck.Type,
       OpenApiSchemas["PlaybackRemoteCommandAck"]
     >,
+    AssertCompatible<typeof SocialInvitation.Type, OpenApiSchemas["SocialInvitation"]>,
+    AssertCompatible<typeof MyRooms.Type, OpenApiSchemas["MyRooms"]>,
+    AssertCompatible<typeof RoomCreated.Type, OpenApiSchemas["RoomCreated"]>,
+    AssertCompatible<typeof RoomJoined.Type, OpenApiSchemas["RoomJoined"]>,
+    AssertCompatible<typeof Room.Type, OpenApiSchemas["Room"]>,
+    AssertCompatible<typeof RoomQueueMutation.Type, OpenApiSchemas["RoomQueueMutation"]>,
+    AssertCompatible<typeof MyTasteBlends.Type, OpenApiSchemas["MyTasteBlends"]>,
+    AssertCompatible<typeof TasteBlendCreated.Type, OpenApiSchemas["TasteBlendCreated"]>,
+    AssertCompatible<typeof TasteBlendResult.Type, OpenApiSchemas["TasteBlendResult"]>,
   ]
 >;
 export type OpenApiSchemaProof = _OpenApiChecks;

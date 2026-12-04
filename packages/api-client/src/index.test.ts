@@ -172,3 +172,37 @@ test("exposes playback URLs without fetching", () => {
   );
   expect(client.urls.cover("album", "c1")).toBe("http://server/api/v1/cover/album/c1");
 });
+
+test("sends the room edit key with CSRF and decodes room and taste results", async () => {
+  const roomId = "018bcfe5-8f4a-7c3e-9b2a-000000000001";
+  const fake = fakeFetch((captured) => {
+    if (captured.url.endsWith("/api/v1/auth/login")) {
+      return json({ user: validUser, csrfToken: "csrf-room" });
+    }
+    if (captured.method === "PATCH") return new Response(null, { status: 204 });
+    if (captured.url.endsWith("/result"))
+      return json({ state: "insufficient_signal", basis: "favorites" });
+    return json({
+      roomId,
+      host: { id: roomId, displayName: "Host" },
+      guest: null,
+      queueVersion: 2,
+      queue: [{ entryId: roomId, trackId: roomId }],
+    });
+  });
+  const client = createClient({ baseUrl: "http://server", fetch: fake.fetch });
+  await client.auth.login({ username: "owner", password: "pw" });
+  await client.social.rooms.mutateQueue({
+    roomId,
+    idempotencyKey: "6f1c2a4e-3b5d-4c7e-8f90-123456789abc",
+    body: { expectedVersion: 1, edit: { kind: "append", trackId: roomId } },
+  });
+  expect(fake.calls[1]?.url).toBe(`http://server/api/v1/rooms/${roomId}`);
+  expect(fake.calls[1]?.headers["idempotency-key"]).toBe("6f1c2a4e-3b5d-4c7e-8f90-123456789abc");
+  expect(fake.calls[1]?.headers["x-sonar-csrf"]).toBe("csrf-room");
+  expect((await client.social.rooms.get(roomId)).queueVersion).toBe(2);
+  expect(await client.social.tasteBlends.result(roomId)).toEqual({
+    state: "insufficient_signal",
+    basis: "favorites",
+  });
+});

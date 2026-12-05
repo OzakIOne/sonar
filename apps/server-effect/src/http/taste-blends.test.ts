@@ -252,9 +252,9 @@ describe("P5 taste blend HTTP contract", () => {
     await expectNotFound(await accept(harness.guest, cancelled));
   });
 
-  test("unknown, self and differently cased recipients get the same response and no recipient", async () => {
+  test("unknown and self recipients get the same response as a known one, matched without case", async () => {
     const shapes = new Set<string>();
-    for (const recipientUsername of ["guest", "nobody-here", "host", "GUEST"]) {
+    for (const recipientUsername of ["guest", "nobody-here", "host", "GUEST", "HOST"]) {
       const response = await send(
         request("POST", "/api/v1/taste-blends", {
           actor: harness.host,
@@ -269,7 +269,13 @@ describe("P5 taste blend HTTP contract", () => {
       );
     }
     expect([...shapes]).toEqual(["blendId,expiresAt"]);
-    expect(await listBlends(harness.guest)).toHaveLength(1);
-    expect(await listBlends(harness.host)).toHaveLength(4);
+    expect(await listBlends(harness.guest)).toHaveLength(2);
+    expect(await listBlends(harness.host)).toHaveLength(5);
+  });
+
+  test("a recipient typed with another case is bound and can accept", async () => {
+    const blendId = await invite(harness.host, "GuEsT");
+    expect((await accept(harness.guest, blendId)).status).toBe(204);
+    await expectNotFound(await accept(harness.third, blendId));
   });
 });

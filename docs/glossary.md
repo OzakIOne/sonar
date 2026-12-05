@@ -16,7 +16,7 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Normalisation EBU R128 | `loudnessLufs` / `loudnessPeakDb` | Intensité intégrée (LUFS) et pic vrai (dBTP) mesurés au scan via `ffmpeg` pour aligner le niveau perçu vers -14 LUFS sans écrêtage. |
 | Favori de piste | `favorite` | Relation privée entre un compte et une piste. Ce n'est ni un tag ni un téléchargement. |
 | Salon privé | `room` | Session d'écoute sur invitation dans laquelle deux comptes modifient une même file à venir. Seul l'hôte joue l'audio. |
-| Invitation de salon | `room invitation` | Unique invitation d'un salon, liée au nom de compte exact saisi par l'hôte. Elle expire une heure après sa création si personne ne l'accepte. Son identifiant ne donne aucun droit. |
+| Invitation de salon | `room invitation` | Unique invitation d'un salon, liée au compte dont le nom correspond, sans tenir compte de la casse, à celui saisi par l'hôte. Elle expire une heure après sa création si personne ne l'accepte. Son identifiant ne donne aucun droit. |
 | Entrée de file partagée | `room queue entry` | Occurrence d'une piste dans la file d'un salon, avec un identifiant propre. Une même piste peut avoir plusieurs entrées. |
 | Version de file | `queue version` | Compteur du salon, augmenté de un à chaque modification acceptée. Une modification fondée sur une autre version est refusée avec un conflit. |
 | Réservation de l'entrée suivante | `claim` | Modification versionnée réservée à l'hôte. Elle retire la première entrée de la file juste avant que l'hôte la joue sur son appareil. |

@@ -92,7 +92,7 @@ test("deux comptes coéditent la file d'un salon, le son reste chez l'hôte", as
   await expect(hostPlayer.locator(".player-title")).toHaveText("Nuit Blanche (Remix)");
 
   await page.goto("/rooms");
-  await page.getByLabel("Nom de compte exact").fill(guest.username);
+  await page.getByLabel("Nom de compte", { exact: true }).fill(guest.username);
   await page.getByRole("button", { name: "Ouvrir le salon" }).click();
   const created = page.locator(".social-created");
   await expect(created).toBeVisible();
@@ -214,7 +214,7 @@ test("deux comptes coéditent la file d'un salon, le son reste chez l'hôte", as
     await expect(page).toHaveURL(/\/rooms$/);
     await expect(page.getByText("Aucun salon pour l'instant")).toBeVisible();
 
-    await page.getByLabel("Nom de compte exact").fill(guest.username);
+    await page.getByLabel("Nom de compte", { exact: true }).fill(guest.username);
     await page.getByRole("button", { name: "Ouvrir le salon" }).click();
     await page.locator(".social-created").getByRole("link", { name: "Ouvrir le salon" }).click();
     await expect(page.getByText("Vous animez ce salon.")).toBeVisible();
@@ -294,7 +294,7 @@ test("une fusion de goûts exige deux consentements et disparaît à la révocat
 
   await page.goto("/blends");
   await expect(page.getByText(/peuvent révéler vos préférences/).first()).toBeVisible();
-  await page.getByLabel("Nom de compte exact").fill(peer.username);
+  await page.getByLabel("Nom de compte", { exact: true }).fill(peer.username);
   await page.getByRole("button", { name: "Inviter et autoriser le calcul" }).click();
   await expect(page.getByText("Cochez la case pour autoriser le calcul.")).toBeVisible();
   await page.getByLabel("J'autorise le calcul à partir de mes favoris").check();

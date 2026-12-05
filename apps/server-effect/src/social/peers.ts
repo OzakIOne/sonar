@@ -1,9 +1,5 @@
 import { Effect, Option } from "effect";
-import {
-  findPeers,
-  findUserIdByExactUsername,
-  type PeerRow,
-} from "../repositories/social-accounts.ts";
+import { findPeers, findUserIdByUsername, type PeerRow } from "../repositories/social-accounts.ts";
 
 export const INVITATION_TTL_MS = 60 * 60 * 1000;
 
@@ -33,6 +29,6 @@ export const resolveRecipient = Effect.fn("Social.resolveRecipient")(function* (
   readonly senderId: string;
   readonly recipientUsername: string;
 }) {
-  const found = yield* findUserIdByExactUsername(input.recipientUsername);
+  const found = yield* findUserIdByUsername(input.recipientUsername);
   return Option.isSome(found) && found.value !== input.senderId ? found.value : null;
 });

@@ -276,7 +276,7 @@ describe("P5 room HTTP contract with host, guest and third account", () => {
   test("protect the directory: known, unknown and self recipients look identical to the host", async () => {
     const shapes: Array<ReadonlyArray<string>> = [];
     const previews: Array<Record<string, unknown>> = [];
-    for (const recipientUsername of ["guest", "nobody-here", "host", "GUEST"]) {
+    for (const recipientUsername of ["guest", "nobody-here", "host", "GUEST", "HOST"]) {
       const response = await send(
         request("POST", "/api/v1/rooms", { actor: harness.host, body: { recipientUsername } }),
       );
@@ -295,7 +295,7 @@ describe("P5 room HTTP contract with host, guest and third account", () => {
     expect(new Set(previews.map((preview) => JSON.stringify(preview))).size).toBe(1);
     expect(JSON.stringify(previews)).not.toContain(harness.guest.userId);
     const guestList = await listRooms(harness.guest);
-    expect(guestList.total).toBe(1);
+    expect(guestList.total).toBe(2);
     await expectProblem(
       await send(
         request("POST", "/api/v1/rooms", { actor: harness.host, body: { recipientUsername: "" } }),
@@ -303,6 +303,17 @@ describe("P5 room HTTP contract with host, guest and third account", () => {
       400,
       "invalid_request",
     );
+  });
+
+  test("a recipient typed with another case is bound and can accept", async () => {
+    const room = await createRoom("GuEsT");
+    const accepted = await send(
+      request("PUT", `/api/v1/room-invitations/${room.invitationId}/acceptance`, {
+        actor: harness.guest,
+      }),
+    );
+    expect(accepted.status).toBe(200);
+    expect((await readRoom(room.roomId, harness.guest)).body["roomId"]).toBe(room.roomId);
   });
 
   test("distinguish occurrences of the same track by entry ID", async () => {

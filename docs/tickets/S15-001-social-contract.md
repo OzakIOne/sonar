@@ -12,6 +12,7 @@ Défauts trouvés pendant l'implémentation et corrigés dans le contrat gelé :
 - Un invité qui tente de fermer le salon reçoit `404`, conformément à la réponse `SocialNotFound` (opération non accessible), et non `403`.
 - La section `requestBodies` n'existe pas dans le contrat servi : le corps `SocialRecipient` est déclaré directement dans les deux opérations.
 - La description de `getRoom` recommande une interrogation toutes les 3 secondes environ.
+- Après l'intégration, la recherche du destinataire (`createRoom`, `inviteTasteBlend`) ignore la casse, comme la connexion : `users.username` est unique en `COLLATE NOCASE`, donc « Lea » ne peut désigner que « lea ». Le contrat 1.2.0 garde son numéro ; seules les descriptions changent. Un nom inconnu ou celui de l'émetteur, quelle que soit sa casse, reçoit toujours la même réponse `201` sans destinataire.
 
 ## Provisionnement des comptes de test
 

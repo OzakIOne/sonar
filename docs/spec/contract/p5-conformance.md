@@ -19,7 +19,8 @@ Préparer une base isolée avec trois comptes : l'hôte, l'invité et un tiers. 
 | Créer et accepter | L'hôte crée le salon. Avant acceptation, le destinataire ne voit qu'un aperçu privé de l'invitation. Après acceptation, les deux comptes lisent la même file. |
 | Protéger l'invitation | Un tiers avec les identifiants ne peut ni accepter, ni lire, ni modifier. Un compte anonyme est refusé. Un jeton CSRF absent ou invalide n'autorise aucune mutation. |
 | Retrouver un salon | Dans une nouvelle session sans identifiant local, l'hôte et l'invité retrouvent les identifiants nécessaires pour fermer, quitter ou révoquer. Le tiers ne voit rien. |
-| Protéger l'annuaire | Créer avec un nom connu, inconnu ou identique à l'émetteur renvoie le même statut et la même forme à l'émetteur. Son aperçu n'expose aucun identifiant du destinataire. |
+| Protéger l'annuaire | Créer avec un nom connu, inconnu ou identique à l'émetteur, quelle que soit sa casse, renvoie le même statut et la même forme à l'émetteur. Son aperçu n'expose aucun identifiant du destinataire. |
+| Ignorer la casse | Un nom saisi avec une autre casse (`P5-Guest` pour `p5-guest`) lie l'invitation au compte, qui peut l'accepter. |
 | Distinguer les occurrences | Ajouter deux fois la même piste avec des opérations distinctes. Déplacer puis retirer une occurrence ; l'autre ne bouge pas. |
 | Départager deux écritures | Faire modifier une même version par les deux membres. Un seul changement s'applique. L'autre client reçoit un conflit, relit la file et peut réessayer sur la bonne version. |
 | Rejouer sans doublon | Répéter une mutation réussie, même après une nouvelle version. L'état n'évolue pas une deuxième fois. Réutiliser la clé avec un autre corps échoue. |

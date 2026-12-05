@@ -267,7 +267,12 @@ export const runSocialChecks = async (input: SocialSuiteInput): Promise<void> =>
   await input.check("social: known, unknown and self recipients get the same answer", async () => {
     const shapes = new Set<string>();
     const previews = new Set<string>();
-    for (const recipient of ["p5-guest", "nobody-at-all", "conformance"]) {
+    for (const recipient of [
+      "p5-guest",
+      "nobody-at-all",
+      input.owner.username,
+      input.owner.username.toUpperCase(),
+    ]) {
       const room = await createRoom(recipient);
       shapes.add(JSON.stringify(Object.keys(room).sort()));
       const preview = await call("GET", `/api/v1/room-invitations/${room.invitationId}`, {
@@ -276,6 +281,16 @@ export const runSocialChecks = async (input: SocialSuiteInput): Promise<void> =>
       previews.add(JSON.stringify({ ...asRecord(preview.json), expiresAt: "-" }));
     }
     assert(shapes.size === 1 && previews.size === 1, "creation discloses the recipient lookup");
+  });
+
+  await input.check("social: the recipient username matches without regard to case", async () => {
+    const room = await createRoom("P5-Guest");
+    const accepted = await call("PUT", `/api/v1/room-invitations/${room.invitationId}/acceptance`, {
+      actor: required(actors.guest),
+    });
+    expectStatus(accepted, 200, "accept a differently cased invitation");
+    expectSchema("acceptRoomInvitation", accepted);
+    assert(asRecord(accepted.json)["roomId"] === room.roomId, "accept returned another room");
   });
 
   await input.check("social: rooms are recovered from a fresh session", async () => {

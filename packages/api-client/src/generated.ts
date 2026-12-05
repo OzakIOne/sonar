@@ -1539,7 +1539,7 @@ export interface paths {
         put?: never;
         /**
          * Open a private room and issue its one invitation.
-         * @description The caller is the host. The room starts with an empty upcoming queue at version 1. Its one invitation can admit one guest. Its expiry is one hour after creation. The host shares the invitation ID privately out of band. Creating or previewing an invitation does not join the room. The recipient lookup uses the exact username. An unknown, inactive or self recipient creates the same 201 response but binds no recipient, including if the username later becomes valid. Never expose the lookup outcome to the host before an eligible recipient accepts. The host may close the room and start a different room to invite another account.
+         * @description The caller is the host. The room starts with an empty upcoming queue at version 1. Its one invitation can admit one guest. Its expiry is one hour after creation. The host shares the invitation ID privately out of band. Creating or previewing an invitation does not join the room. The recipient lookup matches the username case-insensitively, like login; usernames are unique without regard to case, so the match is never ambiguous. An unknown, inactive or self recipient creates the same 201 response but binds no recipient, including if the username later becomes valid. Never expose the lookup outcome to the host before an eligible recipient accepts. The host may close the room and start a different room to invite another account.
          */
         post: operations["createRoom"];
         delete?: never;
@@ -1644,7 +1644,7 @@ export interface paths {
         put?: never;
         /**
          * Invite a second account to a private taste blend.
-         * @description This action records only the sender's explicit consent. Both accounts consent independently to use their current available favorites and see the resulting selection and aggregate score. Those outputs can reveal preferences even without raw favorites. Explain that before each action. Room membership never implies consent. The invitation expires after one hour if not accepted. The sender shares its ID privately out of band. Use the same exact username lookup and non-disclosing creation response as for rooms. An unbound invitation cannot later acquire a recipient.
+         * @description This action records only the sender's explicit consent. Both accounts consent independently to use their current available favorites and see the resulting selection and aggregate score. Those outputs can reveal preferences even without raw favorites. Explain that before each action. Room membership never implies consent. The invitation expires after one hour if not accepted. The sender shares its ID privately out of band. Use the same case-insensitive username lookup and non-disclosing creation response as for rooms. An unbound invitation cannot later acquire a recipient.
          */
         post: operations["inviteTasteBlend"];
         delete?: never;
@@ -1873,7 +1873,7 @@ export interface components {
             action: components["schemas"]["PlaybackRemoteAction"];
         };
         SocialRecipient: {
-            /** @description Exact username of an existing account. Not a display name. */
+            /** @description Username of an existing account, matched case-insensitively. Not a display name. */
             recipientUsername: string;
         };
         SocialPeer: {

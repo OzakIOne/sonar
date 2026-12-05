@@ -8,9 +8,10 @@ Sur **Découverte**, ouvrir **Mon mix de la semaine** pour trouver des pistes de
 
 ## Proposition
 
-- Un mix personnel par semaine ISO UTC, à partir des 28 jours complets précédant le lundi. L'historique est toujours limité au compte de la session. Cette fenêtre exclut les écoutes de la semaine en cours : deux consultations à la même semaine utilisent la même période.
-- Les tags effectifs des pistes écoutées servent de signal, y compris les tags hérités pertinents. La bibliothèque et les tags peuvent changer : à données identiques le résultat ne bouge pas, mais retirer une piste de la bibliothèque la retire du mix.
-- Privilégier la redécouverte de pistes de la bibliothèque peu ou pas écoutées dans la fenêtre. Quand le signal ne suffit pas, expliquer le cas et renvoyer vers la bibliothèque ; pas de recommandation à partir des écoutes d'un autre compte.
+- Un mix personnel par semaine ISO UTC. Le lundi à minuit est la borne exclusive ; le profil utilise les 56 jours précédents, au plus 1 000 écoutes admissibles par date puis identifiant décroissants. Les dates sont comparées en tant qu'instants, y compris les entrées historiques avec fraction de seconde ou décalage. Une écoute est admissible si elle atteint le seuil local du scrobble ; sa livraison à un service externe ne compte pas.
+- Les 12 meilleurs tags visibles de genre et d'humeur servent de signal. Chaque piste écoutée compte une fois par tag, avec héritage album et artistes, sans expansion des parents. Les égalités du profil se départagent par identifiant de tag.
+- Évaluer jusqu'à 2 000 pistes locales non manquantes ajoutées avant le lundi, par date d'ajout décroissante puis identifiant croissant. Écarter les pistes écoutées par le compte pendant les 28 jours précédents, même si l'écoute n'est pas dans l'échantillon du profil. Additionner les poids des tags correspondants, écarter les scores nuls, puis départager par identifiant de piste. Garder jusqu'à 30 titres sans doublon. Le choix du pool limite le coût du classement, mais ne couvre pas toute une grosse bibliothèque.
+- Si aucun tag retenu n'est disponible, indiquer un signal insuffisant ; si le profil existe mais n'a pas de résultat, expliquer l'absence de candidat. À données identiques le résultat ne bouge pas. Des écoutes antidatées, des tags modifiés ou des suppressions peuvent faire évoluer la sélection dans la même semaine.
 - Pas de découverte distante, d'acquisition, de publication, d'envoi des écoutes à un service externe, de cache persistant ou de job planifié dans la première tranche.
 
 ## Piste de vérification
@@ -18,4 +19,8 @@ Sur **Découverte**, ouvrir **Mon mix de la semaine** pour trouver des pistes de
 - Construire deux comptes avec des historiques distincts ; comparer les mixes sans partager les données d'écoute. Un appel sans session doit être refusé si une route dédiée est retenue.
 - Figer la date de test : vérifier le changement de semaine, les bords de fenêtre, l'héritage des tags, les égalités, l'exclusion des pistes manquantes et l'absence de doublons.
 - Vérifier les états prêt, sans signal, sans candidat, erreur. Vérifier qu'un clic de lecture met les pistes dans le bon ordre et que consulter seul le mix ne lance pas l'audio.
-- Comparer une approche qui réutilise le contrat actuel avec un agrégat serveur avant d'ajouter une route. Si une nouvelle opération est nécessaire, la faire relire avant l'implémentation.
+## Choix d'architecture proposé
+
+La réutilisation de l'historique, des tags de piste et de la recherche fournit une approximation sans nouvelle route. Elle demande de paginer les écoutes et de charger plusieurs pistes ; la recherche élargit aussi les correspondances aux descendants des tags. Elle ne donne donc pas le même classement et rend plus difficile de borner le coût du parcours.
+
+La [route proposée](../contract/p6-weekly-mix.draft.yaml) agrège côté serveur et ne transmet que la semaine, l'état et un résumé des pistes. Aucun chemin source, historique, score intermédiaire ou donnée d'un autre compte n'est renvoyé. Elle reste hors du contrat servi jusqu'à revue.

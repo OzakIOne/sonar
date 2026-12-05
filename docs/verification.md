@@ -16,6 +16,10 @@ Dans le workspace isolé `p6-weekly-mix`, `VITEST_MAX_WORKERS=4 pnpm check` : 54
 
 Intégration du 5 décembre 2026 (recherches récentes, A2, P5, Subsonic) : `pnpm check` passe 637 tests, `pnpm e2e` 72 tests Chromium, `pnpm e2e:pwa` quatre tests, et la conformité Effect 54 contrôles sur 54 sur une base neuve. Pas de résultat Go ni de déploiement.
 
+### Revue A2 (comptes famille)
+
+Branche `a2/family-review`, 5 décembre 2026, après les correctifs de la revue indépendante : `VITEST_MAX_WORKERS=4 pnpm check` passe 643 tests sur 643 (106 fichiers), zéro avertissement de lint typé ou Effect, format conforme, contrat valide. Conformité Effect : 54 contrôles sur 54 sur une base neuve, backend jetable sur `SONAR_PORT=19720` avec un dossier sous `/tmp/claude-501/`, arrêté ensuite ; le contrôle `family: a password reset revokes the member session` vérifie aussi le refus du mot de passe Subsonic (erreur 44). `SONAR_E2E_BACKEND_PORT=18580 SONAR_E2E_WEB_PORT=13500 pnpm exec playwright test apps/web/e2e/family.spec.ts apps/web/e2e/a11y.spec.ts` : 16 tests Chromium passent. Pas de résultat Go.
+
 La conformité Effect passe 35 contrôles sur 35 sur une base isolée, dont l'égalité de `/openapi.json` avec le contrat gelé et le GET privé sans historique. Pas de résultat Go ni de déploiement.
 
 ## Conformance (juge du contrat)

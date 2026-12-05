@@ -26,6 +26,8 @@ describe("settings-search", () => {
     expect([...visibleSettingsItems("crossfade")]).toEqual(["playback.transitions"]);
     expect([...visibleSettingsItems("lastfm")]).toEqual(["scrobbling.lastfm"]);
     expect([...visibleSettingsItems("backup json")]).toEqual(["library.export"]);
+    expect([...visibleSettingsItems("subsonic")]).toEqual(["account.subsonic"]);
+    expect([...visibleSettingsItems("mot de passe feishin")]).toEqual(["account.subsonic"]);
 
     const volumeMatches = visibleSettingsItems("volume");
     expect(hasAnySetting(volumeMatches, ["playback.volumeBoost", "playback.normalization"])).toBe(

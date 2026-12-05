@@ -22,6 +22,7 @@ import { SettingsNormalization } from "./settings-normalization.ts";
 import { SettingsNotifications } from "./settings-notifications.ts";
 import { SettingsShortcuts } from "./settings-shortcuts.ts";
 import { SettingsSleepTimer } from "./settings-sleep-timer.ts";
+import { SettingsSubsonic } from "./settings-subsonic.ts";
 import { SettingsTransitions } from "./settings-transitions.ts";
 import { SettingsVolumeBoost } from "./settings-volume-boost.ts";
 
@@ -339,7 +340,7 @@ const SettingsPageNoDeps = SettingsPageDef.make({
     const visible = visibleSettingsItems(model.searchQuery);
     const trimmedSearch = model.searchQuery.trim();
     const isFiltering = trimmedSearch.length > 0;
-    const showAccount = visible.has("account");
+    const showAccount = hasAnySetting(visible, ["account", "account.subsonic"]);
     const showPlayback = hasAnySetting(visible, [
       "playback.autoplay",
       "playback.sleepTimer",
@@ -418,41 +419,43 @@ const SettingsPageNoDeps = SettingsPageDef.make({
             .class("settings-section")
             .children(
               h.h2(t("settings.account")),
-              h.div
-                .class("panel")
-                .children(
-                  model.username === null
-                    ? h.div
-                        .class("row")
-                        .children(
-                          h.div
-                            .class("title")
-                            .children(
-                              h.span(t("settings.account")),
-                              h.small(t("settings.account.signedOut")),
-                            ),
-                          h.a
-                            .class("btn btn-primary btn-sm")
-                            .attr("href", "/login")
-                            .children(t("settings.account.signIn")),
-                        )
-                    : h.div
-                        .class("row")
-                        .children(
-                          h.div
-                            .class("title")
-                            .children(
-                              h.span(t("settings.account.signedInAs", { name: model.username })),
-                              h.small(t("settings.account.hint")),
-                            ),
-                          h.button
-                            .attr("type", "button")
-                            .class("btn btn-danger btn-sm")
-                            .disabled(h.isRunning(SignOutCommand))
-                            .on("click", SettingsPageMessage.ClickedSignOut())
-                            .children(t("auth.signOut")),
-                        ),
-                ),
+              visible.has("account") &&
+                h.div
+                  .class("panel")
+                  .children(
+                    model.username === null
+                      ? h.div
+                          .class("row")
+                          .children(
+                            h.div
+                              .class("title")
+                              .children(
+                                h.span(t("settings.account")),
+                                h.small(t("settings.account.signedOut")),
+                              ),
+                            h.a
+                              .class("btn btn-primary btn-sm")
+                              .attr("href", "/login")
+                              .children(t("settings.account.signIn")),
+                          )
+                      : h.div
+                          .class("row")
+                          .children(
+                            h.div
+                              .class("title")
+                              .children(
+                                h.span(t("settings.account.signedInAs", { name: model.username })),
+                                h.small(t("settings.account.hint")),
+                              ),
+                            h.button
+                              .attr("type", "button")
+                              .class("btn btn-danger btn-sm")
+                              .disabled(h.isRunning(SignOutCommand))
+                              .on("click", SettingsPageMessage.ClickedSignOut())
+                              .children(t("auth.signOut")),
+                          ),
+                  ),
+              visible.has("account.subsonic") && SettingsSubsonic(h, {}),
             ),
         showPlayback &&
           h.div

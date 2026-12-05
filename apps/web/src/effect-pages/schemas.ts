@@ -76,6 +76,8 @@ export {
   ShareLinkList,
   ShareTargetType,
   SpecialFilter,
+  SubsonicPassword,
+  SubsonicSettings,
   Tag,
   TagList,
   TagSource,

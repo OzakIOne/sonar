@@ -1,5 +1,6 @@
 export type SettingsItemId =
   | "account"
+  | "account.subsonic"
   | "playback.autoplay"
   | "playback.sleepTimer"
   | "playback.notifications"
@@ -39,6 +40,29 @@ export const SETTINGS_SEARCH_ENTRIES: ReadonlyArray<SettingsSearchEntry> = [
       "session",
       "utilisateur",
       "appareil",
+    ],
+  },
+  {
+    id: "account.subsonic",
+    keywords: [
+      "compte",
+      "account",
+      "subsonic",
+      "opensubsonic",
+      "clients",
+      "applications",
+      "apps",
+      "mobile",
+      "symfonium",
+      "feishin",
+      "substreamer",
+      "dsub",
+      "mot de passe",
+      "password",
+      "serveur",
+      "server",
+      "generer",
+      "revoquer",
     ],
   },
   {

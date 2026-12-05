@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { loadContract, validateResponse } from "./contract.ts";
+import { runSocialChecks } from "./social.ts";
 
 const baseUrl = process.env["SONAR_BASE_URL"];
 if (baseUrl === undefined) {
@@ -948,6 +949,12 @@ await check("jobs: scan job is queryable", async () => {
   assert(one.status === 200, `job answered ${one.status}`);
   const missing = await call("GET", "/api/v1/jobs/00000000-0000-7000-8000-000000000999");
   assert(missing.status === 404, `unknown job answered ${missing.status}`);
+});
+
+await runSocialChecks({
+  baseUrl,
+  owner: { username: "conformance", password: "conformance-password" },
+  check,
 });
 
 await check("auth: logout revokes the session", async () => {

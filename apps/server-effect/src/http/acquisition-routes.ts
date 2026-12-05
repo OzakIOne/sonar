@@ -17,7 +17,7 @@ import {
 import { serveFile } from "../media/serve.ts";
 import { originalContentType } from "../media/service.ts";
 import * as acquisitions from "../repositories/acquisitions.ts";
-import { requireCsrf, requireOwner, requireUser, sessionToken } from "./guards.ts";
+import { requireOwner, requireOwnerSession, requireUser } from "./guards.ts";
 import { limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
@@ -40,14 +40,6 @@ const CreateRequest = Schema.Struct({
   providerId: Schema.String,
   query: Schema.optional(Schema.NullOr(Schema.String)),
 });
-
-const requireMutation = (request: HttpServerRequest.HttpServerRequest, config: ServerConfigShape) =>
-  Effect.gen(function* () {
-    const session = yield* requireOwner(request, config);
-    const token = sessionToken(request, config) ?? "";
-    yield* requireCsrf(request, config, token);
-    return session;
-  });
 
 const contentTypeForPath = (filePath: string): string =>
   originalContentType(extname(filePath).replace(/^\./, "").toLowerCase());
@@ -93,7 +85,7 @@ export const createRequestRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireMutation(request, config);
+      const session = yield* requireOwnerSession(request, config);
       const payload = yield* readJson(request);
       const body = yield* Schema.decodeUnknownEffect(CreateRequest)(payload).pipe(
         Effect.mapError(() => httpError(422, "invalid_body", "Invalid acquisition request")),
@@ -190,7 +182,7 @@ export const cancelRequestRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireMutation(request, config);
+      const session = yield* requireOwnerSession(request, config);
       const parts = pathParts(urlOf(request));
       const outcome = yield* cancelAcquisition({
         userId: session.user.id,
@@ -243,7 +235,7 @@ export const clearCacheRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireMutation(request, config);
+      yield* requireOwnerSession(request, config);
       const cleared = yield* clearCache(config);
       return yield* HttpServerResponse.json(cleared);
     }),

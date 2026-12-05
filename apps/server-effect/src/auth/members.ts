@@ -3,6 +3,7 @@ import { SqlClient } from "effect/sql";
 import { httpError } from "../http/problem.ts";
 import { nowIso, uuidv7 } from "../ids.ts";
 import { disconnectPlaybackUser } from "../playback/hub.ts";
+import { deleteUserPlaybackPlayers } from "../repositories/playback-handoff.ts";
 import * as sessions from "../repositories/sessions.ts";
 import * as users from "../repositories/users.ts";
 import { hashPassword } from "./password.ts";
@@ -35,26 +36,24 @@ export const createMember = Effect.fn("Members.create")(function* (input: {
   readonly displayName: string | undefined;
 }) {
   yield* validateCredentials(input.username, input.password);
+  if (input.username.trim() !== input.username) {
+    return yield* Effect.fail(
+      httpError(422, "invalid_body", "username must not start or end with whitespace"),
+    );
+  }
   if (input.displayName !== undefined) yield* validateDisplayName(input.displayName);
   const passwordHash = yield* hashPassword(input.password);
   const id = uuidv7();
-  const sql = yield* SqlClient.SqlClient;
-  yield* sql.withTransaction(
-    Effect.gen(function* () {
-      const existing = yield* users.findUserByUsername(input.username);
-      if (Option.isSome(existing)) {
-        return yield* Effect.fail(httpError(409, "username_taken", "Username is already used"));
-      }
-      yield* users.insertUser({
-        id,
-        username: input.username,
-        displayName: input.displayName ?? input.username,
-        passwordHash,
-        role: "member",
-        createdAt: nowIso(),
-      });
-    }),
-  );
+  const inserted = yield* users.insertMemberIfAvailable({
+    id,
+    username: input.username,
+    displayName: input.displayName ?? input.username,
+    passwordHash,
+    createdAt: nowIso(),
+  });
+  if (!inserted) {
+    return yield* Effect.fail(httpError(409, "username_taken", "Username is already used"));
+  }
   return yield* readListedUser(id);
 });
 
@@ -82,11 +81,12 @@ export const updateMember = Effect.fn("Members.update")(function* (input: {
       }
       if (passwordHash !== undefined) {
         yield* users.updatePasswordHash(input.userId, passwordHash);
-        yield* sessions.revokeUserSessions(input.userId);
+        yield* deleteUserPlaybackPlayers(input.userId);
+        yield* sessions.deleteUserSessions(input.userId);
       }
     }),
   );
-  if (passwordHash !== undefined) disconnectPlaybackUser(input.userId);
+  if (passwordHash !== undefined) yield* Effect.sync(() => disconnectPlaybackUser(input.userId));
   return yield* readListedUser(input.userId);
 });
 
@@ -98,5 +98,5 @@ export const deleteMember = Effect.fn("Members.delete")(function* (userId: strin
       yield* users.deleteMember(userId);
     }),
   );
-  disconnectPlaybackUser(userId);
+  yield* Effect.sync(() => disconnectPlaybackUser(userId));
 });

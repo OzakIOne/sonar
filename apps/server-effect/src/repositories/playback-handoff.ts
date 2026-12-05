@@ -637,3 +637,9 @@ export const sendPlaybackRemoteCommand = (input: {
       action: input.action,
     };
   });
+
+export const deleteUserPlaybackPlayers = (userId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`DELETE FROM playback_players WHERE user_id = ${userId}`;
+  });

@@ -145,6 +145,23 @@ export const findListedUser = (id: string) =>
     return Option.map(row, toListedUser);
   });
 
+export const insertMemberIfAvailable = (input: {
+  readonly id: string;
+  readonly username: string;
+  readonly displayName: string;
+  readonly passwordHash: string;
+  readonly createdAt: string;
+}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      INSERT INTO users (id, username, display_name, password_hash, role, created_at)
+      VALUES (${input.id}, ${input.username}, ${input.displayName}, ${input.passwordHash}, 'member', ${input.createdAt})
+      ON CONFLICT (username) DO NOTHING`;
+    const changed = yield* sql<{ total: number }>`SELECT changes() AS total`;
+    return (changed[0]?.total ?? 0) === 1;
+  });
+
 export const deleteMember = (id: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;

@@ -52,6 +52,16 @@ export const requireCsrf = (
     }
   });
 
+export const requireOwnerSession = (
+  request: HttpServerRequest.HttpServerRequest,
+  config: ServerConfigShape,
+) =>
+  Effect.gen(function* () {
+    const session = yield* requireOwner(request, config);
+    yield* requireCsrf(request, config, session.token);
+    return session;
+  });
+
 export type MutationActor =
   | { readonly kind: "api-token" }
   | { readonly kind: "session"; readonly user: UserRow; readonly token: string };

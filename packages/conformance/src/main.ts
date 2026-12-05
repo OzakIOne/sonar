@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { loadContract, validateResponse } from "./contract.ts";
@@ -948,6 +949,71 @@ await check("jobs: scan job is queryable", async () => {
   assert(one.status === 200, `job answered ${one.status}`);
   const missing = await call("GET", "/api/v1/jobs/00000000-0000-7000-8000-000000000999");
   assert(missing.status === 404, `unknown job answered ${missing.status}`);
+});
+
+const subsonicEnvelope = async (query: string): Promise<Record<string, unknown>> => {
+  const response = await fetch(`${baseUrl}/rest/${query}`);
+  assert(response.status === 200, `/rest/${query} answered ${response.status}`);
+  return asRecord(asRecord(await response.json())["subsonic-response"]);
+};
+
+await check("subsonic: password, authentication modes, browse and stream", async () => {
+  const empty = await call("GET", "/api/v1/settings/subsonic");
+  assert(empty.status === 200, `subsonic settings answered ${empty.status}`);
+  expectSchema("getSubsonicSettings", 200, empty.json);
+  assert(asRecord(empty.json)["configured"] === false, "fresh account already configured");
+
+  const rotated = await call("PUT", "/api/v1/settings/subsonic", { mutate: true });
+  assert(rotated.status === 200, `subsonic rotate answered ${rotated.status}`);
+  expectSchema("rotateSubsonicPassword", 200, rotated.json);
+  const password = asString(asRecord(rotated.json)["password"]);
+  const username = asString(asRecord(rotated.json)["username"]);
+  const status = await call("GET", "/api/v1/settings/subsonic");
+  expectSchema("getSubsonicSettings", 200, status.json);
+  assert(!status.text.includes(password), "subsonic settings echoed the password");
+
+  const salt = "conformance";
+  const token = createHash("md5").update(`${password}${salt}`).digest("hex");
+  const tokenAuth = `u=${encodeURIComponent(username)}&t=${token}&s=${salt}`;
+  for (const auth of [
+    tokenAuth,
+    `u=${encodeURIComponent(username)}&p=${password}`,
+    `apiKey=${password}`,
+  ]) {
+    const ping = await subsonicEnvelope(`ping.view?f=json&${auth}`);
+    assert(ping["status"] === "ok", `ping failed with ${auth.split("=")[0] ?? ""}`);
+    assert(ping["openSubsonic"] === true, "ping is not flagged openSubsonic");
+    assert(ping["version"] === "1.16.1", `unexpected subsonic version ${String(ping["version"])}`);
+  }
+  const wrong = await subsonicEnvelope(
+    `ping.view?f=json&u=${encodeURIComponent(username)}&p=wrong`,
+  );
+  assert(asRecord(wrong["error"])["code"] === 40, "wrong password is not error 40");
+
+  const xml = await fetch(`${baseUrl}/rest/ping?${tokenAuth}`);
+  const xmlBody = await xml.text();
+  assert(
+    xmlBody.includes(
+      '<subsonic-response xmlns="http://subsonic.org/restapi" status="ok" version="1.16.1"',
+    ),
+    "ping XML envelope is wrong",
+  );
+
+  const artists = await subsonicEnvelope(`getArtists.view?f=json&${tokenAuth}`);
+  const indexes = asArray(asRecord(artists["artists"])["index"]).map(asRecord);
+  const artistCount = indexes.reduce((sum, index) => sum + asArray(index["artist"]).length, 0);
+  assert(artistCount >= 1, "getArtists returned no artist");
+
+  const range = await fetch(`${baseUrl}/rest/stream.view?id=${trackId}&${tokenAuth}`, {
+    headers: { range: "bytes=0-99" },
+  });
+  assert(range.status === 206, `subsonic stream range answered ${range.status}`);
+  assert((await range.arrayBuffer()).byteLength === 100, "subsonic stream range length is wrong");
+
+  const revoked = await call("DELETE", "/api/v1/settings/subsonic", { mutate: true });
+  assert(revoked.status === 204, `subsonic revoke answered ${revoked.status}`);
+  const after = await subsonicEnvelope(`ping.view?f=json&apiKey=${password}`);
+  assert(asRecord(after["error"])["code"] === 44, "revoked API key is not error 44");
 });
 
 await check("auth: logout revokes the session", async () => {

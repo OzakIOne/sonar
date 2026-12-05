@@ -36,9 +36,23 @@ curl -fsS http://127.0.0.1:8080/version
 
 Le serveur tourne sans privilèges : le code de `/app` appartient à root et reste en lecture seule ; seul `/data` est inscriptible. Par défaut, le processus utilise l'uid 1000 (`node`). Sous Linux, si `./data` appartient à un autre utilisateur, lancez le conteneur avec l'uid du propriétaire : `docker run --user "$(id -u):$(id -g)" …`, ou `user: "1001:1001"` dans `compose.yaml`. OrbStack sur Mac fait cette correspondance tout seul.
 
-Trois conteneurs : `server`, `web`, `caddy`. Caddy sert le client et proxifie `/api`, `/health`, `/version`, `/openapi.json` et `/download` vers le serveur — une seule origine, donc cookies de session valides.
+Trois conteneurs : `server`, `web`, `caddy`. Caddy sert le client et proxifie `/api`, `/health`, `/version`, `/openapi.json`, `/download` et `/rest` (clients Subsonic) vers le serveur — une seule origine, donc cookies de session valides.
 
 Le serveur marque au démarrage tout job `queued`/`running` comme `failed` code `interrupted` : un scan interrompu ne bloque plus la file.
+
+## Clients Subsonic (Symfonium, Feishin, DSub…)
+
+La surface Subsonic vit sous `/rest` ([ADR-0018](adr/0018-subsonic-api.md), [contrat](spec/contract/subsonic.md)). Un reverse proxy devant Sonar doit transmettre `/rest/*` au serveur, comme le fait le `Caddyfile`.
+
+1. Dans Sonar, ouvrez **Réglages › Clients Subsonic** et cliquez **Générer**. Copiez le mot de passe affiché : il ne sera plus montré.
+2. Dans le client, ajoutez un serveur Subsonic (ou OpenSubsonic) avec l'adresse de Sonar telle qu'affichée dans le panneau (par exemple `https://musique.example.org`, sans `/rest`), votre nom d'utilisateur Sonar et ce mot de passe.
+   - **Symfonium** : *Ajouter une source › Subsonic / OpenSubsonic*. L'option d'authentification par jeton fonctionne ; la clé d'API OpenSubsonic aussi (même valeur).
+   - **Feishin** : *Ajouter un serveur › Subsonic*, cochez l'enregistrement du mot de passe.
+3. Un appareil perdu : **Régénérer** (l'ancien mot de passe cesse immédiatement de fonctionner) ou **Révoquer**.
+
+Le mot de passe Subsonic circule dans l'URL (`p`, `apiKey`) ou sous forme de jeton rejouable (`t`, `s`) : exposez `/rest` uniquement en HTTPS hors du réseau local. Les identifiants ne sont ni journalisés ni tracés. Dix échecs en 15 minutes depuis une même adresse bloquent l'identifiant concerné, comme la connexion web.
+
+Changer `SONAR_SECRET` rend tous les mots de passe Subsonic illisibles : chaque compte doit en générer un nouveau.
 
 ## Sauvegarde
 

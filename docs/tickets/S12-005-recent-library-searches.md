@@ -11,6 +11,8 @@ Appliquer la [spec des recherches récentes](../spec/features/library-recent-sea
 
 ## Vérification
 
+Le [scénario Chromium](../../apps/web/e2e/recent-searches.spec.ts) couvre l'enregistrement explicite, le rechargement, la réapplication, l'effacement, les comptes séparés, le stockage refusé, la composition de texte et le chargement tardif de la session. `pnpm check` : 545 tests ; Chromium : 70 tests ; PWA : 4 tests. Pas de modification du contrat HTTP.
+
 ```sh
 pnpm check
 pnpm exec playwright test apps/web/e2e/recent-searches.spec.ts

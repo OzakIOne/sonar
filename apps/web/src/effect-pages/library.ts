@@ -1,11 +1,13 @@
-import { Command, Component, Mount, Query, Router, UiSchema } from "@effect/ui";
+import { Command, Component, Mount, Query, Router, Subscription, UiSchema } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Layer, Option, Schema } from "effect";
+import { Effect, Layer, Option, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
 import { facetLabel, formatTotalDuration, plural } from "../lib/format.ts";
+import { RecentSearchAction, updateRecentSearches } from "../lib/recent-searches.ts";
+import { session } from "../lib/session.ts";
 import { hasOpenDialog } from "../lib/shortcuts.ts";
 import { ApiFailure, FacetTags, fetchFailure } from "./queries.ts";
 import { Track } from "./schemas.ts";
@@ -84,7 +86,21 @@ class ListTracks extends Query.InfiniteService<ListTracks>()("catalogue/ListTrac
 }
 
 export const LibraryPageMessage = UiSchema.TaggedEnum({
-  UpdatedQuery: { query: Schema.String },
+  UpdatedQuery: { query: Schema.String, composing: Schema.Boolean },
+  CompletedSearchComposition: { query: Schema.String },
+  PressedSearchEnter: { composing: Schema.Boolean },
+  ReleasedSearchEnter: {},
+  BlurredSearchInput: {},
+  SubmittedSearch: { query: Schema.String },
+  SelectedRecentSearch: { query: Schema.String },
+  ClickedClearRecentSearches: {},
+  ChangedRecentSearchScope: { version: Schema.Number },
+  CompletedUpdateRecentSearches: {
+    version: Schema.Number,
+    terms: Schema.Array(Schema.String),
+    cleared: Schema.Boolean,
+  },
+  FailedClearRecentSearches: { version: Schema.Number },
   SelectedSort: { sort: SortOption },
   SelectedTagFilter: { tagId: Schema.String },
   ClickedClearFilters: {},
@@ -99,6 +115,11 @@ const LibraryPageModel = Schema.Struct({
   query: Schema.String,
   lastPropQuery: Schema.String,
   focusSearch: Schema.Boolean,
+  composing: Schema.Boolean,
+  composingEnter: Schema.Boolean,
+  recentSearches: Schema.Array(Schema.String),
+  recentSearchVersion: Schema.NullOr(Schema.Number),
+  clearRecentSearchesFailed: Schema.Boolean,
 });
 
 export const FocusLibrarySearch = Mount.make(
@@ -112,7 +133,32 @@ export const FocusLibrarySearch = Mount.make(
     }),
 );
 
+const RecentSearchScope = Schema.Struct({ userId: Schema.String, version: Schema.Number });
+
+const UpdateRecentSearches = Command.make(
+  "UpdateRecentSearches",
+  { args: { scope: RecentSearchScope, action: RecentSearchAction }, mode: "queue" },
+  ({ scope, action }) =>
+    Effect.sync(() => {
+      if (!session.isCurrent(scope)) return Component.noop;
+      const terms = updateRecentSearches({
+        storage: () => window.localStorage,
+        userId: scope.userId,
+        action,
+      });
+      return terms === undefined
+        ? LibraryPageMessage.FailedClearRecentSearches({ version: scope.version })
+        : LibraryPageMessage.CompletedUpdateRecentSearches({
+            version: scope.version,
+            terms,
+            cleared: action._tag === "Clear",
+          });
+    }),
+);
+
 const LibraryPageProps = Schema.Struct({
+  scope: Schema.optional(RecentSearchScope),
+  sessionPending: Schema.optional(Schema.Boolean),
   q: Schema.optional(Schema.String),
   sort: Schema.optional(Schema.String),
   tagId: Schema.optional(Schema.String),
@@ -199,13 +245,75 @@ const LibraryPageNoDeps = Html.component({
       query,
       lastPropQuery: query,
       focusSearch: false,
+      composing: false,
+      composingEnter: false,
+      recentSearches: [],
+      recentSearchVersion: null,
+      clearRecentSearchesFailed: false,
     };
   },
   update: {
-    UpdatedQuery: ($, { query }) =>
-      $.evolve({ query, lastPropQuery: trimmed($.props.q) ?? "" }).run(
+    UpdatedQuery: ($, { query, composing }) =>
+      $.evolve({ query, composing, lastPropQuery: trimmed($.props.q) ?? "" }).run(
         patchFilters($.props, { q: trimmed(query) }, "replace"),
       ),
+    CompletedSearchComposition: ($, { query }) =>
+      query === effectiveQuery($.model, $.props)
+        ? $.evolve({ composing: false })
+        : $.evolve({ query, composing: false, lastPropQuery: trimmed($.props.q) ?? "" }).run(
+            patchFilters($.props, { q: trimmed(query) }, "replace"),
+          ),
+    PressedSearchEnter: ($, { composing }) => $.evolve({ composingEnter: composing }),
+    ReleasedSearchEnter: ($) => $.evolve({ composingEnter: false }),
+    BlurredSearchInput: ($) => $.evolve({ composing: false, composingEnter: false }),
+    SubmittedSearch: ($, { query }) => {
+      if ($.props.sessionPending || $.model.composing || $.model.composingEnter) return $.model;
+      const scope = $.props.scope;
+      const step =
+        query === effectiveQuery($.model, $.props)
+          ? $.set($.model)
+          : $.evolve({ query, lastPropQuery: trimmed($.props.q) ?? "" }).run(
+              patchFilters($.props, { q: trimmed(query) }, "replace"),
+            );
+      return scope === undefined || trimmed(query) === undefined
+        ? step
+        : step.run(UpdateRecentSearches.make({ scope, action: { _tag: "Record", term: query } }));
+    },
+    SelectedRecentSearch: ($, { query }) => {
+      const scope = $.props.scope;
+      if (
+        scope === undefined ||
+        scope.version !== $.model.recentSearchVersion ||
+        !$.model.recentSearches.includes(query)
+      )
+        return $.model;
+      return $.evolve({ query, lastPropQuery: trimmed($.props.q) ?? "" })
+        .run(patchFilters($.props, { q: trimmed(query) }, "push"))
+        .run(UpdateRecentSearches.make({ scope, action: { _tag: "Record", term: query } }));
+    },
+    ClickedClearRecentSearches: ($) => {
+      const scope = $.props.scope;
+      return scope === undefined || scope.version !== $.model.recentSearchVersion
+        ? $.model
+        : $.run(UpdateRecentSearches.make({ scope, action: { _tag: "Clear" } }));
+    },
+    ChangedRecentSearchScope: ($, { version }) => {
+      const scope = $.props.scope;
+      return scope === undefined || scope.version !== version
+        ? $.model
+        : $.run(UpdateRecentSearches.make({ scope, action: { _tag: "Read" } }));
+    },
+    CompletedUpdateRecentSearches: ($, { version, terms, cleared }) =>
+      $.props.scope?.version !== version
+        ? $.model
+        : $.evolve({
+            recentSearchVersion: version,
+            recentSearches: terms,
+            clearRecentSearchesFailed: false,
+            focusSearch: cleared || $.model.focusSearch,
+          }),
+    FailedClearRecentSearches: ($, { version }) =>
+      $.props.scope?.version !== version ? $.model : $.evolve({ clearRecentSearchesFailed: true }),
     SelectedSort: ($, { sort }) => $.run(patchFilters($.props, { sort }, "push")),
     SelectedTagFilter: ($, { tagId }) =>
       $.run(patchFilters($.props, { tagId: trimmed(tagId) }, "push")),
@@ -220,7 +328,11 @@ const LibraryPageNoDeps = Html.component({
     PressedFocusSearch: ($) => $.evolve({ focusSearch: true }),
     CompletedFocusLibrarySearch: ($) => $.evolve({ focusSearch: false }),
   },
-  subscriptions: () => [
+  subscriptions: ({ props }) => [
+    props.scope &&
+      Subscription.make("recent-search-scope", props.scope.version, (version) =>
+        Stream.make(LibraryPageMessage.ChangedRecentSearchScope({ version })),
+      ),
     HtmlSubscription.onDocument(
       "keydown",
       ({ key, defaultPrevented, modal, editable, alt, ctrl, meta, repeat }) => {
@@ -257,10 +369,11 @@ const LibraryPageNoDeps = Html.component({
         : undefined;
     const searchInput = h.input
       .attr("type", "search")
+      .attr("name", "q")
+      .attr("id", "library-search-input")
       .attr("enterkeyhint", "search")
       .class("input", "library-search")
-      .attr("placeholder", t("search.placeholder"))
-      .attr("aria-label", t("nav.search"));
+      .attr("placeholder", t("search.placeholder"));
 
     return h.section.class("library").children(
       h.header
@@ -293,50 +406,114 @@ const LibraryPageNoDeps = Html.component({
               .children(t("library.retry")),
           ),
       (phase === "ready" || phase === "loading") &&
-        h.div.class("library-filters").children(
-          (model.focusSearch
-            ? searchInput.onMount(
-                FocusLibrarySearch({ query: currentQuery }).pipe(
-                  Mount.map(() => LibraryPageMessage.CompletedFocusLibrarySearch()),
-                ),
-              )
-            : searchInput
+        h.form
+          .class("library-filters")
+          .attr("role", "search")
+          .attr("aria-label", t("library.title"))
+          .attr("method", "get")
+          .attr("action", "/library")
+          .on("submit", ({ fields }) =>
+            LibraryPageMessage.SubmittedSearch({ query: fields["q"] ?? "" }),
           )
-            .value(currentQuery)
-            .on("input", ({ value }) => LibraryPageMessage.UpdatedQuery({ query: value })),
-          h.select
-            .class("select")
-            .attr("aria-label", t("library.sort"))
-            .value(filters.sort)
-            .on("change", ({ value }) =>
-              LibraryPageMessage.SelectedSort({ sort: sortValue(value) }),
+          .children(
+            h.label
+              .class("visually-hidden")
+              .attr("for", "library-search-input")
+              .children(t("nav.search")),
+            (model.focusSearch
+              ? searchInput.onMount(
+                  FocusLibrarySearch({ query: currentQuery }).pipe(
+                    Mount.map(() => LibraryPageMessage.CompletedFocusLibrarySearch()),
+                  ),
+                )
+              : searchInput
             )
-            .children(
-              sorts.map((option) =>
+              .value(currentQuery)
+              .on("input", ({ value, composing }) =>
+                LibraryPageMessage.UpdatedQuery({ query: value, composing }),
+              )
+              .on("compositionend", ({ value }) =>
+                LibraryPageMessage.CompletedSearchComposition({ query: value }),
+              )
+              .on("keydown", ({ key, composing }) =>
+                key === "Enter" ? LibraryPageMessage.PressedSearchEnter({ composing }) : undefined,
+              )
+              .on("keyup", ({ key }) =>
+                key === "Enter" ? LibraryPageMessage.ReleasedSearchEnter() : undefined,
+              )
+              .on("blur", LibraryPageMessage.BlurredSearchInput()),
+            h.button
+              .attr("type", "submit")
+              .disabled(h.props.sessionPending === true)
+              .class("btn", "btn-secondary")
+              .children(t("library.searchSubmit")),
+            h.select
+              .attr("name", "sort")
+              .class("select")
+              .attr("aria-label", t("library.sort"))
+              .value(filters.sort)
+              .on("change", ({ value }) =>
+                LibraryPageMessage.SelectedSort({ sort: sortValue(value) }),
+              )
+              .children(
+                sorts.map((option) =>
+                  h.option
+                    .attr("value", option.value)
+                    .selected(option.value === sortValue(filters.sort))
+                    .children(t(option.label)),
+                ),
+              ),
+            h.select
+              .class("select")
+              .attr("name", "tagId")
+              .attr("aria-label", t("library.filterTag"))
+              .value(filters.tagId ?? "")
+              .on("change", ({ value }) => LibraryPageMessage.SelectedTagFilter({ tagId: value }))
+              .children(
                 h.option
-                  .attr("value", option.value)
-                  .selected(option.value === sortValue(filters.sort))
-                  .children(t(option.label)),
+                  .attr("value", "")
+                  .selected(filters.tagId === undefined)
+                  .children(t("library.allTags")),
+                tags.map((tag) =>
+                  h.option
+                    .attr("value", tag.id)
+                    .selected(tag.id === filters.tagId)
+                    .children(`${facetLabel(tag.facet)} · ${tag.name}`),
+                ),
+              ),
+          ),
+      (phase === "ready" || phase === "loading") &&
+        h.props.sessionPending &&
+        h.p.attr("role", "status").class("muted").children(t("library.recentSearchesPending")),
+      (phase === "ready" || phase === "loading") &&
+        h.props.scope?.version === model.recentSearchVersion &&
+        model.recentSearches.length > 0 &&
+        h.section
+          .class("library-recent-searches")
+          .attr("aria-labelledby", "library-recent-searches-title")
+          .children(
+            h.h2.attr("id", "library-recent-searches-title").children(t("library.recentSearches")),
+            h.ul.children(
+              model.recentSearches.map((query) =>
+                h.li
+                  .key(query)
+                  .children(
+                    h.button
+                      .attr("type", "button")
+                      .class("btn", "btn-secondary")
+                      .on("click", LibraryPageMessage.SelectedRecentSearch({ query }))
+                      .children(query),
+                  ),
               ),
             ),
-          h.select
-            .class("select")
-            .attr("aria-label", t("library.filterTag"))
-            .value(filters.tagId ?? "")
-            .on("change", ({ value }) => LibraryPageMessage.SelectedTagFilter({ tagId: value }))
-            .children(
-              h.option
-                .attr("value", "")
-                .selected(filters.tagId === undefined)
-                .children(t("library.allTags")),
-              tags.map((tag) =>
-                h.option
-                  .attr("value", tag.id)
-                  .selected(tag.id === filters.tagId)
-                  .children(`${facetLabel(tag.facet)} · ${tag.name}`),
-              ),
-            ),
-        ),
+            h.button
+              .attr("type", "button")
+              .class("btn", "btn-ghost")
+              .on("click", LibraryPageMessage.ClickedClearRecentSearches())
+              .children(t("library.clearRecentSearches")),
+            model.clearRecentSearchesFailed &&
+              h.p.attr("role", "alert").children(t("library.clearRecentSearchesFailed")),
+          ),
       phase === "loading" && skeletonRows(h),
       phase === "ready" &&
         tracks.length === 0 &&

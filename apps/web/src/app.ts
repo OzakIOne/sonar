@@ -368,7 +368,17 @@ export const App = Html.component({
 
     const page = AppRoute.match(route, {
       Home: () => HomePage(h, {}),
-      Library: (value) => LibraryPage(h, { props: value.search }),
+      Library: (value) =>
+        LibraryPage(h, {
+          props: {
+            ...value.search,
+            sessionPending: model.sessionVersion === 0,
+            scope:
+              model.userId === null
+                ? undefined
+                : { userId: model.userId, version: model.sessionVersion },
+          },
+        }),
       Albums: () => AlbumsPage(h, {}),
       Album: ({ params }) => AlbumDetailPage(h, { key: params.albumId, props: params }),
       Artists: () => ArtistsPage(h, {}),

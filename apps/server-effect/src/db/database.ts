@@ -1,15 +1,19 @@
 import * as SqliteClient from "@effect/sql-sqlite-node/SqliteClient";
-import { Context, Layer } from "effect";
+import { Context, Effect, Layer } from "effect";
 
 export interface DatabaseOptions {
   readonly filename: string;
 }
 
+const connectionPragmas = ["PRAGMA foreign_keys = ON", "PRAGMA synchronous = NORMAL"];
+
 export const databaseLayer = (options: DatabaseOptions) =>
-  SqliteClient.layer({ filename: options.filename }).pipe(
+  SqliteClient.layer({ filename: options.filename, busyTimeout: "5 seconds" }).pipe(
     Layer.tap((context) =>
-      Context.get(context, SqliteClient.SqliteClient).unsafe(
-        "PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL",
+      Effect.forEach(
+        connectionPragmas,
+        (pragma) => Context.get(context, SqliteClient.SqliteClient).unsafe(pragma),
+        { discard: true },
       ),
     ),
   );

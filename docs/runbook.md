@@ -69,6 +69,7 @@ SONAR_DB_PATH="$source_db" SONAR_DATA_DIR="$PWD/data" \
 - À planifier quotidiennement (cron ou timer systemd) ; le backup utilise `VACUUM INTO`, donc cohérent serveur allumé.
 - Conserver 14 jours, copier hors machine (Tailscale, restic, rsync).
 - Refuse d'écraser une sauvegarde existante : le nom horodaté est volontaire.
+- La base tourne en WAL avec `synchronous = NORMAL` ([décision](spec/00-decisions.md#10-comptes-sécurité-déploiement)) : après une coupure de courant de l'hôte, les dernières transactions validées peuvent manquer, mais la base reste intègre. Gardez `./data` sur un disque local (pas de NFS ni de SMB) et un seul serveur sur ce fichier ; `sonar.db-wal` et `sonar.db-shm` font partie de la base vivante et ne se suppriment jamais à la main.
 
 ## Tester la restauration sur une copie
 

@@ -65,6 +65,6 @@ Un agent qui n'a pas écrit le code a relu toute la tranche sur `main`. Remarque
 | Pas de limite par adresse IP sur la connexion (essai d'un mot de passe sur plusieurs identifiants) | Hors tranche : le limiteur de connexion précède A2 ; à décider |
 | `PATCH /auth/me` ne révoque pas les autres sessions ni le mot de passe Subsonic | Hors tranche : comportement de la route existante ; à décider |
 | L'invitation sociale cherche l'identifiant exact, sensible à la casse | Hors tranche : règle du contrat P5 ; à décider |
-| `database.ts` envoie quatre `PRAGMA` en une instruction et seul `foreign_keys` s'applique (`synchronous` reste `FULL`) | Hors tranche : passer à `NORMAL` réduit la durabilité ; à décider |
+| `database.ts` envoie quatre `PRAGMA` en une instruction et seul `foreign_keys` s'applique (`synchronous` reste `FULL`) | Corrigée après la tranche : un `PRAGMA` par instruction, `synchronous = NORMAL` retenu en WAL, décision dans `00-decisions.md` §10 |
 | Identifiant de compte non UUID : `404` plutôt qu'une erreur de validation | Refusée : même comportement que les autres routes à identifiant |
 | Liste limitée aux 200 premiers comptes | Refusée : un serveur familial n'approche pas cette borne |

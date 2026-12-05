@@ -112,6 +112,7 @@ sort:added- limit:100
 - Schéma multi-utilisateur (`owner_id`) dès le départ : bibliothèque et tags **partagés**, playlists/compteurs/scrobbles **par utilisateur**.
 - Déploiement : `docker compose` (OrbStack sur Mac aujourd'hui, Podman/NixOS plus tard) + mode natif pour le dev. MacBook Pro M2 Pro, 16 Go, 129 Go libres = machine de dev et hôte temporaire.
 - Ops : migrations versionnées, backup testé, logs/traces corrélés, CI qui passe, accessibilité clavier.
+- SQLite (backend Effect) : chaque connexion applique `journal_mode = WAL`, `synchronous = NORMAL`, `busy_timeout = 5000` et `foreign_keys = ON`, chacun dans sa propre instruction (une instruction multiple n'applique que le premier `PRAGMA`). `NORMAL` est le réglage recommandé par SQLite en WAL : une coupure de courant ou un arrêt brutal de l'hôte peut perdre les dernières transactions validées, jamais corrompre la base ; un simple crash du processus ne perd rien. La sauvegarde quotidienne couvre ce risque. Le fichier de base reste sur un disque local, ouvert par un seul serveur : WAL exige une mémoire partagée que NFS et SMB ne garantissent pas.
 
 ## 11. Intégrations
 

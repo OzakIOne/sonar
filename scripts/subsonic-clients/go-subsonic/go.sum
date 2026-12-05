@@ -1,0 +1,4 @@
+github.com/supersonic-app/go-subsonic v0.0.0-20261123163332-1cb7388ce531 h1:clW9ZKv2m1icXaE5f1Zi7FSbAl3ls7QMKItQck8i0Y8=
+github.com/supersonic-app/go-subsonic v0.0.0-20261123163332-1cb7388ce531/go.mod h1:ClhAgC2qobwH19D6kdwULLYSHlOmldDGkdu2G2Z0Ijo=
+golang.org/x/image v0.13.0 h1:3cge/F/QTkNLauhf2QoE9zp+7sr+ZcL4HnoZmdwg9sg=
+golang.org/x/image v0.13.0/go.mod h1:6mmbMOeV28HuMTgA6OSRkdXKYw/t5W9Uwn2Yv1r3Yxk=

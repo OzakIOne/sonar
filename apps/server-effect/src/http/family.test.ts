@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { databaseLayer } from "../db/database.ts";
@@ -56,16 +56,22 @@ const subsonicPingStatus = async (
     : undefined;
 };
 
+const decodeSubsonicPing = Schema.decodeUnknownSync(
+  Schema.Struct({
+    "subsonic-response": Schema.Struct({
+      status: Schema.String,
+      error: Schema.optional(Schema.Struct({ code: Schema.Number })),
+    }),
+  }),
+);
+
 const subsonicPingError = async (
   handle: (request: Request) => Promise<Response>,
   query: string,
-): Promise<unknown> => {
+): Promise<"ok" | number | undefined> => {
   const response = await handle(new Request(`http://localhost/rest/ping.view?f=json&${query}`));
-  const envelope = (await readJsonObject(response))["subsonic-response"];
-  if (typeof envelope !== "object" || envelope === null) return undefined;
-  if ("status" in envelope && envelope.status === "ok") return "ok";
-  const error = "error" in envelope ? envelope.error : undefined;
-  return typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
+  const envelope = decodeSubsonicPing(await response.json())["subsonic-response"];
+  return envelope.status === "ok" ? "ok" : envelope.error?.code;
 };
 
 const createApp = async (): Promise<TestApp> => {
@@ -510,9 +516,28 @@ describe("family accounts", () => {
   });
 
   test("a self password change keeps this session and revokes every other access", async () => {
-    await createMember({ username: "lea", password: "first password" });
+    const memberId = await idOf(
+      await createMember({ username: "lea", password: "first password" }),
+    );
     const current = await sessionOf(await login("lea", "first password"));
     const other = await sessionOf(await login("lea", "first password"));
+    const register = async (session: Session) => {
+      const response = await app.handle(
+        request("POST", "/api/v1/playback/players", { ...session, body: { name: "player" } }),
+      );
+      expect(response.status).toBe(201);
+      return String((await readJsonObject(response))["proof"]);
+    };
+    const currentProof = await register(current);
+    await register(other);
+    await runSql(
+      app.filename,
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`INSERT INTO playback_players (id, user_id, session_id, name, proof_hash, created_at)
+          VALUES ('orphan-player', ${memberId}, NULL, 'orphan', 'orphan-proof', ${at})`;
+      }),
+    );
     const rotated = await app.handle(request("PUT", "/api/v1/settings/subsonic", current));
     const subsonicPassword = String((await readJsonObject(rotated))["password"]);
     const salt = "c19b2d";
@@ -538,6 +563,21 @@ describe("family accounts", () => {
     expect(changed.status).toBe(200);
     expect((await app.handle(request("GET", "/api/v1/auth/me", other))).status).toBe(401);
     expect((await app.handle(request("GET", "/api/v1/auth/me", current))).status).toBe(200);
+    const offers = await app.handle(
+      new Request("http://localhost/api/v1/playback/offers", {
+        headers: { cookie: current.cookie, "x-sonar-playback-player": currentProof },
+      }),
+    );
+    expect(offers.status).toBe(200);
+    const players = await runSql(
+      app.filename,
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        return yield* sql<{ readonly total: number }>`
+          SELECT COUNT(*) AS total FROM playback_players WHERE user_id = ${memberId}`;
+      }),
+    );
+    expect(players[0]?.total).toBe(1);
     const renamed = await change({ displayName: "Léa" });
     expect(renamed.status).toBe(200);
     expect(await subsonicPingError(app.handle, tokenQuery)).toBe(40);

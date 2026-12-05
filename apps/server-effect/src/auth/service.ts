@@ -190,12 +190,24 @@ export const loginAccount = Effect.fn("Auth.loginAccount")(function* (input: {
       httpError(401, "invalid_credentials", "Invalid username or password"),
     );
   }
-  yield* users.updateLastSeen(record.value.id, nowIso());
-  const session = yield* openSession({
-    userId: record.value.id,
-    userAgent: input.userAgent,
-    ip: input.ip,
-  });
+  const verifiedHash = record.value.password_hash;
+  const sql = yield* SqlClient.SqlClient;
+  const session = yield* sql.withTransaction(
+    Effect.gen(function* () {
+      const current = yield* users.findUserById(record.value.id);
+      if (Option.isNone(current) || current.value.password_hash !== verifiedHash) {
+        return yield* Effect.fail(
+          httpError(401, "invalid_credentials", "Invalid username or password"),
+        );
+      }
+      yield* users.updateLastSeen(record.value.id, nowIso());
+      return yield* openSession({
+        userId: record.value.id,
+        userAgent: input.userAgent,
+        ip: input.ip,
+      });
+    }),
+  );
   return {
     user: toPublicUser({ ...record.value, last_seen_at: nowIso() }),
     token: session.token,

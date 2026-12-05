@@ -8,6 +8,8 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { Clock, Effect, Option } from "effect";
+import { SqlClient } from "effect/sql";
+import { requireSession } from "../auth/service.ts";
 import * as credentials from "../repositories/subsonic-credentials.ts";
 
 const SUBSONIC_REST_PATH = "/rest";
@@ -83,16 +85,28 @@ export const subsonicSettings = Effect.fn("Subsonic.settings")(function* (user: 
 
 export const rotateSubsonicPassword = Effect.fn("Subsonic.rotatePassword")(function* (input: {
   readonly user: { readonly id: string; readonly username: string };
+  readonly sessionToken: string;
   readonly secret: string;
 }) {
   const password = randomBytes(18).toString("base64url");
   const createdAt = isoSeconds(yield* Clock.currentTimeMillis);
-  yield* credentials.replaceSubsonicCredential({
-    userId: input.user.id,
-    passwordEnc: encrypt({ secret: input.secret, userId: input.user.id, plaintext: password }),
-    apiKeyHash: apiKeyHashOf({ secret: input.secret, apiKey: password }),
-    createdAt,
-  });
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql.withTransaction(
+    requireSession(input.sessionToken).pipe(
+      Effect.andThen(
+        credentials.replaceSubsonicCredential({
+          userId: input.user.id,
+          passwordEnc: encrypt({
+            secret: input.secret,
+            userId: input.user.id,
+            plaintext: password,
+          }),
+          apiKeyHash: apiKeyHashOf({ secret: input.secret, apiKey: password }),
+          createdAt,
+        }),
+      ),
+    ),
+  );
   return { username: input.user.username, password, createdAt };
 });
 

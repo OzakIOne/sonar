@@ -16,7 +16,7 @@ const requireMutation = Effect.gen(function* () {
   const config = yield* ServerConfig;
   const session = yield* requireUser(request, config);
   yield* requireCsrf(request, config, session.token);
-  return { user: session.user, secret: config.secret };
+  return { user: session.user, sessionToken: session.token, secret: config.secret };
 });
 
 const getSettingsRoute = HttpRouter.add(
@@ -38,7 +38,11 @@ const rotateRoute = HttpRouter.add(
   respond(
     Effect.gen(function* () {
       const actor = yield* requireMutation;
-      const created = yield* rotateSubsonicPassword({ user: actor.user, secret: actor.secret });
+      const created = yield* rotateSubsonicPassword({
+        user: actor.user,
+        sessionToken: actor.sessionToken,
+        secret: actor.secret,
+      });
       return yield* HttpServerResponse.json(created).pipe(
         Effect.map(HttpServerResponse.setHeader("cache-control", "no-store")),
       );

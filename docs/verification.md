@@ -22,6 +22,18 @@ Intégration du 5 décembre 2026 (recherches récentes, A2, P5, Subsonic) : `pnp
 
 Branche `a2/family-review`, 5 décembre 2026, après les correctifs de la revue indépendante : `VITEST_MAX_WORKERS=4 pnpm check` passe 643 tests sur 643 (106 fichiers), zéro avertissement de lint typé ou Effect, format conforme, contrat valide. Conformité Effect : 54 contrôles sur 54 sur une base neuve, backend jetable sur `SONAR_PORT=19720` avec un dossier sous `/tmp/claude-501/`, arrêté ensuite ; le contrôle `family: a password reset revokes the member session` vérifie aussi le refus du mot de passe Subsonic (erreur 44). `SONAR_E2E_BACKEND_PORT=18580 SONAR_E2E_WEB_PORT=13500 pnpm exec playwright test apps/web/e2e/family.spec.ts apps/web/e2e/a11y.spec.ts` : 16 tests Chromium passent. Pas de résultat Go.
 
+### Suites auth et SQLite (limite par adresse, révocation, invitations, PRAGMA)
+
+Bookmark `followups/auth-sqlite`, 5 décembre 2026, après fusion de `main@origin` (`00a91c41`) et les correctifs de la revue de sécurité indépendante :
+
+- `VITEST_MAX_WORKERS=4 pnpm check` : 680 tests sur 680 (108 fichiers), zéro avertissement de lint typé ou Effect, format conforme, contrat valide.
+- Conformité Effect : 55 contrôles sur 55 sur une base neuve, dont `contract: served document equals the frozen file` et le nouveau `social: the recipient username matches without regard to case`. Backend jetable sur `SONAR_PORT=19820` avec un dossier sous `/tmp/claude-501/`, arrêté ensuite.
+- `SONAR_E2E_BACKEND_PORT=18680 SONAR_E2E_WEB_PORT=13600 pnpm exec playwright test apps/web/e2e/family.spec.ts apps/web/e2e/social.spec.ts apps/web/e2e/subsonic.spec.ts apps/web/e2e/app.spec.ts` : 17 tests Chromium passent.
+- Chaîne de proxys rejouée sous OrbStack : `Caddyfile` réel en `172.31.240.2` devant le serveur réel (`node:24-alpine`, dépôt monté), réseau `172.31.240.0/24` avec passerelle `.1` et plage `.128/25`. Après 30 échecs depuis `X-Forwarded-For: 100.101.1.2`, cette adresse reçoit `429`, `100.101.1.3` reçoit encore `401`, et `9.9.9.9, 100.101.1.2` reste bloqué. Une première passe a montré deux erreurs de montage, corrigées avant la livraison : le serveur doit aussi approuver la passerelle, et sans `ip_range` un autre conteneur peut prendre l'adresse de Caddy.
+- `database.test.ts` relit les PRAGMA sur une base fichier : `journal_mode=wal`, `synchronous=1` (NORMAL), `busy_timeout=5000`, `foreign_keys=1`. Avant le correctif, `synchronous` valait 2 (FULL).
+
+Pas de résultat Go ni de déploiement.
+
 La conformité Effect passe 35 contrôles sur 35 sur une base isolée, dont l'égalité de `/openapi.json` avec le contrat gelé et le GET privé sans historique. Pas de résultat Go ni de déploiement.
 
 ## Conformance (juge du contrat)

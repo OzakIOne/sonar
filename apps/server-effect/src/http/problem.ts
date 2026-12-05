@@ -6,10 +6,22 @@ export class HttpError extends Schema.TaggedError<HttpError>()("HttpError", {
   code: Schema.String,
   detail: Schema.String,
   position: Schema.optionalKey(Schema.Number),
+  retryAfterSeconds: Schema.optionalKey(Schema.Number),
 }) {}
 
 export const httpError = (status: number, code: string, detail: string): HttpError =>
   new HttpError({ status, code, detail });
+
+export const rateLimited = (input: {
+  readonly detail: string;
+  readonly retryAfterSeconds: number;
+}) =>
+  new HttpError({
+    status: 429,
+    code: "rate_limited",
+    detail: input.detail,
+    retryAfterSeconds: input.retryAfterSeconds,
+  });
 
 export const invalidQueryAt = (input: { readonly message: string; readonly position: number }) =>
   new HttpError({
@@ -30,5 +42,11 @@ export const problemResponse = (error: HttpError): HttpServerResponse.HttpServer
       code: error.code,
       ...(error.position === undefined ? {} : { position: error.position }),
     },
-    { status: error.status, contentType: "application/problem+json" },
+    {
+      status: error.status,
+      contentType: "application/problem+json",
+      ...(error.retryAfterSeconds === undefined
+        ? {}
+        : { headers: { "retry-after": String(error.retryAfterSeconds) } }),
+    },
   );

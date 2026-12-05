@@ -39,7 +39,7 @@ Subsonic authentifie chaque requête par des paramètres d'URL : `u` + `p` (mot 
 | `u` seul, `t` sans `s`, ou rien | paramètre manquant | 10 |
 | `t` et `p` ensemble | conflit | 43 |
 
-- Les échecs `u`+`p` et `u`+`t`+`s` passent par le même limiteur que la connexion (10 échecs par 15 minutes), avec la clé `subsonic:<ip>:<u>`. Au-delà, l'erreur 40 porte le message « Too many failed attempts » sans vérifier les identifiants. Un nom inconnu paie quand même un calcul scrypt, pour ne pas révéler les comptes existants. Quand la table du limiteur déborde, les clés ayant le moins d'échecs partent d'abord.
+- Les échecs `u`+`p` et `u`+`t`+`s` passent par le même limiteur que la connexion ([ADR-0009](0009-auth.md#limite-des-connexions-5-décembre-2026)) : 10 échecs par 15 minutes avec la clé `subsonic:<ip>:<u>`, et 30 échecs par adresse partagés avec la connexion web. Au-delà, l'erreur 40 porte le message « Too many failed attempts » sans vérifier les identifiants. Un nom inconnu paie quand même un calcul scrypt, pour ne pas révéler les comptes existants. Quand la table du limiteur déborde, les clés ayant le moins d'échecs partent d'abord.
 - Les échecs `apiKey` ne sont pas limités : la clé porte 144 bits aléatoires, et un compteur commun à toutes les clés (l'adresse est celle du proxy derrière Caddy) permettrait de bloquer tous les clients par dix requêtes.
 - Derrière un reverse proxy, l'adresse vue est celle du proxy, comme pour la connexion web : le limiteur est alors par identifiant. La lecture de `X-Forwarded-For` d'un proxy de confiance est un ticket séparé, commun à la connexion.
 - Une méthode inconnue exige d'abord une authentification valide ; seule `getOpenSubsonicExtensions` répond sans compte.

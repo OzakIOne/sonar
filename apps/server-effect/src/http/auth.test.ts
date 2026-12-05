@@ -116,6 +116,20 @@ describe("auth", () => {
     expect((await readJsonObject(right))["user"]).toMatchObject({ username: "owner" });
   });
 
+  test("answers a blocked login with 429 rate_limited and Retry-After", async () => {
+    const login = (username: string) =>
+      app.handle(
+        jsonRequest("POST", "/api/v1/auth/login", { body: { username, password: "wrong" } }),
+      );
+    for (let index = 0; index < 10; index += 1) expect((await login("owner")).status).toBe(401);
+    const blocked = await login("owner");
+    expect(blocked.status).toBe(429);
+    expect(await readJsonObject(blocked)).toMatchObject({ code: "rate_limited" });
+    const retryAfter = Number(blocked.headers.get("retry-after"));
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(retryAfter).toBeLessThanOrEqual(15 * 60);
+  });
+
   test("lists users for the owner", async () => {
     const setup = await app.handle(
       jsonRequest("POST", "/api/v1/auth/setup", {

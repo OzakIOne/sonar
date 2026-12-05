@@ -1,6 +1,7 @@
 import { NodeFileSystem, NodeHttpClient, NodeHttpPlatform } from "@effect/platform-node";
 import { Layer } from "effect";
 import { HttpRouter } from "effect/http";
+import { LoginLimiter } from "../auth/login-limiter.ts";
 import { serverConfigLayer } from "../auth/server-config.ts";
 import { databaseLayer } from "../db/database.ts";
 import { authRoutes } from "./auth-routes.ts";
@@ -77,7 +78,10 @@ export const appServicesLayer = (options: AppOptions) => {
           Layer.merge(NodeHttpPlatform.layer, NodeFileSystem.layer),
           NodeHttpClient.layerNodeHttp,
         ),
-        Layer.succeed(PluginHost, options.plugins ?? emptyPluginHost()),
+        Layer.merge(
+          Layer.succeed(PluginHost, options.plugins ?? emptyPluginHost()),
+          LoginLimiter.layer,
+        ),
       ),
       backgroundRuntimeLayer({
         filename: options.filename,

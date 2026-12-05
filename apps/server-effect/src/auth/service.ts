@@ -1,10 +1,11 @@
-import { Clock, Effect, Option } from "effect";
-import { httpError } from "../http/problem.ts";
+import { Effect, Option } from "effect";
+import { httpError, rateLimited } from "../http/problem.ts";
 import { nowIso, uuidv7 } from "../ids.ts";
 import * as sessions from "../repositories/sessions.ts";
 import { disconnectPlaybackSession } from "../playback/hub.ts";
 import * as users from "../repositories/users.ts";
 import { UNKNOWN_USER_HASH, hashPassword, verifyPassword } from "./password.ts";
+import { LoginLimiter } from "./login-limiter.ts";
 import { createSessionToken, hashToken } from "./tokens.ts";
 
 export interface PublicUser {
@@ -151,74 +152,41 @@ export const setupAccount = Effect.fn("Auth.setupAccount")(function* (input: {
   return { user: toPublicUser(record.value), token: session.token };
 });
 
-const attempts = new Map<string, ReadonlyArray<number>>();
-const WINDOW_MS = 15 * 60 * 1000;
-const MAX_ATTEMPTS = 10;
-const MAX_KEYS = 1000;
-
-const evictOldest = (): void => {
-  if (attempts.size <= MAX_KEYS) return;
-  const oldest = [...attempts.entries()].sort((left, right) => {
-    if (left[1].length !== right[1].length) return left[1].length - right[1].length;
-    const leftLast = left[1].at(-1) ?? 0;
-    const rightLast = right[1].at(-1) ?? 0;
-    return leftLast - rightLast;
-  });
-  for (const [key] of oldest.slice(0, attempts.size - MAX_KEYS)) attempts.delete(key);
-};
-
-export const isRateLimited = (key: string, now: number): boolean => {
-  const existing = attempts.get(key);
-  if (existing === undefined) return false;
-  const recent = existing.filter((at) => now - at < WINDOW_MS);
-  if (recent.length === 0) {
-    attempts.delete(key);
-    return false;
-  }
-  attempts.set(key, recent);
-  return recent.length >= MAX_ATTEMPTS;
-};
-
-export const recordAuthFailure = (key: string, now: number): void => {
-  attempts.set(key, [...(attempts.get(key) ?? []), now]);
-  evictOldest();
-};
-
-export const clearAuthFailures = (key: string): void => {
-  attempts.delete(key);
-};
-
-export const resetLoginAttempts = (): void => {
-  attempts.clear();
-};
-
 export const loginAccount = Effect.fn("Auth.loginAccount")(function* (input: {
   readonly username: string;
   readonly password: string;
   readonly userAgent: string | null;
   readonly ip: string | null;
 }) {
-  const key = `${input.ip ?? "unknown"}:${input.username.toLowerCase()}`;
-  const now = yield* Clock.currentTimeMillis;
-  if (isRateLimited(key, now)) {
-    return yield* Effect.fail(httpError(429, "rate_limited", "Too many login attempts"));
-  }
-  const record = yield* users.findUserByUsername(input.username);
+  const limiter = yield* LoginLimiter;
+  const record = yield* limiter
+    .guard({
+      attempt: { surface: "web", address: input.ip, username: input.username },
+      verify: Effect.gen(function* () {
+        const found = yield* users.findUserByUsername(input.username);
+        if (Option.isNone(found)) {
+          yield* verifyPassword(input.password, UNKNOWN_USER_HASH);
+          return Option.none<users.UserRow>();
+        }
+        const valid = yield* verifyPassword(input.password, found.value.password_hash);
+        return valid ? found : Option.none<users.UserRow>();
+      }),
+    })
+    .pipe(
+      Effect.catchTag("LoginRateLimited", (limited) =>
+        Effect.fail(
+          rateLimited({
+            detail: "Too many login attempts",
+            retryAfterSeconds: limited.retryAfterSeconds,
+          }),
+        ),
+      ),
+    );
   if (Option.isNone(record)) {
-    yield* verifyPassword(input.password, UNKNOWN_USER_HASH);
-    recordAuthFailure(key, now);
     return yield* Effect.fail(
       httpError(401, "invalid_credentials", "Invalid username or password"),
     );
   }
-  const valid = yield* verifyPassword(input.password, record.value.password_hash);
-  if (!valid) {
-    recordAuthFailure(key, now);
-    return yield* Effect.fail(
-      httpError(401, "invalid_credentials", "Invalid username or password"),
-    );
-  }
-  clearAuthFailures(key);
   yield* users.updateLastSeen(record.value.id, nowIso());
   const session = yield* openSession({
     userId: record.value.id,

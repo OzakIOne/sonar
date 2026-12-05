@@ -2,97 +2,202 @@ import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Effect, Layer, Result } from "effect";
+import { Effect, Layer, Option, Result } from "effect";
 import { TestClock } from "effect/testing";
 import { afterEach, describe, expect, test } from "vitest";
 import { databaseLayer } from "../db/database.ts";
 import { runMigrations } from "../db/migrate.ts";
-import {
-  isRateLimited,
-  loginAccount,
-  recordAuthFailure,
-  resetLoginAttempts,
-  setupAccount,
-} from "./service.ts";
+import { authenticateSubsonic } from "../subsonic/auth.ts";
+import { makeSubsonicParams } from "../subsonic/model.ts";
+import { LoginLimiter } from "./login-limiter.ts";
+import { loginAccount, setupAccount } from "./service.ts";
+
+const OWNER_PASSWORD = "correct-password-123";
+
+const attempt = (input: {
+  readonly username: string;
+  readonly password: string;
+  readonly ip: string;
+}) =>
+  Effect.result(loginAccount({ ...input, userAgent: null })).pipe(
+    Effect.map((result) =>
+      Result.isSuccess(result)
+        ? 200
+        : result.failure._tag === "HttpError"
+          ? result.failure.status
+          : result.failure._tag,
+    ),
+  );
+
+const failSprayed = (input: {
+  readonly count: number;
+  readonly ip: string;
+  readonly from: number;
+}) =>
+  Effect.forEach(
+    Array.from({ length: input.count }, (_, index) => input.from + index),
+    (index) => attempt({ username: `sprayed-${index}`, password: "Summer2026!", ip: input.ip }),
+  );
 
 describe("auth rate limiter (TestClock)", () => {
   let dbPath = "";
 
   afterEach(async () => {
-    resetLoginAttempts();
     if (dbPath !== "") {
-      await rm(dbPath, { force: true });
-      await rm(`${dbPath}-wal`, { force: true });
-      await rm(`${dbPath}-shm`, { force: true });
+      for (const suffix of ["", "-wal", "-shm"]) await rm(`${dbPath}${suffix}`, { force: true });
       dbPath = "";
     }
   });
 
-  test("blocks after 10 failed logins and recovers after the 15-minute window using TestClock", async () => {
-    dbPath = join(tmpdir(), `sonar-ratelimit-${randomUUID()}.db`);
-    const layer = Layer.mergeAll(databaseLayer({ filename: dbPath }), TestClock.layer());
+  const testLayer = (filename: string) =>
+    Layer.mergeAll(databaseLayer({ filename }), LoginLimiter.layer, TestClock.layer());
 
-    await Effect.runPromise(
+  const run = <A, E>(
+    body: Effect.Effect<A, E, Layer.Success<ReturnType<typeof testLayer>>>,
+  ): Promise<A> => {
+    dbPath = join(tmpdir(), `sonar-ratelimit-${randomUUID()}.db`);
+    return Effect.runPromise(
       Effect.gen(function* () {
         yield* runMigrations;
         yield* setupAccount({
           username: "owner",
-          password: "correct-password-123",
+          password: OWNER_PASSWORD,
           displayName: "Owner",
           userAgent: null,
           ip: "127.0.0.1",
         });
+        return yield* body;
+      }).pipe(Effect.provide(testLayer(dbPath))),
+    );
+  };
 
-        for (let attempt = 0; attempt < 10; attempt += 1) {
-          const failed = yield* Effect.result(
-            loginAccount({
-              username: "owner",
-              password: "wrong-password",
-              userAgent: null,
-              ip: "10.0.0.1",
-            }),
+  test("blocks after 10 failed logins and recovers after the 15-minute window using TestClock", () =>
+    run(
+      Effect.gen(function* () {
+        for (let index = 0; index < 10; index += 1) {
+          expect(yield* attempt({ username: "owner", password: "wrong", ip: "10.0.0.1" })).toBe(
+            401,
           );
-          expect(Result.isFailure(failed)).toBe(true);
         }
+        expect(
+          yield* attempt({ username: "OWNER", password: OWNER_PASSWORD, ip: "10.0.0.1" }),
+        ).toBe(429);
+        yield* TestClock.adjust("16 minutes");
+        expect(
+          yield* attempt({ username: "owner", password: OWNER_PASSWORD, ip: "10.0.0.1" }),
+        ).toBe(200);
+      }),
+    ));
 
-        const blocked = yield* Effect.result(
-          loginAccount({
-            username: "owner",
-            password: "correct-password-123",
-            userAgent: null,
-            ip: "10.0.0.1",
+  test("spraying one password over many usernames from one address hits the address limit", () =>
+    run(
+      Effect.gen(function* () {
+        const sprayed = yield* failSprayed({ count: 30, ip: "10.0.0.66", from: 0 });
+        expect(sprayed.every((status) => status === 401)).toBe(true);
+        expect(
+          yield* attempt({ username: "sprayed-new", password: "Summer2026!", ip: "10.0.0.66" }),
+        ).toBe(429);
+        expect(
+          yield* attempt({ username: "owner", password: OWNER_PASSWORD, ip: "10.0.0.66" }),
+        ).toBe(429);
+        expect(
+          yield* attempt({ username: "owner", password: OWNER_PASSWORD, ip: "10.0.0.7" }),
+        ).toBe(200);
+        yield* TestClock.adjust("16 minutes");
+        expect(
+          yield* attempt({ username: "owner", password: OWNER_PASSWORD, ip: "10.0.0.66" }),
+        ).toBe(200);
+      }),
+    ));
+
+  test("a success clears only the account bucket and never counts against the address", () =>
+    run(
+      Effect.gen(function* () {
+        for (let index = 0; index < 9; index += 1) {
+          yield* attempt({ username: "owner", password: "wrong", ip: "10.0.0.8" });
+        }
+        expect(
+          yield* attempt({ username: "owner", password: OWNER_PASSWORD, ip: "10.0.0.8" }),
+        ).toBe(200);
+        yield* failSprayed({ count: 20, ip: "10.0.0.8", from: 0 });
+        expect(
+          yield* attempt({ username: "owner", password: OWNER_PASSWORD, ip: "10.0.0.8" }),
+        ).toBe(200);
+        expect(yield* attempt({ username: "owner", password: "wrong", ip: "10.0.0.8" })).toBe(401);
+        expect(
+          yield* attempt({ username: "owner", password: OWNER_PASSWORD, ip: "10.0.0.8" }),
+        ).toBe(429);
+      }),
+    ));
+
+  test("Subsonic shares the address bucket with the web login", () =>
+    run(
+      Effect.gen(function* () {
+        yield* failSprayed({ count: 30, ip: "10.0.0.9", from: 0 });
+        const blocked = yield* Effect.flip(
+          authenticateSubsonic({
+            params: makeSubsonicParams(new URLSearchParams({ u: "owner", p: OWNER_PASSWORD })),
+            ip: "10.0.0.9",
+            secret: "test-secret",
           }),
         );
-        expect(Result.isFailure(blocked)).toBe(true);
-        if (Result.isFailure(blocked)) {
-          expect(blocked.failure._tag).toBe("HttpError");
-          if (blocked.failure._tag === "HttpError") {
-            expect(blocked.failure.status).toBe(429);
-            expect(blocked.failure.code).toBe("rate_limited");
-          }
-        }
-
-        yield* TestClock.adjust("16 minutes");
-
-        const recovered = yield* loginAccount({
-          username: "owner",
-          password: "correct-password-123",
-          userAgent: null,
-          ip: "10.0.0.1",
+        expect(blocked).toMatchObject({
+          _tag: "SubsonicError",
+          code: 40,
+          message: "Too many failed attempts",
         });
-        expect(recovered.user.username).toBe("owner");
-      }).pipe(Effect.provide(layer)),
-    );
-  });
-  test("keeps a nearly blocked key when a flood of one-shot keys overflows the table", () => {
-    const now = 1_000_000;
-    for (const attempt of Array.from({ length: 9 }, (_, index) => index)) {
-      recordAuthFailure("victim", now + attempt);
-    }
-    for (const index of Array.from({ length: 1200 }, (_, value) => value)) {
-      recordAuthFailure(`flood-${index}`, now + 100 + index);
-    }
-    recordAuthFailure("victim", now + 5000);
-    expect(isRateLimited("victim", now + 5001)).toBe(true);
-  });
+        const allowed = yield* authenticateSubsonic({
+          params: makeSubsonicParams(new URLSearchParams({ u: "owner", p: OWNER_PASSWORD })),
+          ip: "10.0.0.10",
+          secret: "test-secret",
+        });
+        expect(allowed.username).toBe("owner");
+      }),
+    ));
+
+  test("a concurrent burst cannot exceed the account limit", () =>
+    run(
+      Effect.gen(function* () {
+        const limiter = yield* LoginLimiter;
+        const outcomes = yield* Effect.forEach(
+          Array.from({ length: 50 }, (_, index) => index),
+          () =>
+            limiter
+              .guard({
+                attempt: { surface: "web", address: "10.0.0.11", username: "owner" },
+                verify: Effect.yieldNow.pipe(Effect.as(Option.none<string>())),
+              })
+              .pipe(
+                Effect.as("failed"),
+                Effect.catchTag("LoginRateLimited", () => Effect.succeed("blocked")),
+              ),
+          { concurrency: "unbounded" },
+        );
+        expect(outcomes.filter((outcome) => outcome === "failed")).toHaveLength(10);
+      }),
+    ));
+
+  test("keeps a nearly blocked key when a flood of one-shot keys overflows the table", () =>
+    run(
+      Effect.gen(function* () {
+        const limiter = yield* LoginLimiter;
+        const fail = (input: { readonly address: string; readonly username: string }) =>
+          limiter
+            .guard({
+              attempt: { surface: "web", ...input },
+              verify: Effect.succeed(Option.none<string>()),
+            })
+            .pipe(Effect.result);
+        for (let index = 0; index < 9; index += 1) {
+          yield* fail({ address: "10.0.0.12", username: "victim" });
+          yield* TestClock.adjust("1 millis");
+        }
+        for (let index = 0; index < 1200; index += 1) {
+          yield* fail({ address: `10.1.${Math.floor(index / 250)}.${index % 250}`, username: "x" });
+        }
+        yield* fail({ address: "10.0.0.12", username: "victim" });
+        const blocked = yield* fail({ address: "10.0.0.12", username: "victim" });
+        expect(Result.isFailure(blocked)).toBe(true);
+      }),
+    ));
 });

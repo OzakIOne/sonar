@@ -55,7 +55,7 @@ export interface paths {
         put?: never;
         /**
          * Open a session.
-         * @description Public. Sets the httpOnly `sonar_session` cookie and returns the current user with the CSRF token required by later mutations. The CSRF header is accepted but not enforced before a session exists (bootstrap exemption).
+         * @description Public. Sets the httpOnly `sonar_session` cookie and returns the current user with the CSRF token required by later mutations. The CSRF header is accepted but not enforced before a session exists (bootstrap exemption). Failed attempts are limited per account and per client address over a sliding window; a blocked attempt answers 429 with `Retry-After` and does not check the password.
          */
         post: operations["login"];
         delete?: never;

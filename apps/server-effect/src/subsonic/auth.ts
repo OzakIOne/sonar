@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { Clock, Effect, Option } from "effect";
+import { Effect, Option } from "effect";
 import { UNKNOWN_USER_HASH, verifyPassword } from "../auth/password.ts";
-import { clearAuthFailures, isRateLimited, recordAuthFailure } from "../auth/service.ts";
+import { LoginLimiter } from "../auth/login-limiter.ts";
 import * as users from "../repositories/users.ts";
 import { secretsMatch, subsonicPasswordOf, userIdForApiKey } from "./credentials.ts";
 import { SubsonicErrorCode, subsonicError, type SubsonicParams } from "./model.ts";
@@ -16,23 +16,6 @@ const plainPassword = (raw: string): string | null => {
 
 const tooManyAttempts = () =>
   subsonicError(SubsonicErrorCode.wrongCredentials, "Too many failed attempts");
-
-const withRateLimit = <A, E, R, F>(
-  key: string,
-  verify: Effect.Effect<Option.Option<A>, E, R>,
-  onFailure: () => Effect.Effect<never, F>,
-) =>
-  Effect.gen(function* () {
-    const now = yield* Clock.currentTimeMillis;
-    if (isRateLimited(key, now)) return yield* tooManyAttempts();
-    const verified = yield* verify;
-    if (Option.isNone(verified)) {
-      recordAuthFailure(key, now);
-      return yield* onFailure();
-    }
-    clearAuthFailures(key);
-    return verified.value;
-  });
 
 const findUser = (userId: Option.Option<string>) =>
   Option.isNone(userId) ? Effect.succeed(Option.none()) : users.findUserById(userId.value);
@@ -70,7 +53,6 @@ export const authenticateSubsonic = Effect.fn("Subsonic.authenticate")(function*
   readonly secret: string;
 }) {
   const params = input.params;
-  const ip = input.ip ?? "unknown";
   const apiKey = params.first("apiKey");
   const username = params.first("u");
   const token = params.first("t");
@@ -115,20 +97,26 @@ export const authenticateSubsonic = Effect.fn("Subsonic.authenticate")(function*
       "Required parameter is missing: s",
     );
   }
-  return yield* withRateLimit(
-    `subsonic:${ip}:${username.toLowerCase()}`,
-    Effect.gen(function* () {
-      const user = yield* users.findUserByUsername(username);
-      if (Option.isNone(user)) {
-        const candidate = password === undefined ? null : plainPassword(password);
-        if (candidate !== null && candidate.length > 0) {
-          yield* verifyPassword(candidate, UNKNOWN_USER_HASH);
+  const limiter = yield* LoginLimiter;
+  const user = yield* limiter
+    .guard({
+      attempt: { surface: "subsonic", address: input.ip, username },
+      verify: Effect.gen(function* () {
+        const found = yield* users.findUserByUsername(username);
+        if (Option.isNone(found)) {
+          const candidate = password === undefined ? null : plainPassword(password);
+          if (candidate !== null && candidate.length > 0) {
+            yield* verifyPassword(candidate, UNKNOWN_USER_HASH);
+          }
+          return Option.none<users.UserRow>();
         }
-        return Option.none<users.UserRow>();
-      }
-      const valid = yield* verifySecret({ user: user.value, secret: input.secret, params });
-      return valid ? user : Option.none<users.UserRow>();
-    }),
-    () => subsonicError(SubsonicErrorCode.wrongCredentials, "Wrong username or password"),
-  );
+        const valid = yield* verifySecret({ user: found.value, secret: input.secret, params });
+        return valid ? found : Option.none<users.UserRow>();
+      }),
+    })
+    .pipe(Effect.catchTag("LoginRateLimited", tooManyAttempts));
+  if (Option.isNone(user)) {
+    return yield* subsonicError(SubsonicErrorCode.wrongCredentials, "Wrong username or password");
+  }
+  return user.value;
 });

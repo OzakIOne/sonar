@@ -8,7 +8,6 @@ import { NodeFileSystem } from "@effect/platform-node";
 import { Effect, Layer } from "effect";
 import { SqlClient } from "effect/sql";
 import { hashPassword } from "../../auth/password.ts";
-import { resetLoginAttempts } from "../../auth/service.ts";
 import { serverConfigLayer } from "../../auth/server-config.ts";
 import { databaseLayer } from "../../db/database.ts";
 import { runMigrations } from "../../db/migrate.ts";
@@ -66,7 +65,6 @@ const login = async (
 };
 
 export const createSubsonicTestApp = async (): Promise<SubsonicTestApp> => {
-  resetLoginAttempts();
   const base = join(tmpdir(), `sonar-subsonic-${randomUUID()}`);
   const libraryDir = join(base, "library");
   const inboxDir = join(base, "inbox");

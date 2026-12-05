@@ -19,6 +19,7 @@ import { playbackRoutes } from "./playback-routes.ts";
 import { shareRoutes } from "./share-routes.ts";
 import { backgroundRuntimeLayer } from "../background/runtime.ts";
 import { systemRoutes } from "./system-routes.ts";
+import { mixRoutes } from "./mix-routes.ts";
 
 export interface AppOptions {
   readonly filename: string;
@@ -39,7 +40,10 @@ export const makeAppLayer = (_options: AppOptions) =>
         ),
       ),
     ),
-    Layer.merge(Layer.merge(jobsRoutes, shareRoutes), Layer.merge(playbackRoutes, systemRoutes)),
+    Layer.merge(
+      Layer.merge(jobsRoutes, shareRoutes),
+      Layer.merge(playbackRoutes, Layer.merge(systemRoutes, mixRoutes)),
+    ),
   );
 
 export const appServicesLayer = (options: AppOptions) =>

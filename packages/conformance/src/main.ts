@@ -844,6 +844,34 @@ await check("acquisition: idempotency and ephemeral cache", async () => {
   assert(asArray(asRecord(after.json)["items"]).length === 0, "cache not cleared");
 });
 
+await check("weekly mix: private response and empty history", async () => {
+  const anonymous = await fetch(`${baseUrl}/api/v1/mixes/weekly`);
+  assert(anonymous.status === 401, `anonymous weekly mix answered ${anonymous.status}`);
+  expectSchema("getWeeklyMix", 401, await anonymous.json(), "application/problem+json");
+
+  const result = await call("GET", "/api/v1/mixes/weekly");
+  assert(result.status === 200, `weekly mix answered ${result.status}`);
+  expectSchema("getWeeklyMix", 200, result.json);
+  const directives = result.headers
+    .get("cache-control")
+    ?.split(",")
+    .map((part) => part.trim());
+  assert(directives?.includes("private") === true, "weekly mix is not private");
+  assert(directives?.includes("no-store") === true, "weekly mix is cacheable");
+  const mix = asRecord(result.json);
+  assert(mix["state"] === "empty", "fresh history returned a mix");
+  assert(mix["reason"] === "insufficient_signal", "unexpected empty reason for fresh history");
+  const start = new Date(asString(mix["weekStart"]));
+  assert(
+    start.getUTCDay() === 1 && start.getUTCHours() === 0,
+    "weekly mix did not start on Monday UTC",
+  );
+  assert(
+    start.getUTCMinutes() === 0 && start.getUTCSeconds() === 0,
+    "week start is not midnight UTC",
+  );
+});
+
 await check("scrobble: threshold, settings and pending outbox", async () => {
   const below = await call("POST", "/api/v1/scrobbles", {
     mutate: true,

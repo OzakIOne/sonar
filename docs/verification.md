@@ -14,6 +14,8 @@ pnpm check       # lint + typecheck + tests + fmt + contrat — tout doit passer
 
 Dans le workspace isolé `p6-weekly-mix`, `VITEST_MAX_WORKERS=4 pnpm check` : 541 tests passent. `pnpm e2e` : 64 tests Chromium passent, dont les quatre parcours du mix. `pnpm e2e:pwa` : quatre tests passent. Les parcours UI utilisent des réponses de mix contrôlées ; les [tests HTTP Effect](../apps/server-effect/src/http/weekly-mix.test.ts) vérifient séparément le classement et l'isolation sur SQLite. La revue a relevé qu'une déconnexion inter-onglets laissait la sélection visible ; un test Chromium couvre maintenant ce cas.
 
+Intégration du 5 décembre 2026 (recherches récentes, A2, P5, Subsonic) : `pnpm check` passe 637 tests, `pnpm e2e` 72 tests Chromium, `pnpm e2e:pwa` quatre tests, et la conformité Effect 54 contrôles sur 54 sur une base neuve. Pas de résultat Go ni de déploiement.
+
 La conformité Effect passe 35 contrôles sur 35 sur une base isolée, dont l'égalité de `/openapi.json` avec le contrat gelé et le GET privé sans historique. Pas de résultat Go ni de déploiement.
 
 ## Conformance (juge du contrat)
@@ -34,12 +36,11 @@ SONAR_LIBRARY_DIR="$conf_dir/library" SONAR_CACHE_DIR="$conf_dir/cache" \
 SONAR_PORT=19320 node apps/server-effect/src/main.ts
 ```
 
-Les scénarios P5 ont besoin de deux comptes membres en plus du propriétaire. Après le setup, la suite lance la commande `SONAR_CONFORMANCE_SEED_MEMBERS`, qui reçoit les comptes à créer dans `SONAR_MEMBERS_JSON`. Pour Effect, cette commande appelle le CLI de fixture sur la base de test ; il refuse une base sans propriétaire. `pnpm conformance` tourne depuis `packages/conformance` : le chemin du CLI doit donc être absolu.
+Les scénarios P5 ont besoin de deux comptes membres en plus du propriétaire. La suite les crée par `POST /api/v1/users` avec la session du propriétaire, après les contrôles des comptes famille (A2).
 
 Dans un second terminal, lancez la suite contre ce backend de test :
 
 ```bash
-SONAR_CONFORMANCE_SEED_MEMBERS="SONAR_DB_PATH=$conf_dir/sonar.db node $PWD/apps/server-effect/src/cli/seed-members.ts" \
 SONAR_BASE_URL=http://127.0.0.1:19320 pnpm conformance
 ```
 

@@ -1,6 +1,6 @@
 # ADR-0018. Une surface de compatibilité Subsonic pour les clients natifs
 
-Statut : proposé. La migration `9_subsonic_credentials` et le format du secret stocké sont des portes à sens unique : revue humaine obligatoire avant fusion.
+Statut : proposé. La migration `9_subsonic_credentials` et le format du secret stocké sont des portes à sens unique : revue humaine obligatoire. Code intégré sur `main` le 5 décembre 2026 sans revue humaine préalable, à la demande de l'utilisateur ; la revue humaine reste due ([#3](https://github.com/OzakIOne/sonar/issues/3)).
 
 ## Contexte
 

@@ -2,7 +2,7 @@
 
 Ce plan accompagne [S15-001](../../tickets/S15-001-social-contract.md). Des tests de schéma seuls ne prouvent ni la convergence ni les permissions.
 
-État sur la branche `p5/social`, Effect seulement :
+État sur `main`, Effect seulement :
 
 - Chaque ligne est couverte par les tests HTTP Vitest ([salon](../../../apps/server-effect/src/http/social-rooms.test.ts), [fusion](../../../apps/server-effect/src/http/taste-blends.test.ts)).
 - La suite [`pnpm conformance`](../../../packages/conformance/src/social.ts) rejoue les mêmes cas sur un backend réel, sauf deux. L'expiration d'une invitation est prouvée avec `TestClock` dans [`social-expiry.test.ts`](../../../apps/server-effect/src/social/social-expiry.test.ts). Le favori indisponible est prouvé par Vitest, car le jeu de conformité n'a pas de piste manquante.

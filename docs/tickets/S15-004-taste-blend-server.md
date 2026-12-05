@@ -1,6 +1,6 @@
 # S15-004. Calculer une fusion de goûts privée
 
-Statut : implémenté sur Effect, branche `p5/social`. Les critères passent, la conformité Effect est verte, et la migration `8_social_rooms` attend la revue humaine.
+Statut : implémenté sur Effect, intégré sur `main` le 5 décembre 2026 sans revue humaine préalable, à la demande de l'utilisateur ; la revue humaine reste due ([#3](https://github.com/OzakIOne/sonar/issues/3)). Les critères passent, la conformité Effect est verte, et la migration `8_social_rooms` attend la revue humaine.
 
 - Code : [`social/taste-blends.ts`](../../apps/server-effect/src/social/taste-blends.ts), [`social/taste-score.ts`](../../apps/server-effect/src/social/taste-score.ts), [`repositories/taste-blends.ts`](../../apps/server-effect/src/repositories/taste-blends.ts).
 - Calcul : le score vaut l'indice de Jaccard multiplié par 100, arrondi à l'entier avec un demi arrondi vers le haut, en entiers (`floor((200c + u) / 2u)`). Le calcul n'utilise que les favoris dont la piste existe et n'est pas marquée `missing`. Les consentements et les favoris des deux comptes sont lus dans une même transaction. Aucun résultat n'est conservé.

@@ -1,6 +1,6 @@
 # P5. Écouter ensemble et croiser ses goûts
 
-Statut : serveur Effect implémenté sur la branche `p5/social` (contrat 1.2.0, migration `8_social_rooms`, [S15-003](../../tickets/S15-003-shared-queue-server.md) et [S15-004](../../tickets/S15-004-taste-blend-server.md)). Le contrat et la migration attendent une revue humaine avant toute fusion sur `main`. L'interface web ([S15-005](../../tickets/S15-005-social-web.md)) est faite, avec la page de salon distincte. La parité Go reste à faire. Voir l'[epic #1](https://github.com/OzakIOne/sonar/issues/1) et l'[ADR-0016](../../adr/0016-host-only-social-room.md).
+Statut : serveur Effect implémenté et intégré sur `main` (contrat 1.2.0, migration `8_social_rooms`, [S15-003](../../tickets/S15-003-shared-queue-server.md) et [S15-004](../../tickets/S15-004-taste-blend-server.md)). Le contrat et la migration ont été intégrés sans revue humaine, à la demande de l'utilisateur ; cette revue reste due ([#3](https://github.com/OzakIOne/sonar/issues/3)). L'interface web ([S15-005](../../tickets/S15-005-social-web.md)) est faite, avec la page de salon distincte. La parité Go reste à faire. Voir l'[epic #1](https://github.com/OzakIOne/sonar/issues/1) et l'[ADR-0016](../../adr/0016-host-only-social-room.md).
 
 ## Session partagée
 

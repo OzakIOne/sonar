@@ -19,6 +19,7 @@ Non-objectifs : EQ/DSP, podcasts/audiobooks, social/partage public, multiroom, p
 - Les deux exposent **exactement** le même contrat ; le client ne sait pas lequel il parle.
 - Timebox **6 semaines** chacun, en parallèle. Puis mesure : correction/conformité 40 %, vitesse d'ajout de features tags 25 %, perf (p95, RAM, scan 10k) 20 %, écosystème/maintenabilité 15 %.
 - Le perdant est **archivé** (branche morte), pas maintenu. Le contrat reste le juge : aucune feature ne vit hors contrat.
+- **Version du contrat** : la seule source est `info.version` de `openapi.yaml`. Un ajout compatible incrémente la version mineure, une rupture la majeure. La 1.2.0 regroupe les ajouts de A2 (comptes famille), P5 (salons, fusions), B7 (réglages Subsonic) et P6 (mix hebdomadaire). P6 et B7 avaient été gelés sans changer la 1.1.0.
 
 ## 3. Stack client
 

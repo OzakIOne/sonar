@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { IpNetwork } from "effect/net";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { loadServerConfig } from "./server-config.ts";
 
@@ -29,5 +30,25 @@ describe("server config secret", () => {
     vi.stubEnv("SONAR_SECRET", "");
     const config = await Effect.runPromise(loadServerConfig());
     expect(config.secret).toBe("dev-secret-change-me");
+  });
+});
+
+describe("server config trusted proxies", () => {
+  test("trusts no proxy by default", async () => {
+    vi.stubEnv("SONAR_TRUSTED_PROXIES", "");
+    expect((await Effect.runPromise(loadServerConfig())).trustedProxies).toEqual([]);
+  });
+
+  test("parses a comma-separated list of addresses and ranges", async () => {
+    vi.stubEnv("SONAR_TRUSTED_PROXIES", "172.31.240.0/24, 10.9.0.2");
+    const config = await Effect.runPromise(loadServerConfig());
+    expect(config.trustedProxies.map(IpNetwork.format)).toEqual(["172.31.240.0/24", "10.9.0.2/32"]);
+  });
+
+  test("refuses to start with an entry that is not an address or a range", async () => {
+    for (const value of ["172.31.240.0/24,caddy", "10.0.0.0/33", "172.31.240.1/24"]) {
+      vi.stubEnv("SONAR_TRUSTED_PROXIES", value);
+      await expect(Effect.runPromise(loadServerConfig())).rejects.toThrow(/SONAR_TRUSTED_PROXIES/);
+    }
   });
 });

@@ -40,8 +40,8 @@ Subsonic authentifie chaque requête par des paramètres d'URL : `u` + `p` (mot 
 | `t` et `p` ensemble | conflit | 43 |
 
 - Les échecs `u`+`p` et `u`+`t`+`s` passent par le même limiteur que la connexion ([ADR-0009](0009-auth.md#limite-des-connexions-5-décembre-2026)) : 10 échecs par 15 minutes avec la clé `subsonic:<ip>:<u>`, et 30 échecs par adresse partagés avec la connexion web. Au-delà, l'erreur 40 porte le message « Too many failed attempts » sans vérifier les identifiants. Un nom inconnu paie quand même un calcul scrypt, pour ne pas révéler les comptes existants. Quand la table du limiteur déborde, les clés ayant le moins d'échecs partent d'abord.
-- Les échecs `apiKey` ne sont pas limités : la clé porte 144 bits aléatoires, et un compteur commun à toutes les clés (l'adresse est celle du proxy derrière Caddy) permettrait de bloquer tous les clients par dix requêtes.
-- Derrière un reverse proxy, l'adresse vue est celle du proxy, comme pour la connexion web : le limiteur est alors par identifiant. La lecture de `X-Forwarded-For` d'un proxy de confiance est un ticket séparé, commun à la connexion.
+- Les échecs `apiKey` ne sont pas limités : la clé porte 144 bits aléatoires, et un compteur commun à toutes les clés (plusieurs clients peuvent partager une adresse) permettrait de bloquer tous les clients par dix requêtes.
+- Derrière un reverse proxy, l'adresse du client se lit dans `X-Forwarded-For` seulement si la connexion vient d'un proxy listé dans `SONAR_TRUSTED_PROXIES`, comme pour la connexion web ([ADR-0009](0009-auth.md#adresse-client-derrière-un-proxy)).
 - Une méthode inconnue exige d'abord une authentification valide ; seule `getOpenSubsonicExtensions` répond sans compte.
 - `p`, `t`, `s` et `apiKey` sont masqués dans les spans HTTP. Aucun de ces paramètres n'est journalisé.
 - Le portage d'un compte est identique à `/api/v1` : favoris, écoutes et playlists de ce compte seulement.

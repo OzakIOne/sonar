@@ -1,6 +1,9 @@
 {
   auto_https off
   admin off
+  servers {
+    trusted_proxies static {$SONAR_NETWORK_SUBNET}
+  }
 }
 
 :8080 {

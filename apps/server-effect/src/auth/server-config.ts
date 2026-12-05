@@ -1,4 +1,5 @@
-import { Config, ConfigProvider, Context, Effect, Layer, Option, Schema } from "effect";
+import { Config, ConfigProvider, Context, Effect, Layer, Option, Result, Schema } from "effect";
+import { IpInterface, IpNetwork } from "effect/net";
 
 export class ServerConfigError extends Schema.TaggedError<ServerConfigError>()(
   "ServerConfigError",
@@ -19,6 +20,7 @@ export interface ServerConfigShape {
   readonly databasePath: string;
   readonly acquisitionManifestPath: string;
   readonly apiToken: string;
+  readonly trustedProxies: ReadonlyArray<IpNetwork.IpNetwork>;
   readonly lidarrUrl: string;
   readonly lidarrApiKey: string;
   readonly lidarrRootFolder: string;
@@ -55,6 +57,11 @@ export class ServerConfig extends Context.Service<ServerConfig, ServerConfigShap
 
 const DEFAULT_SECRETS = new Set(["dev-secret-change-me", "change-me", "test-secret"]);
 const DEFAULT_BUILT_AT = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+
+const parseTrustedProxy = (entry: string) =>
+  Result.flatMap(IpInterface.fromString(entry), (parsed) =>
+    IpNetwork.make(parsed.address, parsed.prefixLength),
+  );
 
 const optionalString = (name: string) =>
   Config.String(name).pipe(Config.option, Effect.map(Option.getOrUndefined));
@@ -106,6 +113,21 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
       return yield* Effect.fail(
         new ServerConfigError({
           message: "SONAR_API_TOKEN must be at least 24 characters when set",
+        }),
+      );
+    }
+    const trustedProxyEntries = (yield* Config.String("SONAR_TRUSTED_PROXIES").pipe(
+      Config.withDefault(""),
+    ))
+      .split(",")
+      .map((entry) => entry.trim())
+      .filter((entry) => entry.length > 0);
+    const trustedProxies = Result.all(trustedProxyEntries.map(parseTrustedProxy));
+    if (Result.isFailure(trustedProxies)) {
+      return yield* Effect.fail(
+        new ServerConfigError({
+          message:
+            "SONAR_TRUSTED_PROXIES must list IP addresses or CIDR ranges separated by commas",
         }),
       );
     }
@@ -187,6 +209,7 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
       commit,
       builtAt,
       prototypesEnabled: prototypesFlag === "1",
+      trustedProxies: trustedProxies.success,
       ...overrides,
       secret: effectiveSecret,
       apiToken,

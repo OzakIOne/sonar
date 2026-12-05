@@ -93,7 +93,7 @@ const trackArgs = (s: StorySteps<typeof LibraryPage>) => {
   return info.args;
 };
 
-test("library story: a filter change patches the URL and the model keeps only the typed query", async () => {
+test("library story: typing patches live filters without changing recent searches", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -106,15 +106,11 @@ test("library story: a filter change patches the URL and the model keeps only th
         settlePatches(s);
         s.send(LibraryPageMessage.SelectedTagFilter({ tagId: "tg1" }));
         settlePatches(s);
-        s.send(LibraryPageMessage.UpdatedQuery({ query: "  nuit blanche " }));
+        s.send(LibraryPageMessage.UpdatedQuery({ query: "  nuit blanche ", composing: false }));
         settlePatches(s);
         s.loaded("tracks", [{ items: [track], total: 120 }]);
         expect(s.model.query).toBe("  nuit blanche ");
-        expect(s.current.model).toStrictEqual({
-          query: "  nuit blanche ",
-          lastPropQuery: "nuit",
-          focusSearch: false,
-        });
+        expect(s.model.recentSearches).toEqual([]);
         expect(trackArgs(s)).toStrictEqual({
           q: "nuit blanche",
           sort: "-addedAt",

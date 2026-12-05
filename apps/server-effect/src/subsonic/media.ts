@@ -1,0 +1,175 @@
+import { Effect, FileSystem, Option } from "effect";
+import { type HttpServerRequest, HttpServerResponse } from "effect/http";
+import type { ServerConfigShape } from "../auth/server-config.ts";
+import { getTrackLyrics } from "../library/lyrics.ts";
+import { serveFile } from "../media/serve.ts";
+import {
+  ensureResizedCover,
+  ensureTranscode,
+  originalContentType,
+  type TranscodeFormat,
+} from "../media/service.ts";
+import * as repository from "../repositories/subsonic.ts";
+import { integerParam, notFound, requiredParam, type SubsonicParams } from "./model.ts";
+
+interface MediaContext {
+  readonly params: SubsonicParams;
+  readonly config: ServerConfigShape;
+  readonly request: HttpServerRequest.HttpServerRequest;
+}
+
+type StreamPlan =
+  | { readonly kind: "original" }
+  | { readonly kind: "transcode"; readonly format: TranscodeFormat; readonly bitrate: number };
+
+const DEFAULT_TRANSCODE_KBPS = 256;
+const COVER_SIZES = [64, 128, 256, 512, 1024];
+const MAX_COVER_SIZE = 1024;
+const OPUS_FORMATS = new Set(["opus", "ogg"]);
+
+const planStream = (input: {
+  readonly format: string | undefined;
+  readonly maxBitRate: number;
+  readonly sourceKbps: number | null;
+}): StreamPlan => {
+  const limited = input.maxBitRate > 0;
+  const bitrate = Math.min(320, Math.max(64, limited ? input.maxBitRate : DEFAULT_TRANSCODE_KBPS));
+  if (input.format === "raw") return { kind: "original" };
+  if (input.format !== undefined && OPUS_FORMATS.has(input.format)) {
+    return { kind: "transcode", format: "opus", bitrate };
+  }
+  if (input.format !== undefined) return { kind: "transcode", format: "aac", bitrate };
+  if (limited && input.sourceKbps !== null && input.maxBitRate < input.sourceKbps) {
+    return { kind: "transcode", format: "aac", bitrate };
+  }
+  return { kind: "original" };
+};
+
+const requireSource = (params: SubsonicParams) =>
+  Effect.gen(function* () {
+    const id = yield* requiredParam(params, "id");
+    const source = yield* repository.streamSourceOf(id);
+    if (Option.isNone(source)) return yield* notFound("Song");
+    return source.value;
+  });
+
+const serveOriginal = (input: {
+  readonly request: HttpServerRequest.HttpServerRequest;
+  readonly source: repository.StreamSource;
+  readonly disposition?: string;
+}) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const info = yield* fs.stat(input.source.path);
+    return yield* serveFile({
+      method: input.request.method,
+      path: input.source.path,
+      size: Number(info.size),
+      etag: `"${input.source.content_hash ?? input.source.id}-original"`,
+      contentType: originalContentType(input.source.format),
+      rangeHeader: input.request.headers["range"],
+      ifNoneMatch: input.request.headers["if-none-match"],
+      ...(input.disposition === undefined ? {} : { disposition: input.disposition }),
+    });
+  });
+
+export const stream = Effect.fn("Subsonic.stream")(function* (context: MediaContext) {
+  const source = yield* requireSource(context.params);
+  const maxBitRate = yield* integerParam(context.params, {
+    name: "maxBitRate",
+    min: 0,
+    max: 100_000,
+  });
+  const plan = planStream({
+    format: context.params.first("format"),
+    maxBitRate: Option.getOrElse(maxBitRate, () => 0),
+    sourceKbps: source.bit_rate === null ? null : Math.round(source.bit_rate / 1000),
+  });
+  if (plan.kind === "original") return yield* serveOriginal({ request: context.request, source });
+  const transcoded = yield* ensureTranscode({
+    trackId: source.id,
+    sourcePath: source.path,
+    contentHash: source.content_hash ?? source.id,
+    format: plan.format,
+    bitrate: plan.bitrate,
+    cacheDir: context.config.cacheDir,
+    maxBytes: context.config.transcodeCacheBytes,
+    ffmpegPath: context.config.ffmpegPath,
+  });
+  return yield* serveFile({
+    method: context.request.method,
+    path: transcoded.path,
+    size: transcoded.size,
+    etag: transcoded.etag,
+    contentType: transcoded.contentType,
+    rangeHeader: context.request.headers["range"],
+    ifNoneMatch: context.request.headers["if-none-match"],
+  });
+});
+
+export const download = Effect.fn("Subsonic.download")(function* (context: MediaContext) {
+  const source = yield* requireSource(context.params);
+  return yield* serveOriginal({
+    request: context.request,
+    source,
+    disposition: `attachment; filename="${source.id}.${source.format}"`,
+  });
+});
+
+export const getCoverArt = Effect.fn("Subsonic.getCoverArt")(function* (context: MediaContext) {
+  const id = yield* requiredParam(context.params, "id");
+  const blob = yield* repository.coverBlobFor(id);
+  if (Option.isNone(blob)) return yield* notFound("Cover art");
+  const requested = yield* integerParam(context.params, { name: "size", min: 16, max: 2048 });
+  const size = Option.map(
+    requested,
+    (value) => COVER_SIZES.find((candidate) => candidate >= value) ?? MAX_COVER_SIZE,
+  );
+  const image = Option.isNone(size)
+    ? {
+        path: blob.value.path,
+        size: blob.value.size_bytes,
+        contentType: blob.value.mime,
+        etag: `"${blob.value.sha256}"`,
+      }
+    : yield* ensureResizedCover({
+        sourcePath: blob.value.path,
+        sha256: blob.value.sha256,
+        size: size.value,
+        cacheDir: context.config.cacheDir,
+        ffmpegPath: context.config.ffmpegPath,
+      });
+  const response = yield* serveFile({
+    method: context.request.method,
+    path: image.path,
+    size: image.size,
+    etag: image.etag,
+    contentType: image.contentType,
+    rangeHeader: undefined,
+    ifNoneMatch: context.request.headers["if-none-match"],
+  });
+  return HttpServerResponse.setHeader(response, "x-content-type-options", "nosniff");
+});
+
+export const getLyricsBySongId = Effect.fn("Subsonic.getLyricsBySongId")(function* (
+  context: MediaContext,
+) {
+  const id = yield* requiredParam(context.params, "id");
+  const lyrics = yield* getTrackLyrics({ trackId: id, offline: context.config.lyricsOffline });
+  if (lyrics === null) return yield* notFound("Song");
+  if (lyrics.lines.length === 0) return { lyricsList: { structuredLyrics: [] } };
+  return {
+    lyricsList: {
+      structuredLyrics: [
+        {
+          lang: "und",
+          synced: lyrics.synced,
+          line: lyrics.lines.map((line) => ({
+            start: lyrics.synced && line.timeMs !== null ? line.timeMs : undefined,
+            value: line.text,
+          })),
+        },
+      ],
+    },
+  };
+});

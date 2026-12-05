@@ -7,7 +7,7 @@ import { BackgroundRuntime } from "../background/runtime.ts";
 import { runYtmusicImport } from "../imports/ytmusic.ts";
 import * as imports from "../repositories/imports.ts";
 import { finishJob, startJob } from "../repositories/library.ts";
-import { requireCsrf, requireUser, sessionToken } from "./guards.ts";
+import { requireOwner, requireOwnerSession } from "./guards.ts";
 import { limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
@@ -19,20 +19,6 @@ const readJson = (request: HttpServerRequest.HttpServerRequest) =>
   Effect.gen(function* () {
     const parsed = yield* Effect.result(request.json);
     return parsed._tag === "Failure" ? null : parsed.success;
-  });
-
-const requireOwnerMutation = (
-  request: HttpServerRequest.HttpServerRequest,
-  config: ServerConfigShape,
-) =>
-  Effect.gen(function* () {
-    const session = yield* requireUser(request, config);
-    const token = sessionToken(request, config) ?? "";
-    yield* requireCsrf(request, config, token);
-    if (session.user.role !== "owner") {
-      return yield* Effect.fail(httpError(403, "forbidden", "Owner only"));
-    }
-    return session;
   });
 
 const withinImportRoot = (root: string, candidate: string): boolean =>
@@ -78,7 +64,7 @@ export const startImportRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireOwnerMutation(request, config);
+      const session = yield* requireOwnerSession(request, config);
       const body = yield* Schema.decodeUnknownEffect(ImportRequest)(yield* readJson(request)).pipe(
         Effect.mapError(() => httpError(400, "invalid_body", "Invalid import request")),
       );
@@ -127,7 +113,7 @@ export const listImportsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
+      yield* requireOwner(request, config);
       const params = urlOf(request).searchParams;
       const result = yield* imports.listImports({
         status: textParam(params, "status"),
@@ -146,7 +132,7 @@ export const getImportRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
+      yield* requireOwner(request, config);
       const parts = urlOf(request)
         .pathname.split("/")
         .filter((part) => part.length > 0);

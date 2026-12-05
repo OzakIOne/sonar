@@ -18,6 +18,8 @@ export type QueryResult = Schemas["QueryResult"];
 export type SearchResponse = Schemas["SearchResponse"];
 export type Play = Schemas["Play"];
 export type ScrobblingStatus = Schemas["ScrobblingStatus"];
+export type SubsonicSettings = Schemas["SubsonicSettings"];
+export type SubsonicPassword = Schemas["SubsonicPassword"];
 export type DiscoverResult = Schemas["DiscoverResult"];
 export type AcquisitionRequest = Schemas["AcquisitionRequest"];
 export type AcquisitionCreateResult = typeof ApiSchemas.AcquisitionCreateResponse.Type;
@@ -169,6 +171,7 @@ export const createClient = (options: ClientOptions) => {
     readonly path: string;
     readonly query?: Query | undefined;
     readonly body?: unknown;
+    readonly headers?: Readonly<Record<string, string>> | undefined;
   }): Promise<void> => {
     const response = await send(input);
     if (!response.ok) return failFromResponse(response);
@@ -224,10 +227,24 @@ export const createClient = (options: ClientOptions) => {
     me: () => requestJson(ApiSchemas.Me, { method: "GET", path: "/api/v1/auth/me" }),
     updateMe: (body: { displayName?: string; currentPassword?: string; newPassword?: string }) =>
       requestJson(ApiSchemas.Me, { method: "PATCH", path: "/api/v1/auth/me", body }),
-    users: () => requestJson(ApiSchemas.UserList, { method: "GET", path: "/api/v1/users" }),
     get csrf() {
       return csrfToken;
     },
+  };
+
+  const users = {
+    list: (query?: Query) =>
+      requestJson(ApiSchemas.UserList, { method: "GET", path: "/api/v1/users", query }),
+    create: (body: { username: string; password: string; displayName?: string }) =>
+      requestJson(ApiSchemas.User, { method: "POST", path: "/api/v1/users", body }),
+    update: (userId: string, body: { displayName?: string; password?: string }) =>
+      requestJson(ApiSchemas.User, {
+        method: "PATCH",
+        path: `/api/v1/users/${segment(userId)}`,
+        body,
+      }),
+    remove: (userId: string) =>
+      requestVoid({ method: "DELETE", path: `/api/v1/users/${segment(userId)}` }),
   };
 
   const library = {
@@ -580,6 +597,20 @@ export const createClient = (options: ClientOptions) => {
     lastfmDisconnect: () => requestVoid({ method: "DELETE", path: "/api/v1/lastfm/connection" }),
   };
 
+  const subsonic = {
+    settings: () =>
+      requestJson(ApiSchemas.SubsonicSettings, {
+        method: "GET",
+        path: "/api/v1/settings/subsonic",
+      }),
+    rotate: () =>
+      requestJson(ApiSchemas.SubsonicPassword, {
+        method: "PUT",
+        path: "/api/v1/settings/subsonic",
+      }),
+    revoke: () => requestVoid({ method: "DELETE", path: "/api/v1/settings/subsonic" }),
+  };
+
   const discovery = {
     search: (query: { q: string; providers?: ReadonlyArray<string>; limit?: number }) =>
       requestJson(ApiSchemas.DiscoverResultList, {
@@ -662,6 +693,76 @@ export const createClient = (options: ClientOptions) => {
       `${baseUrl}/api/v1/stream/remote/${segment(provider)}/${segment(providerId)}`,
   };
 
+  const social = {
+    rooms: {
+      list: (query?: { readonly limit?: number; readonly offset?: number }) =>
+        requestJson(ApiSchemas.MyRooms, { method: "GET", path: "/api/v1/rooms", query }),
+      create: (body: { readonly recipientUsername: string }) =>
+        requestJson(ApiSchemas.RoomCreated, { method: "POST", path: "/api/v1/rooms", body }),
+      get: (roomId: string) =>
+        requestJson(ApiSchemas.Room, { method: "GET", path: `/api/v1/rooms/${segment(roomId)}` }),
+      mutateQueue: (input: {
+        readonly roomId: string;
+        readonly idempotencyKey: string;
+        readonly body: typeof ApiSchemas.RoomQueueMutation.Type;
+      }) =>
+        requestVoid({
+          method: "PATCH",
+          path: `/api/v1/rooms/${segment(input.roomId)}`,
+          body: input.body,
+          headers: { "idempotency-key": input.idempotencyKey },
+        }),
+      close: (roomId: string) =>
+        requestVoid({ method: "DELETE", path: `/api/v1/rooms/${segment(roomId)}` }),
+      invitation: (invitationId: string) =>
+        requestJson(ApiSchemas.SocialInvitation, {
+          method: "GET",
+          path: `/api/v1/room-invitations/${segment(invitationId)}`,
+        }),
+      accept: (invitationId: string) =>
+        requestJson(ApiSchemas.RoomJoined, {
+          method: "PUT",
+          path: `/api/v1/room-invitations/${segment(invitationId)}/acceptance`,
+        }),
+      endInvitation: (invitationId: string) =>
+        requestVoid({
+          method: "DELETE",
+          path: `/api/v1/room-invitations/${segment(invitationId)}`,
+        }),
+    },
+    tasteBlends: {
+      list: (query?: { readonly limit?: number; readonly offset?: number }) =>
+        requestJson(ApiSchemas.MyTasteBlends, {
+          method: "GET",
+          path: "/api/v1/taste-blends",
+          query,
+        }),
+      invite: (body: { readonly recipientUsername: string }) =>
+        requestJson(ApiSchemas.TasteBlendCreated, {
+          method: "POST",
+          path: "/api/v1/taste-blends",
+          body,
+        }),
+      invitation: (blendId: string) =>
+        requestJson(ApiSchemas.SocialInvitation, {
+          method: "GET",
+          path: `/api/v1/taste-blends/${segment(blendId)}`,
+        }),
+      accept: (blendId: string) =>
+        requestVoid({
+          method: "PUT",
+          path: `/api/v1/taste-blends/${segment(blendId)}/acceptance`,
+        }),
+      revoke: (blendId: string) =>
+        requestVoid({ method: "DELETE", path: `/api/v1/taste-blends/${segment(blendId)}` }),
+      result: (blendId: string) =>
+        requestJson(ApiSchemas.TasteBlendResult, {
+          method: "GET",
+          path: `/api/v1/taste-blends/${segment(blendId)}/result`,
+        }),
+    },
+  };
+
   const system = {
     health: () => requestJson(ApiSchemas.Health, { method: "GET", path: "/health" }),
     version: () => requestJson(ApiSchemas.Version, { method: "GET", path: "/version" }),
@@ -669,11 +770,13 @@ export const createClient = (options: ClientOptions) => {
 
   return {
     auth,
+    users,
     library,
     tags,
     playlists,
     views,
     scrobbles,
+    subsonic,
     discovery,
     mixes,
     acquisition,
@@ -681,6 +784,7 @@ export const createClient = (options: ClientOptions) => {
     plugins,
     jobs,
     urls,
+    social,
     system,
   };
 };

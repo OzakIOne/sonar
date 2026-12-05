@@ -826,3 +826,59 @@ ul.field-error {
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+.family-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.family-list > li + li {
+  border-block-start: 1px solid var(--border);
+}
+.family-item {
+  display: grid;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+  min-width: 0;
+}
+.family-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.family-edit {
+  flex-wrap: wrap;
+  margin: 0;
+}
+.family-field {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.settings-subsonic-details {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  margin: 0;
+}
+.settings-subsonic-details dt {
+  color: var(--fg-muted);
+}
+.settings-subsonic-details dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.settings-subsonic-secret {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.settings-subsonic-secret code {
+  font-size: var(--text-sm);
+  user-select: all;
+}
+.settings-subsonic-warning {
+  font-weight: 600;
+}

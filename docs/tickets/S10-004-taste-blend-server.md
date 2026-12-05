@@ -1,5 +1,11 @@
 # S10-004. Calculer une fusion de goûts privée
 
+Statut : implémenté sur Effect, branche `p5/social`. Les critères passent, la conformité Effect est verte, et la migration `8_social_rooms` attend la revue humaine.
+
+- Code : [`social/taste-blends.ts`](../../apps/server-effect/src/social/taste-blends.ts), [`social/taste-score.ts`](../../apps/server-effect/src/social/taste-score.ts), [`repositories/taste-blends.ts`](../../apps/server-effect/src/repositories/taste-blends.ts).
+- Calcul : le score vaut l'indice de Jaccard multiplié par 100, arrondi à l'entier avec un demi arrondi vers le haut, en entiers (`floor((200c + u) / 2u)`). Le calcul n'utilise que les favoris dont la piste existe et n'est pas marquée `missing`. Les consentements et les favoris des deux comptes sont lus dans une même transaction. Aucun résultat n'est conservé.
+- Preuves : [`taste-blends.test.ts`](../../apps/server-effect/src/http/taste-blends.test.ts) vérifie les vecteurs 0 %, 100 % et 38 %, le signal insuffisant, l'inversion des comptes et un favori supplémentaire indisponible. Il vérifie aussi la révocation depuis une nouvelle session et le refus du tiers. [`taste-score.test.ts`](../../apps/server-effect/src/social/taste-score.test.ts) vérifie l'arrondi exact à mi-chemin (2,5 % donne 3 %) et le dédoublonnage. La conformité HTTP rejoue les vecteurs dans les deux sens.
+
 ## Objectif
 
 Implémenter sur Effect le consentement entre deux comptes et le résultat décrit par la [spec P5](../spec/features/P5-social.md). Dépend du gel de [S10-001](S10-001-social-contract.md), de l'isolation des droits `member` et de la table de favoris. Ne dépend pas de l'interface ni de l'ouverture d'un salon.

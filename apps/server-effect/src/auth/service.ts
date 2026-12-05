@@ -31,17 +31,28 @@ export const toPublicUser = (row: users.UserRow): PublicUser => ({
   scrobbling: { enabled: false, lastfmConnected: false, listenbrainzConnected: false },
 });
 
-const validateCredentials = (
+export const validatePassword = (
+  password: string,
+): Effect.Effect<void, ReturnType<typeof httpError>> =>
+  password.length < 1 || password.length > 256
+    ? Effect.fail(httpError(422, "invalid_body", "password must be 1-256 characters"))
+    : Effect.void;
+
+export const validateDisplayName = (
+  displayName: string,
+): Effect.Effect<void, ReturnType<typeof httpError>> =>
+  displayName.length < 1 || displayName.length > 128
+    ? Effect.fail(httpError(422, "invalid_body", "displayName must be 1-128 characters"))
+    : Effect.void;
+
+export const validateCredentials = (
   username: string,
   password: string,
 ): Effect.Effect<void, ReturnType<typeof httpError>> => {
   if (username.length < 1 || username.length > 64) {
     return Effect.fail(httpError(422, "invalid_body", "username must be 1-64 characters"));
   }
-  if (password.length < 1 || password.length > 256) {
-    return Effect.fail(httpError(422, "invalid_body", "password must be 1-256 characters"));
-  }
-  return Effect.void;
+  return validatePassword(password);
 };
 
 const openSession = (input: {
@@ -143,6 +154,7 @@ const MAX_KEYS = 1000;
 const evictOldest = (): void => {
   if (attempts.size <= MAX_KEYS) return;
   const oldest = [...attempts.entries()].sort((left, right) => {
+    if (left[1].length !== right[1].length) return left[1].length - right[1].length;
     const leftLast = left[1].at(-1) ?? 0;
     const rightLast = right[1].at(-1) ?? 0;
     return leftLast - rightLast;
@@ -150,7 +162,7 @@ const evictOldest = (): void => {
   for (const [key] of oldest.slice(0, attempts.size - MAX_KEYS)) attempts.delete(key);
 };
 
-const isBlocked = (key: string, now: number): boolean => {
+export const isRateLimited = (key: string, now: number): boolean => {
   const existing = attempts.get(key);
   if (existing === undefined) return false;
   const recent = existing.filter((at) => now - at < WINDOW_MS);
@@ -162,9 +174,13 @@ const isBlocked = (key: string, now: number): boolean => {
   return recent.length >= MAX_ATTEMPTS;
 };
 
-const recordFailure = (key: string, now: number): void => {
+export const recordAuthFailure = (key: string, now: number): void => {
   attempts.set(key, [...(attempts.get(key) ?? []), now]);
   evictOldest();
+};
+
+export const clearAuthFailures = (key: string): void => {
+  attempts.delete(key);
 };
 
 export const resetLoginAttempts = (): void => {
@@ -179,24 +195,24 @@ export const loginAccount = Effect.fn("Auth.loginAccount")(function* (input: {
 }) {
   const key = `${input.ip ?? "unknown"}:${input.username.toLowerCase()}`;
   const now = yield* Clock.currentTimeMillis;
-  if (isBlocked(key, now)) {
+  if (isRateLimited(key, now)) {
     return yield* Effect.fail(httpError(429, "rate_limited", "Too many login attempts"));
   }
   const record = yield* users.findUserByUsername(input.username);
   if (Option.isNone(record)) {
-    recordFailure(key, now);
+    recordAuthFailure(key, now);
     return yield* Effect.fail(
       httpError(401, "invalid_credentials", "Invalid username or password"),
     );
   }
   const valid = yield* verifyPassword(input.password, record.value.password_hash);
   if (!valid) {
-    recordFailure(key, now);
+    recordAuthFailure(key, now);
     return yield* Effect.fail(
       httpError(401, "invalid_credentials", "Invalid username or password"),
     );
   }
-  attempts.delete(key);
+  clearAuthFailures(key);
   yield* users.updateLastSeen(record.value.id, nowIso());
   const session = yield* openSession({
     userId: record.value.id,
@@ -248,11 +264,7 @@ export const changeProfile = Effect.fn("Auth.changeProfile")(function* (input: {
     yield* users.updatePasswordHash(context.user.id, passwordHash);
   }
   if (input.displayName !== undefined) {
-    if (input.displayName.length < 1 || input.displayName.length > 128) {
-      return yield* Effect.fail(
-        httpError(422, "invalid_body", "displayName must be 1-128 characters"),
-      );
-    }
+    yield* validateDisplayName(input.displayName);
     yield* users.updateDisplayName(context.user.id, input.displayName);
   }
   const record = yield* users.findUserById(context.user.id);

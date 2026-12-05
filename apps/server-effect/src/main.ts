@@ -9,6 +9,7 @@ import { databaseLayer } from "./db/database.ts";
 import { runMigrations } from "./db/migrate.ts";
 import { recoverInterruptedJobs } from "./repositories/jobs.ts";
 import { withAppServices } from "./http/app.ts";
+import { subsonicRedactionLayer } from "./http/subsonic-routes.ts";
 import { loadPlugins } from "./plugins/loader.ts";
 import { telemetryLayer } from "./observability/telemetry.ts";
 
@@ -31,6 +32,7 @@ const ServerLive = HttpRouter.serve(
   ),
   Layer.provide(NodeHttpPlatform.layer),
   Layer.provide(HttpRouter.disableLogger),
+  Layer.provide(subsonicRedactionLayer),
 );
 
 const loggerLayer =

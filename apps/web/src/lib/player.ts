@@ -130,6 +130,14 @@ playerRegistry.mount(stateAtom);
 
 const read = (): PlayerState => playerRegistry.get(stateAtom);
 
+interface RoomPlayback {
+  readonly personal: QueueSnapshot;
+  readonly onEnded: () => void;
+  readonly onLeft: () => void;
+}
+
+let roomPlayback: RoomPlayback | null = null;
+
 let queueSave: ReturnType<typeof setTimeout> | undefined;
 
 const saveQueue = (): void => {
@@ -138,7 +146,7 @@ const saveQueue = (): void => {
 };
 
 const scheduleQueueSave = (): void => {
-  if (queueSave !== undefined || browserStorage() === undefined) return;
+  if (roomPlayback !== null || queueSave !== undefined || browserStorage() === undefined) return;
   queueSave = setTimeout(saveQueue, QUEUE_SAVE_DELAY_MS);
 };
 
@@ -221,7 +229,7 @@ const extendQueue = async (seeds: ReadonlyArray<string>, tail: string): Promise<
 };
 
 const maybeExtendQueue = (state: PlayerState): void => {
-  if (autoplayInFlight || !wantsMoreTracks(state)) return;
+  if (roomPlayback !== null || autoplayInFlight || !wantsMoreTracks(state)) return;
   const tail = tailOf(state);
   if (tail === undefined) return;
   if (
@@ -533,6 +541,11 @@ export const advance = (): AdvanceResult => {
   if (playerRegistry.get(sleepTimerAtom).mode === "track-end") {
     cancelSleepTimer();
     stop();
+    return "stopped";
+  }
+  if (roomPlayback !== null) {
+    stop();
+    roomPlayback.onEnded();
     return "stopped";
   }
   const state = read();
@@ -1065,7 +1078,54 @@ export const player = {
   states: (): Stream.Stream<CompactTrack | null> => AtomRegistry.toStream(playerRegistry, folded),
 };
 
+const dropRoomPlayback = (): void => {
+  const current = roomPlayback;
+  if (current === null) return;
+  roomPlayback = null;
+  current.onLeft();
+};
+
+const updatePersonalQueue = (update: (personal: QueueSnapshot) => QueueSnapshot): boolean => {
+  if (roomPlayback === null) return false;
+  const personal = update(roomPlayback.personal);
+  roomPlayback = { ...roomPlayback, personal };
+  persistQueue(personal);
+  return true;
+};
+
+export const playRoomTrack = (input: {
+  readonly track: PlayableTrack;
+  readonly onEnded: () => void;
+  readonly onLeft: () => void;
+}): void => {
+  if (roomPlayback === null) {
+    flushQueueSave();
+    roomPlayback = { personal: snapshotQueue(), onEnded: input.onEnded, onLeft: input.onLeft };
+  } else {
+    roomPlayback = { ...roomPlayback, onEnded: input.onEnded, onLeft: input.onLeft };
+  }
+  offlinePlaybackId = null;
+  cancelCrossfade();
+  clearStandby();
+  const previousId = currentOf(read())?.id ?? null;
+  write((state) => at({ ...state, queue: [compactTrack(input.track)] }, [0], 0));
+  if (previousId === input.track.id) restart();
+};
+
+const endRoomPlayback = (input: { readonly notify: boolean }): void => {
+  const current = roomPlayback;
+  if (current === null) return;
+  roomPlayback = null;
+  if (input.notify) current.onLeft();
+  stop();
+  if (current.personal.queue.length === 0) clearQueue();
+  else restoreQueue(current.personal);
+};
+
+export const leaveRoomPlayback = (): void => endRoomPlayback({ notify: false });
+
 export const stopForSignOut = (): void => {
+  endRoomPlayback({ notify: true });
   stop();
   silence();
   awaitingSource = currentOf(read()) !== null;
@@ -1079,6 +1139,7 @@ export interface HandoffPlaybackSnapshot {
 }
 
 export const stopForHandoff = (): HandoffPlaybackSnapshot | null => {
+  endRoomPlayback({ notify: true });
   const state = read();
   const ordered = state.order
     .map((index) => state.queue[index])
@@ -1108,6 +1169,7 @@ export const applyHandoffSnapshot = (
   wasPlaying: boolean,
 ): void => {
   if (tracks.length === 0) return;
+  dropRoomPlayback();
   offlinePlaybackId = null;
   cancelCrossfade();
   clearStandby();
@@ -1146,6 +1208,7 @@ export const playOfflineTrack = async (track: PlayableTrack): Promise<boolean> =
     URL.revokeObjectURL(url);
     return false;
   }
+  dropRoomPlayback();
   offlinePlaybackId = track.id;
   write((state) => at({ ...state, queue: [compactTrack(track)] }, [0], 0), url);
   return true;
@@ -1156,6 +1219,7 @@ export const playQueue = (
   start: number,
   options?: { readonly preserveOrder: boolean },
 ): void => {
+  dropRoomPlayback();
   offlinePlaybackId = null;
   const previousId = currentOf(read())?.id ?? null;
   const normalized = tracks.map(compactTrack);
@@ -1174,6 +1238,16 @@ export const playQueue = (
 
 export const enqueue = (track: PlayableTrack): void => {
   const normalized = compactTrack(track);
+  const queuedAside = updatePersonalQueue((personal) =>
+    personal.order.length === 0
+      ? { ...personal, queue: [normalized], order: [0], cursor: 0, position: 0 }
+      : {
+          ...personal,
+          queue: [...personal.queue, normalized],
+          order: [...personal.order, personal.queue.length],
+        },
+  );
+  if (queuedAside) return;
   write((state) => {
     const queue = [...state.queue, normalized];
     if (state.order.length === 0) return at({ ...state, queue }, [0], 0);
@@ -1183,6 +1257,20 @@ export const enqueue = (track: PlayableTrack): void => {
 
 export const enqueueNext = (track: PlayableTrack): void => {
   const normalized = compactTrack(track);
+  const queuedAside = updatePersonalQueue((personal) =>
+    personal.order.length === 0
+      ? { ...personal, queue: [normalized], order: [0], cursor: 0, position: 0 }
+      : {
+          ...personal,
+          queue: [...personal.queue, normalized],
+          order: [
+            ...personal.order.slice(0, personal.cursor + 1),
+            personal.queue.length,
+            ...personal.order.slice(personal.cursor + 1),
+          ],
+        },
+  );
+  if (queuedAside) return;
   write((state) => {
     const queue = [...state.queue, normalized];
     const appended = queue.length - 1;
@@ -1197,6 +1285,7 @@ export const enqueueNext = (track: PlayableTrack): void => {
 };
 
 export const removeAt = (position: number): void => {
+  if (roomPlayback !== null) return;
   write((state) => {
     if (position < 0 || position >= state.queue.length) return state;
     const queue = state.queue.filter((_, index) => index !== position);
@@ -1237,7 +1326,7 @@ export const snapshotQueue = (): QueueSnapshot => {
 };
 
 export const restoreQueue = (snapshot: QueueSnapshot): void => {
-  if (snapshot.queue.length === 0) return;
+  if (roomPlayback !== null || snapshot.queue.length === 0) return;
   cancelCrossfade();
   clearStandby();
   const target = snapshot.queue[snapshot.order[snapshot.cursor] ?? -1] ?? null;
@@ -1259,6 +1348,7 @@ export const restoreQueue = (snapshot: QueueSnapshot): void => {
 };
 
 export const clearQueue = (): void => {
+  if (roomPlayback !== null) return;
   write((state) => ({
     ...state,
     queue: [],
@@ -1273,6 +1363,7 @@ export const clearQueue = (): void => {
 };
 
 export const jumpTo = (position: number): void => {
+  if (roomPlayback !== null) return;
   const previousId = currentOf(read())?.id ?? null;
   write((state) => {
     const cursor = state.order.indexOf(position);
@@ -1283,6 +1374,11 @@ export const jumpTo = (position: number): void => {
 };
 
 export const next = (): boolean => {
+  if (roomPlayback !== null) {
+    stop();
+    roomPlayback.onEnded();
+    return true;
+  }
   const state = read();
   if (state.order.length === 0) return false;
   if (state.cursor + 1 < state.order.length) {
@@ -1480,6 +1576,7 @@ const reordered = <A>(items: ReadonlyArray<A>, from: number, to: number): Readon
 };
 
 export const move = (from: number, to: number): void => {
+  if (roomPlayback !== null) return;
   write((state) => {
     const last = state.order.length - 1;
     if (from === to || from < 0 || to < 0 || from > last || to > last) return state;

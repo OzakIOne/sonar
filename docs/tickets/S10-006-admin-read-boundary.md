@@ -1,5 +1,7 @@
 # S10-006. Séparer les lectures administratives des lectures de bibliothèque
 
+Statut : implémenté avec [S13-001](S13-001-family-accounts.md) sur la branche `a2/family-accounts` (contrat 1.2.0), à relire avant fusion. Décisions dans l'[ADR-0017](../adr/0017-family-accounts.md).
+
 ## Objectif
 
 Fermer les accès aux données d'administration avant l'enrôlement de membres prévu par [S10-002](S10-002-social-member-preflight.md). Les adhésions P5 ne changent pas les permissions du serveur en dehors du salon ou de la fusion explicitement autorisée.

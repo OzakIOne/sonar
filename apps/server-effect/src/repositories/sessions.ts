@@ -51,3 +51,9 @@ export const deleteExpiredSessions = (now: string) =>
     const sql = yield* SqlClient.SqlClient;
     yield* sql`DELETE FROM sessions WHERE expires_at <= ${now}`;
   });
+
+export const deleteUserSessions = (userId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`DELETE FROM sessions WHERE user_id = ${userId}`;
+  });

@@ -117,15 +117,43 @@ export interface paths {
         };
         /**
          * List accounts.
-         * @description v1 exposes a single owner account. Members are listed too once the family milestone lands.
+         * @description Owner only. Lists the owner and every member account, oldest first. A member answers 403.
          */
         get: operations["listUsers"];
         put?: never;
-        post?: never;
+        /**
+         * Create a member account.
+         * @description Owner only, cookie session and CSRF. Creates a `member` account with the same username and password rules as setup. `displayName` defaults to the username. A username already used by any account, compared without case, answers 409 `username_taken`. The new member starts without a session.
+         */
+        post: operations["createUser"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a member account and its private data.
+         * @description Owner only, cookie session and CSRF. Irreversible. In one transaction, deletes the member and every row it owns: sessions, playback players and offers, favorites, plays and their scrobble outbox, scrobbling settings, playlists with their items, saved views, share links, acquisition requests and imports it created. Playlist items it added elsewhere keep their track and lose `addedBy`. The library, tags and the owner's data are not touched. Open playback event streams of the member are closed. The owner account cannot be deleted (409 `owner_protected`). An unknown account answers 404 `user_not_found`.
+         */
+        delete: operations["deleteUser"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename a member or reset its password.
+         * @description Owner only, cookie session and CSRF. Changes `displayName`, `password` or both. Resetting the password revokes every session of the member and the playback players attached to them, in the same transaction; the member must sign in again with the new password. The owner account is never managed here: targeting it answers 409 `owner_protected`, and the owner changes its own profile through `PATCH /auth/me`. An unknown account answers 404 `user_not_found`.
+         */
+        patch: operations["updateUser"];
         trace?: never;
     };
     "/api/v1/library/stats": {
@@ -157,7 +185,7 @@ export interface paths {
         };
         /**
          * Export the rich metadata snapshot as JSON.
-         * @description Returns the portable export documented in `docs/spec/export.md`: facets, tags with aliases and parents, tracks, assertions with provenance, playlists and saved views. Audio files are not included.
+         * @description Returns the portable export documented in `docs/spec/export.md`: facets, tags with aliases and parents, tracks, assertions with provenance, playlists and saved views. Audio files are not included. Owner only: the export is a backup of the whole server, including the playlists and views of every account, so a member answers 403.
          */
         get: operations["exportLibrary"];
         put?: never;
@@ -1119,7 +1147,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List acquisition requests. */
+        /**
+         * List acquisition requests.
+         * @description Owner only. The list spans every account; a member answers 403.
+         */
         get: operations["listAcquisitionRequests"];
         put?: never;
         /**
@@ -1140,7 +1171,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read one acquisition request. */
+        /**
+         * Read one acquisition request.
+         * @description Owner only; a member answers 403 without the request data.
+         */
         get: operations["getAcquisitionRequest"];
         put?: never;
         post?: never;
@@ -1322,6 +1356,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/subsonic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the Subsonic password status of the current account.
+         * @description Never returns the password. `configured` is false until a password is generated.
+         */
+        get: operations["getSubsonicSettings"];
+        /**
+         * Generate or replace the Subsonic password of the current account.
+         * @description Generates a random password, replaces any previous one and returns it once. The previous password stops working immediately. The same value authenticates `/rest` requests with `t`+`s`, `p` or `apiKey`. No body.
+         */
+        put: operations["rotateSubsonicPassword"];
+        post?: never;
+        /**
+         * Revoke the Subsonic password of the current account.
+         * @description Idempotent. Answers 204 whether or not a password existed.
+         */
+        delete: operations["revokeSubsonicPassword"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plugins": {
         parameters: {
             query?: never;
@@ -1389,7 +1451,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List YouTube Music import reports. */
+        /**
+         * List YouTube Music import reports.
+         * @description Owner only; a member answers 403.
+         */
         get: operations["listImports"];
         put?: never;
         post?: never;
@@ -1408,7 +1473,7 @@ export interface paths {
         };
         /**
          * Read one import report.
-         * @description Includes stats and unresolved entries with their reason. Tags created by the import are `custom/legacy-ytmusic` and `custom/legacy-playlist-<slug>`.
+         * @description Owner only; a member answers 403 without the report. Includes stats and unresolved entries with their reason. Tags created by the import are `custom/legacy-ytmusic` and `custom/legacy-playlist-<slug>`.
          */
         get: operations["getImport"];
         put?: never;
@@ -1428,7 +1493,7 @@ export interface paths {
         };
         /**
          * List background jobs.
-         * @description Polling is supported and tested; SSE would be additive and is not part of v1.
+         * @description Owner only; a member answers 403. Polling is supported and tested; SSE would be additive and is not part of v1.
          */
         get: operations["listJobs"];
         put?: never;
@@ -1446,8 +1511,211 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read one job. */
+        /**
+         * Read one job.
+         * @description Owner only; a member answers 403 without the job data.
+         */
         get: operations["getJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recover my open rooms and pending invitations.
+         * @description List only open rooms hosted by the caller, open rooms where the caller is the accepted guest, and unexpired pending invitations bound to the caller. There is one record per qualifying room or incoming invitation. Incoming pending invitations do not reveal a room ID. Hosted rooms show their invitation ID if it is pending and unexpired or has an active guest. A pending ID says nothing about whether a recipient was bound. Filter by caller access before computing `total` or applying pagination. Sort by room creation time descending, then by the record's room ID or pending invitation ID in ascending lexical order. This list contains no queue or playback state.
+         */
+        get: operations["listMyRooms"];
+        put?: never;
+        /**
+         * Open a private room and issue its one invitation.
+         * @description The caller is the host. The room starts with an empty upcoming queue at version 1. Its one invitation can admit one guest. Its expiry is one hour after creation. The host shares the invitation ID privately out of band. Creating or previewing an invitation does not join the room. The recipient lookup uses the exact username. An unknown, inactive or self recipient creates the same 201 response but binds no recipient, including if the username later becomes valid. Never expose the lookup outcome to the host before an eligible recipient accepts. The host may close the room and start a different room to invite another account.
+         */
+        post: operations["createRoom"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rooms/{roomId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: components["parameters"]["RoomIdParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the current room and queue.
+         * @description Only the host and the accepted guest can read an open room. Poll this operation about every 3 seconds while the room is visible, and fetch a full snapshot after reconnecting. A path value that is not a UUIDv7 answers 404 like any unknown room. Apply only the latest request for this room so an older response cannot restore outdated membership. On 401 or 404, stop polling and discard the snapshot. No event stream is provided. The host plays on its local device. No audio state, host device election, guest audio, remote control or P4 association is part of the room.
+         */
+        get: operations["getRoom"];
+        put?: never;
+        post?: never;
+        /**
+         * Close the room as its host.
+         * @description Closure invalidates the invitation and removes all room read and edit access in one transition. It does not control any local player. Later requests, including repeated closure, return 404. A guest cannot close the room, receives 404 like any caller without this operation, and leaves by deleting the invitation instead.
+         */
+        delete: operations["closeRoom"];
+        options?: never;
+        head?: never;
+        /**
+         * Apply one versioned queue edit.
+         * @description Only the host and accepted guest can edit the upcoming queue. Before starting an entry locally, the host claims the first upcoming entry with a `claim` edit, which removes it from the queue. Only the host can claim, and only the first entry; a guest claim answers 403 `forbidden`. Start playback at most once for that intent, after a successful response. A replay is not a new instruction to play. This does not edit the personal queue or any playlist.
+         *     A body that does not match the schema, or a missing or malformed `Idempotency-Key`, answers 400 `invalid_request`.
+         *     Check the session, CSRF, current membership and request shape before checking the idempotency key. A key is scoped to the account, room and this operation. For at least 24 hours after a successful commit, the same parsed body (including expectedVersion) replays 204 without a write, even if the current version or available tracks changed. A different body with that key returns 409 `idempotency_key_reused`, before checking the version. An unauthorized caller cannot replay a success.
+         *     For a new key, compare expectedVersion to the current queue version. On a mismatch return 409 `room_queue_stale`. Validate the edit against the current queue and available tracks. Check authorization, version, cap and apply the edit and record its success atomically. Increment the queue version exactly once for each new successful edit, even a move that leaves the order unchanged. A failure changes nothing and does not reserve the key. Concurrent duplicates produce one write. Reuse an identical request only within the replay window. After a conflict, fetch the latest snapshot and use a new key for a new edit.
+         */
+        patch: operations["mutateRoomQueue"];
+        trace?: never;
+    };
+    "/api/v1/room-invitations/{invitationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitationId: components["parameters"]["RoomInvitationIdParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Preview a pending room invitation.
+         * @description Only the host and the bound recipient can preview the pending, unexpired invitation. It reveals neither the room ID nor its queue. A preview is not acceptance. There is no difference in the host's pending preview whether or not a recipient was bound.
+         */
+        get: operations["getRoomInvitation"];
+        put?: never;
+        post?: never;
+        /**
+         * Cancel the invitation or end guest membership.
+         * @description The host can cancel an unexpired invitation or remove its guest. Only the accepted guest can leave. A pending recipient can ignore the invitation, but cannot change a state visible to the host before acceptance. Cancellation, removal and departure invalidate the invitation permanently and remove guest access atomically. The room and queue remain open to the host. Guest access cannot be restored in this room. Later requests to remove the same invitation return 404.
+         */
+        delete: operations["revokeRoomInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room-invitations/{invitationId}/acceptance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitationId: components["parameters"]["RoomInvitationIdParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Join the room as the bound recipient.
+         * @description Only the bound recipient can accept a pending, unexpired invitation for an open room. Acceptance grants guest access in one atomic transition. The acceptance deadline does not expire an active membership. Repeating the PUT as the same still-authorized guest returns the same room ID. After revocation or closure it returns 404 and must not restore access. This operation does not consent to a taste blend.
+         */
+        put: operations["acceptRoomInvitation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/taste-blends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recover my active blends and pending invitations.
+         * @description List only active blends between the caller and another consenting account, unexpired pending invitations sent by the caller, and unexpired pending invitations bound to the caller. Outgoing pending records do not identify or indicate a bound recipient. No record includes favorites, available signal, score or selection. Filter by caller access before computing `total` or applying pagination. Sort by creation time descending, then by blend ID in ascending lexical order.
+         */
+        get: operations["listMyTasteBlends"];
+        put?: never;
+        /**
+         * Invite a second account to a private taste blend.
+         * @description This action records only the sender's explicit consent. Both accounts consent independently to use their current available favorites and see the resulting selection and aggregate score. Those outputs can reveal preferences even without raw favorites. Explain that before each action. Room membership never implies consent. The invitation expires after one hour if not accepted. The sender shares its ID privately out of band. Use the same exact username lookup and non-disclosing creation response as for rooms. An unbound invitation cannot later acquire a recipient.
+         */
+        post: operations["inviteTasteBlend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/taste-blends/{blendId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                blendId: components["parameters"]["TasteBlendIdParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Preview a pending taste blend invitation.
+         * @description Only the sender and bound recipient can preview a pending, unexpired invitation. It never includes signal, a score, or track IDs. The sender's pending preview does not indicate whether a recipient was bound.
+         */
+        get: operations["getTasteBlendInvitation"];
+        put?: never;
+        post?: never;
+        /**
+         * End the blend as either account.
+         * @description The sender can cancel a pending, unexpired invitation. A pending recipient can ignore the invitation but has no consent to revoke. Either party can revoke an active blend. Revocation is terminal and ends access to future results for both accounts. It cannot retract results already received. A repeat DELETE returns 404. A new blend requires a new invitation and separate explicit consent from both accounts.
+         */
+        delete: operations["revokeTasteBlend"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/taste-blends/{blendId}/acceptance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                blendId: components["parameters"]["TasteBlendIdParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Consent to the blend as the bound recipient.
+         * @description Only the bound recipient can accept before expiry while the sender's consent is active. Acceptance records the recipient's consent atomically. An active blend does not expire at the acceptance deadline. An authorized repeat returns 204 while both consents are active. Expiry before acceptance or revocation returns 404 and cannot be reversed by a retry.
+         */
+        put: operations["acceptTasteBlend"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/taste-blends/{blendId}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                blendId: components["parameters"]["TasteBlendIdParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Compute the current private blend for two consenting accounts.
+         * @description Only the two accounts can read the result, and only while both consents are active. Read both consents and both accounts' current distinct available library favorites from the same consistent snapshot. A read after revocation commits returns 404, never a saved result. A track is available if it is playable from the current shared library, without consulting a remote provider or a personal cache. No score or tracks are returned if either account has fewer than five such favorites.
+         *     With enough signal, score the two sets by Jaccard similarity, multiplied by 100 and rounded to the nearest integer (ties round up). Take the two lowest track IDs from the intersection and from each exclusive set, using lexical order. If a set has fewer than two tracks, take only what it has. Do not fill the unused slots from other sets. Sort the selected IDs together in ascending lexical order. Return at most six unique tracks. At most four can come from either account's set of at least five available favorites. The same sets produce the same result for both accounts, regardless of who invited whom. The result contains no favorite counts, per-account lists, attribution, favorite flags, or listening history. The aggregate score and selected tracks can still reveal preferences, especially across repeated reads after changes to either account's favorites.
+         */
+        get: operations["getTasteBlendResult"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1603,6 +1871,142 @@ export interface components {
             accepted: true;
             offerId: components["schemas"]["Uuid"];
             action: components["schemas"]["PlaybackRemoteAction"];
+        };
+        SocialRecipient: {
+            /** @description Exact username of an existing account. Not a display name. */
+            recipientUsername: string;
+        };
+        SocialPeer: {
+            id: components["schemas"]["Uuid"];
+            displayName: string;
+        };
+        SocialInvitation: {
+            inviter: components["schemas"]["SocialPeer"];
+            expiresAt: components["schemas"]["Timestamp"];
+        };
+        MyRooms: {
+            items: (components["schemas"]["MyHostedRoom"] | components["schemas"]["MyPendingRoomInvitation"] | components["schemas"]["MyGuestRoom"])[];
+            total: number;
+            limit: number;
+            offset: number;
+        };
+        MyHostedRoom: {
+            /** @constant */
+            kind: "hosted";
+            roomId: components["schemas"]["Uuid"];
+            /** @description Null when no pending invitation or accepted guest remains. */
+            invitationId: components["schemas"]["Uuid"] | null;
+        };
+        MyPendingRoomInvitation: {
+            /** @constant */
+            kind: "pending_invitation";
+            invitationId: components["schemas"]["Uuid"];
+            inviter: components["schemas"]["SocialPeer"];
+            expiresAt: components["schemas"]["Timestamp"];
+        };
+        MyGuestRoom: {
+            /** @constant */
+            kind: "guest";
+            roomId: components["schemas"]["Uuid"];
+            invitationId: components["schemas"]["Uuid"];
+        };
+        RoomCreated: {
+            roomId: components["schemas"]["Uuid"];
+            invitationId: components["schemas"]["Uuid"];
+            /** @description Acceptance deadline for the invitation, not a room deadline. */
+            expiresAt: components["schemas"]["Timestamp"];
+        };
+        RoomJoined: {
+            roomId: components["schemas"]["Uuid"];
+        };
+        Room: {
+            roomId: components["schemas"]["Uuid"];
+            host: components["schemas"]["SocialPeer"];
+            /** @description The accepted guest, or null before acceptance or after departure. */
+            guest: components["schemas"]["SocialPeer"] | null;
+            queueVersion: components["schemas"]["RoomQueueVersion"];
+            /** @description Upcoming entries in play order. Entry IDs are unique. Track IDs can repeat. */
+            queue: components["schemas"]["RoomQueueEntry"][];
+        };
+        /** @description Per-room version of the upcoming queue. Membership edits do not change it. */
+        RoomQueueVersion: number;
+        RoomQueueEntry: {
+            /** @description Server-assigned identifier of this occurrence. The room never reuses it. */
+            entryId: components["schemas"]["Uuid"];
+            trackId: components["schemas"]["Uuid"];
+        };
+        RoomQueueMutation: {
+            expectedVersion: components["schemas"]["RoomQueueVersion"];
+            edit: components["schemas"]["RoomQueueAppend"] | components["schemas"]["RoomQueueMove"] | components["schemas"]["RoomQueueRemove"] | components["schemas"]["RoomQueueClaim"];
+        };
+        RoomQueueAppend: {
+            /** @constant */
+            kind: "append";
+            trackId: components["schemas"]["Uuid"];
+        };
+        RoomQueueMove: {
+            /** @constant */
+            kind: "move";
+            entryId: components["schemas"]["Uuid"];
+            /** @description Place immediately before this other entry. Null means move to the end. */
+            beforeEntryId: components["schemas"]["Uuid"] | null;
+        };
+        RoomQueueRemove: {
+            /** @constant */
+            kind: "remove";
+            entryId: components["schemas"]["Uuid"];
+        };
+        /** @description Host only. Remove the first upcoming entry right before the host starts it locally. */
+        RoomQueueClaim: {
+            /** @constant */
+            kind: "claim";
+            entryId: components["schemas"]["Uuid"];
+        };
+        MyTasteBlends: {
+            items: (components["schemas"]["MySentTasteBlendInvitation"] | components["schemas"]["MyReceivedTasteBlendInvitation"] | components["schemas"]["MyActiveTasteBlend"])[];
+            total: number;
+            limit: number;
+            offset: number;
+        };
+        MySentTasteBlendInvitation: {
+            /** @constant */
+            kind: "pending_sent";
+            blendId: components["schemas"]["Uuid"];
+            expiresAt: components["schemas"]["Timestamp"];
+        };
+        MyReceivedTasteBlendInvitation: {
+            /** @constant */
+            kind: "pending_received";
+            blendId: components["schemas"]["Uuid"];
+            inviter: components["schemas"]["SocialPeer"];
+            expiresAt: components["schemas"]["Timestamp"];
+        };
+        MyActiveTasteBlend: {
+            /** @constant */
+            kind: "active";
+            blendId: components["schemas"]["Uuid"];
+            /** @description The other consenting account, relative to the caller. */
+            peer: components["schemas"]["SocialPeer"];
+        };
+        TasteBlendCreated: {
+            blendId: components["schemas"]["Uuid"];
+            /** @description Acceptance deadline for the invitation, not a consent deadline. */
+            expiresAt: components["schemas"]["Timestamp"];
+        };
+        TasteBlendResult: components["schemas"]["TasteBlendReady"] | components["schemas"]["TasteBlendInsufficientSignal"];
+        TasteBlendReady: {
+            /** @constant */
+            state: "ready";
+            /** @constant */
+            basis: "favorites";
+            scorePercent: number;
+            trackIds: components["schemas"]["Uuid"][];
+        };
+        TasteBlendInsufficientSignal: {
+            /** @constant */
+            state: "insufficient_signal";
+            /** @constant */
+            basis: "favorites";
         };
         /**
          * @description Lowercase hyphenated UUIDv7. Opaque to clients; never a database integer.
@@ -2171,6 +2575,17 @@ export interface components {
             password: string;
             displayName?: string;
         };
+        /** @description New member account. Same username and password rules as setup. */
+        CreateUserRequest: {
+            username: string;
+            password: string;
+            displayName?: string;
+        };
+        /** @description Owner edit of a member. `password` resets it and revokes the member sessions. */
+        UpdateUserRequest: {
+            displayName?: string;
+            password?: string;
+        };
         /** @description Partial profile update. Changing the password requires `currentPassword`. */
         UpdateMeRequest: {
             displayName?: string;
@@ -2202,6 +2617,7 @@ export interface components {
             albums: number;
             artists: number;
             tags: number;
+            /** @description Playlists owned by the current account. Other accounts' playlists are never counted. */
             playlists: number;
             totalBytes: number;
             totalDurationMs: number;
@@ -2418,8 +2834,39 @@ export interface components {
         ImportList: components["schemas"]["List"] & {
             items: components["schemas"]["ImportReport"][];
         };
+        /** @description Subsonic password status of the current account. Never contains the password. */
+        SubsonicSettings: {
+            configured: boolean;
+            /** @description Username to enter in the Subsonic client. */
+            username: string;
+            /**
+             * @description Path of the Subsonic surface, relative to the server origin.
+             * @constant
+             */
+            restPath: "/rest";
+            createdAt: components["schemas"]["Timestamp"] | null;
+        };
+        /** @description A freshly generated Subsonic password. Returned once by `rotateSubsonicPassword`. */
+        SubsonicPassword: {
+            username: string;
+            /** @description Random base64url secret, never returned again. */
+            password: string;
+            createdAt: components["schemas"]["Timestamp"];
+        };
     };
     responses: {
+        /** @description `not_found`. Use the same response for missing resources, malformed social IDs, callers with no access to the requested operation, and inaccessible states such as expired or revoked invitations, closed rooms or inactive consents. Do not include the reason or private data in the problem details. */
+        SocialNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @constant */
+                    code?: "not_found";
+                };
+            };
+        };
         /** @description Malformed JSON or malformed parameters. `code=invalid_request`. */
         BadRequest: {
             headers: {
@@ -2447,7 +2894,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description Unknown resource or unknown route. `code=not_found` unless a specific code applies, such as `track_not_found`, `album_not_found`, `artist_not_found`, `tag_not_found`, `playlist_not_found` or `job_not_found`. */
+        /** @description Unknown resource or unknown route. `code=not_found` unless a specific code applies, such as `track_not_found`, `album_not_found`, `artist_not_found`, `tag_not_found`, `playlist_not_found`, `job_not_found` or `user_not_found`. */
         NotFound: {
             headers: {
                 [name: string]: unknown;
@@ -2456,7 +2903,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description State, concurrency or idempotency conflict. Stable codes include `stale_write`, `conflicting_item`, `invalid_state`, `already_setup`, `slug_conflict`, `parent_cycle` and `not_acquired`. */
+        /** @description State, concurrency or idempotency conflict. Stable codes include `stale_write`, `conflicting_item`, `invalid_state`, `already_setup`, `slug_conflict`, `parent_cycle`, `not_acquired`, `username_taken` and `owner_protected`. */
         Conflict: {
             headers: {
                 [name: string]: unknown;
@@ -2629,6 +3076,11 @@ export interface components {
         PlaybackPlayerProof: string;
         /** @description An invalid UUIDv7 path value answers 400. */
         PlaybackOfferIdParam: components["schemas"]["Uuid"];
+        RoomIdParam: components["schemas"]["Uuid"];
+        RoomInvitationIdParam: components["schemas"]["Uuid"];
+        TasteBlendIdParam: components["schemas"]["Uuid"];
+        /** @description Fresh lowercase UUIDv4 per intended edit. Reuse for retries of that edit only. */
+        RoomMutationKey: string;
         /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
         Limit: number;
         /** @description Zero-based offset into the filtered result. */
@@ -2681,6 +3133,7 @@ export interface components {
         TrackIdParam: components["schemas"]["Uuid"];
         TagIdParam: components["schemas"]["Uuid"];
         PlaylistIdParam: components["schemas"]["Uuid"];
+        UserIdParam: components["schemas"]["Uuid"];
         ViewIdParam: components["schemas"]["Uuid"];
         JobIdParam: components["schemas"]["Uuid"];
         RequestIdParam: components["schemas"]["Uuid"];
@@ -2896,6 +3349,106 @@ export interface operations {
             500: components["responses"]["InternalServerError"];
         };
     };
+    createUser: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Member account created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    deleteUser: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                userId: components["parameters"]["UserIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Member and its private data deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    updateUser: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                userId: components["parameters"]["UserIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated member account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
     getLibraryStats: {
         parameters: {
             query?: never;
@@ -2938,6 +3491,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
         };
@@ -5008,6 +5562,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
@@ -5078,6 +5633,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
@@ -5424,6 +5980,81 @@ export interface operations {
             500: components["responses"]["InternalServerError"];
         };
     };
+    getSubsonicSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Subsonic status without secrets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsonicSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    rotateSubsonicPassword: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new password, shown once. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsonicPassword"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    revokeSubsonicPassword: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Subsonic password revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
     listPlugins: {
         parameters: {
             query?: never;
@@ -5607,6 +6238,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
@@ -5633,7 +6265,446 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listMyRooms: {
+        parameters: {
+            query?: {
+                /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Zero-based offset into the filtered result. */
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's recoverable room records. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyRooms"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createRoom: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialRecipient"];
+            };
+        };
+        responses: {
+            /** @description Room and invitation identifiers for the host. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomCreated"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: components["parameters"]["RoomIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current private room snapshot. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Room"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["SocialNotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    closeRoom: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                roomId: components["parameters"]["RoomIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Room closed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["SocialNotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    mutateRoomQueue: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+                /** @description Fresh lowercase UUIDv4 per intended edit. Reuse for retries of that edit only. */
+                "Idempotency-Key": components["parameters"]["RoomMutationKey"];
+            };
+            path: {
+                roomId: components["parameters"]["RoomIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomQueueMutation"];
+            };
+        };
+        responses: {
+            /** @description Edit committed or its success replayed. Fetch the room to read the current queue. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["SocialNotFound"];
+            /** @description `idempotency_key_reused` for a recorded key with a different body, `room_queue_stale` for a version mismatch, `room_queue_full` for adding to 200 entries, or `room_queue_version_exhausted` if the version cannot advance. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "idempotency_key_reused" | "room_queue_stale" | "room_queue_full" | "room_queue_version_exhausted";
+                    };
+                };
+            };
+            /** @description `room_track_unavailable` for adding a track not available in the shared library, or `room_queue_entry_invalid` for a missing entry or anchor in this queue, for moving an entry before itself, or for claiming an entry that is not the first one. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "room_track_unavailable" | "room_queue_entry_invalid";
+                    };
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getRoomInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitationId: components["parameters"]["RoomInvitationIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The inviter and the deadline for acceptance. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialInvitation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["SocialNotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    revokeRoomInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                invitationId: components["parameters"]["RoomInvitationIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Invitation or guest membership ended. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["SocialNotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    acceptRoomInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                invitationId: components["parameters"]["RoomInvitationIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The room the recipient has joined. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomJoined"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["SocialNotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listMyTasteBlends: {
+        parameters: {
+            query?: {
+                /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Zero-based offset into the filtered result. */
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's recoverable taste blend records. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyTasteBlends"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    inviteTasteBlend: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialRecipient"];
+            };
+        };
+        responses: {
+            /** @description Private invitation identifier and acceptance deadline. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TasteBlendCreated"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getTasteBlendInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                blendId: components["parameters"]["TasteBlendIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The inviter and the deadline for acceptance. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialInvitation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["SocialNotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    revokeTasteBlend: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                blendId: components["parameters"]["TasteBlendIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Invitation or consent ended. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["SocialNotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    acceptTasteBlend: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                blendId: components["parameters"]["TasteBlendIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Both consents are active. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["SocialNotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getTasteBlendResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                blendId: components["parameters"]["TasteBlendIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current result or an insufficient-signal state without account attribution. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TasteBlendResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["SocialNotFound"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
         };

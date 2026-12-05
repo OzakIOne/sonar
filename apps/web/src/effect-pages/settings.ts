@@ -17,11 +17,13 @@ import {
   settingsLayer,
 } from "./queries.ts";
 import { SettingsEqualizer } from "./settings-equalizer.ts";
+import { SettingsFamily } from "./settings-family.ts";
 import { SettingsAutoplay } from "./settings-autoplay.ts";
 import { SettingsNormalization } from "./settings-normalization.ts";
 import { SettingsNotifications } from "./settings-notifications.ts";
 import { SettingsShortcuts } from "./settings-shortcuts.ts";
 import { SettingsSleepTimer } from "./settings-sleep-timer.ts";
+import { SettingsSubsonic } from "./settings-subsonic.ts";
 import { SettingsTransitions } from "./settings-transitions.ts";
 import { SettingsVolumeBoost } from "./settings-volume-boost.ts";
 
@@ -78,7 +80,7 @@ export const ScrobblingValidation = Validation.make(
 );
 
 export const SettingsPageMessage = UiSchema.TaggedEnum({
-  ChangedSession: { username: Schema.NullOr(Schema.String) },
+  ChangedSession: { username: Schema.NullOr(Schema.String), owner: Schema.Boolean },
   UpdatedSearch: { query: Schema.String },
   ClickedClearSearch: {},
   ClickedSignOut: {},
@@ -244,6 +246,7 @@ const SettingsPageDef = Html.component({
   name: "SettingsPage",
   model: Schema.Struct({
     username: Schema.NullOr(Schema.String),
+    owner: Schema.Boolean,
     searchQuery: Schema.String,
     form: ScrobblingValidation.State,
     lastfmUnavailable: Schema.Boolean,
@@ -259,12 +262,13 @@ const SettingsPageDef = Html.component({
 const SettingsPageNoDeps = SettingsPageDef.make({
   init: () => ({
     username: null,
+    owner: false,
     searchQuery: "",
     form: ScrobblingValidation.init({ token: Redacted.make("") }),
     lastfmUnavailable: false,
   }),
   update: {
-    ChangedSession: ($, { username }) => $.evolve({ username }),
+    ChangedSession: ($, { username, owner }) => $.evolve({ username, owner }),
     UpdatedSearch: ($, { query }) => $.evolve({ searchQuery: query }),
     ClickedClearSearch: ($) => $.evolve({ searchQuery: "" }),
     ClickedSignOut: ($) => $.run(SignOutCommand.make()),
@@ -323,7 +327,10 @@ const SettingsPageNoDeps = SettingsPageDef.make({
       "settings-session",
       session.changes.pipe(
         Stream.map(({ user }) =>
-          SettingsPageMessage.ChangedSession({ username: user?.username ?? null }),
+          SettingsPageMessage.ChangedSession({
+            username: user?.username ?? null,
+            owner: user?.role === "owner",
+          }),
         ),
       ),
     ),
@@ -336,10 +343,11 @@ const SettingsPageNoDeps = SettingsPageDef.make({
       onFailure: () => t("settings.about.unknown"),
       onSuccess: ({ value }) => `v${value.version}`,
     });
-    const visible = visibleSettingsItems(model.searchQuery);
+    const visible = visibleSettingsItems(model.searchQuery, { owner: model.owner });
     const trimmedSearch = model.searchQuery.trim();
     const isFiltering = trimmedSearch.length > 0;
-    const showAccount = visible.has("account");
+    const showAccount = hasAnySetting(visible, ["account", "account.subsonic"]);
+    const showFamily = visible.has("family.accounts");
     const showPlayback = hasAnySetting(visible, [
       "playback.autoplay",
       "playback.sleepTimer",
@@ -418,41 +426,56 @@ const SettingsPageNoDeps = SettingsPageDef.make({
             .class("settings-section")
             .children(
               h.h2(t("settings.account")),
+              visible.has("account") &&
+                h.div
+                  .class("panel")
+                  .children(
+                    model.username === null
+                      ? h.div
+                          .class("row")
+                          .children(
+                            h.div
+                              .class("title")
+                              .children(
+                                h.span(t("settings.account")),
+                                h.small(t("settings.account.signedOut")),
+                              ),
+                            h.a
+                              .class("btn btn-primary btn-sm")
+                              .attr("href", "/login")
+                              .children(t("settings.account.signIn")),
+                          )
+                      : h.div
+                          .class("row")
+                          .children(
+                            h.div
+                              .class("title")
+                              .children(
+                                h.span(t("settings.account.signedInAs", { name: model.username })),
+                                h.small(t("settings.account.hint")),
+                              ),
+                            h.button
+                              .attr("type", "button")
+                              .class("btn btn-danger btn-sm")
+                              .disabled(h.isRunning(SignOutCommand))
+                              .on("click", SettingsPageMessage.ClickedSignOut())
+                              .children(t("auth.signOut")),
+                          ),
+                  ),
+              visible.has("account.subsonic") && SettingsSubsonic(h, {}),
+            ),
+        showFamily &&
+          h.section
+            .class("settings-section")
+            .attr("aria-labelledby", "family-title")
+            .children(
               h.div
-                .class("panel")
+                .class("settings-section-head")
                 .children(
-                  model.username === null
-                    ? h.div
-                        .class("row")
-                        .children(
-                          h.div
-                            .class("title")
-                            .children(
-                              h.span(t("settings.account")),
-                              h.small(t("settings.account.signedOut")),
-                            ),
-                          h.a
-                            .class("btn btn-primary btn-sm")
-                            .attr("href", "/login")
-                            .children(t("settings.account.signIn")),
-                        )
-                    : h.div
-                        .class("row")
-                        .children(
-                          h.div
-                            .class("title")
-                            .children(
-                              h.span(t("settings.account.signedInAs", { name: model.username })),
-                              h.small(t("settings.account.hint")),
-                            ),
-                          h.button
-                            .attr("type", "button")
-                            .class("btn btn-danger btn-sm")
-                            .disabled(h.isRunning(SignOutCommand))
-                            .on("click", SettingsPageMessage.ClickedSignOut())
-                            .children(t("auth.signOut")),
-                        ),
+                  h.h2.attr("id", "family-title").children(t("family.title")),
+                  h.p.class("muted").children(t("family.hint")),
                 ),
+              SettingsFamily(h, {}),
             ),
         showPlayback &&
           h.div

@@ -19,6 +19,9 @@
   handle /download/* {
     reverse_proxy server:8080
   }
+  handle /rest/* {
+    reverse_proxy server:8080
+  }
   handle {
     reverse_proxy web:3000
   }

@@ -7,7 +7,7 @@ CONTRACT = File.join(ROOT, "docs/spec/contract/openapi.yaml")
 
 EXPECTED = %w[
   /api/v1/auth/status /api/v1/auth/setup /api/v1/auth/login /api/v1/auth/logout
-  /api/v1/auth/me /api/v1/users /api/v1/library/stats /api/v1/library/scan /api/v1/library/export
+  /api/v1/auth/me /api/v1/users /api/v1/users/{userId} /api/v1/library/stats /api/v1/library/scan /api/v1/library/export
   /api/v1/artists /api/v1/artists/{artistId} /api/v1/albums /api/v1/albums/{albumId}
   /api/v1/tracks /api/v1/tracks/{trackId} /api/v1/tracks/{trackId}/favorite /api/v1/tracks/{trackId}/similar /api/v1/tracks/{trackId}/lyrics
   /api/v1/search /api/v1/facets /api/v1/tags
@@ -20,7 +20,7 @@ EXPECTED = %w[
   /api/v1/stream/{trackId} /api/v1/download/{trackId} /api/v1/cover/{kind}/{coverId}
   /api/v1/mixes/weekly /api/v1/discover/search /api/v1/acquisition/requests /api/v1/acquisition/requests/{requestId}
   /api/v1/acquisition/requests/{requestId}/cancel /api/v1/stream/remote/{provider}/{providerId}
-  /api/v1/cache /api/v1/scrobbles /api/v1/settings/scrobbling /api/v1/lastfm/auth/start
+  /api/v1/cache /api/v1/scrobbles /api/v1/settings/scrobbling /api/v1/settings/subsonic /api/v1/lastfm/auth/start
   /api/v1/lastfm/auth/finish /api/v1/lastfm/connection /api/v1/imports/ytmusic
   /api/v1/imports /api/v1/imports/{importId} /api/v1/jobs /api/v1/jobs/{jobId}
   /api/v1/plugins /api/v1/plugins/{pluginId}/actions/{action}
@@ -28,6 +28,10 @@ EXPECTED = %w[
   /api/v1/playback/players /api/v1/playback/offers /api/v1/playback/offers/{offerId}
   /api/v1/playback/offers/{offerId}/request /api/v1/playback/offers/{offerId}/confirmation
   /api/v1/playback/offers/{offerId}/command /api/v1/playback/events
+  /api/v1/rooms /api/v1/rooms/{roomId} /api/v1/room-invitations/{invitationId}
+  /api/v1/room-invitations/{invitationId}/acceptance /api/v1/taste-blends
+  /api/v1/taste-blends/{blendId} /api/v1/taste-blends/{blendId}/acceptance
+  /api/v1/taste-blends/{blendId}/result
   /health /version /openapi.json /share/{token}
 ].freeze
 

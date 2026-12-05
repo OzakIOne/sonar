@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { loadContract, validateResponse } from "./contract.ts";
+import { runSocialChecks } from "./social.ts";
 
 const baseUrl = process.env["SONAR_BASE_URL"];
 if (baseUrl === undefined) {
@@ -976,6 +978,229 @@ await check("jobs: scan job is queryable", async () => {
   assert(one.status === 200, `job answered ${one.status}`);
   const missing = await call("GET", "/api/v1/jobs/00000000-0000-7000-8000-000000000999");
   assert(missing.status === 404, `unknown job answered ${missing.status}`);
+});
+
+interface SavedSession {
+  readonly cookie: string;
+  readonly csrf: string;
+}
+
+const withSession = async (session: SavedSession, run: () => Promise<void>): Promise<void> => {
+  const saved = { cookie, csrf };
+  cookie = session.cookie;
+  csrf = session.csrf;
+  try {
+    await run();
+  } finally {
+    cookie = saved.cookie;
+    csrf = saved.csrf;
+  }
+};
+
+const signIn = async (username: string, password: string): Promise<SavedSession> => {
+  let session: SavedSession = { cookie: "", csrf: "" };
+  await withSession({ cookie: "", csrf: "" }, async () => {
+    const login = await call("POST", "/api/v1/auth/login", { body: { username, password } });
+    assert(login.status === 200, `login of ${username} answered ${login.status}`);
+    session = { cookie, csrf };
+  });
+  return session;
+};
+
+const memberCredentials = { username: "conformance-member", password: "member-password" };
+let memberId = "";
+
+await check("family: the owner creates a member, a duplicate is 409", async () => {
+  const created = await call("POST", "/api/v1/users", {
+    mutate: true,
+    body: { ...memberCredentials, displayName: "Membre" },
+  });
+  assert(created.status === 201, `member creation answered ${created.status}`);
+  expectSchema("createUser", 201, created.json);
+  const body = asRecord(created.json);
+  assert(body["role"] === "member", "created account is not a member");
+  memberId = asString(body["id"]);
+
+  const duplicate = await call("POST", "/api/v1/users", {
+    mutate: true,
+    body: { username: "CONFORMANCE-MEMBER", password: "other-password" },
+  });
+  assert(duplicate.status === 409, `duplicate answered ${duplicate.status}`);
+  expectSchema("createUser", 409, duplicate.json, "application/problem+json");
+  assert(asRecord(duplicate.json)["code"] === "username_taken", "wrong duplicate code");
+
+  const invalid = await call("POST", "/api/v1/users", {
+    mutate: true,
+    body: { username: "", password: "x" },
+  });
+  assert(invalid.status === 422, `invalid member answered ${invalid.status}`);
+  expectSchema("createUser", 422, invalid.json, "application/problem+json");
+
+  const users = await call("GET", "/api/v1/users");
+  expectSchema("listUsers", 200, users.json);
+  assert(Number(asRecord(users.json)["total"]) === 2, "member missing from the account list");
+});
+
+await check("family: a member is refused admin reads and keeps its own data", async () => {
+  const jobs = await call("GET", "/api/v1/jobs?limit=1");
+  const jobId = asString(asRecord(asArray(asRecord(jobs.json)["items"])[0])["id"]);
+  const requests = await call("GET", "/api/v1/acquisition/requests?limit=1");
+  const requestId = asString(asRecord(asArray(asRecord(requests.json)["items"])[0])["id"]);
+  const imports = await call("GET", "/api/v1/imports?limit=1");
+  const importId = asString(asRecord(asArray(asRecord(imports.json)["items"])[0])["id"]);
+  assert(jobId.length > 0 && requestId.length > 0 && importId.length > 0, "no admin data seeded");
+  const adminReads = [
+    { path: "/api/v1/library/export", operationId: "exportLibrary" },
+    { path: "/api/v1/jobs", operationId: "listJobs" },
+    { path: `/api/v1/jobs/${jobId}`, operationId: "getJob" },
+    { path: "/api/v1/imports", operationId: "listImports" },
+    { path: `/api/v1/imports/${importId}`, operationId: "getImport" },
+    { path: "/api/v1/acquisition/requests", operationId: "listAcquisitionRequests" },
+    { path: `/api/v1/acquisition/requests/${requestId}`, operationId: "getAcquisitionRequest" },
+    { path: "/api/v1/users", operationId: "listUsers" },
+  ];
+  const member = await signIn(memberCredentials.username, memberCredentials.password);
+  await withSession(member, async () => {
+    for (const read of adminReads) {
+      const refused = await call("GET", read.path);
+      assert(refused.status === 403, `${read.path} answered ${refused.status} to a member`);
+      expectSchema(read.operationId, 403, refused.json, "application/problem+json");
+      for (const secret of [jobId, requestId, importId]) {
+        assert(!refused.text.includes(secret), `${read.path} leaked data in its refusal`);
+      }
+    }
+    const tracks = await call("GET", "/api/v1/tracks?limit=1");
+    assert(tracks.status === 200, `member tracks answered ${tracks.status}`);
+    expectSchema("listTracks", 200, tracks.json);
+    const stream = await fetch(`${baseUrl}/api/v1/stream/${trackId}`, { headers: { cookie } });
+    assert(stream.status === 200, `member stream answered ${stream.status}`);
+    await stream.arrayBuffer();
+    const favorite = await call("PUT", `/api/v1/tracks/${trackId}/favorite`, { mutate: true });
+    assert(favorite.status === 204, `member favorite answered ${favorite.status}`);
+    const playlists = await call("GET", "/api/v1/playlists");
+    assert(Number(asRecord(playlists.json)["total"]) === 0, "member sees owner playlists");
+    const views = await call("GET", "/api/v1/views");
+    assert(Number(asRecord(views.json)["total"]) === 0, "member sees owner views");
+    const stats = await call("GET", "/api/v1/library/stats");
+    expectSchema("getLibraryStats", 200, stats.json);
+    assert(asRecord(stats.json)["playlists"] === 0, "member stats count owner playlists");
+    const plays = await call("GET", "/api/v1/scrobbles");
+    assert(Number(asRecord(plays.json)["total"]) === 0, "member sees owner plays");
+  });
+  const ownerTrack = await call("GET", `/api/v1/tracks/${trackId}`);
+  assert(asRecord(ownerTrack.json)["favorite"] === false, "member favorite leaked to the owner");
+  await withSession({ cookie: "", csrf: "" }, async () => {
+    const anonymous = await call("GET", "/api/v1/jobs");
+    assert(anonymous.status === 401, `anonymous jobs answered ${anonymous.status}`);
+  });
+});
+
+await check("family: a password reset revokes the member session", async () => {
+  const member = await signIn(memberCredentials.username, memberCredentials.password);
+  const reset = await call("PATCH", `/api/v1/users/${memberId}`, {
+    mutate: true,
+    body: { password: "member-password-2" },
+  });
+  assert(reset.status === 200, `password reset answered ${reset.status}`);
+  expectSchema("updateUser", 200, reset.json);
+  await withSession(member, async () => {
+    const me = await call("GET", "/api/v1/auth/me");
+    assert(me.status === 401, `revoked member session answered ${me.status}`);
+  });
+  await signIn(memberCredentials.username, "member-password-2");
+});
+
+await check("family: deleting a member revokes it and the owner is protected", async () => {
+  const member = await signIn(memberCredentials.username, "member-password-2");
+  const me = await call("GET", "/api/v1/auth/me");
+  const ownerId = asString(asRecord(asRecord(me.json)["user"])["id"]);
+  const ownerTarget = await call("DELETE", `/api/v1/users/${ownerId}`, { mutate: true });
+  assert(ownerTarget.status === 409, `owner deletion answered ${ownerTarget.status}`);
+  expectSchema("deleteUser", 409, ownerTarget.json, "application/problem+json");
+  assert(asRecord(ownerTarget.json)["code"] === "owner_protected", "wrong owner code");
+
+  const deleted = await call("DELETE", `/api/v1/users/${memberId}`, { mutate: true });
+  assert(deleted.status === 204, `member deletion answered ${deleted.status}`);
+  await withSession(member, async () => {
+    const revoked = await call("GET", "/api/v1/auth/me");
+    assert(revoked.status === 401, `deleted member session answered ${revoked.status}`);
+  });
+  const missing = await call("DELETE", `/api/v1/users/${memberId}`, { mutate: true });
+  assert(missing.status === 404, `second deletion answered ${missing.status}`);
+  expectSchema("deleteUser", 404, missing.json, "application/problem+json");
+  const users = await call("GET", "/api/v1/users");
+  assert(Number(asRecord(users.json)["total"]) === 1, "deleted member is still listed");
+});
+
+await runSocialChecks({
+  baseUrl,
+  owner: { username: "conformance", password: "conformance-password" },
+  check,
+});
+
+const subsonicEnvelope = async (query: string): Promise<Record<string, unknown>> => {
+  const response = await fetch(`${baseUrl}/rest/${query}`);
+  assert(response.status === 200, `/rest/${query} answered ${response.status}`);
+  return asRecord(asRecord(await response.json())["subsonic-response"]);
+};
+
+await check("subsonic: password, authentication modes, browse and stream", async () => {
+  const empty = await call("GET", "/api/v1/settings/subsonic");
+  assert(empty.status === 200, `subsonic settings answered ${empty.status}`);
+  expectSchema("getSubsonicSettings", 200, empty.json);
+  assert(asRecord(empty.json)["configured"] === false, "fresh account already configured");
+
+  const rotated = await call("PUT", "/api/v1/settings/subsonic", { mutate: true });
+  assert(rotated.status === 200, `subsonic rotate answered ${rotated.status}`);
+  expectSchema("rotateSubsonicPassword", 200, rotated.json);
+  const password = asString(asRecord(rotated.json)["password"]);
+  const username = asString(asRecord(rotated.json)["username"]);
+  const status = await call("GET", "/api/v1/settings/subsonic");
+  expectSchema("getSubsonicSettings", 200, status.json);
+  assert(!status.text.includes(password), "subsonic settings echoed the password");
+
+  const salt = "conformance";
+  const token = createHash("md5").update(`${password}${salt}`).digest("hex");
+  const tokenAuth = `u=${encodeURIComponent(username)}&t=${token}&s=${salt}`;
+  for (const auth of [
+    tokenAuth,
+    `u=${encodeURIComponent(username)}&p=${password}`,
+    `apiKey=${password}`,
+  ]) {
+    const ping = await subsonicEnvelope(`ping.view?f=json&${auth}`);
+    assert(ping["status"] === "ok", `ping failed with ${auth.split("=")[0] ?? ""}`);
+    assert(ping["openSubsonic"] === true, "ping is not flagged openSubsonic");
+    assert(ping["version"] === "1.16.1", `unexpected subsonic version ${String(ping["version"])}`);
+  }
+  const wrong = await subsonicEnvelope(
+    `ping.view?f=json&u=${encodeURIComponent(username)}&p=wrong`,
+  );
+  assert(asRecord(wrong["error"])["code"] === 40, "wrong password is not error 40");
+
+  const xml = await fetch(`${baseUrl}/rest/ping?${tokenAuth}`);
+  const xmlBody = await xml.text();
+  assert(
+    xmlBody.includes(
+      '<subsonic-response xmlns="http://subsonic.org/restapi" status="ok" version="1.16.1"',
+    ),
+    "ping XML envelope is wrong",
+  );
+
+  const artists = await subsonicEnvelope(`getArtists.view?f=json&${tokenAuth}`);
+  const indexes = asArray(asRecord(artists["artists"])["index"]).map(asRecord);
+  const artistCount = indexes.reduce((sum, index) => sum + asArray(index["artist"]).length, 0);
+  assert(artistCount >= 1, "getArtists returned no artist");
+
+  const range = await fetch(`${baseUrl}/rest/stream.view?id=${trackId}&${tokenAuth}`, {
+    headers: { range: "bytes=0-99" },
+  });
+  assert(range.status === 206, `subsonic stream range answered ${range.status}`);
+  assert((await range.arrayBuffer()).byteLength === 100, "subsonic stream range length is wrong");
+
+  const revoked = await call("DELETE", "/api/v1/settings/subsonic", { mutate: true });
+  assert(revoked.status === 204, `subsonic revoke answered ${revoked.status}`);
+  const after = await subsonicEnvelope(`ping.view?f=json&apiKey=${password}`);
+  assert(asRecord(after["error"])["code"] === 44, "revoked API key is not error 44");
 });
 
 await check("auth: logout revokes the session", async () => {

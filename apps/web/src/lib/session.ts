@@ -1,4 +1,5 @@
 import type { User } from "@sonar/api-client";
+import { clearActiveRoom } from "./active-room.ts";
 import { api } from "./client.ts";
 import {
   lockOfflinePlayback,
@@ -7,6 +8,7 @@ import {
 } from "./offline-access.ts";
 import { resetHandoff } from "./handoff.ts";
 import { stopForSignOut } from "./player.ts";
+import { stopRoomPlayback } from "./room-playback.ts";
 import { makeState } from "./state.ts";
 
 type SessionState = {
@@ -79,6 +81,10 @@ const loadSession = async (): Promise<void> => {
 
 export const signIn = async (input: { username: string; password: string }): Promise<void> => {
   const me = await api.auth.login(input);
+  if (state.get().user?.id !== me.user.id) {
+    stopRoomPlayback();
+    clearActiveRoom();
+  }
   unlockOfflinePlayback(me.user.id);
   publishAuthChange(me.user);
 };
@@ -96,6 +102,8 @@ export const signOut = async (): Promise<void> => {
   const user = state.get().user;
   await api.auth.logout();
   if (user !== null) lockOfflinePlayback(user.id);
+  stopRoomPlayback();
+  clearActiveRoom();
   stopForSignOut();
   resetHandoff();
   publishAuthChange(null);

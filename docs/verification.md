@@ -8,7 +8,7 @@ Vérifications locales sur macOS arm64, Node 24 et pnpm 12. Les résultats GitHu
 pnpm check       # lint + typecheck + tests + fmt + contrat — tout doit passer
 ```
 
-`pnpm check` lance le lint typé, le lint Effect, le typage des paquets, Vitest, le contrôle du format et la validation du contrat. Résultat du 4 décembre 2026 avec `VITEST_MAX_WORKERS=4 pnpm check` après le lot P7 : 524 tests sur 524 (86 fichiers), zéro avertissement de lint et format conforme. Le contrôle OpenAPI signale deux avertissements existants sur les chemins des plugins.
+`pnpm check` lance le lint typé, le lint Effect, le typage des paquets, Vitest, le contrôle du format et la validation du contrat. Résultat du 4 décembre 2026 avec `VITEST_MAX_WORKERS=4 pnpm check` après le lot P7 : 524 tests sur 524 (86 fichiers), zéro avertissement de lint et format conforme. Le contrôle OpenAPI signale deux avertissements existants sur les chemins des plugins. Branche `p5/social`, 5 décembre 2026, même commande : 570 tests sur 570 (92 fichiers), zéro avertissement de lint typé ou Effect, format conforme, contrat 1.2.0 valide.
 
 ### Mix hebdomadaire P6
 
@@ -34,11 +34,16 @@ SONAR_LIBRARY_DIR="$conf_dir/library" SONAR_CACHE_DIR="$conf_dir/cache" \
 SONAR_PORT=19320 node apps/server-effect/src/main.ts
 ```
 
+Les scénarios P5 ont besoin de deux comptes membres en plus du propriétaire. Après le setup, la suite lance la commande `SONAR_CONFORMANCE_SEED_MEMBERS`, qui reçoit les comptes à créer dans `SONAR_MEMBERS_JSON`. Pour Effect, cette commande appelle le CLI de fixture sur la base de test ; il refuse une base sans propriétaire. `pnpm conformance` tourne depuis `packages/conformance` : le chemin du CLI doit donc être absolu.
+
 Dans un second terminal, lancez la suite contre ce backend de test :
 
 ```bash
+SONAR_CONFORMANCE_SEED_MEMBERS="SONAR_DB_PATH=$conf_dir/sonar.db node $PWD/apps/server-effect/src/cli/seed-members.ts" \
 SONAR_BASE_URL=http://127.0.0.1:19320 pnpm conformance
 ```
+
+Résultat P5 du 5 décembre 2026 sur la branche `p5/social`, Effect seulement : 48 contrôles sur 48, dont 14 contrôles `social:`. Le backend jetable tournait sur `SONAR_PORT=19620` avec un dossier sous `/tmp/claude-501/`, puis il a été arrêté. Le premier contrôle confirme que `GET /openapi.json` est identique au contrat 1.2.0.
 
 Résultat sur Effect : 34 contrôles sur 34 (repassé après le récapitulatif annuel P6, client seul). `pnpm conformance` refuse de démarrer sans `SONAR_BASE_URL` : l'ancien défaut `127.0.0.1:8080` visait l'instance OrbStack. La suite vérifie notamment les favoris, le rejet des corrections DSL invalides ou périmées, l'ordre enregistré d'une playlist après déplacement et l'égalité du contrat servi. Aucun résultat sur Go.
 

@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import { SqlClient } from "effect/sql";
 import { databaseLayer } from "./database.ts";
 import { runMigrations } from "./migrate.ts";
+import { migrations } from "./migrations.ts";
 
 const program = Effect.gen(function* () {
   const applied = yield* runMigrations;
@@ -27,6 +28,8 @@ describe("initial migration", () => {
       [4, "track_loudness"],
       [5, "share_links"],
       [6, "playback_handoff"],
+      [8, "social_rooms"],
+      [9, "subsonic_credentials"],
     ]);
     expect(result.facets.map((facet) => facet.key)).toEqual([
       "bpm",
@@ -76,6 +79,8 @@ describe("initial migration", () => {
       [4, "track_loudness"],
       [5, "share_links"],
       [6, "playback_handoff"],
+      [8, "social_rooms"],
+      [9, "subsonic_credentials"],
     ]);
     expect(result.views).toEqual([{ query: "special:downloaded" }]);
     expect(result.playlists).toEqual([{ rule: "-special:downloaded" }]);
@@ -99,7 +104,71 @@ describe("initial migration", () => {
       [4, "track_loudness"],
       [5, "share_links"],
       [6, "playback_handoff"],
+      [8, "social_rooms"],
+      [9, "subsonic_credentials"],
     ]);
     expect(result.columns).toEqual(expect.arrayContaining(["loudness_lufs", "loudness_peak_db"]));
+  });
+
+  test("adds the social tables to a populated P4 database without touching existing rows", async () => {
+    const socialTables = [
+      "social_room_edit_keys",
+      "social_room_invitations",
+      "social_room_queue_entries",
+      "social_rooms",
+      "taste_blend_consents",
+      "taste_blends",
+    ];
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* runMigrations;
+        const sql = yield* SqlClient.SqlClient;
+        for (const table of socialTables) yield* sql.unsafe(`DROP TABLE ${table}`);
+        yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 8`;
+        const at = "2026-01-01T00:00:00Z";
+        yield* sql`INSERT INTO users (id, username, display_name, password_hash, role, created_at)
+          VALUES ('owner', 'owner', 'Owner', 'hash', 'owner', ${at})`;
+        yield* sql`INSERT INTO tracks (id, title, duration_ms, path, format, added_at, updated_at)
+          VALUES ('track', 'Track', 1000, '/lib/track.flac', 'flac', ${at}, ${at})`;
+        yield* sql`INSERT INTO track_favorites (user_id, track_id, created_at) VALUES ('owner', 'track', ${at})`;
+        yield* sql`INSERT INTO playlists (id, owner_id, name, mode, created_at, updated_at)
+          VALUES ('playlist', 'owner', 'Mine', 'manual', ${at}, ${at})`;
+        const before = yield* sql`SELECT
+          (SELECT COUNT(*) FROM users) AS users,
+          (SELECT COUNT(*) FROM track_favorites) AS favorites,
+          (SELECT COUNT(*) FROM playlists) AS playlists`;
+        const applied = yield* runMigrations;
+        const again = yield* runMigrations;
+        const after = yield* sql`SELECT
+          (SELECT COUNT(*) FROM users) AS users,
+          (SELECT COUNT(*) FROM track_favorites) AS favorites,
+          (SELECT COUNT(*) FROM playlists) AS playlists`;
+        const tables = yield* sql<{ name: string }>`
+          SELECT name FROM sqlite_master WHERE type = 'table' AND (name LIKE 'social_%' OR name LIKE 'taste_%')
+          ORDER BY name`;
+        return { applied, again, before, after, tables: tables.map((table) => table.name) };
+      }).pipe(Effect.provide(databaseLayer({ filename: ":memory:" }))),
+    );
+    expect(result.applied).toEqual([
+      [8, "social_rooms"],
+      [9, "subsonic_credentials"],
+    ]);
+    expect(result.again).toEqual([]);
+    expect(result.after).toEqual(result.before);
+    expect(result.tables).toEqual(socialTables);
+  });
+
+  test("the social migration can run twice without failing", async () => {
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* runMigrations;
+        yield* migrations["8_social_rooms"];
+        yield* migrations["8_social_rooms"];
+        const sql = yield* SqlClient.SqlClient;
+        return yield* sql<{ name: string }>`
+          SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'social_rooms'`;
+      }).pipe(Effect.provide(databaseLayer({ filename: ":memory:" }))),
+    );
+    expect(result).toEqual([{ name: "social_rooms" }]);
   });
 });

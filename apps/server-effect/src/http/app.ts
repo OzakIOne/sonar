@@ -20,6 +20,11 @@ import { shareRoutes } from "./share-routes.ts";
 import { backgroundRuntimeLayer } from "../background/runtime.ts";
 import { systemRoutes } from "./system-routes.ts";
 import { mixRoutes } from "./mix-routes.ts";
+import { socialRoutes } from "./social-routes.ts";
+import { SocialRooms } from "../social/rooms.ts";
+import { TasteBlends } from "../social/taste-blends.ts";
+import { subsonicSettingsRoutes } from "./subsonic-settings-routes.ts";
+import { subsonicRoutes } from "./subsonic-routes.ts";
 
 export interface AppOptions {
   readonly filename: string;
@@ -41,15 +46,25 @@ export const makeAppLayer = (_options: AppOptions) =>
       ),
     ),
     Layer.merge(
-      Layer.merge(jobsRoutes, shareRoutes),
-      Layer.merge(playbackRoutes, Layer.merge(systemRoutes, mixRoutes)),
+      Layer.merge(
+        Layer.merge(jobsRoutes, shareRoutes),
+        Layer.merge(
+          Layer.merge(playbackRoutes, Layer.merge(systemRoutes, mixRoutes)),
+          socialRoutes,
+        ),
+      ),
+      Layer.merge(subsonicSettingsRoutes, subsonicRoutes),
     ),
   );
 
-export const appServicesLayer = (options: AppOptions) =>
-  Layer.merge(
+export const appServicesLayer = (options: AppOptions) => {
+  const database = databaseLayer({ filename: options.filename });
+  return Layer.merge(
     Layer.merge(
-      databaseLayer({ filename: options.filename }),
+      Layer.merge(
+        database,
+        Layer.merge(SocialRooms.layer, TasteBlends.layer).pipe(Layer.provide(database)),
+      ),
       serverConfigLayer({
         ...options.config,
         databasePath: options.filename,
@@ -71,6 +86,7 @@ export const appServicesLayer = (options: AppOptions) =>
       }),
     ),
   );
+};
 
 export const withAppServices = (options: AppOptions) => {
   const services = appServicesLayer(options);

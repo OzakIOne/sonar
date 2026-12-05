@@ -16,8 +16,16 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Normalisation EBU R128 | `loudnessLufs` / `loudnessPeakDb` | Intensité intégrée (LUFS) et pic vrai (dBTP) mesurés au scan via `ffmpeg` pour aligner le niveau perçu vers -14 LUFS sans écrêtage. |
 | Favori de piste | `favorite` | Relation privée entre un compte et une piste. Ce n'est ni un tag ni un téléchargement. |
 | Salon privé | `room` | Session d'écoute sur invitation dans laquelle deux comptes modifient une même file à venir. Seul l'hôte joue l'audio. |
+| Invitation de salon | `room invitation` | Unique invitation d'un salon, liée au nom de compte exact saisi par l'hôte. Elle expire une heure après sa création si personne ne l'accepte. Son identifiant ne donne aucun droit. |
+| Entrée de file partagée | `room queue entry` | Occurrence d'une piste dans la file d'un salon, avec un identifiant propre. Une même piste peut avoir plusieurs entrées. |
+| Version de file | `queue version` | Compteur du salon, augmenté de un à chaque modification acceptée. Une modification fondée sur une autre version est refusée avec un conflit. |
+| Réservation de l'entrée suivante | `claim` | Modification versionnée réservée à l'hôte. Elle retire la première entrée de la file juste avant que l'hôte la joue sur son appareil. |
+| Clé d'idempotence de salon | `Idempotency-Key` | UUIDv4 par modification voulue, propre au compte et au salon. Rejouée avec le même corps pendant 24 h, elle renvoie le même succès sans réécrire. |
 | Fusion de goûts | `taste blend` | Sélection de pistes et score calculés à partir des favoris de deux comptes consentants, sans attribuer les pistes à un compte. |
 | Mix hebdomadaire | `weekly mix` | Sélection privée de pistes de la bibliothèque, classée à partir des écoutes et des tags du compte pour une semaine ISO UTC. |
+| Recherches récentes | `recent searches` | Derniers textes de recherche validés en bibliothèque, conservés dans le navigateur pour le compte courant. |
+| Consentement de fusion | `taste blend consent` | Accord explicite d'un compte pour une fusion donnée, distinct de toute adhésion à un salon. Chaque partie peut le révoquer ; la révocation est définitive. |
+| Signal insuffisant | `insufficient_signal` | Résultat d'une fusion lorsqu'un des deux comptes a moins de cinq favoris dont la piste est disponible. Il ne contient ni score ni piste. |
 | Transfert d'écoute | `playback handoff` | Reprise d'une piste, de sa position et de sa file sur un autre navigateur du même compte, après confirmation d'arrêt par le navigateur source. |
 | Version de contrôle | `controlVersion` | Valeur qui change quand le serveur attribue le contrôle à un autre lecteur. Une confirmation fondée sur une ancienne version ne peut pas attribuer le contrôle. |
 | Album | `album` | Regroupement de pistes ; porte des tags hérités. |
@@ -32,6 +40,11 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Précédence | `precedence` | Piste > album > artiste pour les facettes scalaires ; union pour les facettes multi-valuées. |
 | Tag effectif | `effective tags` | Union (dédupliquée) des assertions piste, album, artiste, plus les parents substitués. |
 | Playlist | `playlist` | Ensemble ordonné de pistes, possédé par un utilisateur. |
+| Propriétaire | `owner` | Compte unique créé au setup. Administre le serveur et gère les membres ; il ne peut être ni supprimé ni modifié par la gestion des comptes. |
+| Membre | `member` | Compte créé par le propriétaire. Lit la bibliothèque et gère uniquement ses favoris, écoutes, playlists et vues. |
+| Compte famille | `family account` | Compte membre du même serveur, géré dans Réglages → Famille. Pas d'inscription publique. |
+| Réinitialisation du mot de passe | `password reset` | Remplacement du mot de passe d'un membre par le propriétaire ; supprime toutes les sessions du membre. |
+| Lecture d'administration | `admin read` | Lecture non filtrée par compte (export global, jobs, imports, demandes d'acquisition, cache), réservée au propriétaire. |
 | Mode manuel | `manual` | Contenu et ordre choisis à la main. Comportement YouTube Music. |
 | Mode auto | `auto` | Contenu produit par une règle, ordonné par le tri de la règle. |
 | Mode hybride | `hybrid` | Règle + pins + exclusions, ordre manuel partiel. |
@@ -62,3 +75,5 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Historique | `history` | Liste des écoutes (`Play`) du compte, groupées par jour local, un morceau par jour. |
 | Collection hors-ligne | `offline collection` | Album ou playlist dont tous les morceaux sont gardés dans le cache du navigateur. |
 | Récapitulatif annuel | `year recap` | Bilan d'une année d'écoute du compte (minutes, top morceaux et artistes, genre, mois record), calculé côté client et exportable en image 9:16. |
+| Surface Subsonic | `subsonic` | Protocole tiers `/rest/*` (Subsonic + OpenSubsonic) servi pour les clients natifs, hors du contrat `/api/v1`. |
+| Mot de passe Subsonic | `subsonic password` | Secret aléatoire propre à un compte, généré dans Réglages et affiché une fois, qui authentifie un client Subsonic (`t`+`s`, `p` ou `apiKey`). Distinct du mot de passe de connexion. |

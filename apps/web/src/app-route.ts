@@ -23,6 +23,13 @@ export const AppRoute = Route.union({
   }),
   Queue: Route.make("/queue"),
   History: Route.make("/history"),
+  Rooms: Route.make("/rooms"),
+  RoomInvitation: Route.make("/rooms/invitations/:invitationId", {
+    params: { invitationId: Schema.String },
+  }),
+  Room: Route.make("/rooms/:roomId", { params: { roomId: Schema.String } }),
+  Blends: Route.make("/blends"),
+  Blend: Route.make("/blends/:blendId", { params: { blendId: Schema.String } }),
   Recap: Route.make("/recap", { search: { year: Schema.optional(Schema.String) } }),
   Offline: Route.make("/offline"),
   Imports: Route.make("/imports"),

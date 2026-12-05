@@ -1,16 +1,12 @@
-import { Effect, Layer, Metric, Schema } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
-import { PluginHost } from "../plugins/host.ts";
-import { BackgroundRuntime } from "../background/runtime.ts";
-import { scrobbleDeliveries } from "../observability/metrics.ts";
 import * as scrobbles from "../repositories/scrobbles.ts";
-import { deliverForUser } from "../scrobble/delivery.ts";
+import { recordPlay } from "../scrobble/record-play.ts";
 import {
   lastfmAuthorizeUrl,
   lastfmDisconnect,
   lastfmFinish,
-  recordScrobble,
   scrobblingStatus,
   updateScrobblingSettings,
 } from "../scrobble/service.ts";
@@ -62,39 +58,15 @@ export const createScrobbleRoute = HttpRouter.add(
       if (body.durationPlayedMs < 0) {
         return yield* Effect.fail(httpError(422, "invalid_body", "durationPlayedMs must be >= 0"));
       }
-      const recorded = yield* recordScrobble({
+      const play = yield* recordPlay({
         userId: session.user.id,
-        secret: config.secret,
+        config,
         trackId: body.trackId,
         playedAt: body.playedAt,
         durationPlayedMs: body.durationPlayedMs,
         source: body.source,
       });
-      const plugins = yield* PluginHost;
-      yield* Effect.forkDetach(
-        plugins
-          .emit("play.recorded", {
-            playId: recorded.play.id,
-            trackId: recorded.play.trackId,
-            userId: session.user.id,
-            playedAt: recorded.play.playedAt,
-            durationPlayedMs: recorded.play.durationPlayedMs,
-            source: recorded.play.source,
-          })
-          .pipe(Effect.timeout("2 seconds"), Effect.ignore),
-      );
-      if (recorded.queued > 0 && !config.scrobbleOffline) {
-        const background = yield* BackgroundRuntime;
-        yield* background.spawn(
-          deliverForUser({ userId: session.user.id, config }).pipe(
-            Effect.withSpan("scrobble.deliver"),
-            Effect.tap((result) =>
-              Metric.update(scrobbleDeliveries, result.delivered + result.failed),
-            ),
-          ),
-        );
-      }
-      return yield* HttpServerResponse.json(recorded.play, { status: 201 });
+      return yield* HttpServerResponse.json(play, { status: 201 });
     }),
   ),
 );

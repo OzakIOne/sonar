@@ -17,7 +17,7 @@ Ce document est **normatif**. `openapi.yaml`, le schéma SQL et la suite de conf
 | Tri | `?sort=champ` croissant, `?sort=-champ` décroissant. Allowlist par endpoint ; 422 sinon. Défaut stable et documenté. |
 | Erreurs | `application/problem+json` : `{type, title, status, detail, instance, code}`. `code` est stable et testé. |
 | Auth | Cookie `sonar_session` (httpOnly, Secure en prod, SameSite=Lax). Mutations : header `X-Sonar-CSRF` = `csrfToken` renvoyé par `GET /auth/me`. Bootstrap : `POST /auth/setup` et `POST /auth/login` acceptent l'absence du header (aucun token n'existe encore) ; toute autre mutation sans header = 403 `csrf_missing`. |
-| Autorisation | Rôle `owner` (tout) et `member` (bibliothèque en lecture, ses propres playlists/vues/scrobbles). v1 : `owner` seul. |
+| Autorisation | Rôle `owner` (tout) et `member` (bibliothèque en lecture, ses propres favoris/playlists/vues/scrobbles). Un seul `owner`, créé au setup ; les `member` sont créés, modifiés et supprimés par lui (ADR-0017). Les lectures d'administration (export global, jobs, imports, acquisitions, cache) sont réservées à l'`owner`. |
 | Idempotence | `POST /acquisition/requests` et `POST /library/scan` acceptent `Idempotency-Key` ; même clé + même corps = même réponse pendant 24 h. |
 | Concurrence | `PATCH` accepte `If-Unmodified-Since` optionnel ; conflit = 409 `stale_write`. |
 | Rate limit | 429 `rate_limited` + `Retry-After`. |

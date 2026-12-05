@@ -42,6 +42,13 @@ export const disconnectPlaybackSession = (sessionId: string): void => {
   }
 };
 
+export const disconnectPlaybackUser = (userId: string): void => {
+  const bucket = subscribersByUser.get(userId);
+  if (bucket === undefined) return;
+  subscribersByUser.delete(userId);
+  for (const subscriber of bucket) subscriber.close();
+};
+
 export const publishPlaybackEvent = (
   userId: string,
   event: PlaybackSseEvent,

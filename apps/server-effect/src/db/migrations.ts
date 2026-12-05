@@ -123,6 +123,78 @@ const playbackHandoff = Effect.gen(function* () {
   yield* sql`CREATE INDEX IF NOT EXISTS playback_offers_source ON playback_offers (source_player_id, state, expires_at)`;
 });
 
+const socialRooms = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS social_rooms (
+      id TEXT PRIMARY KEY,
+      host_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      queue_version INTEGER NOT NULL DEFAULT 1 CHECK (queue_version >= 1),
+      created_at TEXT NOT NULL,
+      closed_at TEXT
+    )`;
+  yield* sql`CREATE INDEX IF NOT EXISTS social_rooms_host ON social_rooms (host_id, closed_at)`;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS social_room_invitations (
+      id TEXT PRIMARY KEY,
+      room_id TEXT NOT NULL UNIQUE REFERENCES social_rooms (id) ON DELETE CASCADE,
+      recipient_id TEXT REFERENCES users (id) ON DELETE SET NULL,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      accepted_at TEXT,
+      ended_at TEXT
+    )`;
+  yield* sql`CREATE INDEX IF NOT EXISTS social_room_invitations_recipient ON social_room_invitations (recipient_id, ended_at)`;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS social_room_queue_entries (
+      id TEXT PRIMARY KEY,
+      room_id TEXT NOT NULL REFERENCES social_rooms (id) ON DELETE CASCADE,
+      track_id TEXT NOT NULL,
+      position INTEGER NOT NULL
+    )`;
+  yield* sql`CREATE INDEX IF NOT EXISTS social_room_queue_entries_room ON social_room_queue_entries (room_id, position)`;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS social_room_edit_keys (
+      room_id TEXT NOT NULL REFERENCES social_rooms (id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      idempotency_key TEXT NOT NULL,
+      request_hash TEXT NOT NULL,
+      response_status INTEGER NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (room_id, user_id, idempotency_key)
+    )`;
+  yield* sql`CREATE INDEX IF NOT EXISTS social_room_edit_keys_age ON social_room_edit_keys (room_id, created_at)`;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS taste_blends (
+      id TEXT PRIMARY KEY,
+      inviter_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      recipient_id TEXT REFERENCES users (id) ON DELETE SET NULL,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )`;
+  yield* sql`CREATE INDEX IF NOT EXISTS taste_blends_inviter ON taste_blends (inviter_id)`;
+  yield* sql`CREATE INDEX IF NOT EXISTS taste_blends_recipient ON taste_blends (recipient_id)`;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS taste_blend_consents (
+      blend_id TEXT NOT NULL REFERENCES taste_blends (id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      granted_at TEXT NOT NULL,
+      revoked_at TEXT,
+      PRIMARY KEY (blend_id, user_id)
+    )`;
+});
+
+const subsonicCredentials = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS subsonic_credentials (
+      user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+      password_enc TEXT NOT NULL,
+      api_key_hash TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL
+    )`;
+});
+
 export const migrations = {
   "1_initial_schema": initialSchema,
   "2_lidarr_provider": lidarrProvider,
@@ -130,4 +202,6 @@ export const migrations = {
   "4_track_loudness": trackLoudness,
   "5_share_links": shareLinks,
   "6_playback_handoff": playbackHandoff,
+  "8_social_rooms": socialRooms,
+  "9_subsonic_credentials": subsonicCredentials,
 };

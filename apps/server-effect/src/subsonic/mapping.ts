@@ -96,6 +96,7 @@ export const toAlbumDirectoryChild = (album: SubsonicAlbumRow): SubsonicObject =
   parent: album.artists[0]?.id,
   isDir: true,
   title: album.title,
+  name: album.title,
   album: album.title,
   artist: joinedNames(album.artists),
   year: optional(album.year),

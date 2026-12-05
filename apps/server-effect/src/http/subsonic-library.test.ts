@@ -65,6 +65,21 @@ const Body = Schema.Struct({
     Schema.Struct({ id: Schema.String, name: Schema.String, child: Schema.Array(Schema.Unknown) }),
   ),
   albumList2: Schema.optionalKey(Schema.Struct({ album: Schema.Array(AlbumId3) })),
+  albumList: Schema.optionalKey(
+    Schema.Struct({
+      album: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          isDir: Schema.Literal(true),
+          title: Schema.String,
+          name: Schema.String,
+          songCount: Schema.Number,
+          duration: Schema.Number,
+          created: Schema.String,
+        }),
+      ),
+    }),
+  ),
   randomSongs: Schema.optionalKey(Schema.Struct({ song: Schema.Array(Child) })),
   searchResult3: Schema.optionalKey(
     Schema.Struct({
@@ -164,7 +179,14 @@ describe("Subsonic library surface", () => {
   test("walks the folder view from artist to album", async () => {
     const artist = await ok("getMusicDirectory", `id=${ids.artist}`);
     expect(artist.directory).toMatchObject({ id: ids.artist, name: "QB9" });
-    expect(artist.directory?.child).toHaveLength(1);
+    expect(artist.directory?.child).toEqual([
+      expect.objectContaining({
+        id: ids.album,
+        isDir: true,
+        title: "Nuit Blanche",
+        name: "Nuit Blanche",
+      }),
+    ]);
     const album = await ok("getMusicDirectory", `id=${ids.album}`);
     expect(album.directory?.child).toHaveLength(2);
     expect(await errorOf("getMusicDirectory", "id=unknown")).toBe(70);
@@ -186,6 +208,24 @@ describe("Subsonic library surface", () => {
     expect(await errorOf("getAlbumList2", "type=byYear&fromYear=2000")).toBe(10);
     expect(await errorOf("getAlbumList2", "type=nope")).toBe(0);
     expect(await errorOf("getAlbumList2", "type=newest&size=-1")).toBe(0);
+  });
+
+  test("names each album of the folder album list like an AlbumID3", async () => {
+    const list = await ok("getAlbumList", "type=alphabeticalByName");
+    expect(list.albumList?.album).toEqual([
+      expect.objectContaining({
+        id: ids.album,
+        isDir: true,
+        title: "Nuit Blanche",
+        name: "Nuit Blanche",
+      }),
+      expect.objectContaining({
+        id: ids.otherAlbum,
+        isDir: true,
+        title: "Quelques gouttes",
+        name: "Quelques gouttes",
+      }),
+    ]);
   });
 
   test("searches accent-insensitively and lists everything on an empty query", async () => {

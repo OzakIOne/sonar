@@ -69,6 +69,13 @@ Lot P7 (4 décembre 2026, mêmes ports) : `quick-wins.spec.ts` passe 5 scénario
 
 Récapitulatif annuel P6 (4 décembre 2026, mêmes ports) : `recap.spec.ts` passe (écoutes déclarées, classement, export PNG 1080 × 1920 vérifié par son en-tête, année précédente vide) ; `a11y.spec.ts` couvre `/recap` et `/history` sans violation ; le scénario Historique de `quick-wins.spec.ts` passe toujours. Le serveur E2E tourne avec `VITE_SONAR_DEVTOOLS=off` : le bouton de l'inspecteur Effect UI, fixé en haut à droite, interceptait les clics sur les actions d'en-tête de page. Sans l'inspecteur, la suite complète passe **60 scénarios sur 60** en 1,8 min (`pnpm exec playwright test`, mêmes ports). Elle a révélé deux violations axe sur `/settings`, que la CI ne voyait pas avec l'inspecteur actif : le graphique TanStack de l'égaliseur était focusable dans un bloc `aria-hidden`, et l'opacité 0,6 du bloc désactivé faisait tomber le contraste des libellés à 2,7:1. Les deux sont corrigées.
 
+Interface web P5 (5 décembre 2026, workspace `p5-web`, `SONAR_E2E_BACKEND_PORT=18741 SONAR_E2E_WEB_PORT=13741 pnpm e2e`) : **74 scénarios sur 74** en 2,7 min. `social.spec.ts` ajoute deux scénarios. Chacun crée son membre par la page Famille, puis ouvre un second contexte Chromium authentifié :
+
+- **Salon** : l'invitation est acceptée par identifiant et la même piste est ajoutée deux fois. Pendant qu'un déplacement de l'invité est retenu, l'hôte en fait un autre. L'invité reçoit le conflit, relit l'ordre confirmé, recommence, et les deux vues convergent, y compris après rechargement. Seul l'hôte lance le son (`mediaSession` à `playing`, badge « File du salon »). Chez l'invité, aucun bouton de lecture ni aucun `audio` actif. « Revenir à ma file » restitue la piste personnelle, et un rechargement ne relance rien. Le retrait de l'invité remplace sa vue par « Salon indisponible » avec un retour aux salons. La fermeture renvoie l'hôte à la liste vide.
+- **Fusion** : chaque compte coche séparément son consentement, et aucun score n'apparaît avant le second. Avec 6 et 5 favoris dont 3 communs, les deux vues affichent 38 %. La révocation par l'hôte fait passer la page de l'autre compte à « Fusion indisponible » pendant la consultation.
+
+Ces passes ont mis en évidence deux manques côté client. La page de fusion n'interrogeait pas le serveur : une révocation restait invisible jusqu'au rechargement. Le lecteur de l'hôte ne signalait pas non plus la file du salon. Même jour, `pnpm check` : 645 tests sur 645 (106 fichiers), zéro avertissement de lint typé ou Effect, format conforme, contrat valide. Pas de changement serveur, donc pas de nouvelle passe de conformité.
+
 Captures : `/tmp/sonar-e2e-shots` (curatées dans `docs/screens/`).
 
 ## Docker

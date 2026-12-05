@@ -4,7 +4,7 @@ Statut : implémenté avec [S13-001](S13-001-family-accounts.md) sur `main` (con
 
 ## Objectif
 
-Fermer les accès aux données d'administration avant l'enrôlement de membres prévu par [S10-002](S10-002-social-member-preflight.md). Les adhésions P5 ne changent pas les permissions du serveur en dehors du salon ou de la fusion explicitement autorisée.
+Fermer les accès aux données d'administration avant l'enrôlement de membres prévu par [S15-002](S15-002-social-member-preflight.md). Les adhésions P5 ne changent pas les permissions du serveur en dehors du salon ou de la fusion explicitement autorisée.
 
 ## Proposition à relire
 
@@ -24,7 +24,7 @@ Fermer les accès aux données d'administration avant l'enrôlement de membres p
 
 ## Hors périmètre
 
-Pas de nouvelles routes P5, de migration, de modification des données live ni de changement du streaming distant. L'inventaire du cache suit déjà une règle propriétaire et est couvert par S10-002.
+Pas de nouvelles routes P5, de migration, de modification des données live ni de changement du streaming distant. L'inventaire du cache suit déjà une règle propriétaire et est couvert par [S15-002](S15-002-social-member-preflight.md).
 
 ## Vérification
 

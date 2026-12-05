@@ -1,6 +1,6 @@
 # P5. Écouter ensemble et croiser ses goûts
 
-Statut : serveur Effect implémenté sur la branche `p5/social` (contrat 1.2.0, migration `8_social_rooms`, [S10-003](../../tickets/S10-003-shared-queue-server.md) et [S10-004](../../tickets/S10-004-taste-blend-server.md)). Le contrat et la migration attendent une revue humaine avant toute fusion sur `main`. L'interface web ([S10-005](../../tickets/S10-005-social-web.md)) est faite, avec la page de salon distincte. La parité Go reste à faire. Voir l'[epic #1](https://github.com/OzakIOne/sonar/issues/1) et l'[ADR-0016](../../adr/0016-host-only-social-room.md).
+Statut : serveur Effect implémenté sur la branche `p5/social` (contrat 1.2.0, migration `8_social_rooms`, [S15-003](../../tickets/S15-003-shared-queue-server.md) et [S15-004](../../tickets/S15-004-taste-blend-server.md)). Le contrat et la migration attendent une revue humaine avant toute fusion sur `main`. L'interface web ([S15-005](../../tickets/S15-005-social-web.md)) est faite, avec la page de salon distincte. La parité Go reste à faire. Voir l'[epic #1](https://github.com/OzakIOne/sonar/issues/1) et l'[ADR-0016](../../adr/0016-host-only-social-room.md).
 
 ## Session partagée
 
@@ -30,7 +30,7 @@ Même sans transmettre les favoris bruts, la sélection et les variations du sco
 - [P4](P4-device-handoff.md) donne un précédent pour le contrôle du lecteur et la reconnexion, mais son périmètre est un seul compte. P5 ne doit pas élargir les autorisations P4.
 - L'API [des comptes](../../../apps/server-effect/src/http/auth-routes.ts) permet au propriétaire de créer les comptes membres (A2). La conformité crée ainsi l'invité et le tiers, voir [la vérification](../../verification.md).
 
-Le [ticket S10-001](../../tickets/S10-001-social-contract.md) définit le travail de contrat avant l'implémentation.
+Le [ticket S15-001](../../tickets/S15-001-social-contract.md) définit le travail de contrat avant l'implémentation.
 
 ## Preuves attendues
 

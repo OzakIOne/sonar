@@ -1,4 +1,4 @@
-# S10-003. Rendre la file d'un salon modifiable par deux comptes
+# S15-003. Rendre la file d'un salon modifiable par deux comptes
 
 Statut : implémenté sur Effect, branche `p5/social`. Les critères passent, la conformité Effect est verte, et la migration `8_social_rooms` attend la revue humaine. Ce ticket ne fournit ni parité Go ni activation sur une instance réelle.
 
@@ -9,7 +9,7 @@ Statut : implémenté sur Effect, branche `p5/social`. Les critères passent, la
 
 ## Objectif
 
-Implémenter sur Effect les opérations de salon et d'invitation après gel de [S10-001](S10-001-social-contract.md). Les tests utilisent deux comptes distincts et un tiers sur une base isolée. L'activation sur une instance dépend de la [vérification des droits des membres](S10-002-social-member-preflight.md).
+Implémenter sur Effect les opérations de salon et d'invitation après gel de [S15-001](S15-001-social-contract.md). Les tests utilisent deux comptes distincts et un tiers sur une base isolée. L'activation sur une instance dépend de la [vérification des droits des membres](S15-002-social-member-preflight.md).
 
 ## Critères d'acceptation
 

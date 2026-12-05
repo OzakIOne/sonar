@@ -1,8 +1,8 @@
-# S10-002. Garantir l'isolation des comptes utilisés par P5
+# S15-002. Garantir l'isolation des comptes utilisés par P5
 
 ## Objectif
 
-Vérifier que deux comptes distincts peuvent exercer P5 sans qu'un membre accède aux actions d'administration. Dépend du gel du [contrat des sessions sociales](S10-001-social-contract.md) pour les tests de salon. Les tests de permissions existantes peuvent précéder ce gel.
+Vérifier que deux comptes distincts peuvent exercer P5 sans qu'un membre accède aux actions d'administration. Dépend du gel du [contrat des sessions sociales](S15-001-social-contract.md) pour les tests de salon. Les tests de permissions existantes peuvent précéder ce gel.
 
 ## Préparation
 

@@ -1,6 +1,6 @@
 # Scénarios de conformité P5
 
-Ce plan accompagne [S10-001](../../tickets/S10-001-social-contract.md). Des tests de schéma seuls ne prouvent ni la convergence ni les permissions.
+Ce plan accompagne [S15-001](../../tickets/S15-001-social-contract.md). Des tests de schéma seuls ne prouvent ni la convergence ni les permissions.
 
 État sur la branche `p5/social`, Effect seulement :
 

@@ -4,7 +4,7 @@ Statut : implémenté sur `main` (contrat 1.2.0), revue indépendante faite le 5
 
 ## Contexte
 
-Le domaine prévoit deux rôles depuis v1 : `owner` (tout) et `member` (bibliothèque en lecture, ses propres playlists, vues et écoutes). Seul le propriétaire existait, créé par `POST /auth/setup`. P5 a besoin de vrais comptes membres ([S10-002](../tickets/S10-002-social-member-preflight.md)), et un serveur familial ne doit pas exposer d'inscription publique.
+Le domaine prévoit deux rôles depuis v1 : `owner` (tout) et `member` (bibliothèque en lecture, ses propres playlists, vues et écoutes). Seul le propriétaire existait, créé par `POST /auth/setup`. P5 a besoin de vrais comptes membres ([S15-002](../tickets/S15-002-social-member-preflight.md)), et un serveur familial ne doit pas exposer d'inscription publique.
 
 Toutes les tables qui pointent vers `users` déclarent déjà `ON DELETE CASCADE`, sauf trois colonnes en `ON DELETE SET NULL` : `playlist_items.added_by`, `social_room_invitations.recipient_id` et `taste_blends.recipient_id`. La connexion SQLite active `PRAGMA foreign_keys = ON` ([database.ts](../../apps/server-effect/src/db/database.ts)) ; [migrate.test.ts](../../apps/server-effect/src/db/migrate.test.ts) le vérifie.
 

@@ -1,4 +1,4 @@
-# S10-004. Calculer une fusion de goûts privée
+# S15-004. Calculer une fusion de goûts privée
 
 Statut : implémenté sur Effect, branche `p5/social`. Les critères passent, la conformité Effect est verte, et la migration `8_social_rooms` attend la revue humaine.
 
@@ -8,7 +8,7 @@ Statut : implémenté sur Effect, branche `p5/social`. Les critères passent, la
 
 ## Objectif
 
-Implémenter sur Effect le consentement entre deux comptes et le résultat décrit par la [spec P5](../spec/features/P5-social.md). Dépend du gel de [S10-001](S10-001-social-contract.md), de l'isolation des droits `member` et de la table de favoris. Ne dépend pas de l'interface ni de l'ouverture d'un salon.
+Implémenter sur Effect le consentement entre deux comptes et le résultat décrit par la [spec P5](../spec/features/P5-social.md). Dépend du gel de [S15-001](S15-001-social-contract.md), de l'isolation des droits `member` et de la table de favoris. Ne dépend pas de l'interface ni de l'ouverture d'un salon.
 
 ## Critères d'acceptation
 

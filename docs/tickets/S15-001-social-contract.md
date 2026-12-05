@@ -1,4 +1,4 @@
-# S10-001. Cadrer le contrat des sessions sociales
+# S15-001. Cadrer le contrat des sessions sociales
 
 Statut : gelé dans [`openapi.yaml`](../spec/contract/openapi.yaml) en version 1.2.0, sur la branche `p5/social`. L'humain relit encore le contrat et la migration avant toute fusion sur `main`. La proposition `p5-openapi.draft.yaml` est supprimée : le contrat servi la remplace.
 
@@ -31,7 +31,7 @@ Préparer les opérations de la [spec P5](../spec/features/P5-social.md) et les 
 
 ## Hors périmètre
 
-Pas de modification des opérations P4, de route applicative, de déploiement ni de migration dans ce ticket. Le son reste sur l'appareil hôte. Les tickets [salon](S10-003-shared-queue-server.md) et [fusion](S10-004-taste-blend-server.md) prennent la suite après le gel, puis le [parcours web](S10-005-social-web.md).
+Pas de modification des opérations P4, de route applicative, de déploiement ni de migration dans ce ticket. Le son reste sur l'appareil hôte. Les tickets [salon](S15-003-shared-queue-server.md) et [fusion](S15-004-taste-blend-server.md) prennent la suite après le gel, puis le [parcours web](S15-005-social-web.md).
 
 ## Vérification
 

@@ -19,6 +19,8 @@ import { playbackRoutes } from "./playback-routes.ts";
 import { shareRoutes } from "./share-routes.ts";
 import { backgroundRuntimeLayer } from "../background/runtime.ts";
 import { systemRoutes } from "./system-routes.ts";
+import { socialRoutes } from "./social-routes.ts";
+import { SocialRooms } from "../social/rooms.ts";
 
 export interface AppOptions {
   readonly filename: string;
@@ -39,13 +41,17 @@ export const makeAppLayer = (_options: AppOptions) =>
         ),
       ),
     ),
-    Layer.merge(Layer.merge(jobsRoutes, shareRoutes), Layer.merge(playbackRoutes, systemRoutes)),
+    Layer.merge(
+      Layer.merge(jobsRoutes, shareRoutes),
+      Layer.merge(Layer.merge(playbackRoutes, systemRoutes), socialRoutes),
+    ),
   );
 
-export const appServicesLayer = (options: AppOptions) =>
-  Layer.merge(
+export const appServicesLayer = (options: AppOptions) => {
+  const database = databaseLayer({ filename: options.filename });
+  return Layer.merge(
     Layer.merge(
-      databaseLayer({ filename: options.filename }),
+      Layer.merge(database, SocialRooms.layer.pipe(Layer.provide(database))),
       serverConfigLayer({
         ...options.config,
         databasePath: options.filename,
@@ -67,6 +73,7 @@ export const appServicesLayer = (options: AppOptions) =>
       }),
     ),
   );
+};
 
 export const withAppServices = (options: AppOptions) => {
   const services = appServicesLayer(options);

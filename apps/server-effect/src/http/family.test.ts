@@ -325,6 +325,26 @@ describe("family accounts", () => {
     expect(await readJsonObject(unknown)).toMatchObject({ code: "user_not_found" });
   });
 
+  test("a member changes its own password with the setup bounds", async () => {
+    await createMember({ username: "lea", password: "first password" });
+    const member = await sessionOf(await login("lea", "first password"));
+    const change = (body: unknown) =>
+      app.handle(request("PATCH", "/api/v1/auth/me", { ...member, body }));
+
+    for (const newPassword of ["", "x".repeat(257)]) {
+      const invalid = await change({ currentPassword: "first password", newPassword });
+      expect({ length: newPassword.length, status: invalid.status }).toEqual({
+        length: newPassword.length,
+        status: 422,
+      });
+    }
+    expect((await change({ currentPassword: "wrong", newPassword: "second" })).status).toBe(401);
+    const changed = await change({ currentPassword: "first password", newPassword: "second" });
+    expect(changed.status).toBe(200);
+    expect((await login("lea", "first password")).status).toBe(401);
+    expect((await login("lea", "second")).status).toBe(200);
+  });
+
   test("deleting a member removes its private rows without touching the owner", async () => {
     const memberId = await idOf(
       await createMember({ username: "lea", password: "first password" }),

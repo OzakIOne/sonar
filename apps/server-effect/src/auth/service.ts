@@ -260,6 +260,7 @@ export const changeProfile = Effect.fn("Auth.changeProfile")(function* (input: {
         httpError(422, "invalid_body", "currentPassword is required to change the password"),
       );
     }
+    yield* validatePassword(input.newPassword);
     const valid = yield* verifyPassword(input.currentPassword, context.user.password_hash);
     if (!valid) {
       return yield* Effect.fail(

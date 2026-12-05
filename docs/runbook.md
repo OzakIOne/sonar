@@ -94,6 +94,16 @@ SQL
 
 Le [lot favoris](spec/features/P0-track-favorites.md) décrit le comportement des anciennes expressions après activation. Le [relevé de restauration](favorites-upgrade-check.md) contient les résultats de l'essai sur une copie de la base locale. Le journal de migration est `effect_sql_migrations`.
 
+## Comptes famille
+
+Le propriétaire gère les membres dans Réglages → Famille, ou par `POST`, `PATCH` et `DELETE /api/v1/users` avec sa session et le CSRF ([ADR-0017](adr/0017-family-accounts.md)). Il n'existe pas d'inscription publique.
+
+- Transmettez l'identifiant et le mot de passe provisoire en dehors de Sonar. Le membre change ensuite son mot de passe par son profil.
+- Réinitialiser un mot de passe déconnecte tous les appareils du membre.
+- **Supprimer un membre est irréversible.** Ses favoris, écoutes, playlists, vues, liens de partage et réglages de scrobbling sont supprimés dans la même transaction. Faites une [sauvegarde](#sauvegarde) juste avant ; seule une restauration complète de la base, qui annule aussi les changements postérieurs, le ramène.
+- Le compte propriétaire n'est ni supprimable ni modifiable par ces routes. Le jeton `SONAR_API_TOKEN` agit comme le propriétaire pour l'automatisation, mais n'ouvre pas la gestion des comptes.
+- Après une suppression, `sqlite3 -readonly "$PWD/data/sonar.db" 'PRAGMA foreign_key_check;'` ne doit renvoyer aucune ligne.
+
 ## Export portable
 
 ```bash

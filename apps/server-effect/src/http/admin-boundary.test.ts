@@ -126,6 +126,28 @@ const adminReads = [
   "/api/v1/cache",
 ];
 
+const unknownTagId = "00000000-0000-7000-8000-000000000500";
+
+const adminMutations = [
+  { method: "POST", path: "/api/v1/library/scan", body: {} },
+  {
+    method: "POST",
+    path: "/api/v1/acquisition/requests",
+    body: { provider: "local", providerId: "member-request" },
+  },
+  { method: "POST", path: `/api/v1/acquisition/requests/${acquisitionId}/cancel`, body: undefined },
+  { method: "DELETE", path: "/api/v1/cache", body: undefined },
+  { method: "POST", path: "/api/v1/imports/ytmusic", body: { path: "takeout" } },
+  { method: "POST", path: "/api/v1/tags", body: { facet: "genre", name: "Member tag" } },
+  { method: "PATCH", path: `/api/v1/tags/${unknownTagId}`, body: { name: "Renamed" } },
+  { method: "DELETE", path: `/api/v1/tags/${unknownTagId}`, body: undefined },
+  { method: "POST", path: `/api/v1/tags/${unknownTagId}/aliases`, body: { alias: "alias" } },
+  { method: "DELETE", path: `/api/v1/tags/${unknownTagId}/aliases/alias`, body: undefined },
+  { method: "PUT", path: `/api/v1/tags/${unknownTagId}/parents`, body: { parentIds: [] } },
+  { method: "PUT", path: `/api/v1/tracks/${trackId}/tags`, body: { tagIds: [] } },
+  { method: "POST", path: "/api/v1/tags/bulk", body: { trackIds: [trackId], add: [], remove: [] } },
+];
+
 describe("admin read boundary", () => {
   let app: TestApp;
 
@@ -160,6 +182,31 @@ describe("admin read boundary", () => {
       const anonymous = await app.handle(request("GET", path));
       expect({ path, status: anonymous.status }).toEqual({ path, status: 401 });
     }
+  });
+
+  test("admin mutations answer 403 to a member and change nothing", async () => {
+    const before = await app.handle(request("GET", "/api/v1/jobs", { cookie: app.owner.cookie }));
+    const jobsBefore = (await readJsonObject(before))["total"];
+    for (const mutation of adminMutations) {
+      const response = await app.handle(
+        request(mutation.method, mutation.path, { ...app.member, body: mutation.body }),
+      );
+      const body = await readJsonObject(response);
+      expect({ ...mutation, status: response.status, code: body["code"] }).toEqual({
+        ...mutation,
+        status: 403,
+        code: "forbidden",
+      });
+    }
+    const after = await app.handle(request("GET", "/api/v1/jobs", { cookie: app.owner.cookie }));
+    expect((await readJsonObject(after))["total"]).toBe(jobsBefore);
+    const requests = await app.handle(
+      request("GET", "/api/v1/acquisition/requests", { cookie: app.owner.cookie }),
+    );
+    expect(await readJsonObject(requests)).toMatchObject({
+      total: 1,
+      items: [expect.objectContaining({ id: acquisitionId, status: "done" })],
+    });
   });
 
   test("a member browses, streams and keeps private favorites, playlists and views", async () => {

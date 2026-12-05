@@ -32,6 +32,7 @@ interface TestApp {
 const trackId = "00000000-0000-7000-8000-000000000100";
 const otherTrackId = "00000000-0000-7000-8000-000000000101";
 const at = "2026-01-01T00:00:00Z";
+const apiToken = "family-api-token-0123456789abcdef";
 
 const runSql = <A>(filename: string, effect: Effect.Effect<A, unknown, SqlClient.SqlClient>) =>
   Effect.runPromise(Effect.provide(effect, databaseLayer({ filename })));
@@ -58,7 +59,7 @@ const subsonicPingStatus = async (
 const createApp = async (): Promise<TestApp> => {
   const filename = join(tmpdir(), `sonar-family-${randomUUID()}.db`);
   await runSql(filename, runMigrations);
-  const web = createWebHandler({ filename, secret: "test-secret" });
+  const web = createWebHandler({ filename, secret: "test-secret", config: { apiToken } });
   const setup = await web.handler(
     request("POST", "/api/v1/auth/setup", {
       body: { username: "owner", password: "correct horse" },
@@ -198,7 +199,9 @@ describe("family accounts", () => {
     const racing = await Promise.all(
       ["Zoe", "zoe", "ZOE"].map((username) => createMember({ username, password: "password" })),
     );
-    expect(racing.map((response) => response.status).toSorted((left, right) => left - right)).toEqual([201, 409, 409]);
+    expect(
+      racing.map((response) => response.status).toSorted((left, right) => left - right),
+    ).toEqual([201, 409, 409]);
 
     for (const body of [
       { username: "", password: "password" },
@@ -323,6 +326,134 @@ describe("family accounts", () => {
     );
     expect(unknown.status).toBe(404);
     expect(await readJsonObject(unknown)).toMatchObject({ code: "user_not_found" });
+  });
+
+  test("account management needs the owner cookie session and its CSRF token", async () => {
+    const memberId = await idOf(
+      await createMember({ username: "lea", password: "first password" }),
+    );
+    const bearer = { authorization: `Bearer ${apiToken}` };
+    const attempts = [
+      { method: "POST", path: "/api/v1/users", body: { username: "tom", password: "password" } },
+      { method: "PATCH", path: `/api/v1/users/${memberId}`, body: { displayName: "Hijack" } },
+      { method: "DELETE", path: `/api/v1/users/${memberId}`, body: undefined },
+    ];
+    for (const attempt of attempts) {
+      const outcome = async (options: Parameters<typeof request>[2]) => {
+        const response = await app.handle(request(attempt.method, attempt.path, options));
+        const body = await readJsonObject(response);
+        return { ...attempt, status: response.status, code: body["code"] };
+      };
+      expect(await outcome({ body: attempt.body, headers: bearer })).toEqual({
+        ...attempt,
+        status: 401,
+        code: "unauthenticated",
+      });
+      expect(await outcome({ body: attempt.body })).toEqual({
+        ...attempt,
+        status: 401,
+        code: "unauthenticated",
+      });
+      expect(await outcome({ body: attempt.body, cookie: app.owner.cookie })).toEqual({
+        ...attempt,
+        status: 403,
+        code: "csrf_missing",
+      });
+    }
+    const listed = await app.handle(request("GET", "/api/v1/users", { headers: bearer }));
+    expect(listed.status).toBe(401);
+    const unchanged = await app.handle(
+      request("GET", "/api/v1/users", { cookie: app.owner.cookie }),
+    );
+    expect(await readJsonObject(unchanged)).toMatchObject({
+      total: 2,
+      items: [
+        expect.objectContaining({ username: "owner" }),
+        expect.objectContaining({ displayName: "lea" }),
+      ],
+    });
+  });
+
+  test("deleting a member keeps the owner's room and fusion and admits nobody else", async () => {
+    await runSql(
+      app.filename,
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`INSERT INTO tracks (id, title, duration_ms, path, format, added_at, updated_at)
+          VALUES (${trackId}, 'Nuit Blanche', 1000, '/tmp/family-1.flac', 'flac', ${at}, ${at})`;
+      }),
+    );
+    const memberId = await idOf(
+      await createMember({ username: "lea", password: "first password" }),
+    );
+    await createMember({ username: "tom", password: "third password" });
+    const member = await sessionOf(await login("lea", "first password"));
+    const third = await sessionOf(await login("tom", "third password"));
+
+    const room = await readJsonObject(
+      await app.handle(
+        request("POST", "/api/v1/rooms", { ...app.owner, body: { recipientUsername: "lea" } }),
+      ),
+    );
+    const roomId = String(room["roomId"]);
+    const invitationId = String(room["invitationId"]);
+    const joined = await app.handle(
+      request("PUT", `/api/v1/room-invitations/${invitationId}/acceptance`, member),
+    );
+    expect(joined.status).toBe(200);
+    const appended = await app.handle(
+      request("PATCH", `/api/v1/rooms/${roomId}`, {
+        ...member,
+        headers: { "idempotency-key": randomUUID() },
+        body: { expectedVersion: 1, edit: { kind: "append", trackId } },
+      }),
+    );
+    expect(appended.status).toBe(204);
+
+    const blend = await readJsonObject(
+      await app.handle(
+        request("POST", "/api/v1/taste-blends", {
+          ...app.owner,
+          body: { recipientUsername: "lea" },
+        }),
+      ),
+    );
+    const blendId = String(blend["blendId"]);
+    const consented = await app.handle(
+      request("PUT", `/api/v1/taste-blends/${blendId}/acceptance`, member),
+    );
+    expect(consented.status).toBe(204);
+    const activeBefore = await app.handle(
+      request("GET", `/api/v1/taste-blends/${blendId}/result`, { cookie: app.owner.cookie }),
+    );
+    expect(activeBefore.status).toBe(200);
+
+    const deleted = await app.handle(request("DELETE", `/api/v1/users/${memberId}`, app.owner));
+    expect(deleted.status).toBe(204);
+
+    const ownerRoom = await app.handle(
+      request("GET", `/api/v1/rooms/${roomId}`, { cookie: app.owner.cookie }),
+    );
+    expect(ownerRoom.status).toBe(200);
+    expect(await readJsonObject(ownerRoom)).toMatchObject({
+      queue: [expect.objectContaining({ trackId })],
+    });
+    const fusionAfter = await app.handle(
+      request("GET", `/api/v1/taste-blends/${blendId}/result`, { cookie: app.owner.cookie }),
+    );
+    expect(fusionAfter.status).toBe(404);
+    const strangerJoin = await app.handle(
+      request("PUT", `/api/v1/room-invitations/${invitationId}/acceptance`, third),
+    );
+    expect(strangerJoin.status).toBe(404);
+    const strangerConsent = await app.handle(
+      request("PUT", `/api/v1/taste-blends/${blendId}/acceptance`, third),
+    );
+    expect(strangerConsent.status).toBe(404);
+    const strangerRoom = await app.handle(
+      request("GET", `/api/v1/rooms/${roomId}`, { cookie: third.cookie }),
+    );
+    expect(strangerRoom.status).toBe(404);
   });
 
   test("a member changes its own password with the setup bounds", async () => {

@@ -1064,6 +1064,7 @@ await check("family: a member is refused admin reads and keeps its own data", as
     { path: "/api/v1/acquisition/requests", operationId: "listAcquisitionRequests" },
     { path: `/api/v1/acquisition/requests/${requestId}`, operationId: "getAcquisitionRequest" },
     { path: "/api/v1/users", operationId: "listUsers" },
+    { path: "/api/v1/cache", operationId: "listCache" },
   ];
   const member = await signIn(memberCredentials.username, memberCredentials.password);
   await withSession(member, async () => {

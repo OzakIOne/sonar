@@ -10,7 +10,7 @@ Ce plan accompagne [S10-001](../../tickets/S10-001-social-contract.md). Des test
 
 ## Acteurs
 
-Préparer une base isolée avec trois comptes : l'hôte, l'invité et un tiers. Pour chaque acteur, ouvrir une vraie session avec son propre cookie et son jeton CSRF. Les comptes supplémentaires viennent des fixtures, jamais d'une route de test déployée. Après le setup du propriétaire, la suite lance la commande `SONAR_CONFORMANCE_SEED_MEMBERS`, qui reçoit les comptes à créer dans `SONAR_MEMBERS_JSON`. Chaque backend fournit sa propre commande ; pour Effect, c'est `apps/server-effect/src/cli/seed-members.ts`.
+Préparer une base isolée avec trois comptes : l'hôte, l'invité et un tiers. Pour chaque acteur, ouvrir une vraie session avec son propre cookie et son jeton CSRF. Les comptes supplémentaires viennent des fixtures, jamais d'une route de test déployée. Après le setup du propriétaire, la suite crée l'invité et le tiers par `POST /api/v1/users` (comptes famille A2) avec la session du propriétaire.
 
 ## Salon
 

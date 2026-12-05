@@ -28,7 +28,7 @@ Même sans transmettre les favoris bruts, la sélection et les variations du sco
 ## Préconditions établies
 
 - [P4](P4-device-handoff.md) donne un précédent pour le contrôle du lecteur et la reconnexion, mais son périmètre est un seul compte. P5 ne doit pas élargir les autorisations P4.
-- L'API [des comptes](../../../apps/server-effect/src/http/auth-routes.ts) permet la connexion et la liste des comptes par le propriétaire ; elle n'expose pas de création publique de membre. La conformité ensemence deux comptes sur la base de test avec une fixture fournie par l'environnement (`SONAR_CONFORMANCE_SEED_MEMBERS`, voir [la vérification](../../verification.md)). L'usage réel demande un chemin d'enrôlement ou deux comptes déjà provisionnés.
+- L'API [des comptes](../../../apps/server-effect/src/http/auth-routes.ts) permet au propriétaire de créer les comptes membres (A2). La conformité crée ainsi l'invité et le tiers, voir [la vérification](../../verification.md).
 
 Le [ticket S10-001](../../tickets/S10-001-social-contract.md) définit le travail de contrat avant l'implémentation.
 

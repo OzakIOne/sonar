@@ -56,8 +56,6 @@ jobs:
           cat /tmp/sonar-ci/server.log
           exit 1
       - run: SONAR_BASE_URL=http://127.0.0.1:8080 pnpm conformance
-        env:
-          SONAR_CONFORMANCE_SEED_MEMBERS: SONAR_DB_PATH=/tmp/sonar-ci/sonar.db node ${{ github.workspace }}/apps/server-effect/src/cli/seed-members.ts
       - if: failure()
         run: cat /tmp/sonar-ci/server.log
 

@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { validateResponse } from "./contract.ts";
 
@@ -132,15 +131,11 @@ export const runSocialChecks = async (input: SocialSuiteInput): Promise<void> =>
   const trackIds: Array<string> = [];
 
   await input.check("social: fixture provisions two member accounts", async () => {
-    const command = process.env["SONAR_CONFORMANCE_SEED_MEMBERS"];
-    assert(
-      command !== undefined && command.length > 0,
-      "SONAR_CONFORMANCE_SEED_MEMBERS is required: a backend command that creates the members of SONAR_MEMBERS_JSON in the test database, see docs/verification.md",
-    );
-    execFileSync("sh", ["-c", command], {
-      env: { ...process.env, SONAR_MEMBERS_JSON: JSON.stringify(MEMBERS) },
-      stdio: "inherit",
-    });
+    const owner = await login(input.owner.username, input.owner.password);
+    for (const member of MEMBERS) {
+      const created = await call("POST", "/api/v1/users", { actor: owner, body: member });
+      assert(created.status === 201, `member ${member.username} answered ${created.status}`);
+    }
     actors.host = await login(input.owner.username, input.owner.password);
     actors.guest = await login("p5-guest", MEMBER_PASSWORD);
     actors.third = await login("p5-third", MEMBER_PASSWORD);

@@ -6,7 +6,7 @@ import { exportLibrary } from "../library/export.ts";
 import { getTrackLyrics } from "../library/lyrics.ts";
 import { listSimilarTracks } from "../library/similar.ts";
 import { setTrackFavorite } from "../repositories/track-favorites.ts";
-import { requireCsrf, requireUser } from "./guards.ts";
+import { requireCsrf, requireOwner, requireUser } from "./guards.ts";
 import { integerParam, limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
@@ -23,7 +23,7 @@ export const exportRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
+      yield* requireOwner(request, config);
       const payload = yield* exportLibrary();
       return yield* HttpServerResponse.json(payload);
     }),
@@ -37,8 +37,8 @@ export const libraryStatsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
-      const stats = yield* read.libraryStats;
+      const session = yield* requireUser(request, config);
+      const stats = yield* read.libraryStats(session.user.id);
       return yield* HttpServerResponse.json(stats);
     }),
   ),

@@ -151,7 +151,7 @@ export const listRequestsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
+      yield* requireOwner(request, config);
       const params = urlOf(request).searchParams;
       const result = yield* acquisitions.listRequests({
         status: textParam(params, "status"),
@@ -170,7 +170,7 @@ export const getRequestRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
+      yield* requireOwner(request, config);
       const parts = pathParts(urlOf(request));
       const found = yield* acquisitions.getRequest(parts[parts.length - 1] ?? "");
       if (found._tag === "None") {

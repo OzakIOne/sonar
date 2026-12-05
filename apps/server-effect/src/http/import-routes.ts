@@ -7,7 +7,7 @@ import { BackgroundRuntime } from "../background/runtime.ts";
 import { runYtmusicImport } from "../imports/ytmusic.ts";
 import * as imports from "../repositories/imports.ts";
 import { finishJob, startJob } from "../repositories/library.ts";
-import { requireCsrf, requireUser, sessionToken } from "./guards.ts";
+import { requireCsrf, requireOwner, requireUser, sessionToken } from "./guards.ts";
 import { limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
@@ -127,7 +127,7 @@ export const listImportsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
+      yield* requireOwner(request, config);
       const params = urlOf(request).searchParams;
       const result = yield* imports.listImports({
         status: textParam(params, "status"),
@@ -146,7 +146,7 @@ export const getImportRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
+      yield* requireOwner(request, config);
       const parts = urlOf(request)
         .pathname.split("/")
         .filter((part) => part.length > 0);

@@ -569,7 +569,7 @@ export const existsTrack = (id: string) =>
     return Option.fromUndefinedOr(rows[0]);
   });
 
-export const libraryStats = Effect.gen(function* () {
+export const libraryStats = Effect.fn("Library.stats")(function* (userId: string) {
   const sql = yield* SqlClient.SqlClient;
   const tracks = yield* sql<{ total: number; bytes: number; duration: number }>`
     SELECT COUNT(*) AS total, COALESCE(SUM(size_bytes), 0) AS bytes,
@@ -577,7 +577,8 @@ export const libraryStats = Effect.gen(function* () {
   const albums = yield* sql<{ total: number }>`SELECT COUNT(*) AS total FROM albums`;
   const artists = yield* sql<{ total: number }>`SELECT COUNT(*) AS total FROM artists`;
   const tags = yield* sql<{ total: number }>`SELECT COUNT(*) AS total FROM tags`;
-  const playlists = yield* sql<{ total: number }>`SELECT COUNT(*) AS total FROM playlists`;
+  const playlists = yield* sql<{ total: number }>`
+    SELECT COUNT(*) AS total FROM playlists WHERE owner_id = ${userId}`;
   const scans = yield* sql<{ finished_at: string | null }>`
     SELECT finished_at FROM jobs WHERE kind = 'scan' AND state = 'succeeded'
     ORDER BY finished_at DESC LIMIT 1`;

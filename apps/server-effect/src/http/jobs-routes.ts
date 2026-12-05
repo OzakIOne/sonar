@@ -5,7 +5,7 @@ import { BackgroundRuntime } from "../background/runtime.ts";
 import { scanDuration, scanRuns } from "../observability/metrics.ts";
 import { scanLibrary } from "../library/scan.ts";
 import * as jobs from "../repositories/jobs.ts";
-import { requireOwnerMutation, requireUser } from "./guards.ts";
+import { requireOwner, requireOwnerMutation } from "./guards.ts";
 import { limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
@@ -27,7 +27,7 @@ export const listJobsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
+      yield* requireOwner(request, config);
       const params = urlOf(request).searchParams;
       const state = textParam(params, "state");
       const kind = textParam(params, "kind");
@@ -46,7 +46,7 @@ export const getJobRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
+      yield* requireOwner(request, config);
       const job = yield* jobs.getJob(pathParam(urlOf(request)));
       if (Option.isNone(job)) {
         return yield* Effect.fail(httpError(404, "job_not_found", "Unknown job"));

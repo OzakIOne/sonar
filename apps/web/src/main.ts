@@ -15,6 +15,7 @@ import "./styles/player.css";
 import "./styles/library.css";
 import "./styles/playlists.css";
 import "./styles/pages.css";
+import "./styles/social.css";
 
 const container = document.getElementById("app");
 if (container === null) throw new Error("Missing Sonar mount point");

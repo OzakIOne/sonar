@@ -4,7 +4,6 @@ import { createTranslator, type MessageKey } from "@sonar/i18n";
 import { Effect, Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { AppRoute } from "../app-route.ts";
-import { forgetActiveRoom, setActiveRoom } from "../lib/active-room.ts";
 import { api } from "../lib/client.ts";
 import { formatDuration } from "../lib/format.ts";
 import {
@@ -44,10 +43,8 @@ const sameKeyRetries = 2;
 
 const RoomNotice = Schema.Union([RoomFailureKind, Schema.Literal("added")]);
 const RoomEnding = Schema.Literals(["close", "removeGuest", "leave"]);
-const RoomAccess = Schema.Literals(["ready", "lost", "other"]);
-
 export const RoomPageMessage = UiSchema.TaggedEnum({
-  ChangedRoomAccess: { access: RoomAccess, hostName: Schema.String },
+  ChangedRoomAccess: { lost: Schema.Boolean },
   UpdatedSearch: { value: Schema.String },
   ClickedMoveUp: { entryId: Schema.String },
   ClickedMoveDown: { entryId: Schema.String },
@@ -133,20 +130,10 @@ export const ReturnToPersonalQueue = Command.make("rooms/ReturnToPersonalQueue",
   Effect.sync(stopRoomPlayback).pipe(Effect.as(Component.noop)),
 );
 
-export const RememberRoom = Command.make(
-  "rooms/RememberRoom",
-  { args: { roomId: Schema.String, viewerId: Schema.String, hostName: Schema.String } },
-  (room) => Effect.sync(() => setActiveRoom(room)).pipe(Effect.as(Component.noop)),
-);
-
 export const ForgetRoom = Command.make(
   "rooms/ForgetRoom",
   { args: { roomId: Schema.String } },
-  ({ roomId }) =>
-    Effect.sync(() => {
-      forgetActiveRoom(roomId);
-      forgetRoomPlayback(roomId);
-    }).pipe(Effect.as(Component.noop)),
+  ({ roomId }) => Effect.sync(() => forgetRoomPlayback(roomId)).pipe(Effect.as(Component.noop)),
 );
 
 const RoomPageModel = Schema.Struct({
@@ -177,18 +164,12 @@ const RoomPageDef = Html.component({
       args: ({ props }) =>
         props.viewerId === null ? undefined : { viewerId: props.viewerId, roomId: props.roomId },
       onChange: (result) =>
-        AsyncResult.isSuccess(result)
-          ? RoomPageMessage.ChangedRoomAccess({
-              access: "ready",
-              hostName: result.value.room.host.displayName,
-            })
-          : RoomPageMessage.ChangedRoomAccess({
-              access: Option.match(AsyncResult.error(result), {
-                onNone: () => "other",
-                onSome: (failure) => (roomFailureKind(failure) === "lostAccess" ? "lost" : "other"),
-              }),
-              hostName: "",
-            }),
+        RoomPageMessage.ChangedRoomAccess({
+          lost: Option.match(AsyncResult.error(result), {
+            onNone: () => false,
+            onSome: (failure) => roomFailureKind(failure) === "lostAccess",
+          }),
+        }),
     },
     rooms: {
       query: MyRoomsQuery,
@@ -286,17 +267,12 @@ export const RoomPage = RoomPageDef.make({
     };
     const queue = view?.room.queue ?? [];
     return RoomPageMessage.match(message, {
-      ChangedRoomAccess: ({ access, hostName }) => {
-        if (access === "ready" && viewerId !== null) {
-          return $.run(RememberRoom.make({ roomId: $.props.roomId, viewerId, hostName }));
-        }
-        if (access === "lost") {
-          return $.evolve({ notice: null, retry: null, confirm: null }).run(
-            ForgetRoom.make({ roomId: $.props.roomId }),
-          );
-        }
-        return $.model;
-      },
+      ChangedRoomAccess: ({ lost }) =>
+        lost
+          ? $.evolve({ notice: null, retry: null, confirm: null }).run(
+              ForgetRoom.make({ roomId: $.props.roomId }),
+            )
+          : $.model,
       UpdatedSearch: ({ value }) => $.evolve({ search: value }),
       ClickedMoveUp: ({ entryId }) => send(moveEdit({ queue, entryId, direction: "up" })),
       ClickedMoveDown: ({ entryId }) => send(moveEdit({ queue, entryId, direction: "down" })),

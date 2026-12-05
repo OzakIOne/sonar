@@ -1,5 +1,4 @@
 import type { User } from "@sonar/api-client";
-import { clearActiveRoom } from "./active-room.ts";
 import { api } from "./client.ts";
 import {
   lockOfflinePlayback,
@@ -83,7 +82,6 @@ export const signIn = async (input: { username: string; password: string }): Pro
   const me = await api.auth.login(input);
   if (state.get().user?.id !== me.user.id) {
     stopRoomPlayback();
-    clearActiveRoom();
   }
   unlockOfflinePlayback(me.user.id);
   publishAuthChange(me.user);
@@ -103,7 +101,6 @@ export const signOut = async (): Promise<void> => {
   await api.auth.logout();
   if (user !== null) lockOfflinePlayback(user.id);
   stopRoomPlayback();
-  clearActiveRoom();
   stopForSignOut();
   resetHandoff();
   publishAuthChange(null);

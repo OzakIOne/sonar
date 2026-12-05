@@ -1,7 +1,6 @@
 import { Query } from "@effect/ui";
 import { Cache, Effect, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { activeRoom, ActiveRoom } from "../lib/active-room.ts";
 import { api } from "../lib/client.ts";
 import { roomPlayback, RoomPlaybackState } from "../lib/room-playback.ts";
 import { roomFailureKind } from "../lib/room-queue.ts";
@@ -17,7 +16,18 @@ import {
 
 const hydrationConcurrency = 6;
 const trackCacheCapacity = 500;
-const roomPollInterval = "3 seconds";
+const socialPollInterval = "3 seconds";
+
+export const pollWhileReachable = (
+  result: AsyncResult.AsyncResult<unknown, ApiFailure>,
+): typeof socialPollInterval | undefined =>
+  result._tag === "Success"
+    ? socialPollInterval
+    : Option.match(AsyncResult.error(result), {
+        onNone: () => undefined,
+        onSome: (failure) =>
+          roomFailureKind(failure) === "transient" ? socialPollInterval : undefined,
+      });
 
 export const roomsTag = Query.Tag("social/rooms");
 export const blendsTag = Query.Tag("social/blends");
@@ -54,6 +64,7 @@ export class MyRoomsQuery extends Query.Service<MyRoomsQuery>()("social/MyRooms"
   error: ApiFailure,
   staleTime: "0 millis",
   tags: [roomsTag],
+  refetchInterval: pollWhileReachable,
 }) {
   static readonly layer = this.toLayer(() =>
     fetchFailure(() => api.social.rooms.list({ limit: 100 })),
@@ -66,14 +77,7 @@ export class RoomQuery extends Query.Service<RoomQuery>()("social/Room", {
   error: ApiFailure,
   staleTime: "0 millis",
   tags: [roomsTag],
-  refetchInterval: (result) =>
-    result._tag === "Success"
-      ? roomPollInterval
-      : Option.match(AsyncResult.error(result), {
-          onNone: () => undefined,
-          onSome: (failure) =>
-            roomFailureKind(failure) === "transient" ? roomPollInterval : undefined,
-        }),
+  refetchInterval: pollWhileReachable,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
@@ -112,6 +116,7 @@ export class MyTasteBlendsQuery extends Query.Service<MyTasteBlendsQuery>()(
     error: ApiFailure,
     staleTime: "0 millis",
     tags: [blendsTag],
+    refetchInterval: pollWhileReachable,
   },
 ) {
   static readonly layer = this.toLayer(() =>
@@ -127,6 +132,7 @@ export class TasteBlendResultQuery extends Query.Service<TasteBlendResultQuery>(
     error: ApiFailure,
     staleTime: "0 millis",
     tags: [blendsTag],
+    refetchInterval: pollWhileReachable,
   },
 ) {
   static readonly layer = this.toLayer(
@@ -162,11 +168,4 @@ export class RoomPlaybackStatus extends Query.StreamService<RoomPlaybackStatus>(
   { success: RoomPlaybackState, idleTimeToLive: 0 },
 ) {
   static readonly layer = this.toLayer(roomPlayback.changes);
-}
-
-export class ActiveRoomStatus extends Query.StreamService<ActiveRoomStatus>()("social/ActiveRoom", {
-  success: ActiveRoom,
-  idleTimeToLive: 0,
-}) {
-  static readonly layer = this.toLayer(activeRoom.changes);
 }

@@ -1,0 +1,257 @@
+.social-page {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.social-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.social-forms,
+.social-lists {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.social-form,
+.social-consent {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 40rem;
+}
+
+.social-form h2,
+.social-lists h2 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.social-consent-text {
+  padding: var(--space-3);
+  border-left: 3px solid var(--warning);
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+}
+
+.social-consent-text h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.social-consent-text p {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+
+.social-check {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  font-size: var(--text-sm);
+}
+
+.social-check input {
+  margin-top: var(--space-0-5);
+}
+
+.social-list,
+.social-members {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.social-row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  padding-block: var(--space-2);
+}
+
+.social-row + .social-row {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.social-row p {
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.social-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.social-created,
+.social-invitation {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+}
+
+.social-created p {
+  margin: 0;
+}
+
+.invitation-share {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.invitation-share-fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.invitation-share-fields dt {
+  color: var(--fg-muted);
+}
+
+.invitation-share-fields dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.invitation-share-id {
+  font-family: var(--font-mono);
+  user-select: all;
+}
+
+.room-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.room-main,
+.room-side {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.room-main h2,
+.room-side h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+}
+
+.room-audio p {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.room-audio-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block: var(--space-2);
+}
+
+.room-notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+}
+
+.room-notice p {
+  margin: 0;
+}
+
+.room-notice--warning {
+  background: var(--warning-soft);
+}
+
+.room-queue {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.room-queue-row {
+  display: grid;
+  grid-template-columns: 2ch minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding-block: var(--space-1-5);
+}
+
+.room-queue-row + .room-queue-row {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.room-queue-position {
+  color: var(--fg-subtle);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.room-queue-track {
+  display: grid;
+  min-width: 0;
+}
+
+.room-queue-track span {
+  font-size: var(--text-xs);
+}
+
+.room-queue-actions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.room-page input[type="search"] {
+  width: 100%;
+  margin-block: var(--space-1) var(--space-2);
+}
+
+.blend-result {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.blend-score {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+}
+
+.player-room-badge {
+  align-self: flex-start;
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--fg);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+@media (max-width: 760px) {
+  .social-columns,
+  .room-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

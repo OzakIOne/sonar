@@ -3,6 +3,7 @@ import { Html, HtmlSubscription } from "@effect/ui/html";
 import { Drawer } from "@effect/ui-kit";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema, Stream } from "effect";
+import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
 import type { CompactTrack } from "../lib/compact-track.ts";
 import { countLabel, formatDuration, formatTotalDuration } from "../lib/format.ts";
@@ -46,6 +47,7 @@ import {
   navigationShortcuts,
   type Shortcut,
 } from "../lib/shortcuts.ts";
+import { roomPlayback } from "../lib/room-playback.ts";
 import { ShowToast } from "../lib/toast.ts";
 import { CoverArt } from "./cover-art.ts";
 import { PlaylistPicker } from "./playlist-picker.ts";
@@ -139,6 +141,7 @@ export const PlayerBarMessage = UiSchema.TaggedEnum({
   RemovedFromQueue: { position: Schema.Number },
   ChangedShortcuts: { shortcuts: Schema.toType(StoredPlayerShortcuts) },
   PressedShortcut: { key: Schema.Union([PlayerShortcutAction, Schema.Literal("escape")]) },
+  ChangedRoomPlayback: { roomId: Schema.NullOr(Schema.String) },
 });
 
 type PlayerEvents = typeof PlayerBarMessage.Type;
@@ -607,6 +610,7 @@ const PlayerBarDefinition = Html.component({
     savingFavorites: Schema.Array(Schema.String),
     playlistPicker: Schema.NullOr(Schema.Struct({ trackId: Schema.String, title: Schema.String })),
     shortcuts: Schema.toType(StoredPlayerShortcuts),
+    roomId: Schema.NullOr(Schema.String),
   }),
   message: PlayerBarMessage,
   restore: false,
@@ -641,6 +645,7 @@ const PlayerBarDefinition = Html.component({
       savingFavorites: [],
       playlistPicker: null,
       shortcuts: playerShortcutPreferences.get(),
+      roomId: roomPlayback.current().roomId,
     };
   },
   head: ({ model }) =>
@@ -751,6 +756,7 @@ const PlayerBarDefinition = Html.component({
         $.evolve({ queueOpen: false }).run(JumpToQueuePosition.make({ position })),
       RemovedFromQueue: ({ position }) => $.run(RemoveQueuePosition.make({ position })),
       ChangedShortcuts: ({ shortcuts }) => $.evolve({ shortcuts }),
+      ChangedRoomPlayback: ({ roomId }) => $.evolve({ roomId }),
       PressedShortcut: ({ key }) => {
         switch (key) {
           case "escape":
@@ -798,6 +804,12 @@ const PlayerBarDefinition = Html.component({
   subscriptions: ({ model }) => [
     Subscription.make("player", playerFeed()),
     Subscription.make("player-shortcut-storage", syncPlayerShortcuts),
+    Subscription.make(
+      "player-room",
+      roomPlayback
+        .changes()
+        .pipe(Stream.map(({ roomId }) => PlayerBarMessage.ChangedRoomPlayback({ roomId }))),
+    ),
     Subscription.make(
       "player-shortcuts",
       playerShortcutPreferences.changes.pipe(
@@ -1109,18 +1121,22 @@ const PlayerBarDefinition = Html.component({
             .attr("href", album)
             .attr("aria-label", t("player.openAlbum", { title: track.albumTitle ?? track.title }))
             .children(coverOf(h, track, "sm")),
-      h.div
-        .class("player-meta")
-        .children(
-          album === null
-            ? h.span.class("player-title").attr("title", track.title).children(track.title)
-            : h.a
-                .class("player-title")
-                .attr("href", album)
-                .attr("title", track.title)
-                .children(track.title),
-          byline,
-        ),
+      h.div.class("player-meta").children(
+        album === null
+          ? h.span.class("player-title").attr("title", track.title).children(track.title)
+          : h.a
+              .class("player-title")
+              .attr("href", album)
+              .attr("title", track.title)
+              .children(track.title),
+        byline,
+        model.roomId !== null &&
+          h.a
+            .class("player-room-badge")
+            .attr("href", AppRoute.printPath(AppRoute.Room({ params: { roomId: model.roomId } })))
+            .attr("title", t("room.playerBadgeHint"))
+            .children(t("room.playerBadge")),
+      ),
       favorite("desktop"),
       addToPlaylist,
     );

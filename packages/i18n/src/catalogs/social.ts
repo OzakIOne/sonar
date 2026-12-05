@@ -5,7 +5,6 @@ export const socialCatalog = defineCatalog({
     "nav.social": "Ensemble",
     "nav.rooms": "Salons",
     "nav.blends": "Fusion de goûts",
-    "social.loading": "Chargement…",
     "social.loadFailed": "Impossible de charger ces informations.",
     "social.signedOut": "Connectez-vous pour retrouver vos salons et vos fusions.",
     "social.copyLink": "Copier le lien d'invitation",
@@ -112,14 +111,9 @@ export const socialCatalog = defineCatalog({
     "room.leaveBody": "Vous ne verrez plus la file et ne pourrez pas revenir dans ce salon.",
     "room.endFailed": "L'action n'a pas abouti. Réessayez.",
     "room.invitationTitle": "Invitation à transmettre",
-    "room.addToRoom": "Ajouter au salon de {name}",
-    "room.addedToRoom": "Ajouté au salon de {name}.",
-    "room.addToRoomFailed": "Le morceau n'a pas été ajouté au salon. Ouvrez le salon et réessayez.",
     "room.playerBadge": "File du salon",
     "room.playerBadgeHint":
       "Le lecteur joue la file du salon. Votre file personnelle reprendra ensuite.",
-    "room.queueAside":
-      "Le lecteur joue la file d'un salon. Votre file personnelle est mise de côté, sans changement, jusqu'à votre retour.",
     "invitation.title": "Invitation à un salon",
     "invitation.from": "{name} vous invite à modifier la file de son salon.",
     "invitation.audio":
@@ -186,7 +180,6 @@ export const socialCatalog = defineCatalog({
     "nav.social": "Together",
     "nav.rooms": "Rooms",
     "nav.blends": "Taste blend",
-    "social.loading": "Loading…",
     "social.loadFailed": "Could not load this information.",
     "social.signedOut": "Sign in to find your rooms and blends.",
     "social.copyLink": "Copy the invitation link",
@@ -292,14 +285,9 @@ export const socialCatalog = defineCatalog({
     "room.leaveBody": "You will no longer see the queue and cannot come back to this room.",
     "room.endFailed": "The action did not go through. Try again.",
     "room.invitationTitle": "Invitation to send",
-    "room.addToRoom": "Add to {name}'s room",
-    "room.addedToRoom": "Added to {name}'s room.",
-    "room.addToRoomFailed": "The track was not added to the room. Open the room and try again.",
     "room.playerBadge": "Room queue",
     "room.playerBadgeHint":
       "The player plays the room queue. Your personal queue resumes afterwards.",
-    "room.queueAside":
-      "The player is playing a room queue. Your personal queue is set aside, unchanged, until you come back.",
     "invitation.title": "Room invitation",
     "invitation.from": "{name} invites you to edit their room queue.",
     "invitation.audio":

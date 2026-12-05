@@ -166,6 +166,9 @@ export const forgetRoomPlayback = (roomId: string): void => {
   if (state.get().roomId === roomId) stopRoomPlayback();
 };
 
+export const audibleRoomOf = (playback: RoomPlaybackState): string | null =>
+  playback.phase === "playing" || playback.phase === "claiming" ? playback.roomId : null;
+
 export const roomPlayback = {
   current: state.get,
   changes: (): Stream.Stream<RoomPlaybackState> => state.changes(),

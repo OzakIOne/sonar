@@ -47,7 +47,7 @@ import {
   navigationShortcuts,
   type Shortcut,
 } from "../lib/shortcuts.ts";
-import { roomPlayback } from "../lib/room-playback.ts";
+import { audibleRoomOf, roomPlayback, RoomPlaybackState } from "../lib/room-playback.ts";
 import { ShowToast } from "../lib/toast.ts";
 import { CoverArt } from "./cover-art.ts";
 import { PlaylistPicker } from "./playlist-picker.ts";
@@ -141,7 +141,7 @@ export const PlayerBarMessage = UiSchema.TaggedEnum({
   RemovedFromQueue: { position: Schema.Number },
   ChangedShortcuts: { shortcuts: Schema.toType(StoredPlayerShortcuts) },
   PressedShortcut: { key: Schema.Union([PlayerShortcutAction, Schema.Literal("escape")]) },
-  ChangedRoomPlayback: { roomId: Schema.NullOr(Schema.String) },
+  ChangedRoomPlayback: { playback: RoomPlaybackState },
 });
 
 type PlayerEvents = typeof PlayerBarMessage.Type;
@@ -645,7 +645,7 @@ const PlayerBarDefinition = Html.component({
       savingFavorites: [],
       playlistPicker: null,
       shortcuts: playerShortcutPreferences.get(),
-      roomId: roomPlayback.current().roomId,
+      roomId: audibleRoomOf(roomPlayback.current()),
     };
   },
   head: ({ model }) =>
@@ -756,7 +756,7 @@ const PlayerBarDefinition = Html.component({
         $.evolve({ queueOpen: false }).run(JumpToQueuePosition.make({ position })),
       RemovedFromQueue: ({ position }) => $.run(RemoveQueuePosition.make({ position })),
       ChangedShortcuts: ({ shortcuts }) => $.evolve({ shortcuts }),
-      ChangedRoomPlayback: ({ roomId }) => $.evolve({ roomId }),
+      ChangedRoomPlayback: ({ playback }) => $.evolve({ roomId: audibleRoomOf(playback) }),
       PressedShortcut: ({ key }) => {
         switch (key) {
           case "escape":
@@ -808,7 +808,7 @@ const PlayerBarDefinition = Html.component({
       "player-room",
       roomPlayback
         .changes()
-        .pipe(Stream.map(({ roomId }) => PlayerBarMessage.ChangedRoomPlayback({ roomId }))),
+        .pipe(Stream.map((playback) => PlayerBarMessage.ChangedRoomPlayback({ playback }))),
     ),
     Subscription.make(
       "player-shortcuts",

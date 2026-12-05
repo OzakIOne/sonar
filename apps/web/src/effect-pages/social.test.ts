@@ -1,4 +1,4 @@
-import { Component } from "@effect/ui";
+import { Component, Router } from "@effect/ui";
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
 import { Locator, Story } from "@effect/ui/testing";
 import { createTranslator } from "@sonar/i18n";
@@ -6,6 +6,7 @@ import { Cause, Effect, type Scope } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { expect, test } from "vitest";
 import { AcceptTasteBlend, BlendMessage, BlendPage } from "./blend-detail.ts";
+import { PlayerBar, PlayerBarMessage } from "./player-bar.ts";
 import { ApiFailure } from "./queries.ts";
 import {
   EditRoomQueue,
@@ -14,6 +15,7 @@ import {
   RoomPage,
   RoomPageMessage,
 } from "./room-detail.ts";
+import { RoomInvitationMessage, RoomInvitationPage } from "./room-invitation.ts";
 import type { MyRooms, MyTasteBlends, Room } from "./schemas.ts";
 import { pollWhileReachable } from "./social-queries.ts";
 
@@ -260,5 +262,100 @@ test("scene: BlendPage shows no score before consent and hides the result once r
         .toExist()
         .expect(HtmlLocator.role("link", { name: t("social.backToBlends") }))
         .toHaveAttribute("href", "/blends");
+    }),
+  ));
+
+test("scene: the player badge claims the room queue only while the host browser plays it", () =>
+  run(
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(PlayerBar, {});
+      const badge = HtmlLocator.role("link", { name: t("room.playerBadge") });
+      const playback = (phase: "claiming" | "playing" | "empty" | "conflict" | "lost" | "failed") =>
+        PlayerBarMessage.ChangedRoomPlayback({
+          playback: { roomId, phase, trackTitle: null },
+        });
+      s.subscription(
+        "player",
+        PlayerBarMessage.ReadPlayer({
+          track: {
+            trackId,
+            title: "Nuit Blanche",
+            artists: [],
+            albumId: null,
+            albumTitle: null,
+            coverId: null,
+            durationMs: 3_000,
+          },
+          playing: true,
+          status: "ready",
+          position: 0,
+          buffered: 0,
+          volume: 1,
+          volumeBoost: false,
+          muted: false,
+          rate: 1,
+          shuffle: false,
+          repeat: "off",
+          upNext: [],
+          queueLength: 1,
+          currentIndex: 0,
+          queueRemainingMs: 3_000,
+          nextTitle: null,
+        }),
+      )
+        .expect(badge)
+        .toBeAbsent()
+        .subscription("player-room", playback("playing"))
+        .expect(badge)
+        .toHaveAttribute("href", `/rooms/${roomId}`)
+        .subscription("player-room", playback("empty"))
+        .expect(badge)
+        .toBeAbsent()
+        .subscription("player-room", playback("claiming"))
+        .expect(badge)
+        .toExist();
+      for (const phase of ["conflict", "lost", "failed"] as const) {
+        s.subscription("player-room", playback(phase)).expect(badge).toBeAbsent();
+      }
+    }),
+  ));
+
+test("RoomInvitationPage: ignoring an invitation accepts nothing and returns to the rooms", () =>
+  run(
+    Effect.gen(function* () {
+      const s = yield* Story.make(RoomInvitationPage, { invitationId, viewerId: guestId });
+      s.loaded("invitation", {
+        inviter: { id: hostId, displayName: "Camille" },
+        expiresAt: "2026-12-05T16:00:00Z",
+      })
+        .send(RoomInvitationMessage.ClickedDecline())
+        .expectExact(Router.Push)
+        .resolve(Router.Push, "navigated");
+      expect(s.pending).toEqual([]);
+      expect(s.model.accepting).toBe(false);
+    }),
+  ));
+
+test("BlendPage: ignoring a blend request records no consent and returns to the blends", () =>
+  run(
+    Effect.gen(function* () {
+      const s = yield* Story.make(BlendPage, { blendId, viewerId: guestId });
+      s.loaded(
+        "blends",
+        myBlends([
+          {
+            kind: "pending_received",
+            blendId,
+            inviter: { id: hostId, displayName: "Camille" },
+            expiresAt: "2026-12-05T16:00:00Z",
+          },
+        ]),
+      )
+        .send(BlendMessage.ToggledConsent({ checked: true }))
+        .send(BlendMessage.ClickedDecline())
+        .expectExact(Router.Push)
+        .resolve(Router.Push, "navigated");
+      expect(s.pending).toEqual([]);
+      expect(s.model.accepting).toBe(false);
     }),
   ));

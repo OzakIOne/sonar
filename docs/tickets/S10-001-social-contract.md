@@ -13,6 +13,10 @@ Défauts trouvés pendant l'implémentation et corrigés dans le contrat gelé :
 - La section `requestBodies` n'existe pas dans le contrat servi : le corps `SocialRecipient` est déclaré directement dans les deux opérations.
 - La description de `getRoom` recommande une interrogation toutes les 3 secondes environ.
 
+## Provisionnement des comptes de test
+
+Aucune route publique n'est ajoutée. Vitest crée les membres directement dans sa base isolée. La conformité lance `SONAR_CONFORMANCE_SEED_MEMBERS` juste après le setup du propriétaire. Pour Effect, cette commande appelle [`seed-members.ts`](../../apps/server-effect/src/cli/seed-members.ts), qui refuse une base sans propriétaire. La route `POST /api/v1/users` du ticket comptes famille (A2) pourra remplacer cette fixture après rebase.
+
 ## Objectif
 
 Préparer les opérations de la [spec P5](../spec/features/P5-social.md) et les [scénarios de conformité](../spec/contract/p5-conformance.md). L'[ADR-0016](../adr/0016-host-only-social-room.md) fixe le lieu de lecture. Geler OpenAPI après revue humaine, avant toute route ou migration.

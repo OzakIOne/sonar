@@ -14,6 +14,10 @@ L'inventaire du cache est réservé au propriétaire par le contrat existant. Un
 
 Les autres lectures administratives à revoir sont regroupées dans [S10-006](S10-006-admin-read-boundary.md). L'[import YouTube Music](../../apps/server-effect/src/imports/ytmusic.ts) crée aussi des tags de bibliothèque à partir des playlists importées. Avant d'ouvrir l'accès aux membres, décider si ces annotations sont volontairement partagées et traiter les tags déjà créés sans supprimer de données.
 
+## Avancement P5
+
+Les tests P5 ensemencent les comptes membres uniquement dans leur base isolée : [`social-test-helpers.ts`](../../apps/server-effect/src/http/social-test-helpers.ts) pour Vitest, et le CLI [`seed-members.ts`](../../apps/server-effect/src/cli/seed-members.ts) pour la conformité. Ce CLI refuse une base sans propriétaire et n'ouvre aucune route HTTP. Les lectures administratives restent à [S10-006](S10-006-admin-read-boundary.md), traitées dans un autre espace. L'enrôlement réel des membres n'est pas couvert ici.
+
 ## Critères d'acceptation
 
 - Un membre peut se connecter, lire la bibliothèque et gérer ses favoris. Il ne voit pas les vues, playlists, favoris ni écoutes privées du propriétaire.

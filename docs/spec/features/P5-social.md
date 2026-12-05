@@ -1,6 +1,6 @@
 # P5. Écouter ensemble et croiser ses goûts
 
-Statut : lecture chez l'hôte validée. Le contrat et toute migration restent à relire avant fusion. Voir l'[epic #1](https://github.com/OzakIOne/sonar/issues/1) et l'[ADR-0016](../../adr/0016-host-only-social-room.md).
+Statut : serveur Effect implémenté sur la branche `p5/social` (contrat 1.2.0, migration `8_social_rooms`, [S10-003](../../tickets/S10-003-shared-queue-server.md) et [S10-004](../../tickets/S10-004-taste-blend-server.md)). Le contrat et la migration attendent une revue humaine avant toute fusion sur `main`. L'interface web ([S10-005](../../tickets/S10-005-social-web.md)) et la parité Go restent à faire. Voir l'[epic #1](https://github.com/OzakIOne/sonar/issues/1) et l'[ADR-0016](../../adr/0016-host-only-social-room.md).
 
 ## Session partagée
 
@@ -28,7 +28,7 @@ Même sans transmettre les favoris bruts, la sélection et les variations du sco
 ## Préconditions établies
 
 - [P4](P4-device-handoff.md) donne un précédent pour le contrôle du lecteur et la reconnexion, mais son périmètre est un seul compte. P5 ne doit pas élargir les autorisations P4.
-- L'API [des comptes](../../../apps/server-effect/src/http/auth-routes.ts) permet la connexion et la liste des comptes par le propriétaire ; elle n'expose pas de création publique de membre. La conformité peut ensemencer deux comptes sur une base de test. L'usage réel demande un chemin d'enrôlement ou deux comptes déjà provisionnés.
+- L'API [des comptes](../../../apps/server-effect/src/http/auth-routes.ts) permet la connexion et la liste des comptes par le propriétaire ; elle n'expose pas de création publique de membre. La conformité ensemence deux comptes sur la base de test avec une fixture fournie par l'environnement (`SONAR_CONFORMANCE_SEED_MEMBERS`, voir [la vérification](../../verification.md)). L'usage réel demande un chemin d'enrôlement ou deux comptes déjà provisionnés.
 
 Le [ticket S10-001](../../tickets/S10-001-social-contract.md) définit le travail de contrat avant l'implémentation.
 

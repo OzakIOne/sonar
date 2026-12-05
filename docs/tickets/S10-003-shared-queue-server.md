@@ -1,5 +1,12 @@
 # S10-003. Rendre la file d'un salon modifiable par deux comptes
 
+Statut : implémenté sur Effect, branche `p5/social`. Les critères passent, la conformité Effect est verte, et la migration `8_social_rooms` attend la revue humaine. Ce ticket ne fournit ni parité Go ni activation sur une instance réelle.
+
+- Code : [`social/rooms.ts`](../../apps/server-effect/src/social/rooms.ts), [`social/room-queue.ts`](../../apps/server-effect/src/social/room-queue.ts), [`repositories/social-rooms.ts`](../../apps/server-effect/src/repositories/social-rooms.ts), [`http/social-routes.ts`](../../apps/server-effect/src/http/social-routes.ts).
+- Preuves : [`social-rooms.test.ts`](../../apps/server-effect/src/http/social-rooms.test.ts) couvre chaque ligne Salon des [scénarios P5](../spec/contract/p5-conformance.md) avec trois comptes réels. [`social-expiry.test.ts`](../../apps/server-effect/src/social/social-expiry.test.ts) couvre l'expiration avec `TestClock`. Les scénarios HTTP de [`packages/conformance/src/social.ts`](../../packages/conformance/src/social.ts) couvrent le reste, sauf l'expiration : une conformité HTTP ne peut pas attendre une heure.
+- Transaction : la lecture des droits, la clé, la version et la limite de taille, l'écriture de la file et l'enregistrement de la clé passent dans une seule transaction SQLite `BEGIN IMMEDIATE`. Un `UPDATE … WHERE queue_version = ?` garde aussi la version.
+- Ordre de fusion : le migrateur Effect ignore toute migration dont l'identifiant est inférieur ou égal au dernier appliqué. `8_social_rooms` doit donc arriver sur `main` après la migration 7 des comptes famille. Une base qui aurait exécuté 8 avant l'existence de 7 n'appliquerait jamais 7.
+
 ## Objectif
 
 Implémenter sur Effect les opérations de salon et d'invitation après gel de [S10-001](S10-001-social-contract.md). Les tests utilisent deux comptes distincts et un tiers sur une base isolée. L'activation sur une instance dépend de la [vérification des droits des membres](S10-002-social-member-preflight.md).

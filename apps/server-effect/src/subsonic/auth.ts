@@ -1,14 +1,12 @@
 import { createHash } from "node:crypto";
 import { Clock, Effect, Option } from "effect";
-import { verifyPassword } from "../auth/password.ts";
+import { UNKNOWN_USER_HASH, verifyPassword } from "../auth/password.ts";
 import { clearAuthFailures, isRateLimited, recordAuthFailure } from "../auth/service.ts";
 import * as users from "../repositories/users.ts";
 import { secretsMatch, subsonicPasswordOf, userIdForApiKey } from "./credentials.ts";
 import { SubsonicErrorCode, subsonicError, type SubsonicParams } from "./model.ts";
 
 const HEX_PATTERN = /^(?:[0-9a-f]{2})+$/i;
-const UNKNOWN_USER_HASH =
-  "scrypt$c29uYXItc3Vic29uaWMtZHVtbXk=$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==";
 
 const plainPassword = (raw: string): string | null => {
   if (!raw.startsWith("enc:")) return raw;

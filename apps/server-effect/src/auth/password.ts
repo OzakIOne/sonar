@@ -6,6 +6,9 @@ const KEY_LENGTH = 64;
 const SALT_LENGTH = 16;
 const PREFIX = "scrypt";
 
+export const UNKNOWN_USER_HASH =
+  "scrypt$c29uYXItc3Vic29uaWMtZHVtbXk=$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==";
+
 const derive = (password: string, salt: Buffer): Promise<Buffer> =>
   new Promise((resolve, reject) => {
     scryptCallback(password, salt, KEY_LENGTH, (error, derivedKey) => {

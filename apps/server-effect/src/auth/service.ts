@@ -4,7 +4,7 @@ import { nowIso, uuidv7 } from "../ids.ts";
 import * as sessions from "../repositories/sessions.ts";
 import { disconnectPlaybackSession } from "../playback/hub.ts";
 import * as users from "../repositories/users.ts";
-import { hashPassword, verifyPassword } from "./password.ts";
+import { UNKNOWN_USER_HASH, hashPassword, verifyPassword } from "./password.ts";
 import { createSessionToken, hashToken } from "./tokens.ts";
 
 export interface PublicUser {
@@ -205,6 +205,7 @@ export const loginAccount = Effect.fn("Auth.loginAccount")(function* (input: {
   }
   const record = yield* users.findUserByUsername(input.username);
   if (Option.isNone(record)) {
+    yield* verifyPassword(input.password, UNKNOWN_USER_HASH);
     recordAuthFailure(key, now);
     return yield* Effect.fail(
       httpError(401, "invalid_credentials", "Invalid username or password"),

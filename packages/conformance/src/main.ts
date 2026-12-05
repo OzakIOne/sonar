@@ -1007,6 +1007,12 @@ const signIn = async (username: string, password: string): Promise<SavedSession>
   return session;
 };
 
+const subsonicEnvelope = async (query: string): Promise<Record<string, unknown>> => {
+  const response = await fetch(`${baseUrl}/rest/${query}`);
+  assert(response.status === 200, `/rest/${query} answered ${response.status}`);
+  return asRecord(asRecord(await response.json())["subsonic-response"]);
+};
+
 const memberCredentials = { username: "conformance-member", password: "member-password" };
 let memberId = "";
 
@@ -1097,6 +1103,14 @@ await check("family: a member is refused admin reads and keeps its own data", as
 
 await check("family: a password reset revokes the member session", async () => {
   const member = await signIn(memberCredentials.username, memberCredentials.password);
+  let subsonicPassword = "";
+  await withSession(member, async () => {
+    const rotated = await call("PUT", "/api/v1/settings/subsonic", { mutate: true });
+    assert(rotated.status === 200, `member subsonic password answered ${rotated.status}`);
+    subsonicPassword = asString(asRecord(rotated.json)["password"]);
+  });
+  const before = await subsonicEnvelope(`ping.view?f=json&apiKey=${subsonicPassword}`);
+  assert(before["status"] === "ok", "member subsonic password does not authenticate");
   const reset = await call("PATCH", `/api/v1/users/${memberId}`, {
     mutate: true,
     body: { password: "member-password-2" },
@@ -1107,6 +1121,8 @@ await check("family: a password reset revokes the member session", async () => {
     const me = await call("GET", "/api/v1/auth/me");
     assert(me.status === 401, `revoked member session answered ${me.status}`);
   });
+  const after = await subsonicEnvelope(`ping.view?f=json&apiKey=${subsonicPassword}`);
+  assert(asRecord(after["error"])["code"] === 44, "reset kept the member subsonic password");
   await signIn(memberCredentials.username, "member-password-2");
 });
 
@@ -1137,12 +1153,6 @@ await runSocialChecks({
   owner: { username: "conformance", password: "conformance-password" },
   check,
 });
-
-const subsonicEnvelope = async (query: string): Promise<Record<string, unknown>> => {
-  const response = await fetch(`${baseUrl}/rest/${query}`);
-  assert(response.status === 200, `/rest/${query} answered ${response.status}`);
-  return asRecord(asRecord(await response.json())["subsonic-response"]);
-};
 
 await check("subsonic: password, authentication modes, browse and stream", async () => {
   const empty = await call("GET", "/api/v1/settings/subsonic");

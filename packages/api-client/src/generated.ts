@@ -151,7 +151,7 @@ export interface paths {
         head?: never;
         /**
          * Rename a member or reset its password.
-         * @description Owner only, cookie session and CSRF. Changes `displayName`, `password` or both. Resetting the password revokes every session of the member and the playback players attached to them, in the same transaction; the member must sign in again with the new password. The owner account is never managed here: targeting it answers 409 `owner_protected`, and the owner changes its own profile through `PATCH /auth/me`. An unknown account answers 404 `user_not_found`.
+         * @description Owner only, cookie session and CSRF. Changes `displayName`, `password` or both. Resetting the password revokes every session of the member, the playback players attached to them and its Subsonic password, in the same transaction; the member must sign in again with the new password. The owner account is never managed here: targeting it answers 409 `owner_protected`, and the owner changes its own profile through `PATCH /auth/me`. An unknown account answers 404 `user_not_found`.
          */
         patch: operations["updateUser"];
         trace?: never;
@@ -2581,7 +2581,7 @@ export interface components {
             password: string;
             displayName?: string;
         };
-        /** @description Owner edit of a member. `password` resets it and revokes the member sessions. */
+        /** @description Owner edit of a member. `password` resets it and revokes the member sessions and Subsonic password. */
         UpdateUserRequest: {
             displayName?: string;
             password?: string;

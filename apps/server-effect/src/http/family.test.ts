@@ -44,6 +44,17 @@ const sessionOf = async (response: Response): Promise<Session> => ({
 const idOf = async (response: Response): Promise<string> =>
   String((await readJsonObject(response))["id"]);
 
+const subsonicPingStatus = async (
+  handle: (request: Request) => Promise<Response>,
+  query: string,
+): Promise<unknown> => {
+  const response = await handle(new Request(`http://localhost/rest/ping.view?f=json&${query}`));
+  const envelope = (await readJsonObject(response))["subsonic-response"];
+  return typeof envelope === "object" && envelope !== null && "status" in envelope
+    ? envelope.status
+    : undefined;
+};
+
 const createApp = async (): Promise<TestApp> => {
   const filename = join(tmpdir(), `sonar-family-${randomUUID()}.db`);
   await runSql(filename, runMigrations);
@@ -264,6 +275,12 @@ describe("family accounts", () => {
     );
     expect(byMember.status).toBe(403);
 
+    const rotated = await app.handle(request("PUT", "/api/v1/settings/subsonic", member));
+    expect(rotated.status).toBe(200);
+    const subsonicPassword = String((await readJsonObject(rotated))["password"]);
+    expect(await subsonicPingStatus(app.handle, `apiKey=${subsonicPassword}`)).toBe("ok");
+    expect(await subsonicPingStatus(app.handle, `u=lea&p=${subsonicPassword}`)).toBe("ok");
+
     const reset = await app.handle(
       request("PATCH", path, { ...app.owner, body: { password: "second password" } }),
     );
@@ -271,7 +288,13 @@ describe("family accounts", () => {
     const revoked = await app.handle(request("GET", "/api/v1/auth/me", { cookie: member.cookie }));
     expect(revoked.status).toBe(401);
     expect((await login("lea", "first password")).status).toBe(401);
-    expect((await login("lea", "second password")).status).toBe(200);
+    expect(await subsonicPingStatus(app.handle, `apiKey=${subsonicPassword}`)).toBe("failed");
+    expect(await subsonicPingStatus(app.handle, `u=lea&p=${subsonicPassword}`)).toBe("failed");
+    const relogged = await sessionOf(await login("lea", "second password"));
+    const settings = await app.handle(
+      request("GET", "/api/v1/settings/subsonic", { cookie: relogged.cookie }),
+    );
+    expect(await readJsonObject(settings)).toMatchObject({ configured: false });
     const owner = await app.handle(request("GET", "/api/v1/auth/me", { cookie: app.owner.cookie }));
     expect(owner.status).toBe(200);
 

@@ -10,6 +10,12 @@ pnpm check       # lint + typecheck + tests + fmt + contrat — tout doit passer
 
 `pnpm check` lance le lint typé, le lint Effect, le typage des paquets, Vitest, le contrôle du format et la validation du contrat. Résultat du 4 décembre 2026 avec `VITEST_MAX_WORKERS=4 pnpm check` après le lot P7 : 524 tests sur 524 (86 fichiers), zéro avertissement de lint et format conforme. Le contrôle OpenAPI signale deux avertissements existants sur les chemins des plugins.
 
+### Mix hebdomadaire P6
+
+Dans le workspace isolé `p6-weekly-mix`, `VITEST_MAX_WORKERS=4 pnpm check` : 541 tests passent. `pnpm e2e` : 64 tests Chromium passent, dont les quatre parcours du mix. `pnpm e2e:pwa` : quatre tests passent. Les parcours UI utilisent des réponses de mix contrôlées ; les [tests HTTP Effect](../apps/server-effect/src/http/weekly-mix.test.ts) vérifient séparément le classement et l'isolation sur SQLite. La revue a relevé qu'une déconnexion inter-onglets laissait la sélection visible ; un test Chromium couvre maintenant ce cas.
+
+La conformité Effect passe 35 contrôles sur 35 sur une base isolée, dont l'égalité de `/openapi.json` avec le contrat gelé et le GET privé sans historique. Pas de résultat Go ni de déploiement.
+
 ## Conformance (juge du contrat)
 
 Démarrez un backend de test sur un port libre, avec une base neuve. N'utilisez pas l'adresse de l'instance déployée : la suite écrit des données de test.

@@ -193,6 +193,11 @@ si mode = hybrid :
 - Un salon accueille deux comptes du même serveur après invitation et acceptation. Le serveur fixe l'ordre des pistes à venir. Les deux comptes peuvent modifier cette file par version ; seul l'hôte joue l'audio. Le salon n'étend pas les droits de P4.
 - La fusion de goûts nécessite deux consentements séparés de l'adhésion au salon. Elle utilise les favoris disponibles, sans publier d'historique ou de favoris bruts. La révocation retire l'accès à un nouveau résultat. Voir la [spec P5](features/P5-social.md).
 
+### Mix hebdomadaire (P6)
+
+- `GET /api/v1/mixes/weekly` renvoie une sélection privée de 30 pistes au plus, à partir de l'historique du compte connecté et des tags effectifs de genre et d'humeur. La semaine commence le lundi à minuit UTC.
+- Le résultat distingue un historique sans signal d'une bibliothèque sans candidat. Il ne contient pas l'historique, les chemins locaux ou les poids de classement. Consulter le mix n'écrit rien. Voir la [spec P6](features/P6-weekly-mix.md).
+
 ## 7. Acquisition
 
 - Recherche distante : `GET /discover/search?q=&providers=qobuz,deezer,youtube&limit=`. Chaque résultat : `{provider, providerId, title, artist, album, durationMs, isrc, year, coverUrl, qualityHint}`.

@@ -150,7 +150,7 @@ const evictOldest = (): void => {
   for (const [key] of oldest.slice(0, attempts.size - MAX_KEYS)) attempts.delete(key);
 };
 
-const isBlocked = (key: string, now: number): boolean => {
+export const isRateLimited = (key: string, now: number): boolean => {
   const existing = attempts.get(key);
   if (existing === undefined) return false;
   const recent = existing.filter((at) => now - at < WINDOW_MS);
@@ -162,9 +162,13 @@ const isBlocked = (key: string, now: number): boolean => {
   return recent.length >= MAX_ATTEMPTS;
 };
 
-const recordFailure = (key: string, now: number): void => {
+export const recordAuthFailure = (key: string, now: number): void => {
   attempts.set(key, [...(attempts.get(key) ?? []), now]);
   evictOldest();
+};
+
+export const clearAuthFailures = (key: string): void => {
+  attempts.delete(key);
 };
 
 export const resetLoginAttempts = (): void => {
@@ -179,24 +183,24 @@ export const loginAccount = Effect.fn("Auth.loginAccount")(function* (input: {
 }) {
   const key = `${input.ip ?? "unknown"}:${input.username.toLowerCase()}`;
   const now = yield* Clock.currentTimeMillis;
-  if (isBlocked(key, now)) {
+  if (isRateLimited(key, now)) {
     return yield* Effect.fail(httpError(429, "rate_limited", "Too many login attempts"));
   }
   const record = yield* users.findUserByUsername(input.username);
   if (Option.isNone(record)) {
-    recordFailure(key, now);
+    recordAuthFailure(key, now);
     return yield* Effect.fail(
       httpError(401, "invalid_credentials", "Invalid username or password"),
     );
   }
   const valid = yield* verifyPassword(input.password, record.value.password_hash);
   if (!valid) {
-    recordFailure(key, now);
+    recordAuthFailure(key, now);
     return yield* Effect.fail(
       httpError(401, "invalid_credentials", "Invalid username or password"),
     );
   }
-  attempts.delete(key);
+  clearAuthFailures(key);
   yield* users.updateLastSeen(record.value.id, nowIso());
   const session = yield* openSession({
     userId: record.value.id,

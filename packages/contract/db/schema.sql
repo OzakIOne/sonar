@@ -450,3 +450,10 @@ CREATE TABLE IF NOT EXISTS playback_offers (
 );
 CREATE INDEX IF NOT EXISTS playback_offers_user_state ON playback_offers (user_id, state, expires_at);
 CREATE INDEX IF NOT EXISTS playback_offers_source ON playback_offers (source_player_id, state, expires_at);
+
+CREATE TABLE IF NOT EXISTS subsonic_credentials (
+  user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+  password_enc TEXT NOT NULL,
+  api_key_hash TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL
+);

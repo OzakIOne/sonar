@@ -19,6 +19,8 @@ import { playbackRoutes } from "./playback-routes.ts";
 import { shareRoutes } from "./share-routes.ts";
 import { backgroundRuntimeLayer } from "../background/runtime.ts";
 import { systemRoutes } from "./system-routes.ts";
+import { subsonicSettingsRoutes } from "./subsonic-settings-routes.ts";
+import { subsonicRoutes } from "./subsonic-routes.ts";
 
 export interface AppOptions {
   readonly filename: string;
@@ -39,7 +41,10 @@ export const makeAppLayer = (_options: AppOptions) =>
         ),
       ),
     ),
-    Layer.merge(Layer.merge(jobsRoutes, shareRoutes), Layer.merge(playbackRoutes, systemRoutes)),
+    Layer.merge(
+      Layer.merge(Layer.merge(jobsRoutes, shareRoutes), Layer.merge(playbackRoutes, systemRoutes)),
+      Layer.merge(subsonicSettingsRoutes, subsonicRoutes),
+    ),
   );
 
 export const appServicesLayer = (options: AppOptions) =>

@@ -123,6 +123,17 @@ const playbackHandoff = Effect.gen(function* () {
   yield* sql`CREATE INDEX IF NOT EXISTS playback_offers_source ON playback_offers (source_player_id, state, expires_at)`;
 });
 
+const subsonicCredentials = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS subsonic_credentials (
+      user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+      password_enc TEXT NOT NULL,
+      api_key_hash TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL
+    )`;
+});
+
 export const migrations = {
   "1_initial_schema": initialSchema,
   "2_lidarr_provider": lidarrProvider,
@@ -130,4 +141,5 @@ export const migrations = {
   "4_track_loudness": trackLoudness,
   "5_share_links": shareLinks,
   "6_playback_handoff": playbackHandoff,
+  "9_subsonic_credentials": subsonicCredentials,
 };

@@ -9,6 +9,7 @@ import type {
 } from "../social/errors.ts";
 import { IdempotencyKey, RoomQueueMutation, SocialId } from "../social/room-queue.ts";
 import { SocialRooms } from "../social/rooms.ts";
+import { TasteBlends } from "../social/taste-blends.ts";
 import { requireCsrf, requireUser } from "./guards.ts";
 import { limitParam, offsetParam } from "./params.ts";
 import { httpError, type HttpError } from "./problem.ts";
@@ -74,6 +75,11 @@ const invitationIdPath = HttpRouter.schemaPathParams(
   Schema.Struct({ invitationId: SocialId }),
 ).pipe(
   Effect.map((params) => params.invitationId),
+  Effect.mapError(notFound),
+);
+
+const blendIdPath = HttpRouter.schemaPathParams(Schema.Struct({ blendId: SocialId })).pipe(
+  Effect.map((params) => params.blendId),
   Effect.mapError(notFound),
 );
 
@@ -224,6 +230,96 @@ const acceptRoomInvitationRoute = HttpRouter.add(
   ),
 );
 
+const listTasteBlendsRoute = HttpRouter.add(
+  "GET",
+  "/api/v1/taste-blends",
+  privateRoute(
+    Effect.gen(function* () {
+      const caller = yield* authenticated;
+      const page = yield* pageOf(caller.request);
+      const blends = yield* TasteBlends;
+      return yield* HttpServerResponse.json(yield* blends.list({ userId: caller.userId, ...page }));
+    }),
+  ),
+);
+
+const inviteTasteBlendRoute = HttpRouter.add(
+  "POST",
+  "/api/v1/taste-blends",
+  privateRoute(
+    Effect.gen(function* () {
+      const caller = yield* authenticatedMutation;
+      const body = yield* decodeBody(caller.request, SocialRecipient);
+      const blends = yield* TasteBlends;
+      const created = yield* blends.invite({
+        inviterId: caller.userId,
+        recipientUsername: body.recipientUsername,
+      });
+      return yield* HttpServerResponse.json(created, { status: 201 });
+    }),
+  ),
+);
+
+const previewTasteBlendRoute = HttpRouter.add(
+  "GET",
+  "/api/v1/taste-blends/:blendId",
+  privateRoute(
+    Effect.gen(function* () {
+      const caller = yield* authenticated;
+      const blendId = yield* blendIdPath;
+      const blends = yield* TasteBlends;
+      const invitation = yield* blends
+        .preview({ userId: caller.userId, blendId })
+        .pipe(Effect.mapError(toProblem));
+      return yield* HttpServerResponse.json(invitation);
+    }),
+  ),
+);
+
+const revokeTasteBlendRoute = HttpRouter.add(
+  "DELETE",
+  "/api/v1/taste-blends/:blendId",
+  privateRoute(
+    Effect.gen(function* () {
+      const caller = yield* authenticatedMutation;
+      const blendId = yield* blendIdPath;
+      const blends = yield* TasteBlends;
+      yield* blends.revoke({ userId: caller.userId, blendId }).pipe(Effect.mapError(toProblem));
+      return HttpServerResponse.empty({ status: 204 });
+    }),
+  ),
+);
+
+const acceptTasteBlendRoute = HttpRouter.add(
+  "PUT",
+  "/api/v1/taste-blends/:blendId/acceptance",
+  privateRoute(
+    Effect.gen(function* () {
+      const caller = yield* authenticatedMutation;
+      const blendId = yield* blendIdPath;
+      const blends = yield* TasteBlends;
+      yield* blends.accept({ userId: caller.userId, blendId }).pipe(Effect.mapError(toProblem));
+      return HttpServerResponse.empty({ status: 204 });
+    }),
+  ),
+);
+
+const tasteBlendResultRoute = HttpRouter.add(
+  "GET",
+  "/api/v1/taste-blends/:blendId/result",
+  privateRoute(
+    Effect.gen(function* () {
+      const caller = yield* authenticated;
+      const blendId = yield* blendIdPath;
+      const blends = yield* TasteBlends;
+      const result = yield* blends
+        .result({ userId: caller.userId, blendId })
+        .pipe(Effect.mapError(toProblem));
+      return yield* HttpServerResponse.json(result);
+    }),
+  ),
+);
+
 export const socialRoutes = Layer.mergeAll(
   listRoomsRoute,
   createRoomRoute,
@@ -233,4 +329,10 @@ export const socialRoutes = Layer.mergeAll(
   previewRoomInvitationRoute,
   endRoomInvitationRoute,
   acceptRoomInvitationRoute,
+  listTasteBlendsRoute,
+  inviteTasteBlendRoute,
+  previewTasteBlendRoute,
+  revokeTasteBlendRoute,
+  acceptTasteBlendRoute,
+  tasteBlendResultRoute,
 );

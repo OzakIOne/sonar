@@ -21,6 +21,7 @@ import { backgroundRuntimeLayer } from "../background/runtime.ts";
 import { systemRoutes } from "./system-routes.ts";
 import { socialRoutes } from "./social-routes.ts";
 import { SocialRooms } from "../social/rooms.ts";
+import { TasteBlends } from "../social/taste-blends.ts";
 
 export interface AppOptions {
   readonly filename: string;
@@ -51,7 +52,10 @@ export const appServicesLayer = (options: AppOptions) => {
   const database = databaseLayer({ filename: options.filename });
   return Layer.merge(
     Layer.merge(
-      Layer.merge(database, SocialRooms.layer.pipe(Layer.provide(database))),
+      Layer.merge(
+        database,
+        Layer.merge(SocialRooms.layer, TasteBlends.layer).pipe(Layer.provide(database)),
+      ),
       serverConfigLayer({
         ...options.config,
         databasePath: options.filename,

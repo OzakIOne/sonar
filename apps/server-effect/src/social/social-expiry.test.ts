@@ -9,6 +9,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { databaseLayer } from "../db/database.ts";
 import { runMigrations } from "../db/migrate.ts";
 import { SocialRooms } from "./rooms.ts";
+import { TasteBlends } from "./taste-blends.ts";
 
 const HOST = "00000000-0000-7000-8000-000000000301";
 const GUEST = "00000000-0000-7000-8000-000000000302";
@@ -21,13 +22,17 @@ afterEach(async () => {
 });
 
 const run = <A, E>(
-  program: Effect.Effect<A, E, SocialRooms | SqlClient.SqlClient | TestClock.TestClock>,
+  program: Effect.Effect<
+    A,
+    E,
+    SocialRooms | TasteBlends | SqlClient.SqlClient | TestClock.TestClock
+  >,
 ) => {
   filename = join(tmpdir(), `sonar-social-clock-${randomUUID()}.db`);
   const database = databaseLayer({ filename });
   const services = Layer.mergeAll(
     database,
-    SocialRooms.layer.pipe(Layer.provide(database)),
+    Layer.merge(SocialRooms.layer, TasteBlends.layer).pipe(Layer.provide(database)),
     TestClock.layer(),
   );
   return Effect.runPromise(
@@ -130,5 +135,28 @@ describe("P5 invitation deadlines under a controlled clock", () => {
       }),
     );
     expect(outcome.guest).toEqual({ id: GUEST, displayName: "guest" });
+  });
+
+  test("a taste invitation expires unanswered, but an active blend outlives the deadline", async () => {
+    const outcome = await run(
+      Effect.gen(function* () {
+        const blends = yield* TasteBlends;
+        const expiring = yield* blends.invite({ inviterId: HOST, recipientUsername: "guest" });
+        const kept = yield* blends.invite({ inviterId: HOST, recipientUsername: "guest" });
+        yield* blends.accept({ userId: GUEST, blendId: kept.blendId });
+        yield* TestClock.adjust("61 minutes");
+        const late = yield* Effect.result(
+          blends.accept({ userId: GUEST, blendId: expiring.blendId }),
+        );
+        const result = yield* blends.result({ userId: HOST, blendId: kept.blendId });
+        const listed = yield* blends.list({ userId: GUEST, limit: 50, offset: 0 });
+        return { late, result, listed, kept };
+      }),
+    );
+    expect(Result.isFailure(outcome.late)).toBe(true);
+    expect(outcome.result).toEqual({ state: "insufficient_signal", basis: "favorites" });
+    expect(outcome.listed.items).toEqual([
+      { kind: "active", blendId: outcome.kept.blendId, peer: { id: HOST, displayName: "host" } },
+    ]);
   });
 });

@@ -19,8 +19,8 @@
 | `SONAR_YTMUSIC_IMPORT_PATH` | export JSON par défaut | vide |
 | `SONAR_SCROBBLE_OFFLINE` | coupe la livraison réseau (tests) | `0` |
 | `SONAR_LOG_FORMAT` | logs Effect `pretty` ou `json` | `pretty` |
-| `SONAR_TRUSTED_PROXIES` | adresses ou plages CIDR, séparées par des virgules, dont le serveur lit `X-Forwarded-For` ; vide = jamais lu | vide (Compose : `SONAR_NETWORK_SUBNET`) |
-| `SONAR_NETWORK_SUBNET` | sous-réseau du réseau Compose, approuvé par Caddy et par le serveur | `172.31.240.0/24` |
+| `SONAR_TRUSTED_PROXIES` | adresses ou plages CIDR, séparées par des virgules, dont le serveur lit `X-Forwarded-For` ; vide = jamais lu | vide (Compose : Caddy et la passerelle) |
+| `SONAR_NETWORK_SUBNET` / `SONAR_NETWORK_GATEWAY` / `SONAR_CADDY_ADDRESS` / `SONAR_NETWORK_IP_RANGE` | réseau Compose : sous-réseau, passerelle, adresse fixe de Caddy, plage des autres conteneurs (à changer ensemble) | `172.31.240.0/24`, `.1`, `.2`, `.128/25` |
 | `SONAR_OTLP_ENDPOINT` | export OTLP HTTP (traces, métriques, logs) ; vide = désactivé | vide |
 | `LASTFM_API_KEY` / `LASTFM_SHARED_SECRET` | scrobble Last.fm | vide |
 
@@ -40,7 +40,7 @@ Le serveur tourne sans privilèges : le code de `/app` appartient à root et res
 
 Trois conteneurs : `server`, `web`, `caddy`. Caddy sert le client et proxifie `/api`, `/health`, `/version`, `/openapi.json`, `/download` et `/rest` (clients Subsonic) vers le serveur — une seule origine, donc cookies de session valides.
 
-Adresse client et limite des connexions ([ADR-0009](adr/0009-auth.md#adresse-client-derrière-un-proxy)) : `tailscale serve` remplace `X-Forwarded-For` par l'adresse tailnet du client. OrbStack ou Docker livrent ensuite la connexion à Caddy depuis la passerelle du réseau Compose (`.1` de `SONAR_NETWORK_SUBNET`). Caddy approuve ce sous-réseau et ajoute la passerelle à la chaîne ; le serveur garde l'adresse la plus à droite qui n'est pas dans `SONAR_TRUSTED_PROXIES`. Ce montage suppose que le port 8080 reste publié sur `127.0.0.1` : un processus local peut écrire l'en-tête qu'il veut. Si vous publiez Caddy sur le réseau local, retirez `trusted_proxies` du `Caddyfile`, sinon un client du réseau choisit son adresse. Si `172.31.240.0/24` est déjà pris sur l'hôte, définissez `SONAR_NETWORK_SUBNET` : la même valeur règle le réseau, Caddy et le serveur. En mode natif sans proxy, laissez `SONAR_TRUSTED_PROXIES` vide.
+Adresse client et limite des connexions ([ADR-0009](adr/0009-auth.md#adresse-client-derrière-un-proxy)) : `tailscale serve` remplace `X-Forwarded-For` par l'adresse tailnet du client. OrbStack ou Docker livrent ensuite la connexion à Caddy depuis la passerelle du réseau Compose (`SONAR_NETWORK_GATEWAY`). Caddy n'approuve que cette passerelle et l'ajoute à la chaîne ; le serveur n'approuve que Caddy et la passerelle, et garde l'adresse la plus à droite qui n'en fait pas partie. Ce montage suppose que le port 8080 reste publié sur `127.0.0.1` : un processus local peut écrire l'en-tête qu'il veut. Si vous publiez Caddy sur le réseau local, retirez `trusted_proxies` du `Caddyfile`, sinon un client du réseau choisit son adresse. Si `172.31.240.0/24` est déjà pris sur l'hôte, changez les quatre variables du réseau ensemble. Vérification après un déploiement : depuis deux appareils du tailnet, une série de mauvais mots de passe sur l'un ne doit pas bloquer la connexion de l'autre ; si les deux reçoivent `429`, la passerelle vue par Caddy n'est pas `SONAR_NETWORK_GATEWAY`. En mode natif sans proxy, laissez `SONAR_TRUSTED_PROXIES` vide.
 
 Le serveur marque au démarrage tout job `queued`/`running` comme `failed` code `interrupted` : un scan interrompu ne bloque plus la file.
 

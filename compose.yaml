@@ -13,7 +13,7 @@ services:
       SONAR_LOG_FORMAT: ${SONAR_LOG_FORMAT:-pretty}
       SONAR_OTLP_ENDPOINT: ${SONAR_OTLP_ENDPOINT:-http://otlp:4318}
       SONAR_API_TOKEN: ${SONAR_API_TOKEN:-}
-      SONAR_TRUSTED_PROXIES: ${SONAR_NETWORK_SUBNET:-172.31.240.0/24}
+      SONAR_TRUSTED_PROXIES: ${SONAR_CADDY_ADDRESS:-172.31.240.2},${SONAR_NETWORK_GATEWAY:-172.31.240.1}
       SONAR_LIDARR_URL: ${SONAR_LIDARR_URL:-}
       SONAR_LIDARR_API_KEY: ${SONAR_LIDARR_API_KEY:-}
       SONAR_LIDARR_ROOT_FOLDER: ${SONAR_LIDARR_ROOT_FOLDER:-}
@@ -63,7 +63,10 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
-      SONAR_NETWORK_SUBNET: ${SONAR_NETWORK_SUBNET:-172.31.240.0/24}
+      SONAR_NETWORK_GATEWAY: ${SONAR_NETWORK_GATEWAY:-172.31.240.1}
+    networks:
+      default:
+        ipv4_address: ${SONAR_CADDY_ADDRESS:-172.31.240.2}
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
@@ -79,6 +82,8 @@ networks:
     ipam:
       config:
         - subnet: ${SONAR_NETWORK_SUBNET:-172.31.240.0/24}
+          gateway: ${SONAR_NETWORK_GATEWAY:-172.31.240.1}
+          ip_range: ${SONAR_NETWORK_IP_RANGE:-172.31.240.128/25}
 
 volumes:
   otel-data:

@@ -33,3 +33,14 @@ VITEST_MAX_WORKERS=4 pnpm check
 SONAR_BASE_URL="$BACKEND_TEST_URL" pnpm conformance
 pnpm exec playwright test apps/web/e2e/family.spec.ts apps/web/e2e/a11y.spec.ts
 ```
+
+## Historique : le commit `wip` (`ukmvwvrz`)
+
+Le dernier commit A2 publié sur `main` porte le message `wip`. L'historique publié ne se réécrit pas ; voici son contenu réel, qui est complet et couvert par les tests de `family.test.ts` :
+
+- `guards.ts` : ajoute `requireOwnerSession` (session cookie du propriétaire puis CSRF) et remplace les trois copies locales `requireMutation`/`requireOwnerMutation` des routes d'acquisition, d'import et des comptes. Le jeton d'API du serveur reste refusé sur ces routes.
+- `members.ts` et `users.ts` : la création d'un membre passe par un seul `INSERT … ON CONFLICT (username) DO NOTHING` au lieu d'une lecture puis d'une écriture, et refuse un identifiant entouré d'espaces (`422`).
+- `sessions.ts` et `playback-handoff.ts` : la suppression des lecteurs de transfert d'écoute quitte `revokeUserSessions` (renommé `deleteUserSessions`) pour `deleteUserPlaybackPlayers`, appelés tous deux dans la transaction de réinitialisation.
+- La fermeture des flux d'événements de lecture passe par `Effect.sync` au lieu d'un appel direct dans le générateur.
+
+La revue indépendante de la tranche a ensuite remplacé `SELECT changes()` par `RETURNING`, déplacé la règle des espaces dans la validation commune au setup et ajouté la révocation Subsonic à la réinitialisation (voir l'[ADR-0017](../adr/0017-family-accounts.md)).

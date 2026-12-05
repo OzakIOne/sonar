@@ -1,6 +1,6 @@
 import { Duration, Effect, Layer, Option, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { deriveCsrfToken, csrfMatches } from "../auth/tokens.ts";
+import { deriveCsrfToken } from "../auth/tokens.ts";
 import {
   changeProfile,
   getAuthStatus,
@@ -11,11 +11,10 @@ import {
   setupAccount,
   type PublicUser,
 } from "../auth/service.ts";
-import { createMember, deleteMember, updateMember } from "../auth/members.ts";
+import { createMember, deleteMember, listAccounts, updateMember } from "../auth/members.ts";
 import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
-import { HttpError, httpError } from "./problem.ts";
-import { requireOwner, requireOwnerSession } from "./guards.ts";
-import { listUsers } from "../repositories/users.ts";
+import { httpError } from "./problem.ts";
+import { requireCsrf, requireOwner, requireOwnerSession, sessionToken } from "./guards.ts";
 import { respond } from "./respond.ts";
 import { limitParam, offsetParam } from "./params.ts";
 
@@ -46,24 +45,6 @@ const UpdateUserRequest = Schema.Struct({
   displayName: Schema.optional(Schema.String),
   password: Schema.optional(Schema.String),
 });
-
-const sessionToken = (request: HttpServerRequest.HttpServerRequest, config: ServerConfigShape) =>
-  request.cookies[config.sessionCookie];
-
-const csrfHeader = (request: HttpServerRequest.HttpServerRequest, config: ServerConfigShape) =>
-  request.headers[config.csrfHeader];
-
-const assertCsrf = (
-  request: HttpServerRequest.HttpServerRequest,
-  config: ServerConfigShape,
-  token: string,
-): Effect.Effect<void, HttpError> => {
-  const expected = deriveCsrfToken(config.secret, token);
-  if (!csrfMatches(expected, csrfHeader(request, config))) {
-    return Effect.fail(httpError(403, "csrf_missing", "X-Sonar-CSRF header is missing or invalid"));
-  }
-  return Effect.void;
-};
 
 const withSession = (
   response: HttpServerResponse.HttpServerResponse,
@@ -191,7 +172,7 @@ export const updateMeRoute = HttpRouter.add(
         return yield* Effect.fail(httpError(401, "unauthenticated", "Session cookie required"));
       }
       yield* requireSession(token);
-      yield* assertCsrf(request, config, token);
+      yield* requireCsrf(request, config, token);
       const payload = yield* request.json.pipe(
         Effect.mapError(() => httpError(400, "invalid_body", "Body must be valid JSON")),
       );
@@ -220,13 +201,7 @@ export const listUsersRoute = HttpRouter.add(
       const url = new URL(request.url, "http://localhost");
       const limit = yield* limitParam(url.searchParams);
       const offset = yield* offsetParam(url.searchParams);
-      const listed = yield* listUsers({ limit, offset });
-      return yield* HttpServerResponse.json({
-        items: listed.items,
-        total: listed.total,
-        limit,
-        offset,
-      });
+      return yield* HttpServerResponse.json(yield* listAccounts({ limit, offset }));
     }),
   ),
 );
@@ -251,10 +226,7 @@ const readBody = <S extends Schema.Decoder<unknown, never>>(
     );
   });
 
-const userIdOf = (request: HttpServerRequest.HttpServerRequest): string => {
-  const path = new URL(request.url, "http://localhost").pathname;
-  return path.slice(path.lastIndexOf("/") + 1);
-};
+const userIdPath = HttpRouter.schemaPathParams(Schema.Struct({ userId: Schema.String }));
 
 export const createUserRoute = HttpRouter.add(
   "POST",
@@ -281,7 +253,7 @@ export const updateUserRoute = HttpRouter.add(
       const request = yield* ownerSessionRequest;
       const body = yield* readBody(request, UpdateUserRequest);
       const user = yield* updateMember({
-        userId: userIdOf(request),
+        userId: (yield* userIdPath).userId,
         displayName: body.displayName,
         password: body.password,
       });
@@ -295,8 +267,8 @@ export const deleteUserRoute = HttpRouter.add(
   "/api/v1/users/:userId",
   respond(
     Effect.gen(function* () {
-      const request = yield* ownerSessionRequest;
-      yield* deleteMember(userIdOf(request));
+      yield* ownerSessionRequest;
+      yield* deleteMember((yield* userIdPath).userId);
       return HttpServerResponse.empty({ status: 204 });
     }),
   ),
@@ -314,7 +286,7 @@ export const logoutRoute = HttpRouter.add(
         return yield* Effect.fail(httpError(401, "unauthenticated", "Session cookie required"));
       }
       yield* requireSession(token);
-      yield* assertCsrf(request, config, token);
+      yield* requireCsrf(request, config, token);
       yield* logoutSession(token);
       return yield* HttpServerResponse.expireCookie(
         HttpServerResponse.empty({ status: 204 }),

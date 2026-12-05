@@ -31,6 +31,14 @@ const readListedUser = Effect.fn("Members.readListedUser")(function* (userId: st
   return listed.value;
 });
 
+export const listAccounts = Effect.fn("Members.list")(function* (page: {
+  readonly limit: number;
+  readonly offset: number;
+}) {
+  const listed = yield* users.listUsers(page);
+  return { items: listed.items, total: listed.total, limit: page.limit, offset: page.offset };
+});
+
 export const createMember = Effect.fn("Members.create")(function* (input: {
   readonly username: string;
   readonly password: string;

@@ -21,7 +21,7 @@ export interface PublicUser {
   };
 }
 
-export const toPublicUser = (row: users.UserRow): PublicUser => ({
+const toPublicUser = (row: users.UserRow): PublicUser => ({
   id: row.id,
   username: row.username,
   displayName: row.display_name,

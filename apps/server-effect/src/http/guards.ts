@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { deriveCsrfToken, csrfMatches } from "../auth/tokens.ts";
 import { requireSession } from "../auth/service.ts";
-import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
+import type { ServerConfigShape } from "../auth/server-config.ts";
 import type { UserRow } from "../repositories/users.ts";
 import { httpError } from "./problem.ts";
 
@@ -62,7 +62,7 @@ export const requireOwnerSession = (
     return session;
   });
 
-export type MutationActor =
+type MutationActor =
   | { readonly kind: "api-token" }
   | { readonly kind: "session"; readonly user: UserRow; readonly token: string };
 
@@ -94,5 +94,3 @@ export const requireOwnerMutation = (
     yield* requireCsrf(request, config, session.token);
     return { kind: "session", user: session.user, token: session.token } satisfies MutationActor;
   });
-
-export const serverConfigOf = ServerConfig;

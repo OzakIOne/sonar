@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -54,6 +54,18 @@ const subsonicPingStatus = async (
   return typeof envelope === "object" && envelope !== null && "status" in envelope
     ? envelope.status
     : undefined;
+};
+
+const subsonicPingError = async (
+  handle: (request: Request) => Promise<Response>,
+  query: string,
+): Promise<unknown> => {
+  const response = await handle(new Request(`http://localhost/rest/ping.view?f=json&${query}`));
+  const envelope = (await readJsonObject(response))["subsonic-response"];
+  if (typeof envelope !== "object" || envelope === null) return undefined;
+  if ("status" in envelope && envelope.status === "ok") return "ok";
+  const error = "error" in envelope ? envelope.error : undefined;
+  return typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
 };
 
 const createApp = async (): Promise<TestApp> => {
@@ -474,6 +486,47 @@ describe("family accounts", () => {
     expect(changed.status).toBe(200);
     expect((await login("lea", "first password")).status).toBe(401);
     expect((await login("lea", "second")).status).toBe(200);
+  });
+
+  test("a self password change keeps this session and revokes every other access", async () => {
+    await createMember({ username: "lea", password: "first password" });
+    const current = await sessionOf(await login("lea", "first password"));
+    const other = await sessionOf(await login("lea", "first password"));
+    const rotated = await app.handle(request("PUT", "/api/v1/settings/subsonic", current));
+    const subsonicPassword = String((await readJsonObject(rotated))["password"]);
+    const salt = "c19b2d";
+    const token = createHash("md5")
+      .update(subsonicPassword + salt)
+      .digest("hex");
+    const tokenQuery = `u=lea&t=${token}&s=${salt}`;
+    expect(await subsonicPingError(app.handle, tokenQuery)).toBe("ok");
+    expect(await subsonicPingError(app.handle, `apiKey=${subsonicPassword}`)).toBe("ok");
+    const change = (body: unknown) =>
+      app.handle(request("PATCH", "/api/v1/auth/me", { ...current, body }));
+
+    const rejected = await change({
+      currentPassword: "first password",
+      newPassword: "second password",
+      displayName: "",
+    });
+    expect(rejected.status).toBe(422);
+    expect((await app.handle(request("GET", "/api/v1/auth/me", other))).status).toBe(200);
+    expect(await subsonicPingError(app.handle, tokenQuery)).toBe("ok");
+
+    const changed = await change({ currentPassword: "first password", newPassword: "second" });
+    expect(changed.status).toBe(200);
+    expect((await app.handle(request("GET", "/api/v1/auth/me", other))).status).toBe(401);
+    expect((await app.handle(request("GET", "/api/v1/auth/me", current))).status).toBe(200);
+    const renamed = await change({ displayName: "Léa" });
+    expect(renamed.status).toBe(200);
+    expect(await subsonicPingError(app.handle, tokenQuery)).toBe(40);
+    expect(await subsonicPingError(app.handle, `u=lea&p=${subsonicPassword}`)).toBe(40);
+    expect(await subsonicPingError(app.handle, `apiKey=${subsonicPassword}`)).toBe(44);
+    const settings = await app.handle(request("GET", "/api/v1/settings/subsonic", current));
+    expect(await readJsonObject(settings)).toMatchObject({ configured: false });
+    expect((await login("lea", "first password")).status).toBe(401);
+    expect((await login("lea", "second")).status).toBe(200);
+    expect((await app.handle(request("GET", "/api/v1/auth/me", app.owner))).status).toBe(200);
   });
 
   test("deleting a member removes its private rows without touching the owner", async () => {

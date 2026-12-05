@@ -63,7 +63,7 @@ Un agent qui n'a pas écrit le code a relu toute la tranche sur `main`. Remarque
 | Documentation de la suppression incomplète (salons, fusions, Subsonic) | Corrigée : ADR, spec, contrat, runbook, glossaire, libellés |
 | Pas de limite de débit sur `/users` | Refusée : routes réservées à la session du propriétaire avec CSRF ; décision dans l'ADR-0017 |
 | Pas de limite par adresse IP sur la connexion (essai d'un mot de passe sur plusieurs identifiants) | Corrigée après la tranche : seau de 30 échecs par adresse en plus du seau par compte, web et Subsonic ; décision dans l'ADR-0009 |
-| `PATCH /auth/me` ne révoque pas les autres sessions ni le mot de passe Subsonic | Hors tranche : comportement de la route existante ; à décider |
+| `PATCH /auth/me` ne révoque pas les autres sessions ni le mot de passe Subsonic | Corrigée après la tranche : la session courante reste, les autres sessions, lecteurs et le mot de passe Subsonic sont révoqués dans une transaction ; décision dans l'ADR-0017 |
 | L'invitation sociale cherche l'identifiant exact, sensible à la casse | Corrigée après la tranche : recherche sans casse, comme la connexion ; descriptions du contrat 1.2.0, spec P5 et conformité mises à jour |
 | `database.ts` envoie quatre `PRAGMA` en une instruction et seul `foreign_keys` s'applique (`synchronous` reste `FULL`) | Corrigée après la tranche : un `PRAGMA` par instruction, `synchronous = NORMAL` retenu en WAL, décision dans `00-decisions.md` §10 |
 | Identifiant de compte non UUID : `404` plutôt qu'une erreur de validation | Refusée : même comportement que les autres routes à identifiant |

@@ -1,8 +1,11 @@
 import { Effect, Option } from "effect";
+import { SqlClient } from "effect/sql";
 import { httpError, rateLimited } from "../http/problem.ts";
 import { nowIso, uuidv7 } from "../ids.ts";
 import * as sessions from "../repositories/sessions.ts";
-import { disconnectPlaybackSession } from "../playback/hub.ts";
+import { disconnectOtherPlaybackSessions, disconnectPlaybackSession } from "../playback/hub.ts";
+import { deleteOtherSessionPlaybackPlayers } from "../repositories/playback-handoff.ts";
+import { deleteSubsonicCredential } from "../repositories/subsonic-credentials.ts";
 import * as users from "../repositories/users.ts";
 import { UNKNOWN_USER_HASH, hashPassword, verifyPassword } from "./password.ts";
 import { LoginLimiter } from "./login-limiter.ts";
@@ -215,6 +218,25 @@ export const readMe = Effect.fn("Auth.readMe")(function* (token: string) {
   return toPublicUser(context.user);
 });
 
+const newPasswordHash = Effect.fn("Auth.newPasswordHash")(function* (input: {
+  readonly passwordHash: string;
+  readonly currentPassword: string | undefined;
+  readonly newPassword: string | undefined;
+}) {
+  if (input.newPassword === undefined) return undefined;
+  if (input.currentPassword === undefined) {
+    return yield* Effect.fail(
+      httpError(422, "invalid_body", "currentPassword is required to change the password"),
+    );
+  }
+  yield* validatePassword(input.newPassword);
+  const valid = yield* verifyPassword(input.currentPassword, input.passwordHash);
+  if (!valid) {
+    return yield* Effect.fail(httpError(401, "invalid_credentials", "Current password is invalid"));
+  }
+  return yield* hashPassword(input.newPassword);
+});
+
 export const changeProfile = Effect.fn("Auth.changeProfile")(function* (input: {
   readonly token: string;
   readonly displayName: string | undefined;
@@ -222,27 +244,33 @@ export const changeProfile = Effect.fn("Auth.changeProfile")(function* (input: {
   readonly newPassword: string | undefined;
 }) {
   const context = yield* requireSession(input.token);
-  if (input.newPassword !== undefined) {
-    if (input.currentPassword === undefined) {
-      return yield* Effect.fail(
-        httpError(422, "invalid_body", "currentPassword is required to change the password"),
-      );
-    }
-    yield* validatePassword(input.newPassword);
-    const valid = yield* verifyPassword(input.currentPassword, context.user.password_hash);
-    if (!valid) {
-      return yield* Effect.fail(
-        httpError(401, "invalid_credentials", "Current password is invalid"),
-      );
-    }
-    const passwordHash = yield* hashPassword(input.newPassword);
-    yield* users.updatePasswordHash(context.user.id, passwordHash);
+  if (input.displayName !== undefined) yield* validateDisplayName(input.displayName);
+  const passwordHash = yield* newPasswordHash({
+    passwordHash: context.user.password_hash,
+    currentPassword: input.currentPassword,
+    newPassword: input.newPassword,
+  });
+  const userId = context.user.id;
+  const keepSessionId = context.session.session_id;
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql.withTransaction(
+    Effect.gen(function* () {
+      yield* requireSession(input.token);
+      if (input.displayName !== undefined) {
+        yield* users.updateDisplayName(userId, input.displayName);
+      }
+      if (passwordHash !== undefined) {
+        yield* users.updatePasswordHash(userId, passwordHash);
+        yield* deleteOtherSessionPlaybackPlayers({ userId, keepSessionId });
+        yield* sessions.deleteOtherUserSessions({ userId, keepSessionId });
+        yield* deleteSubsonicCredential(userId);
+      }
+    }),
+  );
+  if (passwordHash !== undefined) {
+    yield* Effect.sync(() => disconnectOtherPlaybackSessions({ userId, keepSessionId }));
   }
-  if (input.displayName !== undefined) {
-    yield* validateDisplayName(input.displayName);
-    yield* users.updateDisplayName(context.user.id, input.displayName);
-  }
-  const record = yield* users.findUserById(context.user.id);
+  const record = yield* users.findUserById(userId);
   if (Option.isNone(record)) {
     return yield* Effect.fail(httpError(500, "internal_error", "User vanished after update"));
   }

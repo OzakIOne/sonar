@@ -56,7 +56,7 @@ La surface Subsonic vit sous `/rest` ([ADR-0018](adr/0018-subsonic-api.md), [con
 
 Le mot de passe Subsonic circule dans l'URL (`p`, `apiKey`) ou sous forme de jeton rejouable (`t`, `s`) : exposez `/rest` uniquement en HTTPS hors du réseau local. Les identifiants ne sont ni journalisés ni tracés. Dix échecs en 15 minutes depuis une même adresse bloquent l'identifiant concerné, comme la connexion web.
 
-Changer `SONAR_SECRET` rend tous les mots de passe Subsonic illisibles : chaque compte doit en générer un nouveau. Le mot de passe Subsonic survit au changement du mot de passe de connexion : après une compromission, régénérez-le aussi.
+Changer `SONAR_SECRET` rend tous les mots de passe Subsonic illisibles : chaque compte doit en générer un nouveau. Changer son mot de passe de connexion (profil) ou le faire réinitialiser par le propriétaire révoque le mot de passe Subsonic et la clé `apiKey` : reconfigurez ensuite chaque client Subsonic avec un nouveau mot de passe généré dans les réglages.
 
 ## Sauvegarde
 
@@ -117,7 +117,7 @@ Le [lot favoris](spec/features/P0-track-favorites.md) décrit le comportement de
 
 Le propriétaire gère les membres dans Réglages → Famille, ou par `POST`, `PATCH` et `DELETE /api/v1/users` avec sa session et le CSRF ([ADR-0017](adr/0017-family-accounts.md)). Il n'existe pas d'inscription publique.
 
-- Transmettez l'identifiant et le mot de passe provisoire en dehors de Sonar. Le membre change ensuite son mot de passe par son profil.
+- Transmettez l'identifiant et le mot de passe provisoire en dehors de Sonar. Le membre change ensuite son mot de passe par son profil ; ce changement garde sa session et déconnecte ses autres appareils et clients Subsonic.
 - Réinitialiser un mot de passe déconnecte tous les appareils du membre, y compris ses clients Subsonic : son mot de passe Subsonic est révoqué et il en génère un nouveau dans ses réglages.
 - **Supprimer un membre est irréversible.** Ses favoris, écoutes, playlists, vues, liens de partage, réglages de scrobbling, mot de passe Subsonic, salons hébergés et fusions de goûts sont supprimés dans la même transaction ; vos salons et vos fusions avec lui restent, sans lui. Faites une [sauvegarde](#sauvegarde) juste avant ; seule une restauration complète de la base, qui annule aussi les changements postérieurs, le ramène.
 - Le compte propriétaire n'est ni supprimable ni modifiable par ces routes. Le jeton `SONAR_API_TOKEN` agit comme le propriétaire pour l'automatisation, mais n'ouvre pas la gestion des comptes.

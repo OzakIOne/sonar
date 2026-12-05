@@ -61,3 +61,17 @@ export const publishPlaybackEvent = (
     subscriber.send(event);
   }
 };
+
+export const disconnectOtherPlaybackSessions = (input: {
+  readonly userId: string;
+  readonly keepSessionId: string;
+}): void => {
+  const bucket = subscribersByUser.get(input.userId);
+  if (bucket === undefined) return;
+  for (const subscriber of bucket) {
+    if (subscriber.sessionId === input.keepSessionId) continue;
+    bucket.delete(subscriber);
+    subscriber.close();
+  }
+  if (bucket.size === 0) subscribersByUser.delete(input.userId);
+};

@@ -58,7 +58,7 @@ Subsonic authentifie chaque requête par des paramètres d'URL : `u` + `p` (mot 
 
 ## Conséquences
 
-- Le mot de passe Subsonic survit à un changement du mot de passe de connexion et à la déconnexion : c'est un secret distinct, révoqué dans Réglages. Après une compromission, il faut le régénérer en plus du mot de passe de connexion (runbook).
+- Le mot de passe Subsonic survit à la déconnexion : c'est un secret distinct, révoqué dans Réglages. Un changement du mot de passe de connexion (`PATCH /auth/me`) ou sa réinitialisation par le propriétaire le supprime, avec la clé `apiKey` ([ADR-0017](0017-family-accounts.md)).
 - Changer `SONAR_SECRET` rend les mots de passe Subsonic illisibles : la vérification échoue (40/44) et chaque compte doit en régénérer un. Les sessions web ne sont pas touchées.
 - Le mot de passe Subsonic circule en clair dans l'URL avec `p` ou `apiKey`, et le couple `t`/`s` est rejouable : HTTPS est obligatoire hors du réseau local (runbook). Le mot de passe de connexion n'est accepté qu'en `p`, jamais en jeton.
 - La migration `9_subsonic_credentials` ajoute une table vide et ne touche aucune ligne existante. Elle est idempotente (`IF NOT EXISTS`). Le migrateur n'exécute que les identifiants supérieurs au dernier appliqué : une base qui applique `9` avant `7` et `8` (autres tranches) sauterait ces dernières. Ne pas faire tourner cette branche sur une base réelle avant la fusion de `7` et `8`, ou les rendre idempotentes et les rejouer.

@@ -10,7 +10,7 @@ Permettre au propriétaire d'un serveur Sonar de créer des comptes `member` pou
 - En tant que propriétaire, je renomme un compte ou je réinitialise un mot de passe oublié ; les appareils déjà connectés du membre sont déconnectés.
 - En tant que propriétaire, je supprime le compte d'un membre qui n'utilise plus le serveur, après confirmation, sans toucher à mes playlists ni à la bibliothèque.
 - En tant que membre, je me connecte, j'écoute la bibliothèque et je gère mes favoris et mes playlists. Je ne vois ni les playlists, ni les vues, ni les favoris, ni les écoutes du propriétaire, ni les écrans d'administration.
-- En tant que membre, je change mon propre mot de passe avec mon mot de passe actuel (`PATCH /auth/me`, route existante).
+- En tant que membre, je change mon propre mot de passe avec mon mot de passe actuel (`PATCH /auth/me`, route existante). Ma session courante reste ouverte ; mes autres sessions, mes autres lecteurs de transfert d'écoute et mon mot de passe Subsonic (donc ma clé `apiKey`) sont révoqués dans la même transaction.
 
 ## Règles métier
 

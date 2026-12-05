@@ -643,3 +643,13 @@ export const deleteUserPlaybackPlayers = (userId: string) =>
     const sql = yield* SqlClient.SqlClient;
     yield* sql`DELETE FROM playback_players WHERE user_id = ${userId}`;
   });
+
+export const deleteOtherSessionPlaybackPlayers = (input: {
+  readonly userId: string;
+  readonly keepSessionId: string;
+}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`DELETE FROM playback_players
+      WHERE user_id = ${input.userId} AND (session_id IS NULL OR session_id <> ${input.keepSessionId})`;
+  });

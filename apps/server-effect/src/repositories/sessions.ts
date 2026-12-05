@@ -57,3 +57,12 @@ export const deleteUserSessions = (userId: string) =>
     const sql = yield* SqlClient.SqlClient;
     yield* sql`DELETE FROM sessions WHERE user_id = ${userId}`;
   });
+
+export const deleteOtherUserSessions = (input: {
+  readonly userId: string;
+  readonly keepSessionId: string;
+}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`DELETE FROM sessions WHERE user_id = ${input.userId} AND id <> ${input.keepSessionId}`;
+  });

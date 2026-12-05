@@ -23,6 +23,7 @@ import { countCatalog } from "./catalogs/count.ts";
 import { uiCatalog } from "./catalogs/ui.ts";
 import { historyCatalog } from "./catalogs/history.ts";
 import { recapCatalog } from "./catalogs/recap.ts";
+import { socialCatalog } from "./catalogs/social.ts";
 import type { Locale } from "./define-catalog.ts";
 
 export type { Locale } from "./define-catalog.ts";
@@ -54,6 +55,7 @@ export const catalogs = {
     ...uiCatalog.fr,
     ...historyCatalog.fr,
     ...recapCatalog.fr,
+    ...socialCatalog.fr,
   },
   en: {
     ...navCatalog.en,
@@ -81,6 +83,7 @@ export const catalogs = {
     ...uiCatalog.en,
     ...historyCatalog.en,
     ...recapCatalog.en,
+    ...socialCatalog.en,
   },
 };
 

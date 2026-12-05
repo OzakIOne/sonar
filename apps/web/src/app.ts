@@ -44,6 +44,21 @@ const PluginsPage = Component.lazy("PluginsPage", () =>
 const QueryPage = Component.lazy("QueryPage", () =>
   import("./effect-pages/query.ts").then((module) => module.QueryPage),
 );
+const RoomsPage = Component.lazy("RoomsPage", () =>
+  import("./effect-pages/rooms.ts").then((module) => module.RoomsPage),
+);
+const RoomPage = Component.lazy("RoomPage", () =>
+  import("./effect-pages/room-detail.ts").then((module) => module.RoomPage),
+);
+const RoomInvitationPage = Component.lazy("RoomInvitationPage", () =>
+  import("./effect-pages/room-invitation.ts").then((module) => module.RoomInvitationPage),
+);
+const BlendsPage = Component.lazy("BlendsPage", () =>
+  import("./effect-pages/blends.ts").then((module) => module.BlendsPage),
+);
+const BlendPage = Component.lazy("BlendPage", () =>
+  import("./effect-pages/blend-detail.ts").then((module) => module.BlendPage),
+);
 const SettingsPage = Component.lazy("SettingsPage", () =>
   import("./effect-pages/settings.ts").then((module) => module.SettingsPage),
 );
@@ -63,6 +78,8 @@ const destinations = {
   playlists: { path: "/playlists", label: t("nav.playlists") },
   tags: { path: "/tags", label: t("nav.tags") },
   queries: { path: "/query", label: t("nav.queries") },
+  rooms: { path: "/rooms", label: t("nav.rooms") },
+  blends: { path: "/blends", label: t("nav.blends") },
   discover: { path: "/discover", label: t("nav.discover") },
   offline: { path: "/offline", label: t("nav.offline") },
   settings: { path: "/settings", label: t("nav.settings") },
@@ -84,6 +101,7 @@ const railGroups: ReadonlyArray<{
     items: [destinations.tracks, destinations.albums, destinations.artists, destinations.playlists],
   },
   { id: "organize", label: t("nav.organize"), items: [destinations.tags, destinations.queries] },
+  { id: "social", label: t("nav.social"), items: [destinations.rooms, destinations.blends] },
 ];
 
 const railFooter: ReadonlyArray<NavItem> = [
@@ -99,6 +117,8 @@ const moreItems: ReadonlyArray<NavItem> = [
   destinations.artists,
   destinations.tags,
   destinations.queries,
+  destinations.rooms,
+  destinations.blends,
   destinations.discover,
   destinations.offline,
   destinations.settings,
@@ -179,6 +199,11 @@ const titleOf = (route: (typeof AppRoute)["Type"]): string =>
     Query: () => t("nav.query"),
     Queue: () => t("nav.queue"),
     History: () => t("nav.history"),
+    Rooms: () => t("nav.rooms"),
+    Room: () => t("nav.rooms"),
+    RoomInvitation: () => t("invitation.title"),
+    Blends: () => t("nav.blends"),
+    Blend: () => t("nav.blends"),
     Recap: () => t("recap.entry"),
     Offline: () => t("nav.offline"),
     Imports: () => t("nav.imports"),
@@ -356,6 +381,10 @@ export const App = Html.component({
           .children(icon(searchIcon)),
       );
 
+    const lazyFallback = (result: { readonly _tag: string }) =>
+      h.p
+        .class("muted")
+        .children(result._tag === "Failure" ? t("nav.loadFailed") : t("nav.loading"));
     const page = AppRoute.match(route, {
       Home: () => HomePage(h, {}),
       Library: (value) => LibraryPage(h, { props: value.search }),
@@ -378,6 +407,28 @@ export const App = Html.component({
         }),
       Queue: () => QueuePage(h, {}),
       History: () => HistoryPage(h, {}),
+      Rooms: () =>
+        RoomsPage(h, { props: { viewerId: model.userId }, fallback: lazyFallback }),
+      Room: ({ params }) =>
+        RoomPage(h, {
+          key: `${model.userId ?? ""}:${params.roomId}`,
+          props: { roomId: params.roomId, viewerId: model.userId },
+          fallback: lazyFallback,
+        }),
+      RoomInvitation: ({ params }) =>
+        RoomInvitationPage(h, {
+          key: `${model.userId ?? ""}:${params.invitationId}`,
+          props: { invitationId: params.invitationId, viewerId: model.userId },
+          fallback: lazyFallback,
+        }),
+      Blends: () =>
+        BlendsPage(h, { props: { viewerId: model.userId }, fallback: lazyFallback }),
+      Blend: ({ params }) =>
+        BlendPage(h, {
+          key: `${model.userId ?? ""}:${params.blendId}`,
+          props: { blendId: params.blendId, viewerId: model.userId },
+          fallback: lazyFallback,
+        }),
       Recap: (value) => {
         const now = new Date();
         const year = recapYearOf({ requested: value.search.year, now });

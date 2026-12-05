@@ -195,10 +195,16 @@ describe("family accounts", () => {
     expect(await readJsonObject(duplicate)).toMatchObject({ code: "username_taken" });
     const ownerName = await createMember({ username: "Owner", password: "other password" });
     expect(ownerName.status).toBe(409);
+    const racing = await Promise.all(
+      ["Zoe", "zoe", "ZOE"].map((username) => createMember({ username, password: "password" })),
+    );
+    expect(racing.map((response) => response.status).toSorted((left, right) => left - right)).toEqual([201, 409, 409]);
 
     for (const body of [
       { username: "", password: "password" },
       { username: "x".repeat(65), password: "password" },
+      { username: " tom", password: "password" },
+      { username: "tom\t", password: "password" },
       { username: "tom", password: "" },
       { username: "tom", password: "x".repeat(257) },
       { username: "tom", password: "password", displayName: "" },
@@ -244,6 +250,7 @@ describe("family accounts", () => {
     expect(items.map((item) => [item["username"], item["role"]])).toEqual([
       ["owner", "owner"],
       ["lea", "member"],
+      [expect.stringMatching(/^zoe$/i), "member"],
     ]);
     expect(items[1]?.["lastSeenAt"]).toEqual(expect.any(String));
   });

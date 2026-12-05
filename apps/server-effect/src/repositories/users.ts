@@ -154,12 +154,12 @@ export const insertMemberIfAvailable = (input: {
 }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    yield* sql`
+    const inserted = yield* sql<{ id: string }>`
       INSERT INTO users (id, username, display_name, password_hash, role, created_at)
       VALUES (${input.id}, ${input.username}, ${input.displayName}, ${input.passwordHash}, 'member', ${input.createdAt})
-      ON CONFLICT (username) DO NOTHING`;
-    const changed = yield* sql<{ total: number }>`SELECT changes() AS total`;
-    return (changed[0]?.total ?? 0) === 1;
+      ON CONFLICT (username) DO NOTHING
+      RETURNING id`;
+    return inserted.length === 1;
   });
 
 export const deleteMember = (id: string) =>

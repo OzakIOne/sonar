@@ -2570,12 +2570,13 @@ export interface components {
             username: string;
             password: string;
         };
+        /** @description First owner account. `username` must not start or end with whitespace (422). */
         SetupRequest: {
             username: string;
             password: string;
             displayName?: string;
         };
-        /** @description New member account. Same username and password rules as setup. */
+        /** @description New member account. Same username and password rules as setup, including no leading or trailing whitespace in `username`. */
         CreateUserRequest: {
             username: string;
             password: string;

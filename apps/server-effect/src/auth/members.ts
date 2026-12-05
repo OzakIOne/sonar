@@ -37,11 +37,6 @@ export const createMember = Effect.fn("Members.create")(function* (input: {
   readonly displayName: string | undefined;
 }) {
   yield* validateCredentials(input.username, input.password);
-  if (input.username.trim() !== input.username) {
-    return yield* Effect.fail(
-      httpError(422, "invalid_body", "username must not start or end with whitespace"),
-    );
-  }
   if (input.displayName !== undefined) yield* validateDisplayName(input.displayName);
   const passwordHash = yield* hashPassword(input.password);
   const id = uuidv7();

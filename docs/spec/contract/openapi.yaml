@@ -4623,6 +4623,7 @@ components:
         password: { type: string, minLength: 1, maxLength: 256 }
     SetupRequest:
       type: object
+      description: First owner account. `username` must not start or end with whitespace (422).
       required: [username, password]
       additionalProperties: false
       properties:
@@ -4631,7 +4632,7 @@ components:
         displayName: { type: string, minLength: 1, maxLength: 128 }
     CreateUserRequest:
       type: object
-      description: New member account. Same username and password rules as setup.
+      description: New member account. Same username and password rules as setup, including no leading or trailing whitespace in `username`.
       required: [username, password]
       additionalProperties: false
       properties:

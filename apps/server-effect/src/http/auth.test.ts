@@ -56,6 +56,12 @@ describe("auth", () => {
   });
 
   test("creates the owner once and opens a session", async () => {
+    const padded = await app.handle(
+      jsonRequest("POST", "/api/v1/auth/setup", {
+        body: { username: " owner ", password: "correct horse" },
+      }),
+    );
+    expect(padded.status).toBe(422);
     const response = await app.handle(
       jsonRequest("POST", "/api/v1/auth/setup", {
         body: { username: "owner", password: "correct horse" },

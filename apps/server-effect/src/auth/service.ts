@@ -52,6 +52,11 @@ export const validateCredentials = (
   if (username.length < 1 || username.length > 64) {
     return Effect.fail(httpError(422, "invalid_body", "username must be 1-64 characters"));
   }
+  if (username.trim() !== username) {
+    return Effect.fail(
+      httpError(422, "invalid_body", "username must not start or end with whitespace"),
+    );
+  }
   return validatePassword(password);
 };
 

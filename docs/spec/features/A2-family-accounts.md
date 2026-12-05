@@ -29,8 +29,8 @@ Permettre au propriétaire d'un serveur Sonar de créer des comptes `member` pou
 ### Création
 
 - Corps `{username, password, displayName?}`, sans autre champ.
-- Identifiant 1 à 64 caractères, mot de passe 1 à 256, nom affiché 1 à 128 ; le nom affiché vaut l'identifiant s'il est absent. Mêmes règles que le setup.
-- Un identifiant déjà utilisé, quelle que soit la casse, répond `409 username_taken` sans rien créer.
+- Identifiant 1 à 64 caractères sans espace au début ni à la fin, mot de passe 1 à 256, nom affiché 1 à 128 ; le nom affiché vaut l'identifiant s'il est absent. Mêmes règles que le setup.
+- Un identifiant déjà utilisé, quelle que soit la casse, répond `409 username_taken` sans rien créer. L'unicité est vérifiée par la contrainte `UNIQUE COLLATE NOCASE` dans la même instruction que l'insertion : deux créations simultanées ne peuvent pas aboutir toutes les deux.
 - Le membre créé n'a ni session ni réglage : il se connecte par `POST /auth/login`.
 
 ### Modification

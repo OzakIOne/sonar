@@ -74,6 +74,16 @@ Interface web P5 (5 décembre 2026, workspace `p5-web`, `SONAR_E2E_BACKEND_PORT=
 - **Salon** : l'invitation est acceptée par identifiant et la même piste est ajoutée deux fois. Pendant qu'un déplacement de l'invité est retenu, l'hôte en fait un autre. L'invité reçoit le conflit, relit l'ordre confirmé, recommence, et les deux vues convergent, y compris après rechargement. Seul l'hôte lance le son (`mediaSession` à `playing`, badge « File du salon »). Chez l'invité, aucun bouton de lecture ni aucun `audio` actif. « Revenir à ma file » restitue la piste personnelle, et un rechargement ne relance rien. Le retrait de l'invité remplace sa vue par « Salon indisponible » avec un retour aux salons. La fermeture renvoie l'hôte à la liste vide.
 - **Fusion** : chaque compte coche séparément son consentement, et aucun score n'apparaît avant le second. Avec 6 et 5 favoris dont 3 communs, les deux vues affichent 38 %. La révocation par l'hôte fait passer la page de l'autre compte à « Fusion indisponible » pendant la consultation.
 
+Après la revue indépendante, même jour et mêmes ports : `pnpm e2e` passe **74 scénarios sur 74** en 2,9 min. `pnpm check` passe 648 tests sur 648 (106 fichiers), sans avertissement de lint typé ou Effect, avec un format conforme et un contrat valide. `social.spec.ts` couvre maintenant aussi les points suivants :
+
+- **Session neuve :** l'invité, depuis un contexte navigateur neuf, retrouve le salon et la même file confirmée que l'hôte. L'autre compte retrouve de même la fusion active à 38 %. Aucune clé `localStorage` liée au salon ou à la fusion n'est présente.
+- **Départ :** l'invité quitte un second salon. Les titres de `/queue` restent identiques avant et après, chez lui comme chez l'hôte.
+- **P4 :** l'offre « Proposer cet appareil » de l'hôte apparaît dans une autre session du propriétaire. Dans le panneau Appareils de l'invité, on lit « Aucun autre appareil ne propose sa lecture. » et aucun bouton « Reprendre ici ».
+
+Les pistes de test durent 3 s : l'hôte met donc la lecture du salon en pause dès qu'elle démarre, et l'invité doit converger vers la file confirmée de l'hôte plutôt que vers un nombre fixe de pistes. Avec `--repeat-each=3`, le fichier passe 6 fois sur 6.
+
+Côté Vitest, le badge « File du salon » ne s'affiche plus que pendant la réservation ou la lecture. Il disparaît en phase vide, en conflit, après une perte d'accès ou un échec. Deux tests vérifient qu'ignorer une invitation de salon ou une fusion ne déclenche aucune acceptation et ramène à la liste.
+
 Ces passes ont mis en évidence deux manques côté client. La page de fusion n'interrogeait pas le serveur : une révocation restait invisible jusqu'au rechargement. Le lecteur de l'hôte ne signalait pas non plus la file du salon. Même jour, `pnpm check` : 645 tests sur 645 (106 fichiers), zéro avertissement de lint typé ou Effect, format conforme, contrat valide. Pas de changement serveur, donc pas de nouvelle passe de conformité.
 
 Captures : `/tmp/sonar-e2e-shots` (curatées dans `docs/screens/`).

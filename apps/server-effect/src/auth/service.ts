@@ -31,17 +31,28 @@ export const toPublicUser = (row: users.UserRow): PublicUser => ({
   scrobbling: { enabled: false, lastfmConnected: false, listenbrainzConnected: false },
 });
 
-const validateCredentials = (
+export const validatePassword = (
+  password: string,
+): Effect.Effect<void, ReturnType<typeof httpError>> =>
+  password.length < 1 || password.length > 256
+    ? Effect.fail(httpError(422, "invalid_body", "password must be 1-256 characters"))
+    : Effect.void;
+
+export const validateDisplayName = (
+  displayName: string,
+): Effect.Effect<void, ReturnType<typeof httpError>> =>
+  displayName.length < 1 || displayName.length > 128
+    ? Effect.fail(httpError(422, "invalid_body", "displayName must be 1-128 characters"))
+    : Effect.void;
+
+export const validateCredentials = (
   username: string,
   password: string,
 ): Effect.Effect<void, ReturnType<typeof httpError>> => {
   if (username.length < 1 || username.length > 64) {
     return Effect.fail(httpError(422, "invalid_body", "username must be 1-64 characters"));
   }
-  if (password.length < 1 || password.length > 256) {
-    return Effect.fail(httpError(422, "invalid_body", "password must be 1-256 characters"));
-  }
-  return Effect.void;
+  return validatePassword(password);
 };
 
 const openSession = (input: {
@@ -248,11 +259,7 @@ export const changeProfile = Effect.fn("Auth.changeProfile")(function* (input: {
     yield* users.updatePasswordHash(context.user.id, passwordHash);
   }
   if (input.displayName !== undefined) {
-    if (input.displayName.length < 1 || input.displayName.length > 128) {
-      return yield* Effect.fail(
-        httpError(422, "invalid_body", "displayName must be 1-128 characters"),
-      );
-    }
+    yield* validateDisplayName(input.displayName);
     yield* users.updateDisplayName(context.user.id, input.displayName);
   }
   const record = yield* users.findUserById(context.user.id);

@@ -1,0 +1,102 @@
+import { Effect, Option } from "effect";
+import { SqlClient } from "effect/sql";
+import { httpError } from "../http/problem.ts";
+import { nowIso, uuidv7 } from "../ids.ts";
+import { disconnectPlaybackUser } from "../playback/hub.ts";
+import * as sessions from "../repositories/sessions.ts";
+import * as users from "../repositories/users.ts";
+import { hashPassword } from "./password.ts";
+import { validateCredentials, validateDisplayName, validatePassword } from "./service.ts";
+
+const requireMember = Effect.fn("Members.requireMember")(function* (userId: string) {
+  const record = yield* users.findUserById(userId);
+  if (Option.isNone(record)) {
+    return yield* Effect.fail(httpError(404, "user_not_found", "Unknown account"));
+  }
+  if (record.value.role !== "member") {
+    return yield* Effect.fail(
+      httpError(409, "owner_protected", "The owner account is not managed by this route"),
+    );
+  }
+  return record.value;
+});
+
+const readListedUser = Effect.fn("Members.readListedUser")(function* (userId: string) {
+  const listed = yield* users.findListedUser(userId);
+  if (Option.isNone(listed)) {
+    return yield* Effect.fail(httpError(500, "internal_error", "Account vanished after write"));
+  }
+  return listed.value;
+});
+
+export const createMember = Effect.fn("Members.create")(function* (input: {
+  readonly username: string;
+  readonly password: string;
+  readonly displayName: string | undefined;
+}) {
+  yield* validateCredentials(input.username, input.password);
+  if (input.displayName !== undefined) yield* validateDisplayName(input.displayName);
+  const passwordHash = yield* hashPassword(input.password);
+  const id = uuidv7();
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql.withTransaction(
+    Effect.gen(function* () {
+      const existing = yield* users.findUserByUsername(input.username);
+      if (Option.isSome(existing)) {
+        return yield* Effect.fail(httpError(409, "username_taken", "Username is already used"));
+      }
+      yield* users.insertUser({
+        id,
+        username: input.username,
+        displayName: input.displayName ?? input.username,
+        passwordHash,
+        role: "member",
+        createdAt: nowIso(),
+      });
+    }),
+  );
+  return yield* readListedUser(id);
+});
+
+export const updateMember = Effect.fn("Members.update")(function* (input: {
+  readonly userId: string;
+  readonly displayName: string | undefined;
+  readonly password: string | undefined;
+}) {
+  if (input.displayName === undefined && input.password === undefined) {
+    return yield* Effect.fail(
+      httpError(422, "invalid_body", "displayName or password is required"),
+    );
+  }
+  if (input.displayName !== undefined) yield* validateDisplayName(input.displayName);
+  const passwordHash =
+    input.password === undefined
+      ? undefined
+      : yield* validatePassword(input.password).pipe(Effect.andThen(hashPassword(input.password)));
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql.withTransaction(
+    Effect.gen(function* () {
+      yield* requireMember(input.userId);
+      if (input.displayName !== undefined) {
+        yield* users.updateDisplayName(input.userId, input.displayName);
+      }
+      if (passwordHash !== undefined) {
+        yield* users.updatePasswordHash(input.userId, passwordHash);
+        yield* sessions.revokeUserSessions(input.userId);
+      }
+    }),
+  );
+  if (passwordHash !== undefined) disconnectPlaybackUser(input.userId);
+  return yield* readListedUser(input.userId);
+});
+
+export const deleteMember = Effect.fn("Members.delete")(function* (userId: string) {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql.withTransaction(
+    Effect.gen(function* () {
+      yield* requireMember(userId);
+      yield* users.deleteMember(userId);
+    }),
+  );
+  disconnectPlaybackUser(userId);
+});

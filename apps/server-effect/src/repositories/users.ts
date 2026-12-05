@@ -1,5 +1,5 @@
 import { USER_ROLES, type UserRole } from "@sonar/contract/domain";
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 import { decodeRowOption, decodeRows } from "../db/decode.ts";
 
@@ -101,35 +101,52 @@ export const updatePasswordHash = (id: string, passwordHash: string) =>
     yield* sql`UPDATE users SET password_hash = ${passwordHash} WHERE id = ${id}`;
   });
 
+const selectListedUser = `
+  SELECT u.id, u.username, u.display_name, u.role, u.created_at, u.last_seen_at,
+    CASE WHEN s.lastfm_session_enc IS NULL THEN 0 ELSE 1 END AS lastfm_connected,
+    s.lastfm_username AS lastfm_username,
+    CASE WHEN s.listenbrainz_token_enc IS NULL THEN 0 ELSE 1 END AS listenbrainz_connected,
+    CASE WHEN COALESCE(s.scrobble_lastfm, 0) = 1 OR COALESCE(s.scrobble_listenbrainz, 0) = 1
+         THEN 1 ELSE 0 END AS scrobbling_enabled
+  FROM users u LEFT JOIN user_settings s ON s.user_id = u.id`;
+
+const toListedUser = (row: typeof UserListRowSchema.Type): ListedUser => ({
+  id: row.id,
+  username: row.username,
+  displayName: row.display_name,
+  role: row.role,
+  createdAt: row.created_at,
+  lastSeenAt: row.last_seen_at,
+  scrobbling: {
+    enabled: row.scrobbling_enabled === 1,
+    lastfmConnected: row.lastfm_connected === 1,
+    lastfmUsername: row.lastfm_username,
+    listenbrainzConnected: row.listenbrainz_connected === 1,
+    listenbrainzUsername: null,
+  },
+});
+
 export const listUsers = (input: { readonly limit: number; readonly offset: number }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const rawRows = yield* sql`
-      SELECT u.id, u.username, u.display_name, u.role, u.created_at, u.last_seen_at,
-        CASE WHEN s.lastfm_session_enc IS NULL THEN 0 ELSE 1 END AS lastfm_connected,
-        s.lastfm_username AS lastfm_username,
-        CASE WHEN s.listenbrainz_token_enc IS NULL THEN 0 ELSE 1 END AS listenbrainz_connected,
-        CASE WHEN COALESCE(s.scrobble_lastfm, 0) = 1 OR COALESCE(s.scrobble_listenbrainz, 0) = 1
-             THEN 1 ELSE 0 END AS scrobbling_enabled
-      FROM users u LEFT JOIN user_settings s ON s.user_id = u.id
+    const rawRows = yield* sql`${sql.literal(selectListedUser)}
       ORDER BY u.created_at, u.id
       LIMIT ${input.limit} OFFSET ${input.offset}`;
     const rows = yield* decodeRows(UserListRowSchema, rawRows);
     const total = yield* sql<{ total: number }>`SELECT COUNT(*) AS total FROM users`;
-    const items = rows.map((row): ListedUser => ({
-      id: row.id,
-      username: row.username,
-      displayName: row.display_name,
-      role: row.role,
-      createdAt: row.created_at,
-      lastSeenAt: row.last_seen_at,
-      scrobbling: {
-        enabled: row.scrobbling_enabled === 1,
-        lastfmConnected: row.lastfm_connected === 1,
-        lastfmUsername: row.lastfm_username,
-        listenbrainzConnected: row.listenbrainz_connected === 1,
-        listenbrainzUsername: null,
-      },
-    }));
-    return { items, total: total[0]?.total ?? 0 };
+    return { items: rows.map(toListedUser), total: total[0]?.total ?? 0 };
+  });
+
+export const findListedUser = (id: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql`${sql.literal(selectListedUser)} WHERE u.id = ${id}`;
+    const row = yield* decodeRowOption(UserListRowSchema, rows[0]);
+    return Option.map(row, toListedUser);
+  });
+
+export const deleteMember = (id: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`DELETE FROM users WHERE id = ${id} AND role = 'member'`;
   });

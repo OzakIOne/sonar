@@ -11,9 +11,10 @@ import {
   setupAccount,
   type PublicUser,
 } from "../auth/service.ts";
+import { createMember, deleteMember, updateMember } from "../auth/members.ts";
 import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
 import { HttpError, httpError } from "./problem.ts";
-import { requireUser } from "./guards.ts";
+import { requireCsrf, requireOwner, requireUser } from "./guards.ts";
 import { listUsers } from "../repositories/users.ts";
 import { respond } from "./respond.ts";
 import { limitParam, offsetParam } from "./params.ts";
@@ -33,6 +34,17 @@ const UpdateMeRequest = Schema.Struct({
   displayName: Schema.optional(Schema.String),
   currentPassword: Schema.optional(Schema.String),
   newPassword: Schema.optional(Schema.String),
+});
+
+const CreateUserRequest = Schema.Struct({
+  username: Schema.String,
+  password: Schema.String,
+  displayName: Schema.optional(Schema.String),
+});
+
+const UpdateUserRequest = Schema.Struct({
+  displayName: Schema.optional(Schema.String),
+  password: Schema.optional(Schema.String),
 });
 
 const sessionToken = (request: HttpServerRequest.HttpServerRequest, config: ServerConfigShape) =>
@@ -222,6 +234,78 @@ export const listUsersRoute = HttpRouter.add(
   ),
 );
 
+const requireOwnerMutation = Effect.gen(function* () {
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  const config = yield* ServerConfig;
+  const session = yield* requireOwner(request, config);
+  yield* requireCsrf(request, config, session.token);
+  return request;
+});
+
+const readBody = <S extends Schema.Decoder<unknown, never>>(
+  request: HttpServerRequest.HttpServerRequest,
+  schema: S,
+) =>
+  Effect.gen(function* () {
+    const payload = yield* request.json.pipe(
+      Effect.mapError(() => httpError(400, "invalid_body", "Body must be valid JSON")),
+    );
+    return yield* Schema.decodeUnknownEffect(schema)(payload, { onExcessProperty: "error" }).pipe(
+      Effect.mapError(() => httpError(422, "invalid_body", "Invalid account payload")),
+    );
+  });
+
+const userIdOf = (request: HttpServerRequest.HttpServerRequest): string => {
+  const path = new URL(request.url, "http://localhost").pathname;
+  return path.slice(path.lastIndexOf("/") + 1);
+};
+
+export const createUserRoute = HttpRouter.add(
+  "POST",
+  "/api/v1/users",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* requireOwnerMutation;
+      const body = yield* readBody(request, CreateUserRequest);
+      const user = yield* createMember({
+        username: body.username,
+        password: body.password,
+        displayName: body.displayName,
+      });
+      return yield* HttpServerResponse.json(user, { status: 201 });
+    }),
+  ),
+);
+
+export const updateUserRoute = HttpRouter.add(
+  "PATCH",
+  "/api/v1/users/:userId",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* requireOwnerMutation;
+      const body = yield* readBody(request, UpdateUserRequest);
+      const user = yield* updateMember({
+        userId: userIdOf(request),
+        displayName: body.displayName,
+        password: body.password,
+      });
+      return yield* HttpServerResponse.json(user);
+    }),
+  ),
+);
+
+export const deleteUserRoute = HttpRouter.add(
+  "DELETE",
+  "/api/v1/users/:userId",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* requireOwnerMutation;
+      yield* deleteMember(userIdOf(request));
+      return HttpServerResponse.empty({ status: 204 });
+    }),
+  ),
+);
+
 export const logoutRoute = HttpRouter.add(
   "POST",
   "/api/v1/auth/logout",
@@ -253,4 +337,7 @@ export const authRoutes = Layer.mergeAll(
   updateMeRoute,
   logoutRoute,
   listUsersRoute,
+  createUserRoute,
+  updateUserRoute,
+  deleteUserRoute,
 );

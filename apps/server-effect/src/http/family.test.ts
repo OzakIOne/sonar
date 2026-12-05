@@ -1,0 +1,358 @@
+import { randomUUID } from "node:crypto";
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Effect } from "effect";
+import { SqlClient } from "effect/sql";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { databaseLayer } from "../db/database.ts";
+import { runMigrations } from "../db/migrate.ts";
+import { createWebHandler } from "./app.ts";
+import {
+  asStrictRecordArray,
+  csrfOf,
+  jsonRequest as request,
+  readJsonObject,
+  sessionCookie,
+} from "./test-helpers.ts";
+
+interface Session {
+  readonly cookie: string;
+  readonly csrf: string;
+}
+
+interface TestApp {
+  readonly handle: (request: Request) => Promise<Response>;
+  readonly dispose: () => Promise<void>;
+  readonly filename: string;
+  readonly owner: Session;
+  readonly ownerId: string;
+}
+
+const trackId = "00000000-0000-7000-8000-000000000100";
+const otherTrackId = "00000000-0000-7000-8000-000000000101";
+const at = "2026-01-01T00:00:00Z";
+
+const runSql = <A>(filename: string, effect: Effect.Effect<A, unknown, SqlClient.SqlClient>) =>
+  Effect.runPromise(Effect.provide(effect, databaseLayer({ filename })));
+
+const sessionOf = async (response: Response): Promise<Session> => ({
+  cookie: sessionCookie(response),
+  csrf: csrfOf(await readJsonObject(response)),
+});
+
+const idOf = async (response: Response): Promise<string> =>
+  String((await readJsonObject(response))["id"]);
+
+const createApp = async (): Promise<TestApp> => {
+  const filename = join(tmpdir(), `sonar-family-${randomUUID()}.db`);
+  await runSql(filename, runMigrations);
+  const web = createWebHandler({ filename, secret: "test-secret" });
+  const setup = await web.handler(
+    request("POST", "/api/v1/auth/setup", {
+      body: { username: "owner", password: "correct horse" },
+    }),
+  );
+  const body = await readJsonObject(setup.clone());
+  const user = body["user"];
+  const ownerId = typeof user === "object" && user !== null && "id" in user ? String(user.id) : "";
+  return {
+    handle: web.handler,
+    dispose: web.dispose,
+    filename,
+    owner: await sessionOf(setup),
+    ownerId,
+  };
+};
+
+const userColumns = [
+  { table: "sessions", column: "user_id" },
+  { table: "user_settings", column: "user_id" },
+  { table: "playlists", column: "owner_id" },
+  { table: "playlist_items", column: "added_by" },
+  { table: "saved_views", column: "owner_id" },
+  { table: "acquisition_requests", column: "requested_by" },
+  { table: "track_favorites", column: "user_id" },
+  { table: "plays", column: "user_id" },
+  { table: "imports", column: "user_id" },
+  { table: "share_links", column: "created_by" },
+  { table: "playback_players", column: "user_id" },
+  { table: "playback_offers", column: "user_id" },
+];
+
+const seedPrivateRows = (input: { readonly userId: string; readonly label: string }) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const id = (suffix: string) => `${input.label}-${suffix}`;
+    yield* sql`INSERT INTO user_settings (user_id, scrobble_listenbrainz, listenbrainz_token_enc, updated_at)
+      VALUES (${input.userId}, 1, ${"enc"}, ${at})`;
+    yield* sql`INSERT INTO playlists (id, owner_id, name, created_at, updated_at)
+      VALUES (${id("playlist")}, ${input.userId}, ${id("playlist")}, ${at}, ${at})`;
+    yield* sql`INSERT INTO playlist_items (playlist_id, track_id, position, added_by, added_at)
+      VALUES (${id("playlist")}, ${trackId}, 0, ${input.userId}, ${at})`;
+    yield* sql`INSERT INTO saved_views (id, owner_id, name, query, created_at, updated_at)
+      VALUES (${id("view")}, ${input.userId}, 'view', 'special:favorite', ${at}, ${at})`;
+    yield* sql`INSERT INTO acquisition_requests (id, requested_by, provider, provider_id, status, created_at, updated_at)
+      VALUES (${id("acquisition")}, ${input.userId}, 'local', ${id("provider")}, 'done', ${at}, ${at})`;
+    yield* sql`INSERT INTO track_favorites (user_id, track_id, created_at)
+      VALUES (${input.userId}, ${trackId}, ${at})`;
+    yield* sql`INSERT INTO plays (id, user_id, track_id, played_at, duration_played_ms, source, created_at)
+      VALUES (${id("play")}, ${input.userId}, ${trackId}, ${at}, 1000, 'web', ${at})`;
+    yield* sql`INSERT INTO scrobble_outbox (play_id, service) VALUES (${id("play")}, 'listenbrainz')`;
+    yield* sql`INSERT INTO imports (id, user_id, source, status, created_at, updated_at)
+      VALUES (${id("import")}, ${input.userId}, 'ytmusic', 'succeeded', ${at}, ${at})`;
+    yield* sql`INSERT INTO share_links (id, token, created_by, target_type, target_id, created_at)
+      VALUES (${id("share")}, ${id("token")}, ${input.userId}, 'track', ${trackId}, ${at})`;
+    yield* sql`INSERT INTO playback_players (id, user_id, name, proof_hash, created_at)
+      VALUES (${id("player")}, ${input.userId}, 'player', ${id("proof")}, ${at})`;
+    yield* sql`INSERT INTO playback_offers (id, user_id, source_player_id, source_name, state, expires_at, created_at, updated_at)
+      VALUES (${id("offer")}, ${input.userId}, ${id("player")}, 'player', 'offered', ${at}, ${at}, ${at})`;
+  });
+
+const countRows = (userId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const counts: Record<string, number> = {};
+    for (const entry of userColumns) {
+      const rows = yield* sql<{ total: number }>`
+        SELECT COUNT(*) AS total FROM ${sql(entry.table)} WHERE ${sql(entry.column)} = ${userId}`;
+      counts[entry.table] = rows[0]?.total ?? 0;
+    }
+    const outbox = yield* sql<{ total: number }>`
+      SELECT COUNT(*) AS total FROM scrobble_outbox o JOIN plays p ON p.id = o.play_id
+      WHERE p.user_id = ${userId}`;
+    counts["scrobble_outbox"] = outbox[0]?.total ?? 0;
+    const items = yield* sql<{ total: number }>`
+      SELECT COUNT(*) AS total FROM playlist_items i JOIN playlists p ON p.id = i.playlist_id
+      WHERE p.owner_id = ${userId}`;
+    counts["owned_playlist_items"] = items[0]?.total ?? 0;
+    return counts;
+  });
+
+describe("family accounts", () => {
+  let app: TestApp;
+
+  beforeEach(async () => {
+    app = await createApp();
+  });
+
+  afterEach(async () => {
+    await app.dispose();
+    await rm(app.filename, { force: true });
+    await rm(`${app.filename}-wal`, { force: true });
+    await rm(`${app.filename}-shm`, { force: true });
+  });
+
+  const createMember = (body: unknown, session: Partial<Session> = app.owner) =>
+    app.handle(request("POST", "/api/v1/users", { ...session, body }));
+
+  const login = (username: string, password: string) =>
+    app.handle(request("POST", "/api/v1/auth/login", { body: { username, password } }));
+
+  test("the owner creates a member with the setup rules", async () => {
+    const created = await createMember({ username: "lea", password: "first password" });
+    expect(created.status).toBe(201);
+    expect(await readJsonObject(created)).toMatchObject({
+      username: "lea",
+      displayName: "lea",
+      role: "member",
+      lastSeenAt: null,
+      scrobbling: { lastfmConnected: false, listenbrainzConnected: false },
+    });
+
+    const duplicate = await createMember({ username: "LEA", password: "other password" });
+    expect(duplicate.status).toBe(409);
+    expect(await readJsonObject(duplicate)).toMatchObject({ code: "username_taken" });
+    const ownerName = await createMember({ username: "Owner", password: "other password" });
+    expect(ownerName.status).toBe(409);
+
+    for (const body of [
+      { username: "", password: "password" },
+      { username: "x".repeat(65), password: "password" },
+      { username: "tom", password: "" },
+      { username: "tom", password: "x".repeat(257) },
+      { username: "tom", password: "password", displayName: "" },
+      { username: "tom", password: "password", role: "owner" },
+      { username: "tom" },
+    ]) {
+      const invalid = await createMember(body);
+      expect({ body, status: invalid.status }).toEqual({ body, status: 422 });
+    }
+
+    const unreadable = await app.handle(
+      new Request("http://localhost/api/v1/users", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: app.owner.cookie,
+          "x-sonar-csrf": app.owner.csrf,
+        },
+        body: "{",
+      }),
+    );
+    expect(unreadable.status).toBe(400);
+
+    const withoutCsrf = await createMember(
+      { username: "tom", password: "password" },
+      { cookie: app.owner.cookie },
+    );
+    expect(withoutCsrf.status).toBe(403);
+    expect(await readJsonObject(withoutCsrf)).toMatchObject({ code: "csrf_missing" });
+    const anonymous = await createMember({ username: "tom", password: "password" }, {});
+    expect(anonymous.status).toBe(401);
+
+    const memberLogin = await login("lea", "first password");
+    expect(memberLogin.status).toBe(200);
+    expect(await readJsonObject(memberLogin.clone())).toMatchObject({ user: { role: "member" } });
+    const member = await sessionOf(memberLogin);
+    const byMember = await createMember({ username: "tom", password: "password" }, member);
+    expect(byMember.status).toBe(403);
+    expect(await readJsonObject(byMember)).toMatchObject({ code: "forbidden" });
+
+    const listed = await app.handle(request("GET", "/api/v1/users", { cookie: app.owner.cookie }));
+    const items = asStrictRecordArray((await readJsonObject(listed))["items"]);
+    expect(items.map((item) => [item["username"], item["role"]])).toEqual([
+      ["owner", "owner"],
+      ["lea", "member"],
+    ]);
+    expect(items[1]?.["lastSeenAt"]).toEqual(expect.any(String));
+  });
+
+  test("renaming keeps sessions and a password reset revokes only the member", async () => {
+    const memberId = await idOf(
+      await createMember({ username: "lea", password: "first password", displayName: "Léa" }),
+    );
+    const member = await sessionOf(await login("lea", "first password"));
+    const path = `/api/v1/users/${memberId}`;
+
+    const renamed = await app.handle(
+      request("PATCH", path, { ...app.owner, body: { displayName: "Léa M." } }),
+    );
+    expect(renamed.status).toBe(200);
+    expect(await readJsonObject(renamed)).toMatchObject({ id: memberId, displayName: "Léa M." });
+    const stillSignedIn = await app.handle(
+      request("GET", "/api/v1/auth/me", { cookie: member.cookie }),
+    );
+    expect(stillSignedIn.status).toBe(200);
+
+    for (const body of [{}, { displayName: "" }, { password: "" }, { username: "other" }]) {
+      const invalid = await app.handle(request("PATCH", path, { ...app.owner, body }));
+      expect({ body, status: invalid.status }).toEqual({ body, status: 422 });
+    }
+
+    const byMember = await app.handle(
+      request("PATCH", path, { ...member, body: { password: "hijack" } }),
+    );
+    expect(byMember.status).toBe(403);
+
+    const reset = await app.handle(
+      request("PATCH", path, { ...app.owner, body: { password: "second password" } }),
+    );
+    expect(reset.status).toBe(200);
+    const revoked = await app.handle(request("GET", "/api/v1/auth/me", { cookie: member.cookie }));
+    expect(revoked.status).toBe(401);
+    expect((await login("lea", "first password")).status).toBe(401);
+    expect((await login("lea", "second password")).status).toBe(200);
+    const owner = await app.handle(request("GET", "/api/v1/auth/me", { cookie: app.owner.cookie }));
+    expect(owner.status).toBe(200);
+
+    const ownerTarget = await app.handle(
+      request("PATCH", `/api/v1/users/${app.ownerId}`, {
+        ...app.owner,
+        body: { password: "taken over" },
+      }),
+    );
+    expect(ownerTarget.status).toBe(409);
+    expect(await readJsonObject(ownerTarget)).toMatchObject({ code: "owner_protected" });
+    expect((await login("owner", "correct horse")).status).toBe(200);
+
+    const unknown = await app.handle(
+      request("PATCH", "/api/v1/users/00000000-0000-7000-8000-000000000999", {
+        ...app.owner,
+        body: { displayName: "Ghost" },
+      }),
+    );
+    expect(unknown.status).toBe(404);
+    expect(await readJsonObject(unknown)).toMatchObject({ code: "user_not_found" });
+  });
+
+  test("deleting a member removes its private rows without touching the owner", async () => {
+    const memberId = await idOf(
+      await createMember({ username: "lea", password: "first password" }),
+    );
+    const member = await sessionOf(await login("lea", "first password"));
+    await runSql(
+      app.filename,
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`INSERT INTO tracks (id, title, duration_ms, path, format, added_at, updated_at)
+          VALUES (${trackId}, 'Nuit Blanche', 1000, '/tmp/family-1.flac', 'flac', ${at}, ${at}),
+                 (${otherTrackId}, 'Soleil', 1000, '/tmp/family-2.flac', 'flac', ${at}, ${at})`;
+        yield* seedPrivateRows({ userId: app.ownerId, label: "owner" });
+        yield* seedPrivateRows({ userId: memberId, label: "member" });
+        yield* sql`INSERT INTO playlist_items (playlist_id, track_id, position, added_by, added_at)
+          VALUES ('owner-playlist', ${otherTrackId}, 1, ${memberId}, ${at})`;
+      }),
+    );
+    const linkedColumns = await runSql(
+      app.filename,
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        return yield* sql<{ table_name: string; column_name: string }>`
+          SELECT m.name AS table_name, f."from" AS column_name
+          FROM sqlite_master m, pragma_foreign_key_list(m.name) f
+          WHERE m.type = 'table' AND f."table" = 'users'
+          ORDER BY m.name`;
+      }),
+    );
+    expect(
+      linkedColumns.map((row) => ({ table: row.table_name, column: row.column_name })),
+    ).toEqual(expect.arrayContaining(userColumns.map((entry) => expect.objectContaining(entry))));
+    expect(linkedColumns).toHaveLength(userColumns.length);
+
+    const ownerBefore = await runSql(app.filename, countRows(app.ownerId));
+    const memberBefore = await runSql(app.filename, countRows(memberId));
+    expect(Object.values(memberBefore).every((total) => total > 0)).toBe(true);
+
+    const ownerTarget = await app.handle(
+      request("DELETE", `/api/v1/users/${app.ownerId}`, app.owner),
+    );
+    expect(ownerTarget.status).toBe(409);
+    expect(await readJsonObject(ownerTarget)).toMatchObject({ code: "owner_protected" });
+    const byMember = await app.handle(request("DELETE", `/api/v1/users/${memberId}`, member));
+    expect(byMember.status).toBe(403);
+
+    const deleted = await app.handle(request("DELETE", `/api/v1/users/${memberId}`, app.owner));
+    expect(deleted.status).toBe(204);
+    expect(await deleted.text()).toBe("");
+
+    const memberAfter = await runSql(app.filename, countRows(memberId));
+    expect(Object.values(memberAfter).every((total) => total === 0)).toBe(true);
+    expect(await runSql(app.filename, countRows(app.ownerId))).toEqual(ownerBefore);
+    const integrity = await runSql(
+      app.filename,
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const orphans = yield* sql`SELECT * FROM pragma_foreign_key_check`;
+        const unattributed = yield* sql<{ total: number }>`
+          SELECT COUNT(*) AS total FROM playlist_items
+          WHERE playlist_id = 'owner-playlist' AND added_by IS NULL`;
+        const tracks = yield* sql<{ total: number }>`SELECT COUNT(*) AS total FROM tracks`;
+        return {
+          orphans: orphans.length,
+          unattributed: unattributed[0]?.total,
+          tracks: tracks[0]?.total,
+        };
+      }),
+    );
+    expect(integrity).toEqual({ orphans: 0, unattributed: 1, tracks: 2 });
+
+    const revoked = await app.handle(request("GET", "/api/v1/auth/me", { cookie: member.cookie }));
+    expect(revoked.status).toBe(401);
+    expect((await login("lea", "first password")).status).toBe(401);
+    const again = await app.handle(request("DELETE", `/api/v1/users/${memberId}`, app.owner));
+    expect(again.status).toBe(404);
+    const listed = await app.handle(request("GET", "/api/v1/users", { cookie: app.owner.cookie }));
+    expect(await readJsonObject(listed)).toMatchObject({ total: 1 });
+  });
+});

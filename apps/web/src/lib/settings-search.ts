@@ -1,5 +1,6 @@
 export type SettingsItemId =
   | "account"
+  | "family.accounts"
   | "playback.autoplay"
   | "playback.sleepTimer"
   | "playback.notifications"
@@ -20,6 +21,7 @@ export type SettingsItemId =
 interface SettingsSearchEntry {
   readonly id: SettingsItemId;
   readonly keywords: ReadonlyArray<string>;
+  readonly ownerOnly?: true;
 }
 
 export const SETTINGS_SEARCH_ENTRIES: ReadonlyArray<SettingsSearchEntry> = [
@@ -39,6 +41,23 @@ export const SETTINGS_SEARCH_ENTRIES: ReadonlyArray<SettingsSearchEntry> = [
       "session",
       "utilisateur",
       "appareil",
+    ],
+  },
+  {
+    id: "family.accounts",
+    ownerOnly: true,
+    keywords: [
+      "famille",
+      "family",
+      "comptes",
+      "accounts",
+      "membres",
+      "members",
+      "utilisateurs",
+      "users",
+      "enfants",
+      "mot de passe",
+      "password",
     ],
   },
   {
@@ -199,6 +218,7 @@ export const SETTINGS_SEARCH_ENTRIES: ReadonlyArray<SettingsSearchEntry> = [
   },
   {
     id: "library.imports",
+    ownerOnly: true,
     keywords: ["bibliotheque", "library", "imports", "import", "youtube music", "ytm", "playlists"],
   },
   {
@@ -216,6 +236,7 @@ export const SETTINGS_SEARCH_ENTRIES: ReadonlyArray<SettingsSearchEntry> = [
   },
   {
     id: "library.export",
+    ownerOnly: true,
     keywords: [
       "bibliotheque",
       "library",
@@ -249,20 +270,22 @@ export const normalizeSettingsQuery = (value: string): string =>
 
 const NORMALIZED_INDEX: ReadonlyArray<{
   readonly id: SettingsItemId;
+  readonly ownerOnly: boolean;
   readonly haystack: string;
 }> = SETTINGS_SEARCH_ENTRIES.map((entry) => ({
   id: entry.id,
+  ownerOnly: entry.ownerOnly === true,
   haystack: normalizeSettingsQuery(entry.keywords.join(" ")),
 }));
 
-export const visibleSettingsItems = (query: string): ReadonlySet<SettingsItemId> => {
-  const normalized = normalizeSettingsQuery(query);
-  if (normalized === "") {
-    return new Set(SETTINGS_SEARCH_ENTRIES.map((entry) => entry.id));
-  }
-  const tokens = normalized.split(" ");
+export const visibleSettingsItems = (
+  query: string,
+  viewer: { readonly owner: boolean },
+): ReadonlySet<SettingsItemId> => {
+  const tokens = normalizeSettingsQuery(query).split(" ");
   const matched = new Set<SettingsItemId>();
   for (const item of NORMALIZED_INDEX) {
+    if (item.ownerOnly && !viewer.owner) continue;
     if (tokens.every((token) => item.haystack.includes(token))) {
       matched.add(item.id);
     }

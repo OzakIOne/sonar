@@ -120,7 +120,7 @@ test("scene: settings shows Account, Playback, Scrobble, Library, Extensions, Ab
           .toExist()
           .subscription(
             "settings-session",
-            SettingsPageMessage.ChangedSession({ username: "owner" }),
+            SettingsPageMessage.ChangedSession({ username: "owner", owner: true }),
           )
           .expect(Locator.text("Connecté en tant que owner"))
           .toExist()
@@ -215,6 +215,40 @@ test("scene: settings search filters sections and supports clear and empty-state
           .expect(Locator.text("Lecture"))
           .toExist()
           .expect(Locator.text("Bibliothèque"))
+          .toExist();
+      }),
+    ),
+  );
+});
+
+test("scene: only the owner sees Family, imports and the library export", async () => {
+  await Effect.runPromise(
+    withRouter(
+      Effect.gen(function* () {
+        const s = yield* HtmlScene.make(SettingsPage, {});
+        s.loaded("status", status)
+          .loaded("version", { version: "1.0.0" })
+          .subscription(
+            "settings-session",
+            SettingsPageMessage.ChangedSession({ username: "lea", owner: false }),
+          )
+          .expect(HtmlLocator.role("heading", { name: "Famille" }))
+          .toBeAbsent()
+          .expect(HtmlLocator.role("button", { name: "Exporter" }))
+          .toBeAbsent()
+          .expect(Locator.attr("href", "/imports"))
+          .toBeAbsent()
+          .expect(Locator.attr("href", "/offline"))
+          .toExist()
+          .subscription(
+            "settings-session",
+            SettingsPageMessage.ChangedSession({ username: "owner", owner: true }),
+          )
+          .expect(HtmlLocator.role("heading", { name: "Famille" }))
+          .toExist()
+          .expect(HtmlLocator.role("button", { name: "Exporter" }))
+          .toExist()
+          .expect(Locator.attr("href", "/imports"))
           .toExist();
       }),
     ),

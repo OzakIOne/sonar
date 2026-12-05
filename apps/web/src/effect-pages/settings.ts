@@ -17,6 +17,7 @@ import {
   settingsLayer,
 } from "./queries.ts";
 import { SettingsEqualizer } from "./settings-equalizer.ts";
+import { SettingsFamily } from "./settings-family.ts";
 import { SettingsAutoplay } from "./settings-autoplay.ts";
 import { SettingsNormalization } from "./settings-normalization.ts";
 import { SettingsNotifications } from "./settings-notifications.ts";
@@ -78,7 +79,7 @@ export const ScrobblingValidation = Validation.make(
 );
 
 export const SettingsPageMessage = UiSchema.TaggedEnum({
-  ChangedSession: { username: Schema.NullOr(Schema.String) },
+  ChangedSession: { username: Schema.NullOr(Schema.String), owner: Schema.Boolean },
   UpdatedSearch: { query: Schema.String },
   ClickedClearSearch: {},
   ClickedSignOut: {},
@@ -244,6 +245,7 @@ const SettingsPageDef = Html.component({
   name: "SettingsPage",
   model: Schema.Struct({
     username: Schema.NullOr(Schema.String),
+    owner: Schema.Boolean,
     searchQuery: Schema.String,
     form: ScrobblingValidation.State,
     lastfmUnavailable: Schema.Boolean,
@@ -259,12 +261,13 @@ const SettingsPageDef = Html.component({
 const SettingsPageNoDeps = SettingsPageDef.make({
   init: () => ({
     username: null,
+    owner: false,
     searchQuery: "",
     form: ScrobblingValidation.init({ token: Redacted.make("") }),
     lastfmUnavailable: false,
   }),
   update: {
-    ChangedSession: ($, { username }) => $.evolve({ username }),
+    ChangedSession: ($, { username, owner }) => $.evolve({ username, owner }),
     UpdatedSearch: ($, { query }) => $.evolve({ searchQuery: query }),
     ClickedClearSearch: ($) => $.evolve({ searchQuery: "" }),
     ClickedSignOut: ($) => $.run(SignOutCommand.make()),
@@ -323,7 +326,10 @@ const SettingsPageNoDeps = SettingsPageDef.make({
       "settings-session",
       session.changes.pipe(
         Stream.map(({ user }) =>
-          SettingsPageMessage.ChangedSession({ username: user?.username ?? null }),
+          SettingsPageMessage.ChangedSession({
+            username: user?.username ?? null,
+            owner: user?.role === "owner",
+          }),
         ),
       ),
     ),
@@ -336,10 +342,11 @@ const SettingsPageNoDeps = SettingsPageDef.make({
       onFailure: () => t("settings.about.unknown"),
       onSuccess: ({ value }) => `v${value.version}`,
     });
-    const visible = visibleSettingsItems(model.searchQuery);
+    const visible = visibleSettingsItems(model.searchQuery, { owner: model.owner });
     const trimmedSearch = model.searchQuery.trim();
     const isFiltering = trimmedSearch.length > 0;
     const showAccount = visible.has("account");
+    const showFamily = visible.has("family.accounts");
     const showPlayback = hasAnySetting(visible, [
       "playback.autoplay",
       "playback.sleepTimer",
@@ -453,6 +460,19 @@ const SettingsPageNoDeps = SettingsPageDef.make({
                             .children(t("auth.signOut")),
                         ),
                 ),
+            ),
+        showFamily &&
+          h.section
+            .class("settings-section")
+            .attr("aria-labelledby", "family-title")
+            .children(
+              h.div
+                .class("settings-section-head")
+                .children(
+                  h.h2.attr("id", "family-title").children(t("family.title")),
+                  h.p.class("muted").children(t("family.hint")),
+                ),
+              SettingsFamily(h, {}),
             ),
         showPlayback &&
           h.div

@@ -10,7 +10,7 @@ import * as browse from "./browse.ts";
 import * as media from "./media.ts";
 import type { SubsonicObject, SubsonicParams } from "./model.ts";
 
-export interface SubsonicMethodContext {
+interface SubsonicMethodContext {
   readonly params: SubsonicParams;
   readonly user: UserRow;
   readonly config: ServerConfigShape;

@@ -69,6 +69,11 @@ const handleSubsonic = Effect.gen(function* () {
     }
     const name = methodNameOf(url);
     if (isPublicMethod(name)) return reply(yield* publicSubsonicMethods[name]());
+    const user = yield* authenticateSubsonic({
+      params,
+      ip: Option.getOrNull(request.remoteAddress),
+      secret: config.secret,
+    });
     const method = Object.hasOwn(subsonicMethods, name) ? subsonicMethods[name] : undefined;
     if (method === undefined) {
       return yield* Effect.fail(
@@ -78,22 +83,15 @@ const handleSubsonic = Effect.gen(function* () {
         }),
       );
     }
-    const user = yield* authenticateSubsonic({
-      params,
-      ip: Option.getOrNull(request.remoteAddress),
-      secret: config.secret,
-    });
     return reply(yield* method({ params, user, config, request }));
   });
-  return yield* dispatch.pipe(
-    Effect.catch((error) =>
-      asSubsonicError(error).pipe(
-        Effect.map((subsonic) =>
-          subsonicFailure({ format, serverVersion: config.version, error: subsonic }),
-        ),
+  const failure = (error: unknown) =>
+    asSubsonicError(error).pipe(
+      Effect.map((subsonic) =>
+        subsonicFailure({ format, serverVersion: config.version, error: subsonic }),
       ),
-    ),
-  );
+    );
+  return yield* dispatch.pipe(Effect.catch(failure), Effect.catchDefect(failure));
 });
 
 export const subsonicRoutes = Layer.mergeAll(

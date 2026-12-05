@@ -24,20 +24,14 @@ const ALBUM_ORDERS: Record<AlbumListOrder, string> = {
   yearDescending: "year DESC, sort_title COLLATE NOCASE ASC, id ASC",
 };
 
-const GENRE_TRACKS = `
-  SELECT tt.track_id FROM track_tags tt WHERE tt.tag_id = :tag
-  UNION SELECT tr.id FROM tracks tr JOIN album_tags at ON at.album_id = tr.album_id WHERE at.tag_id = :tag
-  UNION SELECT tr.id FROM tracks tr JOIN track_artists ta ON ta.track_id = tr.id
-    JOIN artist_tags at2 ON at2.artist_id = ta.artist_id WHERE at2.tag_id = :tag`;
-
 const IdRow = Schema.Struct({ id: Schema.String });
 
-const genreTracksFor = (sql: SqlClient.SqlClient, tagId: string | null) =>
-  sql.unsafe(`SELECT track_id FROM (${GENRE_TRACKS.replaceAll(":tag", "?")})`, [
-    tagId,
-    tagId,
-    tagId,
-  ]);
+const genreTracksFor = (sql: SqlClient.SqlClient, tagId: string | null) => sql`
+  SELECT tt.track_id FROM track_tags tt WHERE tt.tag_id = ${tagId}
+  UNION SELECT tr.id FROM tracks tr JOIN album_tags at ON at.album_id = tr.album_id
+    WHERE at.tag_id = ${tagId}
+  UNION SELECT tr.id FROM tracks tr JOIN track_artists ta ON ta.track_id = tr.id
+    JOIN artist_tags at2 ON at2.artist_id = ta.artist_id WHERE at2.tag_id = ${tagId}`;
 
 export const albumIdsForList = Effect.fn("SubsonicRepository.albumIdsForList")(function* (input: {
   readonly order: AlbumListOrder;
@@ -255,10 +249,10 @@ export const findGenreTagId = Effect.fn("SubsonicRepository.findGenreTagId")(fun
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql`
     SELECT t.id FROM tags t JOIN facets f ON f.id = t.facet_id
-    WHERE f.key = 'genre'
+    WHERE f.key = 'genre' AND t.hidden = 0
       AND (t.name = ${name} COLLATE NOCASE OR t.slug = ${name}
         OR t.id IN (SELECT tag_id FROM tag_aliases WHERE alias = ${name} COLLATE NOCASE))
-    ORDER BY t.hidden ASC LIMIT 1`;
+    LIMIT 1`;
   return Option.map(yield* decodeRowOption(IdRow, rows[0]), (row) => row.id);
 });
 
@@ -314,13 +308,22 @@ export const replaceManualPlaylistItems = Effect.fn("SubsonicRepository.replaceP
   }) {
     const sql = yield* SqlClient.SqlClient;
     const timestamp = nowIso();
+    const encoded = JSON.stringify(input.trackIds);
     yield* sql.withTransaction(
       Effect.gen(function* () {
-        yield* sql`DELETE FROM playlist_items WHERE playlist_id = ${input.playlistId}`;
+        const owned = yield* sql`
+          SELECT id FROM playlists
+          WHERE id = ${input.playlistId} AND owner_id = ${input.ownerId} AND mode = 'manual'`;
+        if (owned.length === 0) return;
+        yield* sql`
+          DELETE FROM playlist_items
+          WHERE playlist_id = ${input.playlistId}
+            AND track_id NOT IN (SELECT value FROM json_each(${encoded}))`;
         yield* sql`
           INSERT INTO playlist_items (playlist_id, track_id, position, origin, added_by, added_at)
           SELECT ${input.playlistId}, value, key, 'manual', ${input.ownerId}, ${timestamp}
-          FROM json_each(${JSON.stringify(input.trackIds)})`;
+          FROM json_each(${encoded}) WHERE true
+          ON CONFLICT (playlist_id, track_id) DO UPDATE SET position = excluded.position`;
         yield* sql`
           UPDATE playlists SET updated_at = ${timestamp}
           WHERE id = ${input.playlistId} AND owner_id = ${input.ownerId}`;

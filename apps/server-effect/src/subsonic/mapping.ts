@@ -25,7 +25,7 @@ const yearOf = (input: {
   return Number.isInteger(parsed) ? parsed : undefined;
 };
 
-export interface TrackExtra {
+interface TrackExtra {
   readonly album_year: number | null;
   readonly starred_at: string | null;
 }
@@ -117,7 +117,7 @@ export const toArtistId3 = (artist: ArtistDto): SubsonicObject => ({
   sortName: artist.sortName,
 });
 
-export const indexLetterOf = (sortName: string): string => {
+const indexLetterOf = (sortName: string): string => {
   const letter = sortName
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")

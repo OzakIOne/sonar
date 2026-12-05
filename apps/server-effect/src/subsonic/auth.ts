@@ -7,6 +7,8 @@ import { secretsMatch, subsonicPasswordOf, userIdForApiKey } from "./credentials
 import { SubsonicErrorCode, subsonicError, type SubsonicParams } from "./model.ts";
 
 const HEX_PATTERN = /^(?:[0-9a-f]{2})+$/i;
+const UNKNOWN_USER_HASH =
+  "scrypt$c29uYXItc3Vic29uaWMtZHVtbXk=$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==";
 
 const plainPassword = (raw: string): string | null => {
   if (!raw.startsWith("enc:")) return raw;
@@ -82,11 +84,13 @@ export const authenticateSubsonic = Effect.fn("Subsonic.authenticate")(function*
         "Multiple conflicting authentication mechanisms provided",
       );
     }
-    return yield* withRateLimit(
-      `subsonic:${ip}:apikey`,
-      userIdForApiKey({ apiKey, secret: input.secret }).pipe(Effect.flatMap(findUser)),
-      () => subsonicError(SubsonicErrorCode.invalidApiKey, "Invalid API key"),
+    const user = yield* userIdForApiKey({ apiKey, secret: input.secret }).pipe(
+      Effect.flatMap(findUser),
     );
+    if (Option.isNone(user)) {
+      return yield* subsonicError(SubsonicErrorCode.invalidApiKey, "Invalid API key");
+    }
+    return user.value;
   }
   if (username === undefined || username.length === 0) {
     return yield* subsonicError(
@@ -106,7 +110,8 @@ export const authenticateSubsonic = Effect.fn("Subsonic.authenticate")(function*
       "Required parameter is missing: p or t",
     );
   }
-  if (token !== undefined && params.first("s") === undefined) {
+  const salt = params.first("s");
+  if (token !== undefined && (salt === undefined || salt.length === 0)) {
     return yield* subsonicError(
       SubsonicErrorCode.missingParameter,
       "Required parameter is missing: s",
@@ -116,7 +121,10 @@ export const authenticateSubsonic = Effect.fn("Subsonic.authenticate")(function*
     `subsonic:${ip}:${username.toLowerCase()}`,
     Effect.gen(function* () {
       const user = yield* users.findUserByUsername(username);
-      if (Option.isNone(user)) return Option.none<users.UserRow>();
+      if (Option.isNone(user)) {
+        if (password !== undefined) yield* verifyPassword(password, UNKNOWN_USER_HASH);
+        return Option.none<users.UserRow>();
+      }
       const valid = yield* verifySecret({ user: user.value, secret: input.secret, params });
       return valid ? user : Option.none<users.UserRow>();
     }),

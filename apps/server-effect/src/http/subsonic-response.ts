@@ -7,7 +7,7 @@ import type {
   SubsonicValue,
 } from "../subsonic/model.ts";
 
-export const SUBSONIC_API_VERSION = "1.16.1";
+const SUBSONIC_API_VERSION = "1.16.1";
 
 type SubsonicFormat = "xml" | "json" | "jsonp";
 

@@ -1,5 +1,5 @@
 import { Effect, FileSystem, Option } from "effect";
-import type { HttpServerRequest } from "effect/http";
+import { type HttpServerRequest, HttpServerResponse } from "effect/http";
 import type { ServerConfigShape } from "../auth/server-config.ts";
 import { getTrackLyrics } from "../library/lyrics.ts";
 import { serveFile } from "../media/serve.ts";
@@ -23,9 +23,11 @@ type StreamPlan =
   | { readonly kind: "transcode"; readonly format: TranscodeFormat; readonly bitrate: number };
 
 const DEFAULT_TRANSCODE_KBPS = 256;
+const COVER_SIZES = [64, 128, 256, 512, 1024];
+const MAX_COVER_SIZE = 1024;
 const OPUS_FORMATS = new Set(["opus", "ogg"]);
 
-export const planStream = (input: {
+const planStream = (input: {
   readonly format: string | undefined;
   readonly maxBitRate: number;
   readonly sourceKbps: number | null;
@@ -76,7 +78,7 @@ export const stream = Effect.fn("Subsonic.stream")(function* (context: MediaCont
   const maxBitRate = yield* integerParam(context.params, {
     name: "maxBitRate",
     min: 0,
-    max: 320,
+    max: 100_000,
   });
   const plan = planStream({
     format: context.params.first("format"),
@@ -118,7 +120,11 @@ export const getCoverArt = Effect.fn("Subsonic.getCoverArt")(function* (context:
   const id = yield* requiredParam(context.params, "id");
   const blob = yield* repository.coverBlobFor(id);
   if (Option.isNone(blob)) return yield* notFound("Cover art");
-  const size = yield* integerParam(context.params, { name: "size", min: 16, max: 2048 });
+  const requested = yield* integerParam(context.params, { name: "size", min: 16, max: 2048 });
+  const size = Option.map(
+    requested,
+    (value) => COVER_SIZES.find((candidate) => candidate >= value) ?? MAX_COVER_SIZE,
+  );
   const image = Option.isNone(size)
     ? {
         path: blob.value.path,
@@ -133,7 +139,7 @@ export const getCoverArt = Effect.fn("Subsonic.getCoverArt")(function* (context:
         cacheDir: context.config.cacheDir,
         ffmpegPath: context.config.ffmpegPath,
       });
-  return yield* serveFile({
+  const response = yield* serveFile({
     method: context.request.method,
     path: image.path,
     size: image.size,
@@ -142,6 +148,7 @@ export const getCoverArt = Effect.fn("Subsonic.getCoverArt")(function* (context:
     rangeHeader: undefined,
     ifNoneMatch: context.request.headers["if-none-match"],
   });
+  return HttpServerResponse.setHeader(response, "x-content-type-options", "nosniff");
 });
 
 export const getLyricsBySongId = Effect.fn("Subsonic.getLyricsBySongId")(function* (

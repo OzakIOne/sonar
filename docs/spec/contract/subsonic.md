@@ -46,7 +46,7 @@ Erreur (HTTP 200) :
 | Code | Cas |
 | --- | --- |
 | 0 | Méthode inconnue, `jsonp`, étoile d'album ou d'artiste, format de paramètre invalide |
-| 10 | Paramètre requis manquant (identifiants compris) |
+| 10 | Paramètre requis manquant (identifiants compris, `byYear` sans `fromYear` et `toYear`) |
 | 40 | Identifiants refusés, ou trop d'échecs (message `Too many failed attempts`) |
 | 43 | `apiKey` avec `u`, `t` ou `p`, ou `p` avec `t` |
 | 44 | `apiKey` inconnu ou révoqué |
@@ -61,7 +61,7 @@ Erreur (HTTP 200) :
 | `u` + `t` + `s` | Mot de passe Subsonic du compte : `t = md5(motDePasse + s)` en hexadécimal |
 | `u` + `p` | Mot de passe Subsonic, sinon mot de passe de connexion ; `p` en clair ou `enc:` + hexadécimal UTF-8 |
 
-`getOpenSubsonicExtensions` ne demande pas d'authentification.
+`getOpenSubsonicExtensions` ne demande pas d'authentification. Une méthode inconnue répond 0 seulement après une authentification valide. Un `s` vide compte comme absent (10).
 
 ## Méthodes prises en charge
 
@@ -84,7 +84,7 @@ Erreur (HTTP 200) :
 | `getSongsByGenre` | `genre`, `count` (10, max 500), `offset` | `songsByGenre.song[]` | nom ou alias du tag, sans casse |
 | `stream` | `id`, `maxBitRate`, `format` | audio | voir Flux |
 | `download` | `id` | fichier original | `Content-Disposition: attachment` |
-| `getCoverArt` | `id`, `size` | image | album, piste, artiste (image), playlist ou pochette ; `size` 16..2048, JPEG redimensionné |
+| `getCoverArt` | `id`, `size` | image | album, piste, artiste (image), playlist ou pochette ; `size` 16..2048 arrondi à 64/128/256/512/1024, JPEG |
 | `getLyricsBySongId` | `id` | `lyricsList.structuredLyrics[]` | `lang: "und"`, vide si aucune parole |
 | `star` / `unstar` | `id` (répété) | enveloppe vide | pistes seulement ; `albumId`/`artistId` → 0 |
 | `getStarred2` | — | `starred2 { artist[], album[], song[] }` | `artist` et `album` toujours vides |

@@ -138,11 +138,8 @@ const yearRange = (params: SubsonicParams) =>
   Effect.gen(function* () {
     const from = yield* integerParam(params, { name: "fromYear", min: 0, max: 9999 });
     const to = yield* integerParam(params, { name: "toYear", min: 0, max: 9999 });
-    if (Option.isNone(from) && Option.isNone(to)) return null;
-    return {
-      from: Option.getOrElse(from, () => 0),
-      to: Option.getOrElse(to, () => 9999),
-    };
+    if (Option.isNone(from) || Option.isNone(to)) return null;
+    return { from: from.value, to: to.value };
   });
 
 const genreTagOf = (params: SubsonicParams) =>
@@ -177,7 +174,7 @@ const albumOrderOf = (input: {
       if (input.years === null) {
         return yield* subsonicError(
           SubsonicErrorCode.missingParameter,
-          "Required parameter is missing: fromYear",
+          "Required parameters are missing: fromYear and toYear",
         );
       }
       return input.years.from <= input.years.to ? YEAR_ASCENDING : YEAR_DESCENDING;

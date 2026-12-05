@@ -52,7 +52,7 @@ La surface Subsonic vit sous `/rest` ([ADR-0018](adr/0018-subsonic-api.md), [con
 
 Le mot de passe Subsonic circule dans l'URL (`p`, `apiKey`) ou sous forme de jeton rejouable (`t`, `s`) : exposez `/rest` uniquement en HTTPS hors du réseau local. Les identifiants ne sont ni journalisés ni tracés. Dix échecs en 15 minutes depuis une même adresse bloquent l'identifiant concerné, comme la connexion web.
 
-Changer `SONAR_SECRET` rend tous les mots de passe Subsonic illisibles : chaque compte doit en générer un nouveau.
+Changer `SONAR_SECRET` rend tous les mots de passe Subsonic illisibles : chaque compte doit en générer un nouveau. Le mot de passe Subsonic survit au changement du mot de passe de connexion : après une compromission, régénérez-le aussi.
 
 ## Sauvegarde
 

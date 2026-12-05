@@ -3,31 +3,43 @@ import {
   createDecipheriv,
   createHash,
   createHmac,
+  hkdfSync,
   randomBytes,
   timingSafeEqual,
 } from "node:crypto";
 import { Clock, Effect, Option } from "effect";
 import * as credentials from "../repositories/subsonic-credentials.ts";
 
-export const SUBSONIC_REST_PATH = "/rest";
+const SUBSONIC_REST_PATH = "/rest";
+
+const derivedKey = (input: { readonly secret: string; readonly purpose: string }): Buffer =>
+  Buffer.from(hkdfSync("sha256", input.secret, "sonar-subsonic", input.purpose, 32));
 
 const encryptionKey = (secret: string): Buffer =>
-  createHash("sha256").update(`sonar-subsonic\0${secret}`).digest();
+  derivedKey({ secret, purpose: "password-encryption" });
 
-const apiKeyHashKey = (secret: string): Buffer =>
-  createHash("sha256").update(`sonar-subsonic-api-key\0${secret}`).digest();
+const apiKeyHashKey = (secret: string): Buffer => derivedKey({ secret, purpose: "api-key-index" });
 
 const apiKeyHashOf = (input: { readonly secret: string; readonly apiKey: string }): string =>
   createHmac("sha256", apiKeyHashKey(input.secret)).update(input.apiKey).digest("hex");
 
-const encrypt = (input: { readonly secret: string; readonly plaintext: string }): string => {
+const encrypt = (input: {
+  readonly secret: string;
+  readonly userId: string;
+  readonly plaintext: string;
+}): string => {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", encryptionKey(input.secret), iv);
+  cipher.setAAD(Buffer.from(input.userId, "utf8"));
   const encrypted = Buffer.concat([cipher.update(input.plaintext, "utf8"), cipher.final()]);
   return [iv, cipher.getAuthTag(), encrypted].map((part) => part.toString("base64")).join(":");
 };
 
-const decrypt = (input: { readonly secret: string; readonly payload: string }): string | null => {
+const decrypt = (input: {
+  readonly secret: string;
+  readonly userId: string;
+  readonly payload: string;
+}): string | null => {
   const [ivPart, tagPart, dataPart] = input.payload.split(":");
   if (ivPart === undefined || tagPart === undefined || dataPart === undefined) return null;
   try {
@@ -36,6 +48,7 @@ const decrypt = (input: { readonly secret: string; readonly payload: string }): 
       encryptionKey(input.secret),
       Buffer.from(ivPart, "base64"),
     );
+    decipher.setAAD(Buffer.from(input.userId, "utf8"));
     decipher.setAuthTag(Buffer.from(tagPart, "base64"));
     return Buffer.concat([
       decipher.update(Buffer.from(dataPart, "base64")),
@@ -76,7 +89,7 @@ export const rotateSubsonicPassword = Effect.fn("Subsonic.rotatePassword")(funct
   const createdAt = isoSeconds(yield* Clock.currentTimeMillis);
   yield* credentials.replaceSubsonicCredential({
     userId: input.user.id,
-    passwordEnc: encrypt({ secret: input.secret, plaintext: password }),
+    passwordEnc: encrypt({ secret: input.secret, userId: input.user.id, plaintext: password }),
     apiKeyHash: apiKeyHashOf({ secret: input.secret, apiKey: password }),
     createdAt,
   });
@@ -95,7 +108,9 @@ export const subsonicPasswordOf = Effect.fn("Subsonic.passwordOf")(function* (in
 }) {
   const stored = yield* credentials.findSubsonicCredential(input.userId);
   if (Option.isNone(stored)) return Option.none<string>();
-  return Option.fromNullOr(decrypt({ secret: input.secret, payload: stored.value.password_enc }));
+  return Option.fromNullOr(
+    decrypt({ secret: input.secret, userId: input.userId, payload: stored.value.password_enc }),
+  );
 });
 
 export const userIdForApiKey = Effect.fn("Subsonic.userIdForApiKey")(function* (input: {
@@ -106,7 +121,11 @@ export const userIdForApiKey = Effect.fn("Subsonic.userIdForApiKey")(function* (
     apiKeyHashOf({ secret: input.secret, apiKey: input.apiKey }),
   );
   if (Option.isNone(stored)) return Option.none<string>();
-  const password = decrypt({ secret: input.secret, payload: stored.value.password_enc });
+  const password = decrypt({
+    secret: input.secret,
+    userId: stored.value.user_id,
+    payload: stored.value.password_enc,
+  });
   if (password === null || !secretsMatch(password, input.apiKey)) return Option.none<string>();
   return Option.some(stored.value.user_id);
 });

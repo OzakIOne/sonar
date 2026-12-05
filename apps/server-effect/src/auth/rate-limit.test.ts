@@ -7,7 +7,13 @@ import { TestClock } from "effect/testing";
 import { afterEach, describe, expect, test } from "vitest";
 import { databaseLayer } from "../db/database.ts";
 import { runMigrations } from "../db/migrate.ts";
-import { loginAccount, resetLoginAttempts, setupAccount } from "./service.ts";
+import {
+  isRateLimited,
+  loginAccount,
+  recordAuthFailure,
+  resetLoginAttempts,
+  setupAccount,
+} from "./service.ts";
 
 describe("auth rate limiter (TestClock)", () => {
   let dbPath = "";
@@ -77,5 +83,16 @@ describe("auth rate limiter (TestClock)", () => {
         expect(recovered.user.username).toBe("owner");
       }).pipe(Effect.provide(layer)),
     );
+  });
+  test("keeps a nearly blocked key when a flood of one-shot keys overflows the table", () => {
+    const now = 1_000_000;
+    for (const attempt of Array.from({ length: 9 }, (_, index) => index)) {
+      recordAuthFailure("victim", now + attempt);
+    }
+    for (const index of Array.from({ length: 1200 }, (_, value) => value)) {
+      recordAuthFailure(`flood-${index}`, now + 100 + index);
+    }
+    recordAuthFailure("victim", now + 5000);
+    expect(isRateLimited("victim", now + 5001)).toBe(true);
   });
 });

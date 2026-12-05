@@ -94,6 +94,7 @@ describe("Subsonic authentication", () => {
     expect(await errorCode(app, "")).toBe(10);
     expect(await errorCode(app, "u=owner")).toBe(10);
     expect(await errorCode(app, `u=owner&t=${md5(password + salt)}`)).toBe(10);
+    expect(await errorCode(app, `u=owner&t=${md5(password)}&s=`)).toBe(10);
     expect(await errorCode(app, `u=owner&t=abc&s=abc&p=${password}`)).toBe(43);
     expect(await errorCode(app, `u=owner&apiKey=${password}`)).toBe(43);
     expect(await errorCode(app, "apiKey=unknown-key")).toBe(44);
@@ -105,6 +106,18 @@ describe("Subsonic authentication", () => {
     const unknown = await call(app, `/rest/getPodcasts.view?f=json&u=owner&p=${password}`);
     const body = decodeEnvelope(await unknown.json())["subsonic-response"];
     expect(body.error).toEqual({ code: 0, message: "Unsupported method: getPodcasts" });
+  });
+
+  test("asks for credentials before revealing whether a method exists", async () => {
+    const response = await call(app, "/rest/getPodcasts.view?f=json");
+    expect(decodeEnvelope(await response.json())["subsonic-response"].error?.code).toBe(10);
+  });
+
+  test("does not let invalid API keys lock out a valid one", async () => {
+    for (const attempt of Array.from({ length: 12 }, (_, index) => index)) {
+      expect(await errorCode(app, `apiKey=wrong-${attempt}`)).toBe(44);
+    }
+    expect((await json(app, `apiKey=${password}`)).status).toBe("ok");
   });
 
   test("serves OpenSubsonic extensions without credentials", async () => {

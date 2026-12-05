@@ -1,14 +1,10 @@
-import { Clock, Effect, Metric, Option } from "effect";
+import { Clock, Effect, Option } from "effect";
 import type { ServerConfigShape } from "../auth/server-config.ts";
-import { BackgroundRuntime } from "../background/runtime.ts";
-import { scrobbleDeliveries } from "../observability/metrics.ts";
-import { PluginHost } from "../plugins/host.ts";
 import * as playlists from "../repositories/playlists.ts";
 import * as repository from "../repositories/subsonic.ts";
 import { setTrackFavorite } from "../repositories/track-favorites.ts";
 import * as users from "../repositories/users.ts";
-import { deliverForUser } from "../scrobble/delivery.ts";
-import { recordScrobble } from "../scrobble/service.ts";
+import { recordPlay } from "../scrobble/record-play.ts";
 import { loadChildren } from "./browse.ts";
 import { toSubsonicPlaylist } from "./mapping.ts";
 import {
@@ -26,10 +22,12 @@ interface AnnotationContext {
   readonly config: ServerConfigShape;
 }
 
+const MAX_PLAYED_AT_MS = 253_402_300_799_000;
+
 const decodeTime = (raw: string | undefined): number | null => {
   if (raw === undefined) return null;
   const value = Number(raw);
-  return Number.isInteger(value) && value > 0 ? value : null;
+  return Number.isInteger(value) && value > 0 && value <= MAX_PLAYED_AT_MS ? value : null;
 };
 
 const isoOf = (millis: number): string =>
@@ -84,40 +82,16 @@ export const scrobble = Effect.fn("Subsonic.scrobble")(function* (context: Annot
   const now = yield* Clock.currentTimeMillis;
   const durations = yield* repository.trackDurations(ids);
   if (ids.some((id) => !durations.has(id))) return yield* notFound("Song");
-  const recorded = yield* Effect.forEach(ids, (trackId, index) =>
-    recordScrobble({
+  yield* Effect.forEach(ids, (trackId, index) =>
+    recordPlay({
       userId: context.user.id,
-      secret: context.config.secret,
+      config: context.config,
       trackId,
       playedAt: isoOf(decodeTime(times[index]) ?? now),
       durationPlayedMs: durations.get(trackId) ?? 0,
       source: "api",
     }),
   );
-  const plugins = yield* PluginHost;
-  yield* Effect.forEach(recorded, (entry) =>
-    Effect.forkDetach(
-      plugins
-        .emit("play.recorded", {
-          playId: entry.play.id,
-          trackId: entry.play.trackId,
-          userId: context.user.id,
-          playedAt: entry.play.playedAt,
-          durationPlayedMs: entry.play.durationPlayedMs,
-          source: entry.play.source,
-        })
-        .pipe(Effect.timeout("2 seconds"), Effect.ignore),
-    ),
-  );
-  if (recorded.some((entry) => entry.queued > 0) && !context.config.scrobbleOffline) {
-    const background = yield* BackgroundRuntime;
-    yield* background.spawn(
-      deliverForUser({ userId: context.user.id, config: context.config }).pipe(
-        Effect.withSpan("scrobble.deliver"),
-        Effect.tap((result) => Metric.update(scrobbleDeliveries, result.delivered + result.failed)),
-      ),
-    );
-  }
   return {};
 });
 

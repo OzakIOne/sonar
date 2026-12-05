@@ -143,6 +143,7 @@ const MAX_KEYS = 1000;
 const evictOldest = (): void => {
   if (attempts.size <= MAX_KEYS) return;
   const oldest = [...attempts.entries()].sort((left, right) => {
+    if (left[1].length !== right[1].length) return left[1].length - right[1].length;
     const leftLast = left[1].at(-1) ?? 0;
     const rightLast = right[1].at(-1) ?? 0;
     return leftLast - rightLast;

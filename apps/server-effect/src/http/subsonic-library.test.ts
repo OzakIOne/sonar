@@ -183,6 +183,7 @@ describe("Subsonic library surface", () => {
     expect(starred.albumList2?.album).toEqual([]);
     expect(await errorOf("getAlbumList2")).toBe(10);
     expect(await errorOf("getAlbumList2", "type=byYear")).toBe(10);
+    expect(await errorOf("getAlbumList2", "type=byYear&fromYear=2000")).toBe(10);
     expect(await errorOf("getAlbumList2", "type=nope")).toBe(0);
     expect(await errorOf("getAlbumList2", "type=newest&size=-1")).toBe(0);
   });
@@ -216,6 +217,8 @@ describe("Subsonic library surface", () => {
     const aac = await raw("stream", `id=${ids.track}&format=mp3&maxBitRate=128`);
     expect(aac.headers.get("content-type")).toBe("audio/mp4");
     expect((await aac.arrayBuffer()).byteLength).toBeGreaterThan(0);
+    const generous = await raw("stream", `id=${ids.track}&maxBitRate=2000`);
+    expect(generous.headers.get("content-type")).toBe("audio/flac");
     const limited = await raw("stream", `id=${ids.track}&maxBitRate=96`);
     expect(limited.headers.get("content-type")).toBe("audio/mp4");
     const opus = await raw("stream", `id=${ids.track}&format=opus`);
@@ -278,6 +281,8 @@ describe("Subsonic library surface", () => {
       jsonRequest("GET", "/api/v1/scrobbles", { cookie: app.owner.cookie }),
     );
     expect((await readJsonObject(owner))["total"]).toBe(0);
+    const outOfRange = await call("scrobble", `id=${ids.secondTrack}&time=100000000000000000`);
+    expect(outOfRange.status).toBe("ok");
   });
 
   test("manages manual playlists and isolates them per account", async () => {

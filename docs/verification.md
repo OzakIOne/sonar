@@ -14,6 +14,8 @@ pnpm check       # lint + typecheck + tests + fmt + contrat — tout doit passer
 
 Dans le workspace isolé `p6-weekly-mix`, `VITEST_MAX_WORKERS=4 pnpm check` : 541 tests passent. `pnpm e2e` : 64 tests Chromium passent, dont les quatre parcours du mix. `pnpm e2e:pwa` : quatre tests passent. Les parcours UI utilisent des réponses de mix contrôlées ; les [tests HTTP Effect](../apps/server-effect/src/http/weekly-mix.test.ts) vérifient séparément le classement et l'isolation sur SQLite. La revue a relevé qu'une déconnexion inter-onglets laissait la sélection visible ; un test Chromium couvre maintenant ce cas.
 
+Suite de l'issue #3 (UI P5 finie, correctifs de revue Subsonic, tickets S15), rebasée sur la revue A2 : `pnpm check` passe 654 tests, la conformité Effect 54 contrôles sur 54, `pnpm e2e` 74 tests Chromium et `pnpm e2e:pwa` quatre tests.
+
 Intégration du 5 décembre 2026 (recherches récentes, A2, P5, Subsonic) : `pnpm check` passe 637 tests, `pnpm e2e` 72 tests Chromium, `pnpm e2e:pwa` quatre tests, et la conformité Effect 54 contrôles sur 54 sur une base neuve. Pas de résultat Go ni de déploiement.
 
 ### Revue A2 (comptes famille)

@@ -1302,6 +1302,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/subsonic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the Subsonic password status of the current account.
+         * @description Never returns the password. `configured` is false until a password is generated.
+         */
+        get: operations["getSubsonicSettings"];
+        /**
+         * Generate or replace the Subsonic password of the current account.
+         * @description Generates a random password, replaces any previous one and returns it once. The previous password stops working immediately. The same value authenticates `/rest` requests with `t`+`s`, `p` or `apiKey`. No body.
+         */
+        put: operations["rotateSubsonicPassword"];
+        post?: never;
+        /**
+         * Revoke the Subsonic password of the current account.
+         * @description Idempotent. Answers 204 whether or not a password existed.
+         */
+        delete: operations["revokeSubsonicPassword"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plugins": {
         parameters: {
             query?: never;
@@ -2374,6 +2402,25 @@ export interface components {
         };
         ImportList: components["schemas"]["List"] & {
             items: components["schemas"]["ImportReport"][];
+        };
+        /** @description Subsonic password status of the current account. Never contains the password. */
+        SubsonicSettings: {
+            configured: boolean;
+            /** @description Username to enter in the Subsonic client. */
+            username: string;
+            /**
+             * @description Path of the Subsonic surface, relative to the server origin.
+             * @constant
+             */
+            restPath: "/rest";
+            createdAt: components["schemas"]["Timestamp"] | null;
+        };
+        /** @description A freshly generated Subsonic password. Returned once by `rotateSubsonicPassword`. */
+        SubsonicPassword: {
+            username: string;
+            /** @description Random base64url secret, never returned again. */
+            password: string;
+            createdAt: components["schemas"]["Timestamp"];
         };
     };
     responses: {
@@ -5353,6 +5400,81 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getSubsonicSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Subsonic status without secrets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsonicSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    rotateSubsonicPassword: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new password, shown once. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsonicPassword"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    revokeSubsonicPassword: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Subsonic password revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
         };

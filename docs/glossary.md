@@ -61,3 +61,5 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Historique | `history` | Liste des écoutes (`Play`) du compte, groupées par jour local, un morceau par jour. |
 | Collection hors-ligne | `offline collection` | Album ou playlist dont tous les morceaux sont gardés dans le cache du navigateur. |
 | Récapitulatif annuel | `year recap` | Bilan d'une année d'écoute du compte (minutes, top morceaux et artistes, genre, mois record), calculé côté client et exportable en image 9:16. |
+| Surface Subsonic | `subsonic` | Protocole tiers `/rest/*` (Subsonic + OpenSubsonic) servi pour les clients natifs, hors du contrat `/api/v1`. |
+| Mot de passe Subsonic | `subsonic password` | Secret aléatoire propre à un compte, généré dans Réglages et affiché une fois, qui authentifie un client Subsonic (`t`+`s`, `p` ou `apiKey`). Distinct du mot de passe de connexion. |

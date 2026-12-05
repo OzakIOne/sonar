@@ -1,0 +1,63 @@
+# ADR-0018. Une surface de compatibilité Subsonic pour les clients natifs
+
+Statut : proposé. La migration `9_subsonic_credentials` et le format du secret stocké sont des portes à sens unique : revue humaine obligatoire avant fusion.
+
+## Contexte
+
+Les clients natifs (Symfonium, Feishin, Substreamer, DSub, play:Sub) parlent l'API Subsonic, étendue par [OpenSubsonic](https://opensubsonic.github.io/). Sonar n'expose que `/api/v1`, que ces clients ignorent. Navidrome, socle du backend Go (ADR-0003), expose déjà Subsonic : la compatibilité est une attente du domaine, pas une fonction annexe.
+
+Subsonic authentifie chaque requête par des paramètres d'URL : `u` + `p` (mot de passe en clair ou `enc:` hexadécimal), ou `u` + `t` + `s` avec `t = md5(motDePasse + s)`. Le jeton exige que le serveur connaisse le mot de passe en clair. Sonar ne stocke que des hachés scrypt (ADR-0009) : le jeton est impossible avec le mot de passe de connexion. OpenSubsonic ajoute `apiKey` (extension `apiKeyAuthentication`), qui remplace `u`.
+
+`SONAR_API_TOKEN` est un jeton d'automatisation unique, sans compte, réservé aux mutations propriétaire. Il n'existe pas de jeton d'API par compte dans `auth/tokens.ts`.
+
+## Décision
+
+### Surface
+
+- La surface vit sous `/rest/<méthode>`, avec ou sans suffixe `.view`, en `GET` et en `POST` `application/x-www-form-urlencoded` (extension `formPost`). Les paramètres d'URL et du corps se cumulent.
+- Réponse XML (`xmlns="http://subsonic.org/restapi"`) par défaut, JSON avec `f=json`. `f=jsonp` est refusé (code 0) : il exécuterait du JavaScript choisi par l'appelant.
+- L'enveloppe porte `status`, `version="1.16.1"`, `type="sonar"`, `serverVersion` (version du serveur) et `openSubsonic=true`. Une erreur Subsonic répond en HTTP 200 avec l'enveloppe `status="failed"`, comme le protocole l'exige, y compris pour `stream`, `download` et `getCoverArt`.
+- Cette surface est un protocole tiers, pas une partie du contrat Sonar. Elle n'entre pas dans `openapi.yaml` ; elle est documentée dans `docs/spec/contract/subsonic.md` et couverte par un bloc de la suite de conformité. `/api/v1` ne change pas de comportement.
+- Les identifiants Subsonic sont les UUID Sonar, sans préfixe. `getMusicDirectory` distingue artiste et album par recherche, les UUID v7 étant uniques entre tables. L'unique dossier musical a l'identifiant `1`.
+
+### Mot de passe Subsonic
+
+- Chaque compte peut générer un **mot de passe Subsonic** dans Réglages. Il est aléatoire (18 octets, base64url, 24 caractères), affiché une seule fois à la génération, régénérable et révocable. `/api/v1/settings/subsonic` (`GET`, `PUT`, `DELETE`) le gère ; ces routes entrent dans le contrat.
+- Stockage dans `subsonic_credentials (user_id, password_enc, api_key_hash, created_at)`, une ligne par compte au plus :
+  - `password_enc` : AES-256-GCM, clé `sha256("sonar-subsonic\0" + SONAR_SECRET)`, format `iv:tag:données` en base64 (même format que les jetons de scrobble, clé séparée par le préfixe de domaine). Le chiffrement réversible est nécessaire pour vérifier `t = md5(motDePasse + s)`.
+  - `api_key_hash` : HMAC-SHA256 hexadécimal du mot de passe, clé dérivée de `SONAR_SECRET` avec le domaine `sonar-subsonic-api-key`, index unique. Il retrouve le compte d'un `apiKey` sans parcourir les lignes.
+- Le mot de passe Subsonic sert aussi de clé `apiKey`. Une seule valeur à copier dans le client ; la révoquer coupe les trois modes.
+
+### Authentification d'une requête `/rest`
+
+| Paramètres | Vérification | Échec |
+| --- | --- | --- |
+| `apiKey` sans `u` | HMAC du `apiKey` comparé à `api_key_hash` | 44 |
+| `apiKey` avec `u` | refusé | 43 |
+| `u` + `t` + `s` | `md5(motDePasseSubsonic + s)` comparé en temps constant à `t` | 40 |
+| `u` + `p` (clair ou `enc:`) | mot de passe Subsonic en temps constant, puis haché scrypt de connexion | 40 |
+| `u` seul, `t` sans `s`, ou rien | paramètre manquant | 10 |
+| `t` et `p` ensemble | conflit | 43 |
+
+- Les échecs passent par le même limiteur que la connexion (10 échecs par 15 minutes), avec une clé distincte `subsonic:<ip>:<u>` ou `subsonic:<ip>:apikey`. Au-delà, l'erreur 40 porte le message « Too many failed attempts » sans vérifier les identifiants.
+- `getOpenSubsonicExtensions` est public, comme l'exige OpenSubsonic. Toutes les autres méthodes exigent un compte.
+- `p`, `t`, `s` et `apiKey` sont masqués dans les spans HTTP. Aucun de ces paramètres n'est journalisé.
+- Le portage d'un compte est identique à `/api/v1` : favoris, écoutes et playlists de ce compte seulement.
+
+### Correspondances
+
+- `star`, `unstar`, `getStarred2` : favoris de piste (ADR-0014). Les étoiles d'album et d'artiste sont refusées (code 0) : Sonar n'a pas de favori d'album ni d'artiste.
+- `scrobble` : `submission=false` (lecture en cours) répond `ok` sans rien écrire. `submission=true` enregistre une écoute `source=api` par le service de scrobble, avec la durée de la piste : le client Subsonic ne scrobble qu'après avoir atteint son propre seuil.
+- Playlists : celles du compte. Les playlists `manual` sont modifiables ; `auto` et `hybrid` sont lues résolues et refusées en écriture (code 50).
+- Genres : tags de la facette `genre`, assertés sur la piste, son album ou un de ses artistes (même union que `GET /api/v1/tags/{tagId}/tracks`).
+- `stream` : original par défaut et avec `format=raw` ; `format=opus` ou `ogg` → Opus ; un autre format ou un `maxBitRate` inférieur au débit source → AAC, borné à 64..320 kbit/s. MP3 n'est pas produit. `Range`, `HEAD` et `ETag` passent par le même service de fichiers que `/api/v1/stream`.
+- `getCoverArt` accepte un identifiant d'album, de piste ou de pochette ; `size` redimensionne par ffmpeg et met le résultat en cache.
+
+## Conséquences
+
+- Changer `SONAR_SECRET` rend les mots de passe Subsonic illisibles : la vérification échoue (40/44) et chaque compte doit en régénérer un. Les sessions web ne sont pas touchées.
+- Le mot de passe Subsonic circule en clair dans l'URL avec `p` ou `apiKey`, et le couple `t`/`s` est rejouable : HTTPS est obligatoire hors du réseau local (runbook). Le mot de passe de connexion n'est accepté qu'en `p`, jamais en jeton.
+- La migration `9_subsonic_credentials` ajoute une table vide et ne touche aucune ligne existante. Elle est idempotente (`IF NOT EXISTS`). Le migrateur n'exécute que les identifiants supérieurs au dernier appliqué : une base qui applique `9` avant `7` et `8` (autres tranches) sauterait ces dernières. Ne pas faire tourner cette branche sur une base réelle avant la fusion de `7` et `8`, ou les rendre idempotentes et les rejouer.
+- Le reverse proxy doit transmettre `/rest/*` au serveur (Caddyfile).
+- Le backend Go hérite de l'API Subsonic de Navidrome ; il devra exposer `/api/v1/settings/subsonic` pour passer la conformité.
+- Aucune dépendance ajoutée : `node:crypto`, ffmpeg et le sérialiseur XML écrit pour cette surface suffisent.

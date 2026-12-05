@@ -688,3 +688,16 @@ type _OpenApiChecks = RequireAllTrue<
   ]
 >;
 export type OpenApiSchemaProof = _OpenApiChecks;
+
+export const SubsonicSettings = Schema.Struct({
+  configured: Schema.Boolean,
+  username: Schema.String,
+  restPath: Schema.Literal("/rest"),
+  createdAt: Schema.NullOr(Timestamp),
+});
+
+export const SubsonicPassword = Schema.Struct({
+  username: Schema.String,
+  password: Schema.String,
+  createdAt: Timestamp,
+});

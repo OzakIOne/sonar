@@ -20,7 +20,7 @@ EXPECTED = %w[
   /api/v1/stream/{trackId} /api/v1/download/{trackId} /api/v1/cover/{kind}/{coverId}
   /api/v1/discover/search /api/v1/acquisition/requests /api/v1/acquisition/requests/{requestId}
   /api/v1/acquisition/requests/{requestId}/cancel /api/v1/stream/remote/{provider}/{providerId}
-  /api/v1/cache /api/v1/scrobbles /api/v1/settings/scrobbling /api/v1/lastfm/auth/start
+  /api/v1/cache /api/v1/scrobbles /api/v1/settings/scrobbling /api/v1/settings/subsonic /api/v1/lastfm/auth/start
   /api/v1/lastfm/auth/finish /api/v1/lastfm/connection /api/v1/imports/ytmusic
   /api/v1/imports /api/v1/imports/{importId} /api/v1/jobs /api/v1/jobs/{jobId}
   /api/v1/plugins /api/v1/plugins/{pluginId}/actions/{action}

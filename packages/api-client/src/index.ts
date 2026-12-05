@@ -18,6 +18,8 @@ export type QueryResult = Schemas["QueryResult"];
 export type SearchResponse = Schemas["SearchResponse"];
 export type Play = Schemas["Play"];
 export type ScrobblingStatus = Schemas["ScrobblingStatus"];
+export type SubsonicSettings = Schemas["SubsonicSettings"];
+export type SubsonicPassword = Schemas["SubsonicPassword"];
 export type DiscoverResult = Schemas["DiscoverResult"];
 export type AcquisitionRequest = Schemas["AcquisitionRequest"];
 export type AcquisitionCreateResult = typeof ApiSchemas.AcquisitionCreateResponse.Type;
@@ -573,6 +575,20 @@ export const createClient = (options: ClientOptions) => {
     lastfmDisconnect: () => requestVoid({ method: "DELETE", path: "/api/v1/lastfm/connection" }),
   };
 
+  const subsonic = {
+    settings: () =>
+      requestJson(ApiSchemas.SubsonicSettings, {
+        method: "GET",
+        path: "/api/v1/settings/subsonic",
+      }),
+    rotate: () =>
+      requestJson(ApiSchemas.SubsonicPassword, {
+        method: "PUT",
+        path: "/api/v1/settings/subsonic",
+      }),
+    revoke: () => requestVoid({ method: "DELETE", path: "/api/v1/settings/subsonic" }),
+  };
+
   const discovery = {
     search: (query: { q: string; providers?: ReadonlyArray<string>; limit?: number }) =>
       requestJson(ApiSchemas.DiscoverResultList, {
@@ -662,6 +678,7 @@ export const createClient = (options: ClientOptions) => {
     playlists,
     views,
     scrobbles,
+    subsonic,
     discovery,
     acquisition,
     importApi,

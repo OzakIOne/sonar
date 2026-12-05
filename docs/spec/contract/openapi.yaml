@@ -41,6 +41,8 @@ tags:
     description: Explicit acquisition requests, remote streaming and the ephemeral cache.
   - name: Scrobble
     description: Play reporting, scrobble delivery settings and Last.fm linking.
+  - name: Subsonic
+    description: Per-account Subsonic password for native clients of the `/rest` compatibility surface (ADR-0018).
   - name: Import
     description: YouTube Music playlist and liked-track import.
   - name: Jobs
@@ -2154,6 +2156,55 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/settings/subsonic:
+    get:
+      tags: [Subsonic]
+      operationId: getSubsonicSettings
+      summary: Read the Subsonic password status of the current account.
+      description: Never returns the password. `configured` is false until a password is generated.
+      responses:
+        "200":
+          description: Subsonic status without secrets.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SubsonicSettings" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    put:
+      tags: [Subsonic]
+      operationId: rotateSubsonicPassword
+      summary: Generate or replace the Subsonic password of the current account.
+      description: >
+        Generates a random password, replaces any previous one and returns it
+        once. The previous password stops working immediately. The same value
+        authenticates `/rest` requests with `t`+`s`, `p` or `apiKey`. No body.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: The new password, shown once.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SubsonicPassword" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    delete:
+      tags: [Subsonic]
+      operationId: revokeSubsonicPassword
+      summary: Revoke the Subsonic password of the current account.
+      description: Idempotent. Answers 204 whether or not a password existed.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "204":
+          description: Subsonic password revoked.
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
   /api/v1/plugins:
@@ -4305,3 +4356,34 @@ components:
             items:
               type: array
               items: { $ref: "#/components/schemas/ImportReport" }
+    SubsonicSettings:
+      type: object
+      description: Subsonic password status of the current account. Never contains the password.
+      required: [configured, username, restPath, createdAt]
+      additionalProperties: false
+      properties:
+        configured: { type: boolean }
+        username:
+          type: string
+          description: Username to enter in the Subsonic client.
+        restPath:
+          type: string
+          const: /rest
+          description: Path of the Subsonic surface, relative to the server origin.
+        createdAt:
+          oneOf:
+            - { $ref: "#/components/schemas/Timestamp" }
+            - { type: "null" }
+    SubsonicPassword:
+      type: object
+      description: A freshly generated Subsonic password. Returned once by `rotateSubsonicPassword`.
+      required: [username, password, createdAt]
+      additionalProperties: false
+      properties:
+        username: { type: string }
+        password:
+          type: string
+          minLength: 24
+          maxLength: 24
+          description: Random base64url secret, never returned again.
+        createdAt: { $ref: "#/components/schemas/Timestamp" }

@@ -120,7 +120,10 @@ export const authenticateSubsonic = Effect.fn("Subsonic.authenticate")(function*
     Effect.gen(function* () {
       const user = yield* users.findUserByUsername(username);
       if (Option.isNone(user)) {
-        if (password !== undefined) yield* verifyPassword(password, UNKNOWN_USER_HASH);
+        const candidate = password === undefined ? null : plainPassword(password);
+        if (candidate !== null && candidate.length > 0) {
+          yield* verifyPassword(candidate, UNKNOWN_USER_HASH);
+        }
         return Option.none<users.UserRow>();
       }
       const valid = yield* verifySecret({ user: user.value, secret: input.secret, params });

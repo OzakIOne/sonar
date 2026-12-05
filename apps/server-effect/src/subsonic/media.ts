@@ -10,10 +10,12 @@ import {
   type TranscodeFormat,
 } from "../media/service.ts";
 import * as repository from "../repositories/subsonic.ts";
+import type { UserRow } from "../repositories/users.ts";
 import { integerParam, notFound, requiredParam, type SubsonicParams } from "./model.ts";
 
 interface MediaContext {
   readonly params: SubsonicParams;
+  readonly user: UserRow;
   readonly config: ServerConfigShape;
   readonly request: HttpServerRequest.HttpServerRequest;
 }
@@ -118,7 +120,7 @@ export const download = Effect.fn("Subsonic.download")(function* (context: Media
 
 export const getCoverArt = Effect.fn("Subsonic.getCoverArt")(function* (context: MediaContext) {
   const id = yield* requiredParam(context.params, "id");
-  const blob = yield* repository.coverBlobFor(id);
+  const blob = yield* repository.coverBlobFor({ id, userId: context.user.id });
   if (Option.isNone(blob)) return yield* notFound("Cover art");
   const requested = yield* integerParam(context.params, { name: "size", min: 16, max: 2048 });
   const size = Option.map(

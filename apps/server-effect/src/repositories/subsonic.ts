@@ -359,16 +359,19 @@ const CoverBlobRowSchema = Schema.Struct({
   sha256: Schema.String,
 });
 
-export const coverBlobFor = Effect.fn("SubsonicRepository.coverBlobFor")(function* (id: string) {
+export const coverBlobFor = Effect.fn("SubsonicRepository.coverBlobFor")(function* (input: {
+  readonly id: string;
+  readonly userId: string;
+}) {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql`
     SELECT id, mime, size_bytes, path, sha256 FROM blobs
     WHERE id = COALESCE(
-      (SELECT cover_id FROM albums WHERE id = ${id}),
-      (SELECT al.cover_id FROM tracks t JOIN albums al ON al.id = t.album_id WHERE t.id = ${id}),
-      (SELECT image_id FROM artists WHERE id = ${id}),
-      (SELECT cover_id FROM playlists WHERE id = ${id}),
-      ${id})`;
+      (SELECT cover_id FROM albums WHERE id = ${input.id}),
+      (SELECT al.cover_id FROM tracks t JOIN albums al ON al.id = t.album_id WHERE t.id = ${input.id}),
+      (SELECT image_id FROM artists WHERE id = ${input.id}),
+      (SELECT cover_id FROM playlists WHERE id = ${input.id} AND owner_id = ${input.userId}),
+      ${input.id})`;
   return yield* decodeRowOption(CoverBlobRowSchema, rows[0]);
 });
 

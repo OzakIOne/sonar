@@ -310,6 +310,23 @@ describe("Subsonic library surface", () => {
     expect(await errorOf("deletePlaylist", `id=${playlistId}`, memberAuth)).toBe(70);
     expect(await errorOf("getPlaylists", "username=member")).toBe(50);
 
+    const album = await app.handle(
+      jsonRequest("GET", `/api/v1/albums/${ids.album}`, { cookie: app.owner.cookie }),
+    );
+    const coverId = String((await readJsonObject(album))["coverId"]);
+    const covered = await app.handle(
+      jsonRequest("PATCH", `/api/v1/playlists/${playlistId}`, {
+        cookie: app.owner.cookie,
+        csrf: app.owner.csrf,
+        body: { coverId },
+      }),
+    );
+    expect(covered.status).toBe(200);
+    expect((await raw("getCoverArt", `id=${playlistId}`)).headers.get("content-type")).toBe(
+      "image/jpeg",
+    );
+    expect(await errorOf("getCoverArt", `id=${playlistId}`, memberAuth)).toBe(70);
+
     const rule = await app.handle(
       jsonRequest("POST", "/api/v1/playlists", {
         cookie: app.owner.cookie,

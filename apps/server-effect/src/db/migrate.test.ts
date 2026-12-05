@@ -16,6 +16,13 @@ const program = Effect.gen(function* () {
 });
 
 describe("initial migration", () => {
+  test("new migrations always number above the published ones", () => {
+    const published = [1, 2, 3, 4, 5, 6, 8, 9];
+    const ids = Object.keys(migrations).map((key) => Number(key.split("_")[0]));
+    expect(ids.slice(0, published.length)).toEqual(published);
+    expect(ids.slice(published.length).every((id) => id > Math.max(...published))).toBe(true);
+  });
+
   test("applies once on a fresh in-memory database", async () => {
     const result = await Effect.runPromise(
       Effect.provide(program, databaseLayer({ filename: ":memory:" })),

@@ -43,7 +43,7 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Propriétaire | `owner` | Compte unique créé au setup. Administre le serveur et gère les membres ; il ne peut être ni supprimé ni modifié par la gestion des comptes. |
 | Membre | `member` | Compte créé par le propriétaire. Lit la bibliothèque et gère uniquement ses favoris, écoutes, playlists et vues. |
 | Compte famille | `family account` | Compte membre du même serveur, géré dans Réglages → Famille. Pas d'inscription publique. |
-| Réinitialisation du mot de passe | `password reset` | Remplacement du mot de passe d'un membre par le propriétaire ; supprime toutes les sessions du membre. |
+| Réinitialisation du mot de passe | `password reset` | Remplacement du mot de passe d'un membre par le propriétaire ; supprime toutes les sessions du membre, ses lecteurs de transfert d'écoute et son mot de passe Subsonic. |
 | Lecture d'administration | `admin read` | Lecture non filtrée par compte (export global, jobs, imports, demandes d'acquisition, cache), réservée au propriétaire. |
 | Mode manuel | `manual` | Contenu et ordre choisis à la main. Comportement YouTube Music. |
 | Mode auto | `auto` | Contenu produit par une règle, ordonné par le tri de la règle. |

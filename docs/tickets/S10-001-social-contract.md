@@ -15,7 +15,7 @@ Défauts trouvés pendant l'implémentation et corrigés dans le contrat gelé :
 
 ## Provisionnement des comptes de test
 
-Aucune route publique n'est ajoutée. Vitest crée les membres directement dans sa base isolée. La conformité lance `SONAR_CONFORMANCE_SEED_MEMBERS` juste après le setup du propriétaire. Pour Effect, cette commande appelle [`seed-members.ts`](../../apps/server-effect/src/cli/seed-members.ts), qui refuse une base sans propriétaire. La route `POST /api/v1/users` du ticket comptes famille (A2) pourra remplacer cette fixture après rebase.
+Aucune route publique n'est ajoutée. Vitest crée les membres directement dans sa base isolée. La conformité crée ses membres par la route `POST /api/v1/users` du ticket comptes famille (A2) ; la fixture `SONAR_CONFORMANCE_SEED_MEMBERS` et son CLI `seed-members.ts` ont été retirés à l'intégration.
 
 ## Objectif
 

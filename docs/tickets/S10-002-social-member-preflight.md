@@ -16,7 +16,7 @@ Les autres lectures administratives à revoir sont regroupées dans [S10-006](S1
 
 ## Avancement P5
 
-Les tests P5 ensemencent les comptes membres uniquement dans leur base isolée : [`social-test-helpers.ts`](../../apps/server-effect/src/http/social-test-helpers.ts) pour Vitest, et le CLI [`seed-members.ts`](../../apps/server-effect/src/cli/seed-members.ts) pour la conformité. Ce CLI refuse une base sans propriétaire et n'ouvre aucune route HTTP. Les lectures administratives restent à [S10-006](S10-006-admin-read-boundary.md), traitées dans un autre espace. L'enrôlement réel des membres n'est pas couvert ici.
+Les tests P5 ensemencent les comptes membres uniquement dans leur base isolée : [`social-test-helpers.ts`](../../apps/server-effect/src/http/social-test-helpers.ts) pour Vitest. La conformité crée ses membres par `POST /api/v1/users` avec la session du propriétaire ; l'ancien CLI `seed-members.ts` a été supprimé à l'intégration d'A2. Les lectures administratives sont fermées par [S10-006](S10-006-admin-read-boundary.md) et l'enrôlement réel par [S13-001](S13-001-family-accounts.md).
 
 ## Critères d'acceptation
 

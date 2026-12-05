@@ -1,6 +1,6 @@
 # S10-006. Séparer les lectures administratives des lectures de bibliothèque
 
-Statut : implémenté avec [S13-001](S13-001-family-accounts.md) sur la branche `a2/family-accounts` (contrat 1.2.0), à relire avant fusion. Décisions dans l'[ADR-0017](../adr/0017-family-accounts.md).
+Statut : implémenté avec [S13-001](S13-001-family-accounts.md) sur `main` (contrat 1.2.0) ; revue indépendante faite le 5 décembre 2026, avec un test des mutations d'administration refusées au membre dans [admin-boundary.test.ts](../../apps/server-effect/src/http/admin-boundary.test.ts). Décisions dans l'[ADR-0017](../adr/0017-family-accounts.md).
 
 ## Objectif
 

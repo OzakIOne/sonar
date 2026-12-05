@@ -36,20 +36,21 @@ Permettre au propriétaire d'un serveur Sonar de créer des comptes `member` pou
 ### Modification
 
 - Corps `{displayName?, password?}`, au moins un champ.
-- `password` remplace le mot de passe sans demander l'ancien, puis supprime toutes les sessions du membre et ses lecteurs de transfert d'écoute, et ferme ses flux d'événements. Renommer seul ne déconnecte personne.
+- `password` remplace le mot de passe sans demander l'ancien, puis supprime dans la même transaction toutes les sessions du membre, ses lecteurs de transfert d'écoute et son mot de passe Subsonic, et ferme ses flux d'événements. Renommer seul ne déconnecte personne.
 - Viser le propriétaire répond `409 owner_protected` ; un compte inconnu `404 user_not_found`.
 
 ### Suppression
 
-- Supprime le membre et toutes ses données privées dans une transaction : sessions, lecteurs et offres de transfert, favoris, écoutes et file d'envoi des scrobbles, réglages de scrobbling, playlists et leurs éléments, vues, liens de partage, demandes d'acquisition et imports créés par lui.
+- Supprime le membre et toutes ses données privées dans une transaction : sessions, lecteurs et offres de transfert, favoris, écoutes et file d'envoi des scrobbles, réglages de scrobbling, mot de passe Subsonic, playlists et leurs éléments, vues, liens de partage, salons qu'il héberge, fusions de goûts qu'il a envoyées et consentements qu'il a donnés, demandes d'acquisition et imports créés par lui.
 - Une piste qu'il aurait ajoutée à la playlist d'un autre compte y reste, sans auteur.
+- Le salon d'un autre compte où il était invité reste à son hôte, file comprise, sans invité ; l'invitation n'est plus acceptable par personne. Une fusion de goûts d'un autre compte avec lui cesse d'être active.
 - La bibliothèque, les tags, les jobs, le cache, le stockage des extensions et les données du propriétaire ne changent pas.
 - Une session ouverte du membre répond `401` à la requête suivante.
 - Viser le propriétaire répond `409 owner_protected` ; un compte inconnu `404 user_not_found`.
 
 ### Isolation des comptes
 
-- Un membre lit la bibliothèque, écoute les pistes locales, voit les tags et gère ses favoris, ses playlists, ses vues et ses écoutes.
+- Un membre lit la bibliothèque, écoute les pistes locales, voit les tags et gère ses favoris, ses playlists, ses vues et ses écoutes. Son mix hebdomadaire et son récapitulatif sont calculés à partir de ses seules écoutes et de ses seuls favoris.
 - `GET /library/stats` compte uniquement les playlists du compte courant.
 - Export global, jobs, imports et demandes d'acquisition (listes et détails) : propriétaire uniquement (`403` membre, `401` anonyme), avec les mutations déjà réservées.
 

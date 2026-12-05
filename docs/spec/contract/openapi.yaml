@@ -282,10 +282,12 @@ paths:
         Owner only, cookie session and CSRF. Irreversible. In one transaction,
         deletes the member and every row it owns: sessions, playback players and
         offers, favorites, plays and their scrobble outbox, scrobbling settings,
-        playlists with their items, saved views, share links, acquisition
+        Subsonic password, playlists with their items, saved views, share links,
+        rooms it hosts, taste blends it sent and consents it gave, acquisition
         requests and imports it created. Playlist items it added elsewhere keep
-        their track and lose `addedBy`. The library, tags and the owner's data
-        are not touched. Open playback event streams of the member are closed.
+        their track and lose `addedBy`; a room or taste blend of another account
+        that invited it keeps its data but no longer has a recipient. The
+        library, tags and the owner's data are not touched. Open playback event streams of the member are closed.
         The owner account cannot be deleted (409 `owner_protected`). An unknown
         account answers 404 `user_not_found`.
       parameters:

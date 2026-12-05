@@ -14,6 +14,7 @@ import {
   AcquisitionStatus,
   DiscoverResult,
 } from "./schemas.ts";
+import { WeeklyMixCard, WeeklyMixScope } from "./weekly-mix.ts";
 
 const t = createTranslator("fr");
 
@@ -134,6 +135,7 @@ const failureOf = (result: AsyncResult.AsyncResult<unknown, ApiFailure>): ApiFai
 
 const DiscoverPageNoDeps = Html.component({
   name: "DiscoverPage",
+  props: Schema.Struct({ scope: Schema.NullOr(WeeklyMixScope) }),
   restore: (model) => ({ ...model, busy: "" }),
   model: DiscoverPageModel,
   message: DiscoverPageMessage,
@@ -251,6 +253,8 @@ const DiscoverPageNoDeps = Html.component({
 
     return h.section(
       PageHead(h, { title: t("discover.title") }),
+      h.props.scope !== null &&
+        WeeklyMixCard(h, { key: String(h.props.scope.version), props: h.props.scope }),
       h.form
         .class("panel query discover-form")
         .on("submit", () => DiscoverPageMessage.SubmittedSearch())

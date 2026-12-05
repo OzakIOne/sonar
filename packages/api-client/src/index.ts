@@ -137,6 +137,7 @@ export const createClient = (options: ClientOptions) => {
     readonly query?: Query | undefined;
     readonly body?: unknown;
     readonly headers?: Readonly<Record<string, string>> | undefined;
+    readonly signal?: AbortSignal | undefined;
   }): Promise<Response> => {
     const headers: Record<string, string> = { ...input.headers };
     if (input.body !== undefined) headers["content-type"] = "application/json";
@@ -145,6 +146,7 @@ export const createClient = (options: ClientOptions) => {
       if (token !== undefined) headers["x-sonar-csrf"] = token;
     }
     const init: RequestInit = { method: input.method, headers, credentials };
+    if (input.signal !== undefined) init.signal = input.signal;
     if (input.body !== undefined) init.body = JSON.stringify(input.body);
     return fetchImpl(`${baseUrl}${input.path}${queryString(input.query)}`, init);
   };
@@ -180,6 +182,7 @@ export const createClient = (options: ClientOptions) => {
       readonly query?: Query | undefined;
       readonly body?: unknown;
       readonly headers?: Readonly<Record<string, string>> | undefined;
+      readonly signal?: AbortSignal | undefined;
     },
   ): Promise<S["Type"]> => {
     const response = await send(input);
@@ -230,8 +233,12 @@ export const createClient = (options: ClientOptions) => {
   const library = {
     tracks: (query?: Query) =>
       requestJson(ApiSchemas.TrackList, { method: "GET", path: "/api/v1/tracks", query }),
-    track: (trackId: string) =>
-      requestJson(ApiSchemas.Track, { method: "GET", path: `/api/v1/tracks/${segment(trackId)}` }),
+    track: (trackId: string, signal?: AbortSignal) =>
+      requestJson(ApiSchemas.Track, {
+        method: "GET",
+        path: `/api/v1/tracks/${segment(trackId)}`,
+        signal,
+      }),
     similarTracks: (trackId: string, query?: { readonly limit?: number }) =>
       requestJson(ApiSchemas.TrackList, {
         method: "GET",
@@ -582,6 +589,11 @@ export const createClient = (options: ClientOptions) => {
       }),
   };
 
+  const mixes = {
+    weekly: (signal?: AbortSignal) =>
+      requestJson(ApiSchemas.WeeklyMix, { method: "GET", path: "/api/v1/mixes/weekly", signal }),
+  };
+
   const acquisition = {
     create: (body: { provider: AcquisitionProvider; providerId: string; query?: string | null }) =>
       requestJson(ApiSchemas.AcquisitionCreateResponse, {
@@ -663,6 +675,7 @@ export const createClient = (options: ClientOptions) => {
     views,
     scrobbles,
     discovery,
+    mixes,
     acquisition,
     importApi,
     plugins,

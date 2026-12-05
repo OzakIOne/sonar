@@ -125,7 +125,11 @@ const shortcutLabel = isApple ? "⌘K" : "Ctrl K";
 
 const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
-  ChangedSession: { username: Schema.NullOr(Schema.String), userId: Schema.NullOr(Schema.String) },
+  ChangedSession: {
+    username: Schema.NullOr(Schema.String),
+    userId: Schema.NullOr(Schema.String),
+    sessionVersion: Schema.Number,
+  },
   ChangedInspector: { collapsed: Schema.Boolean },
   ClickedSearch: {},
   ClickedToggleInspector: {},
@@ -199,6 +203,7 @@ export const App = Html.component({
     route: AppRoute,
     username: Schema.NullOr(Schema.String),
     userId: Schema.NullOr(Schema.String),
+    sessionVersion: Schema.Number,
     signOutFailed: Schema.Boolean,
     inspectorCollapsed: Schema.Boolean,
     moreOpen: Schema.Boolean,
@@ -210,14 +215,15 @@ export const App = Html.component({
     route: props.route,
     username: null,
     userId: null,
+    sessionVersion: 0,
     signOutFailed: false,
     inspectorCollapsed: inspectorPanel.collapsed(),
     moreOpen: false,
   }),
   update: {
     ChangedRoute: ($, { route }) => $.evolve({ route, moreOpen: false }),
-    ChangedSession: ($, { username, userId }) =>
-      $.evolve({ username, userId, signOutFailed: false }),
+    ChangedSession: ($, { username, userId, sessionVersion }) =>
+      $.evolve({ username, userId, sessionVersion, signOutFailed: false }),
     ChangedInspector: ($, { collapsed }) => $.evolve({ inspectorCollapsed: collapsed }),
     ClickedSearch: ($) => $.evolve({ moreOpen: false }).run(OpenPalette.make()),
     ClickedToggleInspector: ($) =>
@@ -237,8 +243,12 @@ export const App = Html.component({
     Subscription.make(
       "session",
       session.changes.pipe(
-        Stream.map(({ user }) =>
-          AppMessage.ChangedSession({ username: user?.username ?? null, userId: user?.id ?? null }),
+        Stream.map(({ user, version }) =>
+          AppMessage.ChangedSession({
+            username: user?.username ?? null,
+            userId: user?.id ?? null,
+            sessionVersion: version,
+          }),
         ),
       ),
     ),
@@ -366,7 +376,15 @@ export const App = Html.component({
       Tags: () => TagsPage(h, {}),
       Playlists: () => PlaylistsPage(h, {}),
       Playlist: ({ params }) => PlaylistDetailPage(h, { key: params.playlistId, props: params }),
-      Discover: () => DiscoverPage(h, {}),
+      Discover: () =>
+        DiscoverPage(h, {
+          props: {
+            scope:
+              model.userId === null
+                ? null
+                : { userId: model.userId, version: model.sessionVersion },
+          },
+        }),
       Query: (value) =>
         QueryPage(h, {
           key: "query",

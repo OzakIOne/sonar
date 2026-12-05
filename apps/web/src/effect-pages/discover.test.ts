@@ -11,7 +11,7 @@ test("discover: empty query shows empty state and resolves without hitting the A
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(DiscoverPage, {});
+        const s = yield* HtmlScene.make(DiscoverPage, { scope: null });
         s.loaded("results", { items: [] })
           .loaded("requests", { items: [] })
           .expect(Locator.text("Découvrir"))
@@ -43,7 +43,7 @@ test("discover: search failure renders generic error with retry action", async (
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(DiscoverPage, {});
+        const s = yield* HtmlScene.make(DiscoverPage, { scope: null });
         s.loaded("results", { items: [] })
           .loaded("requests", { items: [] })
           .type(HtmlLocator.label("Rechercher chez un fournisseur"), "daft punk")
@@ -65,7 +65,7 @@ test("discover: provider_unavailable shows a plain French message", async () => 
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(DiscoverPage, {});
+        const s = yield* HtmlScene.make(DiscoverPage, { scope: null });
         s.loaded("results", { items: [] })
           .loaded("requests", { items: [] })
           .type(HtmlLocator.label("Rechercher chez un fournisseur"), "daft punk")
@@ -85,7 +85,7 @@ test("discover: whitespace-only submit stays on empty state", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* Story.make(DiscoverPage, {});
+        const s = yield* Story.make(DiscoverPage, { scope: null });
         s.loaded("results", { items: [] });
         s.loaded("requests", { items: [] });
         s.send(DiscoverPageMessage.UpdatedQuery({ query: "   " }));
@@ -100,7 +100,7 @@ test("discover: distinguishes identical providerIds from different providers", a
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* Story.make(DiscoverPage, {});
+        const s = yield* Story.make(DiscoverPage, { scope: null });
         s.loaded("results", { items: [] });
         s.loaded("requests", { items: [] });
         s.send(DiscoverPageMessage.UpdatedQuery({ query: "nuit" }));

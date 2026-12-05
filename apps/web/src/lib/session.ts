@@ -9,17 +9,54 @@ import { resetHandoff } from "./handoff.ts";
 import { stopForSignOut } from "./player.ts";
 import { makeState } from "./state.ts";
 
-type SessionState = { readonly user: User | null; readonly ready: boolean };
+type SessionState = {
+  readonly user: User | null;
+  readonly ready: boolean;
+  readonly version: number;
+};
 
-const state = makeState<SessionState>({ user: null, ready: false });
+const state = makeState<SessionState>({ user: null, ready: false, version: 0 });
+const authChanges =
+  typeof window === "undefined" || typeof BroadcastChannel === "undefined"
+    ? undefined
+    : new BroadcastChannel("sonar-auth-changes");
 
-export const session = { changes: state.changes() };
+export const session = {
+  changes: state.changes(),
+  isCurrent: (scope: { readonly userId: string; readonly version: number }) => {
+    const current = state.get();
+    return current.user?.id === scope.userId && current.version === scope.version;
+  },
+};
 
 onOfflinePlaybackLocked(stopForSignOut);
 
-const setUser = (user: User | null): void => state.set({ user, ready: true });
+const setUser = (user: User | null): void =>
+  state.set({ user, ready: true, version: state.get().version + 1 });
+
+const publishAuthChange = (user: User | null): void => {
+  setUser(user);
+  authChanges?.postMessage(null);
+};
 
 let bootstrap: Promise<void> | null = null;
+
+const refreshAfterAuthChange = async (): Promise<void> => {
+  setUser(null);
+  stopForSignOut();
+  resetHandoff();
+  const invalidatedVersion = state.get().version;
+  try {
+    const me = await api.auth.me();
+    if (state.get().version === invalidatedVersion) setUser(me.user);
+  } catch {
+    return;
+  }
+};
+
+authChanges?.addEventListener("message", () => {
+  void refreshAfterAuthChange();
+});
 
 export const bootstrapSession = (): Promise<void> => {
   bootstrap ??= loadSession();
@@ -43,7 +80,7 @@ const loadSession = async (): Promise<void> => {
 export const signIn = async (input: { username: string; password: string }): Promise<void> => {
   const me = await api.auth.login(input);
   unlockOfflinePlayback(me.user.id);
-  setUser(me.user);
+  publishAuthChange(me.user);
 };
 
 export const signUp = async (input: {
@@ -52,7 +89,7 @@ export const signUp = async (input: {
   displayName?: string;
 }): Promise<void> => {
   const me = await api.auth.setup(input);
-  setUser(me.user);
+  publishAuthChange(me.user);
 };
 
 export const signOut = async (): Promise<void> => {
@@ -61,5 +98,5 @@ export const signOut = async (): Promise<void> => {
   if (user !== null) lockOfflinePlayback(user.id);
   stopForSignOut();
   resetHandoff();
-  setUser(null);
+  publishAuthChange(null);
 };

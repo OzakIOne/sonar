@@ -311,7 +311,7 @@ test("discover scene: form, acquire buttons and request rows", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(DiscoverPage, {});
+        const s = yield* HtmlScene.make(DiscoverPage, { scope: null });
         s.loaded("results", { items: [] })
           .loaded("requests", { items: [] })
           .type(HtmlLocator.label("Rechercher chez un fournisseur"), "nuit")

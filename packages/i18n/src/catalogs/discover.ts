@@ -3,6 +3,21 @@ import { defineCatalog } from "../define-catalog.ts";
 export const discoverCatalog = defineCatalog({
   fr: {
     "discover.title": "Découvrir",
+    "discover.mix.title": "Mon mix de la semaine",
+    "discover.mix.description":
+      "Une sélection de ta bibliothèque, à partir de tes écoutes récentes.",
+    "discover.mix.open": "Voir la sélection",
+    "discover.mix.close": "Masquer la sélection",
+    "discover.mix.loading": "Chargement du mix…",
+    "discover.mix.loadFailed": "Impossible de charger le mix de la semaine.",
+    "discover.mix.insufficientSignal":
+      "Pas encore assez d’écoutes avec des tags de genre ou d’humeur pour préparer ton mix.",
+    "discover.mix.noCandidate":
+      "Aucun morceau de ta bibliothèque ne correspond à ton mix cette semaine.",
+    "discover.mix.play": "Lire le mix",
+    "discover.mix.preparing": "Préparation de la lecture…",
+    "discover.mix.playFailed":
+      "Impossible de lancer le mix. Réessaie ou rouvre la sélection pour l’actualiser.",
     "discover.search.label": "Rechercher chez un fournisseur",
     "discover.search.placeholder": "Titre, artiste, album…",
     "discover.search.submit": "Chercher",
@@ -28,6 +43,19 @@ export const discoverCatalog = defineCatalog({
   },
   en: {
     "discover.title": "Discover",
+    "discover.mix.title": "My weekly mix",
+    "discover.mix.description": "A selection from your library based on your recent listening.",
+    "discover.mix.open": "View selection",
+    "discover.mix.close": "Hide selection",
+    "discover.mix.loading": "Loading your mix…",
+    "discover.mix.loadFailed": "Couldn't load your weekly mix.",
+    "discover.mix.insufficientSignal":
+      "Not enough listening with genre or mood tags yet to build your mix.",
+    "discover.mix.noCandidate": "No tracks in your library match this week's mix.",
+    "discover.mix.play": "Play mix",
+    "discover.mix.preparing": "Preparing playback…",
+    "discover.mix.playFailed":
+      "Couldn't play the mix. Try again or reopen the selection to refresh it.",
     "discover.search.label": "Search a provider",
     "discover.search.placeholder": "Title, artist, album…",
     "discover.search.submit": "Search",

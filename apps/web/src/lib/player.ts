@@ -1151,18 +1151,24 @@ export const playOfflineTrack = async (track: PlayableTrack): Promise<boolean> =
   return true;
 };
 
-export const playQueue = (tracks: ReadonlyArray<PlayableTrack>, start: number): void => {
+export const playQueue = (
+  tracks: ReadonlyArray<PlayableTrack>,
+  start: number,
+  options?: { readonly preserveOrder: boolean },
+): void => {
   offlinePlaybackId = null;
   const previousId = currentOf(read())?.id ?? null;
   const normalized = tracks.map(compactTrack);
   write((state) => {
     const last = Math.max(normalized.length - 1, 0);
     const first = Math.min(Math.max(start, 0), last);
-    const order = state.shuffle
+    const shuffle = state.shuffle && options?.preserveOrder !== true;
+    const order = shuffle
       ? shuffledOrder(normalized.length, first)
       : identityOrder(normalized.length);
-    return at({ ...state, queue: normalized }, order, state.shuffle ? 0 : first);
+    return at({ ...state, shuffle, queue: normalized }, order, shuffle ? 0 : first);
   });
+  if (options?.preserveOrder === true) persist(SHUFFLE_KEY, "false");
   if (previousId !== null && currentOf(read())?.id === previousId) restart();
 };
 

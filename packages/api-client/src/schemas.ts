@@ -630,6 +630,35 @@ export const ListeningSummary = Schema.Struct({
   updatedAt: Schema.NullOr(Schema.String),
 });
 
+const WeeklyMixTrack = Schema.Struct({
+  id: Uuid,
+  title: Schema.String,
+  artistNames: Schema.mutable(Schema.Array(Schema.String)),
+  coverId: Schema.NullOr(Uuid),
+  durationMs: Schema.Natural,
+});
+
+export const WeeklyMix = Schema.Union([
+  Schema.Struct({
+    state: Schema.Literal("ready"),
+    weekStart: Timestamp,
+    items: Schema.mutable(
+      Schema.Array(WeeklyMixTrack).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(30),
+        Schema.makeFilter((items) => new Set(items.map((item) => item.id)).size === items.length, {
+          expected: "distinct track IDs",
+        }),
+      ),
+    ),
+  }),
+  Schema.Struct({
+    state: Schema.Literal("empty"),
+    weekStart: Timestamp,
+    reason: Schema.Literals(["insufficient_signal", "no_candidate"]),
+  }),
+]);
+
 type _OpenApiChecks = RequireAllTrue<
   [
     AssertCompatible<typeof User.Type, OpenApiSchemas["User"]>,
@@ -638,6 +667,7 @@ type _OpenApiChecks = RequireAllTrue<
     AssertCompatible<typeof Artist.Type, OpenApiSchemas["Artist"]>,
     AssertCompatible<typeof Album.Type, OpenApiSchemas["Album"]>,
     AssertCompatible<typeof AlbumDetail.Type, OpenApiSchemas["AlbumDetail"]>,
+    AssertCompatible<typeof WeeklyMix.Type, OpenApiSchemas["WeeklyMix"]>,
     AssertCompatible<typeof Track.Type, OpenApiSchemas["Track"]>,
     AssertCompatible<typeof Tag.Type, OpenApiSchemas["Tag"]>,
     AssertCompatible<typeof Facet.Type, OpenApiSchemas["Facet"]>,

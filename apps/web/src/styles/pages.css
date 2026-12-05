@@ -247,6 +247,21 @@ ul.field-error {
 .discover-section {
   margin-top: var(--space-4);
 }
+.weekly-mix {
+  margin-block-end: var(--space-4);
+  padding: var(--space-4);
+}
+.weekly-mix > p {
+  margin-block: var(--space-1) var(--space-3);
+}
+.weekly-mix [role="status"]:not(:empty),
+.weekly-mix progress {
+  margin-block: var(--space-3);
+}
+.weekly-mix-tracks {
+  padding-inline-start: var(--space-6);
+  overflow-wrap: anywhere;
+}
 
 .settings-stack {
   display: grid;

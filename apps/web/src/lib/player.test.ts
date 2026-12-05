@@ -110,6 +110,19 @@ test("shuffle keeps the current track and visits the queue once", () => {
   expect(player.current()?.id).toBe(visited.at(-1));
 });
 
+test("an ordered launch plays every track in supplied order even with shuffle enabled", () => {
+  reset();
+  toggleShuffle();
+  playQueue([track("c", "C"), track("a", "A"), track("b", "B")], 0, { preserveOrder: true });
+  expect(player.shuffle()).toBe(false);
+  expect(player.current()?.id).toBe("c");
+  expect(next()).toBe(true);
+  expect(player.current()?.id).toBe("a");
+  expect(next()).toBe(true);
+  expect(player.current()?.id).toBe("b");
+  expect(next()).toBe(false);
+});
+
 test("shuffle off restores queue order from the current track", () => {
   reset();
   const a = track("a", "A");

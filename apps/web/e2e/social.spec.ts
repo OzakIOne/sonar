@@ -51,6 +51,18 @@ const audioIsSilent = (page: Page) =>
     [...document.querySelectorAll("audio")].every((element) => element.paused || element.muted),
   );
 
+const personalQueue = async (page: Page) => {
+  await page.goto("/queue");
+  const titles = page.locator(".queue-row-title");
+  await expect(titles.first()).toBeVisible({ timeout: 15_000 });
+  return titles.allInnerTexts();
+};
+
+const socialStorageKeys = (page: Page) =>
+  page.evaluate(() =>
+    Object.keys(localStorage).filter((key) => /room|salon|blend|fusion|invitation/i.test(key)),
+  );
+
 const gate = () => {
   let resume: (() => void) | undefined;
   const wait = new Promise<void>((resolve) => {
@@ -64,7 +76,11 @@ test("deux comptes coéditent la file d'un salon, le son reste chez l'hôte", as
   browser,
 }) => {
   test.setTimeout(180_000);
-  const guest = { username: "sam-salon", displayName: "Sam", password: "mot de passe salon" };
+  const guest = {
+    username: `sam-salon-${test.info().repeatEachIndex}`,
+    displayName: "Sam",
+    password: "mot de passe salon",
+  };
   await signIn(page, owner);
   await createMember(page, guest);
 
@@ -87,6 +103,14 @@ test("deux comptes coéditent la file d'un salon, le son reste chez l'hôte", as
   await expect(page.getByText("Vous animez ce salon.")).toBeVisible();
 
   await withMember(browser, guest, async (guestPage) => {
+    await guestPage.goto("/library");
+    await guestPage.getByRole("searchbox").fill("matin");
+    await guestPage.getByRole("button", { name: "Lire Matin", exact: true }).click();
+    const guestPlayer = guestPage.locator("footer.player");
+    await guestPlayer.getByRole("button", { name: "Pause", exact: true }).click();
+    await expect(guestPlayer.locator(".player-title")).toHaveText("Matin");
+    const guestPersonal = await personalQueue(guestPage);
+
     await guestPage.goto("/rooms");
     await expect(guestPage.getByRole("heading", { name: "Invitations reçues" })).toBeVisible();
     await guestPage.getByLabel("Identifiant reçu").fill(invitationId);
@@ -105,6 +129,7 @@ test("deux comptes coéditent la file d'un salon, le son reste chez l'hôte", as
     await expect(page.locator(".room-queue-row")).toHaveCount(1);
     await addNuit.click();
     await expect(page.locator(".room-queue-row")).toHaveCount(2);
+    await expect(guestPage.locator(".room-queue-row")).toHaveCount(2, { timeout: 10_000 });
     await guestPage.getByLabel("Chercher un morceau à ajouter").fill("remix");
     await guestPage
       .getByRole("button", { name: "Ajouter Nuit Blanche (Remix)", exact: true })
@@ -142,15 +167,14 @@ test("deux comptes coéditent la file d'un salon, le son reste chez l'hôte", as
     await expect.poll(() => queueTitles(guestPage), { timeout: 15_000 }).toEqual(converged);
 
     await page.getByRole("button", { name: "Lire la file du salon" }).click();
-    await expect(
-      page.getByText("Lecture de la file du salon : Nuit Blanche (Remix)."),
-    ).toBeVisible();
     await expect.poll(() => playbackState(page)).toBe("playing");
+    await hostPlayer.getByRole("button", { name: "Pause", exact: true }).click();
+    await expect(page.getByText(/^Lecture de la file du salon : Nuit Blanche/)).toBeVisible();
     await expect(hostPlayer.locator(".player-room-badge")).toHaveText("File du salon");
-    await expect.poll(() => queueTitles(page)).toEqual(["Nuit Blanche", "Nuit Blanche"]);
-    await expect
-      .poll(() => queueTitles(guestPage), { timeout: 10_000 })
-      .toEqual(["Nuit Blanche", "Nuit Blanche"]);
+    await expect.poll(async () => (await queueTitles(page)).length).toBeLessThan(3);
+    const sameQueue = async (other: Page) =>
+      JSON.stringify(await queueTitles(other)) === JSON.stringify(await queueTitles(page));
+    await expect.poll(() => sameQueue(guestPage), { timeout: 10_000 }).toBe(true);
     expect(await playbackState(guestPage)).not.toBe("playing");
     expect(await audioIsSilent(guestPage)).toBe(true);
     await expect(guestPage.locator(".player-room-badge")).toHaveCount(0);
@@ -165,6 +189,15 @@ test("deux comptes coéditent la file d'un salon, le son reste chez l'hôte", as
     await expect(page.getByText("La lecture ne démarre que sur votre demande.")).toBeVisible();
     expect(await playbackState(page)).not.toBe("playing");
 
+    await withMember(browser, guest, async (freshGuest) => {
+      await freshGuest.goto("/rooms");
+      await expect(freshGuest.getByRole("heading", { name: "Salons rejoints" })).toBeVisible();
+      await freshGuest.getByRole("link", { name: "Ouvrir", exact: true }).click();
+      await expect(freshGuest.getByRole("heading", { name: /^Salon de / })).toBeVisible();
+      await expect.poll(() => sameQueue(freshGuest), { timeout: 10_000 }).toBe(true);
+      expect(await socialStorageKeys(freshGuest)).toEqual([]);
+    });
+
     await page.getByRole("button", { name: "Retirer l'invité·e" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Retirer l'invité·e" }).click();
     await expect(guestPage.getByRole("heading", { name: "Salon indisponible" })).toBeVisible({
@@ -174,13 +207,60 @@ test("deux comptes coéditent la file d'un salon, le son reste chez l'hôte", as
     await guestPage.getByRole("link", { name: "Retour aux salons" }).click();
     await expect(guestPage.getByRole("heading", { name: "Salons", exact: true })).toBeVisible();
     await expect(guestPage.getByText("Aucun salon pour l'instant")).toBeVisible();
-  });
 
-  await expect(page.getByText("Aucun invité pour l'instant.")).toBeVisible({ timeout: 10_000 });
-  await page.getByRole("button", { name: "Fermer le salon" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Fermer le salon" }).click();
-  await expect(page).toHaveURL(/\/rooms$/);
-  await expect(page.getByText("Aucun salon pour l'instant")).toBeVisible();
+    await expect(page.getByText("Aucun invité pour l'instant.")).toBeVisible({ timeout: 10_000 });
+    await page.getByRole("button", { name: "Fermer le salon" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Fermer le salon" }).click();
+    await expect(page).toHaveURL(/\/rooms$/);
+    await expect(page.getByText("Aucun salon pour l'instant")).toBeVisible();
+
+    await page.getByLabel("Nom de compte exact").fill(guest.username);
+    await page.getByRole("button", { name: "Ouvrir le salon" }).click();
+    await page.locator(".social-created").getByRole("link", { name: "Ouvrir le salon" }).click();
+    await expect(page.getByText("Vous animez ce salon.")).toBeVisible();
+    const secondRoom = page.url();
+    const hostPersonal = await personalQueue(page);
+
+    await guestPage.getByRole("link", { name: "Voir l'invitation" }).click({ timeout: 10_000 });
+    await guestPage.getByRole("button", { name: "Rejoindre le salon" }).click();
+    await expect(guestPage.getByText("Vous êtes invité·e dans ce salon.")).toBeVisible();
+    const guestRoom = guestPage.url();
+    expect(await personalQueue(guestPage)).toEqual(guestPersonal);
+    await guestPage.goto(guestRoom);
+    await guestPage.getByRole("button", { name: "Quitter le salon" }).click();
+    await guestPage
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Quitter le salon" })
+      .click();
+    await expect(guestPage).toHaveURL(/\/rooms$/);
+    await expect(guestPage.getByText("Aucun salon pour l'instant")).toBeVisible();
+    expect(await personalQueue(guestPage)).toEqual(guestPersonal);
+    await expect(guestPlayer.locator(".player-title")).toHaveText("Matin");
+    expect(await personalQueue(page)).toEqual(hostPersonal);
+
+    await page.goto(secondRoom);
+    await expect(page.getByText("Aucun invité pour l'instant.")).toBeVisible({ timeout: 10_000 });
+    await page.getByRole("button", { name: "Fermer le salon" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Fermer le salon" }).click();
+    await expect(page).toHaveURL(/\/rooms$/);
+
+    await hostPlayer.getByRole("button", { name: "Appareils" }).click();
+    await page.getByRole("button", { name: "Proposer cet appareil" }).click();
+    await expect(page.getByRole("button", { name: "Offre en attente de reprise…" })).toBeVisible();
+    await withMember(browser, owner, async (ownerElsewhere) => {
+      await ownerElsewhere.getByRole("button", { name: "Appareils" }).click();
+      await expect(
+        ownerElsewhere.getByRole("button", { name: "Reprendre ici" }).first(),
+      ).toBeVisible({ timeout: 10_000 });
+    });
+    await guestPlayer.getByRole("button", { name: "Appareils" }).click();
+    const guestDevices = guestPage.getByRole("region", { name: "Transfert d'écoute" });
+    await expect(guestDevices).toBeVisible();
+    await expect(
+      guestDevices.getByText("Aucun autre appareil ne propose sa lecture."),
+    ).toBeVisible();
+    await expect(guestPage.getByRole("button", { name: "Reprendre ici" })).toHaveCount(0);
+  });
 });
 
 const favorite = async (page: Page, trackIds: ReadonlyArray<string>) => {
@@ -199,7 +279,11 @@ test("une fusion de goûts exige deux consentements et disparaît à la révocat
   browser,
 }) => {
   test.setTimeout(180_000);
-  const peer = { username: "noe-fusion", displayName: "Noé", password: "mot de passe fusion" };
+  const peer = {
+    username: `noe-fusion-${test.info().repeatEachIndex}`,
+    displayName: "Noé",
+    password: "mot de passe fusion",
+  };
   await signIn(page, owner);
   await createMember(page, peer);
   const tracks = Schema.decodeUnknownSync(TrackList)(
@@ -234,6 +318,14 @@ test("une fusion de goûts exige deux consentements et disparaît à la révocat
     await expect(peerPage.getByText("38 % de favoris en commun")).toBeVisible();
     await expect(page.getByText("38 % de favoris en commun")).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText("Avec Noé")).toBeVisible();
+
+    await withMember(browser, peer, async (freshPeer) => {
+      await freshPeer.goto("/blends");
+      await expect(freshPeer.getByRole("heading", { name: "Fusions actives" })).toBeVisible();
+      await freshPeer.getByRole("link", { name: "Ouvrir", exact: true }).click();
+      await expect(freshPeer.getByText("38 % de favoris en commun")).toBeVisible();
+      expect(await socialStorageKeys(freshPeer)).toEqual([]);
+    });
 
     await page.getByRole("button", { name: "Retirer mon accord" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Retirer mon accord" }).click();

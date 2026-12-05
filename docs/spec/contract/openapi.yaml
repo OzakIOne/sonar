@@ -1776,6 +1776,31 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/mixes/weekly:
+    get:
+      tags: [Discovery]
+      operationId: getWeeklyMix
+      summary: Read the current account's weekly mix.
+      description: >
+        Uses only the current authenticated account's listening signal and the local library.
+        The week starts Monday at 00:00:00 UTC. No pagination or account parameter.
+        Identical inputs produce the same order within the week. Library or tag edits and
+        backdated plays may update the result. No play, playlist or favorite is written.
+      security:
+        - sonarSession: []
+      responses:
+        '200':
+          description: Weekly mix or a reason no selection is available.
+          headers:
+            Cache-Control:
+              required: true
+              schema: { const: 'private, no-store' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WeeklyMix' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
   /api/v1/discover/search:
     get:
       tags: [Discovery]
@@ -3219,6 +3244,43 @@ components:
             tracks:
               type: array
               items: { $ref: "#/components/schemas/Track" }
+    WeeklyMixTrack:
+      type: object
+      additionalProperties: false
+      required: [id, title, artistNames, coverId, durationMs]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        title: { type: string }
+        artistNames:
+          type: array
+          items: { type: string }
+        coverId: { type: [string, 'null'], format: uuid }
+        durationMs: { type: integer, minimum: 0 }
+    WeeklyMix:
+      oneOf:
+        - $ref: '#/components/schemas/WeeklyMixReady'
+        - $ref: '#/components/schemas/WeeklyMixEmpty'
+    WeeklyMixReady:
+      type: object
+      additionalProperties: false
+      required: [state, weekStart, items]
+      properties:
+        state: { const: ready }
+        weekStart: { $ref: '#/components/schemas/Timestamp' }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 30
+          description: Ordered for playback; track IDs do not repeat.
+          items: { $ref: '#/components/schemas/WeeklyMixTrack' }
+    WeeklyMixEmpty:
+      type: object
+      additionalProperties: false
+      required: [state, weekStart, reason]
+      properties:
+        state: { const: empty }
+        weekStart: { $ref: '#/components/schemas/Timestamp' }
+        reason: { enum: [insufficient_signal, no_candidate] }
     Track:
       type: object
       required: [id, title, albumId, albumTitle, coverId, artists, trackNo, discNo, durationMs, addedAt, releaseDate, isrc, mbid, path, format, bitRate, sampleRate, channels, sizeBytes, explicit, favorite, playCount, lastPlayedAt, tags]

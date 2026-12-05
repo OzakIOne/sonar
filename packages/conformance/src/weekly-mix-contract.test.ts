@@ -1,27 +1,7 @@
-import { readFileSync } from "node:fs";
-import { Ajv2020 } from "ajv/dist/2020.js";
 import { expect, test } from "vitest";
-import { parse } from "yaml";
+import { validateResponse } from "./contract.ts";
 
-const draftName = "p6-weekly-mix.draft.yaml";
-const contractName = "openapi.yaml";
-const baseUrl = "https://sonar.invalid/contracts/";
-const readSchema = (name: string) => {
-  const parsed: unknown = parse(
-    readFileSync(new URL(`../../../docs/spec/contract/${name}`, import.meta.url), "utf8"),
-  );
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw new Error(`Invalid OpenAPI document: ${name}`);
-  }
-  return parsed;
-};
-
-const validator = new Ajv2020({ strict: false, validateFormats: false });
-validator.addSchema(readSchema(contractName), `${baseUrl}${contractName}`);
-validator.addSchema(readSchema(draftName), `${baseUrl}${draftName}`);
-const validateMix = validator.compile({
-  $ref: `${baseUrl}${draftName}#/paths/~1api~1v1~1mixes~1weekly/get/responses/200/content/application~1json/schema`,
-});
+const validateMix = (body: unknown): string => validateResponse("getWeeklyMix", 200, body).kind;
 
 const weekStart = "2026-11-30T00:00:00Z";
 const track = {
@@ -32,14 +12,14 @@ const track = {
   durationMs: 135000,
 };
 
-test("weekly mix draft accepts ready and distinguishable empty results", () => {
-  expect(validateMix({ state: "ready", weekStart, items: [track] })).toBe(true);
+test("weekly mix contract accepts ready and distinguishable empty results", () => {
+  expect(validateMix({ state: "ready", weekStart, items: [track] })).toBe("valid");
   for (const reason of ["insufficient_signal", "no_candidate"]) {
-    expect(validateMix({ state: "empty", weekStart, reason })).toBe(true);
+    expect(validateMix({ state: "empty", weekStart, reason })).toBe("valid");
   }
 });
 
-test("weekly mix draft rejects oversized or private response fields", () => {
+test("weekly mix contract rejects oversized or private response fields", () => {
   for (const body of [
     { state: "ready", weekStart, items: [] },
     { state: "ready", weekStart, items: Array.from({ length: 31 }, () => track) },
@@ -48,6 +28,6 @@ test("weekly mix draft rejects oversized or private response fields", () => {
     { state: "ready", weekStart, items: [track], userId: track.id },
     { state: "empty", weekStart, reason: "no_candidate", items: [] },
   ]) {
-    expect(validateMix(body)).toBe(false);
+    expect(validateMix(body)).toBe("invalid");
   }
 });

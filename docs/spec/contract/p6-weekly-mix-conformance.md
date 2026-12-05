@@ -1,6 +1,6 @@
 # Vérification du mix hebdomadaire P6
 
-Le [brouillon](p6-weekly-mix.draft.yaml) est testé comme schéma, pas comme API exécutée. Les scénarios ci-dessous seront branchés sur le serveur et le client après le gel du contrat.
+Le [contrat approuvé](openapi.yaml) est testé comme schéma. Les scénarios ci-dessous seront branchés sur le serveur et le client lors de l'implémentation.
 
 ## Classement sur données isolées
 

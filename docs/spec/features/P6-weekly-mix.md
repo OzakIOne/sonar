@@ -1,10 +1,10 @@
 # P6. Mix hebdomadaire
 
-Statut : cadrage. Le [récapitulatif annuel](P6-year-recap.md) est une autre fonctionnalité. Ce chantier ne dépend ni de P5 ni des comptes famille.
+Statut : contrat et variante A validés. Le [récapitulatif annuel](P6-year-recap.md) est une autre fonctionnalité. Ce chantier ne dépend ni de P5 ni des comptes famille.
 
 ## Parcours
 
-Sur **Découverte**, ouvrir **Mon mix de la semaine** pour trouver des pistes de sa bibliothèque proches de ses écoutes récentes. Lire cette sélection exige une action explicite. Consulter ou fermer le mix ne change ni la file courante, ni les favoris, ni les playlists.
+Depuis la carte **Mon mix de la semaine** dans **Découverte** ([variante A](../../prototypes/p6-weekly-mix.md#L5)), ouvrir la sélection pour trouver des pistes de sa bibliothèque proches de ses écoutes récentes. Lire cette sélection exige une action explicite. Consulter ou fermer le mix ne change ni la file courante, ni les favoris, ni les playlists.
 
 ## Proposition
 
@@ -23,4 +23,4 @@ Sur **Découverte**, ouvrir **Mon mix de la semaine** pour trouver des pistes de
 
 La réutilisation de l'historique, des tags de piste et de la recherche fournit une approximation sans nouvelle route. Elle demande de paginer les écoutes et de charger plusieurs pistes ; la recherche élargit aussi les correspondances aux descendants des tags. Elle ne donne donc pas le même classement et rend plus difficile de borner le coût du parcours.
 
-La [route proposée](../contract/p6-weekly-mix.draft.yaml) agrège côté serveur et ne transmet que la semaine, l'état et un résumé des pistes. Aucun chemin source, historique, score intermédiaire ou donnée d'un autre compte n'est renvoyé. Elle reste hors du contrat servi jusqu'à revue.
+Le [contrat approuvé](../contract/openapi.yaml) agrège côté serveur et ne transmet que la semaine, l'état et un résumé des pistes. Aucun chemin source, historique, score intermédiaire ou donnée d'un autre compte n'est renvoyé.

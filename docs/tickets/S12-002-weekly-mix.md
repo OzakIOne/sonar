@@ -1,5 +1,7 @@
 # S12-002. Proposer le contrat du mix hebdomadaire
 
+Statut : contrat approuvé et variante A retenue. L'implémentation serveur et web suit.
+
 ## Objectif
 
 Préparer la première tranche vérifiable du [mix P6](../spec/features/P6-weekly-mix.md). Comparer la réutilisation des requêtes existantes à une lecture serveur agrégée, puis soumettre au choix la surface minimale. La [variante d'écran](../prototypes/p6-weekly-mix.md) peut être choisie séparément.
@@ -26,4 +28,4 @@ pnpm check:contract
 pnpm exec vitest run packages/conformance/src/weekly-mix-contract.test.ts
 ```
 
-Les [scénarios de conformité](../spec/contract/p6-weekly-mix-conformance.md) restent à brancher sur le serveur et Chromium après approbation du [brouillon](../spec/contract/p6-weekly-mix.draft.yaml).
+Les [scénarios de conformité](../spec/contract/p6-weekly-mix-conformance.md) restent à brancher sur le serveur et Chromium avec le [contrat approuvé](../spec/contract/openapi.yaml).

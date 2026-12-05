@@ -18,7 +18,7 @@ EXPECTED = %w[
   /api/v1/playlists/{playlistId}/items/{trackId} /api/v1/playlists/{playlistId}/resolve
   /api/v1/playlists/{playlistId}/freeze /api/v1/views /api/v1/views/{viewId} /api/v1/query
   /api/v1/stream/{trackId} /api/v1/download/{trackId} /api/v1/cover/{kind}/{coverId}
-  /api/v1/discover/search /api/v1/acquisition/requests /api/v1/acquisition/requests/{requestId}
+  /api/v1/mixes/weekly /api/v1/discover/search /api/v1/acquisition/requests /api/v1/acquisition/requests/{requestId}
   /api/v1/acquisition/requests/{requestId}/cancel /api/v1/stream/remote/{provider}/{providerId}
   /api/v1/cache /api/v1/scrobbles /api/v1/settings/scrobbling /api/v1/lastfm/auth/start
   /api/v1/lastfm/auth/finish /api/v1/lastfm/connection /api/v1/imports/ytmusic

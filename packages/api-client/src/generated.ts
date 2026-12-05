@@ -1072,6 +1072,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mixes/weekly": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the current account's weekly mix.
+         * @description Uses only the current authenticated account's listening signal and the local library. The week starts Monday at 00:00:00 UTC. No pagination or account parameter. Identical inputs produce the same order within the week. Library or tag edits and backdated plays may update the result. No play, playlist or favorite is written.
+         */
+        get: operations["getWeeklyMix"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/discover/search": {
         parameters: {
             query?: never;
@@ -1757,6 +1777,29 @@ export interface components {
         /** @description Album with its tracks, ordered by disc number then track number. */
         AlbumDetail: components["schemas"]["Album"] & {
             tracks: components["schemas"]["Track"][];
+        };
+        WeeklyMixTrack: {
+            id: components["schemas"]["Uuid"];
+            title: string;
+            artistNames: string[];
+            /** Format: uuid */
+            coverId: string | null;
+            durationMs: number;
+        };
+        WeeklyMix: components["schemas"]["WeeklyMixReady"] | components["schemas"]["WeeklyMixEmpty"];
+        WeeklyMixReady: {
+            /** @constant */
+            state: "ready";
+            weekStart: components["schemas"]["Timestamp"];
+            /** @description Ordered for playback; track IDs do not repeat. */
+            items: components["schemas"]["WeeklyMixTrack"][];
+        };
+        WeeklyMixEmpty: {
+            /** @constant */
+            state: "empty";
+            weekStart: components["schemas"]["Timestamp"];
+            /** @enum {unknown} */
+            reason: "insufficient_signal" | "no_candidate";
         };
         Track: {
             id: components["schemas"]["Uuid"];
@@ -4875,6 +4918,30 @@ export interface operations {
             304: components["responses"]["NotModified"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getWeeklyMix: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Weekly mix or a reason no selection is available. */
+            200: {
+                headers: {
+                    "Cache-Control": "private, no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklyMix"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
         };

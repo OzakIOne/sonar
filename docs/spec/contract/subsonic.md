@@ -102,6 +102,8 @@ Types de `getAlbumList2` : `newest` (ajout décroissant), `random`, `frequent` (
 
 `Child` (piste) : `id`, `parent` (album), `isDir: false`, `title`, `album`, `artist` (artistes joints par ` · `), `track`, `discNumber`, `year`, `genre`, `coverArt` (album), `size`, `contentType`, `suffix`, `duration` (s), `bitRate` (kbit/s), `path` (`Artiste/Album/fichier`), `created`, `albumId`, `artistId` (premier artiste), `type: "music"`, `mediaType: "song"`, `playCount`, `played`, `starred` (si favori), `isrc[]`, `musicBrainzId`, `artists[]`, `displayArtist`, `genres[]`.
 
+`Child` (album, dans `getAlbumList` et `getMusicDirectory` d'un artiste) : `id`, `parent` (premier artiste), `isDir: true`, `title`, `name` (même valeur que `title`, comme l'exemple OpenSubsonic d'`albumList`), `album`, `artist`, `year`, `genre`, `coverArt`, `songCount`, `duration` (s), `created`, `albumId`, `artistId`.
+
 `AlbumID3` : `id`, `name`, `artist`, `artistId`, `coverArt`, `songCount`, `duration` (s), `created`, `year`, `genre`, `musicBrainzId`, `artists[]`, `displayArtist`, `releaseTypes[]`.
 
 `ArtistID3` : `id`, `name`, `albumCount`, `coverArt` (image d'artiste si présente), `musicBrainzId`, `sortName`.

@@ -90,6 +90,48 @@ Ces passes ont mis en évidence deux manques côté client. La page de fusion n'
 
 Captures : `/tmp/sonar-e2e-shots` (curatées dans `docs/screens/`).
 
+## Clients Subsonic réels
+
+Lancez [`scripts/subsonic-client-smoke.sh`](../scripts/subsonic-client-smoke.sh) contre un backend jetable **neuf**, démarré comme pour la conformité :
+
+```bash
+SONAR_BASE_URL=http://127.0.0.1:19922 scripts/subsonic-client-smoke.sh
+```
+
+Le script crée le propriétaire, scanne les fixtures, génère les mots de passe Subsonic, crée un membre et deux tags de genre. Il pilote ensuite `/rest` avec deux bibliothèques clientes tierces. Il lui faut `uvx`, `nix`, `ffmpeg` et `ffprobe`. Au premier lancement, il télécharge les deux bibliothèques épinglées ; elles restent ensuite en cache.
+
+| Client | Version | Lancement | Format et transport | Authentification |
+| --- | --- | --- | --- | --- |
+| [py-opensonic](https://pypi.org/project/py-opensonic/) (`libopensonic`) | 11.0.0 | `uvx --with py-opensonic==11.0.0 python -I` | JSON ; `POST` formulaire avec `.view`, puis `GET` sans `.view` | `apiKey`, `u`+`t`+`s`, `u`+`p=enc:` |
+| [go-subsonic](https://github.com/supersonic-app/go-subsonic), la bibliothèque du lecteur Supersonic | `v0.0.0-20261123163332-1cb7388ce531` | `nix shell nixpkgs#go --command go run .` (Go 1.27.4) | XML et JSON ; `GET`, et `POST` formulaire pour les playlists | `u`+`t`+`s`, `u`+`p` en clair, `u`+`p=enc:`, `apiKey` |
+
+go-subsonic n'a pas de mode `apiKey` : le script retire `u`, `p`, `t` et `s` dans un transport HTTP et les remplace par `apiKey`. Il vérifie aussi que le mot de passe de connexion passe en `p` et qu'il est refusé sous forme de jeton.
+
+Résultat du 5 décembre 2026, backend Effect jetable sous `/tmp/claude-501/` : py-opensonic passe **317 contrôles sur 317** et go-subsonic **360 sur 360**. Chaque client passe les méthodes suivantes dans chacun de ses modes, ce qui couvre chaque mode d'authentification en XML comme en JSON :
+
+- `ping`, `getLicense`, `getOpenSubsonicExtensions` et `getMusicFolders` ;
+- `getArtists`, `getArtist`, `getAlbum`, `getSong`, `getIndexes` et `getMusicDirectory` ;
+- `getAlbumList` (`newest`) et `getAlbumList2` avec les types `newest`, `random`, `frequent`, `recent`, `alphabeticalByName`, `alphabeticalByArtist`, `starred`, `highest`, `byYear` et `byGenre` ;
+- `search3`, y compris la requête vide `""`, `getRandomSongs`, `getGenres` et `getSongsByGenre` ;
+- `getCoverArt`, décodé comme image JPEG ;
+- `stream` : l'original FLAC ou M4A, puis `maxBitRate=96` en AAC, `format=opus` en Opus et `format=mp3` en AAC. `ffprobe` identifie chaque flux et `ffmpeg` le décode sans erreur. `Range: bytes=0-99` répond 206 avec 100 octets ;
+- `getLyricsBySongId`, et `download` avec py-opensonic ;
+- `star`, `unstar`, `getStarred2` et `scrobble`, avec `submission=false` puis `true` ;
+- `createPlaylist`, en création puis en remplacement, `updatePlaylist` (renommage, commentaire, ajout et retrait par index), `getPlaylist`, `getPlaylists` et `deletePlaylist` ;
+- `getUser` ;
+- les erreurs 40, 44, 70 et 0 (méthode non prise en charge).
+
+Avec son propre mot de passe Subsonic, le membre passe la même série. Il ne voit ni les playlists ni les favoris du propriétaire : `getPlaylist` et `deletePlaylist` sur une playlist du propriétaire répondent 70, et `getPlaylists&username=owner` ainsi que `getUser` du propriétaire répondent 50.
+
+Le client a révélé un écart serveur, corrigé avec un test de régression : les albums de `getAlbumList` n'avaient pas de champ `name`, et py-opensonic refusait la réponse (`MissingField`). Deux défauts relèvent des clients et restent hors du serveur :
+
+- `get_music_folders` de py-opensonic parcourt l'objet `musicFolders` au lieu de `musicFolders.musicFolder`. Le script décode donc la liste avec le modèle `MusicFolder` du client.
+- Les schémas zod de Feishin (`subsonic-types.ts`) contredisent la spec : `albumCount` y est une chaîne et `starred` un booléen. Ils ne servent donc pas d'oracle.
+
+Avec le correctif, même jour, `VITEST_MAX_WORKERS=4 pnpm check` passe 655 tests sur 655 (106 fichiers), sans avertissement de lint typé ou Effect, avec un format conforme et un contrat valide. La conformité Effect passe 54 contrôles sur 54 sur un backend neuf (`SONAR_PORT=19921`), et `SONAR_E2E_BACKEND_PORT=18780 SONAR_E2E_WEB_PORT=13700 pnpm exec playwright test apps/web/e2e/subsonic.spec.ts` passe 1 test Chromium sur 1.
+
+À la même date, `curl` confirme aussi les points suivants : `HEAD` sur `stream` renvoie les en-têtes sans corps, `/rest/ping.view/` répond, et un formulaire `POST` avec `charset=UTF-8` est accepté. Les erreurs de `stream` et de `getCoverArt` répondent HTTP 200 avec l'enveloppe XML.
+
 ## Docker
 
 ```bash
@@ -128,3 +170,4 @@ Le [run du 4 décembre 2026 après le lot P7](https://github.com/OzakIOne/sonar/
 - Import réseau YouTube Music (export JSON uniquement).
 - La conformité du backend Go et le comportement de la PWA sur Safari iOS ne sont pas vérifiés par ces commandes.
 - Last.fm réel (clés non disponibles dans la session) ; la livraison est couverte par un faux serveur HTTP.
+- Les applications Subsonic natives (Symfonium, Feishin, DSub, play:Sub, Supersonic) demandent une personne devant un téléphone ou un bureau. Seules leurs bibliothèques, ou des bibliothèques équivalentes, tournent ici. Les méthodes que Sonar ne prend pas en charge (`getArtistInfo2`, `getTopSongs`, `getSimilarSongs2`, `getPlayQueue`, `setRating`, `getNowPlaying`) répondent l'erreur 0, alors que des clients les appellent sur la page d'un artiste.

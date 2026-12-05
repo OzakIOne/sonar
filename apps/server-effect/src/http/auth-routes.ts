@@ -181,6 +181,7 @@ export const updateMeRoute = HttpRouter.add(
       );
       const user = yield* changeProfile({
         token,
+        ip: Option.getOrNull(request.remoteAddress),
         displayName: body.displayName,
         currentPassword: body.currentPassword,
         newPassword: body.newPassword,

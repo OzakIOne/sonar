@@ -103,7 +103,7 @@ export interface paths {
         head?: never;
         /**
          * Update the current user profile or password.
-         * @description Partial update. Changing the password requires `currentPassword`. Every field is validated before anything is written. A password change keeps the calling session and, in the same transaction, deletes the account's other sessions, its playback players not bound to this session and its Subsonic password together with its `apiKey`. A stale `If-Unmodified-Since` answers 409 `stale_write`.
+         * @description Partial update. Changing the password requires `currentPassword`, whose failed checks share the login limit of the account and client address (429 with `Retry-After`). Every field is validated before anything is written. A password change keeps the calling session and, in the same transaction, deletes the account's other sessions, its playback players not bound to this session and its Subsonic password together with its `apiKey`. A stale `If-Unmodified-Since` answers 409 `stale_write`.
          */
         patch: operations["updateMe"];
         trace?: never;

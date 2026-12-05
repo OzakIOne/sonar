@@ -219,7 +219,8 @@ export const readMe = Effect.fn("Auth.readMe")(function* (token: string) {
 });
 
 const newPasswordHash = Effect.fn("Auth.newPasswordHash")(function* (input: {
-  readonly passwordHash: string;
+  readonly user: users.UserRow;
+  readonly ip: string | null;
   readonly currentPassword: string | undefined;
   readonly newPassword: string | undefined;
 }) {
@@ -230,8 +231,26 @@ const newPasswordHash = Effect.fn("Auth.newPasswordHash")(function* (input: {
     );
   }
   yield* validatePassword(input.newPassword);
-  const valid = yield* verifyPassword(input.currentPassword, input.passwordHash);
-  if (!valid) {
+  const currentPassword = input.currentPassword;
+  const limiter = yield* LoginLimiter;
+  const valid = yield* limiter
+    .guard({
+      attempt: { surface: "web", address: input.ip, username: input.user.username },
+      verify: verifyPassword(currentPassword, input.user.password_hash).pipe(
+        Effect.map((matches) => (matches ? Option.some(true) : Option.none<boolean>())),
+      ),
+    })
+    .pipe(
+      Effect.catchTag("LoginRateLimited", (limited) =>
+        Effect.fail(
+          rateLimited({
+            detail: "Too many password attempts",
+            retryAfterSeconds: limited.retryAfterSeconds,
+          }),
+        ),
+      ),
+    );
+  if (Option.isNone(valid)) {
     return yield* Effect.fail(httpError(401, "invalid_credentials", "Current password is invalid"));
   }
   return yield* hashPassword(input.newPassword);
@@ -239,6 +258,7 @@ const newPasswordHash = Effect.fn("Auth.newPasswordHash")(function* (input: {
 
 export const changeProfile = Effect.fn("Auth.changeProfile")(function* (input: {
   readonly token: string;
+  readonly ip: string | null;
   readonly displayName: string | undefined;
   readonly currentPassword: string | undefined;
   readonly newPassword: string | undefined;
@@ -246,7 +266,8 @@ export const changeProfile = Effect.fn("Auth.changeProfile")(function* (input: {
   const context = yield* requireSession(input.token);
   if (input.displayName !== undefined) yield* validateDisplayName(input.displayName);
   const passwordHash = yield* newPasswordHash({
-    passwordHash: context.user.password_hash,
+    user: context.user,
+    ip: input.ip,
     currentPassword: input.currentPassword,
     newPassword: input.newPassword,
   });

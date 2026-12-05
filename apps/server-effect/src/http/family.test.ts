@@ -488,6 +488,27 @@ describe("family accounts", () => {
     expect((await login("lea", "second")).status).toBe(200);
   });
 
+  test("guessing the current password from a session is rate limited", async () => {
+    await createMember({ username: "lea", password: "first password" });
+    const stolen = await sessionOf(await login("lea", "first password"));
+    const victim = await sessionOf(await login("lea", "first password"));
+    const guess = (currentPassword: string) =>
+      app.handle(
+        request("PATCH", "/api/v1/auth/me", {
+          ...stolen,
+          body: { currentPassword, newPassword: "taken over" },
+        }),
+      );
+    for (let index = 0; index < 10; index += 1) {
+      expect((await guess(`guess-${index}`)).status).toBe(401);
+    }
+    const blocked = await guess("first password");
+    expect(blocked.status).toBe(429);
+    expect(await readJsonObject(blocked.clone())).toMatchObject({ code: "rate_limited" });
+    expect(Number(blocked.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect((await app.handle(request("GET", "/api/v1/auth/me", victim))).status).toBe(200);
+  });
+
   test("a self password change keeps this session and revokes every other access", async () => {
     await createMember({ username: "lea", password: "first password" });
     const current = await sessionOf(await login("lea", "first password"));

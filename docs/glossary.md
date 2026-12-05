@@ -18,6 +18,7 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Salon privé | `room` | Session d'écoute sur invitation dans laquelle deux comptes modifient une même file à venir. Seul l'hôte joue l'audio. |
 | Fusion de goûts | `taste blend` | Sélection de pistes et score calculés à partir des favoris de deux comptes consentants, sans attribuer les pistes à un compte. |
 | Mix hebdomadaire | `weekly mix` | Sélection privée de pistes de la bibliothèque, classée à partir des écoutes et des tags du compte pour une semaine ISO UTC. |
+| Recherches récentes | `recent searches` | Derniers textes de recherche validés en bibliothèque, conservés dans le navigateur pour le compte courant. |
 | Transfert d'écoute | `playback handoff` | Reprise d'une piste, de sa position et de sa file sur un autre navigateur du même compte, après confirmation d'arrêt par le navigateur source. |
 | Version de contrôle | `controlVersion` | Valeur qui change quand le serveur attribue le contrôle à un autre lecteur. Une confirmation fondée sur une ancienne version ne peut pas attribuer le contrôle. |
 | Album | `album` | Regroupement de pistes ; porte des tags hérités. |

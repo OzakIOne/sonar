@@ -177,6 +177,57 @@ describe("auth rate limiter (TestClock)", () => {
       }),
     ));
 
+  test("a concurrent burst of valid attempts waits instead of being blocked", () =>
+    run(
+      Effect.gen(function* () {
+        const limiter = yield* LoginLimiter;
+        const outcomes = yield* Effect.forEach(
+          Array.from({ length: 50 }, (_, index) => index),
+          () =>
+            limiter
+              .guard({
+                attempt: { surface: "subsonic", address: "10.0.0.13", username: "owner" },
+                verify: Effect.yieldNow.pipe(Effect.as(Option.some("owner"))),
+              })
+              .pipe(
+                Effect.as("verified"),
+                Effect.catchTag("LoginRateLimited", () => Effect.succeed("blocked")),
+              ),
+          { concurrency: "unbounded" },
+        );
+        expect(outcomes.every((outcome) => outcome === "verified")).toBe(true);
+        const parallel = yield* Effect.forEach(
+          Array.from({ length: 12 }, (_, index) => index),
+          () =>
+            authenticateSubsonic({
+              params: makeSubsonicParams(new URLSearchParams({ u: "owner", p: OWNER_PASSWORD })),
+              ip: "10.0.0.14",
+              secret: "test-secret",
+            }),
+          { concurrency: "unbounded" },
+        );
+        expect(parallel.map((user) => user.username)).toEqual(Array(12).fill("owner"));
+      }),
+    ));
+
+  test("an interrupted verification still counts as a failure", () =>
+    run(
+      Effect.gen(function* () {
+        const limiter = yield* LoginLimiter;
+        for (let index = 0; index < 10; index += 1) {
+          yield* limiter
+            .guard({
+              attempt: { surface: "web", address: "10.0.0.15", username: "owner" },
+              verify: Effect.interrupt,
+            })
+            .pipe(Effect.exit);
+        }
+        expect(
+          yield* attempt({ username: "owner", password: OWNER_PASSWORD, ip: "10.0.0.15" }),
+        ).toBe(429);
+      }),
+    ));
+
   test("keeps a nearly blocked key when a flood of one-shot keys overflows the table", () =>
     run(
       Effect.gen(function* () {

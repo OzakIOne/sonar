@@ -1,4 +1,4 @@
-import { Clock, Context, Effect, Layer, Option, Ref, Schema } from "effect";
+import { Clock, Context, Data, Deferred, Effect, Exit, Layer, Option, Ref, Schema } from "effect";
 
 const WINDOW_MS = 15 * 60 * 1000;
 const ACCOUNT_LIMIT = 10;
@@ -17,10 +17,21 @@ export interface LoginAttempt {
 
 type FailureLog = ReadonlyMap<string, ReadonlyArray<number>>;
 
-interface Buckets {
+interface LimiterState {
   readonly accounts: FailureLog;
   readonly addresses: FailureLog;
+  readonly pendingAccounts: ReadonlyMap<string, number>;
+  readonly pendingAddresses: ReadonlyMap<string, number>;
+  readonly released: Deferred.Deferred<void>;
 }
+
+type Admission = Data.TaggedEnum<{
+  Admitted: {};
+  Busy: { readonly released: Deferred.Deferred<void> };
+  Blocked: { readonly retryAfterMs: number };
+}>;
+
+const Admission = Data.taggedEnum<Admission>();
 
 interface BucketKeys {
   readonly account: string;
@@ -70,20 +81,6 @@ const withoutKey = (log: FailureLog, key: string): FailureLog => {
   return next;
 };
 
-const withoutOneFailure = (input: {
-  readonly log: FailureLog;
-  readonly key: string;
-  readonly at: number;
-}): FailureLog => {
-  const failures = input.log.get(input.key) ?? [];
-  const index = failures.lastIndexOf(input.at);
-  if (index < 0) return input.log;
-  const remaining = failures.filter((_, position) => position !== index);
-  return remaining.length === 0
-    ? withoutKey(input.log, input.key)
-    : new Map(input.log).set(input.key, remaining);
-};
-
 const waitBelowLimit = (input: {
   readonly failures: ReadonlyArray<number>;
   readonly limit: number;
@@ -94,68 +91,76 @@ const waitBelowLimit = (input: {
   return releasing + WINDOW_MS - input.now;
 };
 
-const blockedForMs = (input: {
-  readonly buckets: Buckets;
-  readonly keys: BucketKeys;
-  readonly now: number;
-}): number =>
-  Math.max(
-    waitBelowLimit({
-      failures: recentFailures({
-        log: input.buckets.accounts,
-        key: input.keys.account,
-        now: input.now,
-      }),
-      limit: ACCOUNT_LIMIT,
-      now: input.now,
-    }),
-    waitBelowLimit({
-      failures: recentFailures({
-        log: input.buckets.addresses,
-        key: input.keys.address,
-        now: input.now,
-      }),
-      limit: ADDRESS_LIMIT,
-      now: input.now,
-    }),
-  );
+const withPending = (input: {
+  readonly pending: ReadonlyMap<string, number>;
+  readonly key: string;
+  readonly delta: number;
+}): ReadonlyMap<string, number> => {
+  const next = new Map(input.pending);
+  const count = (input.pending.get(input.key) ?? 0) + input.delta;
+  if (count > 0) next.set(input.key, count);
+  else next.delete(input.key);
+  return next;
+};
 
 const admit = (input: {
-  readonly buckets: Buckets;
+  readonly state: LimiterState;
   readonly keys: BucketKeys;
   readonly now: number;
-}): readonly [number, Buckets] => {
-  const blockedMs = blockedForMs(input);
-  if (blockedMs > 0) return [blockedMs, input.buckets];
+}): readonly [Admission, LimiterState] => {
+  const { state, keys, now } = input;
+  const accountFailures = recentFailures({ log: state.accounts, key: keys.account, now });
+  const addressFailures = recentFailures({ log: state.addresses, key: keys.address, now });
+  const retryAfterMs = Math.max(
+    waitBelowLimit({ failures: accountFailures, limit: ACCOUNT_LIMIT, now }),
+    waitBelowLimit({ failures: addressFailures, limit: ADDRESS_LIMIT, now }),
+  );
+  if (retryAfterMs > 0) return [Admission.Blocked({ retryAfterMs }), state];
+  const busy =
+    accountFailures.length + (state.pendingAccounts.get(keys.account) ?? 0) >= ACCOUNT_LIMIT ||
+    addressFailures.length + (state.pendingAddresses.get(keys.address) ?? 0) >= ADDRESS_LIMIT;
+  if (busy) return [Admission.Busy({ released: state.released }), state];
   return [
-    0,
+    Admission.Admitted(),
     {
-      accounts: withFailure({
-        log: input.buckets.accounts,
-        key: input.keys.account,
-        now: input.now,
-      }),
-      addresses: withFailure({
-        log: input.buckets.addresses,
-        key: input.keys.address,
-        now: input.now,
+      ...state,
+      pendingAccounts: withPending({ pending: state.pendingAccounts, key: keys.account, delta: 1 }),
+      pendingAddresses: withPending({
+        pending: state.pendingAddresses,
+        key: keys.address,
+        delta: 1,
       }),
     },
   ];
 };
 
-const succeed = (input: {
-  readonly buckets: Buckets;
+const settle = (input: {
+  readonly state: LimiterState;
   readonly keys: BucketKeys;
-  readonly at: number;
-}): Buckets => ({
-  accounts: withoutKey(input.buckets.accounts, input.keys.account),
-  addresses: withoutOneFailure({
-    log: input.buckets.addresses,
-    key: input.keys.address,
-    at: input.at,
-  }),
-});
+  readonly succeeded: boolean;
+  readonly now: number;
+  readonly released: Deferred.Deferred<void>;
+}): LimiterState => {
+  const { state, keys, now } = input;
+  const pending = {
+    pendingAccounts: withPending({ pending: state.pendingAccounts, key: keys.account, delta: -1 }),
+    pendingAddresses: withPending({
+      pending: state.pendingAddresses,
+      key: keys.address,
+      delta: -1,
+    }),
+    released: input.released,
+  };
+  if (input.succeeded) {
+    return { ...state, ...pending, accounts: withoutKey(state.accounts, keys.account) };
+  }
+  return {
+    ...state,
+    ...pending,
+    accounts: withFailure({ log: state.accounts, key: keys.account, now }),
+    addresses: withFailure({ log: state.addresses, key: keys.address, now }),
+  };
+};
 
 export class LoginLimiter extends Context.Service<
   LoginLimiter,
@@ -169,24 +174,54 @@ export class LoginLimiter extends Context.Service<
   static readonly layer = Layer.effect(
     LoginLimiter,
     Effect.gen(function* () {
-      const state = yield* Ref.make<Buckets>({ accounts: new Map(), addresses: new Map() });
+      const state = yield* Ref.make<LimiterState>({
+        accounts: new Map(),
+        addresses: new Map(),
+        pendingAccounts: new Map(),
+        pendingAddresses: new Map(),
+        released: yield* Deferred.make<void>(),
+      });
+
+      const tryAdmit = (keys: BucketKeys) =>
+        Effect.flatMap(Clock.currentTimeMillis, (now) =>
+          Ref.modify(state, (current) => admit({ state: current, keys, now })),
+        );
+
+      const release = (input: { readonly keys: BucketKeys; readonly succeeded: boolean }) =>
+        Effect.gen(function* () {
+          const released = yield* Deferred.make<void>();
+          const now = yield* Clock.currentTimeMillis;
+          const previous = yield* Ref.modify(state, (current) => [
+            current.released,
+            settle({ state: current, keys: input.keys, succeeded: input.succeeded, now, released }),
+          ]);
+          yield* Deferred.succeed(previous, undefined);
+        });
+
       const guard = <A, E, R>(input: {
         readonly attempt: LoginAttempt;
         readonly verify: Effect.Effect<Option.Option<A>, E, R>;
       }) =>
-        Effect.gen(function* () {
-          const keys = keysOf(input.attempt);
-          const now = yield* Clock.currentTimeMillis;
-          const blockedMs = yield* Ref.modify(state, (buckets) => admit({ buckets, keys, now }));
-          if (blockedMs > 0) {
-            return yield* new LoginRateLimited({ retryAfterSeconds: Math.ceil(blockedMs / 1000) });
-          }
-          const verified = yield* input.verify;
-          if (Option.isSome(verified)) {
-            yield* Ref.update(state, (buckets) => succeed({ buckets, keys, at: now }));
-          }
-          return verified;
-        }).pipe(Effect.withSpan("LoginLimiter.guard"));
+        Effect.uninterruptibleMask((restore) =>
+          Effect.gen(function* () {
+            const keys = keysOf(input.attempt);
+            let admission = yield* tryAdmit(keys);
+            while (admission._tag === "Busy") {
+              yield* restore(Deferred.await(admission.released));
+              admission = yield* tryAdmit(keys);
+            }
+            if (admission._tag === "Blocked") {
+              return yield* new LoginRateLimited({
+                retryAfterSeconds: Math.ceil(admission.retryAfterMs / 1000),
+              });
+            }
+            return yield* restore(input.verify).pipe(
+              Effect.onExit((exit) =>
+                release({ keys, succeeded: Exit.isSuccess(exit) && Option.isSome(exit.value) }),
+              ),
+            );
+          }),
+        ).pipe(Effect.withSpan("LoginLimiter.guard"));
       return LoginLimiter.of({ guard });
     }),
   );

@@ -1,7 +1,11 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-const member = { username: "lea-e2e", displayName: "Léa", password: "mot de passe provisoire" };
+const member = {
+  username: `lea-${Date.now().toString(36)}`,
+  displayName: "Léa",
+  password: "mot de passe provisoire",
+};
 const ownerPlaylist = "Mix privé du propriétaire";
 
 const signIn = async (page: Page, credentials: { username: string; password: string }) => {
@@ -43,6 +47,11 @@ test("le propriétaire gère un compte famille isolé de ses données", async ({
   const memberContext = await browser.newContext();
   try {
     const memberPage = await memberContext.newPage();
+    const accountRequests: Array<string> = [];
+    memberPage.on("request", (request) => {
+      if (new URL(request.url()).pathname.includes("/api/v1/users"))
+        accountRequests.push(request.url());
+    });
     await signIn(memberPage, member);
 
     await memberPage.goto("/library");
@@ -59,6 +68,7 @@ test("le propriétaire gère un compte famille isolé de ses données", async ({
     await expect(memberPage.getByRole("heading", { name: "Lecture", exact: true })).toBeVisible();
     await expect(memberPage.getByRole("region", { name: "Famille" })).toHaveCount(0);
     await expect(memberPage.getByRole("button", { name: "Exporter" })).toHaveCount(0);
+    expect(accountRequests).toEqual([]);
     expect((await memberPage.request.get("/sonar-api/api/v1/users")).status()).toBe(403);
     expect((await memberPage.request.get("/sonar-api/api/v1/auth/me")).status()).toBe(200);
 

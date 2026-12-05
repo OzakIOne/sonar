@@ -105,9 +105,9 @@ export const FamilyAccountMessage = UiSchema.TaggedEnum({
   SucceededRename: {},
   SucceededReset: {},
   SucceededDelete: {},
-  FailedRename: {},
-  FailedReset: {},
-  FailedDelete: {},
+  FailedRename: { code: Schema.String },
+  FailedReset: { code: Schema.String },
+  FailedDelete: { code: Schema.String },
 });
 
 export class RenameMember extends Command.Service<RenameMember>()("sonar/web/RenameMember", {
@@ -119,7 +119,7 @@ export class RenameMember extends Command.Service<RenameMember>()("sonar/web/Ren
     fetchFailure(() => api.users.update(userId, { displayName })).pipe(
       Effect.match({
         onSuccess: () => FamilyAccountMessage.SucceededRename(),
-        onFailure: () => FamilyAccountMessage.FailedRename(),
+        onFailure: (failure) => FamilyAccountMessage.FailedRename({ code: failure.code }),
       }),
     ),
   );
@@ -137,7 +137,7 @@ export class ResetMemberPassword extends Command.Service<ResetMemberPassword>()(
     fetchFailure(() => api.users.update(userId, { password: Redacted.value(password) })).pipe(
       Effect.match({
         onSuccess: () => FamilyAccountMessage.SucceededReset(),
-        onFailure: () => FamilyAccountMessage.FailedReset(),
+        onFailure: (failure) => FamilyAccountMessage.FailedReset({ code: failure.code }),
       }),
     ),
   );
@@ -152,11 +152,28 @@ export class DeleteMember extends Command.Service<DeleteMember>()("sonar/web/Del
     fetchFailure(() => api.users.remove(userId)).pipe(
       Effect.match({
         onSuccess: () => FamilyAccountMessage.SucceededDelete(),
-        onFailure: () => FamilyAccountMessage.FailedDelete(),
+        onFailure: (failure) => FamilyAccountMessage.FailedDelete({ code: failure.code }),
       }),
     ),
   );
 }
+
+const failureToast = (input: {
+  readonly code: string;
+  readonly name: string;
+  readonly fallback: string;
+}) => {
+  if (input.code === "user_not_found") {
+    return ShowToast.make({
+      message: t("family.failed.missing", { name: input.name }),
+      tone: "danger",
+    });
+  }
+  if (input.code === "unauthenticated") {
+    return ShowToast.make({ message: t("family.failed.signedOut"), tone: "danger" });
+  }
+  return ShowToast.make({ message: input.fallback, tone: "danger" });
+};
 
 const FamilyAccountProps = Schema.Struct({
   id: Schema.String,
@@ -243,12 +260,12 @@ const FamilyAccountRowNoDeps = Html.component({
           tone: "success",
         }),
       ),
-    FailedRename: ($) =>
-      $.run(ShowToast.make({ message: t("family.rename.failed"), tone: "danger" })),
-    FailedReset: ($) =>
-      $.run(ShowToast.make({ message: t("family.reset.failed"), tone: "danger" })),
-    FailedDelete: ($) =>
-      $.run(ShowToast.make({ message: t("family.delete.failed"), tone: "danger" })),
+    FailedRename: ($, { code }) =>
+      $.run(failureToast({ code, name: $.props.displayName, fallback: t("family.rename.failed") })),
+    FailedReset: ($, { code }) =>
+      $.run(failureToast({ code, name: $.props.displayName, fallback: t("family.reset.failed") })),
+    FailedDelete: ($, { code }) =>
+      $.run(failureToast({ code, name: $.props.displayName, fallback: t("family.delete.failed") })),
   },
   view: (h, model) => {
     const account = h.props;

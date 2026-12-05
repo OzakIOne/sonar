@@ -157,10 +157,18 @@ test("FamilyAccountRow: rename and password reset validate then run their comman
           .send(FamilyAccountMessage.UpdatedPassword({ value: password }))
           .send(FamilyAccountMessage.SubmittedReset())
           .expectExact(ResetMemberPassword.make({ userId: memberProps.id, password }))
-          .resolve(ResetMemberPassword, FamilyAccountMessage.FailedReset())
+          .resolve(ResetMemberPassword, FamilyAccountMessage.FailedReset({ code: "invalid_body" }))
           .expectExact(ShowToast.make({ message: t("family.reset.failed"), tone: "danger" }))
           .resolve(ShowToast, Component.noop);
         expect(s.model.editing).toBe("reset");
+        s.send(FamilyAccountMessage.SubmittedReset())
+          .expectExact(ResetMemberPassword.make({ userId: memberProps.id, password }))
+          .resolve(
+            ResetMemberPassword,
+            FamilyAccountMessage.FailedReset({ code: "unauthenticated" }),
+          )
+          .expectExact(ShowToast.make({ message: t("family.failed.signedOut"), tone: "danger" }))
+          .resolve(ShowToast, Component.noop);
       }),
     ),
   );
@@ -184,6 +192,27 @@ test("scene: FamilyAccountRow deletes a member only after confirmation", async (
           .resolve(DeleteMember, FamilyAccountMessage.SucceededDelete())
           .expectExact(
             ShowToast.make({ message: t("family.delete.done", { name: "Léa" }), tone: "success" }),
+          )
+          .resolve(ShowToast, Component.noop);
+      }),
+    ),
+  );
+});
+
+test("FamilyAccountRow: deleting an account that no longer exists says so", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* Story.make(FamilyAccountRow, memberProps);
+        s.send(FamilyAccountMessage.ClickedDelete())
+          .send(FamilyAccountMessage.ConfirmedDelete())
+          .expectExact(DeleteMember.make({ userId: memberProps.id }))
+          .resolve(DeleteMember, FamilyAccountMessage.FailedDelete({ code: "user_not_found" }))
+          .expectExact(
+            ShowToast.make({
+              message: t("family.failed.missing", { name: "Léa" }),
+              tone: "danger",
+            }),
           )
           .resolve(ShowToast, Component.noop);
       }),

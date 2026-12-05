@@ -198,3 +198,49 @@ export const coverDimensions = (
       },
     );
   });
+
+export const ensureResizedCover = Effect.fn("Media.ensureResizedCover")(function* (input: {
+  readonly sourcePath: string;
+  readonly sha256: string;
+  readonly size: number;
+  readonly cacheDir: string;
+  readonly ffmpegPath: string;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const directory = join(input.cacheDir, "covers-resized");
+  yield* fs.makeDirectory(directory, { recursive: true });
+  const target = join(directory, `${input.sha256}-${input.size}.jpg`);
+  if (!(yield* fs.exists(target))) {
+    const temporary = temporaryOf(target);
+    const resized = yield* Effect.result(
+      Effect.tryPromise({
+        try: () =>
+          runFfmpeg(input.ffmpegPath, [
+            "-v",
+            "error",
+            "-y",
+            "-i",
+            input.sourcePath,
+            "-vf",
+            `scale=${input.size}:${input.size}:force_original_aspect_ratio=decrease`,
+            "-frames:v",
+            "1",
+            temporary,
+          ]),
+        catch: () => httpError(500, "transcode_failed", "ffmpeg could not resize the cover"),
+      }),
+    );
+    if (Result.isFailure(resized)) {
+      yield* Effect.ignore(fs.remove(temporary));
+      return yield* Effect.fail(resized.failure);
+    }
+    yield* fs.rename(temporary, target);
+  }
+  const info = yield* fs.stat(target);
+  return {
+    path: target,
+    size: Number(info.size),
+    contentType: "image/jpeg",
+    etag: `"${input.sha256}-${input.size}"`,
+  };
+});

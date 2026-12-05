@@ -12,6 +12,8 @@ export type SubsonicValue =
   | ReadonlyArray<SubsonicObject>
   | ReadonlyArray<SubsonicScalar>;
 
+const SubsonicErrorCodeSchema = Schema.Literals([0, 10, 40, 43, 44, 50, 70]);
+
 export const SubsonicErrorCode = {
   generic: 0,
   missingParameter: 10,
@@ -20,10 +22,10 @@ export const SubsonicErrorCode = {
   invalidApiKey: 44,
   notAuthorized: 50,
   notFound: 70,
-} as const;
+} satisfies Record<string, typeof SubsonicErrorCodeSchema.Type>;
 
 export class SubsonicError extends Schema.TaggedError<SubsonicError>()("SubsonicError", {
-  code: Schema.Literals([0, 10, 40, 43, 44, 50, 70]),
+  code: SubsonicErrorCodeSchema,
   message: Schema.String,
 }) {}
 

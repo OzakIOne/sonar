@@ -115,8 +115,8 @@ export const readWeeklyMix = Effect.fn("WeeklyMixRepository.read")(function* (in
     SELECT EXISTS (SELECT 1 FROM profile) AS has_signal,
       json_group_array(json_object(
         'id', t.id, 'title', t.title, 'coverId', albums.cover_id, 'durationMs', t.duration_ms,
-        'artistNames', (SELECT json_group_array(artists.name ORDER BY ta.position, ta.artist_id)
-          FROM track_artists ta JOIN artists ON artists.id = ta.artist_id WHERE ta.track_id = t.id)
+        'artistNames', json((SELECT json_group_array(artists.name ORDER BY ta.position, ta.artist_id)
+          FROM track_artists ta JOIN artists ON artists.id = ta.artist_id WHERE ta.track_id = t.id))
       ) ORDER BY ranked.score DESC, t.id ASC) AS items
     FROM ranked JOIN tracks t ON t.id = ranked.track_id
     LEFT JOIN albums ON albums.id = t.album_id`;

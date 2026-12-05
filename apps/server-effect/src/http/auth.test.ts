@@ -130,6 +130,22 @@ describe("auth", () => {
     expect(retryAfter).toBeLessThanOrEqual(15 * 60);
   });
 
+  test("refuses oversized credentials before they reach the limiter", async () => {
+    await app.handle(
+      jsonRequest("POST", "/api/v1/auth/setup", {
+        body: { username: "owner", password: "correct horse" },
+      }),
+    );
+    const login = (username: string, password: string) =>
+      app.handle(jsonRequest("POST", "/api/v1/auth/login", { body: { username, password } }));
+    for (let index = 0; index < 40; index += 1) {
+      const oversized = await login(`${index}${"x".repeat(1024 * 1024)}`, "wrong");
+      expect(oversized.status).toBe(422);
+    }
+    expect((await login("owner", "x".repeat(257))).status).toBe(422);
+    expect((await login("owner", "correct horse")).status).toBe(200);
+  });
+
   test("lists users for the owner", async () => {
     const setup = await app.handle(
       jsonRequest("POST", "/api/v1/auth/setup", {

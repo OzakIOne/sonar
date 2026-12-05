@@ -210,6 +210,30 @@ describe("auth rate limiter (TestClock)", () => {
       }),
     ));
 
+  test("Subsonic refuses an oversized username without counting it", () =>
+    run(
+      Effect.gen(function* () {
+        for (let index = 0; index < 40; index += 1) {
+          const refused = yield* Effect.flip(
+            authenticateSubsonic({
+              params: makeSubsonicParams(
+                new URLSearchParams({ u: `${index}${"u".repeat(10_000)}`, p: "wrong" }),
+              ),
+              ip: "10.0.0.16",
+              secret: "test-secret",
+            }),
+          );
+          expect(refused).toMatchObject({ code: 40, message: "Wrong username or password" });
+        }
+        const allowed = yield* authenticateSubsonic({
+          params: makeSubsonicParams(new URLSearchParams({ u: "owner", p: OWNER_PASSWORD })),
+          ip: "10.0.0.16",
+          secret: "test-secret",
+        });
+        expect(allowed.username).toBe("owner");
+      }),
+    ));
+
   test("an interrupted verification still counts as a failure", () =>
     run(
       Effect.gen(function* () {

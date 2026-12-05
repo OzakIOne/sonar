@@ -7,6 +7,11 @@ import { secretsMatch, subsonicPasswordOf, userIdForApiKey } from "./credentials
 import { SubsonicErrorCode, subsonicError, type SubsonicParams } from "./model.ts";
 
 const HEX_PATTERN = /^(?:[0-9a-f]{2})+$/i;
+const MAX_USERNAME_LENGTH = 64;
+const MAX_PASSWORD_LENGTH = 256;
+
+const isPlausiblePassword = (password: string | null): password is string =>
+  password !== null && password.length > 0 && password.length <= MAX_PASSWORD_LENGTH;
 
 const plainPassword = (raw: string): string | null => {
   if (!raw.startsWith("enc:")) return raw;
@@ -40,7 +45,7 @@ const verifySecret = (input: {
       return secretsMatch(expected, token.toLowerCase());
     }
     const password = plainPassword(input.params.first("p") ?? "");
-    if (password === null || password.length === 0) return false;
+    if (!isPlausiblePassword(password)) return false;
     if (Option.isSome(subsonicPassword) && secretsMatch(subsonicPassword.value, password)) {
       return true;
     }
@@ -97,6 +102,9 @@ export const authenticateSubsonic = Effect.fn("Subsonic.authenticate")(function*
       "Required parameter is missing: s",
     );
   }
+  if (username.length > MAX_USERNAME_LENGTH) {
+    return yield* subsonicError(SubsonicErrorCode.wrongCredentials, "Wrong username or password");
+  }
   const limiter = yield* LoginLimiter;
   const user = yield* limiter
     .guard({
@@ -105,7 +113,7 @@ export const authenticateSubsonic = Effect.fn("Subsonic.authenticate")(function*
         const found = yield* users.findUserByUsername(username);
         if (Option.isNone(found)) {
           const candidate = password === undefined ? null : plainPassword(password);
-          if (candidate !== null && candidate.length > 0) {
+          if (isPlausiblePassword(candidate)) {
             yield* verifyPassword(candidate, UNKNOWN_USER_HASH);
           }
           return Option.none<users.UserRow>();

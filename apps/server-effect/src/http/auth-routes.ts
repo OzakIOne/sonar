@@ -25,8 +25,8 @@ const SetupRequest = Schema.Struct({
 });
 
 const LoginRequest = Schema.Struct({
-  username: Schema.String,
-  password: Schema.String,
+  username: Schema.String.check(Schema.isBetweenLength(1, 64)),
+  password: Schema.String.check(Schema.isBetweenLength(1, 256)),
 });
 
 const UpdateMeRequest = Schema.Struct({

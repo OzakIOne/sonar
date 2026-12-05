@@ -1,5 +1,7 @@
 # Session partagée : deux prototypes de parcours
 
+Choix : variante **B, page de salon distincte**, retenue par défaut pour [S10-005](../tickets/S10-005-social-web.md), à confirmer par l'utilisateur. Elle devient la référence de l'interface web tant que l'utilisateur ne choisit pas autrement.
+
 Ces variantes illustrent le même scénario : l'hôte ouvre un salon privé, invite un compte du serveur et les deux modifient une même file. Elles ne fixent ni le contrat HTTP ni le modèle de lecture.
 
 ## A. Panneau de la file existante

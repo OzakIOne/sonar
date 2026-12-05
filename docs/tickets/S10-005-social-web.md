@@ -1,5 +1,7 @@
 # S10-005. Coéditer la file d'un salon dans le navigateur
 
+Statut : en cours sur la branche `p5/social`. Prototype retenu : [variante B, page de salon distincte](../prototypes/p5-shared-queue.md), retenue par défaut, à confirmer par l'utilisateur.
+
 ## Objectif
 
 Relier le salon privé et la fusion de goûts au client Effect UI. Dépend des tranches [file](S10-003-shared-queue-server.md) et [fusion](S10-004-taste-blend-server.md), de l'enrôlement de membres revu et du choix d'un des [prototypes de salon](../prototypes/p5-shared-queue.md).

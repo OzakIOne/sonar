@@ -505,6 +505,9 @@ describe("family accounts", () => {
           body: { currentPassword, newPassword: "taken over" },
         }),
       );
+    for (let index = 0; index < 20; index += 1) {
+      expect((await guess(`${index}${"x".repeat(256)}`)).status).toBe(422);
+    }
     for (let index = 0; index < 10; index += 1) {
       expect((await guess(`guess-${index}`)).status).toBe(401);
     }

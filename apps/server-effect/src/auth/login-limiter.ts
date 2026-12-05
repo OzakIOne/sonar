@@ -108,26 +108,39 @@ const admit = (input: {
   readonly keys: BucketKeys;
   readonly now: number;
 }): readonly [Admission, LimiterState] => {
-  const { state, keys, now } = input;
-  const accountFailures = recentFailures({ log: state.accounts, key: keys.account, now });
-  const addressFailures = recentFailures({ log: state.addresses, key: keys.address, now });
+  const accountFailures = recentFailures({
+    log: input.state.accounts,
+    key: input.keys.account,
+    now: input.now,
+  });
+  const addressFailures = recentFailures({
+    log: input.state.addresses,
+    key: input.keys.address,
+    now: input.now,
+  });
   const retryAfterMs = Math.max(
-    waitBelowLimit({ failures: accountFailures, limit: ACCOUNT_LIMIT, now }),
-    waitBelowLimit({ failures: addressFailures, limit: ADDRESS_LIMIT, now }),
+    waitBelowLimit({ failures: accountFailures, limit: ACCOUNT_LIMIT, now: input.now }),
+    waitBelowLimit({ failures: addressFailures, limit: ADDRESS_LIMIT, now: input.now }),
   );
-  if (retryAfterMs > 0) return [Admission.Blocked({ retryAfterMs }), state];
+  if (retryAfterMs > 0) return [Admission.Blocked({ retryAfterMs }), input.state];
   const busy =
-    accountFailures.length + (state.pendingAccounts.get(keys.account) ?? 0) >= ACCOUNT_LIMIT ||
-    addressFailures.length + (state.pendingAddresses.get(keys.address) ?? 0) >= ADDRESS_LIMIT;
-  if (busy) return [Admission.Busy({ released: state.released }), state];
+    accountFailures.length + (input.state.pendingAccounts.get(input.keys.account) ?? 0) >=
+      ACCOUNT_LIMIT ||
+    addressFailures.length + (input.state.pendingAddresses.get(input.keys.address) ?? 0) >=
+      ADDRESS_LIMIT;
+  if (busy) return [Admission.Busy({ released: input.state.released }), input.state];
   return [
     Admission.Admitted(),
     {
-      ...state,
-      pendingAccounts: withPending({ pending: state.pendingAccounts, key: keys.account, delta: 1 }),
+      ...input.state,
+      pendingAccounts: withPending({
+        pending: input.state.pendingAccounts,
+        key: input.keys.account,
+        delta: 1,
+      }),
       pendingAddresses: withPending({
-        pending: state.pendingAddresses,
-        key: keys.address,
+        pending: input.state.pendingAddresses,
+        key: input.keys.address,
         delta: 1,
       }),
     },
@@ -141,24 +154,31 @@ const settle = (input: {
   readonly now: number;
   readonly released: Deferred.Deferred<void>;
 }): LimiterState => {
-  const { state, keys, now } = input;
   const pending = {
-    pendingAccounts: withPending({ pending: state.pendingAccounts, key: keys.account, delta: -1 }),
+    pendingAccounts: withPending({
+      pending: input.state.pendingAccounts,
+      key: input.keys.account,
+      delta: -1,
+    }),
     pendingAddresses: withPending({
-      pending: state.pendingAddresses,
-      key: keys.address,
+      pending: input.state.pendingAddresses,
+      key: input.keys.address,
       delta: -1,
     }),
     released: input.released,
   };
   if (input.succeeded) {
-    return { ...state, ...pending, accounts: withoutKey(state.accounts, keys.account) };
+    return {
+      ...input.state,
+      ...pending,
+      accounts: withoutKey(input.state.accounts, input.keys.account),
+    };
   }
   return {
-    ...state,
+    ...input.state,
     ...pending,
-    accounts: withFailure({ log: state.accounts, key: keys.account, now }),
-    addresses: withFailure({ log: state.addresses, key: keys.address, now }),
+    accounts: withFailure({ log: input.state.accounts, key: input.keys.account, now: input.now }),
+    addresses: withFailure({ log: input.state.addresses, key: input.keys.address, now: input.now }),
   };
 };
 

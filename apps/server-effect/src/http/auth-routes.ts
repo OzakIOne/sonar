@@ -31,7 +31,7 @@ const LoginRequest = Schema.Struct({
 
 const UpdateMeRequest = Schema.Struct({
   displayName: Schema.optional(Schema.String),
-  currentPassword: Schema.optional(Schema.String),
+  currentPassword: Schema.optional(Schema.String.check(Schema.isBetweenLength(0, 256))),
   newPassword: Schema.optional(Schema.String),
 });
 

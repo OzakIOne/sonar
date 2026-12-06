@@ -1,5 +1,6 @@
 import { Command, Component, Mount, Query, Router, Subscription, UiSchema } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
+import { Combobox } from "@effect/ui-kit";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Layer, Option, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -9,7 +10,6 @@ import { facetLabel, formatTotalDuration, plural } from "../lib/format.ts";
 import { RecentSearchAction, updateRecentSearches } from "../lib/recent-searches.ts";
 import { session } from "../lib/session.ts";
 import { hasOpenDialog } from "../lib/shortcuts.ts";
-import { matchesSearchText } from "../lib/text-filter.ts";
 import { ApiFailure, FacetTags, fetchFailure } from "./queries.ts";
 import { Track } from "./schemas.ts";
 import { trackTagsInvalidation } from "./tag-editor.ts";
@@ -480,79 +480,80 @@ const LibraryPageNoDeps = Html.component({
                     .children(t(option.label)),
                 ),
               ),
-            h.div.class("library-tag-combobox").children(
-              h.input
-                .class("input", "library-tag-input")
-                .attrs({
-                  type: "search",
-                  role: "combobox",
-                  "aria-label": t("library.filterTag"),
-                  "aria-autocomplete": "list",
-                  "aria-expanded": model.tagFilterOpen ? "true" : "false",
-                  placeholder:
-                    filters.tagId !== undefined
-                      ? (tags.find((tag) => tag.id === filters.tagId)?.name ??
-                        t("library.filterTagPlaceholder"))
-                      : t("library.filterTagPlaceholder"),
-                })
-                .value(model.tagFilterQuery)
-                .on("focus", LibraryPageMessage.FocusedTagFilter())
-                .on("keydown", ({ key }) =>
-                  key === "Escape" ? LibraryPageMessage.BlurredTagFilter() : undefined,
-                )
-                .on("input", ({ value }) =>
-                  LibraryPageMessage.UpdatedTagFilterQuery({ query: value }),
-                ),
-              filters.tagId !== undefined &&
-                h.button
-                  .attr("type", "button")
-                  .class("btn btn-ghost btn-sm")
-                  .attr("aria-label", t("library.filterTagClear"))
-                  .on("click", LibraryPageMessage.SelectedTagFilter({ tagId: "" }))
-                  .children("×"),
-              model.tagFilterOpen &&
-                h.div
-                  .class("library-tag-dropdown")
-                  .attrs({ role: "listbox", "aria-label": t("library.filterTag") })
-                  .children(
-                    filters.tagId !== undefined &&
-                      h.button
-                        .key("__all__")
-                        .attr("type", "button")
-                        .attr("role", "option")
-                        .class("tag-editor-option")
-                        .on("click", LibraryPageMessage.SelectedTagFilter({ tagId: "" }))
-                        .children(t("library.allTags")),
-                    ...(() => {
-                      const matched = tags.filter((tag) =>
-                        matchesSearchText(
-                          `${tag.name} ${facetLabel(tag.facet)} ${tag.slug}`,
-                          model.tagFilterQuery,
-                        ),
-                      );
-                      if (matched.length === 0) {
-                        return [
-                          h.p
-                            .key("__empty__")
-                            .class("muted small tag-editor-empty")
-                            .children(t("library.filterTagEmpty")),
-                        ];
-                      }
-                      return matched.slice(0, 40).map((tag) =>
-                        h.button
-                          .key(tag.id)
-                          .attr("type", "button")
-                          .attr("role", "option")
-                          .class("tag-editor-option")
-                          .on("click", LibraryPageMessage.SelectedTagFilter({ tagId: tag.id }))
-                          .children(
-                            h.span.class("tag-editor-option-name").children(tag.name),
-                            h.small.class("muted").children(facetLabel(tag.facet)),
-                          ),
-                      );
-                    })(),
+            Combobox(h, {
+              key: "library-tag-filter",
+              props: {
+                open: model.tagFilterOpen,
+                inputValue: model.tagFilterQuery,
+                value: filters.tagId ?? null,
+                items: tags.map((tag) => ({
+                  value: tag.id,
+                  label: `${tag.name} · ${facetLabel(tag.facet)}`,
+                })),
+                filter: "contains",
+                locale: "fr",
+                openOnInputClick: true,
+                placeholder:
+                  filters.tagId !== undefined
+                    ? (tags.find((tag) => tag.id === filters.tagId)?.name ??
+                      t("library.filterTagPlaceholder"))
+                    : t("library.filterTagPlaceholder"),
+              },
+              onEmit: {
+                RequestedOpen: () => LibraryPageMessage.FocusedTagFilter(),
+                RequestedClose: () => LibraryPageMessage.BlurredTagFilter(),
+                RequestedInputValue: ({ inputValue }) =>
+                  LibraryPageMessage.UpdatedTagFilterQuery({ query: inputValue }),
+                Picked: ({ value }) =>
+                  LibraryPageMessage.SelectedTagFilter({
+                    tagId: typeof value === "string" ? value : "",
+                  }),
+                Highlighted: () => undefined,
+                Settled: () => undefined,
+              },
+              view: (combobox) =>
+                combobox.inputGroup(h.div.class("library-tag-combobox")).children(
+                  combobox.input(
+                    h.input
+                      .class("input", "library-tag-input")
+                      .attr("aria-label", t("library.filterTag")),
                   ),
-            ),
+                  combobox
+                    .clear({
+                      element: h.button
+                        .attr("type", "button")
+                        .class("btn btn-ghost btn-sm")
+                        .attr("aria-label", t("library.filterTagClear")),
+                    })
+                    ?.children("×"),
+                  combobox.mounted &&
+                    combobox.positioner(h.div.class("library-tag-positioner")).children(
+                      combobox.popup(h.div.class("library-tag-dropdown")).children(
+                        combobox.listEmpty
+                          ? combobox
+                              .empty(h.div.class("muted small tag-editor-empty"))
+                              .children(t("library.filterTagEmpty"))
+                          : combobox.list(h.div).children(
+                              combobox.items.slice(0, 40).map((item) => {
+                                const tag = tags.find((candidate) => candidate.id === item.value);
+                                return combobox
+                                  .item({
+                                    element: h.div.key(item.value).class("tag-editor-option"),
+                                    value: item.value,
+                                  })
+                                  .children(
+                                    h.span
+                                      .class("tag-editor-option-name")
+                                      .children(tag?.name ?? item.label),
+                                    tag !== undefined &&
+                                      h.small.class("muted").children(facetLabel(tag.facet)),
+                                  );
+                              }),
+                            ),
+                      ),
+                    ),
+                ),
+            }),
           ),
       (phase === "ready" || phase === "loading") &&
         h.props.sessionPending &&

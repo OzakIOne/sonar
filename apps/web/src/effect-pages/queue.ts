@@ -1,7 +1,8 @@
 import { Command, Component, Mount, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
+import { SortableList } from "@effect/ui-kit";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Option, Queue, Schema, Stream } from "effect";
+import { Effect, Option, Schema, Stream } from "effect";
 import { countLabel, formatDuration, formatTotalDuration } from "../lib/format.ts";
 import { matchesSearchText } from "../lib/text-filter.ts";
 import {
@@ -57,6 +58,7 @@ export const QueuePageMessage = UiSchema.TaggedEnum({
     keepFocus: Schema.Boolean,
   },
   ClickedPlayNext: { from: Schema.Number, title: Schema.String },
+  ReorderedUpNext: { from: Schema.Number, to: Schema.Number },
   ClickedRemove: { position: Schema.Number },
   ClickedClear: {},
   ClickedShuffle: {},
@@ -226,116 +228,6 @@ export const FocusQueueRow = Mount.make(
     }),
 );
 
-const queueRowElement = (target: EventTarget | null): HTMLElement | null => {
-  if (!(target instanceof HTMLElement)) return null;
-  const row = target.closest("[data-queue-order]");
-  return row instanceof HTMLElement ? row : null;
-};
-
-export const WatchQueueDrag = Mount.makeStream("WatchQueueDrag", {}, (container: HTMLElement) =>
-  Stream.callback<typeof QueuePageMessage.Type>((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        let dragged: {
-          readonly from: number;
-          readonly key: string;
-          readonly title: string;
-          readonly element: HTMLElement;
-        } | null = null;
-        let hovered: HTMLElement | null = null;
-
-        const clearHovered = (): void => {
-          if (hovered !== null) {
-            hovered.removeAttribute("data-drag-over");
-            hovered = null;
-          }
-        };
-
-        const clearDragged = (): void => {
-          clearHovered();
-          if (dragged !== null) {
-            dragged.element.removeAttribute("data-dragging");
-            dragged = null;
-          }
-        };
-
-        const onDragStart = (event: DragEvent): void => {
-          const row = queueRowElement(event.target);
-          if (row === null) return;
-          const from = Number(row.getAttribute("data-queue-order"));
-          const key = row.getAttribute("data-queue-key") ?? "";
-          const title = row.getAttribute("data-queue-title") ?? "";
-          if (!Number.isInteger(from)) return;
-          dragged = { from, key, title, element: row };
-          row.setAttribute("data-dragging", "true");
-          if (event.dataTransfer !== null) {
-            event.dataTransfer.effectAllowed = "move";
-            event.dataTransfer.setData("text/plain", String(from));
-          }
-        };
-
-        const onDragOver = (event: DragEvent): void => {
-          if (dragged === null) return;
-          const row = queueRowElement(event.target);
-          if (row === null) return;
-          event.preventDefault();
-          if (event.dataTransfer !== null) event.dataTransfer.dropEffect = "move";
-          if (hovered !== row) {
-            clearHovered();
-            hovered = row;
-            row.setAttribute("data-drag-over", "true");
-          }
-        };
-
-        const onDragLeave = (event: DragEvent): void => {
-          if (
-            hovered !== null &&
-            (!(event.relatedTarget instanceof Node) || !hovered.contains(event.relatedTarget))
-          ) {
-            clearHovered();
-          }
-        };
-
-        const onDrop = (event: DragEvent): void => {
-          const current = dragged;
-          if (current === null) return;
-          const row = queueRowElement(event.target);
-          clearDragged();
-          if (row === null) return;
-          event.preventDefault();
-          const to = Number(row.getAttribute("data-queue-order"));
-          if (!Number.isInteger(to) || to === current.from) return;
-          Queue.offerUnsafe(
-            queue,
-            QueuePageMessage.ClickedMove({
-              from: current.from,
-              to,
-              key: current.key,
-              title: current.title,
-              keepFocus: false,
-            }),
-          );
-        };
-
-        container.addEventListener("dragstart", onDragStart);
-        container.addEventListener("dragover", onDragOver);
-        container.addEventListener("dragleave", onDragLeave);
-        container.addEventListener("drop", onDrop);
-        container.addEventListener("dragend", clearDragged);
-        return () => {
-          clearDragged();
-          container.removeEventListener("dragstart", onDragStart);
-          container.removeEventListener("dragover", onDragOver);
-          container.removeEventListener("dragleave", onDragLeave);
-          container.removeEventListener("drop", onDrop);
-          container.removeEventListener("dragend", clearDragged);
-        };
-      }),
-      (remove) => Effect.sync(remove),
-    ),
-  ),
-);
-
 const repeatLabel = (mode: RepeatMode): string =>
   mode === "one"
     ? t("player.repeatOne")
@@ -406,6 +298,24 @@ export const QueuePage = Html.component({
           announcement: t("queue.moved", { title, index: 1 }),
           focusTarget: null,
         }).run(MoveToNextInQueue.make({ from }));
+      },
+      ReorderedUpNext: ({ from, to }) => {
+        const offset = $.model.cursor >= 0 ? $.model.cursor + 1 : 0;
+        const fromIndex = offset + from;
+        const toIndex = offset + to;
+        const row = $.model.rows[fromIndex];
+        if (
+          row === undefined ||
+          fromIndex === toIndex ||
+          toIndex < offset ||
+          toIndex >= $.model.rows.length
+        ) {
+          return $.model;
+        }
+        return $.evolve({
+          announcement: t("queue.moved", { title: row.title, index: toIndex - $.model.cursor }),
+          focusTarget: null,
+        }).run(MoveInQueue.make({ from: fromIndex, to: toIndex }));
       },
       ClickedRemove: ({ position }) => $.run(RemoveFromQueue.make({ position })),
       ClickedClear: () =>
@@ -578,105 +488,117 @@ export const QueuePage = Html.component({
                     .class("queue-section-title")
                     .attr("id", "queue-upnext-heading")
                     .children(t("queue.upNext", { count: upNext.length })),
-                  h.div
-                    .class("queue-list")
-                    .attr("role", "list")
-                    .onMount(WatchQueueDrag({}))
-                    .children(
-                      upNext.map((row, index) => {
-                        const canMoveUp = row.orderIndex > model.cursor + 1;
-                        const canMoveDown = row.orderIndex < model.rows.length - 1;
-                        const rowBase = h.div
-                          .key(row.key)
-                          .class("row", "queue-row")
-                          .attr("role", "listitem")
-                          .attr("tabindex", "0")
-                          .attrs({
-                            draggable: "true",
-                            "data-queue-order": String(row.orderIndex),
-                            "data-queue-key": row.key,
-                            "data-queue-title": row.title,
-                          })
-                          .on(
-                            "keydown",
-                            ({ key, alt, ctrl, meta, shift }) => {
-                              if (!alt || ctrl || meta || shift) return undefined;
-                              if (key === "ArrowUp") {
-                                return QueuePageMessage.ClickedMove({
-                                  from: row.orderIndex,
-                                  to: row.orderIndex - 1,
-                                  key: row.key,
-                                  title: row.title,
-                                  keepFocus: true,
-                                });
-                              }
-                              if (key === "ArrowDown") {
-                                return QueuePageMessage.ClickedMove({
-                                  from: row.orderIndex,
-                                  to: row.orderIndex + 1,
-                                  key: row.key,
-                                  title: row.title,
-                                  keepFocus: true,
-                                });
-                              }
-                              return undefined;
-                            },
-                            { preventDefault: true },
+                  SortableList(h, {
+                    key: "up-next-sortable",
+                    props: {
+                      items: upNext.map((row) => row.key),
+                      disabled: filterActive,
+                    },
+                    onEmit: {
+                      Reordered: ({ from, to }) => QueuePageMessage.ReorderedUpNext({ from, to }),
+                    },
+                    view: (sortableList) =>
+                      sortableList.list(h.div.class("queue-list").attr("role", "list")).children(
+                        upNext.map((row, index) => {
+                          const canMoveUp = row.orderIndex > model.cursor + 1;
+                          const canMoveDown = row.orderIndex < model.rows.length - 1;
+                          const rowBase = sortableList
+                            .item({
+                              element: h.div
+                                .key(row.key)
+                                .class("row", "queue-row")
+                                .attr("role", "listitem")
+                                .attr("tabindex", "0")
+                                .attrs({
+                                  "data-queue-order": String(row.orderIndex),
+                                  "data-queue-key": row.key,
+                                  "data-queue-title": row.title,
+                                }),
+                              id: row.key,
+                            })
+                            .on(
+                              "keydown",
+                              ({ key, alt, ctrl, meta, shift }) => {
+                                if (!alt || ctrl || meta || shift) return undefined;
+                                if (key === "ArrowUp") {
+                                  return QueuePageMessage.ClickedMove({
+                                    from: row.orderIndex,
+                                    to: row.orderIndex - 1,
+                                    key: row.key,
+                                    title: row.title,
+                                    keepFocus: true,
+                                  });
+                                }
+                                if (key === "ArrowDown") {
+                                  return QueuePageMessage.ClickedMove({
+                                    from: row.orderIndex,
+                                    to: row.orderIndex + 1,
+                                    key: row.key,
+                                    title: row.title,
+                                    keepFocus: true,
+                                  });
+                                }
+                                return undefined;
+                              },
+                              { preventDefault: true },
+                            );
+                          const element =
+                            model.focusTarget !== null &&
+                            model.focusTarget.key === row.key &&
+                            model.focusTarget.orderIndex === row.orderIndex
+                              ? rowBase.onMount(FocusQueueRow({ orderIndex: row.orderIndex }))
+                              : rowBase;
+                          return element.children(
+                            h.span
+                              .class("mono", "muted", "queue-index")
+                              .children(String(index + 1)),
+                            coverOf(h, row),
+                            playButton(row),
+                            h.span
+                              .class("mono", "muted", "queue-duration")
+                              .children(formatDuration(row.durationMs / 1000)),
+                            h.div.class("queue-row-actions").children(
+                              canMoveUp && playNextButton(row),
+                              h.button
+                                .attr("type", "button")
+                                .class("btn", "btn-ghost", "btn-icon", "btn-sm")
+                                .disabled(!canMoveUp)
+                                .attr("aria-label", t("queue.moveUp", { title: row.title }))
+                                .attr("title", t("queue.moveUp", { title: row.title }))
+                                .on(
+                                  "click",
+                                  QueuePageMessage.ClickedMove({
+                                    from: row.orderIndex,
+                                    to: row.orderIndex - 1,
+                                    key: row.key,
+                                    title: row.title,
+                                    keepFocus: false,
+                                  }),
+                                )
+                                .children(icon(h, arrowUpIcon)),
+                              h.button
+                                .attr("type", "button")
+                                .class("btn", "btn-ghost", "btn-icon", "btn-sm")
+                                .disabled(!canMoveDown)
+                                .attr("aria-label", t("queue.moveDown", { title: row.title }))
+                                .attr("title", t("queue.moveDown", { title: row.title }))
+                                .on(
+                                  "click",
+                                  QueuePageMessage.ClickedMove({
+                                    from: row.orderIndex,
+                                    to: row.orderIndex + 1,
+                                    key: row.key,
+                                    title: row.title,
+                                    keepFocus: false,
+                                  }),
+                                )
+                                .children(icon(h, arrowDownIcon)),
+                              removeButton(row),
+                            ),
                           );
-                        const element =
-                          model.focusTarget !== null &&
-                          model.focusTarget.key === row.key &&
-                          model.focusTarget.orderIndex === row.orderIndex
-                            ? rowBase.onMount(FocusQueueRow({ orderIndex: row.orderIndex }))
-                            : rowBase;
-                        return element.children(
-                          h.span.class("mono", "muted", "queue-index").children(String(index + 1)),
-                          coverOf(h, row),
-                          playButton(row),
-                          h.span
-                            .class("mono", "muted", "queue-duration")
-                            .children(formatDuration(row.durationMs / 1000)),
-                          h.div.class("queue-row-actions").children(
-                            canMoveUp && playNextButton(row),
-                            h.button
-                              .attr("type", "button")
-                              .class("btn", "btn-ghost", "btn-icon", "btn-sm")
-                              .disabled(!canMoveUp)
-                              .attr("aria-label", t("queue.moveUp", { title: row.title }))
-                              .attr("title", t("queue.moveUp", { title: row.title }))
-                              .on(
-                                "click",
-                                QueuePageMessage.ClickedMove({
-                                  from: row.orderIndex,
-                                  to: row.orderIndex - 1,
-                                  key: row.key,
-                                  title: row.title,
-                                  keepFocus: false,
-                                }),
-                              )
-                              .children(icon(h, arrowUpIcon)),
-                            h.button
-                              .attr("type", "button")
-                              .class("btn", "btn-ghost", "btn-icon", "btn-sm")
-                              .disabled(!canMoveDown)
-                              .attr("aria-label", t("queue.moveDown", { title: row.title }))
-                              .attr("title", t("queue.moveDown", { title: row.title }))
-                              .on(
-                                "click",
-                                QueuePageMessage.ClickedMove({
-                                  from: row.orderIndex,
-                                  to: row.orderIndex + 1,
-                                  key: row.key,
-                                  title: row.title,
-                                  keepFocus: false,
-                                }),
-                              )
-                              .children(icon(h, arrowDownIcon)),
-                            removeButton(row),
-                          ),
-                        );
-                      }),
-                    ),
+                        }),
+                      ),
+                  }),
                 ),
             history.length > 0 &&
               h.section

@@ -1,6 +1,7 @@
 import { Component } from "@effect/ui";
 import { HtmlScene } from "@effect/ui/html/testing";
 import { Locator, Story } from "@effect/ui/testing";
+import { SortableList, SortableListEvents } from "@effect/ui-kit";
 import { Effect } from "effect";
 import { expect, test } from "vitest";
 import {
@@ -12,7 +13,6 @@ import {
   QueuePage,
   QueuePageMessage,
   RemoveFromQueue,
-  WatchQueueDrag,
   type QueueRow,
 } from "./queue.ts";
 
@@ -78,7 +78,6 @@ test("queue: splits into En cours, À suivre and Déjà écoutés with count and
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(QueuePage, {});
         s.subscription("queue", populated);
-        s.expectMount(WatchQueueDrag({}));
         s.expect(Locator.text("4 pistes · 12 min")).toExist();
         s.expect(Locator.text("En cours")).toExist();
         s.expect(Locator.text("À suivre (2)")).toExist();
@@ -88,6 +87,13 @@ test("queue: splits into En cours, À suivre and Déjà écoutés with count and
         s.expect(Locator.attr("aria-current", "true")).toHaveCount(1);
         s.expect(Locator.attr("draggable", "true")).toHaveCount(2);
         s.expect(Locator.attr("aria-label", "Lire Nuit Blanche")).toExist();
+        s.childEmit(
+          SortableList,
+          "up-next-sortable",
+          SortableListEvents.Reordered({ from: 1, to: 0 }),
+        ).expectExact(MoveInQueue);
+        expect(s.pending[0]?.command.args).toEqual({ from: 3, to: 2 });
+        s.resolve(MoveInQueue, Component.noop);
       }),
     ),
   );
@@ -134,7 +140,6 @@ test("queue: Alt+ArrowUp and Alt+ArrowDown on a focused row reorder and announce
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(QueuePage, {});
         s.subscription("queue", populated);
-        s.expectMount(WatchQueueDrag({}));
 
         s.fire(Locator.text("Troisième", { exact: true }), "keydown", {
           key: "ArrowUp",

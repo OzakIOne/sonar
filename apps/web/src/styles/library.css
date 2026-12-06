@@ -375,11 +375,10 @@
 .library-tag-input {
   min-width: 170px;
 }
-.library-tag-dropdown {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
+.library-tag-positioner {
   z-index: var(--z-popover);
+}
+.library-tag-dropdown {
   min-width: 240px;
   max-height: 240px;
   overflow-y: auto;
@@ -391,6 +390,9 @@
   border-radius: var(--radius-md);
   background: var(--surface-overlay);
   box-shadow: var(--shadow-pop);
+}
+.library-tag-dropdown .tag-editor-option[data-highlighted] {
+  background: var(--surface-3);
 }
 
 @media (hover: hover) and (pointer: fine) {

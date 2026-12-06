@@ -11,6 +11,16 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { api } from "./client.ts";
 import {
+  DEFAULT_OFFER_EXPIRY_MS,
+  HandoffEvents,
+  initialHandoffSnapshot,
+  phaseOfSnapshot,
+  transitionHandoff,
+  type HandoffEvent,
+  type HandoffMachinePhase,
+  type HandoffSnapshot,
+} from "./handoff-machine.ts";
+import {
   applyHandoffSnapshot,
   next,
   player,
@@ -26,7 +36,7 @@ type PlaybackGranted = typeof PlaybackGrantedSchema.Type;
 type PlaybackOffered = typeof PlaybackOfferedSchema.Type;
 type PlaybackRemoteAction = typeof PlaybackRemoteActionSchema.Type;
 
-export type HandoffPhase = "idle" | "offering" | "confirming" | "claiming" | "remote";
+export type HandoffPhase = HandoffMachinePhase;
 
 export interface HandoffState {
   readonly registered: boolean;
@@ -80,6 +90,7 @@ const write = (update: (state: HandoffState) => HandoffState): HandoffState => {
 };
 
 interface HandoffRuntime {
+  machine: HandoffSnapshot;
   proof: string | null;
   sseAbort: AbortController | null;
   sseReconnectTimer: ReturnType<typeof setTimeout> | null;
@@ -95,6 +106,7 @@ interface HandoffRuntime {
 }
 
 const runtime: HandoffRuntime = {
+  machine: initialHandoffSnapshot(),
   proof: null,
   sseAbort: null,
   sseReconnectTimer: null,
@@ -120,6 +132,28 @@ const RemoteCommandEvent = Schema.Struct({
   action: Schema.Literals(["play", "pause", "next", "previous", "seek"]),
   positionMs: Schema.optional(Schema.Number),
 });
+
+const dispatchPhase = (
+  event: HandoffEvent,
+  patch?: (state: HandoffState) => Partial<HandoffState>,
+): boolean => {
+  const step = transitionHandoff(runtime.machine, event);
+  if (!step.changed) return false;
+  runtime.machine = step.next;
+  const nextPhase = phaseOfSnapshot(step.next);
+  write((state) => ({
+    ...state,
+    ...(patch === undefined ? {} : patch(state)),
+    phase: nextPhase,
+  }));
+  return true;
+};
+
+const offerExpiryMsOf = (offer: PlaybackOffered): number => {
+  const parsed = Date.parse(offer.expiresAt);
+  if (!Number.isFinite(parsed)) return DEFAULT_OFFER_EXPIRY_MS;
+  return Math.max(1000, parsed - Date.now());
+};
 
 const stopPolling = (): void => {
   if (runtime.pollTimer !== null) {
@@ -190,9 +224,7 @@ const applyGrantedOnce = async (granted: PlaybackGranted): Promise<void> => {
   );
   runtime.pendingClaimOfferId = null;
   stopPolling();
-  write((state) => ({
-    ...state,
-    phase: "idle",
+  dispatchPhase(HandoffEvents.ClaimGranted(), () => ({
     remoteOfferId: null,
     remoteDestinationName: null,
     lastNotice: "granted",
@@ -209,9 +241,7 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
     if (status.state === "expired") {
       runtime.capturedForRequest = null;
       stopPolling();
-      write((state) => ({
-        ...state,
-        phase: "idle",
+      dispatchPhase(HandoffEvents.OfferExpired(), () => ({
         activeOffer: null,
         lastNotice: "expired",
       }));
@@ -220,18 +250,28 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
     if (status.state === "granted") {
       runtime.capturedForRequest = null;
       stopPolling();
-      write((state) => ({
-        ...state,
-        phase: "remote",
-        activeOffer: null,
-        remoteOfferId: status.offerId,
-        remoteDestinationName: status.destinationName,
-        error: null,
-      }));
+      dispatchPhase(
+        HandoffEvents.ConfirmSucceeded({
+          offerId: status.offerId,
+          destinationName: status.destinationName,
+        }),
+        () => ({
+          activeOffer: null,
+          remoteOfferId: status.offerId,
+          remoteDestinationName: status.destinationName,
+          error: null,
+        }),
+      );
+      return;
+    }
+    if (
+      !dispatchPhase(
+        HandoffEvents.ConfirmStarted({ offerId, requestId: status.requestId }),
+      )
+    ) {
       return;
     }
     runtime.confirmingOfferId = offerId;
-    write((state) => ({ ...state, phase: "confirming" }));
     const requestKey = `${offerId}:${status.requestId}`;
     const snapshot =
       runtime.capturedForRequest?.key === requestKey
@@ -240,9 +280,7 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
     if (snapshot === null) {
       runtime.confirmingOfferId = null;
       stopPolling();
-      write((state) => ({
-        ...state,
-        phase: "idle",
+      dispatchPhase(HandoffEvents.ConfirmFailedTerminal(), () => ({
         activeOffer: null,
         error: "empty_queue",
       }));
@@ -262,15 +300,19 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
     runtime.confirmingOfferId = null;
     runtime.capturedForRequest = null;
     stopPolling();
-    write((state) => ({
-      ...state,
-      phase: "remote",
-      activeOffer: null,
-      remoteOfferId: granted.offerId,
-      remoteDestinationName: granted.destinationName,
-      lastNotice: "transferred",
-      error: null,
-    }));
+    dispatchPhase(
+      HandoffEvents.ConfirmSucceeded({
+        offerId: granted.offerId,
+        destinationName: granted.destinationName,
+      }),
+      () => ({
+        activeOffer: null,
+        remoteOfferId: granted.offerId,
+        remoteDestinationName: granted.destinationName,
+        lastNotice: "transferred",
+        error: null,
+      }),
+    );
   } catch (err) {
     runtime.confirmingOfferId = null;
     const terminal =
@@ -280,12 +322,22 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
       runtime.capturedForRequest = null;
       stopPolling();
     }
-    write((state) => ({
-      ...state,
-      phase: terminal ? "idle" : state.activeOffer !== null ? "offering" : "idle",
-      activeOffer: terminal ? null : state.activeOffer,
-      error: err instanceof Error ? err.message : "handoff_failed",
-    }));
+    const message = err instanceof Error ? err.message : "handoff_failed";
+    const failEvent = terminal
+      ? HandoffEvents.ConfirmFailedTerminal()
+      : HandoffEvents.ConfirmFailedTransient();
+    if (
+      !dispatchPhase(failEvent, (state) => ({
+        activeOffer: terminal ? null : state.activeOffer,
+        error: message,
+      }))
+    ) {
+      write((state) => ({
+        ...state,
+        activeOffer: terminal ? null : state.activeOffer,
+        error: message,
+      }));
+    }
   }
 };
 
@@ -301,9 +353,7 @@ const checkDestinationClaim = async (offerId: string): Promise<void> => {
     if (status.state === "expired") {
       runtime.pendingClaimOfferId = null;
       stopPolling();
-      write((state) => ({
-        ...state,
-        phase: "idle",
+      dispatchPhase(HandoffEvents.OfferExpired(), () => ({
         lastNotice: "expired",
       }));
     }
@@ -433,15 +483,19 @@ export const publishOffer = async (): Promise<PlaybackOffered | null> => {
   if (currentProof === null) return null;
   try {
     const offer = await api.library.playback.createOffer(currentProof);
-    write((state) => ({
-      ...state,
-      phase: "offering",
-      activeOffer: offer,
-      remoteOfferId: null,
-      remoteDestinationName: null,
-      lastNotice: null,
-      error: null,
-    }));
+    dispatchPhase(
+      HandoffEvents.OfferPublished({
+        offerId: offer.offerId,
+        expiresAfterMs: offerExpiryMsOf(offer),
+      }),
+      () => ({
+        activeOffer: offer,
+        remoteOfferId: null,
+        remoteDestinationName: null,
+        lastNotice: null,
+        error: null,
+      }),
+    );
     ensurePolling();
     return offer;
   } catch (err) {
@@ -457,7 +511,14 @@ export const claimOffer = async (offer: PlaybackOffered): Promise<void> => {
   const currentProof = await ensureRegistered();
   if (currentProof === null) return;
   try {
-    write((state) => ({ ...state, phase: "claiming", error: null, lastNotice: null }));
+    if (
+      !dispatchPhase(HandoffEvents.ClaimStarted({ offerId: offer.offerId }), () => ({
+        error: null,
+        lastNotice: null,
+      }))
+    ) {
+      return;
+    }
     const result = await api.library.playback.requestHandoff(currentProof, offer.offerId, {
       controlVersion: offer.controlVersion,
     });
@@ -466,16 +527,14 @@ export const claimOffer = async (offer: PlaybackOffered): Promise<void> => {
       return;
     }
     if (result.state === "expired") {
-      write((state) => ({ ...state, phase: "idle", lastNotice: "expired" }));
+      dispatchPhase(HandoffEvents.OfferExpired(), () => ({ lastNotice: "expired" }));
       void refreshOffers();
       return;
     }
     runtime.pendingClaimOfferId = offer.offerId;
     ensurePolling();
   } catch (err) {
-    write((state) => ({
-      ...state,
-      phase: "idle",
+    dispatchPhase(HandoffEvents.ClaimFailed(), () => ({
       error: err instanceof Error ? err.message : "claim_failed",
     }));
     void refreshOffers();
@@ -505,9 +564,7 @@ export const sendRemoteCommand = async (
 };
 
 export const exitRemoteMode = (): void => {
-  write((state) => ({
-    ...state,
-    phase: "idle",
+  dispatchPhase(HandoffEvents.RemoteExited(), () => ({
     remoteOfferId: null,
     remoteDestinationName: null,
     lastNotice: null,
@@ -517,6 +574,7 @@ export const exitRemoteMode = (): void => {
 export const resetHandoff = (): void => {
   stopPolling();
   stopEvents();
+  runtime.machine = initialHandoffSnapshot();
   runtime.proof = null;
   runtime.registerPromise = null;
   runtime.pendingClaimOfferId = null;

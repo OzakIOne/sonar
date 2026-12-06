@@ -6,8 +6,24 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#0b0c0e" />
+    <script>
+      (function () {
+        try {
+          var id = localStorage.getItem("sonar.theme") || "sonar-dark";
+          var resolved =
+            id === "system"
+              ? window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches
+                ? "sonar-light"
+                : "sonar-dark"
+              : id;
+          if (resolved.indexOf("plugin:") !== 0) {
+            document.documentElement.dataset.theme = resolved;
+          }
+        } catch (e) {}
+      })();
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="sonar" />

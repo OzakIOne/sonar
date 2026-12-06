@@ -407,7 +407,7 @@
 
 .rule-autocomplete-item:hover,
 .rule-autocomplete-item:focus-visible {
-  background: var(--surface-hover, rgba(255, 255, 255, 0.08));
+  background: var(--surface-3);
 }
 
 .rule-missing-tags {

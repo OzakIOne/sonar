@@ -9,6 +9,8 @@ import type {
   PluginInfoDto,
   PluginManifest,
   PluginStorage,
+  PluginThemeDto,
+  PluginUiDto,
 } from "./types.ts";
 
 export interface LoadedPlugin {
@@ -18,6 +20,8 @@ export interface LoadedPlugin {
   >;
   readonly hooks: Readonly<Partial<Record<PluginEventName, PluginHookHandler>>>;
   readonly storage: PluginStorage;
+  readonly themes?: ReadonlyArray<PluginThemeDto>;
+  readonly ui?: PluginUiDto;
 }
 
 export interface PluginHostShape {
@@ -57,6 +61,10 @@ export const makePluginHost = (
         description: plugin.manifest.description,
         enabled: true,
         actions: actionInfos(plugin.actions),
+        ...(plugin.themes !== undefined && plugin.themes.length > 0
+          ? { themes: plugin.themes }
+          : {}),
+        ...(plugin.ui !== undefined ? { ui: plugin.ui } : {}),
       })),
     run: ({ pluginId, action, user, input }) =>
       Effect.gen(function* () {

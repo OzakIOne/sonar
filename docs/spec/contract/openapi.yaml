@@ -5093,6 +5093,40 @@ components:
       properties:
         name: { type: string }
         description: { type: string }
+    PluginTheme:
+      type: object
+      required: [id, name, colorScheme, tokens]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        colorScheme:
+          type: string
+          enum: [dark, light]
+        themeColor: { type: string }
+        tokens:
+          type: object
+          additionalProperties: { type: string }
+        css: { type: string }
+    PluginUiSlot:
+      type: object
+      required: [slot, title]
+      properties:
+        slot:
+          type: string
+          enum: [sidebar.footer, player.badge, home.banner, settings.banner]
+        title: { type: string }
+        body: { type: string }
+        badge: { type: string }
+        href: { type: string }
+        action: { type: string }
+        actionLabel: { type: string }
+    PluginUi:
+      type: object
+      properties:
+        css: { type: string }
+        slots:
+          type: array
+          items: { $ref: "#/components/schemas/PluginUiSlot" }
     PluginInfo:
       type: object
       required: [id, name, version, description, enabled, actions]
@@ -5105,6 +5139,10 @@ components:
         actions:
           type: array
           items: { $ref: "#/components/schemas/PluginAction" }
+        themes:
+          type: array
+          items: { $ref: "#/components/schemas/PluginTheme" }
+        ui: { $ref: "#/components/schemas/PluginUi" }
     PluginList:
       allOf:
         - { $ref: "#/components/schemas/List" }

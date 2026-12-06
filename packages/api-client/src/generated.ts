@@ -2797,6 +2797,31 @@ export interface components {
             name: string;
             description: string;
         };
+        PluginTheme: {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            colorScheme: "dark" | "light";
+            themeColor?: string;
+            tokens: {
+                [key: string]: string;
+            };
+            css?: string;
+        };
+        PluginUiSlot: {
+            /** @enum {string} */
+            slot: "sidebar.footer" | "player.badge" | "home.banner" | "settings.banner";
+            title: string;
+            body?: string;
+            badge?: string;
+            href?: string;
+            action?: string;
+            actionLabel?: string;
+        };
+        PluginUi: {
+            css?: string;
+            slots?: components["schemas"]["PluginUiSlot"][];
+        };
         PluginInfo: {
             id: string;
             name: string;
@@ -2804,6 +2829,8 @@ export interface components {
             description: string;
             enabled: boolean;
             actions: components["schemas"]["PluginAction"][];
+            themes?: components["schemas"]["PluginTheme"][];
+            ui?: components["schemas"]["PluginUi"];
         };
         PluginList: components["schemas"]["List"] & {
             items: components["schemas"]["PluginInfo"][];

@@ -1,0 +1,48 @@
+{
+  "id": "midnight-synth",
+  "name": "Midnight Synth",
+  "version": "1.0.0",
+  "description": "Exemple de plugin thème + personnalisation UI (passe enabled à true pour l'activer).",
+  "apiVersion": 1,
+  "enabled": false,
+  "themes": [
+    {
+      "id": "synth-dark",
+      "name": "Midnight Synth",
+      "colorScheme": "dark",
+      "themeColor": "#0e081a",
+      "tokens": {
+        "--surface-0": "#0e081a",
+        "--surface-1": "#150d26",
+        "--surface-2": "#1e1336",
+        "--surface-3": "#291b47",
+        "--surface-overlay": "#1b1130",
+        "--fg": "#f5ecff",
+        "--fg-muted": "#b9a6d6",
+        "--fg-subtle": "#9c87bd",
+        "--border-subtle": "#271b40",
+        "--border": "#3a2860",
+        "--border-strong": "#533b85",
+        "--accent": "#ff6be6",
+        "--accent-hover": "#ff92ed",
+        "--accent-fg": "#12081f",
+        "--accent-soft": "rgb(255 107 230 / 16%)",
+        "--accent-muted": "rgb(255 107 230 / 34%)",
+        "--focus-ring": "#ff92ed"
+      },
+      "cssFile": "theme.css"
+    }
+  ],
+  "ui": {
+    "cssFile": "ui.css",
+    "slots": [
+      {
+        "slot": "sidebar.footer",
+        "title": "Midnight Synth",
+        "body": "Thème et encart fournis par plugin sans rebuild.",
+        "badge": "Plugin",
+        "href": "/settings"
+      }
+    ]
+  }
+}

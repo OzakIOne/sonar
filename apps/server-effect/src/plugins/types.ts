@@ -9,4 +9,11 @@ export type {
   PluginManifest,
   PluginModule,
   PluginStorage,
+  PluginThemeColorScheme,
+  PluginThemeDto,
+  PluginThemeManifest,
+  PluginUiDto,
+  PluginUiManifest,
+  PluginUiSlot,
+  PluginUiSlotName,
 } from "@sonar/contract/plugin";

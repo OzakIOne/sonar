@@ -2,9 +2,55 @@ import type { UserRole } from "./domain.ts";
 
 export type PluginEventName = "play.recorded" | "playlist.resolved";
 
+export type PluginThemeColorScheme = "dark" | "light";
+
+export type PluginUiSlotName =
+  | "sidebar.footer"
+  | "player.badge"
+  | "home.banner"
+  | "settings.banner";
+
 export interface PluginActionInfo {
   readonly name: string;
   readonly description: string;
+}
+
+export interface PluginThemeManifest {
+  readonly id: string;
+  readonly name: string;
+  readonly colorScheme: PluginThemeColorScheme;
+  readonly themeColor?: string;
+  readonly tokens: Readonly<Record<string, string>>;
+  readonly cssFile?: string;
+}
+
+export interface PluginThemeDto {
+  readonly id: string;
+  readonly name: string;
+  readonly colorScheme: PluginThemeColorScheme;
+  readonly themeColor?: string;
+  readonly tokens: Readonly<Record<string, string>>;
+  readonly css?: string;
+}
+
+export interface PluginUiSlot {
+  readonly slot: PluginUiSlotName;
+  readonly title: string;
+  readonly body?: string;
+  readonly badge?: string;
+  readonly href?: string;
+  readonly action?: string;
+  readonly actionLabel?: string;
+}
+
+export interface PluginUiManifest {
+  readonly cssFile?: string;
+  readonly slots?: ReadonlyArray<PluginUiSlot>;
+}
+
+export interface PluginUiDto {
+  readonly css?: string;
+  readonly slots?: ReadonlyArray<PluginUiSlot>;
 }
 
 export interface PluginManifest {
@@ -15,6 +61,8 @@ export interface PluginManifest {
   readonly apiVersion: 1;
   readonly enabled?: boolean;
   readonly actions?: ReadonlyArray<PluginActionInfo>;
+  readonly themes?: ReadonlyArray<PluginThemeManifest>;
+  readonly ui?: PluginUiManifest;
 }
 
 export interface PluginInfoDto {
@@ -24,6 +72,8 @@ export interface PluginInfoDto {
   readonly description: string;
   readonly enabled: boolean;
   readonly actions: ReadonlyArray<PluginActionInfo>;
+  readonly themes?: ReadonlyArray<PluginThemeDto>;
+  readonly ui?: PluginUiDto;
 }
 
 export interface PluginStorage {

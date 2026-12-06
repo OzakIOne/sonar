@@ -817,7 +817,7 @@ a.tile:active :where(.cover, .tile-cover) {
   display: grid;
   place-items: center;
   padding: var(--space-4);
-  background: rgba(0, 0, 0, 0.55);
+  background: var(--scrim);
 }
 
 .context-menu-tag-dialog {

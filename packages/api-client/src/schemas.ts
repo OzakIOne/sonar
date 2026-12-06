@@ -688,6 +688,30 @@ export const PluginAction = Schema.Struct({
   description: Schema.String,
 });
 
+export const PluginTheme = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  colorScheme: Schema.Literals(["dark", "light"]),
+  themeColor: Schema.optionalKey(Schema.String),
+  tokens: Schema.Record(Schema.String, Schema.String),
+  css: Schema.optionalKey(Schema.String),
+});
+
+export const PluginUiSlot = Schema.Struct({
+  slot: Schema.Literals(["sidebar.footer", "player.badge", "home.banner", "settings.banner"]),
+  title: Schema.String,
+  body: Schema.optionalKey(Schema.String),
+  badge: Schema.optionalKey(Schema.String),
+  href: Schema.optionalKey(Schema.String),
+  action: Schema.optionalKey(Schema.String),
+  actionLabel: Schema.optionalKey(Schema.String),
+});
+
+export const PluginUi = Schema.Struct({
+  css: Schema.optionalKey(Schema.String),
+  slots: Schema.optionalKey(Schema.mutable(Schema.Array(PluginUiSlot))),
+});
+
 export const PluginInfo = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
@@ -695,6 +719,8 @@ export const PluginInfo = Schema.Struct({
   description: Schema.String,
   enabled: Schema.Boolean,
   actions: Schema.mutable(Schema.Array(PluginAction)),
+  themes: Schema.optionalKey(Schema.mutable(Schema.Array(PluginTheme))),
+  ui: Schema.optionalKey(PluginUi),
 });
 
 export const PluginActionResult = Schema.Struct({

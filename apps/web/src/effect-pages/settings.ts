@@ -16,6 +16,8 @@ import {
   fetchFailure,
   settingsLayer,
 } from "./queries.ts";
+import { PluginSlot } from "./plugin-slots.ts";
+import { SettingsAppearance } from "./settings-appearance.ts";
 import { SettingsEqualizer } from "./settings-equalizer.ts";
 import { SettingsFamily } from "./settings-family.ts";
 import { SettingsAutoplay } from "./settings-autoplay.ts";
@@ -349,6 +351,7 @@ const SettingsPageNoDeps = SettingsPageDef.make({
     const isFiltering = trimmedSearch.length > 0;
     const showAccount = hasAnySetting(visible, ["account", "account.subsonic"]);
     const showFamily = visible.has("family.accounts");
+    const showAppearance = visible.has("appearance");
     const showPlayback = hasAnySetting(visible, [
       "playback.autoplay",
       "playback.sleepTimer",
@@ -478,6 +481,20 @@ const SettingsPageNoDeps = SettingsPageDef.make({
                   h.p.class("muted").children(t("family.hint")),
                 ),
               SettingsFamily(h, {}),
+            ),
+        PluginSlot(h, { props: { slot: "settings.banner" } }),
+        showAppearance &&
+          h.section
+            .class("settings-section")
+            .attr("aria-labelledby", "settings-appearance-heading")
+            .children(
+              h.div
+                .class("settings-section-head")
+                .children(
+                  h.h2.attr("id", "settings-appearance-heading").children(t("settings.appearance")),
+                  h.p.class("muted").children(t("settings.appearance.hint")),
+                ),
+              SettingsAppearance(h, {}),
             ),
         showPlayback &&
           h.div

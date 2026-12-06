@@ -13,6 +13,7 @@ import { player, playQueue } from "../lib/player.ts";
 import { ShowToast } from "../lib/toast.ts";
 import { AlbumTile, ArtistTile } from "./album-tile.ts";
 import { CoverArt } from "./cover-art.ts";
+import { PluginSlot } from "./plugin-slots.ts";
 import { EmptyState, LinkButton, LoadError, PageHead, PlayIcon } from "./page-kit.ts";
 import { PlayAlbum } from "./play-album.ts";
 import {
@@ -419,6 +420,7 @@ const HomePageNoDeps = HomePageDef.make({
         });
       }
       return h.div.class("home-sections").children(
+        PluginSlot(h, { props: { slot: "home.banner" } }),
         moods.length > 0 &&
           Section(h, {
             id: "home-moods",

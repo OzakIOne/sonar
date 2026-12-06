@@ -16,6 +16,7 @@ import { LibraryPage } from "./effect-pages/library.ts";
 import { LoginPage } from "./effect-pages/login.ts";
 import { NavigationGuard } from "./effect-pages/navigation-guard.ts";
 import { PlayerBar } from "./effect-pages/player-bar.ts";
+import { PluginSlot } from "./effect-pages/plugin-slots.ts";
 import { PlaylistDetailPage } from "./effect-pages/playlist-detail.ts";
 import { PlaylistsPage } from "./effect-pages/playlists.ts";
 import { HistoryPage } from "./effect-pages/history.ts";
@@ -368,6 +369,7 @@ export const App = Html.component({
               .key("footer")
               .class("rail-group rail-group--footer")
               .children(railFooter.map(navLink)),
+            PluginSlot(h, { props: { slot: "sidebar.footer" } }),
           ),
         h.div
           .class("rail-user")

@@ -7,9 +7,11 @@ import {
 } from "./offline-access.ts";
 import { resetHandoff } from "./handoff.ts";
 import { stopForSignOut } from "./player.ts";
+import { syncPluginUi } from "./plugin-ui.ts";
 import { preload } from "./preload.ts";
 import { stopRoomPlayback } from "./room-playback.ts";
 import { makeState } from "./state.ts";
+import { syncPluginThemes } from "./theme.ts";
 
 type SessionState = {
   readonly user: User | null;
@@ -33,8 +35,24 @@ export const session = {
 
 onOfflinePlaybackLocked(stopForSignOut);
 
-const setUser = (user: User | null): void =>
+const syncPluginsFromServer = async (): Promise<void> => {
+  try {
+    const list = await api.plugins.list();
+    syncPluginThemes(list.items);
+    syncPluginUi(list.items);
+  } catch {
+    // Ignore when offline or unauthenticated
+  }
+};
+
+const setUser = (user: User | null): void => {
   state.set({ user, ready: true, version: state.get().version + 1 });
+  if (user !== null) {
+    void syncPluginsFromServer();
+  } else {
+    syncPluginUi([]);
+  }
+};
 
 const publishAuthChange = (user: User | null): void => {
   setUser(user);

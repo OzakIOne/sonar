@@ -5,6 +5,7 @@ import { App } from "./app.ts";
 import { AppRoute } from "./app-route.ts";
 import { browserKeyValueStore } from "./lib/kvs.ts";
 import { bootstrapSession } from "./lib/session.ts";
+import { initThemeMediaListener } from "./lib/theme.ts";
 import { toastsLayer } from "./lib/toast.ts";
 import "./styles/tokens.css";
 import "./styles/base.css";
@@ -20,6 +21,7 @@ import "./styles/social.css";
 const container = document.getElementById("app");
 if (container === null) throw new Error("Missing Sonar mount point");
 
+initThemeMediaListener();
 void bootstrapSession();
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   void navigator.serviceWorker.register("/sw.js").catch(() => undefined);

@@ -2,6 +2,7 @@ export type SettingsItemId =
   | "account"
   | "family.accounts"
   | "account.subsonic"
+  | "appearance"
   | "playback.autoplay"
   | "playback.sleepTimer"
   | "playback.notifications"
@@ -83,6 +84,29 @@ export const SETTINGS_SEARCH_ENTRIES: ReadonlyArray<SettingsSearchEntry> = [
       "server",
       "generer",
       "revoquer",
+    ],
+  },
+  {
+    id: "appearance",
+    keywords: [
+      "apparence",
+      "appearance",
+      "theme",
+      "themes",
+      "couleurs",
+      "colors",
+      "sombre",
+      "clair",
+      "dark",
+      "light",
+      "oled",
+      "catppuccin",
+      "nord",
+      "rose pine",
+      "ambre",
+      "plugin",
+      "ui",
+      "css",
     ],
   },
   {

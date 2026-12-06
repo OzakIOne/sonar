@@ -1,0 +1,7 @@
+:root[data-theme="plugin:midnight-synth:synth-dark"] {
+  --radius-md: 12px;
+}
+
+:root[data-theme="plugin:midnight-synth:synth-dark"] .player-bar {
+  border-top-color: var(--accent-muted);
+}

@@ -4,6 +4,7 @@ import { Drawer } from "@effect/ui-kit";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema, Stream } from "effect";
 import { AppRoute } from "../app-route.ts";
+import { PluginSlot } from "./plugin-slots.ts";
 import { api } from "../lib/client.ts";
 import type { CompactTrack } from "../lib/compact-track.ts";
 import { countLabel, formatDuration, formatTotalDuration } from "../lib/format.ts";
@@ -1142,6 +1143,7 @@ const PlayerBarDefinition = Html.component({
             .attr("href", AppRoute.printPath(AppRoute.Room({ params: { roomId: model.roomId } })))
             .attr("title", t("room.playerBadgeHint"))
             .children(t("room.playerBadge")),
+        PluginSlot(h, { props: { slot: "player.badge" } }),
       ),
       favorite("desktop"),
       addToPlaylist,

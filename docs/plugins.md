@@ -78,24 +78,72 @@ Un hook qui lève une erreur est journalisé et n'interrompt pas la requête.
 
 Pas d'accès direct aux services Effect en v1 ; un plugin peut appeler l'API HTTP sonar s'il a besoin de plus.
 
-## Interface web
+## Interface web, thèmes & personnalisation UI
 
-Deux niveaux :
+Un plugin peut fournir **des thèmes complets** et **modifier l'interface** sans aucun rebuild client ni module JS serveur obligatoire (un dossier avec uniquement `plugin.json` + fichiers `.css` suffit) :
 
-1. **Générique** : `/plugins` liste les plugins, `/plugins/<id>` permet d'exécuter n'importe quelle action avec un input JSON. Aucun build client n'est nécessaire pour les plugins serveur.
-2. **Page dédiée (build-time)** : ajoute un composant Solid dans `apps/web/src/plugins/` puis déclare-le dans `apps/web/src/plugins/registry.tsx` :
+### Thèmes (`themes` dans `plugin.json`)
 
-```tsx
-export const clientPlugins = [
-  { id: "listening-stats", title: "Listening stats", component: ListeningStatsPage },
-];
+```json
+{
+  "id": "midnight-synth",
+  "name": "Midnight Synth",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "themes": [
+    {
+      "id": "synth-dark",
+      "name": "Midnight Synth",
+      "colorScheme": "dark",
+      "themeColor": "#0e081a",
+      "tokens": {
+        "--surface-0": "#0e081a",
+        "--surface-1": "#150d26",
+        "--accent": "#ff6be6",
+        "--radius-md": "12px"
+      },
+      "cssFile": "theme.css"
+    }
+  ]
+}
 ```
 
-La page `/plugins/<id>` rend le composant s'il existe, sinon le panneau générique. Le chargement dynamique de pages client à l'exécution (module federation) n'est pas dans la v1.
+- Chaque thème apparaît dans **Réglages → Apparence** avec son aperçu de couleurs et le badge du plugin.
+- `tokens` accepte uniquement des propriétés CSS personnalisées `--*` validées côté serveur et côté client.
+- `cssFile` (optionnel, fichier `.css` relatif dans le dossier du plugin, max 64 Kio) est filtré (pas de `@import`, `javascript:`, `expression(`, ni `</style`).
 
-## Exemple fourni
+### Personnalisation UI (`ui` dans `plugin.json`)
 
-`plugins/listening-stats/` : hook `play.recorded` + actions `summary` et `reset`. Visible dans `/plugins` dès que le serveur tourne avec `SONAR_PLUGINS_DIR=./plugins`.
+```json
+{
+  "ui": {
+    "cssFile": "ui.css",
+    "slots": [
+      {
+        "slot": "sidebar.footer",
+        "title": "Mon encart",
+        "body": "Texte affiché dans la barre latérale.",
+        "badge": "Plugin",
+        "href": "/plugins",
+        "action": "summary",
+        "actionLabel": "Rafraîchir"
+      }
+    ]
+  }
+}
+```
+
+- `ui.cssFile` : feuille de style globale injectée quand le plugin UI est actif (activable/désactivable par appareil dans **Réglages → Apparence**).
+- `ui.slots` : encarts déclaratifs (rendus en texte pur sans `innerHTML`) dans 4 emplacements : `sidebar.footer`, `player.badge`, `home.banner`, `settings.banner`. `href` n'accepte que les chemins relatifs `/...` et `https://...` ; `action` permet de déclencher une action serveur du plugin.
+
+### Panneau générique
+
+- `/plugins` liste les plugins, `/plugins/<id>` permet d'exécuter n'importe quelle action avec un input JSON.
+
+## Exemples fournis
+
+- `plugins/listening-stats/` : hook `play.recorded` + actions `summary` et `reset`. Visible dans `/plugins` dès que le serveur tourne avec `SONAR_PLUGINS_DIR=./plugins`.
+- `plugins/midnight-synth/` : exemple de plugin purement thème + UI (`plugin.json` + `theme.css` + `ui.css`, `enabled: false` par défaut).
 
 ## Sécurité et limites
 

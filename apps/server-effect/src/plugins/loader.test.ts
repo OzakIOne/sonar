@@ -88,4 +88,134 @@ describe("plugin loader", () => {
     );
     expect(action._tag).toBe("Failure");
   });
+
+  test("loads a theme and UI-only plugin without a JS module and sanitizes tokens and slots", async () => {
+    const root = await mkdtemp(join(tmpdir(), `sonar-plugin-${randomUUID()}-`));
+    roots.push(root);
+    const pluginDir = join(root, "plugins", "neon-theme");
+    await mkdir(pluginDir, { recursive: true });
+    await writeFile(
+      join(pluginDir, "plugin.json"),
+      JSON.stringify({
+        id: "neon-theme",
+        name: "Neon Theme",
+        version: "1.0.0",
+        description: "Custom theme and UI slots",
+        apiVersion: 1,
+        themes: [
+          {
+            id: "neon-dark",
+            name: "Neon Dark",
+            colorScheme: "dark",
+            themeColor: "#0a0714",
+            tokens: {
+              "--surface-0": "#0a0714",
+              "--accent": "#ff4fd8",
+              "not-a-var": "#fff",
+              "--bad-val": "red; background: url(evil)",
+            },
+            cssFile: "theme.css",
+          },
+        ],
+        ui: {
+          cssFile: "ui.css",
+          slots: [
+            {
+              slot: "sidebar.footer",
+              title: "Neon Mode",
+              body: "Active custom look",
+              badge: "Beta",
+              href: "/plugins",
+            },
+            {
+              slot: "player.badge",
+              title: "Unsafe Link",
+              href: "javascript:alert(1)",
+            },
+          ],
+        },
+      }),
+    );
+    await writeFile(join(pluginDir, "theme.css"), ":root { --radius-md: 4px; }");
+    await writeFile(join(pluginDir, "ui.css"), ".player-bar { border-top-width: 2px; }");
+
+    const host = await loadPlugins({
+      directory: join(root, "plugins"),
+      dataDir: root,
+      logger: () => undefined,
+    });
+    const list = host.list();
+    expect(list).toHaveLength(1);
+    const plugin = list[0];
+    expect(plugin?.themes).toEqual([
+      {
+        id: "neon-dark",
+        name: "Neon Dark",
+        colorScheme: "dark",
+        themeColor: "#0a0714",
+        tokens: {
+          "--surface-0": "#0a0714",
+          "--accent": "#ff4fd8",
+        },
+        css: ":root { --radius-md: 4px; }",
+      },
+    ]);
+    expect(plugin?.ui).toEqual({
+      css: ".player-bar { border-top-width: 2px; }",
+      slots: [
+        {
+          slot: "sidebar.footer",
+          title: "Neon Mode",
+          body: "Active custom look",
+          badge: "Beta",
+          href: "/plugins",
+        },
+        {
+          slot: "player.badge",
+          title: "Unsafe Link",
+        },
+      ],
+    });
+  });
+
+  test("rejects plugin CSS path traversal and forbidden @import or </style directives", async () => {
+    const root = await mkdtemp(join(tmpdir(), `sonar-plugin-${randomUUID()}-`));
+    roots.push(root);
+    const logs: string[] = [];
+
+    const traversalDir = join(root, "plugins", "traversal");
+    await mkdir(traversalDir, { recursive: true });
+    await writeFile(
+      join(traversalDir, "plugin.json"),
+      JSON.stringify({
+        id: "traversal",
+        name: "Traversal",
+        version: "1.0.0",
+        apiVersion: 1,
+        ui: { cssFile: "../escape.css" },
+      }),
+    );
+
+    const importDir = join(root, "plugins", "bad-css");
+    await mkdir(importDir, { recursive: true });
+    await writeFile(
+      join(importDir, "plugin.json"),
+      JSON.stringify({
+        id: "bad-css",
+        name: "Bad CSS",
+        version: "1.0.0",
+        apiVersion: 1,
+        ui: { cssFile: "bad.css" },
+      }),
+    );
+    await writeFile(join(importDir, "bad.css"), '@import url("https://evil.example/x.css");');
+
+    const host = await loadPlugins({
+      directory: join(root, "plugins"),
+      dataDir: root,
+      logger: (msg) => logs.push(msg),
+    });
+    expect(host.list()).toHaveLength(0);
+    expect(logs).toHaveLength(2);
+  });
 });

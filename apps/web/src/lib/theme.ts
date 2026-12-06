@@ -3,6 +3,7 @@ import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Schema from "effect/Schema";
 import type * as Stream from "effect/Stream";
+import { readStoredString, removeStoredKey, writeStoredString } from "./kvs.ts";
 
 export type BuiltinThemeId =
   | "system"
@@ -140,76 +141,56 @@ const prefersLight = (): boolean =>
   window.matchMedia("(prefers-color-scheme: light)").matches;
 
 const readStoredThemeId = (): string => {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw !== null && raw.length > 0 ? raw : "sonar-dark";
-  } catch {
-    return "sonar-dark";
-  }
+  const raw = readStoredString(STORAGE_KEY);
+  return raw !== null && raw.length > 0 ? raw : "sonar-dark";
 };
 
 const writeStoredThemeId = (id: string): void => {
-  try {
-    localStorage.setItem(STORAGE_KEY, id);
-  } catch {
-    // Ignore storage errors in private browsing
-  }
+  writeStoredString(STORAGE_KEY, id);
 };
 
 const readCachedPluginTheme = (): ThemeDescriptor | null => {
-  try {
-    const raw = localStorage.getItem(PLUGIN_CACHE_KEY);
-    if (raw === null) return null;
-    const decoded = decodeCachedPluginTheme(raw);
-    if (decoded._tag === "None") return null;
-    const item = decoded.value;
-    return {
-      id: item.id,
-      name: item.name,
-      source: "plugin",
-      pluginId: item.pluginId,
-      pluginName: item.pluginName,
-      colorScheme: item.colorScheme,
-      themeColor: item.themeColor,
-      swatch: {
-        surface: item.tokens["--surface-0"] ?? "#0b0c0e",
-        panel: item.tokens["--surface-2"] ?? item.tokens["--surface-1"] ?? "#171a1f",
-        accent: item.tokens["--accent"] ?? "#7c9cff",
-      },
-      tokens: item.tokens,
-      ...(item.css !== undefined ? { css: item.css } : {}),
-    };
-  } catch {
-    return null;
-  }
+  const raw = readStoredString(PLUGIN_CACHE_KEY);
+  if (raw === null) return null;
+  const decoded = decodeCachedPluginTheme(raw);
+  if (decoded._tag === "None") return null;
+  const item = decoded.value;
+  return {
+    id: item.id,
+    name: item.name,
+    source: "plugin",
+    pluginId: item.pluginId,
+    pluginName: item.pluginName,
+    colorScheme: item.colorScheme,
+    themeColor: item.themeColor,
+    swatch: {
+      surface: item.tokens["--surface-0"] ?? "#0b0c0e",
+      panel: item.tokens["--surface-2"] ?? item.tokens["--surface-1"] ?? "#171a1f",
+      accent: item.tokens["--accent"] ?? "#7c9cff",
+    },
+    tokens: item.tokens,
+    ...(item.css !== undefined ? { css: item.css } : {}),
+  };
 };
 
 const writeCachedPluginTheme = (descriptor: ThemeDescriptor | null): void => {
-  try {
-    if (
-      descriptor === null ||
-      descriptor.source !== "plugin" ||
-      descriptor.pluginId === undefined
-    ) {
-      localStorage.removeItem(PLUGIN_CACHE_KEY);
-      return;
-    }
-    localStorage.setItem(
-      PLUGIN_CACHE_KEY,
-      JSON.stringify({
-        id: descriptor.id,
-        name: descriptor.name,
-        pluginId: descriptor.pluginId,
-        pluginName: descriptor.pluginName ?? descriptor.pluginId,
-        colorScheme: descriptor.colorScheme === "light" ? "light" : "dark",
-        themeColor: descriptor.themeColor,
-        tokens: descriptor.tokens ?? {},
-        ...(descriptor.css !== undefined ? { css: descriptor.css } : {}),
-      }),
-    );
-  } catch {
-    // Ignore storage errors
+  if (descriptor === null || descriptor.source !== "plugin" || descriptor.pluginId === undefined) {
+    removeStoredKey(PLUGIN_CACHE_KEY);
+    return;
   }
+  writeStoredString(
+    PLUGIN_CACHE_KEY,
+    JSON.stringify({
+      id: descriptor.id,
+      name: descriptor.name,
+      pluginId: descriptor.pluginId,
+      pluginName: descriptor.pluginName ?? descriptor.pluginId,
+      colorScheme: descriptor.colorScheme === "light" ? "light" : "dark",
+      themeColor: descriptor.themeColor,
+      tokens: descriptor.tokens ?? {},
+      ...(descriptor.css !== undefined ? { css: descriptor.css } : {}),
+    }),
+  );
 };
 
 export const buildPluginThemeCss = (descriptor: ThemeDescriptor): string => {

@@ -3,6 +3,7 @@ import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Schema from "effect/Schema";
 import type * as Stream from "effect/Stream";
+import { readStoredString, writeStoredString } from "./kvs.ts";
 
 export type PluginUiSlotName = PluginUiSlot["slot"];
 
@@ -43,22 +44,14 @@ const DisabledListSchema = Schema.fromJsonString(Schema.Array(Schema.String));
 const decodeDisabledList = Schema.decodeUnknownOption(DisabledListSchema);
 
 const readDisabledIds = (): ReadonlyArray<string> => {
-  try {
-    const raw = localStorage.getItem(DISABLED_KEY);
-    if (raw === null) return [];
-    const decoded = decodeDisabledList(raw);
-    return decoded._tag === "Some" ? decoded.value : [];
-  } catch {
-    return [];
-  }
+  const raw = readStoredString(DISABLED_KEY);
+  if (raw === null) return [];
+  const decoded = decodeDisabledList(raw);
+  return decoded._tag === "Some" ? decoded.value : [];
 };
 
 const writeDisabledIds = (ids: ReadonlyArray<string>): void => {
-  try {
-    localStorage.setItem(DISABLED_KEY, JSON.stringify([...ids]));
-  } catch {
-    // Ignore storage errors
-  }
+  writeStoredString(DISABLED_KEY, JSON.stringify([...ids]));
 };
 
 const applyUiStylesToDom = (entries: ReadonlyArray<PluginUiEntry>): void => {

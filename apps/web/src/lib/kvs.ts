@@ -67,3 +67,45 @@ export const browserKeyValueStore: Layer.Layer<KeyValueStore.KeyValueStore> = La
     ),
   ),
 );
+
+const currentLocalStorage = (): Storage | null => {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+};
+
+export const readStoredString = (key: string): string | null => {
+  const storage = currentLocalStorage();
+  if (storage === null) return null;
+  try {
+    return storage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+
+export const writeStoredString = (key: string, value: string): boolean => {
+  const storage = currentLocalStorage();
+  if (storage === null) return false;
+  try {
+    storage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export const removeStoredKey = (key: string): boolean => {
+  const storage = currentLocalStorage();
+  if (storage === null) return false;
+  try {
+    storage.removeItem(key);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export const hasStoredBackend = (): boolean => currentLocalStorage() !== null;

@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { api } from "./client.ts";
 import type { CompactTrack } from "./compact-track.ts";
+import { readStoredString, removeStoredKey, writeStoredString } from "./kvs.ts";
 import { makeState } from "./state.ts";
 
 export const NotificationPermissionState = Schema.Literals([
@@ -31,21 +32,11 @@ const readPermission = (): NotificationPermissionState => {
   return "default";
 };
 
-const readStoredEnabled = (): boolean => {
-  try {
-    return globalThis.localStorage.getItem(STORAGE_KEY) === "true";
-  } catch {
-    return false;
-  }
-};
+const readStoredEnabled = (): boolean => readStoredString(STORAGE_KEY) === "true";
 
 const writeStoredEnabled = (enabled: boolean): void => {
-  try {
-    if (enabled) globalThis.localStorage.setItem(STORAGE_KEY, "true");
-    else globalThis.localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    return;
-  }
+  if (enabled) writeStoredString(STORAGE_KEY, "true");
+  else removeStoredKey(STORAGE_KEY);
 };
 
 const currentSnapshot = (): TrackNotificationsState => {

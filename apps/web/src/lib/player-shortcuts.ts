@@ -1,5 +1,6 @@
 import { createTranslator, type MessageKey } from "@sonar/i18n";
 import { Effect, Option, Schema, Stream } from "effect";
+import { hasStoredBackend, readStoredString, removeStoredKey, writeStoredString } from "./kvs.ts";
 import { makeState } from "./state.ts";
 
 const t = createTranslator("fr");
@@ -97,13 +98,8 @@ const encodeStored = Schema.encodeSync(StoredPlayerShortcuts);
 const storageKey = "sonar.player.shortcuts";
 
 const readStored = (fallback: ShortcutOverrides): ShortcutOverrides => {
-  try {
-    const storage = globalThis.localStorage;
-    if (storage === undefined) return fallback;
-    return Option.getOrElse(decodeStored(storage.getItem(storageKey)), () => ({}));
-  } catch {
-    return fallback;
-  }
+  if (!hasStoredBackend()) return fallback;
+  return Option.getOrElse(decodeStored(readStoredString(storageKey)), () => ({}));
 };
 
 const state = makeState(readStored({}));
@@ -128,17 +124,11 @@ export const syncPlayerShortcuts = Stream.unwrap(
 
 const save = (overrides: ShortcutOverrides): void => {
   state.set(overrides);
-  try {
-    if (Object.keys(overrides).length === 0) {
-      globalThis.localStorage?.removeItem(storageKey);
-      writeFailed = false;
-      return;
-    }
-    globalThis.localStorage?.setItem(storageKey, encodeStored(overrides));
-    writeFailed = false;
-  } catch {
-    writeFailed = true;
-  }
+  const ok =
+    Object.keys(overrides).length === 0
+      ? removeStoredKey(storageKey)
+      : writeStoredString(storageKey, encodeStored(overrides));
+  writeFailed = !ok;
 };
 
 export const restorePlayerShortcuts = (): void => save({});

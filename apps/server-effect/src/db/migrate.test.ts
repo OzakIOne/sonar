@@ -37,6 +37,7 @@ describe("initial migration", () => {
       [6, "playback_handoff"],
       [8, "social_rooms"],
       [9, "subsonic_credentials"],
+      [10, "subsonic_state"],
     ]);
     expect(result.facets.map((facet) => facet.key)).toEqual([
       "bpm",
@@ -88,6 +89,7 @@ describe("initial migration", () => {
       [6, "playback_handoff"],
       [8, "social_rooms"],
       [9, "subsonic_credentials"],
+      [10, "subsonic_state"],
     ]);
     expect(result.views).toEqual([{ query: "special:downloaded" }]);
     expect(result.playlists).toEqual([{ rule: "-special:downloaded" }]);
@@ -113,6 +115,7 @@ describe("initial migration", () => {
       [6, "playback_handoff"],
       [8, "social_rooms"],
       [9, "subsonic_credentials"],
+      [10, "subsonic_state"],
     ]);
     expect(result.columns).toEqual(expect.arrayContaining(["loudness_lufs", "loudness_peak_db"]));
   });
@@ -159,6 +162,7 @@ describe("initial migration", () => {
     expect(result.applied).toEqual([
       [8, "social_rooms"],
       [9, "subsonic_credentials"],
+      [10, "subsonic_state"],
     ]);
     expect(result.again).toEqual([]);
     expect(result.after).toEqual(result.before);
@@ -177,5 +181,55 @@ describe("initial migration", () => {
       }).pipe(Effect.provide(databaseLayer({ filename: ":memory:" }))),
     );
     expect(result).toEqual([{ name: "social_rooms" }]);
+  });
+
+  test("adds subsonic state tables on a populated database and runs twice without failing", async () => {
+    const stateTables = [
+      "album_ratings",
+      "album_stars",
+      "artist_ratings",
+      "artist_stars",
+      "bookmarks",
+      "internet_radio_stations",
+      "play_queue_entries",
+      "play_queues",
+      "track_ratings",
+    ];
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* runMigrations;
+        const sql = yield* SqlClient.SqlClient;
+        for (const table of [...stateTables].reverse()) {
+          yield* sql.unsafe(`DROP TABLE ${table}`);
+        }
+        yield* sql.unsafe("ALTER TABLE share_links DROP COLUMN description");
+        yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 10`;
+        const at = "2026-01-01T00:00:00Z";
+        yield* sql`INSERT INTO users (id, username, display_name, password_hash, role, created_at)
+          VALUES ('owner', 'owner', 'Owner', 'hash', 'owner', ${at})`;
+        yield* sql`INSERT INTO share_links (id, token, created_by, target_type, target_id, created_at)
+          VALUES ('share', 'tok', 'owner', 'track', 'track', ${at})`;
+        const applied = yield* runMigrations;
+        yield* migrations["10_subsonic_state"];
+        const shareColumns = yield* sql<{ name: string }>`
+          SELECT name FROM pragma_table_info('share_links')`;
+        const shares = yield* sql<{ id: string; description: string | null }>`
+          SELECT id, description FROM share_links`;
+        const tables = yield* sql<{ name: string }>`
+          SELECT name FROM sqlite_master WHERE type = 'table'
+            AND name IN (SELECT value FROM json_each(${JSON.stringify(stateTables)}))
+          ORDER BY name`;
+        return {
+          applied,
+          shareColumns: shareColumns.map((column) => column.name),
+          shares,
+          tables: tables.map((table) => table.name),
+        };
+      }).pipe(Effect.provide(databaseLayer({ filename: ":memory:" }))),
+    );
+    expect(result.applied).toEqual([[10, "subsonic_state"]]);
+    expect(result.tables).toEqual(stateTables);
+    expect(result.shareColumns).toContain("description");
+    expect(result.shares).toEqual([{ id: "share", description: null }]);
   });
 });

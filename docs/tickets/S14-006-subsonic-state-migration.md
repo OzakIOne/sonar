@@ -1,6 +1,6 @@
 # Ticket S14-006 — Migration `10_subsonic_state` et dépôt d'état Subsonic
 
-Statut : à faire. Porte à sens unique (migration SQL) : revue humaine requise avant activation en production ([ADR-0018](../adr/0018-subsonic-api.md)).
+Statut : fait. Porte à sens unique (migration SQL) : revue humaine requise avant activation en production ([ADR-0018](../adr/0018-subsonic-api.md)).
 
 ## Objectif
 

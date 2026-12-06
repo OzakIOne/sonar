@@ -417,7 +417,8 @@ CREATE TABLE IF NOT EXISTS share_links (
   target_type TEXT NOT NULL CHECK (target_type IN ('track', 'album', 'playlist')),
   target_id TEXT NOT NULL,
   created_at TEXT NOT NULL,
-  expires_at TEXT
+  expires_at TEXT,
+  description TEXT
 );
 CREATE INDEX IF NOT EXISTS share_links_owner ON share_links (created_by, created_at DESC);
 
@@ -513,4 +514,83 @@ CREATE TABLE IF NOT EXISTS subsonic_credentials (
   password_enc TEXT NOT NULL,
   api_key_hash TEXT NOT NULL UNIQUE,
   created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS album_stars (
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  album_id TEXT NOT NULL REFERENCES albums (id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, album_id)
+);
+CREATE INDEX IF NOT EXISTS album_stars_album ON album_stars (album_id);
+
+CREATE TABLE IF NOT EXISTS artist_stars (
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  artist_id TEXT NOT NULL REFERENCES artists (id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, artist_id)
+);
+CREATE INDEX IF NOT EXISTS artist_stars_artist ON artist_stars (artist_id);
+
+CREATE TABLE IF NOT EXISTS track_ratings (
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  track_id TEXT NOT NULL REFERENCES tracks (id) ON DELETE CASCADE,
+  rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, track_id)
+);
+CREATE INDEX IF NOT EXISTS track_ratings_track ON track_ratings (track_id);
+
+CREATE TABLE IF NOT EXISTS album_ratings (
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  album_id TEXT NOT NULL REFERENCES albums (id) ON DELETE CASCADE,
+  rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, album_id)
+);
+CREATE INDEX IF NOT EXISTS album_ratings_album ON album_ratings (album_id);
+
+CREATE TABLE IF NOT EXISTS artist_ratings (
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  artist_id TEXT NOT NULL REFERENCES artists (id) ON DELETE CASCADE,
+  rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, artist_id)
+);
+CREATE INDEX IF NOT EXISTS artist_ratings_artist ON artist_ratings (artist_id);
+
+CREATE TABLE IF NOT EXISTS play_queues (
+  user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+  current_index INTEGER,
+  position_ms INTEGER NOT NULL DEFAULT 0 CHECK (position_ms >= 0),
+  changed_at TEXT NOT NULL,
+  changed_by TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS play_queue_entries (
+  user_id TEXT NOT NULL REFERENCES play_queues (user_id) ON DELETE CASCADE,
+  position INTEGER NOT NULL CHECK (position >= 0),
+  track_id TEXT NOT NULL REFERENCES tracks (id) ON DELETE CASCADE,
+  PRIMARY KEY (user_id, position)
+);
+CREATE INDEX IF NOT EXISTS play_queue_entries_track ON play_queue_entries (track_id);
+
+CREATE TABLE IF NOT EXISTS bookmarks (
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  track_id TEXT NOT NULL REFERENCES tracks (id) ON DELETE CASCADE,
+  position_ms INTEGER NOT NULL CHECK (position_ms >= 0),
+  comment TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, track_id)
+);
+CREATE INDEX IF NOT EXISTS bookmarks_track ON bookmarks (track_id);
+
+CREATE TABLE IF NOT EXISTS internet_radio_stations (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  stream_url TEXT NOT NULL,
+  homepage_url TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
 );

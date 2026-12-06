@@ -195,6 +195,94 @@ const subsonicCredentials = Effect.gen(function* () {
     )`;
 });
 
+const subsonicState = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS album_stars (
+      user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      album_id TEXT NOT NULL REFERENCES albums (id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, album_id)
+    )`;
+  yield* sql`CREATE INDEX IF NOT EXISTS album_stars_album ON album_stars (album_id)`;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS artist_stars (
+      user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      artist_id TEXT NOT NULL REFERENCES artists (id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, artist_id)
+    )`;
+  yield* sql`CREATE INDEX IF NOT EXISTS artist_stars_artist ON artist_stars (artist_id)`;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS track_ratings (
+      user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      track_id TEXT NOT NULL REFERENCES tracks (id) ON DELETE CASCADE,
+      rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, track_id)
+    )`;
+  yield* sql`CREATE INDEX IF NOT EXISTS track_ratings_track ON track_ratings (track_id)`;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS album_ratings (
+      user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      album_id TEXT NOT NULL REFERENCES albums (id) ON DELETE CASCADE,
+      rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, album_id)
+    )`;
+  yield* sql`CREATE INDEX IF NOT EXISTS album_ratings_album ON album_ratings (album_id)`;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS artist_ratings (
+      user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      artist_id TEXT NOT NULL REFERENCES artists (id) ON DELETE CASCADE,
+      rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, artist_id)
+    )`;
+  yield* sql`CREATE INDEX IF NOT EXISTS artist_ratings_artist ON artist_ratings (artist_id)`;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS play_queues (
+      user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+      current_index INTEGER,
+      position_ms INTEGER NOT NULL DEFAULT 0 CHECK (position_ms >= 0),
+      changed_at TEXT NOT NULL,
+      changed_by TEXT NOT NULL
+    )`;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS play_queue_entries (
+      user_id TEXT NOT NULL REFERENCES play_queues (user_id) ON DELETE CASCADE,
+      position INTEGER NOT NULL CHECK (position >= 0),
+      track_id TEXT NOT NULL REFERENCES tracks (id) ON DELETE CASCADE,
+      PRIMARY KEY (user_id, position)
+    )`;
+  yield* sql`CREATE INDEX IF NOT EXISTS play_queue_entries_track ON play_queue_entries (track_id)`;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS bookmarks (
+      user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      track_id TEXT NOT NULL REFERENCES tracks (id) ON DELETE CASCADE,
+      position_ms INTEGER NOT NULL CHECK (position_ms >= 0),
+      comment TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, track_id)
+    )`;
+  yield* sql`CREATE INDEX IF NOT EXISTS bookmarks_track ON bookmarks (track_id)`;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS internet_radio_stations (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      stream_url TEXT NOT NULL,
+      homepage_url TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`;
+  const shareColumns = yield* sql<{ name: string }>`
+    SELECT name FROM pragma_table_info('share_links')`;
+  if (!shareColumns.some((column) => column.name === "description")) {
+    yield* sql.unsafe("ALTER TABLE share_links ADD COLUMN description TEXT");
+  }
+});
+
 export const migrations = {
   "1_initial_schema": initialSchema,
   "2_lidarr_provider": lidarrProvider,
@@ -204,4 +292,5 @@ export const migrations = {
   "6_playback_handoff": playbackHandoff,
   "8_social_rooms": socialRooms,
   "9_subsonic_credentials": subsonicCredentials,
+  "10_subsonic_state": subsonicState,
 };

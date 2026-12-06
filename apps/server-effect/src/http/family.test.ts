@@ -29,6 +29,8 @@ interface TestApp {
   readonly ownerId: string;
 }
 
+const artistId = "00000000-0000-7000-8000-000000000010";
+const albumId = "00000000-0000-7000-8000-000000000020";
 const trackId = "00000000-0000-7000-8000-000000000100";
 const otherTrackId = "00000000-0000-7000-8000-000000000101";
 const at = "2026-01-01T00:00:00Z";
@@ -115,6 +117,13 @@ const userColumns = [
   { table: "taste_blends", column: "recipient_id" },
   { table: "taste_blend_consents", column: "user_id" },
   { table: "subsonic_credentials", column: "user_id" },
+  { table: "album_stars", column: "user_id" },
+  { table: "artist_stars", column: "user_id" },
+  { table: "track_ratings", column: "user_id" },
+  { table: "album_ratings", column: "user_id" },
+  { table: "artist_ratings", column: "user_id" },
+  { table: "play_queues", column: "user_id" },
+  { table: "bookmarks", column: "user_id" },
 ];
 
 const seedPrivateRows = (input: { readonly userId: string; readonly label: string }) =>
@@ -156,6 +165,22 @@ const seedPrivateRows = (input: { readonly userId: string; readonly label: strin
       VALUES (${id("blend")}, ${input.userId}, ${at})`;
     yield* sql`INSERT INTO subsonic_credentials (user_id, password_enc, api_key_hash, created_at)
       VALUES (${input.userId}, 'enc', ${id("api-key")}, ${at})`;
+    yield* sql`INSERT INTO album_stars (user_id, album_id, created_at)
+      VALUES (${input.userId}, ${albumId}, ${at})`;
+    yield* sql`INSERT INTO artist_stars (user_id, artist_id, created_at)
+      VALUES (${input.userId}, ${artistId}, ${at})`;
+    yield* sql`INSERT INTO track_ratings (user_id, track_id, rating, updated_at)
+      VALUES (${input.userId}, ${trackId}, 4, ${at})`;
+    yield* sql`INSERT INTO album_ratings (user_id, album_id, rating, updated_at)
+      VALUES (${input.userId}, ${albumId}, 5, ${at})`;
+    yield* sql`INSERT INTO artist_ratings (user_id, artist_id, rating, updated_at)
+      VALUES (${input.userId}, ${artistId}, 3, ${at})`;
+    yield* sql`INSERT INTO play_queues (user_id, current_index, position_ms, changed_at, changed_by)
+      VALUES (${input.userId}, 0, 1200, ${at}, 'test')`;
+    yield* sql`INSERT INTO play_queue_entries (user_id, position, track_id)
+      VALUES (${input.userId}, 0, ${trackId})`;
+    yield* sql`INSERT INTO bookmarks (user_id, track_id, position_ms, comment, created_at, updated_at)
+      VALUES (${input.userId}, ${trackId}, 500, 'note', ${at}, ${at})`;
   });
 
 const countRows = (userId: string) =>
@@ -175,6 +200,9 @@ const countRows = (userId: string) =>
       SELECT COUNT(*) AS total FROM playlist_items i JOIN playlists p ON p.id = i.playlist_id
       WHERE p.owner_id = ${userId}`;
     counts["owned_playlist_items"] = items[0]?.total ?? 0;
+    const queueEntries = yield* sql<{ total: number }>`
+      SELECT COUNT(*) AS total FROM play_queue_entries WHERE user_id = ${userId}`;
+    counts["play_queue_entries"] = queueEntries[0]?.total ?? 0;
     return counts;
   });
 
@@ -602,9 +630,13 @@ describe("family accounts", () => {
       app.filename,
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        yield* sql`INSERT INTO tracks (id, title, duration_ms, path, format, added_at, updated_at)
-          VALUES (${trackId}, 'Nuit Blanche', 1000, '/tmp/family-1.flac', 'flac', ${at}, ${at}),
-                 (${otherTrackId}, 'Soleil', 1000, '/tmp/family-2.flac', 'flac', ${at}, ${at})`;
+        yield* sql`INSERT INTO artists (id, name, sort_name, added_at, updated_at)
+          VALUES (${artistId}, 'Artist', 'Artist', ${at}, ${at})`;
+        yield* sql`INSERT INTO albums (id, title, sort_title, added_at, updated_at)
+          VALUES (${albumId}, 'Album', 'Album', ${at}, ${at})`;
+        yield* sql`INSERT INTO tracks (id, album_id, title, duration_ms, path, format, added_at, updated_at)
+          VALUES (${trackId}, ${albumId}, 'Nuit Blanche', 1000, '/tmp/family-1.flac', 'flac', ${at}, ${at}),
+                 (${otherTrackId}, ${albumId}, 'Soleil', 1000, '/tmp/family-2.flac', 'flac', ${at}, ${at})`;
         yield* seedPrivateRows({ userId: app.ownerId, label: "owner" });
         yield* seedPrivateRows({ userId: memberId, label: "member" });
         yield* sql`INSERT INTO playlist_items (playlist_id, track_id, position, added_by, added_at)

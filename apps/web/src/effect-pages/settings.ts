@@ -1,5 +1,5 @@
-import { Command, Component, Query, Router, Subscription, UiSchema, Validation } from "@effect/ui";
-import { Html, HtmlFiles } from "@effect/ui/html";
+import { Command, Component, Query, Router, Subscription, UiSchema, Validation } from "effect/ui";
+import { Html, HtmlFiles } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Layer, Option, Redacted, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";

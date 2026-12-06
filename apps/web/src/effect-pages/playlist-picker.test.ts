@@ -1,5 +1,5 @@
-import { Component, Router } from "@effect/ui";
-import { Story } from "@effect/ui/testing";
+import { Component, Router } from "effect/ui";
+import { Story } from "effect/ui/testing";
 import { Effect } from "effect";
 import { expect, test } from "vitest";
 import { ShowToast } from "../lib/toast.ts";

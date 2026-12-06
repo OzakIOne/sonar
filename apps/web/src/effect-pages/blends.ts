@@ -1,5 +1,5 @@
-import { Command, Component, UiSchema, Validation } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+import { Command, Component, UiSchema, Validation } from "effect/ui";
+import { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -180,7 +180,7 @@ export const BlendsPage = BlendsPageDef.make({
             autocomplete: "off",
             autocapitalize: "none",
             spellcheck: "false",
-            "aria-invalid": String(usernameInvalid),
+            "aria-invalid": usernameInvalid ? "true" : "false",
             "aria-describedby": usernameInvalid ? usernameErrorId : undefined,
           })
           .value(username.value)
@@ -194,7 +194,7 @@ export const BlendsPage = BlendsPageDef.make({
             .attrs({
               id: consentId,
               type: "checkbox",
-              "aria-invalid": String(consentInvalid),
+              "aria-invalid": consentInvalid ? "true" : "false",
               "aria-describedby": consentInvalid ? consentErrorId : undefined,
             })
             .checked(consent.value)

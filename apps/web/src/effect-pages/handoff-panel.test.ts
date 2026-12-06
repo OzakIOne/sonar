@@ -1,7 +1,6 @@
-import { Command, Component } from "@effect/ui";
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
-import { Locator, Story } from "@effect/ui/testing";
-import type { Steps } from "@effect/ui/testing/Steps";
+import { Command, Component } from "effect/ui";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Locator, Story, type Steps } from "effect/ui/testing";
 import { Effect } from "effect";
 import { expect, test } from "vitest";
 import { HandoffPanel } from "./handoff-panel.ts";
@@ -43,15 +42,13 @@ const offerBeta = {
   expiresAt: "2026-12-04T15:05:00Z",
 };
 
-const nth = (locator: Locator.Locator, index: number): Locator.Locator => ({
-  description: `${locator.description}[${index}]`,
-  all: (root) => {
+const nth = (locator: Locator.Locator, index: number): Locator.Locator =>
+  Locator.make(`${locator.description}[${index}]`, (root) => {
     const match = locator.all(root)[index];
     return match === undefined ? [] : [match];
-  },
-});
+  });
 
-const expectArgs = (s: Steps<typeof HandoffPanel>, expectedArgs: unknown) => {
+const expectArgs = (s: Steps.Steps<typeof HandoffPanel>, expectedArgs: unknown) => {
   expect(s.pending[0]?.command.args).toEqual(expectedArgs);
 };
 

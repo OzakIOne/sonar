@@ -1,5 +1,5 @@
-import { Component, Mount } from "@effect/ui";
-import type { Html } from "@effect/ui/html";
+import { Component, Mount } from "effect/ui";
+import type { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
 import { countLabel } from "../lib/format.ts";

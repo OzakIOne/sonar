@@ -1,6 +1,6 @@
-import { Component } from "@effect/ui";
-import { HtmlScene } from "@effect/ui/html/testing";
-import { Locator, Story } from "@effect/ui/testing";
+import { Component } from "effect/ui";
+import { HtmlScene } from "effect/ui/html/testing";
+import { Locator, Story } from "effect/ui/testing";
 import { Effect } from "effect";
 import { afterEach, expect, test, vi } from "vitest";
 import { hasInteractiveFocus } from "../lib/shortcuts.ts";

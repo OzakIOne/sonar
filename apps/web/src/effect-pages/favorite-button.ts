@@ -1,5 +1,5 @@
-import { Component, Query, UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+import { Component, Query, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -73,7 +73,7 @@ export const FavoriteButton = Html.component({
         .attr("type", "button")
         .class("player-btn", pressed === true && "active")
         .attr("aria-label", label)
-        .attr("aria-pressed", pressed === undefined ? undefined : String(pressed))
+        .attr("aria-pressed", pressed === undefined ? undefined : pressed ? "true" : "false")
         .attr("aria-busy", busy ? "true" : undefined)
         .attr("aria-disabled", disabled ? "true" : undefined)
         .attr("aria-description", unavailable)

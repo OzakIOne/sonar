@@ -1,5 +1,5 @@
-import { Command, Subscription, UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+import { Command, Subscription, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema, Stream } from "effect";
 import { api } from "../lib/client.ts";

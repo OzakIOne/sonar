@@ -1,6 +1,6 @@
-import { Component } from "@effect/ui";
-import { HtmlLocator, HtmlPlay, HtmlScene } from "@effect/ui/html/testing";
-import { Locator, Story, TestHost } from "@effect/ui/testing";
+import { Component } from "effect/ui";
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
+import { Locator, Story, TestHost } from "effect/ui/testing";
 import { Effect, Layer } from "effect";
 import { expect, test } from "vitest";
 import { clearQueue, enqueue, player } from "../lib/player.ts";

@@ -1,6 +1,6 @@
-import { Command, Component, Head, Mount, Query, Router, Subscription, UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
-import { Menu } from "@effect/ui-kit";
+import { Command, Component, Head, Mount, Query, Router, Subscription, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { Menu } from "effect/ui/kit";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Layer, Option, Random, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";

@@ -1,5 +1,5 @@
-import { Command, Component, Mount, Subscription, UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+import { Command, Component, Mount, Subscription, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema, Stream } from "effect";
 import {
@@ -187,7 +187,7 @@ export const SettingsShortcuts = Html.component({
                           readonly: "",
                           "aria-describedby":
                             capture.issue === null ? hintId : `${hintId} ${issueId}`,
-                          "aria-invalid": String(capture.issue !== null),
+                          "aria-invalid": capture.issue !== null ? "true" : "false",
                         })
                         .onMount(FocusShortcutCapture())
                         .on("blur", SettingsShortcutsMessage.BlurredCapture({ action }))

@@ -1,5 +1,5 @@
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
-import { Locator } from "@effect/ui/testing";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
 import { Effect, Fiber, Option } from "effect";
 import { TestClock } from "effect/testing";
 import { expect, test } from "vitest";

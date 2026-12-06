@@ -1,5 +1,5 @@
-import { Command, Component, Router, UiSchema, Validation } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+import { Command, Component, Router, UiSchema, Validation } from "effect/ui";
+import { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -162,7 +162,7 @@ export const RoomsPage = RoomsPageDef.make({
               autocomplete: "off",
               autocapitalize: "none",
               spellcheck: "false",
-              "aria-invalid": String(recipientInvalid),
+              "aria-invalid": recipientInvalid ? "true" : "false",
               "aria-describedby": recipientInvalid ? recipientErrorId : undefined,
             })
             .value(recipientField.value)
@@ -217,7 +217,7 @@ export const RoomsPage = RoomsPageDef.make({
               id: joinId,
               autocomplete: "off",
               spellcheck: "false",
-              "aria-invalid": String(joinInvalid),
+              "aria-invalid": joinInvalid ? "true" : "false",
               "aria-describedby": joinInvalid ? joinErrorId : undefined,
             })
             .value(joinField.value)

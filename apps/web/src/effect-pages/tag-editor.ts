@@ -1,5 +1,5 @@
-import { Command, Component, Query, UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+import { Command, Component, Query, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 import type { SonarClient } from "@sonar/api-client";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Layer, Schema } from "effect";

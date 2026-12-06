@@ -1,6 +1,6 @@
-import { Component, Router } from "@effect/ui";
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
-import { Locator, Story } from "@effect/ui/testing";
+import { Component, Router } from "effect/ui";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Locator, Story } from "effect/ui/testing";
 import { createTranslator } from "@sonar/i18n";
 import { Cause, Effect, type Scope } from "effect";
 import { AsyncResult } from "effect/reactivity";

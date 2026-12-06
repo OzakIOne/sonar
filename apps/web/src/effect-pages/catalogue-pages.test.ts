@@ -1,7 +1,7 @@
-import { Router } from "@effect/ui";
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
-import { Locator, Story } from "@effect/ui/testing";
-import type { Steps as StorySteps } from "@effect/ui/testing/Steps";
+import { Router } from "effect/ui";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Locator, Story } from "effect/ui/testing";
+import type { Steps as StorySteps } from "effect/ui/testing";
 import { Effect } from "effect";
 import { expect, test } from "vitest";
 import { AlbumDetailPage } from "./album-detail.ts";
@@ -80,14 +80,14 @@ const fullPage = {
   total: 120,
 };
 
-const settlePatches = (s: StorySteps<typeof LibraryPage>) => {
+const settlePatches = (s: StorySteps.Steps<typeof LibraryPage>) => {
   for (const entry of s.pending) {
-    if (entry.command.name === "@effect/ui/Router/PatchSearch")
+    if (entry.command.name.endsWith("/Router/PatchSearch"))
       s.resolve(Router.PatchSearch, "navigated");
   }
 };
 
-const trackArgs = (s: StorySteps<typeof LibraryPage>) => {
+const trackArgs = (s: StorySteps.Steps<typeof LibraryPage>) => {
   const info = s.queryInfo.find((entry) => entry.name === "tracks");
   if (info === undefined) throw new Error("the library page declares no tracks query");
   return info.args;

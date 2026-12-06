@@ -1,6 +1,6 @@
-import { Command, Component, Query, Router, UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
-import { Dialog } from "@effect/ui-kit";
+import { Command, Component, Query, Router, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { Dialog } from "effect/ui/kit";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -218,7 +218,7 @@ export const PlaylistPicker = Html.component({
         },
         view: (dialog) =>
           h.div.class("confirm-dialog-host").children(
-            dialog.portal(h.dialog.class("confirm-dialog"))?.children(
+            dialog.portal(h.div.class("confirm-dialog"))?.children(
               dialog.backdrop(h.div.class("confirm-dialog-backdrop")),
               dialog.viewport(h.div.class("confirm-dialog-viewport")).children(
                 dialog.popup(h.div.class("confirm-dialog-popup")).children(

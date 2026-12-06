@@ -1,4 +1,4 @@
-import { Query } from "@effect/ui";
+import { Query } from "effect/ui";
 import { Cache, Effect, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { api } from "../lib/client.ts";

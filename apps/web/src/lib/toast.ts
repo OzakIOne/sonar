@@ -1,5 +1,5 @@
-import { Command } from "@effect/ui";
-import { Toaster } from "@effect/ui-kit";
+import { Command } from "effect/ui";
+import { Toaster } from "effect/ui/kit";
 import { Context, Effect, Layer, Ref, Schema, Stream, SubscriptionRef } from "effect";
 
 export const ToastTone = Schema.Literals(["neutral", "success", "danger"]);

@@ -1,5 +1,5 @@
-import { Command, Component, Router, Subscription, UiSchema } from "@effect/ui";
-import { Html, HtmlSubscription } from "@effect/ui/html";
+import { Command, Component, Router, Subscription, UiSchema } from "effect/ui";
+import { Html, HtmlSubscription } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Layer, Schema, Stream } from "effect";
 import { AppRoute } from "../app-route.ts";

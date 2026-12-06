@@ -1,4 +1,4 @@
-import { Toaster } from "@effect/ui-kit";
+import { Toaster } from "effect/ui/kit";
 import { Effect, Ref, Stream } from "effect";
 import { expect, test } from "vitest";
 import { showToast, Toasts } from "./toast.ts";

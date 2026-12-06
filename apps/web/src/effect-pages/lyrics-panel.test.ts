@@ -1,5 +1,5 @@
-import { HtmlScene } from "@effect/ui/html/testing";
-import { Locator } from "@effect/ui/testing";
+import { HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
 import { Effect } from "effect";
 import { expect, test } from "vitest";
 import { LyricsPanel, activeLyricIndex } from "./lyrics-panel.ts";

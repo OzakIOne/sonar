@@ -1,6 +1,6 @@
-import { Command, Component, Query, Subscription, UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
-import type { View } from "@effect/ui";
+import { Command, Component, Query, Subscription, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import type { View } from "effect/ui";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Layer, Option, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";

@@ -1,8 +1,8 @@
-import { Component, Query, Router } from "@effect/ui";
-import { Html } from "@effect/ui/html";
-import { HtmlLocator, HtmlPlay, HtmlScene } from "@effect/ui/html/testing";
-import { Locator, Story, TestHost } from "@effect/ui/testing";
-import { Menu } from "@effect/ui-kit";
+import { Component, Query, Router } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
+import { Locator, Story, TestHost } from "effect/ui/testing";
+import { Menu } from "effect/ui/kit";
 import { SonarApiError } from "@sonar/api-client";
 import { Effect, Layer, Schema } from "effect";
 import { expect, test, vi } from "vitest";

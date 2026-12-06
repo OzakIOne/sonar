@@ -1,5 +1,5 @@
-import { Command, Component, Query, UiSchema, Validation } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+import { Command, Component, Query, UiSchema, Validation } from "effect/ui";
+import { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Layer, Option, Redacted, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -85,7 +85,7 @@ const errorList = <Msg>(h: Html.H<Msg>, id: string, errors: ReadonlyArray<string
     .children(errors.map((message, index) => h.li.key(String(index)).children(message)));
 
 const invalidAttrs = (field: Validation.Field<unknown>, errorId: string) => ({
-  "aria-invalid": field._tag === "Invalid" ? "true" : undefined,
+  "aria-invalid": field._tag === "Invalid" ? ("true" as const) : undefined,
   "aria-describedby": field._tag === "Invalid" ? errorId : undefined,
 });
 

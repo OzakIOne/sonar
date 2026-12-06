@@ -1,4 +1,4 @@
-import { Command, Component } from "@effect/ui";
+import { Command, Component } from "effect/ui";
 import { Effect, Schema } from "effect";
 import { CompactTrackSchema } from "./compact-track.ts";
 import { makeState } from "./state.ts";

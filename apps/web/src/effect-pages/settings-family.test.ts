@@ -1,6 +1,6 @@
-import { Component } from "@effect/ui";
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
-import { Locator, Story } from "@effect/ui/testing";
+import { Component } from "effect/ui";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Locator, Story } from "effect/ui/testing";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Redacted } from "effect";
 import type { User } from "./schemas.ts";

@@ -1,4 +1,4 @@
-import { Command, Component } from "@effect/ui";
+import { Command, Component } from "effect/ui";
 import type { Playlist } from "@sonar/api-client";
 import { Effect, Schema } from "effect";
 import { Playlist as PlaylistSchema } from "../effect-pages/schemas.ts";

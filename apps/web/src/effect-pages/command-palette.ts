@@ -1,6 +1,6 @@
-import { Command, Component, Mount, Query, Router, Subscription, UiSchema } from "@effect/ui";
-import { Html, HtmlKeyboard, HtmlSubscription } from "@effect/ui/html";
-import { Dialog } from "@effect/ui-kit";
+import { Command, Component, Mount, Query, Router, Subscription, UiSchema } from "effect/ui";
+import { Html, HtmlKeyboard, HtmlSubscription } from "effect/ui/html";
+import { Dialog } from "effect/ui/kit";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -494,7 +494,7 @@ export const CommandPalette = Html.component({
           Settled: () => undefined,
         },
         view: (paletteDialog) => {
-          const portal = paletteDialog.portal(h.dialog.class("portal-dialog"));
+          const portal = paletteDialog.portal(h.div.class("portal-dialog"));
           if (portal === undefined) return h.span.attr("hidden", "");
           const backdrop = paletteDialog.backdrop(h.div.class("palette-backdrop"));
           return portal.children(
@@ -533,7 +533,7 @@ export const CommandPalette = Html.component({
                                     .key(`${row.kind}:${row.id}`)
                                     .attr("type", "button")
                                     .class("palette-row", index === model.selected && "selected")
-                                    .on("mouseenter", CommandPaletteMessage.HoveredRow({ index }))
+                                    .on("pointerenter", CommandPaletteMessage.HoveredRow({ index }))
                                     .on("click", CommandPaletteMessage.PickedRow({ index }))
                                     .children(
                                       h.span(row.label),

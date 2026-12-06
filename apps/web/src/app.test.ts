@@ -1,6 +1,6 @@
-import { Head, Router } from "@effect/ui";
-import { HtmlLocator, HtmlPlay, HtmlScene } from "@effect/ui/html/testing";
-import { Story, TestHost } from "@effect/ui/testing";
+import { Head, Router } from "effect/ui";
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
+import { Story, TestHost } from "effect/ui/testing";
 import { Effect, Layer } from "effect";
 import { describe, expect, test } from "vitest";
 import { AppRoute } from "./app-route.ts";

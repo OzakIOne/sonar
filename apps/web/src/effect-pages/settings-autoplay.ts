@@ -1,6 +1,6 @@
-import { Command, Component, Query, UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
-import { Switch } from "@effect/ui-kit";
+import { Command, Component, Query, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { Switch } from "effect/ui/kit";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";

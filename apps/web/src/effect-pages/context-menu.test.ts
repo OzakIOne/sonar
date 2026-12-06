@@ -1,6 +1,6 @@
-import { Component, Router } from "@effect/ui";
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
-import { Story } from "@effect/ui/testing";
+import { Component, Router } from "effect/ui";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Story } from "effect/ui/testing";
 import { Effect } from "effect";
 import { afterEach, describe, test } from "vitest";
 import { AppRoute } from "../app-route.ts";

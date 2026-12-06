@@ -1,5 +1,5 @@
-import type { Html } from "@effect/ui/html";
-import { AlertDialog } from "@effect/ui-kit";
+import type { Html } from "effect/ui/html";
+import { AlertDialog } from "effect/ui/kit";
 import { createTranslator } from "@sonar/i18n";
 
 const t = createTranslator("fr");
@@ -27,7 +27,7 @@ export const ConfirmDialog = <Msg>(h: Html.H<Msg>, options: ConfirmDialogOptions
     },
     view: (dialog) =>
       h.div.class("confirm-dialog-host").children(
-        dialog.portal(h.dialog.class("confirm-dialog"))?.children(
+        dialog.portal(h.div.class("confirm-dialog"))?.children(
           dialog.backdrop(h.div.class("confirm-dialog-backdrop")),
           dialog.viewport(h.div.class("confirm-dialog-viewport")).children(
             dialog

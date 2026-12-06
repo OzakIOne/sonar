@@ -1,6 +1,6 @@
-import { Command, Component, Mount, Subscription, UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
-import { SortableList } from "@effect/ui-kit";
+import { Command, Component, Mount, Subscription, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { SortableList } from "effect/ui/kit";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Option, Schema, Stream } from "effect";
 import { countLabel, formatDuration, formatTotalDuration } from "../lib/format.ts";

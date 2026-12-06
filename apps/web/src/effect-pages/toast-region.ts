@@ -1,6 +1,6 @@
-import { Command, Component, Subscription, UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
-import { ToasterRelay, ToastProvider } from "@effect/ui-kit";
+import { Command, Component, Subscription, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { ToasterRelay, ToastProvider } from "effect/ui/kit";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Layer, Schema, Stream } from "effect";
 import { ToastActionLabel, Toasts } from "../lib/toast.ts";

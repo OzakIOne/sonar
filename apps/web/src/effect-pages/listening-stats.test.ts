@@ -1,6 +1,6 @@
-import { Command, Component } from "@effect/ui";
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
-import { Locator, Story } from "@effect/ui/testing";
+import { Command, Component } from "effect/ui";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Locator, Story } from "effect/ui/testing";
 import { Effect } from "effect";
 import { test } from "vitest";
 import { ShowToast } from "../lib/toast.ts";

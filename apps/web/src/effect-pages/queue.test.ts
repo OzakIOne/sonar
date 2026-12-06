@@ -1,7 +1,7 @@
-import { Component } from "@effect/ui";
-import { HtmlScene } from "@effect/ui/html/testing";
-import { Locator, Story } from "@effect/ui/testing";
-import { SortableList, SortableListEvents } from "@effect/ui-kit";
+import { Component } from "effect/ui";
+import { HtmlScene } from "effect/ui/html/testing";
+import { Locator, Story } from "effect/ui/testing";
+import { SortableList, SortableListEvents } from "effect/ui/kit";
 import { Effect } from "effect";
 import { expect, test } from "vitest";
 import {

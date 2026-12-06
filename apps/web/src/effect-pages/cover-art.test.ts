@@ -1,4 +1,4 @@
-import { Html, HtmlServer } from "@effect/ui/html";
+import { Html, HtmlServer } from "effect/ui/html";
 import { Effect, Schema } from "effect";
 import { describe, expect, test } from "vitest";
 import { CoverArt, type CoverArtOptions, coverHue } from "./cover-art.ts";

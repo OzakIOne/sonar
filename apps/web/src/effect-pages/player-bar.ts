@@ -1,6 +1,6 @@
-import { Command, Component, Head, Subscription, UiSchema } from "@effect/ui";
-import { Html, HtmlSubscription } from "@effect/ui/html";
-import { Drawer } from "@effect/ui-kit";
+import { Command, Component, Head, Subscription, UiSchema } from "effect/ui";
+import { Html, HtmlSubscription } from "effect/ui/html";
+import { Drawer } from "effect/ui/kit";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema, Stream } from "effect";
 import { AppRoute } from "../app-route.ts";
@@ -1249,7 +1249,7 @@ const PlayerBarDefinition = Html.component({
             ),
           playButton("player-btn--mini"),
           nextButton("player-btn--mini-next"),
-          sheet.portal(h.dialog.class("player-sheet-dialog"))?.children(
+          sheet.portal(h.div.class("player-sheet-dialog"))?.children(
             sheet.backdrop(h.div.class("player-sheet-backdrop")),
             sheet.viewport(h.div.class("player-sheet-viewport")).children(
               sheet.popup(h.div.class("player-sheet")).children(

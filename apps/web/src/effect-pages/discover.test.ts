@@ -1,6 +1,6 @@
-import { Component } from "@effect/ui";
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
-import { Locator, Story } from "@effect/ui/testing";
+import { Component, Query } from "effect/ui";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Locator, Story } from "effect/ui/testing";
 import { Effect } from "effect";
 import { expect, test } from "vitest";
 import { ShowToast } from "../lib/toast.ts";
@@ -34,7 +34,7 @@ test("discover: SearchDiscover layer returns empty items for blank q without net
     Effect.gen(function* () {
       const search = yield* SearchDiscover;
       return yield* search({ q: "   " });
-    }).pipe(Effect.provide(SearchDiscover.layer)),
+    }).pipe(Effect.provide(SearchDiscover.layer), Effect.provide(Query.layer())),
   );
   expect(result).toEqual({ items: [] });
 });

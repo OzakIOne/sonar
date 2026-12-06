@@ -1,7 +1,7 @@
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
-import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing";
-import { Locator, TestHost } from "@effect/ui/testing";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { Locator, TestHost } from "effect/ui/testing";
 import { Effect, Layer, Ref, Schema } from "effect";
 import { expect, test } from "vitest";
 import { ShowToast, showToast, toastsLayer } from "../lib/toast.ts";

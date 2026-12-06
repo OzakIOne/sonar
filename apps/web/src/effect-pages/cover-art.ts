@@ -1,4 +1,4 @@
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 import { api } from "../lib/client.ts";
 
 export type CoverKind = "album" | "artist" | "playlist";

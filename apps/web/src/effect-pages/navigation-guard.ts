@@ -1,5 +1,5 @@
-import { Command, Component, Mount, Router, Subscription, UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+import { Command, Component, Mount, Router, Subscription, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Option, Queue, Schema, Stream } from "effect";
 import { makeState } from "../lib/state.ts";

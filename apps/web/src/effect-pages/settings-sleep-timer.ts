@@ -1,5 +1,5 @@
-import { Command, Component, Query, UiSchema, Validation } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+import { Command, Component, Query, UiSchema, Validation } from "effect/ui";
+import { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -118,7 +118,7 @@ export const SettingsSleepTimer = Html.component({
                 inputmode: "numeric",
                 autocomplete: "off",
                 required: "",
-                "aria-invalid": String(invalid),
+                "aria-invalid": invalid ? "true" : "false",
                 "aria-describedby": invalid ? errorId : undefined,
               })
               .value(field.value)
@@ -136,7 +136,10 @@ export const SettingsSleepTimer = Html.component({
           h.div.class("actions").children(
             h.button
               .class("btn btn-secondary btn-sm")
-              .attrs({ type: "button", "aria-pressed": String(timer.mode === "track-end") })
+              .attrs({
+                type: "button",
+                "aria-pressed": timer.mode === "track-end" ? "true" : "false",
+              })
               .on("click", Message.ClickedArmTrackEnd())
               .children(t("settings.sleepTimer.trackEnd")),
             h.button

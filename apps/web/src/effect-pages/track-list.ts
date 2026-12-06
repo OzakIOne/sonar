@@ -1,6 +1,6 @@
-import { Command, Component, Mount, Subscription, UiSchema } from "@effect/ui";
-import { Html, HtmlSubscription } from "@effect/ui/html";
-import { Menu } from "@effect/ui-kit";
+import { Command, Component, Mount, Subscription, UiSchema } from "effect/ui";
+import { Html, HtmlSubscription } from "effect/ui/html";
+import { Menu } from "effect/ui/kit";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Option, Schema, Stream } from "effect";
 import { api } from "../lib/client.ts";

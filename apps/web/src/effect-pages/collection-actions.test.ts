@@ -1,5 +1,5 @@
-import { Command, Component } from "@effect/ui";
-import { Story } from "@effect/ui/testing";
+import { Command, Component } from "effect/ui";
+import { Story } from "effect/ui/testing";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Random, Schema } from "effect";
 import { expect, test } from "vitest";

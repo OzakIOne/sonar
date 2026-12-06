@@ -1,5 +1,5 @@
-import { Component, Query, UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+import { Component, Query, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
 import { Cache, Clock, Effect, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";

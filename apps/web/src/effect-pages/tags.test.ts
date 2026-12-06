@@ -1,6 +1,6 @@
-import { Component } from "@effect/ui";
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
-import { Locator, Story } from "@effect/ui/testing";
+import { Component } from "effect/ui";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Locator, Story } from "effect/ui/testing";
 import { SonarApiError } from "@sonar/api-client";
 import { Effect, Schema } from "effect";
 import { expect, test } from "vitest";

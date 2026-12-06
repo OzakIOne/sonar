@@ -258,15 +258,9 @@ importers:
 
   apps/web:
     dependencies:
-      '@effect/ui':
-        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.2.0)
       '@effect/ui-devtools':
-        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@df04560
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@df04560(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.4.0))(@effect/ui-kit@https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@df04560(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.2.0))(effect@4.2.0))(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.2.0))(effect@4.2.0)
-      '@effect/ui-kit':
-        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@df04560
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@df04560(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.2.0))(effect@4.2.0)
+        specifier: 4.2.0
+        version: 4.2.0(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.4.0))(effect@4.2.0)
       '@sonar/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
@@ -338,31 +332,15 @@ packages:
     peerDependencies:
       effect: ^4.2.0
 
-  '@effect/ui-devtools@https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@df04560':
-    resolution: {integrity: sha512-Yzug292IDLyD6+WAAsFqKT68ztBw3T/sYwcVAjtuRqADVwXXyyodjJoh4bh8p31xdid9YOceljfR8V19gJKUsg==, tarball: https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@df04560}
-    version: 0.0.0
+  '@effect/ui-devtools@4.2.0':
+    resolution: {integrity: sha512-E830ux0P0YtfYFI/GgDSc3jY4J+QECp1WRvcCPzGYjxnLCIkxTJlgwuNM9V72WQOsn1L8TCLjuxEpI+c/l1BLw==}
     hasBin: true
     peerDependencies:
-      '@effect/platform-node': ^4.1.4
-      '@effect/ui': ^0.0.0
-      '@effect/ui-kit': ^0.0.0
-      effect: ^4.1.4
+      '@effect/platform-node': ^4.2.0
+      effect: ^4.2.0
     peerDependenciesMeta:
       '@effect/platform-node':
         optional: true
-
-  '@effect/ui-kit@https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@df04560':
-    resolution: {integrity: sha512-gcbhHOSc6puhEV9VCSl7XJ1S8ekCYbwuEspvifc0Fdy/9zepQEUXtv1R6CgTnpfr88m5jT6xRd4SqiY2mjbjuw==, tarball: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@df04560}
-    version: 0.0.0
-    peerDependencies:
-      '@effect/ui': ^0.0.0
-      effect: ^4.1.6
-
-  '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560':
-    resolution: {integrity: sha512-eAKpq/rTdpWW/9GgYbCzUratv9rYV2ViQ8GEdi381GPhJStdy/LoQC41lPCE/XtaWIqO7wT07IBlckZiJX+6yQ==, tarball: https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560}
-    version: 0.0.0
-    peerDependencies:
-      effect: ^4.1.4
 
   '@hono/node-server@2.1.11':
     resolution: {integrity: sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog==}
@@ -1721,22 +1699,11 @@ snapshots:
     dependencies:
       effect: 4.2.0
 
-  '@effect/ui-devtools@https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@df04560(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.4.0))(@effect/ui-kit@https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@df04560(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.2.0))(effect@4.2.0))(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.2.0))(effect@4.2.0)':
+  '@effect/ui-devtools@4.2.0(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.4.0))(effect@4.2.0)':
     dependencies:
-      '@effect/ui': https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.2.0)
-      '@effect/ui-kit': https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@df04560(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.2.0))(effect@4.2.0)
       effect: 4.2.0
     optionalDependencies:
       '@effect/platform-node': 4.2.0(effect@4.2.0)(redis@6.4.0)
-
-  '@effect/ui-kit@https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@df04560(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.2.0))(effect@4.2.0)':
-    dependencies:
-      '@effect/ui': https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.2.0)
-      effect: 4.2.0
-
-  '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.2.0)':
-    dependencies:
-      effect: 4.2.0
 
   '@hono/node-server@2.1.11(hono@4.13.23)':
     dependencies:

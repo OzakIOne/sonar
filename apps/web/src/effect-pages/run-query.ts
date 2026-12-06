@@ -1,5 +1,5 @@
-import { Query } from "@effect/ui";
-import type { Html } from "@effect/ui/html";
+import { Query } from "effect/ui";
+import type { Html } from "effect/ui/html";
 import { SonarApiError } from "@sonar/api-client";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Option, Schema } from "effect";

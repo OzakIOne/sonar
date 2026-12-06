@@ -1,6 +1,6 @@
-import { Command, Component, Head, Router, Subscription, UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
-import { Drawer } from "@effect/ui-kit";
+import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { Drawer } from "effect/ui/kit";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema, Stream } from "effect";
 import { AppRoute } from "./app-route.ts";
@@ -538,7 +538,7 @@ export const App = Html.component({
               .trigger(h.button.attr("type", "button").class("tab", moreActive && "active"))
               .children(icon(moreIcon), h.span.children(t("nav.more"))),
             sheet
-              .portal(h.dialog.class("portal-dialog"))
+              .portal(h.div.class("portal-dialog"))
               ?.children(
                 sheet.backdrop(h.div.class("sheet-backdrop")),
                 sheet

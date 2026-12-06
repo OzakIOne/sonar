@@ -1,4 +1,4 @@
-import { Command } from "@effect/ui";
+import { Command } from "effect/ui";
 import { Effect, Schema } from "effect";
 import { api } from "../lib/client.ts";
 import { playQueue } from "../lib/player.ts";

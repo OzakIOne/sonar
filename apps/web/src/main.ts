@@ -1,5 +1,5 @@
-import { Query, QueryPersistence, Router } from "@effect/ui";
-import { BrowserHost, BrowserRouter } from "@effect/ui/html";
+import { Query, QueryPersistence, Router } from "effect/ui";
+import { BrowserHost, BrowserRouter } from "effect/ui/html";
 import { Effect, Layer } from "effect";
 import { App } from "./app.ts";
 import { AppRoute } from "./app-route.ts";

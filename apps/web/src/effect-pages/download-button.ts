@@ -1,5 +1,5 @@
-import { Command, Subscription, UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+import { Command, Subscription, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 import { Effect, Schema, Stream } from "effect";
 import { createTranslator } from "@sonar/i18n";
 import { offline, OfflineTrack, toOfflineError, type OfflineError } from "../lib/offline.ts";

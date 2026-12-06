@@ -1,5 +1,5 @@
-import { Command, Component, Router, UiSchema, Validation } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+import { Command, Component, Router, UiSchema, Validation } from "effect/ui";
+import { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -223,7 +223,7 @@ export const BlendPage = BlendPageDef.make({
                     .attrs({
                       id: consentId,
                       type: "checkbox",
-                      "aria-invalid": String(invalid),
+                      "aria-invalid": invalid ? "true" : "false",
                       "aria-describedby": invalid ? consentErrorId : undefined,
                     })
                     .checked(consent.value)

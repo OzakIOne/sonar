@@ -1,4 +1,4 @@
-import { Query } from "@effect/ui";
+import { Query } from "effect/ui";
 import { SonarApiError } from "@sonar/api-client";
 import { Effect, Layer, Option, Schema } from "effect";
 import { api } from "../lib/client.ts";

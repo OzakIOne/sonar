@@ -1,6 +1,6 @@
-import { Command, Component, Mount } from "@effect/ui";
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
-import { Locator, Story } from "@effect/ui/testing";
+import { Command, Component, Mount } from "effect/ui";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Locator, Story } from "effect/ui/testing";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
 import { expect, test } from "vitest";

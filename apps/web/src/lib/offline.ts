@@ -104,8 +104,10 @@ const registry = AtomRegistry.make();
 registry.mount(indexAtom);
 
 const publish = async (): Promise<void> => {
-  const usage = await estimate();
-  registry.set(indexAtom, { entries: readMeta(), usage });
+  const entries = readMeta();
+  const { quota } = await estimate();
+  const usage = entries.reduce((sum, entry) => sum + entry.sizeBytes, 0);
+  registry.set(indexAtom, { entries, usage: { usage, quota } });
 };
 
 const entryOf = (track: typeof OfflineTrack.Type, sizeBytes: number): OfflineEntry => ({

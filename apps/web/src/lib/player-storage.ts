@@ -34,8 +34,11 @@ export const REPEAT_KEY = "sonar.player.repeat";
 export const QUEUE_KEY = "sonar.player.queue";
 export const SLEEP_TIMER_KEY = "sonar.player.sleep-timer";
 export const AUTOPLAY_KEY = "sonar.player.autoplay";
+export const PRELOAD_KEY = "sonar.player.preload";
 
 export const MAX_CROSSFADE_SECONDS = 12;
+export const MAX_PRELOAD_TRACKS = 10;
+export const MAX_PRELOAD_MINUTES = 60;
 export const MAX_NORMAL_VOLUME = 1;
 export const MAX_BOOSTED_VOLUME = 2;
 export const QUEUE_SAVE_DELAY_MS = 1000;
@@ -203,6 +206,53 @@ export const persistQueue = (state: RestoredQueue): void => {
       position: state.position,
     }),
   );
+};
+
+export const PreloadUnitSchema = Schema.Union([
+  Schema.Literal("tracks"),
+  Schema.Literal("minutes"),
+]);
+export type PreloadUnit = typeof PreloadUnitSchema.Type;
+
+export const PreloadAheadSchema = Schema.Union([
+  Schema.Struct({
+    unit: Schema.Literal("tracks"),
+    value: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: MAX_PRELOAD_TRACKS })),
+  }),
+  Schema.Struct({
+    unit: Schema.Literal("minutes"),
+    value: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: MAX_PRELOAD_MINUTES })),
+  }),
+]);
+export type PreloadAhead = typeof PreloadAheadSchema.Type;
+
+export const DEFAULT_PRELOAD_AHEAD: PreloadAhead = { unit: "tracks", value: 3 };
+
+const PreloadAheadJson = Schema.fromJsonString(PreloadAheadSchema);
+const decodePreloadAheadJson = Schema.decodeUnknownOption(PreloadAheadJson);
+const encodePreloadAheadJson = Schema.encodeSync(PreloadAheadJson);
+
+export const maxPreloadValueFor = (unit: PreloadUnit): number =>
+  unit === "minutes" ? MAX_PRELOAD_MINUTES : MAX_PRELOAD_TRACKS;
+
+export const clampPreloadAhead = (input: PreloadAhead): PreloadAhead => {
+  const max = maxPreloadValueFor(input.unit);
+  if (!Number.isFinite(input.value)) return DEFAULT_PRELOAD_AHEAD;
+  const clamped = Math.min(max, Math.max(0, Math.round(input.value)));
+  return input.unit === "minutes"
+    ? { unit: "minutes", value: clamped }
+    : { unit: "tracks", value: clamped };
+};
+
+export const decodePreloadAhead = (raw: string | null): PreloadAhead => {
+  if (raw === null) return DEFAULT_PRELOAD_AHEAD;
+  return Option.getOrElse(decodePreloadAheadJson(raw), () => DEFAULT_PRELOAD_AHEAD);
+};
+
+export const storedPreloadAhead = (): PreloadAhead => decodePreloadAhead(storedValue(PRELOAD_KEY));
+
+export const persistPreloadAhead = (setting: PreloadAhead): void => {
+  persist(PRELOAD_KEY, encodePreloadAheadJson(clampPreloadAhead(setting)));
 };
 
 export const storedSleepTimer = (): SleepTimer =>

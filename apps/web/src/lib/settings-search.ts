@@ -9,6 +9,7 @@ export type SettingsItemId =
   | "playback.normalization"
   | "playback.equalizer"
   | "playback.transitions"
+  | "playback.preload"
   | "playback.shortcuts"
   | "scrobbling.status"
   | "scrobbling.listenbrainz"
@@ -202,6 +203,22 @@ export const SETTINGS_SEARCH_ENTRIES: ReadonlyArray<SettingsSearchEntry> = [
       "crossfade",
       "pistes",
       "silence",
+    ],
+  },
+  {
+    id: "playback.preload",
+    keywords: [
+      "lecture",
+      "playback",
+      "precharger",
+      "prechargement",
+      "preload",
+      "cache",
+      "avance",
+      "pistes",
+      "minutes",
+      "train",
+      "reseau",
     ],
   },
   {

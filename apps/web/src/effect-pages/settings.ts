@@ -21,6 +21,7 @@ import { SettingsFamily } from "./settings-family.ts";
 import { SettingsAutoplay } from "./settings-autoplay.ts";
 import { SettingsNormalization } from "./settings-normalization.ts";
 import { SettingsNotifications } from "./settings-notifications.ts";
+import { SettingsPreload } from "./settings-preload.ts";
 import { SettingsShortcuts } from "./settings-shortcuts.ts";
 import { SettingsSleepTimer } from "./settings-sleep-timer.ts";
 import { SettingsSubsonic } from "./settings-subsonic.ts";
@@ -356,6 +357,7 @@ const SettingsPageNoDeps = SettingsPageDef.make({
       "playback.normalization",
       "playback.equalizer",
       "playback.transitions",
+      "playback.preload",
       "playback.shortcuts",
     ]);
     const showScrobbling = hasAnySetting(visible, [
@@ -489,6 +491,7 @@ const SettingsPageNoDeps = SettingsPageDef.make({
               visible.has("playback.normalization") && SettingsNormalization(h, {}),
               visible.has("playback.equalizer") && SettingsEqualizer(h, {}),
               visible.has("playback.transitions") && SettingsTransitions(h, {}),
+              visible.has("playback.preload") && SettingsPreload(h, {}),
               visible.has("playback.shortcuts") && SettingsShortcuts(h, {}),
             ),
         showScrobbling &&

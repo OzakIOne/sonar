@@ -16,11 +16,13 @@ import {
   ShortcutPress,
   playerShortcutLabel,
 } from "../lib/player-shortcuts.ts";
+import { PreloadAheadSchema } from "../lib/player-storage.ts";
 import { SleepMinutes, sleepTimerOff } from "../lib/sleep-timer.ts";
 import { MountEqChart, SettingsEqualizer } from "./settings-equalizer.ts";
 import { SettingsAutoplay } from "./settings-autoplay.ts";
 import { SettingsNormalization } from "./settings-normalization.ts";
 import { SettingsNotifications } from "./settings-notifications.ts";
+import { SettingsPreload } from "./settings-preload.ts";
 import { SettingsShortcuts } from "./settings-shortcuts.ts";
 import { SettingsSleepTimer } from "./settings-sleep-timer.ts";
 import { SettingsTransitions } from "./settings-transitions.ts";
@@ -104,6 +106,12 @@ const DisableTrackNotifications = Command.make("DisableTrackNotifications", {}, 
 const ToggleVolumeBoost = Command.make(
   "ToggleVolumeBoost",
   { args: { enabled: Schema.Boolean } },
+  () => Effect.succeed(Component.noop),
+);
+
+const SetPreloadAhead = Command.make(
+  "SetPreloadAhead",
+  { args: { setting: PreloadAheadSchema } },
   () => Effect.succeed(Component.noop),
 );
 
@@ -576,6 +584,38 @@ test("SettingsVolumeBoost: toggles volume boost on and off", async () => {
           .expectExact(ToggleVolumeBoost.make({ enabled: false }))
           .resolve(ToggleVolumeBoost, Component.noop)
           .expectNone();
+      }),
+    ),
+  );
+});
+
+test("SettingsPreload: changes unit and value and formats status", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* HtmlScene.make(SettingsPreload, {});
+        const unitSelect = HtmlLocator.label(t("settings.preload.unitLabel"));
+        const valueSlider = HtmlLocator.label(t("settings.preload.valueLabel"));
+
+        s.loaded("preload", { unit: "tracks", value: 3 })
+          .expect(HtmlLocator.role("status"))
+          .toHaveText(t("settings.preload.tracksMany", { count: "3" }))
+          .change(unitSelect, "minutes")
+          .expectExact(SetPreloadAhead.make({ setting: { unit: "minutes", value: 3 } }))
+          .resolve(SetPreloadAhead, Component.noop)
+          .expectNone();
+
+        s.loaded("preload", { unit: "minutes", value: 15 })
+          .expect(HtmlLocator.role("status"))
+          .toHaveText(t("settings.preload.minutesMany", { count: "15" }))
+          .type(valueSlider, "0")
+          .expectExact(SetPreloadAhead.make({ setting: { unit: "minutes", value: 0 } }))
+          .resolve(SetPreloadAhead, Component.noop)
+          .expectNone();
+
+        s.loaded("preload", { unit: "tracks", value: 0 })
+          .expect(HtmlLocator.role("status"))
+          .toHaveText(t("settings.preload.off"));
       }),
     ),
   );

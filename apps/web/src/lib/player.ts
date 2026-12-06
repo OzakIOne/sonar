@@ -10,6 +10,9 @@ import {
 import { api } from "./client.ts";
 import { compactTrack, type CompactTrack, type PlayableTrack } from "./compact-track.ts";
 import { offline } from "./offline.ts";
+import { offlinePlaybackLocked } from "./offline-access.ts";
+import { preload } from "./preload.ts";
+import { computePreloadWindow } from "./preload-window.ts";
 import {
   EQUALIZER_FREQUENCIES,
   EQUALIZER_PRESETS,
@@ -38,11 +41,13 @@ import {
   VOLUME_KEY,
   browserStorage,
   clampCrossfadeSeconds,
+  clampPreloadAhead,
   clampRate,
   clampVolume,
   forget,
   identityOrder,
   persist,
+  persistPreloadAhead,
   persistQueue,
   persistSleepTimer,
   shuffledOrder,
@@ -52,6 +57,7 @@ import {
   storedGapless,
   storedMuted,
   storedNormalization,
+  storedPreloadAhead,
   storedQueue,
   storedRate,
   storedRepeat,
@@ -59,13 +65,14 @@ import {
   storedSleepTimer,
   storedVolume,
   storedVolumeBoost,
+  type PreloadAhead,
   type QueueSnapshot,
   type RepeatMode,
 } from "./player-storage.ts";
 import { minuteMs, SleepMinutes, SleepTimer, sleepTimerOff } from "./sleep-timer.ts";
 import { notifyTrackChange } from "./track-notifications.ts";
 
-export type { QueueSnapshot, RepeatMode };
+export type { PreloadAhead, QueueSnapshot, RepeatMode };
 
 export type AdvanceResult = "changed" | "restart" | "stopped";
 
@@ -90,6 +97,7 @@ export interface PlayerState {
   readonly shuffle: boolean;
   readonly repeat: RepeatMode;
   readonly autoplay: boolean;
+  readonly preloadAhead: PreloadAhead;
   readonly scrobbled: boolean;
 }
 
@@ -117,6 +125,7 @@ const initialState: PlayerState = {
   shuffle: storedShuffle(),
   repeat: storedRepeat(),
   autoplay: storedAutoplay(),
+  preloadAhead: storedPreloadAhead(),
   scrobbled: (() => {
     const track = restored.queue[restored.order[restored.cursor] ?? -1];
     return track !== undefined && restored.position >= scrobbleThreshold(track);
@@ -172,6 +181,31 @@ const write = (update: (state: PlayerState) => PlayerState, offlineUrl?: string)
   }
   syncAudio(offlineUrl);
   maybeExtendQueue(after);
+  syncPreloadWindow(after);
+};
+
+let lastPreloadSignature = "";
+
+const syncPreloadWindow = (state: PlayerState): void => {
+  if (offlinePlaybackLocked() || state.preloadAhead.value <= 0 || state.queue.length === 0) {
+    if (lastPreloadSignature !== "") {
+      lastPreloadSignature = "";
+      void preload.ensure([]);
+    }
+    return;
+  }
+  if (!state.playing) return;
+  const windowTracks = computePreloadWindow({
+    queue: state.queue,
+    order: state.order,
+    cursor: state.cursor,
+    setting: state.preloadAhead,
+    isOffline: offline.isDownloaded,
+  });
+  const signature = windowTracks.map((track) => track.id).join(",");
+  if (signature === lastPreloadSignature) return;
+  lastPreloadSignature = signature;
+  void preload.ensure(windowTracks);
 };
 
 let autoplayAttempt: { readonly queue: ReadonlyArray<CompactTrack>; readonly tail: string } | null =
@@ -1029,14 +1063,20 @@ const transitionsAtom = stateAtom.pipe(
 );
 const normalizationAtom = stateAtom.pipe(Atom.map((state) => state.normalization));
 const autoplayAtom = stateAtom.pipe(Atom.map((state) => state.autoplay));
+const preloadAheadAtom = stateAtom.pipe(Atom.map((state) => state.preloadAhead));
 
 const snapshots = (): Stream.Stream<PlayerState> =>
   AtomRegistry.toStream(playerRegistry, stateAtom);
 
 const streamUrlFor = async (track: CompactTrack): Promise<string | null> => {
   const offlineOnly = offlinePlaybackId === track.id;
-  const cached = await offline.streamUrl(track.id);
-  return offlineOnly ? cached : (cached ?? api.urls.stream(track.id, { format: "aac" }));
+  if ("caches" in globalThis) {
+    const preloaded = await preload.url(track.id);
+    if (preloaded !== null) return preloaded;
+    const cached = await offline.streamUrl(track.id);
+    if (cached !== null) return cached;
+  }
+  return offlineOnly ? null : api.urls.stream(track.id, { format: "aac" });
 };
 
 export const player = {
@@ -1071,6 +1111,9 @@ export const player = {
   autoplay: (): boolean => read().autoplay,
   autoplayChanges: (): Stream.Stream<boolean> =>
     AtomRegistry.toStream(playerRegistry, autoplayAtom),
+  preloadAhead: (): PreloadAhead => read().preloadAhead,
+  preloadAheadChanges: (): Stream.Stream<PreloadAhead> =>
+    AtomRegistry.toStream(playerRegistry, preloadAheadAtom),
   sleepTimer: (): SleepTimer => playerRegistry.get(sleepTimerAtom),
   sleepTimerChanges: (): Stream.Stream<SleepTimer> =>
     AtomRegistry.toStream(playerRegistry, sleepTimerAtom),
@@ -1127,6 +1170,8 @@ export const leaveRoomPlayback = (): void => endRoomPlayback({ notify: false });
 export const stopForSignOut = (): void => {
   endRoomPlayback({ notify: true });
   stop();
+  lastPreloadSignature = "";
+  void preload.clear();
   silence();
   awaitingSource = currentOf(read()) !== null;
 };
@@ -1515,6 +1560,12 @@ export const setNormalization = (enabled: boolean): void => {
 export const setAutoplay = (enabled: boolean): void => {
   persist(AUTOPLAY_KEY, String(enabled));
   write((state) => ({ ...state, autoplay: enabled }));
+};
+
+export const setPreloadAhead = (setting: PreloadAhead): void => {
+  const clamped = clampPreloadAhead(setting);
+  persistPreloadAhead(clamped);
+  write((state) => ({ ...state, preloadAhead: clamped }));
 };
 
 export const toggleMute = (): void => {

@@ -1410,3 +1410,79 @@ test("autoplay drops a late answer once repeat was turned on", async () => {
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(ids(reloaded.player.queue())).toEqual(["a"]);
 });
+
+test("preload populates sonar-preload-v1, resolves preload before offline before HTTP, and clears on sign-out", async () => {
+  const buckets = new Map<string, Map<string, Response>>();
+  const openBucket = (name: string) => {
+    let entries = buckets.get(name);
+    if (entries === undefined) {
+      entries = new Map<string, Response>();
+      buckets.set(name, entries);
+    }
+    return {
+      match: async (key: string) => entries.get(key)?.clone(),
+      put: async (key: string, response: Response) => {
+        entries.set(key, response.clone());
+      },
+      delete: async (key: string) => entries.delete(key),
+      keys: async () =>
+        Array.from(entries.keys(), (url) => new Request(new URL(url, "http://localhost"))),
+    };
+  };
+  vi.stubGlobal("caches", {
+    open: async (name: string) => openBucket(name),
+    delete: async (name: string) => buckets.delete(name),
+  });
+  let blobCount = 0;
+  vi.spyOn(URL, "createObjectURL").mockImplementation(() => {
+    blobCount += 1;
+    return `blob:test-${blobCount}`;
+  });
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+
+  const fetched: Array<string> = [];
+  vi.stubGlobal("fetch", async (input: string) => {
+    fetched.push(input);
+    if (input.includes("/download/")) {
+      return new Response("audio-bytes", {
+        status: 200,
+        headers: { "content-type": "audio/mpeg" },
+      });
+    }
+    return new Response("{}", { status: 404 });
+  });
+
+  const created: Array<FakeAudio> = [];
+  vi.stubGlobal(
+    "Audio",
+    class extends FakeAudio {
+      constructor() {
+        super();
+        created.push(this);
+      }
+    },
+  );
+
+  const storage = memoryStorage();
+  const reloaded = await reload(storage);
+  reloaded.setPreloadAhead({ unit: "tracks", value: 2 });
+  reloaded.playQueue([track("a", "A"), track("b", "B"), track("c", "C")], 0);
+
+  await vi.waitFor(() => {
+    const preloadBucket = buckets.get("sonar-preload-v1");
+    const keys = Array.from(preloadBucket?.keys() ?? []);
+    expect(keys.some((key) => key.endsWith("/api/v1/download/b"))).toBe(true);
+    expect(keys.some((key) => key.endsWith("/api/v1/download/c"))).toBe(true);
+  });
+
+  expect(fetched.some((url) => url.includes("/download/b"))).toBe(true);
+  reloaded.next();
+  await vi.waitFor(() => {
+    expect(created[0]?.src.startsWith("blob:test-")).toBe(true);
+  });
+
+  reloaded.stopForSignOut();
+  await vi.waitFor(() => {
+    expect(buckets.has("sonar-preload-v1")).toBe(false);
+  });
+});

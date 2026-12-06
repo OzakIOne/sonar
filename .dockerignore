@@ -14,7 +14,6 @@ coverage
 playwright-report
 test-results
 apps/web/e2e
-apps/server-go
 docs/prototypes
 docs/tickets
 packages/conformance/fixtures

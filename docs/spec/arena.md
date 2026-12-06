@@ -1,6 +1,6 @@
 # Arène — protocole et mesures
 
-Statut : en attente des backends. Ce document fige **comment** on comparera, avant de comparer. Toute mesure publiée cite la commande qui l'a produite.
+Statut : **clos par [ADR-0025](../adr/0025-cloture-arene-backend-effect.md)** (2026-12-06) — `apps/server-effect` retenu comme unique backend maintenu ; le fork Navidrome en Go est abandonné. Ce document conserve le protocole et les mesures du backend Effect.
 
 ## Prérequis
 

@@ -23,7 +23,7 @@ Chaque tranche suit cet ordre. Ne jamais sauter une étape parce que « c'est é
 
 - **Contrat d'abord** : aucun code applicatif avant le gel de `docs/spec/contract/openapi.yaml`. Toute feature absente du contrat n'existe pas ; toute feature du contrat est couverte par la conformité.
 - **Source de vérité** : `docs/spec/01-domain.md` (sémantique), `openapi.yaml` (surface HTTP), `packages/contract/db/schema.sql` (schéma logique). En cas de conflit, 01-domain gagne, puis on corrige le reste dans le même commit.
-- **Deux backends, zéro code partagé** : `apps/server-effect` (TypeScript/Effect) et `apps/server-go` (fork Navidrome). Ils partagent le contrat et les tests de conformité, rien d'autre.
+- **Backend unique derrière le contrat** : `apps/server-effect` (TypeScript/Effect) est l'unique backend maintenu ([ADR-0025](docs/adr/0025-cloture-arene-backend-effect.md)). Le client ne lui parle que via le contrat OpenAPI et `@sonar/api-client`.
 - **Aucune donnée perdue** : toute migration est réversible ou sauvegardée. Une suppression d'utilisateur ou de bibliothèque est une porte à sens unique.
 - **Secrets hors du repo** : jamais dans un fichier, un test, un log. Le CLI `secret` (Bitwarden) est la seule source ; les alias connus sont `LASTFM_API_KEY`, `LASTFM_SHARED_SECRET`.
 - **Pas d'hypothèse localhost** : base URL, chemins de stockage et secrets viennent de la config.
@@ -33,8 +33,7 @@ Chaque tranche suit cet ordre. Ne jamais sauter une étape parce que « c'est é
 
 | Couche | Choix |
 | --- | --- |
-| Backend A | TypeScript, Effect 4.x, Node ≥ 22, SQLite (WAL), ffmpeg |
-| Backend B | Go, fork Navidrome, même contrat |
+| Backend | TypeScript, Effect 4.x, Node ≥ 22, SQLite (WAL), ffmpeg |
 | Client | Effect UI (snapshot épinglé), Vite, CSS Sonar |
 | Tests | Vitest, suite de conformité HTTP pilotée par le contrat |
 | Lint/format | Oxlint type-aware + Oxfmt, quatre couches et versions épinglées fixées par [ADR-0024](docs/adr/0024-lint-effect-quatre-couches.md) |
@@ -75,13 +74,13 @@ Une tâche n'est finie que si ces commandes passent, dans cet ordre :
 
 ```bash
 pnpm check         # lint sur quatre couches, typecheck, tests, fmt, contrat
-pnpm conformance   # conformité Effect jetable par défaut (ou SONAR_BASE_URL=<url> pour Go/externe)
+pnpm conformance   # conformité Effect jetable par défaut (ou SONAR_BASE_URL=<url>)
 ```
 
 - `pnpm check` enchaîne les quatre couches de lint fixées par [ADR-0024](docs/adr/0024-lint-effect-quatre-couches.md) — structurel (`lint:effect:ast`), sémantique (`lint:effect`), typé (`lint:effect:tsgo`), anti-slop (`lint`) — puis le typage, Vitest et les fixtures de règles, le format et le contrat. Détail des règles et des versions épinglées dans [tools/oxlint/README.md](tools/oxlint/README.md).
 - Une règle de lint ne se désactive pas en silence : elle se mesure sur le code existant, puis devient un ticket avec son nombre d'occurrences.
 - Le résultat observé se cite dans le compte rendu. « Ça marche » sans commande ni sortie n'est pas une preuve.
-- La conformité tourne contre **chaque** backend, jamais contre un mock.
+- La conformité tourne contre un backend réel, jamais contre un mock.
 - Un ticket qui touche le contrat doit prouver que `GET /openapi.json` est identique au fichier gelé.
 
 ## Revue
@@ -112,8 +111,7 @@ docs/prototypes/      variantes UI jetables
 docs/spec/            décisions, domaine, contrat, schéma DB, conformité
 docs/spec/features/   specs par tranche
 docs/tickets/         tickets exécutables
-apps/server-effect/   backend A
-apps/server-go/       backend B (fork Navidrome)
+apps/server-effect/   backend Effect (unique backend maintenu, ADR-0025)
 apps/web/             client Effect UI + Vite
 packages/contract/    openapi gelé, schémas générés/partagés
 packages/conformance/ suite de conformité + fixtures

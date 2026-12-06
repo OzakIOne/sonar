@@ -1,6 +1,6 @@
 # ADR-0003 — Backend B : fork de Navidrome en Go
 
-Statut : accepté (2026-11-27)
+Statut : remplacé par [ADR-0025](0025-cloture-arene-backend-effect.md) (2026-12-06 ; accepté le 2026-11-27)
 
 ## Contexte
 

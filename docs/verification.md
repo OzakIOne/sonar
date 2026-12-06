@@ -67,7 +67,7 @@ Sans `SONAR_BASE_URL`, `pnpm conformance` génère les fixtures, démarre un bac
 pnpm conformance
 ```
 
-Pour viser un autre backend de test (par exemple l'arène Go), passez `SONAR_BASE_URL` vers une instance jetable — jamais vers l'instance déployée (la suite écrit des données de test) :
+Pour viser un autre backend de test, passez `SONAR_BASE_URL` vers une instance jetable — jamais vers l'instance déployée (la suite écrit des données de test) :
 
 ```bash
 SONAR_BASE_URL=http://127.0.0.1:19320 pnpm conformance

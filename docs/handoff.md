@@ -1,6 +1,6 @@
 # Passation Sonar
 
-Point de reprise pour une session humaine ou un agent. Le produit est **utilisable de bout en bout** sur backend A ; ce qui manque est listé explicitement.
+Point de reprise pour une session humaine ou un agent. Le produit est **utilisable de bout en bout** sur le backend Effect (`apps/server-effect`, unique backend maintenu — [ADR-0025](adr/0025-cloture-arene-backend-effect.md)) ; ce qui manque est listé explicitement.
 
 ## Liens
 
@@ -18,14 +18,13 @@ Point de reprise pour une session humaine ou un agent. Le produit est **utilisab
 | S3 tags/playlists | fait | conformance : alias, parents, précédence, héritage, DSL, hybride, pins, gel |
 | S4 acquisition | local fait, providers bloqués | demande explicite, doublon, idempotence, cache éphémère, `503 provider_unavailable` |
 | S5 intégrations | fait sauf réseau | scrobble signé (faux serveur), import JSON, export CLI+HTTP, runbook |
-| Déploiement | fait | compose `server` + `web` + `caddy`, une origine, health/setup/scan/export vérifiés |
-| Arène B | en préparation | aucune conformité Go vérifiée |
+| Déploiement | fait | compose `server` + `web` + `caddy` (+ sidecar Tailscale HTTPS), une origine, health/setup/scan/export vérifiés |
+| Arène B (Go) | abandonnée | close en faveur de `server-effect` ([ADR-0025](adr/0025-cloture-arene-backend-effect.md)) |
 
 ## Décisions en attente (bloquantes)
 
 1. [Favoris P0](spec/features/P0-track-favorites.md). Avant activation, faire relire le contrat et la migration, tester la restauration d'une sauvegarde et inventorier les règles qui utilisent `special:downloaded`.
-2. **Backend Go.** Porter le contrat et faire passer la même suite de conformité avant de comparer les backends.
-3. **Providers réels.** Qobuz et Deezer nécessitent des comptes et des clés. Last.fm est testé avec un faux serveur, pas avec un compte réel.
+2. **Providers réels.** Qobuz et Deezer nécessitent des comptes et des clés. Last.fm est testé avec un faux serveur, pas avec un compte réel.
 
 ## Angles morts écrits
 
@@ -45,19 +44,10 @@ pnpm --filter @sonar/server-effect server   # API sur 8080
 pnpm --filter @sonar/web dev               # client sur 3000 (proxy /sonar-api)
 pnpm e2e                       # navigateur réel (backend fixtures)
 pnpm e2e:pwa                   # build production + SW + reload hors-ligne
+pnpm conformance               # auto-héberge un backend Effect jetable et joue les 55 contrôles
 ```
 
-Conformance : voir `docs/verification.md` (serveur à démarrer avec les fixtures, puis `SONAR_BASE_URL=... pnpm conformance`).
-
 Pile complète : `docker compose up -d --build` puis http://127.0.0.1:8080.
-
-## Si tu reprends l'arène B
-
-1. Créer le fork (ou une branche miroir) à partir de Navidrome v0.64.2.
-2. Porter la couche REST `/api/v1` conforme au contrat, puis le schéma tags et la DSL.
-3. Faire passer **la même** conformance (aucun test spécifique B).
-4. Mesurer avec les mêmes fixtures et la même machine, timebox 6 semaines, critères `docs/spec/arena.md`.
-5. Désigner le gagnant et archiver l'autre backend.
 
 ## Dernière vérification
 

@@ -2,7 +2,7 @@
 
 Application musicale self-hosted : serveur chez soi, clients connectés, bibliothèque possédée et acquisition à la demande. Le différenciateur est le **moteur de tags et de playlists**, pas la plomberie audio.
 
-Le contrat HTTP gelé vit dans [docs/spec/contract/openapi.yaml](docs/spec/contract/openapi.yaml) ; les décisions dans [docs/spec/00-decisions.md](docs/spec/00-decisions.md). Le juge de l'arène (backend Effect vs fork Navidrome) est la suite de conformité.
+Le contrat HTTP gelé vit dans [docs/spec/contract/openapi.yaml](docs/spec/contract/openapi.yaml) ; les décisions dans [docs/spec/00-decisions.md](docs/spec/00-decisions.md). Le backend unique est `apps/server-effect` ([ADR-0025](docs/adr/0025-cloture-arene-backend-effect.md)), vérifié par la suite de conformité (`pnpm conformance`).
 
 ![Bibliothèque](docs/screens/library.png)
 

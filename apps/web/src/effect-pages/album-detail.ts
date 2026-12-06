@@ -5,7 +5,7 @@ import { Effect, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { api } from "../lib/client.ts";
 import { countLabel, formatTotalDuration } from "../lib/format.ts";
-import { artistHref } from "./album-tile.ts";
+import { albumCoverTransitionName, artistHref } from "./album-tile.ts";
 import { CoverArt } from "./cover-art.ts";
 import { ApiFailure, decodeInto, fetchFailure } from "./queries.ts";
 import { AlbumDetail as AlbumDetailSchema } from "./schemas.ts";
@@ -106,15 +106,17 @@ const AlbumDetailPageNoDeps = Html.component({
 
     return h.section.class("detail-page").children(
       h.header.class("page-head", "detail-head").children(
-        CoverArt(h, {
-          kind: "album",
-          id: detail.id,
-          coverId: detail.coverId,
-          title: detail.title,
-          size: "lg",
-          alt: detail.title,
-          priority: "high",
-        }),
+        h.div.style({ viewTransitionName: albumCoverTransitionName(detail.id) }).children(
+          CoverArt(h, {
+            kind: "album",
+            id: detail.id,
+            coverId: detail.coverId,
+            title: detail.title,
+            size: "lg",
+            alt: detail.title,
+            priority: "high",
+          }),
+        ),
         h.div.class("detail-head-body").children(
           h.h1.class("detail-title").children(detail.title),
           h.p.class("detail-meta").children(

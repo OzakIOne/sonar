@@ -34,6 +34,9 @@ export const FocusTile = Mount.make(
     }),
 );
 
+export const albumCoverTransitionName = (albumId: string): string =>
+  `album-cover-${albumId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+
 export const albumHref = (albumId: string): string => `/albums/${encodeURIComponent(albumId)}`;
 
 export const artistHref = (artistId: string): string => `/artists/${encodeURIComponent(artistId)}`;
@@ -91,6 +94,7 @@ export const AlbumTile = <Msg>(
       h.a
         .class("tile-cover-link")
         .attrs({ href, tabindex: "-1", "aria-hidden": "true" })
+        .style({ viewTransitionName: albumCoverTransitionName(options.album.id) })
         .children(
           CoverArt(h, {
             kind: "album",

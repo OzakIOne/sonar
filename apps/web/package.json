@@ -16,7 +16,6 @@
     "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@df04560",
     "@sonar/api-client": "workspace:*",
     "@sonar/i18n": "workspace:*",
-    "@tanstack/charts": "^1.5.0",
     "@typeonce/effect-machine": "0.48.0",
     "effect": "4.1.7"
   },

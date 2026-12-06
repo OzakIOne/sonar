@@ -19,12 +19,12 @@ test("la normalisation EBU R128 s'active, survit au rechargement et se désactiv
   await expect(panel).toBeVisible();
   await expect(panel.getByRole("status")).toHaveText("Désactivée.");
 
-  await panel.getByRole("button", { name: "Activer" }).click();
+  await panel.getByRole("switch", { name: "Activer" }).click();
   await expect(panel.getByRole("status")).toHaveText("Activée (cible -14 LUFS).");
 
   await page.reload();
   await expect(panel.getByRole("status")).toHaveText("Activée (cible -14 LUFS).");
 
-  await panel.getByRole("button", { name: "Désactiver" }).click();
+  await panel.getByRole("switch", { name: "Désactiver" }).click();
   await expect(panel.getByRole("status")).toHaveText("Désactivée.");
 });

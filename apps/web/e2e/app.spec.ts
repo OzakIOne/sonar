@@ -99,9 +99,9 @@ test("tags : création puis application à un album", async ({ page }) => {
   await page.locator(".album-tile a").first().click();
   await expect(page.getByText(/Tags de l'album/)).toBeVisible();
   const panel = page.locator(".tag-panel").first();
-  await panel.getByRole("combobox", { name: "Ajouter un tag" }).selectOption({
-    label: `Personnel · ${tagName}`,
-  });
+  const picker = panel.getByRole("combobox", { name: "Ajouter un tag" });
+  await picker.fill(tagName);
+  await panel.getByRole("option", { name: new RegExp(tagName) }).click();
   await expect(panel.getByRole("button", { name: `Retirer ${tagName}` })).toBeVisible();
   await page.screenshot({ path: `${shots}/album-tags.png` });
 });

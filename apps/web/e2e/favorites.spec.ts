@@ -45,7 +45,7 @@ test("un favori au clavier reste en cours après un changement de piste et survi
     await expect(favorite).toHaveAttribute("aria-busy", "true");
     await expect(favorite).toBeDisabled();
     await expect(favorite).toBeFocused();
-    await expect(favorite).toHaveAttribute("aria-pressed", "false");
+    await expect(favorite).toHaveAttribute("aria-pressed", "true");
 
     await second.click();
     await expect(title).toHaveText("Nuit Blanche (Remix)");
@@ -56,7 +56,7 @@ test("un favori au clavier reste en cours après un changement de piste et survi
     await first.click();
     await expect(title).toHaveText("Nuit Blanche");
     await player.getByRole("button", { name: "Pause", exact: true }).click();
-    await expect(favorite).toHaveAttribute("aria-pressed", "false");
+    await expect(favorite).toHaveAttribute("aria-pressed", "true");
     await expect(favorite).toBeDisabled();
   } finally {
     release.open();

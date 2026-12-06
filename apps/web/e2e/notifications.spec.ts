@@ -76,7 +76,7 @@ test("les notifications s'activent, survivent au rechargement et notifient les c
 
   const panel = notificationsPanel(page);
   const status = panel.getByRole("status");
-  const toggle = panel.getByRole("button", { name: "Activer" });
+  const toggle = panel.getByRole("switch", { name: "Activer" });
 
   await expect(status).toHaveText("Désactivées.");
   const requestsBefore = await page.evaluate(
@@ -87,7 +87,7 @@ test("les notifications s'activent, survivent au rechargement et notifient les c
 
   await toggle.click();
   await expect(status).toHaveText("Activées.");
-  await expect(panel.getByRole("button", { name: "Désactiver" })).toBeVisible();
+  await expect(panel.getByRole("switch", { name: "Désactiver" })).toBeVisible();
 
   await page.reload();
   await expect(panel.getByRole("status")).toHaveText("Activées.");
@@ -108,7 +108,7 @@ test("les notifications s'activent, survivent au rechargement et notifient les c
   expect(sent.every((item) => item.tag === "sonar-now-playing" && item.silent)).toBe(true);
 
   await openSettings(page);
-  await panel.getByRole("button", { name: "Désactiver" }).click();
+  await panel.getByRole("switch", { name: "Désactiver" }).click();
   await expect(panel.getByRole("status")).toHaveText("Désactivées.");
   await page.reload();
   await expect(panel.getByRole("status")).toHaveText("Désactivées.");
@@ -120,7 +120,7 @@ test("un refus navigateur garde les notifications désactivées", async ({ page 
   await openSettings(page);
 
   const panel = notificationsPanel(page);
-  await panel.getByRole("button", { name: "Activer" }).click();
+  await panel.getByRole("switch", { name: "Activer" }).click();
   await expect(panel.getByRole("status")).toHaveText(/Refusées dans le navigateur/);
-  await expect(panel.getByRole("button", { name: "Activer" })).toBeDisabled();
+  await expect(panel.getByRole("switch", { name: "Activer" })).toBeDisabled();
 });

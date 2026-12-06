@@ -28,7 +28,7 @@ test("l'amplification du volume s'active, survit au rechargement et se rabat à 
   const panel = boostPanel(page);
   await expect(panel.getByRole("status")).toHaveText("Désactivée (plafond à 100 %).");
 
-  await panel.getByRole("button", { name: "Activer" }).click();
+  await panel.getByRole("switch", { name: "Activer" }).click();
   await expect(panel.getByRole("status")).toHaveText("Activée (plafond à 200 %).");
   await expect(volumeSlider(page)).toHaveAttribute("max", "2");
 
@@ -40,7 +40,7 @@ test("l'amplification du volume s'active, survit au rechargement et se rabat à 
   await expect(volumeSlider(page)).toHaveAttribute("max", "2");
   await expect(volumeSlider(page)).toHaveAttribute("aria-valuetext", "Volume 150 %");
 
-  await panel.getByRole("button", { name: "Désactiver" }).click();
+  await panel.getByRole("switch", { name: "Désactiver" }).click();
   await expect(panel.getByRole("status")).toHaveText("Désactivée (plafond à 100 %).");
   await expect(volumeSlider(page)).toHaveAttribute("max", "1");
   await expect(volumeSlider(page)).toHaveAttribute("aria-valuetext", "Volume 100 %");

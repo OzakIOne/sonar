@@ -3,12 +3,11 @@ import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import {
   AUDIO_STALL_TIMEOUT_MS,
   ConnectivityEvents,
-  initialConnectivitySnapshot,
-  transitionConnectivity,
-  type ConnectivityEvent,
+  startConnectivityMachine,
   type ConnectivityReason,
   type ConnectivitySnapshot,
 } from "./connectivity-machine.ts";
+import { startBrowserMachine } from "./machine-runtime.ts";
 
 export { AUDIO_STALL_TIMEOUT_MS, type ConnectivityReason };
 
@@ -46,108 +45,85 @@ const projectState = (snapshot: ConnectivitySnapshot): ConnectivityState => {
   return { online: true, epoch: node.value.epoch, reason: "network" };
 };
 
+const sameState = (a: ConnectivityState, b: ConnectivityState): boolean =>
+  a.online === b.online && a.epoch === b.epoch && a.reason === b.reason;
+
 export const createConnectivity = (deps?: ConnectivityDeps): ConnectivityMonitor => {
   const win = deps?.window ?? (typeof window === "undefined" ? undefined : window);
   const nav = deps?.navigator ?? (typeof navigator === "undefined" ? undefined : navigator);
-  const schedule = deps?.setTimeout ?? globalThis.setTimeout;
-  const cancel = deps?.clearTimeout ?? globalThis.clearTimeout;
   const stallTimeoutMs = deps?.stallTimeoutMs ?? AUDIO_STALL_TIMEOUT_MS;
 
-  let snapshot = initialConnectivitySnapshot(nav?.onLine !== false);
-  const stateAtom = Atom.make<ConnectivityState>(projectState(snapshot)).pipe(Atom.keepAlive);
+  const host = startBrowserMachine(startConnectivityMachine(), {
+    ...(deps?.setTimeout === undefined ? {} : { setTimeout: deps.setTimeout }),
+    ...(deps?.clearTimeout === undefined ? {} : { clearTimeout: deps.clearTimeout }),
+  });
+
+  if (nav?.onLine === false) {
+    host.send(ConnectivityEvents.NetworkOffline());
+  }
+
+  const stateAtom = Atom.make<ConnectivityState>(projectState(host.state())).pipe(Atom.keepAlive);
   const registry = AtomRegistry.make();
   registry.mount(stateAtom);
 
   const listeners = new Set<(state: ConnectivityState) => void>();
-  let stallTimer: ReturnType<typeof globalThis.setTimeout> | undefined;
 
-  const clearStallTimer = (): void => {
-    if (stallTimer !== undefined) {
-      cancel(stallTimer);
-      stallTimer = undefined;
+  const syncState = (): ConnectivityState => {
+    const next = projectState(host.state());
+    const prev = registry.get(stateAtom);
+    if (!sameState(prev, next)) {
+      registry.set(stateAtom, next);
+      for (const listener of listeners) {
+        listener(next);
+      }
     }
+    return next;
   };
 
-  const dispatch = (event: ConnectivityEvent): void => {
-    const before = projectState(snapshot);
-    const step = transitionConnectivity(snapshot, event);
-    if (!step.changed) return;
-    snapshot = step.next;
-    const after = projectState(snapshot);
-    if (
-      before.online === after.online &&
-      before.epoch === after.epoch &&
-      before.reason === after.reason
-    ) {
-      return;
-    }
-    registry.set(stateAtom, after);
-    for (const listener of listeners) {
-      listener(after);
-    }
-  };
+  const unsubHost = host.subscribe(() => {
+    syncState();
+  });
 
   const onOffline = (): void => {
-    clearStallTimer();
-    dispatch(ConnectivityEvents.NetworkOffline());
+    host.send(ConnectivityEvents.NetworkOffline());
   };
 
   const onOnline = (): void => {
-    clearStallTimer();
-    dispatch(ConnectivityEvents.NetworkOnline());
+    host.send(ConnectivityEvents.NetworkOnline());
   };
 
   win?.addEventListener("offline", onOffline);
   win?.addEventListener("online", onOnline);
 
-  const reportAudioError = (): void => {
-    clearStallTimer();
-    dispatch(ConnectivityEvents.AudioError());
-  };
-
-  const reportAudioStallStart = (): void => {
-    if (snapshot.state.path !== "online" || stallTimer !== undefined) return;
-    dispatch(ConnectivityEvents.AudioStallStarted({ stallTimeoutMs }));
-    stallTimer = schedule(() => {
-      stallTimer = undefined;
-      dispatch(ConnectivityEvents.StallTimedOut());
-    }, stallTimeoutMs);
-  };
-
-  const cancelAudioStall = (): void => {
-    clearStallTimer();
-    dispatch(ConnectivityEvents.AudioStallCanceled());
-  };
-
-  const reportAudioProgress = (): void => {
-    clearStallTimer();
-    dispatch(ConnectivityEvents.AudioProgress());
-  };
-
-  const subscribe = (listener: (state: ConnectivityState) => void): (() => void) => {
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  };
-
-  const dispose = (): void => {
-    clearStallTimer();
-    win?.removeEventListener("offline", onOffline);
-    win?.removeEventListener("online", onOnline);
-    listeners.clear();
-  };
-
   return {
-    online: () => registry.get(stateAtom).online,
-    epoch: () => registry.get(stateAtom).epoch,
-    state: () => registry.get(stateAtom),
-    subscribe,
-    reportAudioError,
-    reportAudioStallStart,
-    cancelAudioStall,
-    reportAudioProgress,
-    dispose,
+    online: () => syncState().online,
+    epoch: () => syncState().epoch,
+    state: () => syncState(),
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    reportAudioError: () => {
+      host.send(ConnectivityEvents.AudioError());
+    },
+    reportAudioStallStart: () => {
+      host.send(ConnectivityEvents.AudioStallStarted({ stallTimeoutMs }));
+    },
+    cancelAudioStall: () => {
+      host.send(ConnectivityEvents.AudioStallCanceled());
+    },
+    reportAudioProgress: () => {
+      host.send(ConnectivityEvents.AudioProgress());
+    },
+    dispose: () => {
+      unsubHost();
+      win?.removeEventListener("offline", onOffline);
+      win?.removeEventListener("online", onOnline);
+      listeners.clear();
+      host.dispose();
+    },
   };
 };
 

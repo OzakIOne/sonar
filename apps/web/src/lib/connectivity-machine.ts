@@ -1,6 +1,5 @@
 import { LocalMachine, Machine } from "@typeonce/effect-machine";
 import { Duration, Schema } from "effect";
-import { runMachineSync } from "./machine-runtime.ts";
 
 export const AUDIO_STALL_TIMEOUT_MS = 3000;
 
@@ -40,13 +39,13 @@ export const ConnectivityEvents = Machine.events({
   AudioStallStarted: { stallTimeoutMs: Schema.Number },
   AudioStallCanceled: {},
   AudioProgress: {},
-  StallTimedOut: {},
   FailoverLocal: {},
   FailoverPaused: {},
   FailoverLooping: {},
 });
 
 export const ConnectivityMachine = Machine.make({
+  id: "Connectivity",
   root: ConnectivityRoot,
   events: ConnectivityEvents,
   timers: {
@@ -129,15 +128,6 @@ export const ConnectivityMachine = Machine.make({
             mode: "none",
           }),
         },
-        StallTimedOut: {
-          target: "offline",
-          data: ({ state }) => ({
-            _tag: "offline",
-            epoch: state.epoch + 1,
-            reason: "audio",
-            mode: "none",
-          }),
-        },
       },
     },
     offline: {
@@ -182,30 +172,11 @@ export const ConnectivityMachine = Machine.make({
   },
 });
 
-const initialOnlineSnapshot = () => runMachineSync(Machine.planInitial(ConnectivityMachine)).state;
-
-export type ConnectivitySnapshot = ReturnType<typeof initialOnlineSnapshot>;
+export type ConnectivitySnapshot = Machine.Machine.Snapshot<
+  Machine.Machine.States<typeof ConnectivityMachine>
+>;
 export type ConnectivityEvent = Machine.Machine.EventInput<
   Machine.Machine.Event<typeof ConnectivityMachine>
 >;
-
-export const initialConnectivitySnapshot = (startOnline: boolean): ConnectivitySnapshot => {
-  const online = initialOnlineSnapshot();
-  if (startOnline) return online;
-  return runMachineSync(
-    Machine.plan(ConnectivityMachine, online, ConnectivityEvents.NetworkOffline()),
-  ).next;
-};
-
-export const transitionConnectivity = (
-  snapshot: ConnectivitySnapshot,
-  event: ConnectivityEvent,
-): { readonly next: ConnectivitySnapshot; readonly changed: boolean } => {
-  const planned = runMachineSync(Machine.plan(ConnectivityMachine, snapshot, event));
-  return {
-    next: planned.next,
-    changed: planned.microsteps.some((step) => step.changed),
-  };
-};
 
 export const startConnectivityMachine = () => LocalMachine.start(ConnectivityMachine);

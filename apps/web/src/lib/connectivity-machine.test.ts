@@ -1,15 +1,20 @@
+import { MachineTest } from "@typeonce/effect-machine/testing";
 import { Effect, Exit, Scope } from "effect";
 import { TestClock } from "effect/testing";
 import { describe, expect, test } from "vitest";
 import {
   AUDIO_STALL_TIMEOUT_MS,
   ConnectivityEvents,
-  initialConnectivitySnapshot,
+  ConnectivityMachine,
   startConnectivityMachine,
-  transitionConnectivity,
 } from "./connectivity-machine.ts";
 
 describe("ConnectivityMachine (S17-004)", () => {
+  test("passes MachineTest.check topology, determinism, and timer verification", async () => {
+    const report = await Effect.runPromise(MachineTest.check(ConnectivityMachine));
+    expect(report.ok, MachineTest.formatCheckReport(report)).toBe(true);
+  });
+
   test("detects captive-portal stall after 3 seconds via Effect TestClock and cancels on progress", async () => {
     const outcome = await Effect.runPromise(
       Effect.gen(function* () {
@@ -50,44 +55,51 @@ describe("ConnectivityMachine (S17-004)", () => {
     }
   });
 
-  test("models local failover, paused fallback, temporary loop, and online recovery transitions", () => {
-    const online = initialConnectivitySnapshot(true);
-    expect(online.state.path).toBe("online");
+  test("models local failover, paused fallback, temporary loop, and online recovery transitions", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const ref = yield* startConnectivityMachine();
+          expect((yield* ref.state).state.path).toBe("online");
 
-    const rejectedWhileOnline = transitionConnectivity(
-      online,
-      ConnectivityEvents.FailoverLooping(),
+          yield* ref.send(ConnectivityEvents.FailoverLooping());
+          expect((yield* ref.state).state.path).toBe("online");
+
+          yield* ref.send(ConnectivityEvents.NetworkOffline());
+          const offline = (yield* ref.state).state;
+          expect(offline.path).toBe("offline");
+          if (offline.path === "offline") {
+            expect(offline.value.mode).toBe("none");
+            expect(offline.value.epoch).toBe(2);
+          }
+
+          yield* ref.send(ConnectivityEvents.FailoverLocal());
+          const local = (yield* ref.state).state;
+          if (local.path === "offline") {
+            expect(local.value.mode).toBe("local");
+          }
+
+          yield* ref.send(ConnectivityEvents.FailoverPaused());
+          const paused = (yield* ref.state).state;
+          if (paused.path === "offline") {
+            expect(paused.value.mode).toBe("paused");
+          }
+
+          yield* ref.send(ConnectivityEvents.FailoverLooping());
+          const looping = (yield* ref.state).state;
+          if (looping.path === "offline") {
+            expect(looping.value.mode).toBe("looping");
+            expect(looping.value.epoch).toBe(2);
+          }
+
+          yield* ref.send(ConnectivityEvents.NetworkOnline());
+          const recovered = (yield* ref.state).state;
+          expect(recovered.path).toBe("online");
+          if (recovered.path === "online") {
+            expect(recovered.value.epoch).toBe(3);
+          }
+        }),
+      ),
     );
-    expect(rejectedWhileOnline.changed).toBe(false);
-
-    const offline = transitionConnectivity(online, ConnectivityEvents.NetworkOffline());
-    expect(offline.next.state.path).toBe("offline");
-    if (offline.next.state.path === "offline") {
-      expect(offline.next.state.value.mode).toBe("none");
-      expect(offline.next.state.value.epoch).toBe(2);
-    }
-
-    const local = transitionConnectivity(offline.next, ConnectivityEvents.FailoverLocal());
-    expect(local.next.state.path).toBe("offline");
-    if (local.next.state.path === "offline") {
-      expect(local.next.state.value.mode).toBe("local");
-    }
-
-    const paused = transitionConnectivity(offline.next, ConnectivityEvents.FailoverPaused());
-    if (paused.next.state.path === "offline") {
-      expect(paused.next.state.value.mode).toBe("paused");
-    }
-
-    const looping = transitionConnectivity(local.next, ConnectivityEvents.FailoverLooping());
-    if (looping.next.state.path === "offline") {
-      expect(looping.next.state.value.mode).toBe("looping");
-      expect(looping.next.state.value.epoch).toBe(2);
-    }
-
-    const recovered = transitionConnectivity(looping.next, ConnectivityEvents.NetworkOnline());
-    expect(recovered.next.state.path).toBe("online");
-    if (recovered.next.state.path === "online") {
-      expect(recovered.next.state.value.epoch).toBe(3);
-    }
   });
 });

@@ -1,4 +1,5 @@
 import type { AcquisitionStatus } from "@sonar/contract/domain";
+import { MachineTest } from "@typeonce/effect-machine/testing";
 import { Effect, Exit, Option } from "effect";
 import { SqlClient } from "effect/sql";
 import { describe, expect, test } from "vitest";
@@ -8,6 +9,7 @@ import { nowIso, uuidv7 } from "../ids.ts";
 import * as acquisitions from "../repositories/acquisitions.ts";
 import { startJob } from "../repositories/jobs.ts";
 import {
+  AcquisitionLifecycleMachine,
   InvalidAcquisitionTransitionError,
   isTerminalAcquisitionStatus,
   planAcquisitionTransition,
@@ -36,6 +38,11 @@ const seedRequest = Effect.gen(function* () {
 });
 
 describe("AcquisitionLifecycleMachine (S17-003)", () => {
+  test("passes MachineTest.check topology and determinism verification", async () => {
+    const report = await Effect.runPromise(MachineTest.check(AcquisitionLifecycleMachine));
+    expect(report.ok, MachineTest.formatCheckReport(report)).toBe(true);
+  });
+
   test("allows the full happy path and keeps progress monotonic", async () => {
     const result = await Effect.runPromise(
       Effect.gen(function* () {

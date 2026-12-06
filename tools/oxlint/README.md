@@ -1,12 +1,13 @@
 # Effect lint layers
 
-Three checkers cover Effect code, and `pnpm check` plus CI run all three.
+Four checkers cover Effect code, and `pnpm check` plus CI run all four.
 
 | Layer | Tool | Rules | Command |
 | --- | --- | --- | --- |
 | Structural | ast-grep | `tools/ast-grep/rules/` | `pnpm lint:effect:ast` |
 | Semantic | Oxlint JS plugin | `tools/oxlint/effect-antislop.mjs` | `pnpm lint:effect` |
 | Type-aware | `@effect/tsgo` presets | `tools/oxlint/effect-tsgo.json` | `pnpm lint:effect:tsgo` |
+| Anti-slop | Oxlint JS plugin | `tools/oxlint/anti-slop/index.mjs` | `pnpm lint` |
 
 `@ast-grep/cli` is pinned in the root `devDependencies` so the structural rules
 run the same binary locally and in CI instead of whatever `ast-grep` a machine
@@ -47,6 +48,26 @@ hits over 360 files, mostly `prefer-effect-string` and `prefer-effect-array`.
 Run `pnpm lint:effect:tsgo:style` on the directory you are changing to read its
 advice without blocking the gate.
 
+## Anti-slop rules
+
+`tools/oxlint/anti-slop/index.mjs` is a local Oxlint plugin loaded by
+`.oxlintrc.json`, so `pnpm lint` enforces it in every package. The rules that
+apply only outside tests or layer modules declare that scope in their options.
+`scripts/anti-slop.test.ts` runs a valid and an invalid fixture for each rule.
+[ADR-0024](../../docs/adr/0024-quatre-couches-lint-effect.md) records why the
+four layers and the pinned versions exist.
+
+| Category | Enforced by |
+| --- | --- |
+| Unsafe assertions | `typescript/no-unsafe-type-assertion` plus `anti-slop/no-double-assertion` |
+| Unsafe dictionary types | `anti-slop/no-any-dictionary` |
+| Module mocking | `anti-slop/no-module-mock` |
+| Reflection | `anti-slop/no-reflection` |
+| Constructing a service | `anti-slop/no-service-constructor` |
+| `any`, `!`, non-typed errors | `typescript/no-explicit-any`, `typescript/no-non-null-assertion`, `effect-antislop/no-handrolled-error-class` |
+| Value widening | Not enforced, no failing pattern agreed yet |
+| `unknown` annotations, runtime `typeof`, positional object parameters | Not enforced: 241, 81, and 91 sites today. See [S9-005](../../docs/tickets/S9-005-antislop-regles-restantes.md) |
+
 ## Scope
 
 Targets every Effect 4.x package in the repository:
@@ -68,4 +89,5 @@ pnpm lint:effect:tsgo:style # effect-native style profile (advisory)
 pnpm lint:effect:ast        # ast-grep structural rules (gate)
 pnpm test:effect:ast        # ast-grep valid/invalid rule fixtures (gate)
 pnpm test scripts/effect-antislop.test.ts --run  # Oxlint valid/invalid fixtures
+pnpm test scripts/anti-slop.test.ts --run        # anti-slop valid/invalid fixtures
 ```

@@ -24,7 +24,14 @@ import {
   type EqualizerState,
 } from "./equalizer.ts";
 import { normalizationLinearGain } from "./loudness.ts";
+import { startBrowserMachine } from "./machine-runtime.ts";
 import { createPlayerDspGraph, type AudioDeck } from "./player-dsp.ts";
+import {
+  PlayerLifecycleEvents,
+  lifecyclePlayingOf,
+  lifecycleStatusOf,
+  startPlayerLifecycleMachine,
+} from "./player-lifecycle-machine.ts";
 import {
   AUTOPLAY_KEY,
   CROSSFADE_KEY,
@@ -325,8 +332,24 @@ const mediaSessionOf = (): MediaSession | undefined => {
   return navigator.mediaSession;
 };
 
+const lifecycle = startBrowserMachine(startPlayerLifecycleMachine());
+
+const syncLifecycle = (): void => {
+  const snapshot = lifecycle.state();
+  const status = lifecycleStatusOf(snapshot);
+  const playing = lifecyclePlayingOf(snapshot);
+  write((current) =>
+    current.status === status && current.playing === playing
+      ? current
+      : { ...current, status, playing },
+  );
+};
+
 const markPlaying = (value: boolean): void => {
-  write((state) => (state.playing === value ? state : { ...state, playing: value }));
+  lifecycle.send(
+    value ? PlayerLifecycleEvents.PlaybackStarted() : PlayerLifecycleEvents.PlaybackPaused(),
+  );
+  syncLifecycle();
   const mediaSession = mediaSessionOf();
   if (mediaSession === undefined) return;
   mediaSession.playbackState = value ? "playing" : "paused";
@@ -481,8 +504,21 @@ const recordBuffered = (element: HTMLAudioElement): void => {
 };
 
 const setStatus = (status: PlaybackStatus): void => {
-  if (read().status === status) return;
-  write((current) => ({ ...current, status }));
+  switch (status) {
+    case "idle":
+      lifecycle.send(PlayerLifecycleEvents.Reset());
+      break;
+    case "loading":
+      lifecycle.send(PlayerLifecycleEvents.LoadStarted());
+      break;
+    case "ready":
+      lifecycle.send(PlayerLifecycleEvents.BecameReady());
+      break;
+    case "error":
+      lifecycle.send(PlayerLifecycleEvents.PlaybackFailed());
+      break;
+  }
+  syncLifecycle();
 };
 
 const playElement = (): void => {

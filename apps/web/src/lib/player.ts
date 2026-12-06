@@ -297,6 +297,7 @@ const at = (state: PlayerState, order: ReadonlyArray<number>, cursor: number): P
   position: 0,
   buffered: 0,
   status: "loading",
+  offlineFailover: "none",
   scrobbled: false,
   playing: order.length > 0,
 });
@@ -434,10 +435,14 @@ const updateMediaPosition = (position: number): void => {
 };
 
 let scrobbledEpoch: { readonly trackId: string; readonly epoch: number } | null = null;
+let lastNetworkBufferedEnd = 0;
 
 const completeScrobble = (track: CompactTrack, value: number): void => {
   const epoch = connectivity.epoch();
-  if (scrobbledEpoch?.trackId === track.id && scrobbledEpoch.epoch === epoch) return;
+  const offlineLoop = !connectivity.online() || read().offlineFailover === "looping";
+  if (offlineLoop && scrobbledEpoch?.trackId === track.id && scrobbledEpoch.epoch === epoch) {
+    return;
+  }
   scrobbledEpoch = { trackId: track.id, epoch };
   void api.scrobbles
     .create({
@@ -838,7 +843,6 @@ const createDeck = (): AudioDeck | undefined => {
   created.addEventListener("playing", () => {
     if (deck !== activeDeck) return;
     if (pendingLoad || awaitingSource) return;
-    if (isNetworkSource(deck)) connectivity.reportAudioProgress();
     setStatus("ready");
     recordBuffered(created);
   });
@@ -849,24 +853,21 @@ const createDeck = (): AudioDeck | undefined => {
     }
     if (deck !== activeDeck) return;
     if (pendingLoad || awaitingSource) return;
-    if (isNetworkSource(deck)) connectivity.reportAudioProgress();
     setStatus("ready");
     recordBuffered(created);
   });
   created.addEventListener("canplaythrough", () => {
     if (deck === standbyDeck) deck.ready = true;
   });
-  created.addEventListener("progress", () => {
-    if (deck !== activeDeck) return;
-    if (pendingLoad || awaitingSource) return;
-    if (isNetworkSource(deck) && bufferedEnd(created) > 0) {
-      connectivity.reportAudioProgress();
-    }
-    recordBuffered(created);
-  });
   const markBuffering = (): void => {
     if (deck !== activeDeck) return;
-    if (isNetworkSource(deck)) connectivity.reportAudioStallStart();
+    if (isNetworkSource(deck)) {
+      if (!connectivity.online()) {
+        void attemptLocalFailover(deck, { force: true });
+        return;
+      }
+      connectivity.reportAudioStallStart();
+    }
     if (!pendingLoad && !awaitingSource) setStatus("loading");
   };
   created.addEventListener("waiting", markBuffering);
@@ -892,6 +893,7 @@ const createDeck = (): AudioDeck | undefined => {
   });
   created.addEventListener("pause", () => {
     if (deck !== activeDeck) return;
+    connectivity.cancelAudioStall();
     markPlaying(false);
   });
   created.addEventListener("timeupdate", () => {
@@ -904,6 +906,11 @@ const createDeck = (): AudioDeck | undefined => {
   });
   created.addEventListener("progress", () => {
     if (deck !== activeDeck) return;
+    const end = bufferedEnd(created);
+    if (!pendingLoad && !awaitingSource && isNetworkSource(deck) && end > lastNetworkBufferedEnd) {
+      lastNetworkBufferedEnd = end;
+      connectivity.reportAudioProgress();
+    }
     recordBuffered(created);
   });
   created.addEventListener("seeked", () => {
@@ -1106,6 +1113,8 @@ const maybeHandleTransition = (deck: AudioDeck): void => {
 };
 
 const silence = (): void => {
+  connectivity.cancelAudioStall();
+  lastNetworkBufferedEnd = 0;
   cancelCrossfade();
   clearStandby();
   generation += 1;
@@ -1120,6 +1129,8 @@ const silence = (): void => {
 };
 
 const load = (track: CompactTrack, startAt = 0, offlineUrl?: string): void => {
+  connectivity.cancelAudioStall();
+  lastNetworkBufferedEnd = 0;
   cancelCrossfade();
   clearStandby();
   const deck = bindAudio();

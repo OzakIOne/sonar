@@ -37,8 +37,8 @@ export const AUTOPLAY_KEY = "sonar.player.autoplay";
 export const PRELOAD_KEY = "sonar.player.preload";
 
 export const MAX_CROSSFADE_SECONDS = 12;
-export const MAX_PRELOAD_TRACKS = 10;
-export const MAX_PRELOAD_MINUTES = 60;
+const MAX_PRELOAD_TRACKS = 10;
+const MAX_PRELOAD_MINUTES = 60;
 export const MAX_NORMAL_VOLUME = 1;
 export const MAX_BOOSTED_VOLUME = 2;
 export const QUEUE_SAVE_DELAY_MS = 1000;

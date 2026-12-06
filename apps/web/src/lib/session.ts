@@ -46,6 +46,7 @@ let bootstrap: Promise<void> | null = null;
 const refreshAfterAuthChange = async (): Promise<void> => {
   setUser(null);
   stopForSignOut();
+  await preload.clear();
   resetHandoff();
   const invalidatedVersion = state.get().version;
   try {
@@ -69,6 +70,7 @@ const loadSession = async (): Promise<void> => {
   try {
     const status = await api.auth.status();
     if (!status.authenticated) {
+      await preload.clear();
       if (!state.get().ready) setUser(null);
       return;
     }
@@ -83,7 +85,7 @@ export const signIn = async (input: { username: string; password: string }): Pro
   const me = await api.auth.login(input);
   if (state.get().user?.id !== me.user.id) {
     stopRoomPlayback();
-    void preload.clear();
+    await preload.clear();
   }
   unlockOfflinePlayback(me.user.id);
   publishAuthChange(me.user);
@@ -104,6 +106,7 @@ export const signOut = async (): Promise<void> => {
   if (user !== null) lockOfflinePlayback(user.id);
   stopRoomPlayback();
   stopForSignOut();
+  await preload.clear();
   resetHandoff();
   publishAuthChange(null);
 };

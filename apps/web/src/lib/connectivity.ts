@@ -1,6 +1,5 @@
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import * as Stream from "effect/Stream";
 
 export const AUDIO_STALL_TIMEOUT_MS = 3000;
 
@@ -24,10 +23,10 @@ export interface ConnectivityMonitor {
   readonly online: () => boolean;
   readonly epoch: () => number;
   readonly state: () => ConnectivityState;
-  readonly changes: () => Stream.Stream<ConnectivityState>;
   readonly subscribe: (listener: (state: ConnectivityState) => void) => () => void;
   readonly reportAudioError: () => void;
   readonly reportAudioStallStart: () => void;
+  readonly cancelAudioStall: () => void;
   readonly reportAudioProgress: () => void;
   readonly dispose: () => void;
 }
@@ -124,10 +123,10 @@ export const createConnectivity = (deps?: ConnectivityDeps): ConnectivityMonitor
     online: () => registry.get(stateAtom).online,
     epoch: () => registry.get(stateAtom).epoch,
     state: () => registry.get(stateAtom),
-    changes: () => AtomRegistry.toStream(registry, stateAtom),
     subscribe,
     reportAudioError,
     reportAudioStallStart,
+    cancelAudioStall: clearStallTimer,
     reportAudioProgress,
     dispose,
   };

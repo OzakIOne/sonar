@@ -1,14 +1,14 @@
 import { Command, Component, Query, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import {
   PreloadAheadSchema,
+  PreloadUnitSchema,
   clampPreloadAhead,
   maxPreloadValueFor,
   type PreloadAhead,
-  type PreloadUnit,
 } from "../lib/player-storage.ts";
 import { player, setPreloadAhead } from "../lib/player.ts";
 
@@ -33,8 +33,7 @@ const Message = UiSchema.TaggedEnum({
   ChangedValue: { raw: Schema.String, unit: Schema.String },
 });
 
-const parseUnit = (raw: string): PreloadUnit | null =>
-  raw === "tracks" || raw === "minutes" ? raw : null;
+const decodePreloadUnit = Schema.decodeUnknownOption(PreloadUnitSchema);
 
 const formatPreloadStatus = (setting: PreloadAhead): string => {
   if (setting.value <= 0) return t("settings.preload.off");
@@ -59,16 +58,16 @@ export const SettingsPreload = Html.component({
     init: () => ({}),
     update: {
       ChangedUnit: ($, { raw, currentValue }) => {
-        const unit = parseUnit(raw);
-        if (unit === null) return $;
-        const setting = clampPreloadAhead({ unit, value: currentValue });
+        const unit = decodePreloadUnit(raw);
+        if (Option.isNone(unit)) return $;
+        const setting = clampPreloadAhead({ unit: unit.value, value: currentValue });
         return $.run(SetPreloadCommand.make({ setting }));
       },
       ChangedValue: ($, { raw, unit: rawUnit }) => {
-        const unit = parseUnit(rawUnit);
+        const unit = decodePreloadUnit(rawUnit);
         const parsed = Number(raw);
-        if (unit === null || !Number.isFinite(parsed)) return $;
-        const setting = clampPreloadAhead({ unit, value: parsed });
+        if (Option.isNone(unit) || !Number.isFinite(parsed)) return $;
+        const setting = clampPreloadAhead({ unit: unit.value, value: parsed });
         return $.run(SetPreloadCommand.make({ setting }));
       },
     },

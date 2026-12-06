@@ -157,26 +157,28 @@ export const createPreloadCache = (overrides?: Partial<PreloadCacheDeps>): Prelo
       const controller = new AbortController();
       activeAbort = controller;
       let response: Response;
-      try {
-        response = await deps.fetch(key, {
-          credentials: "same-origin",
-          signal: controller.signal,
-        });
-      } catch {
-        if (activeAbort === controller) activeAbort = null;
-        if (token !== generation || controller.signal.aborted) return;
-        continue;
-      }
-      if (activeAbort === controller) activeAbort = null;
-      if (token !== generation || deps.isLocked()) return;
-      if (!response.ok) continue;
-
       let buffer: ArrayBuffer;
       try {
-        buffer = await response.arrayBuffer();
-      } catch {
-        if (token !== generation) return;
-        continue;
+        try {
+          response = await deps.fetch(key, {
+            credentials: "same-origin",
+            signal: controller.signal,
+          });
+        } catch {
+          if (token !== generation || controller.signal.aborted) return;
+          continue;
+        }
+        if (token !== generation || deps.isLocked()) return;
+        if (!response.ok) continue;
+
+        try {
+          buffer = await response.arrayBuffer();
+        } catch {
+          if (token !== generation || controller.signal.aborted) return;
+          continue;
+        }
+      } finally {
+        if (activeAbort === controller) activeAbort = null;
       }
       if (token !== generation || deps.isLocked() || buffer.byteLength === 0) continue;
 

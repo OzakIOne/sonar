@@ -1,6 +1,6 @@
 # ADR-0018. Une surface de compatibilité Subsonic pour les clients natifs
 
-Statut : proposé. La migration `9_subsonic_credentials` et le format du secret stocké sont des portes à sens unique : revue humaine obligatoire. Code intégré sur `main` le 5 décembre 2026 sans revue humaine préalable, à la demande de l'utilisateur ; la revue humaine reste due ([#3](https://github.com/OzakIOne/sonar/issues/3)).
+Statut : proposé. Les migrations `9_subsonic_credentials` et `10_subsonic_state`, et le format du secret stocké, sont des portes à sens unique : revue humaine obligatoire. Code intégré sur `main` le 5 décembre 2026 sans revue humaine préalable, à la demande de l'utilisateur ; la revue humaine reste due ([#3](https://github.com/OzakIOne/sonar/issues/3)).
 
 ## Contexte
 
@@ -48,8 +48,8 @@ Subsonic authentifie chaque requête par des paramètres d'URL : `u` + `p` (mot 
 
 ### Correspondances
 
-- `star`, `unstar`, `getStarred2` : favoris de piste (ADR-0014). Les étoiles d'album et d'artiste sont refusées (code 0) : Sonar n'a pas de favori d'album ni d'artiste.
-- `scrobble` : `submission=false` (lecture en cours) répond `ok` sans rien écrire. `submission=true` enregistre une écoute `source=api` par le service de scrobble, avec la durée de la piste : le client Subsonic ne scrobble qu'après avoir atteint son propre seuil.
+- `star`, `unstar`, `getStarred*` : favoris de piste (ADR-0014) pour une piste ; étoiles d'album et d'artiste propres à cette surface (amendement du 6 décembre 2026).
+- `scrobble` : `submission=false` (lecture en cours) n'écrit rien en base ; il alimente `getNowPlaying` (amendement du 6 décembre 2026). `submission=true` enregistre une écoute `source=api` par le service de scrobble, avec la durée de la piste : le client Subsonic ne scrobble qu'après avoir atteint son propre seuil.
 - Playlists : celles du compte. Les playlists `manual` sont modifiables ; `auto` et `hybrid` sont lues résolues et refusées en écriture (code 50).
 - Genres : tags de la facette `genre`, assertés sur la piste, son album ou un de ses artistes (même union que `GET /api/v1/tags/{tagId}/tracks`).
 - `stream` : original par défaut et avec `format=raw` ; `format=opus` ou `ogg` → Opus ; un autre format ou un `maxBitRate` inférieur au débit source → AAC, borné à 64..320 kbit/s. MP3 n'est pas produit. `Range`, `HEAD` et `ETag` passent par le même service de fichiers que `/api/v1/stream`.
@@ -66,3 +66,31 @@ Subsonic authentifie chaque requête par des paramètres d'URL : `u` + `p` (mot 
 - Le backend Go n'est pas encore implémenté (ADR-0010) ; quand il le sera, il héritera de l'API Subsonic de Navidrome et devra exposer `/api/v1/settings/subsonic` pour passer le bloc de conformité Subsonic.
 - Le masquage de `p`, `t`, `s` et `apiKey` dans les spans est posé sur le serveur (`main.ts`) ; il n'est pas couvert par un test automatique.
 - Aucune dépendance ajoutée : `node:crypto`, ffmpeg et le sérialiseur XML écrit pour cette surface suffisent.
+
+## Amendement du 6 décembre 2026 — compatibilité complète
+
+### Contexte
+
+La première surface servait 29 méthodes et répondait 0 aux autres. Des clients (Symfonium, Feishin, DSub) appellent aussi la file sauvegardée, les signets, les notes, les étoiles d'album, `getNowPlaying`, `getArtistInfo2` ou `getScanStatus`, et certains affichent une erreur ou désactivent une vue quand la méthode échoue.
+
+### Décision
+
+- Chaque méthode de Subsonic 1.16.1 et d'OpenSubsonic a un statut dans l'[inventaire du contrat](../spec/contract/subsonic.md#inventaire-des-méthodes) : implémentée, vide ou refusée avec un code précis. Le serveur déclare les méthodes refusées dans une table (`subsonic/methods.ts`) et un test compare cette table et les méthodes servies à l'inventaire : une méthode ne peut plus être servie sans être documentée.
+- Méthodes refusées : vidéos, HLS, avatar, podcasts en écriture, jukebox (50), chat en écriture, `reportPlayback`, similarité sonique et négociation de transcodage. Les lectures de podcasts, de vidéos et de chat répondent des listes vides, comme Navidrome quand la fonction est désactivée.
+- État Subsonic par compte, ajouté par la migration additive `10_subsonic_state` : `album_stars`, `artist_stars`, `track_ratings`, `album_ratings`, `artist_ratings`, `play_queues`, `play_queue_entries`, `bookmarks`, plus `internet_radio_stations` (commune au serveur) et la colonne `share_links.description`. Les étoiles de piste restent les favoris de piste (ADR-0014). Chaque table par compte référence `users` avec `ON DELETE CASCADE` et l'objet visé (`tracks`, `albums`, `artists`) avec `ON DELETE CASCADE` : supprimer un membre (ADR-0017) ou un morceau nettoie ces lignes.
+- Les étoiles et les notes d'album et d'artiste ne sont pas exposées par `/api/v1` : elles n'existent que pour les clients Subsonic. `/api/v1` et `openapi.yaml` ne changent pas.
+- `averageRating` n'est pas servi : dans un foyer, la moyenne trahit la note de l'autre compte.
+- `getNowPlaying` lit un état en mémoire du serveur alimenté par `scrobble` `submission=false`, qui expire après la durée de la piste plus 60 secondes. Chaque compte ne voit que ses propres lectures, propriétaire compris : les écoutes sont privées (ADR-0017).
+- Gestion des comptes : `getUsers`, `createUser`, `updateUser`, `deleteUser` et `changePassword` sont réservés au propriétaire et appellent `auth/members.ts`, avec les mêmes transactions et révocations que `/api/v1/users`. Aucun compte propriétaire n'est modifié par cette surface : changer son propre mot de passe exige le mot de passe actuel (`PATCH /auth/me`), que Subsonic ne transmet pas.
+- Partages : `createShare` et suivants utilisent `share_links` avec les règles de `POST /api/v1/shares` (cible existante, playlist du compte, échéance ≤ 365 jours) ; chaque compte ne voit que ses liens.
+- Radios internet : stations communes ; seul le propriétaire les gère. Les URL sont limitées à `http` et `https` sans identifiants, et Sonar ne les contacte jamais (pas de requête côté serveur, donc pas de SSRF).
+- `startScan` lance le job de scan de `POST /api/v1/library/scan` (propriétaire) ; `getScanStatus` lit les jobs.
+- `getArtistInfo*` et `getAlbumInfo*` ne contactent aucun service tiers : le code Last.fm existant ne sert qu'au scrobble, et ajouter un appel sortant demanderait une décision séparée. Les artistes similaires viennent des tags partagés ; `getSimilarSongs*` réutilise le service de morceaux similaires.
+- Extensions annoncées : `formPost`, `apiKeyAuthentication`, `songLyrics`, `indexBasedQueue`, `topSongsByArtistId`. `tokenInfo` répond le nom du compte authentifié.
+
+### Conséquences
+
+- `10_subsonic_state` crée neuf tables vides et ajoute une colonne nullable à `share_links` ; aucune ligne existante n'est réécrite. Elle est idempotente (`IF NOT EXISTS`, colonne ajoutée seulement si absente) et numérotée au-dessus des migrations publiées.
+- Une sauvegarde antérieure restaurée perd les étoiles d'album et d'artiste, les notes, les files, les signets et les radios créés depuis.
+- La lecture en cours est perdue au redémarrage du serveur ; un client la reconstitue au morceau suivant.
+- Les URL de radio sont des données fournies par le propriétaire et rendues telles quelles aux clients ; un client qui les ouvre contacte ces adresses lui-même.

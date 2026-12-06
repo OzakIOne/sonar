@@ -11,6 +11,10 @@ Permettre aux clients Subsonic et OpenSubsonic (Symfonium, Feishin, Substreamer,
 3. En tant qu'auditeur, je mets une étoile à un morceau dans le client : il apparaît dans mes favoris Sonar ; mes écoutes complètes alimentent mon historique et Last.fm/ListenBrainz.
 4. En tant qu'auditeur, je vois et modifie mes playlists manuelles depuis le client ; mes playlists à règle s'affichent résolues, en lecture seule.
 5. En tant que propriétaire, je révoque le mot de passe Subsonic d'un appareil perdu en le régénérant ou en le supprimant.
+6. En tant qu'auditeur, je reprends sur mon téléphone la file laissée sur l'ordinateur (`savePlayQueue`/`getPlayQueue`), je pose un signet dans un long morceau et je note ou mets une étoile à un album ou un artiste depuis le client.
+7. En tant qu'auditeur, j'ouvre la fiche d'un artiste dans le client : je vois ses artistes proches, ses morceaux les plus écoutés et des morceaux similaires.
+8. En tant que propriétaire, je gère les comptes membres, les radios internet et le scan depuis un client Subsonic d'administration, sans droit de plus que dans Sonar.
+9. En tant qu'auditeur, je partage un morceau depuis le client : le lien est un partage public Sonar que je retrouve et révoque dans l'application.
 
 ## Règles métier
 
@@ -30,16 +34,28 @@ Permettre aux clients Subsonic et OpenSubsonic (Symfonium, Feishin, Substreamer,
 ### Lecture
 
 - Les objets Subsonic dérivent des mêmes lectures que `/api/v1` : un morceau a les mêmes favoris, compteurs d'écoute et tags.
-- `scrobble` avec `submission=true` crée une écoute `source=api` à l'instant `time` (ou maintenant) et la met dans la file de scrobble si le compte a activé un service.
+- `scrobble` avec `submission=true` crée une écoute `source=api` à l'instant `time` (ou maintenant) et la met dans la file de scrobble si le compte a activé un service. Avec `submission=false`, la piste devient la lecture en cours du compte pour ce client, visible du seul compte par `getNowPlaying`.
+
+### Compatibilité complète (S14-006 à S14-010)
+
+- Chaque méthode Subsonic 1.16.1 et OpenSubsonic a un statut documenté dans l'[inventaire](../contract/subsonic.md#inventaire-des-méthodes) ; le serveur et l'inventaire sont comparés par un test.
+- Étoiles d'album et d'artiste, notes 1..5 de piste, d'album et d'artiste, file sauvegardée et signets appartiennent au compte : aucun autre compte, propriétaire compris, ne les lit.
+- `averageRating` n'est jamais servi.
+- La gestion des comptes, des radios et le lancement du scan sont réservés au propriétaire (erreur 50 sinon) et passent par les services de `/api/v1`. Le compte propriétaire n'est jamais modifié par Subsonic.
+- Les partages créés par Subsonic sont des liens de partage public ordinaires, visibles dans Sonar.
+- Les URL de radio sont `http` ou `https` sans identifiants ; le serveur ne les contacte jamais.
+- Supprimer un membre supprime ses étoiles, notes, file et signets.
 
 ## Erreurs attendues
 
-Codes Subsonic du [contrat](../contract/subsonic.md#codes-derreur). Côté `/api/v1/settings/subsonic` : `401` sans session, `403` sans CSRF.
+Codes Subsonic du [contrat](../contract/subsonic.md#codes-derreur) : 50 pour une méthode réservée au propriétaire appelée par un membre ou pour le compte propriétaire visé par une gestion de compte, 70 pour un objet inconnu ou appartenant à un autre compte, 10 pour un `currentIndex` hors de la file, 0 pour une URL de radio ou une échéance de partage refusée. Côté `/api/v1/settings/subsonic` : `401` sans session, `403` sans CSRF.
 
 ## Hors périmètre
 
 - Méthodes listées comme non prises en charge dans le contrat.
 - Plusieurs mots de passe Subsonic par compte, nommés par appareil.
-- Étoiles d'album et d'artiste, notes.
-- Transcodage MP3.
+- Étoiles et notes d'album et d'artiste dans l'interface web et dans `/api/v1`.
+- Transcodage MP3, HLS, `timeOffset`.
+- Podcasts, vidéos, jukebox et chat (lectures vides, écritures refusées).
+- Biographies et images d'artiste venues de Last.fm.
 - Smoke test avec un vrai client natif (manuel, hors CI).

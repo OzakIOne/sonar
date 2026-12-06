@@ -1,4 +1,3 @@
-import type { ChartCurve } from "@tanstack/charts";
 import { EQUALIZER_FREQUENCIES, EQUALIZER_MAX_DB, EQUALIZER_MIN_DB } from "./equalizer.ts";
 
 export type ChartPoint = readonly [number, number];
@@ -69,7 +68,7 @@ export const monotoneCubicArea = (
   return `${cubicSegments(top, "M")}${cubicSegments(reversedBottom, "L")}Z`;
 };
 
-export const smoothEqCurve: ChartCurve = {
+export const smoothEqCurve = {
   line: monotoneCubicLine,
   area: monotoneCubicArea,
 };

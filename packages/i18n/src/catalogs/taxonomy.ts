@@ -6,6 +6,9 @@ export const taxonomyCatalog = defineCatalog({
     "taxonomy.intro":
       "Décris ta musique : genre, ambiance, contexte… Un tag parent inclut ses enfants dans les recherches.",
     "taxonomy.empty": "Aucun tag. Commence par un genre ou une ambiance.",
+    "taxonomy.searchPlaceholder": "Filtrer les tags…",
+    "taxonomy.searchEmpty": "Aucun tag ne correspond à cette recherche.",
+    "taxonomy.mergeFilter": "Filtrer les cibles de fusion…",
     "taxonomy.loadFailed": "Impossible de charger tes tags.",
     "taxonomy.pick": "Choisis un tag pour le modifier.",
     "taxonomy.new": "Nouveau tag",
@@ -59,6 +62,9 @@ export const taxonomyCatalog = defineCatalog({
     "taxonomy.intro":
       "Describe your music: genre, mood, context… A parent tag includes its children in searches.",
     "taxonomy.empty": "No tag yet. Start with a genre or a mood.",
+    "taxonomy.searchPlaceholder": "Filter tags…",
+    "taxonomy.searchEmpty": "No tag matches this search.",
+    "taxonomy.mergeFilter": "Filter merge targets…",
     "taxonomy.loadFailed": "Could not load your tags.",
     "taxonomy.pick": "Pick a tag to edit it.",
     "taxonomy.new": "New tag",

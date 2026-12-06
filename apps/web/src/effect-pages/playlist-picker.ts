@@ -6,6 +6,7 @@ import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
+import { matchesSearchText } from "../lib/text-filter.ts";
 import { ShowToast, ToastTone } from "../lib/toast.ts";
 import { ListPlaylists } from "./playlists.ts";
 import { ApiFailure, fetchFailure, RecentPlaylists } from "./queries.ts";
@@ -36,6 +37,7 @@ class PickerPlaylists extends Query.Service<PickerPlaylists>()("playlistPicker/P
 
 export const PlaylistPickerMessage = UiSchema.TaggedEnum({
   PickedPlaylist: { playlistId: Schema.String },
+  UpdatedFilter: { filter: Schema.String },
   UpdatedNewPlaylistName: { name: Schema.String },
   SubmittedNewPlaylist: {},
   RequestedClose: {},
@@ -117,19 +119,21 @@ export class CreatePlaylistWith extends Command.Service<CreatePlaylistWith>()(
 export const PlaylistPicker = Html.component({
   name: "PlaylistPicker",
   props: Schema.Struct({ trackId: Schema.String, title: Schema.String, open: Schema.Boolean }),
-  model: Schema.Struct({ newPlaylistName: Schema.String }),
+  model: Schema.Struct({ newPlaylistName: Schema.String, filter: Schema.String }),
   message: PlaylistPickerMessage,
   events: PlaylistPickerEvents,
-  restore: () => ({ newPlaylistName: "" }),
+  restore: () => ({ newPlaylistName: "", filter: "" }),
   queries: {
     playlists: { query: PickerPlaylists, args: () => ({}) },
   },
 })
   .make({
-    init: () => ({ newPlaylistName: "" }),
+    init: () => ({ newPlaylistName: "", filter: "" }),
     update: {
       PickedPlaylist: ($, { playlistId }) => {
-        const closed = $.evolve({ newPlaylistName: "" }).emit(PlaylistPickerEvents.Closed());
+        const closed = $.evolve({ newPlaylistName: "", filter: "" }).emit(
+          PlaylistPickerEvents.Closed(),
+        );
         if ($.props.trackId === "") return closed;
         const playlists = AsyncResult.isSuccess($.queries.playlists)
           ? $.queries.playlists.value.items
@@ -148,15 +152,19 @@ export const PlaylistPicker = Html.component({
           }),
         );
       },
+      UpdatedFilter: ($, { filter }) => $.evolve({ filter }),
       UpdatedNewPlaylistName: ($, { name }) => $.evolve({ newPlaylistName: name }),
       SubmittedNewPlaylist: ($) => {
-        const closed = $.evolve({ newPlaylistName: "" }).emit(PlaylistPickerEvents.Closed());
+        const closed = $.evolve({ newPlaylistName: "", filter: "" }).emit(
+          PlaylistPickerEvents.Closed(),
+        );
         if ($.props.trackId === "") return closed;
         const trimmed = $.model.newPlaylistName.trim();
         const name = trimmed.length > 0 ? trimmed : t("track.menu.newPlaylist");
         return closed.run(CreatePlaylistWith.make({ name, trackId: $.props.trackId }));
       },
-      RequestedClose: ($) => $.evolve({ newPlaylistName: "" }).emit(PlaylistPickerEvents.Closed()),
+      RequestedClose: ($) =>
+        $.evolve({ newPlaylistName: "", filter: "" }).emit(PlaylistPickerEvents.Closed()),
       CompletedAction: ($, { message, tone }) => $.run(ShowToast.make({ message, tone })),
       CreatedPlaylist: ($, { playlistId, name }) =>
         $.run(ShowToast.make({ message: t("track.toast.created", { name }), tone: "success" })).run(
@@ -167,6 +175,9 @@ export const PlaylistPicker = Html.component({
       const playlists = AsyncResult.isSuccess(h.queries.playlists)
         ? h.queries.playlists.value.items.filter((playlist) => !playlist.frozen)
         : [];
+      const filtered = playlists.filter((playlist) =>
+        matchesSearchText(playlist.name, model.filter),
+      );
       return Dialog(h, {
         key: "playlist-picker",
         props: { open: h.props.open },
@@ -189,18 +200,32 @@ export const PlaylistPicker = Html.component({
                       .description(h.p.class("confirm-dialog-description"))
                       .children(h.props.title),
                   playlists.length > 0 &&
-                    h.div.class("playlist-picker-list").children(
-                      playlists.map((playlist) =>
-                        h.button
-                          .key(playlist.id)
-                          .attr("type", "button")
-                          .class("row", "row-button")
-                          .on(
-                            "click",
-                            PlaylistPickerMessage.PickedPlaylist({ playlistId: playlist.id }),
-                          )
-                          .children(playlist.name),
+                    h.input
+                      .class("input")
+                      .attrs({
+                        type: "search",
+                        placeholder: t("track.menu.filterPlaylists"),
+                        "aria-label": t("track.menu.filterPlaylists"),
+                      })
+                      .value(model.filter)
+                      .on("input", ({ value }) =>
+                        PlaylistPickerMessage.UpdatedFilter({ filter: value }),
                       ),
+                  playlists.length > 0 &&
+                    h.div.class("playlist-picker-list").children(
+                      filtered.length === 0
+                        ? h.p.class("muted small").children(t("track.menu.noPlaylistMatch"))
+                        : filtered.map((playlist) =>
+                            h.button
+                              .key(playlist.id)
+                              .attr("type", "button")
+                              .class("row", "row-button")
+                              .on(
+                                "click",
+                                PlaylistPickerMessage.PickedPlaylist({ playlistId: playlist.id }),
+                              )
+                              .children(playlist.name),
+                          ),
                     ),
                   h.form
                     .class("inline-form")

@@ -15,12 +15,18 @@ import { enqueue, enqueueNext, playQueue } from "../lib/player.ts";
 import { ShowToast } from "../lib/toast.ts";
 import { albumHref, artistHref } from "./album-tile.ts";
 import { PlayAlbum } from "./play-album.ts";
+import { PlaylistPicker } from "./playlist-picker.ts";
 import { TagEditor } from "./tag-editor.ts";
 
 const t = createTranslator("fr");
 
 const TagTarget = Schema.Struct({
   type: Schema.Literals(["track", "album"]),
+  id: Schema.String,
+  title: Schema.String,
+});
+
+const PlaylistTarget = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
 });
@@ -32,11 +38,13 @@ export const ContextMenuMessage = UiSchema.TaggedEnum({
   ClickedPlayNext: {},
   ClickedEnqueue: {},
   ClickedPlayAlbum: {},
+  ClickedAddToPlaylist: {},
   ClickedTag: {},
   ClickedShare: {},
   ClickedGoAlbum: {},
   ClickedGoArtist: {},
   ClosedTagEditor: {},
+  ClosedPlaylistPicker: {},
   SucceededShare: { url: Schema.String },
   FailedShare: {},
   FailedPlayAlbum: { title: Schema.String },
@@ -45,6 +53,7 @@ export const ContextMenuMessage = UiSchema.TaggedEnum({
 const ContextMenuModel = Schema.Struct({
   request: Schema.NullOr(ContextMenuRequest),
   tagging: Schema.NullOr(TagTarget),
+  playlisting: Schema.NullOr(PlaylistTarget),
 });
 
 export class PlayTrackNow extends Command.Service<PlayTrackNow>()("contextMenu/PlayTrackNow", {
@@ -125,7 +134,7 @@ const ContextMenuDef = Html.component({
 });
 
 const ContextMenuNoDeps = ContextMenuDef.make({
-  init: () => ({ request: contextMenu.current(), tagging: null }),
+  init: () => ({ request: contextMenu.current(), tagging: null, playlisting: null }),
   update: {
     ChangedRequest: ($, { request }) => $.evolve({ request }),
     Dismissed: ($) => $.evolve({ request: null }).run(ClearContextMenu.make()),
@@ -168,6 +177,16 @@ const ContextMenuNoDeps = ContextMenuDef.make({
         ),
       );
     },
+    ClickedAddToPlaylist: ($) => {
+      const target = $.model.request?.target;
+      if (target?.kind !== "track") {
+        return $.evolve({ request: null }).run(ClearContextMenu.make());
+      }
+      return $.evolve({
+        request: null,
+        playlisting: { id: target.track.id, title: target.track.title },
+      }).run(ClearContextMenu.make());
+    },
     ClickedTag: ($) => {
       const target = $.model.request?.target;
       if (target === undefined) return $.evolve({ request: null }).run(ClearContextMenu.make());
@@ -207,6 +226,7 @@ const ContextMenuNoDeps = ContextMenuDef.make({
       );
     },
     ClosedTagEditor: ($) => $.evolve({ tagging: null }),
+    ClosedPlaylistPicker: ($) => $.evolve({ playlisting: null }),
     SucceededShare: ($, { url }) =>
       $.run(ShowToast.make({ message: t("track.toast.shared", { url }), tone: "success" })),
     FailedShare: ($) =>
@@ -236,7 +256,10 @@ const ContextMenuNoDeps = ContextMenuDef.make({
   view: (h, model) => {
     const request = model.request;
     const tagging = model.tagging;
-    if (request === null && tagging === null) return h.div.class("context-menu-root");
+    const playlisting = model.playlisting;
+    if (request === null && tagging === null && playlisting === null) {
+      return h.div.class("context-menu-root");
+    }
 
     const pos = request === null ? { left: 0, top: 0 } : clampPosition(request.x, request.y);
     const target = request?.target;
@@ -279,6 +302,12 @@ const ContextMenuNoDeps = ContextMenuDef.make({
                     .on("click", ContextMenuMessage.ClickedEnqueue())
                     .children(t("track.menu.enqueue")),
                   h.div.class("menu-separator"),
+                  h.button
+                    .attr("type", "button")
+                    .attr("role", "menuitem")
+                    .class("menu-item")
+                    .on("click", ContextMenuMessage.ClickedAddToPlaylist())
+                    .children(t("track.menu.addToPlaylist")),
                   h.button
                     .attr("type", "button")
                     .attr("role", "menuitem")
@@ -364,6 +393,17 @@ const ContextMenuNoDeps = ContextMenuDef.make({
               }),
             ),
         ),
+      PlaylistPicker(h, {
+        key: "ctx-playlist-picker",
+        props: {
+          trackId: playlisting?.id ?? "",
+          title: playlisting?.title ?? "",
+          open: playlisting !== null,
+        },
+        onEmit: {
+          Closed: () => ContextMenuMessage.ClosedPlaylistPicker(),
+        },
+      }),
     );
   },
 });

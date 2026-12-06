@@ -18,7 +18,7 @@ import {
 } from "../lib/player-shortcuts.ts";
 import { PreloadAheadSchema } from "../lib/player-storage.ts";
 import { SleepMinutes, sleepTimerOff } from "../lib/sleep-timer.ts";
-import { MountEqChart, SettingsEqualizer } from "./settings-equalizer.ts";
+import { SettingsEqualizer } from "./settings-equalizer.ts";
 import { SettingsAutoplay } from "./settings-autoplay.ts";
 import { SettingsNormalization } from "./settings-normalization.ts";
 import { SettingsNotifications } from "./settings-notifications.ts";
@@ -125,8 +125,7 @@ test("SettingsEqualizer: renders bands, toggles state, applies presets, adjusts 
         const presetSelect = HtmlLocator.label(t("settings.equalizer.preset"));
         const band1k = HtmlLocator.label(formatFrequency(1000));
 
-        s.expectMount(MountEqChart({ bands: defaultEqualizerState.bands, enabled: false }))
-          .loaded("equalizer", defaultEqualizerState)
+        s.loaded("equalizer", defaultEqualizerState)
           .expect(HtmlLocator.role("status"))
           .toHaveText(t("settings.equalizer.off"))
           .expect(presetSelect)
@@ -171,19 +170,12 @@ test("SettingsEqualizer: renders bands, toggles state, applies presets, adjusts 
           .resolve(ResetEqualizer, Component.noop)
           .expectNone();
 
-        s.expect(Locator.attr("data-renderer", "tanstack"))
-          .toExist()
-          .click(HtmlLocator.role("button", { name: t("settings.equalizer.view.svg") }))
-          .expect(Locator.attr("data-renderer", "svg"))
+        s.expect(Locator.attr("data-renderer", "svg"))
           .toExist()
           .expect(Locator.tag("svg"))
           .toExist()
           .expect(Locator.attr("type", "range"))
-          .toHaveCount(EQUALIZER_FREQUENCIES.length)
-          .click(HtmlLocator.role("button", { name: t("settings.equalizer.view.tanstack") }))
-          .expectMount(MountEqChart({ bands: [1.5, 0, 0, 0, 0, 0, 0, 0, 0, 0], enabled: true }))
-          .expect(Locator.attr("data-renderer", "tanstack"))
-          .toExist();
+          .toHaveCount(EQUALIZER_FREQUENCIES.length);
       }),
     ),
   );

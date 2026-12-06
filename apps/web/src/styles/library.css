@@ -359,6 +359,39 @@
   margin: 0;
   padding: var(--space-2);
 }
+.catalogue-toolbar {
+  margin-bottom: var(--space-4);
+}
+.catalogue-toolbar .input {
+  flex: 1 1 220px;
+  max-width: 360px;
+}
+.library-tag-combobox {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.library-tag-input {
+  min-width: 170px;
+}
+.library-tag-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: var(--z-popover);
+  min-width: 240px;
+  max-height: 240px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-pop);
+}
 
 @media (hover: hover) and (pointer: fine) {
   .detail-meta a:hover {

@@ -9,6 +9,7 @@ import { facetLabel, formatTotalDuration, plural } from "../lib/format.ts";
 import { RecentSearchAction, updateRecentSearches } from "../lib/recent-searches.ts";
 import { session } from "../lib/session.ts";
 import { hasOpenDialog } from "../lib/shortcuts.ts";
+import { matchesSearchText } from "../lib/text-filter.ts";
 import { ApiFailure, FacetTags, fetchFailure } from "./queries.ts";
 import { Track } from "./schemas.ts";
 import { trackTagsInvalidation } from "./tag-editor.ts";
@@ -102,6 +103,9 @@ export const LibraryPageMessage = UiSchema.TaggedEnum({
   },
   FailedClearRecentSearches: { version: Schema.Number },
   SelectedSort: { sort: SortOption },
+  UpdatedTagFilterQuery: { query: Schema.String },
+  FocusedTagFilter: {},
+  BlurredTagFilter: {},
   SelectedTagFilter: { tagId: Schema.String },
   ClickedClearFilters: {},
   SyncedPropQuery: {},
@@ -120,6 +124,8 @@ const LibraryPageModel = Schema.Struct({
   recentSearches: Schema.Array(Schema.String),
   recentSearchVersion: Schema.NullOr(Schema.Number),
   clearRecentSearchesFailed: Schema.Boolean,
+  tagFilterQuery: Schema.String,
+  tagFilterOpen: Schema.Boolean,
 });
 
 export const FocusLibrarySearch = Mount.make(
@@ -250,6 +256,8 @@ const LibraryPageNoDeps = Html.component({
       recentSearches: [],
       recentSearchVersion: null,
       clearRecentSearchesFailed: false,
+      tagFilterQuery: "",
+      tagFilterOpen: false,
     };
   },
   update: {
@@ -315,12 +323,21 @@ const LibraryPageNoDeps = Html.component({
     FailedClearRecentSearches: ($, { version }) =>
       $.props.scope?.version !== version ? $.model : $.evolve({ clearRecentSearchesFailed: true }),
     SelectedSort: ($, { sort }) => $.run(patchFilters($.props, { sort }, "push")),
+    UpdatedTagFilterQuery: ($, { query }) =>
+      $.evolve({ tagFilterQuery: query, tagFilterOpen: true }),
+    FocusedTagFilter: ($) => $.evolve({ tagFilterOpen: true }),
+    BlurredTagFilter: ($) => $.evolve({ tagFilterOpen: false }),
     SelectedTagFilter: ($, { tagId }) =>
-      $.run(patchFilters($.props, { tagId: trimmed(tagId) }, "push")),
-    ClickedClearFilters: ($) =>
-      $.evolve({ query: "", lastPropQuery: trimmed($.props.q) ?? "" }).run(
-        patchFilters($.props, { q: undefined, tagId: undefined }, "push"),
+      $.evolve({ tagFilterQuery: "", tagFilterOpen: false }).run(
+        patchFilters($.props, { tagId: trimmed(tagId) }, "push"),
       ),
+    ClickedClearFilters: ($) =>
+      $.evolve({
+        query: "",
+        lastPropQuery: trimmed($.props.q) ?? "",
+        tagFilterQuery: "",
+        tagFilterOpen: false,
+      }).run(patchFilters($.props, { q: undefined, tagId: undefined }, "push")),
     SyncedPropQuery: ($) => $.evolve({ lastPropQuery: trimmed($.props.q) ?? "" }),
     ClickedLoadMore: ($) =>
       moreTag($.queries.tracks) === "Available" ? $.loadMore("tracks") : $.reset("tracks"),
@@ -463,24 +480,79 @@ const LibraryPageNoDeps = Html.component({
                     .children(t(option.label)),
                 ),
               ),
-            h.select
-              .class("select")
-              .attr("name", "tagId")
-              .attr("aria-label", t("library.filterTag"))
-              .value(filters.tagId ?? "")
-              .on("change", ({ value }) => LibraryPageMessage.SelectedTagFilter({ tagId: value }))
-              .children(
-                h.option
-                  .attr("value", "")
-                  .selected(filters.tagId === undefined)
-                  .children(t("library.allTags")),
-                tags.map((tag) =>
-                  h.option
-                    .attr("value", tag.id)
-                    .selected(tag.id === filters.tagId)
-                    .children(`${facetLabel(tag.facet)} · ${tag.name}`),
+            h.div.class("library-tag-combobox").children(
+              h.input
+                .class("input", "library-tag-input")
+                .attrs({
+                  type: "search",
+                  role: "combobox",
+                  "aria-label": t("library.filterTag"),
+                  "aria-autocomplete": "list",
+                  "aria-expanded": model.tagFilterOpen ? "true" : "false",
+                  placeholder:
+                    filters.tagId !== undefined
+                      ? (tags.find((tag) => tag.id === filters.tagId)?.name ??
+                        t("library.filterTagPlaceholder"))
+                      : t("library.filterTagPlaceholder"),
+                })
+                .value(model.tagFilterQuery)
+                .on("focus", LibraryPageMessage.FocusedTagFilter())
+                .on("keydown", ({ key }) =>
+                  key === "Escape" ? LibraryPageMessage.BlurredTagFilter() : undefined,
+                )
+                .on("input", ({ value }) =>
+                  LibraryPageMessage.UpdatedTagFilterQuery({ query: value }),
                 ),
-              ),
+              filters.tagId !== undefined &&
+                h.button
+                  .attr("type", "button")
+                  .class("btn btn-ghost btn-sm")
+                  .attr("aria-label", t("library.filterTagClear"))
+                  .on("click", LibraryPageMessage.SelectedTagFilter({ tagId: "" }))
+                  .children("×"),
+              model.tagFilterOpen &&
+                h.div
+                  .class("library-tag-dropdown")
+                  .attrs({ role: "listbox", "aria-label": t("library.filterTag") })
+                  .children(
+                    filters.tagId !== undefined &&
+                      h.button
+                        .key("__all__")
+                        .attr("type", "button")
+                        .attr("role", "option")
+                        .class("tag-editor-option")
+                        .on("click", LibraryPageMessage.SelectedTagFilter({ tagId: "" }))
+                        .children(t("library.allTags")),
+                    ...(() => {
+                      const matched = tags.filter((tag) =>
+                        matchesSearchText(
+                          `${tag.name} ${facetLabel(tag.facet)} ${tag.slug}`,
+                          model.tagFilterQuery,
+                        ),
+                      );
+                      if (matched.length === 0) {
+                        return [
+                          h.p
+                            .key("__empty__")
+                            .class("muted small tag-editor-empty")
+                            .children(t("library.filterTagEmpty")),
+                        ];
+                      }
+                      return matched.slice(0, 40).map((tag) =>
+                        h.button
+                          .key(tag.id)
+                          .attr("type", "button")
+                          .attr("role", "option")
+                          .class("tag-editor-option")
+                          .on("click", LibraryPageMessage.SelectedTagFilter({ tagId: tag.id }))
+                          .children(
+                            h.span.class("tag-editor-option-name").children(tag.name),
+                            h.small.class("muted").children(facetLabel(tag.facet)),
+                          ),
+                      );
+                    })(),
+                  ),
+            ),
           ),
       (phase === "ready" || phase === "loading") &&
         h.props.sessionPending &&

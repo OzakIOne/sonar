@@ -3,6 +3,7 @@ import { Html } from "@effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Option, Queue, Schema, Stream } from "effect";
 import { countLabel, formatDuration, formatTotalDuration } from "../lib/format.ts";
+import { matchesSearchText } from "../lib/text-filter.ts";
 import {
   clearQueue,
   cycleRepeat,
@@ -60,6 +61,7 @@ export const QueuePageMessage = UiSchema.TaggedEnum({
   ClickedClear: {},
   ClickedShuffle: {},
   ClickedRepeat: {},
+  UpdatedFilter: { filter: Schema.String },
   CompletedFocus: {},
 });
 
@@ -372,6 +374,7 @@ export const QueuePage = Html.component({
     repeat: Repeat,
     announcement: Schema.String,
     focusTarget: FocusTarget,
+    filter: Schema.String,
   }),
   message: QueuePageMessage,
 }).make({
@@ -379,6 +382,7 @@ export const QueuePage = Html.component({
     ...snapshotOf(player.state()),
     announcement: "",
     focusTarget: null,
+    filter: "",
   }),
   update: ($, message) =>
     QueuePageMessage.match(message, {
@@ -404,9 +408,11 @@ export const QueuePage = Html.component({
         }).run(MoveToNextInQueue.make({ from }));
       },
       ClickedRemove: ({ position }) => $.run(RemoveFromQueue.make({ position })),
-      ClickedClear: () => $.evolve({ announcement: "", focusTarget: null }).run(ClearQueue.make()),
+      ClickedClear: () =>
+        $.evolve({ announcement: "", focusTarget: null, filter: "" }).run(ClearQueue.make()),
       ClickedShuffle: () => $.run(ToggleQueueShuffle.make()),
       ClickedRepeat: () => $.run(CycleQueueRepeat.make()),
+      UpdatedFilter: ({ filter }) => $.evolve({ filter }),
       CompletedFocus: () => $.evolve({ focusTarget: null }),
     }),
   subscriptions: () => [Subscription.make("queue", queueChanges)],
@@ -414,8 +420,13 @@ export const QueuePage = Html.component({
     const totalSeconds =
       model.rows.reduce((total, row) => total + Math.max(0, row.durationMs), 0) / 1000;
     const current = model.cursor >= 0 ? (model.rows[model.cursor] ?? null) : null;
-    const upNext = model.cursor >= 0 ? model.rows.slice(model.cursor + 1) : model.rows;
-    const history = model.cursor > 0 ? model.rows.slice(0, model.cursor) : [];
+    const matchesRow = (row: QueueRow): boolean =>
+      matchesSearchText(`${row.title} ${row.artists} ${row.albumTitle ?? ""}`, model.filter);
+    const upNext = (model.cursor >= 0 ? model.rows.slice(model.cursor + 1) : model.rows).filter(
+      matchesRow,
+    );
+    const history = (model.cursor > 0 ? model.rows.slice(0, model.cursor) : []).filter(matchesRow);
+    const filterActive = model.filter.trim().length > 0;
 
     const playButton = (row: QueueRow) =>
       h.button
@@ -497,6 +508,25 @@ export const QueuePage = Html.component({
                 .children(t("queue.emptyAction")),
             )
         : [
+            h.div
+              .key("queue-filter")
+              .class("inline-form catalogue-toolbar")
+              .children(
+                h.input
+                  .class("input")
+                  .attrs({
+                    type: "search",
+                    placeholder: t("queue.filterPlaceholder"),
+                    "aria-label": t("queue.filterPlaceholder"),
+                  })
+                  .value(model.filter)
+                  .on("input", ({ value }) => QueuePageMessage.UpdatedFilter({ filter: value })),
+              ),
+            filterActive &&
+              upNext.length === 0 &&
+              history.length === 0 &&
+              (current === null || !matchesRow(current)) &&
+              h.p.key("queue-filter-empty").class("muted").children(t("queue.filterEmpty")),
             current !== null &&
               h.section
                 .key("current")

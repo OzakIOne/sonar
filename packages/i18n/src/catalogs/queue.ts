@@ -22,6 +22,8 @@ export const queueCatalog = defineCatalog({
     "queue.emptyTitle": "Rien à écouter pour l'instant",
     "queue.emptyHint": "Lance un album, une playlist ou un morceau : la suite s'affichera ici.",
     "queue.emptyAction": "Parcourir la bibliothèque",
+    "queue.filterPlaceholder": "Filtrer la file de lecture…",
+    "queue.filterEmpty": "Aucune piste de la file ne correspond.",
   },
   en: {
     "queue.empty": "The queue is empty.",
@@ -44,5 +46,7 @@ export const queueCatalog = defineCatalog({
     "queue.emptyTitle": "Nothing to listen to yet",
     "queue.emptyHint": "Start an album, a playlist or a track: what comes next shows up here.",
     "queue.emptyAction": "Browse the library",
+    "queue.filterPlaceholder": "Filter the queue…",
+    "queue.filterEmpty": "No track in the queue matches.",
   },
 });

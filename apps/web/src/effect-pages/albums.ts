@@ -7,6 +7,7 @@ import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
 import { countLabel } from "../lib/format.ts";
 import { hasInteractiveFocus, hasOpenDialog } from "../lib/shortcuts.ts";
+import { matchesSearchText } from "../lib/text-filter.ts";
 import { ShowToast } from "../lib/toast.ts";
 import { AlbumTile } from "./album-tile.ts";
 import { EmptyState, LinkButton, LoadError, PageHead, SkeletonTiles } from "./page-kit.ts";
@@ -19,8 +20,15 @@ const t = createTranslator("fr");
 type Album = typeof AlbumSchema.Type;
 
 const AlbumPage = Schema.Struct({ items: Schema.Array(AlbumSchema) });
+const AlbumSort = Schema.Literals(["title", "artist", "yearDesc", "tracksDesc"]);
+type AlbumSort = typeof AlbumSort.Type;
 
 const albumsArgs = { limit: 200, sort: "title" };
+
+const parseAlbumSort = (raw: string): AlbumSort => {
+  if (raw === "artist" || raw === "yearDesc" || raw === "tracksDesc") return raw;
+  return "title";
+};
 
 class ListAlbums extends Query.Service<ListAlbums>()("catalogue/ListAlbums", {
   args: { limit: Schema.Number, sort: Schema.String },
@@ -49,6 +57,8 @@ const AlbumsPageMessage = UiSchema.TaggedEnum({
   FocusedTile: { index: Schema.Number },
   CompletedFocusTile: {},
   PressedOpenSelected: {},
+  UpdatedFilter: { filter: Schema.String },
+  SelectedSort: { sort: AlbumSort },
   ClickedPlayAlbum: { albumId: Schema.String, title: Schema.String },
   FailedPlayAlbum: { title: Schema.String },
   ClickedRetry: {},
@@ -57,11 +67,51 @@ const AlbumsPageMessage = UiSchema.TaggedEnum({
 const AlbumsPageModel = Schema.Struct({
   selected: Schema.Number,
   focusRequested: Schema.Boolean,
+  filter: Schema.String,
+  sort: AlbumSort,
 });
 
 const albumsOf = (
   result: AsyncResult.AsyncResult<{ readonly items: ReadonlyArray<Album> }, ApiFailure>,
 ) => (AsyncResult.isSuccess(result) ? result.value.items : []);
+
+const albumArtistText = (album: Album): string =>
+  album.artists.map((artist) => artist.name).join(" ");
+
+const visibleAlbumsOf = (
+  albums: ReadonlyArray<Album>,
+  filter: string,
+  sort: AlbumSort,
+): ReadonlyArray<Album> => {
+  const filtered = albums.filter((album) =>
+    matchesSearchText(
+      `${album.title} ${albumArtistText(album)} ${album.year === null ? "" : String(album.year)}`,
+      filter,
+    ),
+  );
+  return [...filtered].sort((left, right) => {
+    switch (sort) {
+      case "artist":
+        return (
+          albumArtistText(left).localeCompare(albumArtistText(right), "fr", {
+            sensitivity: "base",
+          }) || left.title.localeCompare(right.title, "fr", { sensitivity: "base" })
+        );
+      case "yearDesc":
+        return (
+          (right.year ?? -1) - (left.year ?? -1) ||
+          left.title.localeCompare(right.title, "fr", { sensitivity: "base" })
+        );
+      case "tracksDesc":
+        return (
+          right.trackCount - left.trackCount ||
+          left.title.localeCompare(right.title, "fr", { sensitivity: "base" })
+        );
+      case "title":
+        return left.title.localeCompare(right.title, "fr", { sensitivity: "base" });
+    }
+  });
+};
 
 const AlbumsPageNoDeps = Html.component({
   name: "AlbumsPage",
@@ -72,16 +122,24 @@ const AlbumsPageNoDeps = Html.component({
     albums: { query: ListAlbums, args: () => albumsArgs },
   },
 }).make({
-  init: () => ({ selected: -1, focusRequested: false }),
+  init: () => ({ selected: -1, focusRequested: false, filter: "", sort: "title" as const }),
   update: {
     PressedNext: ($) => {
-      const total = albumsOf($.queries.albums).length;
+      const total = visibleAlbumsOf(
+        albumsOf($.queries.albums),
+        $.model.filter,
+        $.model.sort,
+      ).length;
       if (total === 0) return $.model;
       const selected = $.model.selected < 0 ? 0 : Math.min(total - 1, $.model.selected + 1);
       return $.evolve({ selected, focusRequested: true });
     },
     PressedPrevious: ($) => {
-      const total = albumsOf($.queries.albums).length;
+      const total = visibleAlbumsOf(
+        albumsOf($.queries.albums),
+        $.model.filter,
+        $.model.sort,
+      ).length;
       if (total === 0) return $.model;
       const selected = $.model.selected < 0 ? total - 1 : Math.max(0, $.model.selected - 1);
       return $.evolve({ selected, focusRequested: true });
@@ -89,7 +147,8 @@ const AlbumsPageNoDeps = Html.component({
     FocusedTile: ($, { index }) => $.evolve({ selected: index }),
     CompletedFocusTile: ($) => $.evolve({ focusRequested: false }),
     PressedOpenSelected: ($) => {
-      const album = albumsOf($.queries.albums)[$.model.selected];
+      const visible = visibleAlbumsOf(albumsOf($.queries.albums), $.model.filter, $.model.sort);
+      const album = visible[$.model.selected];
       if (album === undefined) return $.model;
       return $.run(
         Router.push(AppRoute, AppRoute.Album({ params: { albumId: album.id } })).pipe(
@@ -97,6 +156,8 @@ const AlbumsPageNoDeps = Html.component({
         ),
       );
     },
+    UpdatedFilter: ($, { filter }) => $.evolve({ filter, selected: -1, focusRequested: false }),
+    SelectedSort: ($, { sort }) => $.evolve({ sort, selected: -1, focusRequested: false }),
     ClickedPlayAlbum: ($, { albumId, title }) =>
       $.run(
         PlayAlbum.make({ albumId }).pipe(
@@ -130,11 +191,38 @@ const AlbumsPageNoDeps = Html.component({
   view: (h, model) => {
     const result = h.queries.albums;
     const albums = albumsOf(result);
+    const visible = visibleAlbumsOf(albums, model.filter, model.sort);
     return h.section(
       PageHead(h, {
         title: t("albums.title"),
-        meta: albums.length > 0 ? countLabel({ count: albums.length, noun: "albums" }) : undefined,
+        meta:
+          visible.length > 0 ? countLabel({ count: visible.length, noun: "albums" }) : undefined,
       }),
+      albums.length > 0 &&
+        h.div.class("inline-form catalogue-toolbar").children(
+          h.input
+            .class("input")
+            .attrs({
+              type: "search",
+              placeholder: t("albums.filterPlaceholder"),
+              "aria-label": t("albums.filterPlaceholder"),
+            })
+            .value(model.filter)
+            .on("input", ({ value }) => AlbumsPageMessage.UpdatedFilter({ filter: value })),
+          h.select
+            .class("select")
+            .attr("aria-label", t("albums.sort.label"))
+            .value(model.sort)
+            .on("change", ({ value }) =>
+              AlbumsPageMessage.SelectedSort({ sort: parseAlbumSort(value) }),
+            )
+            .children(
+              h.option.attr("value", "title").children(t("albums.sort.title")),
+              h.option.attr("value", "artist").children(t("albums.sort.artist")),
+              h.option.attr("value", "yearDesc").children(t("albums.sort.yearDesc")),
+              h.option.attr("value", "tracksDesc").children(t("albums.sort.tracksDesc")),
+            ),
+        ),
       AsyncResult.match(result, {
         onInitial: () => SkeletonTiles(h),
         onFailure: () =>
@@ -149,22 +237,24 @@ const AlbumsPageNoDeps = Html.component({
                 text: t("albums.empty.text"),
                 action: LinkButton(h, { href: "/discover", label: t("albums.empty.cta") }),
               })
-            : h.div.class("grid album-grid").children(
-                albums.map((album, position) =>
-                  AlbumTile(h, {
-                    album,
-                    index: position,
-                    selected: position === model.selected,
-                    focus: model.focusRequested && position === model.selected,
-                    onFocus: AlbumsPageMessage.FocusedTile({ index: position }),
-                    onFocusDone: AlbumsPageMessage.CompletedFocusTile(),
-                    onPlay: AlbumsPageMessage.ClickedPlayAlbum({
-                      albumId: album.id,
-                      title: album.title,
+            : visible.length === 0
+              ? EmptyState(h, { text: t("albums.filterEmpty") })
+              : h.div.class("grid album-grid").children(
+                  visible.map((album, position) =>
+                    AlbumTile(h, {
+                      album,
+                      index: position,
+                      selected: position === model.selected,
+                      focus: model.focusRequested && position === model.selected,
+                      onFocus: AlbumsPageMessage.FocusedTile({ index: position }),
+                      onFocusDone: AlbumsPageMessage.CompletedFocusTile(),
+                      onPlay: AlbumsPageMessage.ClickedPlayAlbum({
+                        albumId: album.id,
+                        title: album.title,
+                      }),
                     }),
-                  }),
+                  ),
                 ),
-              ),
       }),
     );
   },

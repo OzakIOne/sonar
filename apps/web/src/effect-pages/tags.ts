@@ -8,6 +8,7 @@ import { AsyncResult } from "effect/reactivity";
 import { api } from "../lib/client.ts";
 import { countLabel, facetLabel, plural } from "../lib/format.ts";
 import { autoAliasesForTag, slugifyTag } from "../lib/tag-helpers.ts";
+import { matchesSearchText } from "../lib/text-filter.ts";
 import { ShowToast } from "../lib/toast.ts";
 import { ConfirmDialog } from "./confirm-dialog.ts";
 import { guardedBlock } from "./navigation-guard.ts";
@@ -99,6 +100,8 @@ export const TagsMessage = UiSchema.TaggedEnum({
   UpdatedName: { name: Schema.String },
   UpdatedColor: { color: Schema.String },
   UpdatedAlias: { alias: Schema.String },
+  UpdatedFilter: { filter: Schema.String },
+  UpdatedParentFilter: { parentFilter: Schema.String },
   UpdatedParentId: { parentId: Schema.String },
   UpdatedNewFacet: { facet: FacetName },
   UpdatedNewName: { name: Schema.String },
@@ -129,6 +132,8 @@ const TagsModel = Schema.Struct({
   name: Schema.String,
   color: Schema.String,
   alias: Schema.String,
+  filter: Schema.String,
+  parentFilter: Schema.String,
   parentId: Schema.String,
   newFacet: FacetName,
   newName: Schema.String,
@@ -146,6 +151,8 @@ const cleared = (tag: Tag): Model => ({
   name: tag.name,
   color: tag.color === null ? "" : tag.color,
   alias: "",
+  filter: "",
+  parentFilter: "",
   parentId: "",
   newFacet: "genre",
   newName: "",
@@ -313,6 +320,8 @@ const TagsPageNoDeps = TagsPageDef.make({
     name: "",
     color: "",
     alias: "",
+    filter: "",
+    parentFilter: "",
     parentId: "",
     newFacet: "genre",
     newName: "",
@@ -324,6 +333,8 @@ const TagsPageNoDeps = TagsPageDef.make({
     UpdatedName: ($, { name }) => $.evolve({ name, editError: "" }),
     UpdatedColor: ($, { color }) => $.evolve({ color }),
     UpdatedAlias: ($, { alias }) => $.evolve({ alias }),
+    UpdatedFilter: ($, { filter }) => $.evolve({ filter }),
+    UpdatedParentFilter: ($, { parentFilter }) => $.evolve({ parentFilter }),
     UpdatedParentId: ($, { parentId }) => $.evolve({ parentId }),
     UpdatedNewFacet: ($, { facet }) => $.evolve({ newFacet: facet }),
     UpdatedNewName: ($, { name }) => $.evolve({ newName: name, createError: "" }),
@@ -498,23 +509,46 @@ const TagsPageNoDeps = TagsPageDef.make({
           model.creating && createForm(true),
         );
       }
+      const filteredTags = tags.filter((tag) =>
+        matchesSearchText(
+          `${tag.name} ${facetLabel(tag.facet)} ${tag.slug} ${tag.aliases.join(" ")}`,
+          model.filter,
+        ),
+      );
       return h.div.class("two-col tags-layout").children(
         h.div.class("panel").children(
-          tags.map((tag) => {
-            const meta = tagRowMeta(tag, tags);
-            return h.button
-              .key(tag.id)
-              .attr("type", "button")
-              .class("row", "row-button", selected !== null && selected.id === tag.id && "selected")
-              .on("click", TagsMessage.ClickedTag({ tag }))
-              .children(
-                h.span
-                  .class("chip")
-                  .attr("data-kind", tag.facet === "contexte" ? "ctx" : "gen")
-                  .children(facetLabel(tag.facet)),
-                h.div.class("title").children(h.span(tag.name), meta.length > 0 && h.small(meta)),
-              );
-          }),
+          h.input
+            .class("input")
+            .attrs({
+              type: "search",
+              placeholder: t("taxonomy.searchPlaceholder"),
+              "aria-label": t("taxonomy.searchPlaceholder"),
+            })
+            .value(model.filter)
+            .on("input", ({ value }) => TagsMessage.UpdatedFilter({ filter: value })),
+          filteredTags.length === 0
+            ? h.p.class("muted small").children(t("taxonomy.searchEmpty"))
+            : filteredTags.map((tag) => {
+                const meta = tagRowMeta(tag, tags);
+                return h.button
+                  .key(tag.id)
+                  .attr("type", "button")
+                  .class(
+                    "row",
+                    "row-button",
+                    selected !== null && selected.id === tag.id && "selected",
+                  )
+                  .on("click", TagsMessage.ClickedTag({ tag }))
+                  .children(
+                    h.span
+                      .class("chip")
+                      .attr("data-kind", tag.facet === "contexte" ? "ctx" : "gen")
+                      .children(facetLabel(tag.facet)),
+                    h.div
+                      .class("title")
+                      .children(h.span(tag.name), meta.length > 0 && h.small(meta)),
+                  );
+              }),
         ),
         h.div.class("tags-editor").children(
           selected === null
@@ -597,6 +631,17 @@ const TagsPageNoDeps = TagsPageDef.make({
                       h.span.class("muted").children(t("taxonomy.parents.none")),
                   ),
                   h.div.class("inline-form").children(
+                    h.input
+                      .class("input")
+                      .attrs({
+                        type: "search",
+                        placeholder: t("taxonomy.mergeFilter"),
+                        "aria-label": t("taxonomy.mergeFilter"),
+                      })
+                      .value(model.parentFilter)
+                      .on("input", ({ value }) =>
+                        TagsMessage.UpdatedParentFilter({ parentFilter: value }),
+                      ),
                     h.select
                       .class("select")
                       .attr("aria-label", t("taxonomy.parents.pick"))
@@ -608,7 +653,11 @@ const TagsPageNoDeps = TagsPageDef.make({
                           .filter(
                             (candidate) =>
                               candidate.id !== selected.id &&
-                              !selected.parents.includes(candidate.id),
+                              !selected.parents.includes(candidate.id) &&
+                              matchesSearchText(
+                                `${candidate.name} ${facetLabel(candidate.facet)} ${candidate.slug}`,
+                                model.parentFilter,
+                              ),
                           )
                           .map((candidate) =>
                             h.option

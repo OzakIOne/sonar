@@ -1,12 +1,9 @@
-import { Command, Component, Mount, Query, UiSchema } from "@effect/ui";
+import { Command, Component, Query, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { areaY, barY, defineChart, dot, lineY, mountChart, ruleY } from "@tanstack/charts";
-import { scaleBand } from "@tanstack/charts/scales/band";
-import { scaleLinear } from "@tanstack/charts/scales/linear";
-import { Effect, Schema, Stream } from "effect";
+import { Effect, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { buildSvgEqGeometry, smoothEqCurve } from "../lib/equalizer-curve.ts";
+import { buildSvgEqGeometry } from "../lib/equalizer-curve.ts";
 import {
   BUILTIN_EQUALIZER_PRESETS,
   EQUALIZER_FREQUENCIES,
@@ -32,110 +29,6 @@ const t = createTranslator("fr");
 const EQ_PLOT_HEIGHT = 180;
 const EQ_PLOT_PADDING_Y = 12;
 const EQ_SVG_WIDTH = 1000;
-
-const EqualizerRenderer = Schema.Literals(["tanstack", "svg"]);
-
-interface EqDatum {
-  readonly freq: string;
-  readonly gain: number;
-}
-
-const buildTanStackChartOptions = (args: {
-  readonly bands: ReadonlyArray<number>;
-  readonly enabled: boolean;
-}) => {
-  const rows: ReadonlyArray<EqDatum> = EQUALIZER_FREQUENCIES.map((frequency, index) => ({
-    freq: formatFrequency(frequency),
-    gain: args.bands[index] ?? 0,
-  }));
-  const accent = args.enabled ? "var(--accent)" : "var(--fg-subtle)";
-  const definition = defineChart({
-    keyboard: false,
-    margin: { top: EQ_PLOT_PADDING_Y, right: 0, bottom: EQ_PLOT_PADDING_Y, left: 0 },
-    marks: [
-      ruleY([0], {
-        stroke: "var(--border-strong, var(--border))",
-        strokeWidth: 1,
-        strokeDasharray: "3 3",
-      }),
-      barY(rows, {
-        id: "eq-bars",
-        x: "freq",
-        y: "gain",
-        y1: 0,
-        maxThickness: 10,
-        radius: 5,
-        fill: accent,
-        fillOpacity: 0.28,
-      }),
-      areaY(rows, {
-        id: "eq-area",
-        x: "freq",
-        y: "gain",
-        y1: 0,
-        fill: accent,
-        fillOpacity: 0.14,
-        curve: smoothEqCurve,
-      }),
-      lineY(rows, {
-        id: "eq-line",
-        x: "freq",
-        y: "gain",
-        stroke: accent,
-        strokeWidth: 2.5,
-        lineCap: "round",
-        lineJoin: "round",
-        curve: smoothEqCurve,
-      }),
-      dot(rows, {
-        id: "eq-dots",
-        x: "freq",
-        y: "gain",
-        r: 4.5,
-        fill: "var(--surface-1)",
-        stroke: accent,
-        strokeWidth: 2,
-      }),
-    ],
-    scales: {
-      x: {
-        scale: () => scaleBand<string>().padding(0),
-        axis: false,
-      },
-      y: {
-        scale: scaleLinear,
-        domain: [EQUALIZER_MIN_DB, EQUALIZER_MAX_DB],
-        grid: true,
-        axis: false,
-      },
-    },
-  });
-
-  return {
-    definition,
-    height: EQ_PLOT_HEIGHT,
-    initialWidth: 640,
-    ariaLabel: t("settings.equalizer.chartLabel"),
-  };
-};
-
-export const MountEqChart = Mount.make(
-  "MountEqChart",
-  { args: { bands: Schema.Array(Schema.Number), enabled: Schema.Boolean } },
-  (container: HTMLDivElement, initial, changes) =>
-    Effect.scoped(
-      Effect.acquireRelease(
-        Effect.sync(() => mountChart(container, buildTanStackChartOptions(initial))),
-        (host) => Effect.sync(() => host.destroy()),
-      ).pipe(
-        Effect.flatMap((host) =>
-          Stream.runForEach(changes, (next) =>
-            Effect.sync(() => host.update(buildTanStackChartOptions(next))),
-          ),
-        ),
-      ),
-    ).pipe(Effect.as(Component.noop)),
-);
 
 class CurrentEqualizer extends Query.StreamService<CurrentEqualizer>()(
   "sonar/web/CurrentEqualizer",
@@ -176,7 +69,6 @@ const Message = UiSchema.TaggedEnum({
   ChangedPreset: { preset: Schema.String },
   ChangedBand: { index: Schema.Number, raw: Schema.String },
   ClickedReset: {},
-  SelectedRenderer: { renderer: EqualizerRenderer },
 });
 
 const presetLabel = (preset: typeof EqualizerPresetName.Type): string => {
@@ -201,15 +93,13 @@ const isBuiltinPreset = (value: string): value is BuiltinEqualizerPreset =>
 
 export const SettingsEqualizer = Html.component({
   name: "SettingsEqualizer",
-  model: Schema.Struct({
-    renderer: EqualizerRenderer,
-  }),
+  model: Schema.Struct({}),
   message: Message,
   restore: false,
   queries: { equalizer: { query: CurrentEqualizer, args: () => ({}) } },
 })
   .make({
-    init: () => ({ renderer: "tanstack" as const }),
+    init: () => ({}),
     update: {
       ClickedToggle: ($, { enabled }) => $.run(ToggleEqualizer.make({ enabled: !enabled })),
       ChangedPreset: ($, { preset }) =>
@@ -220,9 +110,8 @@ export const SettingsEqualizer = Html.component({
         return $.run(SetEqualizerBandCommand.make({ index, gain }));
       },
       ClickedReset: ($) => $.run(ResetEqualizerCommand.make({})),
-      SelectedRenderer: ($, { renderer }) => $.evolve({ renderer }),
     },
-    view: (h, model) => {
+    view: (h) => {
       const state = AsyncResult.isSuccess(h.queries.equalizer)
         ? h.queries.equalizer.value
         : player.equalizer();
@@ -232,59 +121,6 @@ export const SettingsEqualizer = Html.component({
         height: EQ_PLOT_HEIGHT,
         paddingY: EQ_PLOT_PADDING_Y,
       });
-
-      const graphicLayer =
-        model.renderer === "tanstack"
-          ? h.div
-              .key("eq-tanstack")
-              .class("settings-eq-canvas settings-eq-tanstack")
-              .attr("aria-hidden", "true")
-              .onMount(MountEqChart({ bands: state.bands, enabled: state.enabled }))
-          : h.svg
-              .key("eq-svg")
-              .class("settings-eq-canvas settings-eq-svg")
-              .attr("aria-hidden", "true")
-              .attrs({
-                viewBox: `0 0 ${svgGeometry.width} ${svgGeometry.height}`,
-                preserveAspectRatio: "none",
-              })
-              .children(
-                ...svgGeometry.gridYs.map((y, idx) =>
-                  h.line
-                    .key(`grid-${idx}`)
-                    .class(y === svgGeometry.zeroY ? "settings-eq-zero" : "settings-eq-grid")
-                    .attrs({
-                      x1: "0",
-                      x2: String(svgGeometry.width),
-                      y1: String(y),
-                      y2: String(y),
-                    }),
-                ),
-                ...svgGeometry.nodes.map((node) =>
-                  h.rect
-                    .key(`bar-${node.frequency}`)
-                    .class("settings-eq-bar")
-                    .attrs({
-                      x: String(node.bar.x),
-                      y: String(node.bar.y),
-                      width: String(node.bar.width),
-                      height: String(node.bar.height),
-                      rx: "4",
-                    }),
-                ),
-                h.path.class("settings-eq-area").attr("d", svgGeometry.areaPath),
-                h.path.class("settings-eq-line").attr("d", svgGeometry.linePath),
-                ...svgGeometry.nodes.map((node) =>
-                  h.circle
-                    .key(`dot-${node.frequency}`)
-                    .class("settings-eq-dot")
-                    .attrs({
-                      cx: String(node.cx),
-                      cy: String(node.cy),
-                      r: "5",
-                    }),
-                ),
-              );
 
       return h.section
         .class("panel settings-subpanel")
@@ -331,32 +167,11 @@ export const SettingsEqualizer = Html.component({
                 .on("click", Message.ClickedReset())
                 .children(t("settings.equalizer.reset")),
             ),
-            h.div
-              .class("settings-eq-switcher")
-              .attr("role", "group")
-              .attr("aria-label", t("settings.equalizer.view.label"))
-              .children(
-                h.button
-                  .attr("type", "button")
-                  .class(
-                    "btn btn-sm",
-                    model.renderer === "tanstack" ? "btn-secondary" : "btn-ghost",
-                  )
-                  .attr("aria-pressed", model.renderer === "tanstack" ? "true" : "false")
-                  .on("click", Message.SelectedRenderer({ renderer: "tanstack" }))
-                  .children(t("settings.equalizer.view.tanstack")),
-                h.button
-                  .attr("type", "button")
-                  .class("btn btn-sm", model.renderer === "svg" ? "btn-secondary" : "btn-ghost")
-                  .attr("aria-pressed", model.renderer === "svg" ? "true" : "false")
-                  .on("click", Message.SelectedRenderer({ renderer: "svg" }))
-                  .children(t("settings.equalizer.view.svg")),
-              ),
           ),
           h.div
             .class("settings-eq-rack")
             .attr("data-disabled", state.enabled ? undefined : "true")
-            .attr("data-renderer", model.renderer)
+            .attr("data-renderer", "svg")
             .children(
               h.div
                 .class("settings-eq-gutter")
@@ -373,7 +188,51 @@ export const SettingsEqualizer = Html.component({
                   }),
                 ),
                 h.div.class("settings-eq-stage").children(
-                  graphicLayer,
+                  h.svg
+                    .key("eq-svg")
+                    .class("settings-eq-canvas settings-eq-svg")
+                    .attr("aria-hidden", "true")
+                    .attrs({
+                      viewBox: `0 0 ${svgGeometry.width} ${svgGeometry.height}`,
+                      preserveAspectRatio: "none",
+                    })
+                    .children(
+                      ...svgGeometry.gridYs.map((y, idx) =>
+                        h.line
+                          .key(`grid-${idx}`)
+                          .class(y === svgGeometry.zeroY ? "settings-eq-zero" : "settings-eq-grid")
+                          .attrs({
+                            x1: "0",
+                            x2: String(svgGeometry.width),
+                            y1: String(y),
+                            y2: String(y),
+                          }),
+                      ),
+                      ...svgGeometry.nodes.map((node) =>
+                        h.rect
+                          .key(`bar-${node.frequency}`)
+                          .class("settings-eq-bar")
+                          .attrs({
+                            x: String(node.bar.x),
+                            y: String(node.bar.y),
+                            width: String(node.bar.width),
+                            height: String(node.bar.height),
+                            rx: "4",
+                          }),
+                      ),
+                      h.path.class("settings-eq-area").attr("d", svgGeometry.areaPath),
+                      h.path.class("settings-eq-line").attr("d", svgGeometry.linePath),
+                      ...svgGeometry.nodes.map((node) =>
+                        h.circle
+                          .key(`dot-${node.frequency}`)
+                          .class("settings-eq-dot")
+                          .attrs({
+                            cx: String(node.cx),
+                            cy: String(node.cy),
+                            r: "5",
+                          }),
+                      ),
+                    ),
                   h.div.class("settings-eq-faders").children(
                     ...EQUALIZER_FREQUENCIES.map((frequency, index) => {
                       const gain = state.bands[index] ?? 0;

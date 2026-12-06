@@ -76,7 +76,11 @@ describe("server config public URL", () => {
       "ftp://sonar.example",
       "https://sonar.example/sonar",
       "https://user:pass@sonar.example",
+      "https://@sonar.example",
       "https://sonar.example/?next=evil",
+      "https://sonar.example?",
+      "https://sonar.example#",
+      "https://sonar.\texample",
       "javascript:alert(1)",
     ]) {
       vi.stubEnv("SONAR_PUBLIC_URL", value);

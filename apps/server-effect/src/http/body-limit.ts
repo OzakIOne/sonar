@@ -16,28 +16,56 @@ const declaredLength = Schema.decodeUnknownOption(Schema.FiniteFromString);
 const isBodyTooLarge = (error: HttpServerError.HttpServerError): boolean =>
   error.reason._tag === "RequestParseError" && error.reason.reason === "BodyTooLarge";
 
+const isSubsonicPath = (pathname: string): boolean =>
+  pathname === "/rest" || pathname.startsWith("/rest/");
+
+const errorResponse = (input: {
+  readonly request: HttpServerRequest.HttpServerRequest;
+  readonly serverVersion: string;
+  readonly status: number;
+  readonly code: string;
+  readonly detail: string;
+}) => {
+  const parsedUrl = HttpServerRequest.toURL(input.request);
+  if (Option.isSome(parsedUrl) && isSubsonicPath(parsedUrl.value.pathname)) {
+    return {
+      path: parsedUrl.value.pathname,
+      response: HttpServerResponse.setStatus(
+        subsonicFailure({
+          format: subsonicFormatOf(makeSubsonicParams(parsedUrl.value.searchParams)),
+          serverVersion: input.serverVersion,
+          error: { code: SubsonicErrorCode.generic, message: input.detail },
+        }),
+        input.status,
+      ),
+    };
+  }
+  return {
+    path: Option.match(parsedUrl, {
+      onNone: () => input.request.url,
+      onSome: (url) => url.pathname,
+    }),
+    response: problemResponse(httpError(input.status, input.code, input.detail)),
+  };
+};
+
 const tooLargeResponse = (input: {
   readonly request: HttpServerRequest.HttpServerRequest;
   readonly maxBodyBytes: number;
   readonly serverVersion: string;
 }) => {
-  const url = new URL(input.request.url, "http://localhost");
   const detail = `Request body exceeds ${input.maxBodyBytes} bytes`;
-  const response =
-    url.pathname === "/rest" || url.pathname.startsWith("/rest/")
-      ? HttpServerResponse.setStatus(
-          subsonicFailure({
-            format: subsonicFormatOf(makeSubsonicParams(url.searchParams)),
-            serverVersion: input.serverVersion,
-            error: { code: SubsonicErrorCode.generic, message: detail },
-          }),
-          413,
-        )
-      : problemResponse(httpError(413, "payload_too_large", detail));
+  const { path, response } = errorResponse({
+    request: input.request,
+    serverVersion: input.serverVersion,
+    status: 413,
+    code: "payload_too_large",
+    detail,
+  });
   return Effect.logWarning("http.body_too_large").pipe(
     Effect.annotateLogs({
       method: input.request.method,
-      path: url.pathname,
+      path,
       maxBodyBytes: input.maxBodyBytes,
     }),
     Effect.as(response),
@@ -62,8 +90,15 @@ export const limitRequestBody =
       }
       if (METHODS_WITHOUT_BODY.has(request.method)) return yield* app;
       const read = yield* Effect.result(request.arrayBuffer);
-      if (Result.isFailure(read) && isBodyTooLarge(read.failure)) {
-        return yield* tooLargeResponse(rejection);
+      if (Result.isFailure(read)) {
+        if (isBodyTooLarge(read.failure)) return yield* tooLargeResponse(rejection);
+        return errorResponse({
+          request,
+          serverVersion: options.serverVersion,
+          status: 400,
+          code: "invalid_body",
+          detail: "Malformed request body",
+        }).response;
       }
       return yield* app;
     }).pipe(

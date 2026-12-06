@@ -70,7 +70,7 @@ const optionalString = (name: string) =>
   Config.String(name).pipe(Config.option, Effect.map(Option.getOrUndefined));
 
 const parsePublicOrigin = (raw: string): Option.Option<string> => {
-  if (!URL.canParse(raw)) return Option.none();
+  if (/[\t\r\n?#@]/.test(raw) || !URL.canParse(raw)) return Option.none();
   const url = new URL(raw);
   const isBareOrigin =
     (url.protocol === "http:" || url.protocol === "https:") &&

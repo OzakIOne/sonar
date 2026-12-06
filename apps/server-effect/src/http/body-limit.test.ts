@@ -50,7 +50,7 @@ const sendRawRequest = (input: {
   Effect.promise(
     () =>
       new Promise<RawHttpResponse>((resolve, reject) => {
-        const target = new URL(input.path, input.base);
+        const target = new URL(input.base);
         const totalBytes = input.chunks.reduce(
           (sum, chunk) => sum + Buffer.byteLength(chunk, "utf8"),
           0,
@@ -66,7 +66,7 @@ const sendRawRequest = (input: {
             hostname: target.hostname,
             port: target.port,
             method: input.method,
-            path: `${target.pathname}${target.search}`,
+            path: input.path,
             headers,
           },
           (incoming) => {
@@ -261,5 +261,50 @@ describe("HTTP request body size limit", () => {
     expect(setupRes.status).toBe(201);
     expect(importRes.status).toBe(202);
     expect(await countUsers()).toBe(1);
+  });
+
+  test("rejects GET, DELETE, malformed targets, and JSONP Subsonic requests when oversized", async () => {
+    const [getRes, deleteRes, malformedRes, jsonpRes] = await withServer(
+      { maxBodyBytes: 64 },
+      (base) =>
+        Effect.all([
+          sendRawRequest({
+            base,
+            method: "GET",
+            path: "/health",
+            chunks: ["x".repeat(128)],
+          }),
+          sendRawRequest({
+            base,
+            method: "DELETE",
+            path: "/api/v1/shares/any",
+            chunked: true,
+            chunks: ["x".repeat(128)],
+          }),
+          sendRawRequest({
+            base,
+            method: "POST",
+            path: "//[",
+            chunks: ["x".repeat(128)],
+          }),
+          sendRawRequest({
+            base,
+            method: "POST",
+            path: "/rest/ping.view?f=jsonp&callback=evil",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            chunks: [`p=${"a".repeat(128)}`],
+          }),
+        ]),
+    );
+
+    expect(getRes.status).toBe(413);
+    expect(deleteRes.status).toBe(413);
+    expect(malformedRes.status).toBe(413);
+    expect(malformedRes.contentType).toContain("application/problem+json");
+    expect(jsonpRes.status).toBe(413);
+    expect(jsonpRes.contentType).toContain("application/json");
+    expect(jsonpRes.body).not.toContain("evil(");
+    const parsed = Schema.decodeUnknownSync(SubsonicJsonFailureSchema)(JSON.parse(jsonpRes.body));
+    expect(parsed["subsonic-response"].status).toBe("failed");
   });
 });

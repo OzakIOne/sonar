@@ -1,6 +1,6 @@
 # ADR-0018. Une surface de compatibilité Subsonic pour les clients natifs
 
-Statut : proposé. Les migrations `9_subsonic_credentials` et `10_subsonic_state`, et le format du secret stocké, sont des portes à sens unique : revue humaine obligatoire. Code intégré sur `main` le 5 décembre 2026 sans revue humaine préalable, à la demande de l'utilisateur ; la revue humaine reste due ([#3](https://github.com/OzakIOne/sonar/issues/3)).
+Statut : accepté le 6 décembre 2026 (revue humaine validée : migrations `9_subsonic_credentials` et `10_subsonic_state`, confidentialité `getNowPlaying` par compte sans `averageRating`, infos artiste/album 100 % locales sans appel sortant Last.fm). Implémenté sur `main` ([#3](https://github.com/OzakIOne/sonar/issues/3)).
 
 ## Contexte
 

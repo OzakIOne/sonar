@@ -1,6 +1,6 @@
 # ADR-0017. Comptes famille gérés par le propriétaire
 
-Statut : implémenté sur `main` (contrat 1.2.0), revue indépendante faite le 5 décembre 2026 (correctifs sur la branche `a2/family-review`). La suppression d'un membre est une porte à sens unique : la revue humaine de cet ADR reste obligatoire.
+Statut : accepté le 6 décembre 2026 (revue humaine validée). Implémenté sur `main` (contrat 1.2.0), revue indépendante faite le 5 décembre 2026 (correctifs sur la branche `a2/family-review`).
 
 ## Contexte
 

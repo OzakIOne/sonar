@@ -39,24 +39,6 @@ const parseInventory = (): ReadonlyArray<InventoryRow> => {
   return rows;
 };
 
-const PENDING_NEXT_TICKETS = new Set([
-  "getShares",
-  "createShare",
-  "updateShare",
-  "deleteShare",
-  "getInternetRadioStations",
-  "createInternetRadioStation",
-  "updateInternetRadioStation",
-  "deleteInternetRadioStation",
-  "getUsers",
-  "createUser",
-  "updateUser",
-  "deleteUser",
-  "changePassword",
-  "getScanStatus",
-  "startScan",
-]);
-
 describe("Subsonic contract inventory", () => {
   test("every served, empty, and refused method matches docs/spec/contract/subsonic.md", () => {
     const rows = parseInventory();
@@ -80,7 +62,7 @@ describe("Subsonic contract inventory", () => {
         const entry = refusedSubsonicMethods[row.method];
         expect(entry, `Missing refused method: ${row.method}`).toBeDefined();
         expect(entry?.code).toBe(row.refusedCode);
-      } else if (!PENDING_NEXT_TICKETS.has(row.method)) {
+      } else {
         expect(implemented.has(row.method), `Missing implemented method: ${row.method}`).toBe(true);
       }
     }

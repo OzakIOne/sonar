@@ -177,7 +177,10 @@ export const getBookmarks = Effect.fn("Subsonic.getBookmarks")(function* (contex
     trackIds: rows.map((row) => row.track_id),
     userId: context.user.id,
   });
-  const byId = new Map(children.map((child) => [String(child["id"]), child]));
+  const byId = new Map<string, (typeof children)[number]>();
+  for (const child of children) {
+    if (typeof child["id"] === "string") byId.set(child["id"], child);
+  }
   return {
     bookmarks: {
       bookmark: rows.flatMap((row) => {

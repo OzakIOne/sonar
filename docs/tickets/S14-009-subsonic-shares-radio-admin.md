@@ -1,6 +1,6 @@
 # Ticket S14-009 — Partages, radios internet, gestion des comptes et scan
 
-Statut : à faire.
+Statut : fait.
 
 ## Objectif
 

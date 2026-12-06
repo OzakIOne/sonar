@@ -209,7 +209,10 @@ export const getNowPlaying = Effect.fn("Subsonic.getNowPlaying")(function* (
     trackIds: [...new Set(items.map((item) => item.trackId))],
     userId: context.user.id,
   });
-  const byId = new Map(children.map((child) => [String(child["id"]), child]));
+  const byId = new Map<string, (typeof children)[number]>();
+  for (const child of children) {
+    if (typeof child["id"] === "string") byId.set(child["id"], child);
+  }
   return {
     nowPlaying: {
       entry: items.flatMap((item) => {
@@ -377,7 +380,7 @@ export const deletePlaylist = Effect.fn("Subsonic.deletePlaylist")(function* (
   return {};
 });
 
-const toSubsonicUser = (user: users.UserRow) => ({
+export const toSubsonicUser = (user: Pick<users.UserRow, "username" | "role">) => ({
   username: user.username,
   scrobblingEnabled: true,
   adminRole: user.role === "owner",
@@ -390,7 +393,7 @@ const toSubsonicUser = (user: users.UserRow) => ({
   podcastRole: false,
   streamRole: true,
   jukeboxRole: false,
-  shareRole: false,
+  shareRole: true,
   videoConversionRole: false,
   folder: [1],
 });

@@ -117,6 +117,93 @@ export const listShareLinks = (userId: string) =>
     return rows.map(toDto);
   }).pipe(Effect.withSpan("shares.list"));
 
+export interface SubsonicShareRow {
+  readonly id: string;
+  readonly token: string;
+  readonly targetType: ShareTargetType;
+  readonly targetId: string;
+  readonly createdAt: string;
+  readonly expiresAt: string | null;
+  readonly description: string | null;
+}
+
+interface ShareLinkWithDescriptionRow extends ShareLinkRow {
+  readonly description: string | null;
+}
+
+const toSubsonicShareRow = (row: ShareLinkWithDescriptionRow): SubsonicShareRow => ({
+  id: row.id,
+  token: row.token,
+  targetType: row.target_type,
+  targetId: row.target_id,
+  createdAt: row.created_at,
+  expiresAt: row.expires_at,
+  description: row.description,
+});
+
+export const createShareLinkWithDescription = (input: {
+  readonly userId: string;
+  readonly targetType: ShareTargetType;
+  readonly targetId: string;
+  readonly expiresAt: string | null;
+  readonly description: string | null;
+}) =>
+  Effect.gen(function* () {
+    const exists = yield* targetExists(input);
+    if (!exists) return null;
+    const sql = yield* SqlClient.SqlClient;
+    const id = uuidv7();
+    const token = randomBytes(18).toString("base64url");
+    const createdAt = new Date().toISOString();
+    yield* sql`
+      INSERT INTO share_links (id, token, created_by, target_type, target_id, created_at, expires_at, description)
+      VALUES (${id}, ${token}, ${input.userId}, ${input.targetType}, ${input.targetId}, ${createdAt}, ${input.expiresAt}, ${input.description})`;
+    const row: SubsonicShareRow = {
+      id,
+      token,
+      targetType: input.targetType,
+      targetId: input.targetId,
+      createdAt,
+      expiresAt: input.expiresAt,
+      description: input.description,
+    };
+    return row;
+  }).pipe(Effect.withSpan("shares.createWithDescription"));
+
+export const listShareLinksWithDescription = (userId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<ShareLinkWithDescriptionRow>`
+      SELECT id, token, created_by, target_type, target_id, created_at, expires_at, description
+      FROM share_links
+      WHERE created_by = ${userId}
+      ORDER BY created_at DESC`;
+    return rows.map(toSubsonicShareRow);
+  }).pipe(Effect.withSpan("shares.listWithDescription"));
+
+export const updateShareLink = (input: {
+  readonly userId: string;
+  readonly shareId: string;
+  readonly description: string | null | undefined;
+  readonly expiresAt: string | null | undefined;
+}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const existing = yield* sql<ShareLinkWithDescriptionRow>`
+      SELECT id, token, created_by, target_type, target_id, created_at, expires_at, description
+      FROM share_links WHERE id = ${input.shareId} AND created_by = ${input.userId}`;
+    const current = existing[0];
+    if (current === undefined) return false;
+    const nextDescription =
+      input.description === undefined ? current.description : input.description;
+    const nextExpiresAt = input.expiresAt === undefined ? current.expires_at : input.expiresAt;
+    yield* sql`
+      UPDATE share_links
+      SET description = ${nextDescription}, expires_at = ${nextExpiresAt}
+      WHERE id = ${input.shareId} AND created_by = ${input.userId}`;
+    return true;
+  }).pipe(Effect.withSpan("shares.update"));
+
 export const deleteShareLink = (input: { readonly userId: string; readonly shareId: string }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;

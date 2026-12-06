@@ -5,6 +5,7 @@ import type { ServerConfigShape } from "../auth/server-config.ts";
 import type { BackgroundRuntime } from "../background/runtime.ts";
 import type { PluginHost } from "../plugins/host.ts";
 import type { UserRow } from "../repositories/users.ts";
+import * as admin from "./admin.ts";
 import * as annotation from "./annotation.ts";
 import * as browse from "./browse.ts";
 import * as info from "./info.ts";
@@ -161,5 +162,20 @@ export const subsonicMethods: Readonly<Record<string, SubsonicMethod>> = {
   createPlaylist: annotation.createPlaylist,
   updatePlaylist: annotation.updatePlaylist,
   deletePlaylist: annotation.deletePlaylist,
+  getShares: admin.getShares,
+  createShare: admin.createShare,
+  updateShare: admin.updateShare,
+  deleteShare: admin.deleteShare,
+  getInternetRadioStations: admin.getInternetRadioStations,
+  createInternetRadioStation: admin.createInternetRadioStation,
+  updateInternetRadioStation: admin.updateInternetRadioStation,
+  deleteInternetRadioStation: admin.deleteInternetRadioStation,
   getUser: annotation.getUser,
+  getUsers: admin.getUsers,
+  createUser: admin.createUser,
+  updateUser: admin.updateUser,
+  deleteUser: admin.deleteUser,
+  changePassword: admin.changePassword,
+  getScanStatus: admin.getScanStatus,
+  startScan: admin.startScan,
 };

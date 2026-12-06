@@ -10,7 +10,7 @@ import { api } from "../lib/client.ts";
 import { countLabel, facetLabel, plural } from "../lib/format.ts";
 import { autoAliasesForTag, slugifyTag } from "../lib/tag-helpers.ts";
 import { matchesSearchText } from "../lib/text-filter.ts";
-import { ShowToast } from "../lib/toast.ts";
+import { ShowToast, Toasts } from "../lib/toast.ts";
 import { ConfirmDialog } from "./confirm-dialog.ts";
 import { guardedBlock } from "./navigation-guard.ts";
 import { EmptyState, LoadError, LoadMoreButton, PageHead, SkeletonRows } from "./page-kit.ts";
@@ -244,6 +244,50 @@ export class UpdateTag extends Command.Service<UpdateTag>()("tags/UpdateTag", {
   });
 }
 
+export class ShowUndoDeleteTag extends Command.Service<ShowUndoDeleteTag>()(
+  "tags/ShowUndoDeleteTag",
+  {
+    args: {
+      facet: FacetName,
+      slug: Schema.String,
+      name: Schema.String,
+      color: Schema.NullOr(Schema.String),
+    },
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const toasts = yield* Toasts;
+      const cache = yield* Query.Cache;
+      return ({ facet, slug, name, color }) =>
+        toasts.show({
+          message: t("taxonomy.deleted"),
+          tone: "success",
+          action: {
+            label: t("queue.undo"),
+            onAction: Effect.tryPromise(() =>
+              api.tags.create({
+                facet,
+                slug,
+                name,
+                ...(color !== null ? { color } : {}),
+              }),
+            ).pipe(
+              Effect.andThen(
+                Effect.all(
+                  [ListTags.invalidate({}), ListFacets.invalidate({}), FacetTags.invalidate({})],
+                  { discard: true },
+                ),
+              ),
+              Effect.provideService(Query.Cache, cache),
+              Effect.ignore,
+            ),
+          },
+        });
+    }),
+  );
+}
+
 export class CreateTag extends Command.Service<CreateTag>()("tags/CreateTag", {
   args: { facet: FacetName, slug: Schema.String, name: Schema.String },
   success: TagsMessage,
@@ -444,10 +488,25 @@ const TagsPageNoDeps = TagsPageDef.make({
     },
     SucceededTagUpdate: ($, { tag }) =>
       $.set(cleared(tag)).run(ShowToast.make({ message: t("taxonomy.saved"), tone: "success" })),
-    SucceededTagDelete: ($) =>
-      $.evolve({ selected: null, confirmDelete: false, editError: "", name: "", color: "" }).run(
-        ShowToast.make({ message: t("taxonomy.deleted"), tone: "success" }),
-      ),
+    SucceededTagDelete: ($) => {
+      const deleted = $.model.selected;
+      const toast =
+        deleted !== null
+          ? ShowUndoDeleteTag.make({
+              facet: deleted.facet,
+              slug: deleted.slug,
+              name: deleted.name,
+              color: deleted.color,
+            })
+          : ShowToast.make({ message: t("taxonomy.deleted"), tone: "success" });
+      return $.evolve({
+        selected: null,
+        confirmDelete: false,
+        editError: "",
+        name: "",
+        color: "",
+      }).run(toast);
+    },
     FailedTagAction: ($, { message }) => $.evolve({ message }),
     SucceededCreateTag: ($, { tag }) =>
       $.set({ ...cleared(tag), newFacet: $.model.newFacet }).run(
@@ -769,6 +828,7 @@ export const TagsPage = TagsPageNoDeps.pipe(
       ListTags.layer,
       ListFacets.layer,
       UpdateTag.layer,
+      ShowUndoDeleteTag.layer,
       CreateTag.layer,
       RetryTags.layer,
     ),

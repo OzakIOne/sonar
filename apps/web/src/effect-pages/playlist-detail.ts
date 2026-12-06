@@ -9,7 +9,7 @@ import { api } from "../lib/client.ts";
 import { countLabel, formatDuration, formatTotalDuration } from "../lib/format.ts";
 import { FocusPlaylist, focusPlaylist, inspector } from "../lib/inspector.ts";
 import { player, playQueue, toggleShuffle } from "../lib/player.ts";
-import { ShowToast, ToastTone } from "../lib/toast.ts";
+import { ShowToast, Toasts, ToastTone } from "../lib/toast.ts";
 import {
   isCollectionOffline,
   startCollectionRadio,
@@ -152,6 +152,7 @@ const PlaylistDetailModel = Schema.Struct({
   confirm: Schema.NullOr(ConfirmKind),
   busy: Schema.Boolean,
   pendingTrackId: Schema.NullOr(Schema.String),
+  removingTrackId: Schema.NullOr(Schema.String),
   orderState: Schema.Literals(["ready", "working", "unconfirmed", "reconciling"]),
   orderAnnouncement: Schema.String,
   retryOrderFocused: Schema.Boolean,
@@ -246,6 +247,45 @@ export class MarkPlaylistItem extends Command.Service<MarkPlaylistItem>()(
     tryApi(() => api.playlists.addItem(playlistId, { trackId, origin })).pipe(
       toMessage(PlaylistDetailMessage.SucceededWriteItems({ action: origin })),
     ),
+  );
+}
+
+export class ShowUndoRemoveItem extends Command.Service<ShowUndoRemoveItem>()(
+  "playlistDetail/ShowUndoRemoveItem",
+  {
+    args: { playlistId: Schema.String, trackId: Schema.String },
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const toasts = yield* Toasts;
+      const cache = yield* Query.Cache;
+      return ({ playlistId, trackId }) =>
+        toasts.show({
+          message: rowToastMessage("remove"),
+          tone: "neutral",
+          action: {
+            label: t("queue.undo"),
+            onAction: Effect.tryPromise(() =>
+              api.playlists.addItem(playlistId, { trackId, origin: "manual" }),
+            ).pipe(
+              Effect.andThen(
+                Effect.all(
+                  [
+                    GetPlaylist.invalidate({ playlistId }),
+                    ListPlaylistItems.invalidate({ playlistId }),
+                    ListPlaylists.invalidate({}),
+                    RecentPlaylists.invalidate({}),
+                  ],
+                  { discard: true },
+                ),
+              ),
+              Effect.provideService(Query.Cache, cache),
+              Effect.ignore,
+            ),
+          },
+        });
+    }),
   );
 }
 
@@ -383,6 +423,7 @@ const PlaylistDetailDef = Html.component({
     confirm: null,
     busy: false,
     pendingTrackId: null,
+    removingTrackId: null,
     orderState: "ready",
     orderAnnouncement: "",
     retryOrderFocused: false,
@@ -459,6 +500,7 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
     confirm: null,
     busy: false,
     pendingTrackId: null,
+    removingTrackId: null,
     orderState: "ready",
     orderAnnouncement: "",
     retryOrderFocused: false,
@@ -548,7 +590,7 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
     ClickedRemoveItem: ($, { trackId }) =>
       $.model.pendingTrackId !== null || $.model.orderState !== "ready"
         ? $.model
-        : $.evolve({ pendingTrackId: trackId }).run(
+        : $.evolve({ pendingTrackId: trackId, removingTrackId: trackId }).run(
             RemovePlaylistItem.make({ playlistId: $.props.playlistId, trackId }),
           ),
     RequestedMoveItem: ($, { trackId, direction }) => {
@@ -603,18 +645,22 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
       ),
     SucceededWriteItems: ($, { action }) => {
       const playlist = playlistFromQueries($);
-      const toast = ShowToast.make({
-        message: rowToastMessage(action),
-        tone: action === "pin" ? "success" : "neutral",
-      });
-      const next = $.evolve({ pendingTrackId: null });
+      const removedTrackId = $.model.removingTrackId;
+      const toast =
+        action === "remove" && removedTrackId !== null
+          ? ShowUndoRemoveItem.make({ playlistId: $.props.playlistId, trackId: removedTrackId })
+          : ShowToast.make({
+              message: rowToastMessage(action),
+              tone: action === "pin" ? "success" : "neutral",
+            });
+      const next = $.evolve({ pendingTrackId: null, removingTrackId: null });
       return playlist === null
         ? next.run(toast)
         : next.run(FocusPlaylist.make({ playlist }), toast);
     },
     ClickedRetryItems: ($) => $.run(RetryPlaylistItems.make({ playlistId: $.props.playlistId })),
     FailedAction: ($, { code }) =>
-      $.evolve({ busy: false, confirm: null, pendingTrackId: null }).run(
+      $.evolve({ busy: false, confirm: null, pendingTrackId: null, removingTrackId: null }).run(
         ShowToast.make({ message: failureMessage(code), tone: "danger" }),
       ),
     CompletedCollectionAction: ($, { message, tone }) =>
@@ -691,7 +737,9 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
 
     const playlist = playlistResult.value;
     const itemsResult = h.queries.items;
-    const items = visibleItems(itemsResult);
+    const items = visibleItems(itemsResult).filter(
+      (item) => item.trackId !== model.removingTrackId,
+    );
     const ruleDriven = usesRule(playlist);
     const menuItems = [
       ...(items.length > 0
@@ -1032,6 +1080,7 @@ export const PlaylistDetailPage = PlaylistDetailPageNoDeps.pipe(
       DeletePlaylist.layer,
       MarkPlaylistItem.layer,
       RemovePlaylistItem.layer,
+      ShowUndoRemoveItem.layer,
       ConfirmPlaylistOrder.layer,
       RetryPlaylistItems.layer,
       PlayPlaylist.layer,

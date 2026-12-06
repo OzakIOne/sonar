@@ -35,7 +35,11 @@ const FavoriteButtonEvents = UiSchema.TaggedEnum({ Toggled: FavoriteChange });
 
 export const FavoriteButton = Html.component({
   name: "FavoriteButton",
-  props: Schema.Struct({ ...FavoriteKey, saving: Schema.Boolean }),
+  props: Schema.Struct({
+    ...FavoriteKey,
+    saving: Schema.Boolean,
+    optimistic: Schema.optional(Schema.Boolean),
+  }),
   model: Schema.Struct({}),
   message: FavoriteButtonMessage,
   events: FavoriteButtonEvents,
@@ -59,9 +63,10 @@ export const FavoriteButton = Html.component({
     },
     view: (h) => {
       const result = h.queries.favorite;
-      const pressed = AsyncResult.isSuccess(result) ? result.value : undefined;
+      const loaded = AsyncResult.isSuccess(result) ? result.value : undefined;
+      const pressed = h.props.optimistic ?? loaded;
       const busy = result.waiting || h.props.saving;
-      const disabled = pressed === undefined || busy;
+      const disabled = loaded === undefined || busy;
       const unavailable = result._tag === "Failure" ? t("player.favoriteUnavailable") : undefined;
       const label = t("player.favorite");
       return h.button

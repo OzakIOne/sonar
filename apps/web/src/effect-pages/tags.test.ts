@@ -9,6 +9,7 @@ import {
   CreateTag,
   FocusCreateInput,
   runTagRequest,
+  ShowUndoDeleteTag,
   TagsMessage,
   TagsPage,
   UpdateTag,
@@ -142,8 +143,15 @@ test("tags: update rejects empty name inline, confirms delete, and handles error
           tagId: "t1",
         });
         s.resolve(UpdateTag, TagsMessage.SucceededTagDelete())
-          .expectExact(ShowToast.make({ message: "Tag supprimé.", tone: "success" }))
-          .resolve(ShowToast, Component.noop);
+          .expectExact(
+            ShowUndoDeleteTag.make({
+              facet: t1.facet,
+              slug: t1.slug,
+              name: t1.name,
+              color: t1.color,
+            }),
+          )
+          .resolve(ShowUndoDeleteTag, Component.noop);
         expect(s.model.selected).toBeNull();
       }),
     ),

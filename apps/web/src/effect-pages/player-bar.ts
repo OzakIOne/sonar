@@ -613,6 +613,9 @@ const PlayerBarDefinition = Html.component({
     panelVia: PanelVia,
     sheetOpen: Schema.Boolean,
     savingFavorites: Schema.Array(Schema.String),
+    optimisticFavorites: Schema.Array(
+      Schema.Struct({ key: Schema.String, favorite: Schema.Boolean }),
+    ),
     playlistPicker: Schema.NullOr(Schema.Struct({ trackId: Schema.String, title: Schema.String })),
     shortcuts: Schema.toType(StoredPlayerShortcuts),
     roomId: Schema.NullOr(Schema.String),
@@ -649,6 +652,7 @@ const PlayerBarDefinition = Html.component({
       panelVia: "pointer",
       sheetOpen: false,
       savingFavorites: [],
+      optimisticFavorites: [],
       playlistPicker: null,
       shortcuts: playerShortcutPreferences.get(),
       roomId: audibleRoomOf(roomPlayback.current()),
@@ -722,7 +726,13 @@ const PlayerBarDefinition = Html.component({
         if (userId !== $.props.userId || trackId !== $.model.track?.trackId) return $.model;
         const key = favoriteKey({ userId, trackId });
         if ($.model.savingFavorites.includes(key)) return $.model;
-        return $.evolve({ savingFavorites: [...$.model.savingFavorites, key] }).run(
+        return $.evolve({
+          savingFavorites: [...$.model.savingFavorites, key],
+          optimisticFavorites: [
+            ...$.model.optimisticFavorites.filter((entry) => entry.key !== key),
+            { key, favorite },
+          ],
+        }).run(
           SaveFavorite.make({ userId, trackId, favorite }).pipe(
             Command.match({
               onSuccess: () => PlayerBarMessage.SucceededSaveFavorite({ userId, trackId }),
@@ -732,13 +742,18 @@ const PlayerBarDefinition = Html.component({
           ),
         );
       },
-      SucceededSaveFavorite: (target) =>
-        $.evolve({
-          savingFavorites: $.model.savingFavorites.filter((key) => key !== favoriteKey(target)),
-        }),
+      SucceededSaveFavorite: (target) => {
+        const key = favoriteKey(target);
+        return $.evolve({
+          savingFavorites: $.model.savingFavorites.filter((item) => item !== key),
+          optimisticFavorites: $.model.optimisticFavorites.filter((entry) => entry.key !== key),
+        });
+      },
       FailedSaveFavorite: (target) => {
+        const key = favoriteKey(target);
         const step = $.evolve({
-          savingFavorites: $.model.savingFavorites.filter((key) => key !== favoriteKey(target)),
+          savingFavorites: $.model.savingFavorites.filter((item) => item !== key),
+          optimisticFavorites: $.model.optimisticFavorites.filter((entry) => entry.key !== key),
         });
         return target.userId === $.props.userId
           ? step.run(ShowToast.make({ message: t("player.favoriteFailed"), tone: "danger" }))
@@ -1103,9 +1118,14 @@ const PlayerBarDefinition = Html.component({
       if (h.props.userId === undefined) return undefined;
       const target = { userId: h.props.userId, trackId: track.trackId };
       const key = favoriteKey(target);
+      const optimistic = model.optimisticFavorites.find((entry) => entry.key === key)?.favorite;
       return FavoriteButton(h, {
         key: `${surface}:${key}`,
-        props: { ...target, saving: model.savingFavorites.includes(key) },
+        props: {
+          ...target,
+          saving: model.savingFavorites.includes(key),
+          ...(optimistic !== undefined ? { optimistic } : {}),
+        },
         onEmit: { Toggled: PlayerBarMessage.ToggledFavorite },
       });
     };

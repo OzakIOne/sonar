@@ -20,6 +20,7 @@ import {
   PlayPlaylist,
   RemovePlaylistItem,
   RenamePlaylist,
+  ShowUndoRemoveItem,
 } from "./playlist-detail.ts";
 import { ApiFailure } from "./queries.ts";
 import { ToastRegion } from "./toast-region.ts";
@@ -256,13 +257,13 @@ test("exclude and remove emit dedicated feedback toasts", async () => {
           RemovePlaylistItem,
           PlaylistDetailMessage.SucceededWriteItems({ action: "remove" }),
         );
-        s.expectExact(FocusPlaylist, ShowToast);
+        s.expectExact(FocusPlaylist, ShowUndoRemoveItem);
         expect(s.pending[1]?.command.args).toEqual({
-          message: "Morceau retiré",
-          tone: "neutral",
+          playlistId: "p1",
+          trackId: "t1",
         });
         s.resolve(FocusPlaylist, Component.noop);
-        s.resolve(ShowToast, Component.noop);
+        s.resolve(ShowUndoRemoveItem, Component.noop);
       }),
     ),
   );

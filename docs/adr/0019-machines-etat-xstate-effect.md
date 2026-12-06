@@ -1,6 +1,6 @@
-# ADR-0019 — Machines d'état explicites (XState v6 beta + `@xstate/effect`)
+# ADR-0019 — Machines d'état explicites (`@typeonce/effect-machine`)
 
-Statut : accepté (2026-12-06). Porte à sens unique partielle : première dépendance pré-1.0 dans le client et le serveur.
+Statut : accepté et amendé le 6 décembre 2026 (choix humain : `@typeonce/effect-machine@0.48.0` retenu face à `xstate@6` beta + `@xstate/effect` pour garder un seul runtime Effect Schema-first). Porte à sens unique partielle : première dépendance pré-1.0 dans le client et le serveur.
 
 ## Contexte
 
@@ -15,18 +15,18 @@ Quatre flux du projet portent un graphe d'états qui n'existe nulle part dans le
 
 La contrainte SQL `CHECK (status IN (...))` limite les **valeurs**, jamais les **passages**. À côté, Effect fournit ce qu'une machine attend d'un hôte : `Clock`, `Scope`, interruption, `Layer`, `Schema`. Il ne fournit pas de graphe.
 
-`@xstate/effect` comble exactement cet écart. Relevé au registre le 2026-12-06 : `xstate` `beta 6.0.0-beta.10`, `@xstate/effect` `1.0.0-beta.4`, zéro dépendance runtime, pairs `effect ^4.0.0`, `xstate ^6.0.0-alpha.73`, `@oxlint/plugins ^1.76.0`. Exports `.`, `./atom`, `./test`, `./oxlint`. API publiée : `setupEffect`, `createEffectLogic`, `createEffectActor`, `send`, `sendAndAwait`, `waitFor`, `join`, `withActorScope`, `deadLetters`, plus `createActorAtoms` depuis `./atom`. La règle de lint fournie s'appelle `xstate-effect/no-inline-effect`. Les `after` et les envois différés passent par le `Clock` d'Effect, donc par `TestClock` en test. Le scope possède la durée de vie de l'acteur. Un `createActor` de XState nu, sans hôte Effect, laisse l'acteur en statut `error`.
+`@typeonce/effect-machine` comble exactement cet écart sans introduire de second runtime. Relevé au registre le 2026-12-06 : `@typeonce/effect-machine@0.48.0`, zéro dépendance runtime, pair `effect ^4.0.0`, exports `.`, `./testing`, `./reactivity`, `./cluster`. API publiée : `Machine.state`, `Machine.events`, `Machine.make`, `Machine.plan`, `Machine.can`, `Machine.isFinal`, `LocalMachine.start`, `LocalMachine.resume`. Les états et événements sont des Effect Schemas natifs, les minuteurs passent par le `Clock` d'Effect (`TestClock` en test), et le `Scope` possède la durée de vie de la machine (`LocalMachine.start` interrompt les invocations et rejette tout `send` ultérieur avec `StoppedError`).
 
-Le risque est nommé par l'amont lui-même : v6 est en beta et l'API peut changer avant la version stable.
+Le risque est nommé d'avance : `0.48.0` est une dépendance pré-1.0 maintenue par TypeOnce et l'API peut évoluer avant `1.0`.
 
 ## Décision
 
 1. **Une machine seulement quand le graphe est le sujet.** Critère : au moins deux des traits suivants — minuteurs, annulation, régions parallèles, effets à ressources propres, protocole multi-étapes. Un booléen, un chargement ou un écran à trois états restent un `Ref` ou un champ de `Model`.
 2. **Injection bornée.** Chaque machine remplace l'intérieur d'un module sans changer son API publique : `handoff.ts` garde ses fonctions exportées, `repositories/acquisitions.ts` garde ses signatures, `player.ts` garde la sienne. Un appelant ne sait pas qu'une machine est là.
 3. **Le serveur gagne ses gardes.** La machine possède le cycle d'acquisition et remplace le `COALESCE` non gardé. La contrainte SQL reste, mais elle devient la seconde barrière au lieu de la seule.
-4. **Un seul runtime d'état par écran.** Effect UI garde `Model`, requêtes et commandes. Une machine cliente vit dans `lib/`, expose ses snapshots par `@xstate/effect/atom` si l'UI en a besoin, et n'est jamais instanciée dans un composant de page.
-5. **Versions exactes, sans caret.** `xstate@6.0.0-beta.10` et `@xstate/effect@1.0.0-beta.4` sont épinglés. Toute montée de version est un commit dédié qui repasse les tests de la machine concernée.
-6. **Porte de sortie écrite d'avance.** Si la beta casse la CI deux fois sur la même cause, ou si `@xstate/effect` est abandonné, les machines repassent en table de transitions. Les tests écrits contre le comportement public — et non contre les snapshots internes — survivent à ce retour.
+4. **Un seul runtime d'état par écran.** Effect UI garde `Model`, requêtes et commandes. Une machine cliente vit dans `lib/`, publie son état via les `Atom` existants du module, et n'est jamais instanciée dans un composant de page.
+5. **Version exacte, sans caret.** `@typeonce/effect-machine@0.48.0` est épinglé sans `^` ni `~`. Toute montée de version est un commit dédié qui repasse les tests des machines concernées.
+6. **Porte de sortie écrite d'avance.** Si la bibliothèque casse la CI deux fois sur la même cause, ou si `@typeonce/effect-machine` est abandonné, les machines repassent en table de transitions. Les tests écrits contre le comportement public — et non contre les snapshots internes — survivent à ce retour.
 
 ## Conséquences
 
@@ -40,5 +40,5 @@ Le risque est nommé par l'amont lui-même : v6 est en beta et l'API peut change
 ## Alternatives écartées
 
 - **Table de transitions maison et `Ref`.** Zéro dépendance, et c'est le bon outil pour un cycle linéaire comme l'acquisition. Elle ne donne ni annulation à ressource, ni minuteurs au `TestClock`, ni observers. Réévaluée machine par machine, elle reste la porte de sortie du point 6.
-- **XState v5 stable, hôte écrit à la main.** Surface stable, mais tout ce que `@xstate/effect` apporte (scope, `Clock`, interruption, `waitFor`) serait à réécrire et à maintenir.
+- **XState v6 beta + `@xstate/effect`.** Standard Statecharts complet, mais introduit un second runtime (`xstate` + pont Effect) et un coût de bundle client plus élevé, sans être Schema-first par défaut. Écarté par décision utilisateur du 6 décembre 2026 au profit de `@typeonce/effect-machine`.
 - **Ne rien faire.** Coût actuel : quatre graphes non testés, dont un où une transition interdite n'est empêchée par rien.

@@ -17,6 +17,7 @@
     "@sonar/api-client": "workspace:*",
     "@sonar/i18n": "workspace:*",
     "@tanstack/charts": "^1.5.0",
+    "@typeonce/effect-machine": "0.48.0",
     "effect": "4.1.7"
   },
   "devDependencies": {

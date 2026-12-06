@@ -27,7 +27,7 @@ Non-objectifs : EQ/DSP, podcasts/audiobooks, social/partage public, multiroom, p
 - Client HTTP généré depuis OpenAPI, indépendant de l’implémentation du backend.
 - PWA : `<audio>` + MediaSession, jamais WebAudio pour la lecture (iOS tue le WebAudio en arrière-plan). Premier octet audio servi par le backend, hors SSR.
 - **FR uniquement** au départ, toutes les chaînes derrière des clés i18n (EN ajouté plus tard sans refactor).
-- Machines d'état : les flux concurrents (transfert d'écoute, cycle d'acquisition, bascule hors-ligne, préchargement) décrivent leur graphe dans une machine explicite XState v6 beta hébergée par Effect, versions épinglées, plutôt que dans des unions de chaînes dispersées. Un flux sans minuteur, sans annulation et sans transition interdite ne mérite pas de machine ([ADR-0019](../adr/0019-machines-etat-xstate-effect.md), [spec P10](features/P10-machines-etat.md)).
+- Machines d'état : les flux concurrents (transfert d'écoute, cycle d'acquisition, bascule hors-ligne, préchargement) décrivent leur graphe dans une machine explicite `@typeonce/effect-machine@0.48.0` (Effect-natif, Schema-first, version épinglée) plutôt que dans des unions de chaînes dispersées. Un flux sans minuteur, sans annulation et sans transition interdite ne mérite pas de machine ([ADR-0019](../adr/0019-machines-etat-xstate-effect.md), [spec P10](features/P10-machines-etat.md)).
 - CarPlay : impossible en PWA. Nécessite une app iOS native + entitlement Apple → tranche S6+.
 
 ## 4. UI

@@ -39,7 +39,7 @@ Chaque tranche suit cet ordre. Ne jamais sauter une étape parce que « c'est é
 | Tests | Vitest, suite de conformité HTTP pilotée par le contrat |
 | Lint/format | Oxlint type-aware + Oxfmt |
 | Emballage | pnpm 12, monorepo |
-| Machines d'état | XState v6 beta + `@xstate/effect`, versions épinglées, périmètre et porte de sortie fixés par [ADR-0019](docs/adr/0019-machines-etat-xstate-effect.md) |
+| Machines d'état | `@typeonce/effect-machine` (`0.48.0` épinglé, 100 % Effect-natif Schema-first), périmètre et porte de sortie fixés par [ADR-0019](docs/adr/0019-machines-etat-xstate-effect.md) |
 | Déploiement | docker compose (OrbStack sur Mac), mode natif pour le dev |
 
 ### Effect UI — garde-fous

@@ -10,6 +10,7 @@
           "/apps/server-effect/src/cli/",
           "/apps/server-effect/src/background/runtime.ts",
           "/apps/web/src/main.ts",
+          "/apps/web/src/lib/machine-runtime.ts",
           "/test/",
           "/tests/",
           ".test.ts",

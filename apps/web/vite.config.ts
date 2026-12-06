@@ -28,13 +28,7 @@ const backendProxy = (target: string): Plugin => ({
           port: upstreamUrl.port,
           path: `${upstreamUrl.pathname}${upstreamUrl.search}`,
           method: incoming.method,
-          headers: {
-            ...incoming.headers,
-            host: upstreamUrl.host,
-            ...(incoming.headers.host === undefined
-              ? {}
-              : { "x-forwarded-host": incoming.headers.host }),
-          },
+          headers: { ...incoming.headers, host: incoming.headers.host ?? upstreamUrl.host },
         },
         (upstreamResponse) => {
           outgoing.writeHead(upstreamResponse.statusCode ?? 502, upstreamResponse.headers);

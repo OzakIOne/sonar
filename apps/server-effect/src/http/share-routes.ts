@@ -10,6 +10,7 @@ import {
 } from "../repositories/shares.ts";
 import { requireCsrf, requireUser } from "./guards.ts";
 import { httpError } from "./problem.ts";
+import { publicUrlOf } from "./public-url.ts";
 import { respond } from "./respond.ts";
 
 const CreateShareBody = Schema.Struct({
@@ -109,27 +110,13 @@ const getPublicShareRoute = HttpRouter.add(
   ),
 );
 
-const SAFE_HOST_RE = /^[A-Za-z0-9.-]+(?::\d{1,5})?$/;
-
-const canonicalOriginOf = (headers: Readonly<Record<string, string | undefined>>): string => {
-  const rawProto = (headers["x-forwarded-proto"] ?? "").split(",")[0]?.trim().toLowerCase();
-  const proto = rawProto === "https" ? "https" : "http";
-  const forwardedHost = (headers["x-forwarded-host"] ?? "").split(",")[0]?.trim() ?? "";
-  const directHost = (headers["host"] ?? "").trim();
-  const host = SAFE_HOST_RE.test(forwardedHost)
-    ? forwardedHost
-    : SAFE_HOST_RE.test(directHost)
-      ? directHost
-      : "sonar.local";
-  return `${proto}://${host}`;
-};
-
 const renderPublicShareRoute = HttpRouter.add(
   "GET",
   "/share/:token",
   respond(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
+      const config = yield* ServerConfig;
       const { token } = yield* tokenPath;
       const resolved = yield* resolvePublicShare(token);
       if (resolved === null) {
@@ -138,7 +125,11 @@ const renderPublicShareRoute = HttpRouter.add(
           { status: 404, contentType: "text/html; charset=utf-8" },
         );
       }
-      const canonicalUrl = `${canonicalOriginOf(request.headers)}/share/${encodeURIComponent(token)}`;
+      const canonicalUrl = publicUrlOf({
+        request,
+        config,
+        path: `/share/${encodeURIComponent(token)}`,
+      });
       return HttpServerResponse.text(renderPublicShareHtml(resolved, canonicalUrl), {
         status: 200,
         contentType: "text/html; charset=utf-8",

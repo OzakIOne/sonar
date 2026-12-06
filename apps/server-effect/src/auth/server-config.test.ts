@@ -52,3 +52,35 @@ describe("server config trusted proxies", () => {
     }
   });
 });
+
+describe("server config public URL", () => {
+  test("has no public origin by default", async () => {
+    vi.stubEnv("SONAR_PUBLIC_URL", "");
+    expect((await Effect.runPromise(loadServerConfig())).publicOrigin).toBeUndefined();
+  });
+
+  test("keeps only the origin of a bare http(s) URL", async () => {
+    vi.stubEnv("SONAR_PUBLIC_URL", " https://Sonar.Example.ts.net/ ");
+    expect((await Effect.runPromise(loadServerConfig())).publicOrigin).toBe(
+      "https://sonar.example.ts.net",
+    );
+    vi.stubEnv("SONAR_PUBLIC_URL", "http://192.168.1.20:8080");
+    expect((await Effect.runPromise(loadServerConfig())).publicOrigin).toBe(
+      "http://192.168.1.20:8080",
+    );
+  });
+
+  test("refuses to start with a value that is not a bare http(s) origin", async () => {
+    for (const value of [
+      "sonar.example",
+      "ftp://sonar.example",
+      "https://sonar.example/sonar",
+      "https://user:pass@sonar.example",
+      "https://sonar.example/?next=evil",
+      "javascript:alert(1)",
+    ]) {
+      vi.stubEnv("SONAR_PUBLIC_URL", value);
+      await expect(Effect.runPromise(loadServerConfig())).rejects.toThrow(/SONAR_PUBLIC_URL/);
+    }
+  });
+});

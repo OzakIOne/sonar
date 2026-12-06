@@ -20,6 +20,7 @@
 | `SONAR_SCROBBLE_OFFLINE` | coupe la livraison réseau (tests) | `0` |
 | `SONAR_LOG_FORMAT` | logs Effect `pretty` ou `json` | `pretty` |
 | `SONAR_TRUSTED_PROXIES` | adresses ou plages CIDR, séparées par des virgules, dont le serveur lit `X-Forwarded-For` ; vide = jamais lu | vide (Compose : Caddy et la passerelle) |
+| `SONAR_PUBLIC_URL` | origine publique (`https://sonar.example.ts.net`) des URL absolues, comme `og:url` des pages de partage ; vide = hôte de la requête | vide, **à définir en production** |
 | `SONAR_NETWORK_SUBNET` / `SONAR_NETWORK_GATEWAY` / `SONAR_CADDY_ADDRESS` / `SONAR_NETWORK_IP_RANGE` | réseau Compose : sous-réseau, passerelle, adresse fixe de Caddy, plage des autres conteneurs (à changer ensemble) | `172.31.240.0/24`, `.1`, `.2`, `.128/25` |
 | `SONAR_OTLP_ENDPOINT` | export OTLP HTTP (traces, métriques, logs) ; vide = désactivé | vide |
 | `LASTFM_API_KEY` / `LASTFM_SHARED_SECRET` | scrobble Last.fm | vide |
@@ -38,7 +39,9 @@ curl -fsS http://127.0.0.1:8080/version
 
 Le serveur tourne sans privilèges : le code de `/app` appartient à root et reste en lecture seule ; seul `/data` est inscriptible. Par défaut, le processus utilise l'uid 1000 (`node`). Sous Linux, si `./data` appartient à un autre utilisateur, lancez le conteneur avec l'uid du propriétaire : `docker run --user "$(id -u):$(id -g)" …`, ou `user: "1001:1001"` dans `compose.yaml`. OrbStack sur Mac fait cette correspondance tout seul.
 
-Trois conteneurs : `server`, `web`, `caddy`. Caddy sert le client et proxifie `/api`, `/health`, `/version`, `/openapi.json`, `/download` et `/rest` (clients Subsonic) vers le serveur — une seule origine, donc cookies de session valides.
+Trois conteneurs : `server`, `web`, `caddy`. Caddy sert le client et proxifie `/api`, `/health`, `/version`, `/openapi.json`, `/download`, `/rest` (clients Subsonic) et `/share` (pages de partage public) vers le serveur — une seule origine, donc cookies de session valides.
+
+URL publique ([ADR-0009](adr/0009-auth.md#url-publique-absolue-6-décembre-2026)) : définissez `SONAR_PUBLIC_URL` avec l'adresse servie par `tailscale serve` (par exemple `https://sonar.tailnet.ts.net`). Sans elle, les pages de partage reprennent l'hôte de la requête et `tailscale serve` les ferait annoncer en `http://`. Le serveur ne lit `X-Forwarded-Host` et `X-Forwarded-Proto` que depuis un proxy de `SONAR_TRUSTED_PROXIES`. Vérification : `curl -s -H 'X-Forwarded-Host: evil.example' http://127.0.0.1:8080/share/<token> | grep og:url` doit afficher `SONAR_PUBLIC_URL`.
 
 Adresse client et limite des connexions ([ADR-0009](adr/0009-auth.md#adresse-client-derrière-un-proxy)) : `tailscale serve` remplace `X-Forwarded-For` par l'adresse tailnet du client. OrbStack ou Docker livrent ensuite la connexion à Caddy depuis la passerelle du réseau Compose (`SONAR_NETWORK_GATEWAY`). Caddy n'approuve que cette passerelle et l'ajoute à la chaîne ; le serveur n'approuve que Caddy et la passerelle, et garde l'adresse la plus à droite qui n'en fait pas partie. Ce montage suppose que le port 8080 reste publié sur `127.0.0.1` : un processus local peut écrire l'en-tête qu'il veut. Si vous publiez Caddy sur le réseau local, retirez `trusted_proxies` du `Caddyfile`, sinon un client du réseau choisit son adresse. Si `172.31.240.0/24` est déjà pris sur l'hôte, changez les quatre variables du réseau ensemble. Vérification après un déploiement : depuis deux appareils du tailnet, une série de mauvais mots de passe sur l'un ne doit pas bloquer la connexion de l'autre ; si les deux reçoivent `429`, la passerelle vue par Caddy n'est pas `SONAR_NETWORK_GATEWAY`. En mode natif sans proxy, laissez `SONAR_TRUSTED_PROXIES` vide.
 

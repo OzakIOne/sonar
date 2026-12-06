@@ -21,6 +21,7 @@ export interface ServerConfigShape {
   readonly acquisitionManifestPath: string;
   readonly apiToken: string;
   readonly trustedProxies: ReadonlyArray<IpNetwork.IpNetwork>;
+  readonly publicOrigin: string | undefined;
   readonly lidarrUrl: string;
   readonly lidarrApiKey: string;
   readonly lidarrRootFolder: string;
@@ -65,6 +66,19 @@ const parseTrustedProxy = (entry: string) =>
 
 const optionalString = (name: string) =>
   Config.String(name).pipe(Config.option, Effect.map(Option.getOrUndefined));
+
+const parsePublicOrigin = (raw: string): Option.Option<string> => {
+  if (!URL.canParse(raw)) return Option.none();
+  const url = new URL(raw);
+  const isBareOrigin =
+    (url.protocol === "http:" || url.protocol === "https:") &&
+    url.username === "" &&
+    url.password === "" &&
+    url.pathname === "/" &&
+    url.search === "" &&
+    url.hash === "";
+  return isBareOrigin ? Option.some(url.origin) : Option.none();
+};
 
 const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
   Effect.gen(function* () {
@@ -128,6 +142,18 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
         new ServerConfigError({
           message:
             "SONAR_TRUSTED_PROXIES must list IP addresses or CIDR ranges separated by commas",
+        }),
+      );
+    }
+    const publicUrl = (yield* Config.String("SONAR_PUBLIC_URL").pipe(
+      Config.withDefault(""),
+    )).trim();
+    const publicOrigin = parsePublicOrigin(publicUrl);
+    if (publicUrl.length > 0 && Option.isNone(publicOrigin)) {
+      return yield* Effect.fail(
+        new ServerConfigError({
+          message:
+            "SONAR_PUBLIC_URL must be an http(s) origin such as https://sonar.example.ts.net, without path, query or credentials",
         }),
       );
     }
@@ -210,6 +236,7 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
       builtAt,
       prototypesEnabled: prototypesFlag === "1",
       trustedProxies: trustedProxies.success,
+      publicOrigin: Option.getOrUndefined(publicOrigin),
       ...overrides,
       secret: effectiveSecret,
       apiToken,

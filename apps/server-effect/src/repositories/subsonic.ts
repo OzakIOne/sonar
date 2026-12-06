@@ -10,6 +10,8 @@ export type AlbumListOrder =
   | "recent"
   | "name"
   | "artist"
+  | "starred"
+  | "highest"
   | "yearAscending"
   | "yearDescending";
 
@@ -20,6 +22,8 @@ const ALBUM_ORDERS: Record<AlbumListOrder, string> = {
   recent: "last_played DESC, id ASC",
   name: "sort_title COLLATE NOCASE ASC, id ASC",
   artist: "artist_sort COLLATE NOCASE ASC, sort_title COLLATE NOCASE ASC, id ASC",
+  starred: "starred_at DESC, id ASC",
+  highest: "user_rating DESC, rated_at DESC, id ASC",
   yearAscending: "year ASC, sort_title COLLATE NOCASE ASC, id ASC",
   yearDescending: "year DESC, sort_title COLLATE NOCASE ASC, id ASC",
 };
@@ -49,6 +53,8 @@ export const albumIdsForList = Effect.fn("SubsonicRepository.albumIdsForList")(f
           SELECT DISTINCT album_id FROM tracks
           WHERE id IN (${genreTracksFor(sql, input.genreTagId)})`).map((row) => row.album_id);
   const playedOnly = input.order === "frequent" || input.order === "recent" ? 1 : 0;
+  const starredOnly = input.order === "starred" ? 1 : 0;
+  const ratedOnly = input.order === "highest" ? 1 : 0;
   const low = input.years === null ? null : Math.min(input.years.from, input.years.to);
   const high = input.years === null ? null : Math.max(input.years.from, input.years.to);
   const rows = yield* sql`
@@ -59,13 +65,21 @@ export const albumIdsForList = Effect.fn("SubsonicRepository.albumIdsForList")(f
         (SELECT COUNT(*) FROM plays p JOIN tracks t ON t.id = p.track_id
           WHERE t.album_id = al.id AND p.user_id = ${input.userId}) AS play_count,
         (SELECT MAX(p.played_at) FROM plays p JOIN tracks t ON t.id = p.track_id
-          WHERE t.album_id = al.id AND p.user_id = ${input.userId}) AS last_played
+          WHERE t.album_id = al.id AND p.user_id = ${input.userId}) AS last_played,
+        (SELECT s.created_at FROM album_stars s
+          WHERE s.album_id = al.id AND s.user_id = ${input.userId}) AS starred_at,
+        (SELECT r.rating FROM album_ratings r
+          WHERE r.album_id = al.id AND r.user_id = ${input.userId}) AS user_rating,
+        (SELECT r.updated_at FROM album_ratings r
+          WHERE r.album_id = al.id AND r.user_id = ${input.userId}) AS rated_at
       FROM albums al
       WHERE (${low} IS NULL OR al.year BETWEEN ${low} AND ${high})
         AND (${genreAlbumIds === null ? null : 1} IS NULL
           OR al.id IN (SELECT value FROM json_each(${JSON.stringify(genreAlbumIds ?? [])})))
     )
     WHERE (${playedOnly} = 0 OR play_count > 0)
+      AND (${starredOnly} = 0 OR starred_at IS NOT NULL)
+      AND (${ratedOnly} = 0 OR user_rating IS NOT NULL)
     ORDER BY ${sql.unsafe(ALBUM_ORDERS[input.order])}
     LIMIT ${input.size} OFFSET ${input.offset}`;
   return (yield* decodeRows(IdRow, rows)).map((row) => row.id);
@@ -74,14 +88,19 @@ export const albumIdsForList = Effect.fn("SubsonicRepository.albumIdsForList")(f
 const AlbumRowSchema = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
+  sort_title: Schema.String,
   year: Schema.NullOr(Schema.Number),
+  release_date: Schema.NullOr(Schema.String),
   release_type: Schema.String,
   mbid: Schema.NullOr(Schema.String),
   cover_id: Schema.NullOr(Schema.String),
   added_at: Schema.String,
   track_count: Schema.Number,
   duration_ms: Schema.Number,
-  genre: Schema.NullOr(Schema.String),
+  play_count: Schema.Number,
+  last_played_at: Schema.NullOr(Schema.String),
+  starred_at: Schema.NullOr(Schema.String),
+  user_rating: Schema.NullOr(Schema.Number),
 });
 
 const AlbumArtistRowSchema = Schema.Struct({
@@ -90,36 +109,54 @@ const AlbumArtistRowSchema = Schema.Struct({
   name: Schema.String,
 });
 
+const AlbumGenreRowSchema = Schema.Struct({
+  album_id: Schema.String,
+  name: Schema.String,
+});
+
 export interface SubsonicAlbumRow {
   readonly id: string;
   readonly title: string;
+  readonly sortTitle: string;
   readonly year: number | null;
+  readonly releaseDate: string | null;
   readonly releaseType: string;
   readonly mbid: string | null;
   readonly coverId: string | null;
   readonly addedAt: string;
   readonly trackCount: number;
   readonly durationMs: number;
+  readonly playCount: number;
+  readonly lastPlayedAt: string | null;
+  readonly starredAt: string | null;
+  readonly userRating: number | null;
   readonly genre: string | null;
+  readonly genres: ReadonlyArray<string>;
   readonly artists: ReadonlyArray<{ readonly id: string; readonly name: string }>;
 }
 
-export const albumsByIds = Effect.fn("SubsonicRepository.albumsByIds")(function* (
-  ids: ReadonlyArray<string>,
-) {
-  if (ids.length === 0) return [];
+export const albumsByIds = Effect.fn("SubsonicRepository.albumsByIds")(function* (input: {
+  readonly ids: ReadonlyArray<string>;
+  readonly userId: string;
+}) {
+  if (input.ids.length === 0) return [];
   const sql = yield* SqlClient.SqlClient;
-  const encoded = JSON.stringify(ids);
+  const encoded = JSON.stringify(input.ids);
   const rows = yield* decodeRows(
     AlbumRowSchema,
     yield* sql`
-      SELECT al.id, al.title, al.year, al.release_type, al.mbid, al.cover_id, al.added_at,
+      SELECT al.id, al.title, al.sort_title, al.year, al.release_date, al.release_type,
+        al.mbid, al.cover_id, al.added_at,
         (SELECT COUNT(*) FROM tracks t WHERE t.album_id = al.id) AS track_count,
         (SELECT COALESCE(SUM(t.duration_ms), 0) FROM tracks t WHERE t.album_id = al.id) AS duration_ms,
-        (SELECT tg.name FROM album_tags at JOIN tags tg ON tg.id = at.tag_id
-          JOIN facets f ON f.id = tg.facet_id
-          WHERE at.album_id = al.id AND f.key = 'genre' AND tg.hidden = 0
-          ORDER BY tg.name LIMIT 1) AS genre
+        (SELECT COUNT(*) FROM plays p JOIN tracks t ON t.id = p.track_id
+          WHERE t.album_id = al.id AND p.user_id = ${input.userId}) AS play_count,
+        (SELECT MAX(p.played_at) FROM plays p JOIN tracks t ON t.id = p.track_id
+          WHERE t.album_id = al.id AND p.user_id = ${input.userId}) AS last_played_at,
+        (SELECT s.created_at FROM album_stars s
+          WHERE s.album_id = al.id AND s.user_id = ${input.userId}) AS starred_at,
+        (SELECT r.rating FROM album_ratings r
+          WHERE r.album_id = al.id AND r.user_id = ${input.userId}) AS user_rating
       FROM albums al WHERE al.id IN (SELECT value FROM json_each(${encoded}))`,
   );
   const artistRows = yield* decodeRows(
@@ -129,22 +166,41 @@ export const albumsByIds = Effect.fn("SubsonicRepository.albumsByIds")(function*
       WHERE aa.album_id IN (SELECT value FROM json_each(${encoded}))
       ORDER BY aa.position`,
   );
+  const genreRows = yield* decodeRows(
+    AlbumGenreRowSchema,
+    yield* sql`
+      SELECT DISTINCT at.album_id, tg.name
+      FROM album_tags at
+      JOIN tags tg ON tg.id = at.tag_id
+      JOIN facets f ON f.id = tg.facet_id
+      WHERE at.album_id IN (SELECT value FROM json_each(${encoded}))
+        AND f.key = 'genre' AND tg.hidden = 0
+      ORDER BY tg.name COLLATE NOCASE ASC`,
+  );
   const byId = new Map(rows.map((row) => [row.id, row]));
-  return ids.flatMap((id): ReadonlyArray<SubsonicAlbumRow> => {
+  return input.ids.flatMap((id): ReadonlyArray<SubsonicAlbumRow> => {
     const row = byId.get(id);
     if (row === undefined) return [];
+    const genres = genreRows.filter((genre) => genre.album_id === id).map((genre) => genre.name);
     return [
       {
         id: row.id,
         title: row.title,
+        sortTitle: row.sort_title,
         year: row.year,
+        releaseDate: row.release_date,
         releaseType: row.release_type,
         mbid: row.mbid,
         coverId: row.cover_id,
         addedAt: row.added_at,
         trackCount: row.track_count,
         durationMs: row.duration_ms,
-        genre: row.genre,
+        playCount: row.play_count,
+        lastPlayedAt: row.last_played_at,
+        starredAt: row.starred_at,
+        userRating: row.user_rating,
+        genre: genres[0] ?? null,
+        genres,
         artists: artistRows
           .filter((artist) => artist.album_id === id)
           .map((artist) => ({ id: artist.id, name: artist.name })),
@@ -258,26 +314,70 @@ export const findGenreTagId = Effect.fn("SubsonicRepository.findGenreTagId")(fun
 
 const TrackExtraRowSchema = Schema.Struct({
   id: Schema.String,
+  album_id: Schema.NullOr(Schema.String),
   album_year: Schema.NullOr(Schema.Number),
+  bpm: Schema.NullOr(Schema.Number),
   starred_at: Schema.NullOr(Schema.String),
+  user_rating: Schema.NullOr(Schema.Number),
 });
+
+export interface SubsonicTrackExtra {
+  readonly album_year: number | null;
+  readonly bpm: number | null;
+  readonly starred_at: string | null;
+  readonly user_rating: number | null;
+  readonly albumArtists: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+}
 
 export const trackExtras = Effect.fn("SubsonicRepository.trackExtras")(function* (input: {
   readonly trackIds: ReadonlyArray<string>;
   readonly userId: string;
 }) {
-  if (input.trackIds.length === 0) return new Map<string, typeof TrackExtraRowSchema.Type>();
+  if (input.trackIds.length === 0) return new Map<string, SubsonicTrackExtra>();
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* decodeRows(
     TrackExtraRowSchema,
     yield* sql`
-      SELECT t.id, al.year AS album_year,
+      SELECT t.id, t.album_id, al.year AS album_year, t.bpm,
         (SELECT tf.created_at FROM track_favorites tf
-          WHERE tf.track_id = t.id AND tf.user_id = ${input.userId}) AS starred_at
+          WHERE tf.track_id = t.id AND tf.user_id = ${input.userId}) AS starred_at,
+        (SELECT r.rating FROM track_ratings r
+          WHERE r.track_id = t.id AND r.user_id = ${input.userId}) AS user_rating
       FROM tracks t LEFT JOIN albums al ON al.id = t.album_id
       WHERE t.id IN (SELECT value FROM json_each(${JSON.stringify(input.trackIds)}))`,
   );
-  return new Map(rows.map((row) => [row.id, row]));
+  const albumIds = [
+    ...new Set(rows.map((row) => row.album_id).filter((id): id is string => id !== null)),
+  ];
+  const albumArtistRows =
+    albumIds.length === 0
+      ? []
+      : yield* decodeRows(
+          AlbumArtistRowSchema,
+          yield* sql`
+            SELECT aa.album_id, a.id, a.name FROM album_artists aa JOIN artists a ON a.id = aa.artist_id
+            WHERE aa.album_id IN (SELECT value FROM json_each(${JSON.stringify(albumIds)}))
+            ORDER BY aa.position`,
+        );
+  const albumArtistsByAlbum = new Map<string, Array<{ readonly id: string; readonly name: string }>>();
+  for (const row of albumArtistRows) {
+    albumArtistsByAlbum.set(row.album_id, [
+      ...(albumArtistsByAlbum.get(row.album_id) ?? []),
+      { id: row.id, name: row.name },
+    ]);
+  }
+  return new Map<string, SubsonicTrackExtra>(
+    rows.map((row) => [
+      row.id,
+      {
+        album_year: row.album_year,
+        bpm: row.bpm,
+        starred_at: row.starred_at,
+        user_rating: row.user_rating,
+        albumArtists: row.album_id === null ? [] : (albumArtistsByAlbum.get(row.album_id) ?? []),
+      },
+    ]),
+  );
 });
 
 export const starredTrackIds = Effect.fn("SubsonicRepository.starredTrackIds")(function* (
@@ -390,3 +490,173 @@ export const trackDurations = Effect.fn("SubsonicRepository.trackDurations")(fun
   );
   return new Map(rows.map((row) => [row.id, row.duration_ms]));
 });
+
+export const similarArtistIds = Effect.fn("SubsonicRepository.similarArtistIds")(function* (input: {
+  readonly artistId: string;
+  readonly count: number;
+}) {
+  if (input.count <= 0) return [];
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql`
+    WITH seed_tags AS (
+      SELECT tag_id FROM artist_tags WHERE artist_id = ${input.artistId}
+      UNION
+      SELECT at.tag_id FROM album_tags at
+      JOIN album_artists aa ON aa.album_id = at.album_id
+      WHERE aa.artist_id = ${input.artistId}
+      UNION
+      SELECT tt.tag_id FROM track_tags tt
+      JOIN track_artists ta ON ta.track_id = tt.track_id
+      WHERE ta.artist_id = ${input.artistId}
+    ),
+    candidate_tags AS (
+      SELECT artist_id, tag_id FROM artist_tags WHERE artist_id <> ${input.artistId}
+      UNION
+      SELECT aa.artist_id, at.tag_id FROM album_tags at
+      JOIN album_artists aa ON aa.album_id = at.album_id
+      WHERE aa.artist_id <> ${input.artistId}
+      UNION
+      SELECT ta.artist_id, tt.tag_id FROM track_tags tt
+      JOIN track_artists ta ON ta.track_id = tt.track_id
+      WHERE ta.artist_id <> ${input.artistId}
+    )
+    SELECT a.id FROM candidate_tags ct
+    JOIN seed_tags st ON st.tag_id = ct.tag_id
+    JOIN artists a ON a.id = ct.artist_id
+    GROUP BY a.id, a.name
+    ORDER BY COUNT(DISTINCT ct.tag_id) DESC, a.name COLLATE NOCASE ASC, a.id ASC
+    LIMIT ${input.count}`;
+  return (yield* decodeRows(IdRow, rows)).map((row) => row.id);
+});
+
+export const findArtistIdByName = Effect.fn("SubsonicRepository.findArtistIdByName")(function* (
+  name: string,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql`
+    SELECT id FROM artists WHERE name = ${name} COLLATE NOCASE ORDER BY id ASC LIMIT 1`;
+  return Option.map(yield* decodeRowOption(IdRow, rows[0]), (row) => row.id);
+});
+
+export const topTrackIdsForArtist = Effect.fn("SubsonicRepository.topTrackIdsForArtist")(
+  function* (input: { readonly artistId: string; readonly userId: string; readonly count: number }) {
+    if (input.count <= 0) return [];
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql`
+      SELECT t.id FROM tracks t
+      JOIN track_artists ta ON ta.track_id = t.id
+      WHERE ta.artist_id = ${input.artistId} AND t.missing = 0
+      ORDER BY (
+        SELECT COUNT(*) FROM plays p WHERE p.track_id = t.id AND p.user_id = ${input.userId}
+      ) DESC, t.title COLLATE NOCASE ASC, t.id ASC
+      LIMIT ${input.count}`;
+    return (yield* decodeRows(IdRow, rows)).map((row) => row.id);
+  },
+);
+
+export const albumIdOfTrack = Effect.fn("SubsonicRepository.albumIdOfTrack")(function* (
+  trackId: string,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql`
+    SELECT album_id AS id FROM tracks WHERE id = ${trackId} AND album_id IS NOT NULL LIMIT 1`;
+  return Option.map(yield* decodeRowOption(IdRow, rows[0]), (row) => row.id);
+});
+
+export const seedTrackIdForArtist = Effect.fn("SubsonicRepository.seedTrackIdForArtist")(
+  function* (input: { readonly artistId: string; readonly userId: string }) {
+    const ids = yield* topTrackIdsForArtist({
+      artistId: input.artistId,
+      userId: input.userId,
+      count: 1,
+    });
+    return ids[0] === undefined ? Option.none<string>() : Option.some(ids[0]);
+  },
+);
+
+export const firstTrackIdForAlbum = Effect.fn("SubsonicRepository.firstTrackIdForAlbum")(function* (
+  albumId: string,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql`
+    SELECT id FROM tracks WHERE album_id = ${albumId} AND missing = 0
+    ORDER BY disc_no ASC, track_no ASC, title COLLATE NOCASE ASC LIMIT 1`;
+  return Option.map(yield* decodeRowOption(IdRow, rows[0]), (row) => row.id);
+});
+
+export const findTrackIdByArtistTitle = Effect.fn("SubsonicRepository.findTrackIdByArtistTitle")(
+  function* (input: { readonly artist: string | undefined; readonly title: string | undefined }) {
+    const sql = yield* SqlClient.SqlClient;
+    const artist = input.artist ?? null;
+    const title = input.title ?? null;
+    if (artist === null && title === null) return Option.none<string>();
+    const rows = yield* sql`
+      SELECT t.id FROM tracks t
+      WHERE t.missing = 0
+        AND (${title} IS NULL OR t.title = ${title} COLLATE NOCASE)
+        AND (${artist} IS NULL OR EXISTS (
+          SELECT 1 FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
+          WHERE ta.track_id = t.id AND a.name = ${artist} COLLATE NOCASE
+        ))
+      ORDER BY t.id ASC LIMIT 1`;
+    return Option.map(yield* decodeRowOption(IdRow, rows[0]), (row) => row.id);
+  },
+);
+
+const TotalRow = Schema.Struct({ total: Schema.Number });
+
+export const searchLegacyTracks = Effect.fn("SubsonicRepository.searchLegacyTracks")(
+  function* (input: {
+    readonly any: string | undefined;
+    readonly title: string | undefined;
+    readonly album: string | undefined;
+    readonly artist: string | undefined;
+    readonly newerThanIso: string | undefined;
+    readonly count: number;
+    readonly offset: number;
+  }) {
+    const sql = yield* SqlClient.SqlClient;
+    const like = (value: string | undefined) =>
+      value === undefined || value.length === 0 ? null : `%${value}%`;
+    const anyLike = like(input.any);
+    const titleLike = like(input.title);
+    const albumLike = like(input.album);
+    const artistLike = like(input.artist);
+    const newerThan = input.newerThanIso ?? null;
+    const where = sql`
+      t.missing = 0
+      AND (${newerThan} IS NULL OR t.added_at > ${newerThan})
+      AND (${anyLike} IS NULL OR (
+        t.title LIKE ${anyLike} COLLATE NOCASE
+        OR al.title LIKE ${anyLike} COLLATE NOCASE
+        OR EXISTS (
+          SELECT 1 FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
+          WHERE ta.track_id = t.id AND a.name LIKE ${anyLike} COLLATE NOCASE
+        )
+      ))
+      AND (${titleLike} IS NULL OR t.title LIKE ${titleLike} COLLATE NOCASE)
+      AND (${albumLike} IS NULL OR al.title LIKE ${albumLike} COLLATE NOCASE)
+      AND (${artistLike} IS NULL OR EXISTS (
+        SELECT 1 FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
+        WHERE ta.track_id = t.id AND a.name LIKE ${artistLike} COLLATE NOCASE
+      ))`;
+    const totalRows = yield* decodeRows(
+      TotalRow,
+      yield* sql`
+        SELECT COUNT(*) AS total FROM tracks t LEFT JOIN albums al ON al.id = t.album_id
+        WHERE ${where}`,
+    );
+    const ids =
+      input.count <= 0
+        ? []
+        : (yield* decodeRows(
+            IdRow,
+            yield* sql`
+              SELECT t.id FROM tracks t LEFT JOIN albums al ON al.id = t.album_id
+              WHERE ${where}
+              ORDER BY t.title COLLATE NOCASE ASC, t.id ASC
+              LIMIT ${input.count} OFFSET ${input.offset}`,
+          )).map((row) => row.id);
+    return { totalHits: totalRows[0]?.total ?? 0, trackIds: ids };
+  },
+);

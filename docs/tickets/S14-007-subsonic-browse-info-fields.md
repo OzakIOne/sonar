@@ -1,6 +1,6 @@
 # Ticket S14-007 — Champs OpenSubsonic, navigation, infos, similarité et inventaire
 
-Statut : à faire.
+Statut : fait.
 
 ## Objectif
 

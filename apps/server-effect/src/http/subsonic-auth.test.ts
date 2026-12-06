@@ -103,9 +103,9 @@ describe("Subsonic authentication", () => {
   test("refuses jsonp and unknown methods", async () => {
     const jsonp = await call(app, `/rest/ping.view?f=jsonp&callback=x&u=owner&p=${password}`);
     expect(decodeEnvelope(await jsonp.json())["subsonic-response"].error?.code).toBe(0);
-    const unknown = await call(app, `/rest/getPodcasts.view?f=json&u=owner&p=${password}`);
+    const unknown = await call(app, `/rest/unknownMethod.view?f=json&u=owner&p=${password}`);
     const body = decodeEnvelope(await unknown.json())["subsonic-response"];
-    expect(body.error).toEqual({ code: 0, message: "Unsupported method: getPodcasts" });
+    expect(body.error).toEqual({ code: 0, message: "Unsupported method: unknownMethod" });
   });
 
   test("asks for credentials before revealing whether a method exists", async () => {
@@ -127,6 +127,8 @@ describe("Subsonic authentication", () => {
       "formPost",
       "apiKeyAuthentication",
       "songLyrics",
+      "indexBasedQueue",
+      "topSongsByArtistId",
     ]);
   });
 

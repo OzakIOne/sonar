@@ -7,12 +7,15 @@ import {
   listTracks,
   tracksByIds,
 } from "../library/read.ts";
+import * as state from "../repositories/subsonic-state.ts";
 import * as repository from "../repositories/subsonic.ts";
 import {
   groupArtistsByLetter,
   MUSIC_FOLDER_ID,
   toAlbumDirectoryChild,
   toAlbumId3,
+  toArtist,
+  toArtistDirectoryChild,
   toArtistId3,
   toChild,
 } from "./mapping.ts";
@@ -28,6 +31,7 @@ import {
 } from "./model.ts";
 
 const ALL = Number.MAX_SAFE_INTEGER;
+const MAX_MILLIS = 253_402_300_799_000;
 
 export const loadChildren = Effect.fn("Subsonic.loadChildren")(function* (input: {
   readonly trackIds: ReadonlyArray<string>;
@@ -41,45 +45,82 @@ export const loadChildren = Effect.fn("Subsonic.loadChildren")(function* (input:
   return tracks.map((track) => toChild(track, extras.get(track.id)));
 });
 
-const loadAlbums = (ids: ReadonlyArray<string>) =>
-  repository.albumsByIds(ids).pipe(Effect.map((albums) => albums.map(toAlbumId3)));
+export const loadAlbums = (input: {
+  readonly ids: ReadonlyArray<string>;
+  readonly userId: string;
+}) => repository.albumsByIds(input).pipe(Effect.map((albums) => albums.map(toAlbumId3)));
 
 const allArtists = listArtists({ q: undefined, sort: "name", limit: ALL, offset: 0 });
 
 export const getMusicFolders = () =>
   Effect.succeed({ musicFolders: { musicFolder: [{ id: MUSIC_FOLDER_ID, name: "Sonar" }] } });
 
-export const getArtists = Effect.fn("Subsonic.getArtists")(function* () {
+export const getArtists = Effect.fn("Subsonic.getArtists")(function* (input: {
+  readonly params: SubsonicParams;
+  readonly userId: string;
+}) {
   const artists = yield* allArtists;
-  return { artists: { ignoredArticles: "", index: groupArtistsByLetter(artists.items) } };
+  const annotations = yield* state.artistAnnotations({
+    userId: input.userId,
+    artistIds: artists.items.map((artist) => artist.id),
+  });
+  return {
+    artists: { ignoredArticles: "", index: groupArtistsByLetter(artists.items, annotations) },
+  };
 });
 
 export const getIndexes = Effect.fn("Subsonic.getIndexes")(function* (input: {
   readonly params: SubsonicParams;
   readonly userId: string;
 }) {
-  const artists = yield* allArtists;
   const stats = yield* libraryStats(input.userId);
-  const lastModified = stats.lastScanAt === null ? 0 : Date.parse(stats.lastScanAt);
+  const parsed = stats.lastScanAt === null ? 0 : Date.parse(stats.lastScanAt);
+  const lastModified = Number.isFinite(parsed) ? parsed : 0;
+  const ifModifiedSince = yield* integerParam(input.params, {
+    name: "ifModifiedSince",
+    min: 0,
+    max: MAX_MILLIS,
+  });
+  if (Option.isSome(ifModifiedSince) && ifModifiedSince.value >= lastModified) {
+    return { indexes: { lastModified, ignoredArticles: "" } };
+  }
+  const artists = yield* allArtists;
+  const annotations = yield* state.artistAnnotations({
+    userId: input.userId,
+    artistIds: artists.items.map((artist) => artist.id),
+  });
   return {
     indexes: {
-      lastModified: Number.isFinite(lastModified) ? lastModified : 0,
+      lastModified,
       ignoredArticles: "",
-      index: groupArtistsByLetter(artists.items),
+      index: groupArtistsByLetter(artists.items, annotations),
     },
   };
 });
 
-export const getArtistDetail = Effect.fn("Subsonic.getArtist")(function* (params: SubsonicParams) {
-  const id = yield* requiredParam(params, "id");
+export const getArtistDetail = Effect.fn("Subsonic.getArtist")(function* (input: {
+  readonly params: SubsonicParams;
+  readonly userId: string;
+}) {
+  const id = yield* requiredParam(input.params, "id");
   const artist = yield* getArtist(id);
-  const albums = yield* loadAlbums(yield* repository.albumIdsForArtist(id));
-  return { artist: { ...toArtistId3(artist), albumCount: albums.length, album: albums } };
+  const annotations = yield* state.artistAnnotations({ userId: input.userId, artistIds: [id] });
+  const albums = yield* loadAlbums({
+    ids: yield* repository.albumIdsForArtist(id),
+    userId: input.userId,
+  });
+  return {
+    artist: {
+      ...toArtistId3(artist, annotations.get(id)),
+      albumCount: albums.length,
+      album: albums,
+    },
+  };
 });
 
-const requireAlbum = (id: string) =>
+const requireAlbum = (input: { readonly id: string; readonly userId: string }) =>
   Effect.gen(function* () {
-    const albums = yield* repository.albumsByIds([id]);
+    const albums = yield* repository.albumsByIds({ ids: [input.id], userId: input.userId });
     const album = albums[0];
     if (album === undefined) return yield* notFound("Album");
     return album;
@@ -90,7 +131,7 @@ export const getAlbumDetail = Effect.fn("Subsonic.getAlbum")(function* (input: {
   readonly userId: string;
 }) {
   const id = yield* requiredParam(input.params, "id");
-  const album = yield* requireAlbum(id);
+  const album = yield* requireAlbum({ id, userId: input.userId });
   const song = yield* loadChildren({
     trackIds: yield* repository.trackIdsForAlbum(id),
     userId: input.userId,
@@ -114,7 +155,23 @@ export const getMusicDirectory = Effect.fn("Subsonic.getMusicDirectory")(functio
   readonly userId: string;
 }) {
   const id = yield* requiredParam(input.params, "id");
-  const albums = yield* repository.albumsByIds([id]);
+  if (id === String(MUSIC_FOLDER_ID)) {
+    const artists = yield* allArtists;
+    const annotations = yield* state.artistAnnotations({
+      userId: input.userId,
+      artistIds: artists.items.map((artist) => artist.id),
+    });
+    return {
+      directory: {
+        id: String(MUSIC_FOLDER_ID),
+        name: "Sonar",
+        child: artists.items.map((artist) =>
+          toArtistDirectoryChild(artist, annotations.get(artist.id)),
+        ),
+      },
+    };
+  }
+  const albums = yield* repository.albumsByIds({ ids: [id], userId: input.userId });
   const album = albums[0];
   if (album !== undefined) {
     const child = yield* loadChildren({
@@ -126,7 +183,10 @@ export const getMusicDirectory = Effect.fn("Subsonic.getMusicDirectory")(functio
     };
   }
   const artist = yield* getArtist(id);
-  const artistAlbums = yield* repository.albumsByIds(yield* repository.albumIdsForArtist(id));
+  const artistAlbums = yield* repository.albumsByIds({
+    ids: yield* repository.albumIdsForArtist(id),
+    userId: input.userId,
+  });
   return {
     directory: {
       id: artist.id,
@@ -153,16 +213,16 @@ const genreTagOf = (params: SubsonicParams) =>
     return { requested: true, tagId: Option.getOrNull(tagId) };
   });
 
-const LIST_ORDERS: Readonly<Record<string, repository.AlbumListOrder | null>> = {
+const LIST_ORDERS: Readonly<Record<string, repository.AlbumListOrder>> = {
   newest: "newest",
   random: "random",
   frequent: "frequent",
-  highest: "frequent",
+  highest: "highest",
   recent: "recent",
   alphabeticalByName: "name",
   alphabeticalByArtist: "artist",
   byGenre: "name",
-  starred: null,
+  starred: "starred",
 };
 
 const YEAR_ASCENDING: repository.AlbumListOrder = "yearAscending";
@@ -204,7 +264,7 @@ const albumListIds = (input: { readonly params: SubsonicParams; readonly userId:
         "Required parameter is missing: genre",
       );
     }
-    if (order === null || (genre !== null && genre.tagId === null)) return [];
+    if (genre !== null && genre.tagId === null) return [];
     return yield* repository.albumIdsForList({
       order,
       userId: input.userId,
@@ -219,14 +279,21 @@ export const getAlbumList2 = Effect.fn("Subsonic.getAlbumList2")(function* (inpu
   readonly params: SubsonicParams;
   readonly userId: string;
 }) {
-  return { albumList2: { album: yield* loadAlbums(yield* albumListIds(input)) } };
+  return {
+    albumList2: {
+      album: yield* loadAlbums({ ids: yield* albumListIds(input), userId: input.userId }),
+    },
+  };
 });
 
 export const getAlbumList = Effect.fn("Subsonic.getAlbumList")(function* (input: {
   readonly params: SubsonicParams;
   readonly userId: string;
 }) {
-  const albums = yield* repository.albumsByIds(yield* albumListIds(input));
+  const albums = yield* repository.albumsByIds({
+    ids: yield* albumListIds(input),
+    userId: input.userId,
+  });
   return { albumList: { album: albums.map(toAlbumDirectoryChild) } };
 });
 
@@ -249,54 +316,113 @@ const searchText = (raw: string | undefined): string | undefined => {
   return trimmed.length === 0 ? undefined : trimmed;
 };
 
+const runSearch = (input: { readonly params: SubsonicParams; readonly userId: string }) =>
+  Effect.gen(function* () {
+    const params = input.params;
+    const q = searchText(params.first("query"));
+    const artistCount = yield* countParam(params, { name: "artistCount", fallback: 20 });
+    const albumCount = yield* countParam(params, { name: "albumCount", fallback: 20 });
+    const songCount = yield* countParam(params, { name: "songCount", fallback: 20 });
+    const artists = yield* listArtists({
+      q,
+      sort: "name",
+      limit: artistCount,
+      offset: yield* offsetParam(params, "artistOffset"),
+    });
+    const artistAnnotations = yield* state.artistAnnotations({
+      userId: input.userId,
+      artistIds: artists.items.map((artist) => artist.id),
+    });
+    const albums = yield* listAlbums({
+      q,
+      artistId: undefined,
+      year: undefined,
+      releaseType: undefined,
+      sort: "title",
+      limit: albumCount,
+      offset: yield* offsetParam(params, "albumOffset"),
+    });
+    const albumRows = yield* repository.albumsByIds({
+      ids: albums.items.map((album) => album.id),
+      userId: input.userId,
+    });
+    const songOffset = yield* offsetParam(params, "songOffset");
+    const tracks =
+      songCount === 0
+        ? []
+        : (yield* listTracks({
+            q,
+            albumId: undefined,
+            artistId: undefined,
+            tagId: undefined,
+            sort: q === undefined ? "title" : undefined,
+            limit: songCount,
+            offset: songOffset,
+            userId: input.userId,
+          })).items;
+    const song = yield* loadChildren({
+      trackIds: tracks.map((track) => track.id),
+      userId: input.userId,
+    });
+    return { artists: artists.items, artistAnnotations, albumRows, song };
+  });
+
 export const search3 = Effect.fn("Subsonic.search3")(function* (input: {
   readonly params: SubsonicParams;
   readonly userId: string;
 }) {
-  const params = input.params;
-  const q = searchText(params.first("query"));
-  const artistCount = yield* countParam(params, { name: "artistCount", fallback: 20 });
-  const albumCount = yield* countParam(params, { name: "albumCount", fallback: 20 });
-  const songCount = yield* countParam(params, { name: "songCount", fallback: 20 });
-  const artists = yield* listArtists({
-    q,
-    sort: "name",
-    limit: artistCount,
-    offset: yield* offsetParam(params, "artistOffset"),
-  });
-  const albums = yield* listAlbums({
-    q,
-    artistId: undefined,
-    year: undefined,
-    releaseType: undefined,
-    sort: "title",
-    limit: albumCount,
-    offset: yield* offsetParam(params, "albumOffset"),
-  });
-  const songOffset = yield* offsetParam(params, "songOffset");
-  const tracks =
-    songCount === 0
-      ? []
-      : (yield* listTracks({
-          q,
-          albumId: undefined,
-          artistId: undefined,
-          tagId: undefined,
-          sort: q === undefined ? "title" : undefined,
-          limit: songCount,
-          offset: songOffset,
-          userId: input.userId,
-        })).items;
+  const found = yield* runSearch(input);
   return {
     searchResult3: {
-      artist: artists.items.map(toArtistId3),
-      album: yield* loadAlbums(albums.items.map((album) => album.id)),
-      song: yield* loadChildren({
-        trackIds: tracks.map((track) => track.id),
-        userId: input.userId,
-      }),
+      artist: found.artists.map((artist) =>
+        toArtistId3(artist, found.artistAnnotations.get(artist.id)),
+      ),
+      album: found.albumRows.map(toAlbumId3),
+      song: found.song,
     },
   };
+});
+
+export const search2 = Effect.fn("Subsonic.search2")(function* (input: {
+  readonly params: SubsonicParams;
+  readonly userId: string;
+}) {
+  const found = yield* runSearch(input);
+  return {
+    searchResult2: {
+      artist: found.artists.map((artist) =>
+        toArtist(artist, found.artistAnnotations.get(artist.id)),
+      ),
+      album: found.albumRows.map(toAlbumDirectoryChild),
+      song: found.song,
+    },
+  };
+});
+
+export const search = Effect.fn("Subsonic.search")(function* (input: {
+  readonly params: SubsonicParams;
+  readonly userId: string;
+}) {
+  const count = yield* countParam(input.params, { name: "count", fallback: 20 });
+  const offset = yield* offsetParam(input.params, "offset");
+  const newerThan = yield* integerParam(input.params, {
+    name: "newerThan",
+    min: 0,
+    max: MAX_MILLIS,
+  });
+  const result = yield* repository.searchLegacyTracks({
+    any: searchText(input.params.first("any")),
+    title: searchText(input.params.first("title")),
+    album: searchText(input.params.first("album")),
+    artist: searchText(input.params.first("artist")),
+    newerThanIso: Option.isSome(newerThan)
+      ? new Date(newerThan.value).toISOString().replace(".000Z", "Z")
+      : undefined,
+    count,
+    offset,
+  });
+  const match = yield* loadChildren({ trackIds: result.trackIds, userId: input.userId });
+  return { searchResult: { offset, totalHits: result.totalHits, match } };
 });
 
 export const getGenres = Effect.fn("Subsonic.getGenres")(function* () {

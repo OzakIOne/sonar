@@ -153,6 +153,28 @@ export const getCoverArt = Effect.fn("Subsonic.getCoverArt")(function* (context:
   return HttpServerResponse.setHeader(response, "x-content-type-options", "nosniff");
 });
 
+export const getLyrics = Effect.fn("Subsonic.getLyrics")(function* (context: MediaContext) {
+  const artist = context.params.first("artist")?.trim();
+  const title = context.params.first("title")?.trim();
+  const trackId = yield* repository.findTrackIdByArtistTitle({
+    artist: artist !== undefined && artist.length > 0 ? artist : undefined,
+    title: title !== undefined && title.length > 0 ? title : undefined,
+  });
+  if (Option.isNone(trackId)) return { lyrics: {} };
+  const lyrics = yield* getTrackLyrics({
+    trackId: trackId.value,
+    offline: context.config.lyricsOffline,
+  });
+  if (lyrics === null || lyrics.lines.length === 0) return { lyrics: {} };
+  return {
+    lyrics: {
+      artist: artist !== undefined && artist.length > 0 ? artist : undefined,
+      title: title !== undefined && title.length > 0 ? title : undefined,
+      value: lyrics.lines.map((line) => line.text).join("\n"),
+    },
+  };
+});
+
 export const getLyricsBySongId = Effect.fn("Subsonic.getLyricsBySongId")(function* (
   context: MediaContext,
 ) {

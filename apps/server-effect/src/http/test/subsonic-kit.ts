@@ -35,6 +35,7 @@ export interface Session {
 
 export interface SubsonicTestApp {
   readonly handle: (request: Request) => Promise<Response>;
+  readonly filename: string;
   readonly owner: Session;
   readonly member: Session;
   readonly audioSize: number;
@@ -175,6 +176,7 @@ export const createSubsonicTestApp = async (): Promise<SubsonicTestApp> => {
   });
   return {
     handle: web.handler,
+    filename,
     owner,
     member,
     audioSize,

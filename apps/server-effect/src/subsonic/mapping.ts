@@ -2,7 +2,8 @@ import { basename } from "node:path";
 import type { ArtistDto, TrackDto } from "../library/read.ts";
 import { originalContentType } from "../media/service.ts";
 import type { Playlist } from "../repositories/playlists.ts";
-import type { SubsonicAlbumRow } from "../repositories/subsonic.ts";
+import type { UserEntityAnnotations } from "../repositories/subsonic-state.ts";
+import type { SubsonicAlbumRow, SubsonicTrackExtra } from "../repositories/subsonic.ts";
 import type { SubsonicObject } from "./model.ts";
 
 export const MUSIC_FOLDER_ID = 1;
@@ -25,21 +26,71 @@ const yearOf = (input: {
   return Number.isInteger(parsed) ? parsed : undefined;
 };
 
-interface TrackExtra {
-  readonly album_year: number | null;
-  readonly starred_at: string | null;
-}
+const bpmOf = (track: TrackDto, extra: SubsonicTrackExtra | undefined): number | undefined => {
+  const tagBpm = track.tags.find(
+    (assertion) => assertion.tag.facet === "bpm" && !assertion.tag.hidden,
+  );
+  if (tagBpm !== undefined) {
+    const raw = tagBpm.value ?? tagBpm.tag.name;
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed > 0) return Math.round(parsed);
+  }
+  if (extra?.bpm !== undefined && extra.bpm !== null && Number.isFinite(extra.bpm) && extra.bpm > 0) {
+    return Math.round(extra.bpm);
+  }
+  return undefined;
+};
 
-export const toChild = (track: TrackDto, extra: TrackExtra | undefined): SubsonicObject => {
-  const genres = track.tags
-    .filter((assertion) => assertion.tag.facet === "genre" && !assertion.tag.hidden)
-    .map((assertion) => assertion.tag.name);
-  const uniqueGenres = [...new Set(genres)];
+const replayGainOf = (track: TrackDto): SubsonicObject | undefined => {
+  if (track.loudnessLufs === null && track.loudnessPeakDb === null) return undefined;
+  const trackGain =
+    track.loudnessLufs === null ? undefined : Math.round((-18 - track.loudnessLufs) * 100) / 100;
+  const trackPeak =
+    track.loudnessPeakDb === null
+      ? undefined
+      : Math.round(10 ** (track.loudnessPeakDb / 20) * 1_000_000) / 1_000_000;
+  return { trackGain, trackPeak };
+};
+
+const releaseDateOf = (input: {
+  readonly releaseDate: string | null;
+  readonly year: number | null;
+}): SubsonicObject | undefined => {
+  if (input.releaseDate !== null) {
+    const match = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?/.exec(input.releaseDate);
+    if (match !== null) {
+      const year = Number.parseInt(match[1] ?? "", 10);
+      const month = match[2] === undefined ? undefined : Number.parseInt(match[2], 10);
+      const day = match[3] === undefined ? undefined : Number.parseInt(match[3], 10);
+      return { year, month, day };
+    }
+  }
+  return input.year === null ? undefined : { year: input.year };
+};
+
+export const toChild = (track: TrackDto, extra: SubsonicTrackExtra | undefined): SubsonicObject => {
+  const uniqueGenres = [
+    ...new Set(
+      track.tags
+        .filter((assertion) => assertion.tag.facet === "genre" && !assertion.tag.hidden)
+        .map((assertion) => assertion.tag.name),
+    ),
+  ];
+  const uniqueMoods = [
+    ...new Set(
+      track.tags
+        .filter((assertion) => assertion.tag.facet === "mood" && !assertion.tag.hidden)
+        .map((assertion) => assertion.tag.name),
+    ),
+  ];
   const artistName = joinedNames(track.artists);
+  const albumArtists = extra?.albumArtists ?? [];
+  const displayAlbumArtist = albumArtists.length > 0 ? joinedNames(albumArtists) : undefined;
   return {
     id: track.id,
     parent: track.albumId,
     isDir: false,
+    isVideo: false,
     title: track.title,
     album: track.albumTitle,
     artist: artistName,
@@ -53,6 +104,8 @@ export const toChild = (track: TrackDto, extra: TrackExtra | undefined): Subsoni
     suffix: track.format,
     duration: seconds(track.durationMs),
     bitRate: track.bitRate === null ? undefined : Math.round(track.bitRate / 1000),
+    samplingRate: optional(track.sampleRate),
+    channelCount: optional(track.channels),
     path: `${track.artists[0]?.name ?? "Unknown"}/${track.albumTitle}/${basename(track.path)}`,
     created: track.addedAt,
     albumId: track.albumId,
@@ -62,11 +115,18 @@ export const toChild = (track: TrackDto, extra: TrackExtra | undefined): Subsoni
     playCount: track.playCount,
     played: optional(track.lastPlayedAt),
     starred: optional(extra?.starred_at ?? null),
+    userRating: optional(extra?.user_rating ?? null),
+    bpm: bpmOf(track, extra),
+    replayGain: replayGainOf(track),
     isrc: track.isrc === null ? undefined : [track.isrc],
     musicBrainzId: optional(track.mbid),
     artists: track.artists.map((artist) => ({ id: artist.id, name: artist.name })),
     displayArtist: artistName,
+    albumArtists: albumArtists.map((artist) => ({ id: artist.id, name: artist.name })),
+    displayAlbumArtist,
     genres: uniqueGenres.map((name) => ({ name })),
+    moods: uniqueMoods,
+    explicitStatus: track.explicit ? "explicit" : "",
   };
 };
 
@@ -75,19 +135,26 @@ export const toAlbumId3 = (album: SubsonicAlbumRow): SubsonicObject => {
   return {
     id: album.id,
     name: album.title,
+    sortName: album.sortTitle,
     artist: artistName,
     artistId: album.artists[0]?.id,
     coverArt: album.coverId === null ? undefined : album.id,
     songCount: album.trackCount,
     duration: seconds(album.durationMs),
+    playCount: album.playCount,
+    played: optional(album.lastPlayedAt),
     created: album.addedAt,
+    starred: optional(album.starredAt),
+    userRating: optional(album.userRating),
     year: optional(album.year),
     genre: optional(album.genre),
+    genres: album.genres.map((name) => ({ name })),
     musicBrainzId: optional(album.mbid),
     artists: album.artists.map((artist) => ({ id: artist.id, name: artist.name })),
     displayArtist: artistName,
     releaseTypes: [album.releaseType],
-    genres: album.genre === null ? [] : [{ name: album.genre }],
+    isCompilation: album.releaseType === "compilation",
+    releaseDate: releaseDateOf({ releaseDate: album.releaseDate, year: album.year }),
   };
 };
 
@@ -107,15 +174,47 @@ export const toAlbumDirectoryChild = (album: SubsonicAlbumRow): SubsonicObject =
   created: album.addedAt,
   albumId: album.id,
   artistId: album.artists[0]?.id,
+  playCount: album.playCount,
+  played: optional(album.lastPlayedAt),
+  starred: optional(album.starredAt),
+  userRating: optional(album.userRating),
 });
 
-export const toArtistId3 = (artist: ArtistDto): SubsonicObject => ({
+export const toArtistId3 = (
+  artist: ArtistDto,
+  annotations?: UserEntityAnnotations,
+): SubsonicObject => ({
   id: artist.id,
   name: artist.name,
+  sortName: artist.sortName,
   albumCount: artist.albumCount,
   coverArt: optional(artist.imageId),
   musicBrainzId: optional(artist.mbid),
-  sortName: artist.sortName,
+  starred: optional(annotations?.starredAt ?? null),
+  userRating: optional(annotations?.rating ?? null),
+});
+
+export const toArtist = (
+  artist: Pick<ArtistDto, "id" | "name">,
+  annotations?: UserEntityAnnotations,
+): SubsonicObject => ({
+  id: artist.id,
+  name: artist.name,
+  starred: optional(annotations?.starredAt ?? null),
+  userRating: optional(annotations?.rating ?? null),
+});
+
+export const toArtistDirectoryChild = (
+  artist: ArtistDto,
+  annotations?: UserEntityAnnotations,
+): SubsonicObject => ({
+  id: artist.id,
+  parent: String(MUSIC_FOLDER_ID),
+  isDir: true,
+  title: artist.name,
+  name: artist.name,
+  starred: optional(annotations?.starredAt ?? null),
+  userRating: optional(annotations?.rating ?? null),
 });
 
 const indexLetterOf = (sortName: string): string => {
@@ -129,11 +228,15 @@ const indexLetterOf = (sortName: string): string => {
 
 export const groupArtistsByLetter = (
   artists: ReadonlyArray<ArtistDto>,
+  annotations?: ReadonlyMap<string, UserEntityAnnotations>,
 ): ReadonlyArray<SubsonicObject> => {
   const groups = new Map<string, Array<SubsonicObject>>();
   for (const artist of artists) {
     const letter = indexLetterOf(artist.sortName.length > 0 ? artist.sortName : artist.name);
-    groups.set(letter, [...(groups.get(letter) ?? []), toArtistId3(artist)]);
+    groups.set(letter, [
+      ...(groups.get(letter) ?? []),
+      toArtistId3(artist, annotations?.get(artist.id)),
+    ]);
   }
   return [...groups.entries()]
     .sort(([left], [right]) => (left === "#" ? 1 : right === "#" ? -1 : left.localeCompare(right)))

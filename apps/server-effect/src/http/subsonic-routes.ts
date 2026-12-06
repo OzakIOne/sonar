@@ -10,7 +10,12 @@ import {
 } from "../subsonic/model.ts";
 import { HttpError } from "./problem.ts";
 import { respond } from "./respond.ts";
-import { publicSubsonicMethods, subsonicMethods } from "../subsonic/methods.ts";
+import {
+  emptySubsonicMethods,
+  publicSubsonicMethods,
+  refusedSubsonicMethods,
+  subsonicMethods,
+} from "../subsonic/methods.ts";
 import { subsonicFailure, subsonicFormatOf, subsonicOk } from "./subsonic-response.ts";
 
 const FORM_CONTENT_TYPE = "application/x-www-form-urlencoded";
@@ -75,15 +80,25 @@ const handleSubsonic = Effect.gen(function* () {
       secret: config.secret,
     });
     const method = Object.hasOwn(subsonicMethods, name) ? subsonicMethods[name] : undefined;
-    if (method === undefined) {
-      return yield* Effect.fail(
-        new SubsonicError({
-          code: SubsonicErrorCode.generic,
-          message: `Unsupported method: ${name}`,
-        }),
-      );
+    if (method !== undefined) {
+      return reply(yield* method({ params, user, config, request }));
     }
-    return reply(yield* method({ params, user, config, request }));
+    const empty = Object.hasOwn(emptySubsonicMethods, name)
+      ? emptySubsonicMethods[name]
+      : undefined;
+    if (empty !== undefined) return reply(empty());
+    const refused = Object.hasOwn(refusedSubsonicMethods, name)
+      ? refusedSubsonicMethods[name]
+      : undefined;
+    if (refused !== undefined) {
+      return yield* Effect.fail(new SubsonicError(refused));
+    }
+    return yield* Effect.fail(
+      new SubsonicError({
+        code: SubsonicErrorCode.generic,
+        message: `Unsupported method: ${name}`,
+      }),
+    );
   });
   const failure = (error: unknown) =>
     asSubsonicError(error).pipe(

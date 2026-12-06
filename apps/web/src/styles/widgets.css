@@ -277,6 +277,11 @@
 }
 .menu-item {
   display: block;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: left;
+  border: 0;
+  background: transparent;
   align-content: center;
   min-width: 0;
   min-height: var(--control-sm);

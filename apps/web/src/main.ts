@@ -4,6 +4,7 @@ import { Effect, Layer } from "effect";
 import { App } from "./app.ts";
 import { AppRoute } from "./app-route.ts";
 import { browserKeyValueStore } from "./lib/kvs.ts";
+import { queryPersistencePrefix } from "./lib/servers.ts";
 import { bootstrapSession } from "./lib/session.ts";
 import { initThemeMediaListener } from "./lib/theme.ts";
 import { toastsLayer } from "./lib/toast.ts";
@@ -38,7 +39,7 @@ const devTools =
     : Layer.empty;
 
 const persistence = QueryPersistence.layerKvs({
-  prefix: "sonar",
+  prefix: queryPersistencePrefix(),
   maxAge: "1 hour",
   version: "1",
 });

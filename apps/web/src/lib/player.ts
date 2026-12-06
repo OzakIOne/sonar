@@ -12,6 +12,7 @@ import { compactTrack, type CompactTrack, type PlayableTrack } from "./compact-t
 import { connectivity } from "./connectivity.ts";
 import { offline } from "./offline.ts";
 import { offlinePlaybackLocked } from "./offline-access.ts";
+import { isRemoteServer } from "./servers.ts";
 import { preload } from "./preload.ts";
 import { computePreloadWindow } from "./preload-window.ts";
 import {
@@ -860,6 +861,7 @@ connectivity.subscribe((next) => {
 const createDeck = (): AudioDeck | undefined => {
   if (typeof Audio === "undefined") return undefined;
   const created = new Audio();
+  if (isRemoteServer()) created.crossOrigin = "use-credentials";
   created.preload = "metadata";
   const deck: AudioDeck = {
     element: created,

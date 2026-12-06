@@ -1,6 +1,7 @@
 import type { AcquisitionProvider, AcquisitionStatus } from "@sonar/contract/domain";
 import { Effect, Option } from "effect";
 import { SqlClient } from "effect/sql";
+import { planAcquisitionTransition } from "../acquisition/lifecycle.ts";
 import { nowIso, uuidv7 } from "../ids.ts";
 
 export type { AcquisitionProvider, AcquisitionStatus };
@@ -86,10 +87,10 @@ export const insertRequest = (input: {
     return id;
   });
 
-export const updateRequest = (
+export const transitionRequest = (
   id: string,
   input: {
-    readonly status?: AcquisitionStatus;
+    readonly status: AcquisitionStatus;
     readonly progress?: number;
     readonly trackId?: string | null;
     readonly errorCode?: string | null;
@@ -97,14 +98,26 @@ export const updateRequest = (
 ) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
+    const existing = yield* getRequest(id);
+    if (Option.isNone(existing)) return false;
+    const current = existing.value;
+    const next = yield* planAcquisitionTransition({
+      from: current.status,
+      to: input.status,
+      currentProgress: current.progress,
+      ...(input.progress === undefined ? {} : { nextProgress: input.progress }),
+    });
+    const nextTrackId = input.trackId === undefined ? current.trackId : input.trackId;
+    const nextErrorCode = input.errorCode === undefined ? current.errorCode : input.errorCode;
     yield* sql`
       UPDATE acquisition_requests SET
-        status = COALESCE(${input.status ?? null}, status),
-        progress = COALESCE(${input.progress ?? null}, progress),
-        track_id = COALESCE(${input.trackId === undefined ? null : input.trackId}, track_id),
-        error_code = COALESCE(${input.errorCode === undefined ? null : input.errorCode}, error_code),
+        status = ${next.status},
+        progress = ${next.progress},
+        track_id = ${nextTrackId},
+        error_code = ${nextErrorCode},
         updated_at = ${nowIso()}
-      WHERE id = ${id}`;
+      WHERE id = ${id} AND status = ${current.status}`;
+    return true;
   });
 
 export const getRequest = (id: string) =>

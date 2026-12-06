@@ -5,6 +5,7 @@ import { HttpError, httpError } from "../http/problem.ts";
 import { uuidv7 } from "../ids.ts";
 import { scanLibrary } from "../library/scan.ts";
 import * as acquisitions from "../repositories/acquisitions.ts";
+import { isTerminalAcquisitionStatus } from "./lifecycle.ts";
 import { finishJob } from "../repositories/library.ts";
 import {
   discoverWithLocalProvider,
@@ -212,9 +213,11 @@ const runLidarrRequest = (input: {
   readonly providerId: string;
 }) =>
   Effect.gen(function* () {
-    yield* acquisitions.updateRequest(input.requestId, { status: "resolving", progress: 0.1 });
     const album = yield* findAlbum({ config: input.config, foreignAlbumId: input.providerId });
-    yield* acquisitions.updateRequest(input.requestId, { status: "downloading", progress: 0.3 });
+    yield* acquisitions.transitionRequest(input.requestId, {
+      status: "downloading",
+      progress: 0.3,
+    });
     yield* startAlbumAcquisition({
       config: input.config,
       foreignAlbumId: input.providerId,
@@ -250,7 +253,7 @@ const runLidarrRequest = (input: {
         httpError(503, "provider_unavailable", "Lidarr did not import the album in time"),
       );
     }
-    yield* acquisitions.updateRequest(input.requestId, { status: "importing", progress: 0.6 });
+    yield* acquisitions.transitionRequest(input.requestId, { status: "importing", progress: 0.6 });
     yield* scanLibrary();
     const track = yield* acquisitions.findTrackByAlbumAndArtist({
       album: album.title,
@@ -261,7 +264,7 @@ const runLidarrRequest = (input: {
         httpError(500, "import_failed", "Lidarr import was not found in the library"),
       );
     }
-    yield* acquisitions.updateRequest(input.requestId, {
+    yield* acquisitions.transitionRequest(input.requestId, {
       status: "done",
       progress: 1,
       trackId: track.value.id,
@@ -277,12 +280,17 @@ export const runAcquisition = (input: {
   Effect.gen(function* () {
     const fail = (code: string) =>
       Effect.gen(function* () {
-        yield* acquisitions.updateRequest(input.requestId, { status: "failed", errorCode: code });
+        const current = yield* acquisitions.getRequest(input.requestId);
+        if (current._tag === "Some" && isTerminalAcquisitionStatus(current.value.status)) {
+          return;
+        }
+        yield* acquisitions
+          .transitionRequest(input.requestId, { status: "failed", errorCode: code })
+          .pipe(Effect.catchTag("InvalidAcquisitionTransitionError", () => Effect.succeed(false)));
         yield* finishJob(input.jobId, "failed", { code }, code);
       });
 
     const run = Effect.gen(function* () {
-      yield* acquisitions.updateRequest(input.requestId, { status: "resolving", progress: 0.1 });
       const current = yield* acquisitions.getRequest(input.requestId);
       if (current._tag === "None") return;
       const request = current.value;
@@ -290,6 +298,11 @@ export const runAcquisition = (input: {
         yield* finishJob(input.jobId, "canceled", null, "canceled");
         return;
       }
+      if (isTerminalAcquisitionStatus(request.status)) return;
+      yield* acquisitions.transitionRequest(input.requestId, {
+        status: "resolving",
+        progress: 0.1,
+      });
       if (request.provider === "lidarr") {
         yield* runLidarrRequest({
           requestId: input.requestId,
@@ -304,7 +317,10 @@ export const runAcquisition = (input: {
         yield* finishJob(input.jobId, "canceled", null, "canceled");
         return;
       }
-      yield* acquisitions.updateRequest(input.requestId, { status: "downloading", progress: 0.3 });
+      yield* acquisitions.transitionRequest(input.requestId, {
+        status: "downloading",
+        progress: 0.3,
+      });
       const file = yield* fetchWithLocalProvider({
         providerId: entry.providerId,
         manifestPath: manifestOf(input.config),
@@ -314,7 +330,10 @@ export const runAcquisition = (input: {
         yield* finishJob(input.jobId, "canceled", null, "canceled");
         return;
       }
-      yield* acquisitions.updateRequest(input.requestId, { status: "importing", progress: 0.6 });
+      yield* acquisitions.transitionRequest(input.requestId, {
+        status: "importing",
+        progress: 0.6,
+      });
       yield* scanLibrary();
       const track = yield* acquisitions.findTrackBySourcePath(file.path);
       if (track._tag === "None") {
@@ -322,7 +341,7 @@ export const runAcquisition = (input: {
           httpError(500, "import_failed", "Acquired file was not imported"),
         );
       }
-      yield* acquisitions.updateRequest(input.requestId, {
+      yield* acquisitions.transitionRequest(input.requestId, {
         status: "done",
         progress: 1,
         trackId: track.value.id,
@@ -343,10 +362,10 @@ export const cancelAcquisition = (input: { readonly userId: string; readonly req
     const current = yield* acquisitions.getRequest(input.requestId);
     if (current._tag === "None") return null;
     const request = current.value;
-    if (request.status === "done" || request.status === "failed" || request.status === "canceled") {
+    if (isTerminalAcquisitionStatus(request.status)) {
       return { changed: false, request };
     }
-    yield* acquisitions.updateRequest(input.requestId, { status: "canceled" });
+    yield* acquisitions.transitionRequest(input.requestId, { status: "canceled" });
     if (request.jobId !== null) {
       yield* finishJob(request.jobId, "canceled", null, "canceled");
     }

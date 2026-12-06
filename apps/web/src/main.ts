@@ -22,6 +22,9 @@ const container = document.getElementById("app");
 if (container === null) throw new Error("Missing Sonar mount point");
 
 initThemeMediaListener();
+window.addEventListener("vite:preloadError", () => {
+  window.location.reload();
+});
 void bootstrapSession();
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   void navigator.serviceWorker.register("/sw.js").catch(() => undefined);

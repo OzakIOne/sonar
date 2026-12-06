@@ -10,7 +10,6 @@ import { ArtistDetailPage } from "./effect-pages/artist-detail.ts";
 import { ArtistsPage } from "./effect-pages/artists.ts";
 import { CommandPalette } from "./effect-pages/command-palette.ts";
 import { ContextMenu } from "./effect-pages/context-menu.ts";
-import { DiscoverPage } from "./effect-pages/discover.ts";
 import { HomePage } from "./effect-pages/home.ts";
 import { LibraryPage } from "./effect-pages/library.ts";
 import { LoginPage } from "./effect-pages/login.ts";
@@ -19,17 +18,28 @@ import { PlayerBar } from "./effect-pages/player-bar.ts";
 import { PluginSlot } from "./effect-pages/plugin-slots.ts";
 import { PlaylistDetailPage } from "./effect-pages/playlist-detail.ts";
 import { PlaylistsPage } from "./effect-pages/playlists.ts";
-import { HistoryPage } from "./effect-pages/history.ts";
-import { RecapPage } from "./effect-pages/recap.ts";
 import { recapYearOf } from "./lib/recap.ts";
-import { QueuePage } from "./effect-pages/queue.ts";
-import { RuleEditor } from "./effect-pages/rule-editor.ts";
 import { TagsPage } from "./effect-pages/tags.ts";
 import { ToastRegion } from "./effect-pages/toast-region.ts";
 import { inspectorPanel, setInspectorCollapsed } from "./lib/inspector-panel.ts";
 import { session, signOut } from "./lib/session.ts";
 import { isApple } from "./lib/shortcuts.ts";
 
+const DiscoverPage = Component.lazy("DiscoverPage", () =>
+  import("./effect-pages/discover.ts").then((module) => module.DiscoverPage),
+);
+const HistoryPage = Component.lazy("HistoryPage", () =>
+  import("./effect-pages/history.ts").then((module) => module.HistoryPage),
+);
+const QueuePage = Component.lazy("QueuePage", () =>
+  import("./effect-pages/queue.ts").then((module) => module.QueuePage),
+);
+const RecapPage = Component.lazy("RecapPage", () =>
+  import("./effect-pages/recap.ts").then((module) => module.RecapPage),
+);
+const RuleEditor = Component.lazy("RuleEditor", () =>
+  import("./effect-pages/rule-editor.ts").then((module) => module.RuleEditor),
+);
 const ImportsPage = Component.lazy("ImportsPage", () =>
   import("./effect-pages/imports.ts").then((module) => module.ImportsPage),
 );
@@ -425,18 +435,16 @@ export const App = Html.component({
                 ? null
                 : { userId: model.userId, version: model.sessionVersion },
           },
+          fallback: lazyFallback,
         }),
       Query: (value) =>
         QueryPage(h, {
           key: "query",
           props: value.search,
-          fallback: (result) =>
-            h.p
-              .class("muted")
-              .children(result._tag === "Failure" ? t("nav.loadFailed") : t("nav.loading")),
+          fallback: lazyFallback,
         }),
-      Queue: () => QueuePage(h, {}),
-      History: () => HistoryPage(h, {}),
+      Queue: () => QueuePage(h, { fallback: lazyFallback }),
+      History: () => HistoryPage(h, { fallback: lazyFallback }),
       Rooms: () => RoomsPage(h, { props: { viewerId: model.userId }, fallback: lazyFallback }),
       Room: ({ params }) =>
         RoomPage(h, {
@@ -463,45 +471,19 @@ export const App = Html.component({
         return RecapPage(h, {
           key: `recap-${year}`,
           props: { year, currentYear: now.getFullYear() },
+          fallback: lazyFallback,
         });
       },
-      Offline: () =>
-        OfflinePage(h, {
-          fallback: (result) =>
-            h.p
-              .class("muted")
-              .children(result._tag === "Failure" ? t("nav.loadFailed") : t("nav.loading")),
-        }),
-      Imports: () =>
-        ImportsPage(h, {
-          fallback: (result) =>
-            h.p
-              .class("muted")
-              .children(result._tag === "Failure" ? t("nav.loadFailed") : t("nav.loading")),
-        }),
-      Plugins: () =>
-        PluginsPage(h, {
-          fallback: (result) =>
-            h.p
-              .class("muted")
-              .children(result._tag === "Failure" ? t("nav.loadFailed") : t("nav.loading")),
-        }),
+      Offline: () => OfflinePage(h, { fallback: lazyFallback }),
+      Imports: () => ImportsPage(h, { fallback: lazyFallback }),
+      Plugins: () => PluginsPage(h, { fallback: lazyFallback }),
       Plugin: ({ params }) =>
         PluginDetailPage(h, {
           key: params.pluginId,
           props: params,
-          fallback: (result) =>
-            h.p
-              .class("muted")
-              .children(result._tag === "Failure" ? t("nav.loadFailed") : t("nav.loading")),
+          fallback: lazyFallback,
         }),
-      Settings: () =>
-        SettingsPage(h, {
-          fallback: (result) =>
-            h.p
-              .class("muted")
-              .children(result._tag === "Failure" ? t("nav.loadFailed") : t("nav.loading")),
-        }),
+      Settings: () => SettingsPage(h, { fallback: lazyFallback }),
       Login: () => LoginPage(h, {}),
       NotFound: () => h.p.class("muted").children(t("nav.notFound")),
     });
@@ -534,6 +516,7 @@ export const App = Html.component({
               RuleEditor(h, {
                 key: inspectorPlaylistId,
                 props: { playlistId: inspectorPlaylistId },
+                fallback: lazyFallback,
               }),
             ),
         );

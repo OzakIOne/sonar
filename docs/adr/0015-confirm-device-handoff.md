@@ -1,6 +1,6 @@
 # ADR-0015. Confirmer l'arrêt avant de transférer l'écoute
 
-Statut : décision produit validée. Le contrat HTTP et toute migration restent à relire avant fusion.
+Statut : accepté — implémenté sur `main` (lot P4, contrat OpenAPI 1.1.0+, migration `6_playback_handoff`).
 
 ## Contexte
 

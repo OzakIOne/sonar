@@ -1,6 +1,6 @@
 # ADR-0016. Garder la lecture du salon sur l'appareil hôte
 
-Statut : décision produit validée. La surface HTTP et toute migration restent à relire avant fusion.
+Statut : accepté le 6 décembre 2026 — implémenté sur `main` (lot P5, contrat OpenAPI 1.2.0, migration `8_social_rooms` validée).
 
 ## Contexte
 

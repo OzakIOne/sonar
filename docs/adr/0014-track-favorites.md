@@ -1,6 +1,6 @@
 # ADR-0014. Les favoris appartiennent au compte
 
-Statut : proposé. Le schéma public, le retrait du filtre et la migration requièrent une revue humaine avant fusion.
+Statut : accepté — implémenté sur `main` (favoris par compte, filtre `special:favorite`).
 
 ## Contexte
 

@@ -21,6 +21,7 @@ export interface ServerConfigShape {
   readonly acquisitionManifestPath: string;
   readonly apiToken: string;
   readonly trustedProxies: ReadonlyArray<IpNetwork.IpNetwork>;
+  readonly allowedOrigins: ReadonlyArray<string>;
   readonly publicOrigin: string | undefined;
   readonly maxBodyBytes: number;
   readonly lidarrUrl: string;
@@ -159,6 +160,25 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
         }),
       );
     }
+    const rawAllowedOrigins = yield* Config.String("SONAR_ALLOWED_ORIGINS").pipe(
+      Config.withDefault(""),
+    );
+    const parsedAllowedOrigins: Array<string> = [];
+    for (const entry of rawAllowedOrigins
+      .split(",")
+      .map((part) => part.trim())
+      .filter((part) => part.length > 0)) {
+      const origin = parsePublicOrigin(entry);
+      if (Option.isNone(origin)) {
+        return yield* Effect.fail(
+          new ServerConfigError({
+            message: `SONAR_ALLOWED_ORIGINS contains invalid origin: ${entry}`,
+          }),
+        );
+      }
+      parsedAllowedOrigins.push(origin.value);
+    }
+    const allowedOrigins = overrides?.allowedOrigins ?? parsedAllowedOrigins;
     const maxBodyBytes = yield* Config.Int("SONAR_MAX_BODY_BYTES").pipe(
       Config.withDefault(DEFAULT_MAX_BODY_BYTES),
     );
@@ -246,6 +266,7 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
       builtAt,
       prototypesEnabled: prototypesFlag === "1",
       trustedProxies: trustedProxies.success,
+      allowedOrigins,
       publicOrigin: Option.getOrUndefined(publicOrigin),
       maxBodyBytes,
       ...overrides,

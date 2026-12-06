@@ -30,6 +30,20 @@ import { SubsonicNowPlaying } from "../subsonic/now-playing.ts";
 import { limitRequestBody } from "./body-limit.ts";
 import { forwardedClientAddress } from "./trusted-proxies.ts";
 
+const corsLayer = Layer.unwrap(
+  Effect.map(ServerConfig, (config) =>
+    config.allowedOrigins.length === 0
+      ? Layer.empty
+      : HttpRouter.cors({
+          allowedOrigins: config.allowedOrigins,
+          allowedMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+          allowedHeaders: ["Content-Type", "X-Sonar-CSRF", "Authorization"],
+          credentials: true,
+          maxAge: 86400,
+        }),
+  ),
+);
+
 const requestPolicyLayer = HttpRouter.middleware(
   Effect.gen(function* () {
     const config = yield* ServerConfig;
@@ -70,7 +84,10 @@ export const makeAppLayer = (_options: AppOptions) =>
           socialRoutes,
         ),
       ),
-      Layer.merge(Layer.merge(subsonicSettingsRoutes, subsonicRoutes), requestPolicyLayer),
+      Layer.merge(
+        Layer.merge(subsonicSettingsRoutes, subsonicRoutes),
+        Layer.merge(requestPolicyLayer, corsLayer),
+      ),
     ),
   );
 

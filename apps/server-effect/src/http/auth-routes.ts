@@ -46,6 +46,15 @@ const UpdateUserRequest = Schema.Struct({
   password: Schema.optional(Schema.String),
 });
 
+const cookieOptions = (config: ServerConfigShape) => {
+  const crossOrigin = config.allowedOrigins.length > 0;
+  return {
+    secure: crossOrigin || config.secureCookies,
+    sameSite: crossOrigin ? ("none" as const) : ("lax" as const),
+    path: "/",
+  };
+};
+
 const withSession = (
   response: HttpServerResponse.HttpServerResponse,
   config: ServerConfigShape,
@@ -53,23 +62,20 @@ const withSession = (
 ) =>
   Effect.gen(function* () {
     const csrfToken = deriveCsrfToken(config.secret, token);
+    const base = cookieOptions(config);
     const withSessionCookie = yield* HttpServerResponse.setCookie(
       response,
       config.sessionCookie,
       token,
       {
         httpOnly: true,
-        secure: config.secureCookies,
-        sameSite: "lax",
-        path: "/",
+        ...base,
         maxAge: Duration.millis(config.sessionTtlMs),
       },
     );
     return yield* HttpServerResponse.setCookie(withSessionCookie, config.csrfCookie, csrfToken, {
       httpOnly: false,
-      secure: config.secureCookies,
-      sameSite: "lax",
-      path: "/",
+      ...base,
     });
   });
 
@@ -292,7 +298,7 @@ export const logoutRoute = HttpRouter.add(
       return yield* HttpServerResponse.expireCookie(
         HttpServerResponse.empty({ status: 204 }),
         config.sessionCookie,
-        { httpOnly: true, secure: config.secureCookies, sameSite: "lax", path: "/" },
+        { httpOnly: true, ...cookieOptions(config) },
       );
     }),
   ),

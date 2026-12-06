@@ -62,17 +62,24 @@ export class AddToPlaylist extends Command.Service<AddToPlaylist>()(
       playlistId: Schema.String,
       name: Schema.String,
       trackId: Schema.String,
+      trackIds: Schema.optional(Schema.Array(Schema.String)),
       origin: PlaylistItemOrigin,
     },
     success: PlaylistPickerMessage,
     invalidates: playlistsChanged,
   },
 ) {
-  static readonly layer = this.toLayer(({ playlistId, name, trackId, origin }) =>
-    Effect.tryPromise({
-      try: () => api.playlists.addItem(playlistId, { trackId, origin }),
-      catch: (cause) => cause,
-    }).pipe(
+  static readonly layer = this.toLayer(({ playlistId, name, trackId, trackIds, origin }) => {
+    const ids = trackIds !== undefined && trackIds.length > 0 ? trackIds : [trackId];
+    return Effect.forEach(
+      ids,
+      (id) =>
+        Effect.tryPromise({
+          try: () => api.playlists.addItem(playlistId, { trackId: id, origin }),
+          catch: (cause) => cause,
+        }),
+      { discard: true },
+    ).pipe(
       Effect.match({
         onSuccess: () =>
           PlaylistPickerMessage.CompletedAction({
@@ -85,22 +92,31 @@ export class AddToPlaylist extends Command.Service<AddToPlaylist>()(
             tone: "danger",
           }),
       }),
-    ),
-  );
+    );
+  });
 }
 
 export class CreatePlaylistWith extends Command.Service<CreatePlaylistWith>()(
   "playlistPicker/CreatePlaylistWith",
   {
-    args: { name: Schema.String, trackId: Schema.String },
+    args: {
+      name: Schema.String,
+      trackId: Schema.String,
+      trackIds: Schema.optional(Schema.Array(Schema.String)),
+    },
     success: PlaylistPickerMessage,
     invalidates: playlistsChanged,
   },
 ) {
-  static readonly layer = this.toLayer(({ name, trackId }) =>
-    Effect.tryPromise({
+  static readonly layer = this.toLayer(({ name, trackId, trackIds }) => {
+    const ids = trackIds !== undefined && trackIds.length > 0 ? trackIds : [trackId];
+    return Effect.tryPromise({
       try: () =>
-        api.playlists.create({ name, mode: "manual", items: [{ trackId, origin: "manual" }] }),
+        api.playlists.create({
+          name,
+          mode: "manual",
+          items: ids.map((id) => ({ trackId: id, origin: "manual" })),
+        }),
       catch: (cause) => cause,
     }).pipe(
       Effect.match({
@@ -112,13 +128,18 @@ export class CreatePlaylistWith extends Command.Service<CreatePlaylistWith>()(
             tone: "danger",
           }),
       }),
-    ),
-  );
+    );
+  });
 }
 
 export const PlaylistPicker = Html.component({
   name: "PlaylistPicker",
-  props: Schema.Struct({ trackId: Schema.String, title: Schema.String, open: Schema.Boolean }),
+  props: Schema.Struct({
+    trackId: Schema.String,
+    trackIds: Schema.optional(Schema.Array(Schema.String)),
+    title: Schema.String,
+    open: Schema.Boolean,
+  }),
   model: Schema.Struct({ newPlaylistName: Schema.String, filter: Schema.String }),
   message: PlaylistPickerMessage,
   events: PlaylistPickerEvents,
@@ -134,7 +155,8 @@ export const PlaylistPicker = Html.component({
         const closed = $.evolve({ newPlaylistName: "", filter: "" }).emit(
           PlaylistPickerEvents.Closed(),
         );
-        if ($.props.trackId === "") return closed;
+        const ids = $.props.trackIds;
+        if ($.props.trackId === "" && (ids === undefined || ids.length === 0)) return closed;
         const playlists = AsyncResult.isSuccess($.queries.playlists)
           ? $.queries.playlists.value.items
           : [];
@@ -148,6 +170,7 @@ export const PlaylistPicker = Html.component({
             playlistId,
             name: playlist?.name ?? "",
             trackId: $.props.trackId,
+            ...(ids !== undefined && ids.length > 0 ? { trackIds: ids } : {}),
             origin,
           }),
         );
@@ -158,10 +181,17 @@ export const PlaylistPicker = Html.component({
         const closed = $.evolve({ newPlaylistName: "", filter: "" }).emit(
           PlaylistPickerEvents.Closed(),
         );
-        if ($.props.trackId === "") return closed;
+        const ids = $.props.trackIds;
+        if ($.props.trackId === "" && (ids === undefined || ids.length === 0)) return closed;
         const trimmed = $.model.newPlaylistName.trim();
         const name = trimmed.length > 0 ? trimmed : t("track.menu.newPlaylist");
-        return closed.run(CreatePlaylistWith.make({ name, trackId: $.props.trackId }));
+        return closed.run(
+          CreatePlaylistWith.make({
+            name,
+            trackId: $.props.trackId,
+            ...(ids !== undefined && ids.length > 0 ? { trackIds: ids } : {}),
+          }),
+        );
       },
       RequestedClose: ($) =>
         $.evolve({ newPlaylistName: "", filter: "" }).emit(PlaylistPickerEvents.Closed()),

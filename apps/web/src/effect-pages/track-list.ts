@@ -88,6 +88,12 @@ export const TrackListMessage = UiSchema.TaggedEnum({
   PickedMenuItem: { value: Schema.String },
   RequestedClosePlaylists: {},
   ClickedCloseTags: {},
+  ToggledCheck: { index: Schema.Number, shift: Schema.Boolean },
+  ClickedSelectAll: {},
+  ClickedClearSelection: {},
+  ClickedBulkPlay: {},
+  ClickedBulkEnqueue: {},
+  ClickedBulkPlaylist: {},
   ChangedNowPlaying: { trackId: Schema.NullOr(Schema.String), playing: Schema.Boolean },
   ChangedOffline: { trackIds: Schema.Array(Schema.String) },
   CompletedAction: { message: Schema.String, tone: ToastTone },
@@ -96,8 +102,11 @@ export const TrackListMessage = UiSchema.TaggedEnum({
 const TrackListModel = Schema.Struct({
   menuTrackId: Schema.String,
   playlistTrackId: Schema.String,
+  bulkPlaylistOpen: Schema.Boolean,
   taggingTrackId: Schema.String,
   selected: Schema.Number,
+  checkedIds: Schema.Array(Schema.String),
+  anchorIndex: Schema.Number,
   focusRequested: Schema.Boolean,
   nowPlayingId: Schema.NullOr(Schema.String),
   playing: Schema.Boolean,
@@ -113,6 +122,23 @@ const TrackListProps = Schema.Struct({
 
 const done = (message: string, tone: typeof ToastTone.Type = "neutral") =>
   TrackListMessage.CompletedAction({ message, tone });
+
+export const EnqueueTracks = Command.make(
+  "trackList/EnqueueTracks",
+  { args: { tracks: Tracks } },
+  ({ tracks }) =>
+    Effect.sync(() => {
+      for (const track of tracks) enqueue(track);
+      return done(
+        plural({
+          count: tracks.length,
+          one: "track.toast.queuedMany.one",
+          other: "track.toast.queuedMany.other",
+        }),
+        "success",
+      );
+    }),
+);
 
 export const QueueTrack = Command.make(
   "trackList/QueueTrack",
@@ -232,20 +258,29 @@ const menuItems = (options: {
 };
 
 const closedMenu = { menuTrackId: "" };
-const closedPlaylistPicker = { playlistTrackId: "" };
+const closedPlaylistPicker = { playlistTrackId: "", bulkPlaylistOpen: false };
 
 export const TrackList = Html.component({
   name: "TrackList",
   props: TrackListProps,
   model: TrackListModel,
   message: TrackListMessage,
-  restore: (model) => ({ ...model, ...closedMenu, ...closedPlaylistPicker, focusRequested: false }),
+  restore: (model) => ({
+    ...model,
+    ...closedMenu,
+    ...closedPlaylistPicker,
+    checkedIds: [],
+    anchorIndex: -1,
+    focusRequested: false,
+  }),
 }).make({
   init: () => ({
     ...closedMenu,
     ...closedPlaylistPicker,
     taggingTrackId: "",
     selected: -1,
+    checkedIds: [],
+    anchorIndex: -1,
     focusRequested: false,
     nowPlayingId: null,
     playing: false,
@@ -327,6 +362,47 @@ export const TrackList = Html.component({
     },
     RequestedClosePlaylists: ($) => $.evolve(closedPlaylistPicker),
     ClickedCloseTags: ($) => $.evolve({ taggingTrackId: "" }),
+    ToggledCheck: ($, { index, shift }) => {
+      const track = $.props.tracks[index];
+      if (track === undefined) return $.model;
+      const current = new Set($.model.checkedIds);
+      if (shift && $.model.anchorIndex >= 0 && $.model.anchorIndex < $.props.tracks.length) {
+        const start = Math.min($.model.anchorIndex, index);
+        const end = Math.max($.model.anchorIndex, index);
+        for (let cursor = start; cursor <= end; cursor += 1) {
+          const item = $.props.tracks[cursor];
+          if (item !== undefined) current.add(item.id);
+        }
+        return $.evolve({ checkedIds: [...current], anchorIndex: index });
+      }
+      if (current.has(track.id)) current.delete(track.id);
+      else current.add(track.id);
+      return $.evolve({ checkedIds: [...current], anchorIndex: index });
+    },
+    ClickedSelectAll: ($) =>
+      $.evolve({
+        checkedIds: $.props.tracks.map((track) => track.id),
+        anchorIndex: $.props.tracks.length > 0 ? 0 : -1,
+      }),
+    ClickedClearSelection: ($) => $.evolve({ checkedIds: [], anchorIndex: -1 }),
+    ClickedBulkPlay: ($) => {
+      const checked = $.props.tracks.filter((track) => $.model.checkedIds.includes(track.id));
+      if (checked.length === 0) return $.model;
+      return $.evolve({ checkedIds: [], anchorIndex: -1 }).run(
+        PlayTracks.make({ tracks: checked, start: 0, shuffle: false }),
+      );
+    },
+    ClickedBulkEnqueue: ($) => {
+      const checked = $.props.tracks.filter((track) => $.model.checkedIds.includes(track.id));
+      if (checked.length === 0) return $.model;
+      return $.evolve({ checkedIds: [], anchorIndex: -1 }).run(
+        EnqueueTracks.make({ tracks: checked }),
+      );
+    },
+    ClickedBulkPlaylist: ($) =>
+      $.model.checkedIds.length === 0
+        ? $.model
+        : $.evolve({ ...closedMenu, playlistTrackId: "", bulkPlaylistOpen: true }),
     ChangedNowPlaying: ($, { trackId, playing }) => $.evolve({ nowPlayingId: trackId, playing }),
     ChangedOffline: ($, { trackIds }) => $.evolve({ offlineIds: trackIds }),
     CompletedAction: ($, { message, tone }) => $.run(ShowToast.make({ message, tone })),
@@ -352,6 +428,16 @@ export const TrackList = Html.component({
           if (hasOpenDialog()) return undefined;
           if (key === "j") return TrackListMessage.PressedMove({ delta: 1 });
           if (key === "k") return TrackListMessage.PressedMove({ delta: -1 });
+          return undefined;
+        },
+        { preventDefault: true },
+      ),
+    model.checkedIds.length > 0 &&
+      HtmlSubscription.onDocument(
+        "keydown",
+        ({ key, defaultPrevented, modal }) => {
+          if (defaultPrevented || modal || hasOpenDialog()) return undefined;
+          if (key === "Escape") return TrackListMessage.ClickedClearSelection();
           return undefined;
         },
         { preventDefault: true },
@@ -384,10 +470,55 @@ export const TrackList = Html.component({
         RequestedOpen: ({ triggerId }) => TrackListMessage.RequestedOpenMenu({ triggerId }),
         RequestedClose: () => TrackListMessage.RequestedCloseMenu(),
       },
-      view: (menu) =>
-        h.div.class("track-list-host").children(
+      view: (menu) => {
+        const checkedTrackIds = tracks
+          .filter((track) => model.checkedIds.includes(track.id))
+          .map((track) => track.id);
+        const bulkTitle = plural({
+          count: checkedTrackIds.length,
+          one: "track.bulk.count.one",
+          other: "track.bulk.count.other",
+        });
+        return h.div.class("track-list-host").children(
+          checkedTrackIds.length > 0 &&
+            h.div
+              .class("bulk-bar")
+              .attrs({ role: "region", "aria-label": bulkTitle })
+              .children(
+                h.span.class("bulk-bar-count").children(bulkTitle),
+                h.div
+                  .class("bulk-bar-actions")
+                  .children(
+                    h.button
+                      .attr("type", "button")
+                      .class("btn", "btn-primary", "btn-sm")
+                      .on("click", TrackListMessage.ClickedBulkPlay())
+                      .children(t("track.bulk.playNow")),
+                    h.button
+                      .attr("type", "button")
+                      .class("btn", "btn-secondary", "btn-sm")
+                      .on("click", TrackListMessage.ClickedBulkEnqueue())
+                      .children(t("track.bulk.enqueue")),
+                    h.button
+                      .attr("type", "button")
+                      .class("btn", "btn-secondary", "btn-sm")
+                      .on("click", TrackListMessage.ClickedBulkPlaylist())
+                      .children(t("track.bulk.playlist")),
+                    checkedTrackIds.length < tracks.length &&
+                      h.button
+                        .attr("type", "button")
+                        .class("btn", "btn-ghost", "btn-sm")
+                        .on("click", TrackListMessage.ClickedSelectAll())
+                        .children(t("track.bulk.selectAll")),
+                    h.button
+                      .attr("type", "button")
+                      .class("btn", "btn-ghost", "btn-sm")
+                      .on("click", TrackListMessage.ClickedClearSelection())
+                      .children(t("track.bulk.clear")),
+                  ),
+              ),
           h.div
-            .class("track-list")
+            .class("track-list", checkedTrackIds.length > 0 && "track-list--selecting")
             .attrs({ role: "list", "aria-label": h.props.label })
             .children(
               tracks.flatMap((track, index) => {
@@ -401,9 +532,10 @@ export const TrackList = Html.component({
                     : track.version;
                 const hasArtists = track.artists.length > 0;
                 const hasAlbum = h.props.showAlbum && track.albumTitle.length > 0;
+                const checked = model.checkedIds.includes(track.id);
                 const rowBase = h.div
                   .key(track.id)
-                  .class("track-row")
+                  .class("track-row", checked && "track-row--checked")
                   .attrs({
                     role: "listitem",
                     tabindex: index === focusIndex ? "0" : "-1",
@@ -436,6 +568,14 @@ export const TrackList = Html.component({
                       )
                     : rowBase
                 ).children(
+                  h.input
+                    .class("track-check")
+                    .attrs({
+                      type: "checkbox",
+                      "aria-label": t("track.select", { title: track.title }),
+                    })
+                    .checked(checked)
+                    .on("click", ({ shift }) => TrackListMessage.ToggledCheck({ index, shift })),
                   h.div.class("track-art").children(
                     CoverArt(h, {
                       kind: "album",
@@ -597,13 +737,19 @@ export const TrackList = Html.component({
           PlaylistPicker(h, {
             key: "playlist-picker",
             props: {
-              trackId: playlistTrack?.id ?? "",
-              title: playlistTrack?.title ?? "",
-              open: playlistTrack !== undefined,
+              trackId: model.bulkPlaylistOpen
+                ? (checkedTrackIds[0] ?? "")
+                : (playlistTrack?.id ?? ""),
+              ...(model.bulkPlaylistOpen ? { trackIds: checkedTrackIds } : {}),
+              title: model.bulkPlaylistOpen ? bulkTitle : (playlistTrack?.title ?? ""),
+              open: model.bulkPlaylistOpen
+                ? checkedTrackIds.length > 0
+                : playlistTrack !== undefined,
             },
             onEmit: { Closed: () => TrackListMessage.RequestedClosePlaylists() },
           }),
-        ),
+        );
+      },
     });
   },
 });

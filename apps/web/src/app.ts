@@ -18,6 +18,7 @@ import { PlayerBar } from "./effect-pages/player-bar.ts";
 import { PluginSlot } from "./effect-pages/plugin-slots.ts";
 import { PlaylistDetailPage } from "./effect-pages/playlist-detail.ts";
 import { PlaylistsPage } from "./effect-pages/playlists.ts";
+import { ServerSwitcher } from "./effect-pages/server-switcher.ts";
 import { recapYearOf } from "./lib/recap.ts";
 import { TagsPage } from "./effect-pages/tags.ts";
 import { ToastRegion } from "./effect-pages/toast-region.ts";
@@ -381,6 +382,7 @@ export const App = Html.component({
               .children(railFooter.map(navLink)),
             PluginSlot(h, { props: { slot: "sidebar.footer" } }),
           ),
+        ServerSwitcher(h, { key: "rail-server-switcher" }),
         h.div
           .class("rail-user")
           .children(

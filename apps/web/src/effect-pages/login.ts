@@ -6,6 +6,7 @@ import { AsyncResult } from "effect/reactivity";
 import { AppRoute } from "../app-route.ts";
 import { signIn, signUp } from "../lib/session.ts";
 import { ApiFailure, AuthStatusQuery, apiFailure, loginLayer } from "./queries.ts";
+import { ServerSwitcher } from "./server-switcher.ts";
 
 const t = createTranslator("fr");
 
@@ -250,6 +251,9 @@ const LoginPageNoDeps = LoginPageDef.make({
                     .children(setup ? t("auth.setup.submit") : t("auth.signIn")),
                 ),
             ),
+          h.div
+            .class("login-server-row")
+            .children(ServerSwitcher(h, { key: "login-server-switcher" })),
         ),
     );
   },

@@ -37,30 +37,7 @@ jobs:
           cache: pnpm
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: pnpm install --frozen-lockfile
-      - run: pnpm conformance:fixtures
-      - name: Start backend
-        run: |
-          mkdir -p /tmp/sonar-ci/library /tmp/sonar-ci/cache /tmp/sonar-ci/inbox
-          cp -R packages/conformance/fixtures/library/. /tmp/sonar-ci/inbox/
-          SONAR_DATA_DIR=/tmp/sonar-ci \
-          SONAR_DB_PATH=/tmp/sonar-ci/sonar.db \
-          SONAR_INBOX_DIR=/tmp/sonar-ci/inbox \
-          SONAR_ACQUISITION_MANIFEST="$PWD/packages/conformance/fixtures/acquisition/manifest.json" \
-          SONAR_IMPORT_DIR="$PWD/packages/conformance/fixtures/import" \
-          SONAR_SCROBBLE_OFFLINE=1 \
-          SONAR_LIBRARY_DIR=/tmp/sonar-ci/library \
-          SONAR_CACHE_DIR=/tmp/sonar-ci/cache \
-          SONAR_PORT=8080 \
-          nohup node apps/server-effect/src/main.ts > /tmp/sonar-ci/server.log 2>&1 &
-          for attempt in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8080/health > /dev/null; then exit 0; fi
-            sleep 2
-          done
-          cat /tmp/sonar-ci/server.log
-          exit 1
-      - run: SONAR_BASE_URL=http://127.0.0.1:8080 pnpm conformance
-      - if: failure()
-        run: cat /tmp/sonar-ci/server.log
+      - run: pnpm conformance
 
   e2e:
     runs-on: ubuntu-latest

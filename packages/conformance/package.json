@@ -7,7 +7,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "start": "node src/main.ts",
+    "start": "node src/run.ts",
     "fixtures": "node src/fixtures.ts",
     "typecheck": "tsc -p tsconfig.json",
     "generate-library": "node src/generate-library.ts",

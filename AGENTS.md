@@ -75,7 +75,7 @@ Une tâche n'est finie que si ces commandes passent, dans cet ordre :
 
 ```bash
 pnpm check         # lint sur quatre couches, typecheck, tests, fmt, contrat
-pnpm conformance   # les deux backends contre le contrat
+pnpm conformance   # conformité Effect jetable par défaut (ou SONAR_BASE_URL=<url> pour Go/externe)
 ```
 
 - `pnpm check` enchaîne les quatre couches de lint fixées par [ADR-0024](docs/adr/0024-lint-effect-quatre-couches.md) — structurel (`lint:effect:ast`), sémantique (`lint:effect`), typé (`lint:effect:tsgo`), anti-slop (`lint`) — puis le typage, Vitest et les fixtures de règles, le format et le contrat. Détail des règles et des versions épinglées dans [tools/oxlint/README.md](tools/oxlint/README.md).

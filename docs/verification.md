@@ -61,25 +61,13 @@ La conformité Effect passe 35 contrôles sur 35 sur une base isolée, dont l'é
 
 ## Conformance (juge du contrat)
 
-Démarrez un backend de test sur un port libre, avec une base neuve. N'utilisez pas l'adresse de l'instance déployée : la suite écrit des données de test.
+Sans `SONAR_BASE_URL`, `pnpm conformance` génère les fixtures, démarre un backend Effect jetable sur un port libre avec un dossier temporaire isolé, lance toute la suite puis arrête le serveur et supprime le dossier temporaire :
 
 ```bash
-pnpm conformance:fixtures
-conf_dir=$(mktemp -d "${TMPDIR:-/tmp}/sonar-conf.XXXXXX")
-mkdir -p "$conf_dir"/{inbox,library,cache}
-cp -R packages/conformance/fixtures/library/. "$conf_dir/inbox/"
-SONAR_DATA_DIR="$conf_dir" SONAR_DB_PATH="$conf_dir/sonar.db" \
-SONAR_INBOX_DIR="$conf_dir/inbox" \
-SONAR_ACQUISITION_MANIFEST="$PWD/packages/conformance/fixtures/acquisition/manifest.json" \
-SONAR_IMPORT_DIR="$PWD/packages/conformance/fixtures/import" \
-SONAR_SCROBBLE_OFFLINE=1 \
-SONAR_LIBRARY_DIR="$conf_dir/library" SONAR_CACHE_DIR="$conf_dir/cache" \
-SONAR_PORT=19320 node apps/server-effect/src/main.ts
+pnpm conformance
 ```
 
-Les scénarios P5 ont besoin de deux comptes membres en plus du propriétaire. La suite les crée par `POST /api/v1/users` avec la session du propriétaire, après les contrôles des comptes famille (A2).
-
-Dans un second terminal, lancez la suite contre ce backend de test :
+Pour viser un autre backend de test (par exemple l'arène Go), passez `SONAR_BASE_URL` vers une instance jetable — jamais vers l'instance déployée (la suite écrit des données de test) :
 
 ```bash
 SONAR_BASE_URL=http://127.0.0.1:19320 pnpm conformance

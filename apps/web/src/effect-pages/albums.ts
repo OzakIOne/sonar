@@ -113,16 +113,38 @@ const visibleAlbumsOf = (
   });
 };
 
+const AlbumsPageProps = Schema.Struct({
+  q: Schema.optional(Schema.String),
+  sort: Schema.optional(Schema.String),
+});
+
+const patchAlbumsSearch = (filter: string, sort: AlbumSort) => {
+  const q = filter.trim().length > 0 ? filter : undefined;
+  const sortParam = sort === "title" ? undefined : sort;
+  return Router.patchSearch(
+    AppRoute,
+    AppRoute.Albums({ search: { q, sort: sortParam } }),
+    { q, sort: sortParam },
+    { history: "replace" },
+  ).pipe(Command.asNoop);
+};
+
 const AlbumsPageNoDeps = Html.component({
   name: "AlbumsPage",
   restore: (model) => ({ ...model, focusRequested: false }),
+  props: AlbumsPageProps,
   model: AlbumsPageModel,
   message: AlbumsPageMessage,
   queries: {
     albums: { query: ListAlbums, args: () => albumsArgs },
   },
 }).make({
-  init: () => ({ selected: -1, focusRequested: false, filter: "", sort: "title" as const }),
+  init: ($) => ({
+    selected: -1,
+    focusRequested: false,
+    filter: $.props.q ?? "",
+    sort: parseAlbumSort($.props.sort ?? ""),
+  }),
   update: {
     PressedNext: ($) => {
       const total = visibleAlbumsOf(
@@ -156,8 +178,14 @@ const AlbumsPageNoDeps = Html.component({
         ),
       );
     },
-    UpdatedFilter: ($, { filter }) => $.evolve({ filter, selected: -1, focusRequested: false }),
-    SelectedSort: ($, { sort }) => $.evolve({ sort, selected: -1, focusRequested: false }),
+    UpdatedFilter: ($, { filter }) =>
+      $.evolve({ filter, selected: -1, focusRequested: false }).run(
+        patchAlbumsSearch(filter, $.model.sort),
+      ),
+    SelectedSort: ($, { sort }) =>
+      $.evolve({ sort, selected: -1, focusRequested: false }).run(
+        patchAlbumsSearch($.model.filter, sort),
+      ),
     ClickedPlayAlbum: ($, { albumId, title }) =>
       $.run(
         PlayAlbum.make({ albumId }).pipe(

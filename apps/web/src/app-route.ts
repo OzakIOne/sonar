@@ -10,11 +10,25 @@ export const AppRoute = Route.union({
       tagId: Schema.optional(Schema.String),
     },
   }),
-  Albums: Route.make("/albums"),
+  Albums: Route.make("/albums", {
+    search: {
+      q: Schema.optional(Schema.String),
+      sort: Schema.optional(Schema.String),
+    },
+  }),
   Album: Route.make("/albums/:albumId", { params: { albumId: Schema.String } }),
-  Artists: Route.make("/artists"),
+  Artists: Route.make("/artists", {
+    search: {
+      q: Schema.optional(Schema.String),
+      sort: Schema.optional(Schema.String),
+    },
+  }),
   Artist: Route.make("/artists/:artistId", { params: { artistId: Schema.String } }),
-  Tags: Route.make("/tags"),
+  Tags: Route.make("/tags", {
+    search: {
+      q: Schema.optional(Schema.String),
+    },
+  }),
   Playlists: Route.make("/playlists"),
   Playlist: Route.make("/playlists/:playlistId", { params: { playlistId: Schema.String } }),
   Discover: Route.make("/discover"),

@@ -95,16 +95,38 @@ const visibleArtistsOf = (
   });
 };
 
+const ArtistsPageProps = Schema.Struct({
+  q: Schema.optional(Schema.String),
+  sort: Schema.optional(Schema.String),
+});
+
+const patchArtistsSearch = (filter: string, sort: ArtistSort) => {
+  const q = filter.trim().length > 0 ? filter : undefined;
+  const sortParam = sort === "name" ? undefined : sort;
+  return Router.patchSearch(
+    AppRoute,
+    AppRoute.Artists({ search: { q, sort: sortParam } }),
+    { q, sort: sortParam },
+    { history: "replace" },
+  ).pipe(Command.asNoop);
+};
+
 const ArtistsPageNoDeps = Html.component({
   name: "ArtistsPage",
   restore: (model) => ({ ...model, focusRequested: false }),
+  props: ArtistsPageProps,
   model: ArtistsPageModel,
   message: ArtistsPageMessage,
   queries: {
     artists: { query: ListArtists, args: () => artistsArgs },
   },
 }).make({
-  init: () => ({ selected: -1, focusRequested: false, filter: "", sort: "name" as const }),
+  init: ($) => ({
+    selected: -1,
+    focusRequested: false,
+    filter: $.props.q ?? "",
+    sort: parseArtistSort($.props.sort ?? ""),
+  }),
   update: {
     PressedNext: ($) => {
       const total = visibleArtistsOf(
@@ -138,8 +160,14 @@ const ArtistsPageNoDeps = Html.component({
         ),
       );
     },
-    UpdatedFilter: ($, { filter }) => $.evolve({ filter, selected: -1, focusRequested: false }),
-    SelectedSort: ($, { sort }) => $.evolve({ sort, selected: -1, focusRequested: false }),
+    UpdatedFilter: ($, { filter }) =>
+      $.evolve({ filter, selected: -1, focusRequested: false }).run(
+        patchArtistsSearch(filter, $.model.sort),
+      ),
+    SelectedSort: ($, { sort }) =>
+      $.evolve({ sort, selected: -1, focusRequested: false }).run(
+        patchArtistsSearch($.model.filter, sort),
+      ),
     ClickedRetry: ($) => $.run(RetryArtists.make({})),
   },
   subscriptions: ({ model }) => [

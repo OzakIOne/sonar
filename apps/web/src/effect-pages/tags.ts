@@ -1,10 +1,11 @@
-import { Command, Component, Mount, Query, UiSchema } from "@effect/ui";
+import { Command, Component, Mount, Query, Router, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import type { SonarClient } from "@sonar/api-client";
 import { SonarApiError } from "@sonar/api-client";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
+import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
 import { countLabel, facetLabel, plural } from "../lib/format.ts";
 import { autoAliasesForTag, slugifyTag } from "../lib/tag-helpers.ts";
@@ -246,6 +247,20 @@ export const FocusCreateInput = Mount.make("FocusCreateTagInput", {}, (input: HT
   Effect.sync(() => input.focus()).pipe(Effect.as(Component.noop)),
 );
 
+const TagsPageProps = Schema.Struct({
+  q: Schema.optional(Schema.String),
+});
+
+const patchTagsSearch = (filter: string) => {
+  const q = filter.trim().length > 0 ? filter : undefined;
+  return Router.patchSearch(
+    AppRoute,
+    AppRoute.Tags({ search: { q } }),
+    { q },
+    { history: "replace" },
+  ).pipe(Command.asNoop);
+};
+
 const TagsPageDef = Html.component({
   name: "TagsPage",
   restore: (model) => ({
@@ -255,6 +270,7 @@ const TagsPageDef = Html.component({
     editError: "",
     createError: "",
   }),
+  props: TagsPageProps,
   model: TagsModel,
   message: TagsMessage,
   queries: {
@@ -310,7 +326,7 @@ const defaultFacets: ReadonlyArray<FacetNameValue> = [
 ];
 
 const TagsPageNoDeps = TagsPageDef.make({
-  init: () => ({
+  init: ($) => ({
     selected: null,
     creating: false,
     confirmDelete: false,
@@ -320,20 +336,20 @@ const TagsPageNoDeps = TagsPageDef.make({
     name: "",
     color: "",
     alias: "",
-    filter: "",
+    filter: $.props.q ?? "",
     parentFilter: "",
     parentId: "",
     newFacet: "genre",
     newName: "",
   }),
   update: {
-    ClickedTag: ($, { tag }) => $.set(cleared(tag)),
+    ClickedTag: ($, { tag }) => $.set({ ...cleared(tag), filter: $.model.filter }),
     ClickedOpenCreate: ($) => $.evolve({ creating: true, createError: "" }),
     ClickedRetry: ($) => $.run(RetryTags.make({})),
     UpdatedName: ($, { name }) => $.evolve({ name, editError: "" }),
     UpdatedColor: ($, { color }) => $.evolve({ color }),
     UpdatedAlias: ($, { alias }) => $.evolve({ alias }),
-    UpdatedFilter: ($, { filter }) => $.evolve({ filter }),
+    UpdatedFilter: ($, { filter }) => $.evolve({ filter }).run(patchTagsSearch(filter)),
     UpdatedParentFilter: ($, { parentFilter }) => $.evolve({ parentFilter }),
     UpdatedParentId: ($, { parentId }) => $.evolve({ parentId }),
     UpdatedNewFacet: ($, { facet }) => $.evolve({ newFacet: facet }),

@@ -1,6 +1,8 @@
 import { Clock, Context, Effect, Layer, Ref } from "effect";
 
 const EXPIRY_BUFFER_MS = 60_000;
+const MAX_CLIENT_NAME_LENGTH = 64;
+const MAX_CLIENTS_PER_USER = 64;
 
 interface NowPlayingRecord {
   readonly userId: string;
@@ -57,7 +59,8 @@ export class SubsonicNowPlaying extends Context.Service<
       const record: SubsonicNowPlayingShape["record"] = Effect.fn("SubsonicNowPlaying.record")(
         function* (input) {
           const now = yield* Clock.currentTimeMillis;
-          const client = input.clientName.trim().length > 0 ? input.clientName.trim() : "subsonic";
+          const trimmed = input.clientName.trim().slice(0, MAX_CLIENT_NAME_LENGTH);
+          const client = trimmed.length > 0 ? trimmed : "subsonic";
           const key = entryKey(input.userId, client);
           yield* Ref.update(stateRef, (current) => {
             const entries = new Map<string, NowPlayingRecord>();
@@ -68,8 +71,28 @@ export class SubsonicNowPlaying extends Context.Service<
             }
             const playerIds = new Map(current.playerIds);
             const nextPlayerId = new Map(current.nextPlayerId);
+            const userPrefix = `${input.userId}\0`;
+            for (const existingKey of playerIds.keys()) {
+              if (
+                existingKey.startsWith(userPrefix) &&
+                !entries.has(existingKey) &&
+                existingKey !== key
+              ) {
+                playerIds.delete(existingKey);
+              }
+            }
             let playerId = playerIds.get(key);
             if (playerId === undefined) {
+              const userClientCount = [...playerIds.keys()].filter((k) =>
+                k.startsWith(userPrefix),
+              ).length;
+              if (userClientCount >= MAX_CLIENTS_PER_USER) {
+                const oldestKey = [...playerIds.keys()].find((k) => k.startsWith(userPrefix));
+                if (oldestKey !== undefined) {
+                  playerIds.delete(oldestKey);
+                  entries.delete(oldestKey);
+                }
+              }
               playerId = nextPlayerId.get(input.userId) ?? 1;
               playerIds.set(key, playerId);
               nextPlayerId.set(input.userId, playerId + 1);

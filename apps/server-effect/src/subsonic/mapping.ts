@@ -35,7 +35,12 @@ const bpmOf = (track: TrackDto, extra: SubsonicTrackExtra | undefined): number |
     const parsed = Number(raw);
     if (Number.isFinite(parsed) && parsed > 0) return Math.round(parsed);
   }
-  if (extra?.bpm !== undefined && extra.bpm !== null && Number.isFinite(extra.bpm) && extra.bpm > 0) {
+  if (
+    extra?.bpm !== undefined &&
+    extra.bpm !== null &&
+    Number.isFinite(extra.bpm) &&
+    extra.bpm > 0
+  ) {
     return Math.round(extra.bpm);
   }
   return undefined;

@@ -359,7 +359,10 @@ export const trackExtras = Effect.fn("SubsonicRepository.trackExtras")(function*
             WHERE aa.album_id IN (SELECT value FROM json_each(${JSON.stringify(albumIds)}))
             ORDER BY aa.position`,
         );
-  const albumArtistsByAlbum = new Map<string, Array<{ readonly id: string; readonly name: string }>>();
+  const albumArtistsByAlbum = new Map<
+    string,
+    Array<{ readonly id: string; readonly name: string }>
+  >();
   for (const row of albumArtistRows) {
     albumArtistsByAlbum.set(row.album_id, [
       ...(albumArtistsByAlbum.get(row.album_id) ?? []),
@@ -471,7 +474,11 @@ export const coverBlobFor = Effect.fn("SubsonicRepository.coverBlobFor")(functio
       (SELECT al.cover_id FROM tracks t JOIN albums al ON al.id = t.album_id WHERE t.id = ${input.id}),
       (SELECT image_id FROM artists WHERE id = ${input.id}),
       (SELECT cover_id FROM playlists WHERE id = ${input.id} AND owner_id = ${input.userId}),
-      ${input.id})`;
+      (SELECT b.id FROM blobs b WHERE b.id = ${input.id} AND (
+        EXISTS (SELECT 1 FROM albums WHERE cover_id = b.id)
+        OR EXISTS (SELECT 1 FROM artists WHERE image_id = b.id)
+        OR EXISTS (SELECT 1 FROM playlists WHERE cover_id = b.id AND owner_id = ${input.userId})
+      )))`;
   return yield* decodeRowOption(CoverBlobRowSchema, rows[0]);
 });
 
@@ -539,7 +546,11 @@ export const findArtistIdByName = Effect.fn("SubsonicRepository.findArtistIdByNa
 });
 
 export const topTrackIdsForArtist = Effect.fn("SubsonicRepository.topTrackIdsForArtist")(
-  function* (input: { readonly artistId: string; readonly userId: string; readonly count: number }) {
+  function* (input: {
+    readonly artistId: string;
+    readonly userId: string;
+    readonly count: number;
+  }) {
     if (input.count <= 0) return [];
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql`

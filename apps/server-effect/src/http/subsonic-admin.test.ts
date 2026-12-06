@@ -1,5 +1,7 @@
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
+import { UrlParams } from "effect/http";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { subsonicRedactionLayer } from "./subsonic-routes.ts";
 import {
   createSubsonicTestApp,
   ids,
@@ -91,8 +93,13 @@ describe("Subsonic shares, internet radio, user administration, and scan", () =>
   });
 
   test("manages shares per account with expiry validation and isolation", async () => {
-    expect((await callJson(app, `createShare?id=${ids.track}&id=${ids.otherTrack}`, ownerKey)).error?.code).toBe(0);
-    expect((await callJson(app, `createShare?id=${ids.track}&expires=1000`, ownerKey)).error?.code).toBe(0);
+    expect(
+      (await callJson(app, `createShare?id=${ids.track}&id=${ids.otherTrack}`, ownerKey)).error
+        ?.code,
+    ).toBe(0);
+    expect(
+      (await callJson(app, `createShare?id=${ids.track}&expires=1000`, ownerKey)).error?.code,
+    ).toBe(0);
     expect((await callJson(app, "createShare?id=missing", ownerKey)).error?.code).toBe(70);
 
     const futureMs = Date.now() + 86_400_000;
@@ -110,7 +117,10 @@ describe("Subsonic shares, internet radio, user administration, and scan", () =>
 
     const memberShares = await callJson(app, "getShares", memberKey);
     expect(memberShares.shares?.share).toEqual([]);
-    expect((await callJson(app, `updateShare?id=${share?.id}&description=Hijack`, memberKey)).error?.code).toBe(70);
+    expect(
+      (await callJson(app, `updateShare?id=${share?.id}&description=Hijack`, memberKey)).error
+        ?.code,
+    ).toBe(70);
     expect((await callJson(app, `deleteShare?id=${share?.id}`, memberKey)).error?.code).toBe(70);
 
     expect(
@@ -199,8 +209,19 @@ describe("Subsonic shares, internet radio, user administration, and scan", () =>
 
   test("administers member accounts via A2 services and protects the owner account", async () => {
     expect((await callJson(app, "getUsers", memberKey)).error?.code).toBe(50);
-    expect((await callJson(app, "createUser?username=guest&password=guest%20password", memberKey)).error?.code).toBe(50);
-    expect((await callJson(app, "createUser?username=badadmin&password=good%20password&adminRole=true", ownerKey)).error?.code).toBe(0);
+    expect(
+      (await callJson(app, "createUser?username=guest&password=guest%20password", memberKey)).error
+        ?.code,
+    ).toBe(50);
+    expect(
+      (
+        await callJson(
+          app,
+          "createUser?username=badadmin&password=good%20password&adminRole=true",
+          ownerKey,
+        )
+      ).error?.code,
+    ).toBe(0);
 
     const encPass = `enc:${Buffer.from("new secret pass", "utf8").toString("hex")}`;
     expect(
@@ -208,9 +229,9 @@ describe("Subsonic shares, internet radio, user administration, and scan", () =>
     ).toBe("ok");
 
     const usersList = await callJson(app, "getUsers", ownerKey);
-    expect(usersList.users?.user.some((user) => user.username === "subuser" && user.shareRole)).toBe(
-      true,
-    );
+    expect(
+      usersList.users?.user.some((user) => user.username === "subuser" && user.shareRole),
+    ).toBe(true);
 
     expect(
       (await callJson(app, "changePassword?username=owner&password=new%20owner%20pass", ownerKey))
@@ -244,5 +265,35 @@ describe("Subsonic shares, internet radio, user administration, and scan", () =>
 
     const xml = await callXml(app, "getScanStatus", ownerKey);
     expect(xml).toContain("<scanStatus");
+  });
+
+  test("security regressions: redacts password, ignores spoofed forwarded host, rejects CR/LF in radio URLs", async () => {
+    const redacted = await Effect.runPromise(
+      Effect.service(UrlParams.CurrentRedactedNames).pipe(Effect.provide(subsonicRedactionLayer)),
+    );
+    expect(redacted).toContain("password");
+
+    expect(
+      (
+        await callJson(
+          app,
+          `createInternetRadioStation?name=CRLF&streamUrl=${encodeURIComponent("https://radio.example/live\r\n#EXTM3U")}`,
+          ownerKey,
+        )
+      ).error?.code,
+    ).toBe(0);
+
+    const response = await app.handle(
+      new Request(`http://localhost/rest/createShare?f=json&apiKey=${ownerKey}&id=${ids.track}`, {
+        headers: { "x-forwarded-host": "evil.example", "x-forwarded-proto": "https" },
+      }),
+    );
+    const body = decodeEnvelope(await response.json())["subsonic-response"];
+    const share = body.shares?.share[0];
+    expect(share?.url).not.toContain("evil.example");
+    expect(share?.url.startsWith("http://")).toBe(true);
+    if (share !== undefined) {
+      await callJson(app, `deleteShare?id=${share.id}`, ownerKey);
+    }
   });
 });

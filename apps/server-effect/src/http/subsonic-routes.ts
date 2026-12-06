@@ -120,4 +120,5 @@ export const subsonicRedactionLayer = Layer.succeed(UrlParams.CurrentRedactedNam
   "t",
   "s",
   "apiKey",
+  "password",
 ]);

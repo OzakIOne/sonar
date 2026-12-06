@@ -1,5 +1,6 @@
 import { Clock, Duration, Effect, Metric, Option } from "effect";
 import type { HttpServerRequest } from "effect/http";
+import type { ServerConfigShape } from "../auth/server-config.ts";
 import { createMember, deleteMember, listAccounts, updateMember } from "../auth/members.ts";
 import { BackgroundRuntime } from "../background/runtime.ts";
 import { libraryStats } from "../library/read.ts";
@@ -25,6 +26,7 @@ import {
 interface AdminContext {
   readonly params: SubsonicParams;
   readonly user: users.UserRow;
+  readonly config: ServerConfigShape;
   readonly request: HttpServerRequest.HttpServerRequest;
 }
 
@@ -36,9 +38,7 @@ const MAX_RADIO_NAME_LENGTH = 200;
 const MAX_RADIO_URL_LENGTH = 2048;
 
 const requireOwner = (user: users.UserRow) =>
-  user.role === "owner"
-    ? Effect.void
-    : notAuthorized("Only the owner can perform this operation");
+  user.role === "owner" ? Effect.void : notAuthorized("Only the owner can perform this operation");
 
 const decodeSubsonicPassword = (raw: string) => {
   if (!raw.startsWith("enc:")) return Effect.succeed(raw);
@@ -49,11 +49,18 @@ const decodeSubsonicPassword = (raw: string) => {
   return Effect.succeed(Buffer.from(hex, "hex").toString("utf8"));
 };
 
-const canonicalOriginOf = (headers: Readonly<Record<string, string | undefined>>): string => {
-  const rawProto = (headers["x-forwarded-proto"] ?? "").split(",")[0]?.trim().toLowerCase();
+const canonicalOriginOf = (input: {
+  readonly headers: Readonly<Record<string, string | undefined>>;
+  readonly trustForwarded: boolean;
+}): string => {
+  const rawProto = input.trustForwarded
+    ? (input.headers["x-forwarded-proto"] ?? "").split(",")[0]?.trim().toLowerCase()
+    : undefined;
   const proto = rawProto === "https" ? "https" : "http";
-  const forwardedHost = (headers["x-forwarded-host"] ?? "").split(",")[0]?.trim() ?? "";
-  const directHost = (headers["host"] ?? "").trim();
+  const forwardedHost = input.trustForwarded
+    ? ((input.headers["x-forwarded-host"] ?? "").split(",")[0]?.trim() ?? "")
+    : "";
+  const directHost = (input.headers["host"] ?? "").trim();
   const host = SAFE_HOST_RE.test(forwardedHost)
     ? forwardedHost
     : SAFE_HOST_RE.test(directHost)
@@ -123,7 +130,10 @@ const formatShare = (input: {
   });
 
 export const getShares = Effect.fn("Subsonic.getShares")(function* (context: AdminContext) {
-  const origin = canonicalOriginOf(context.request.headers);
+  const origin = canonicalOriginOf({
+    headers: context.request.headers,
+    trustForwarded: context.config.trustedProxies.length > 0,
+  });
   const rows = yield* shares.listShareLinksWithDescription(context.user.id);
   const formatted = yield* Effect.forEach(rows, (share) =>
     formatShare({ share, user: context.user, origin }),
@@ -165,7 +175,10 @@ export const createShare = Effect.fn("Subsonic.createShare")(function* (context:
   const formatted = yield* formatShare({
     share: created,
     user: context.user,
-    origin: canonicalOriginOf(context.request.headers),
+    origin: canonicalOriginOf({
+      headers: context.request.headers,
+      trustForwarded: context.config.trustedProxies.length > 0,
+    }),
   });
   return { shares: { share: [formatted] } };
 });
@@ -191,10 +204,16 @@ export const deleteShare = Effect.fn("Subsonic.deleteShare")(function* (context:
   return {};
 });
 
+const hasControlChar = (value: string): boolean =>
+  Array.from(value).some((char) => {
+    const code = char.codePointAt(0) ?? 0;
+    return code <= 0x1f || code === 0x7f;
+  });
+
 const validateRadioUrl = (raw: string, field: string) =>
   Effect.gen(function* () {
     const trimmed = raw.trim();
-    if (trimmed.length === 0 || trimmed.length > MAX_RADIO_URL_LENGTH) {
+    if (trimmed.length === 0 || trimmed.length > MAX_RADIO_URL_LENGTH || hasControlChar(trimmed)) {
       return yield* subsonicError(SubsonicErrorCode.generic, `Invalid ${field}`);
     }
     let parsed: URL;
@@ -214,7 +233,7 @@ const validateRadioUrl = (raw: string, field: string) =>
         `${field} must be an http or https URL without credentials`,
       );
     }
-    return trimmed;
+    return parsed.href;
   });
 
 const validateRadioPayload = (params: SubsonicParams) =>
@@ -237,19 +256,21 @@ const validateRadioPayload = (params: SubsonicParams) =>
     return { name, streamUrl, homepageUrl };
   });
 
-export const getInternetRadioStations = Effect.fn("Subsonic.getInternetRadioStations")(function* () {
-  const rows = yield* state.listRadioStations();
-  return {
-    internetRadioStations: {
-      internetRadioStation: rows.map((station) => ({
-        id: station.id,
-        name: station.name,
-        streamUrl: station.stream_url,
-        homePageUrl: station.homepage_url ?? undefined,
-      })),
-    },
-  };
-});
+export const getInternetRadioStations = Effect.fn("Subsonic.getInternetRadioStations")(
+  function* () {
+    const rows = yield* state.listRadioStations();
+    return {
+      internetRadioStations: {
+        internetRadioStation: rows.map((station) => ({
+          id: station.id,
+          name: station.name,
+          streamUrl: station.stream_url,
+          homePageUrl: station.homepage_url ?? undefined,
+        })),
+      },
+    };
+  },
+);
 
 export const createInternetRadioStation = Effect.fn("Subsonic.createInternetRadioStation")(
   function* (context: AdminContext) {

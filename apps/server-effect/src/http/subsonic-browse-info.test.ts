@@ -139,7 +139,10 @@ describe("Subsonic browse, info, search, lyrics, and fields", () => {
         const trackPath = rows[0]?.path;
         if (trackPath !== undefined) {
           yield* Effect.promise(() =>
-            writeFile(trackPath.replace(/\.[^.]+$/, ".lrc"), "[00:01.00]First line\n[00:05.00]Second line\n"),
+            writeFile(
+              trackPath.replace(/\.[^.]+$/, ".lrc"),
+              "[00:01.00]First line\n[00:05.00]Second line\n",
+            ),
           );
         }
       }).pipe(Effect.provide(databaseLayer({ filename: app.filename }))),

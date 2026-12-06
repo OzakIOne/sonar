@@ -155,10 +155,7 @@ export const savePlayQueueByIndex = Effect.fn("Subsonic.savePlayQueueByIndex")(f
   }
   const parsed = Number(rawIndex);
   if (!Number.isInteger(parsed) || parsed < 0 || parsed >= ids.length) {
-    return yield* subsonicError(
-      SubsonicErrorCode.missingParameter,
-      "currentIndex is out of range",
-    );
+    return yield* subsonicError(SubsonicErrorCode.missingParameter, "currentIndex is out of range");
   }
   yield* requireTracks(ids);
   yield* state.savePlayQueue({

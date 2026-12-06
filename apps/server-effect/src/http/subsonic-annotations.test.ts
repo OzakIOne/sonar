@@ -125,8 +125,13 @@ describe("Subsonic annotations, now playing, play queues, and bookmarks", () => 
     expect((await callJson(app, "getStarred2", ownerKey)).starred2?.album).toEqual([]);
 
     expect(
-      (await callJson(app, `star?id=${ids.track}&albumId=${ids.album}&artistId=${ids.artist}`, ownerKey))
-        .status,
+      (
+        await callJson(
+          app,
+          `star?id=${ids.track}&albumId=${ids.album}&artistId=${ids.artist}`,
+          ownerKey,
+        )
+      ).status,
     ).toBe("ok");
 
     const s1 = await callJson(app, "getStarred", ownerKey);
@@ -180,10 +185,14 @@ describe("Subsonic annotations, now playing, play queues, and bookmarks", () => 
 
     const memberHighest = await callJson(app, "getAlbumList2?type=highest", memberKey);
     expect(memberHighest.albumList2?.album).toEqual([]);
-    expect((await callJson(app, `getSong?id=${ids.track}`, memberKey)).song?.userRating).toBeUndefined();
+    expect(
+      (await callJson(app, `getSong?id=${ids.track}`, memberKey)).song?.userRating,
+    ).toBeUndefined();
 
     expect((await callJson(app, `setRating?id=${ids.track}&rating=0`, ownerKey)).status).toBe("ok");
-    expect((await callJson(app, `getSong?id=${ids.track}`, ownerKey)).song?.userRating).toBeUndefined();
+    expect(
+      (await callJson(app, `getSong?id=${ids.track}`, ownerKey)).song?.userRating,
+    ).toBeUndefined();
   });
 
   test("tracks now playing per account and client without leaking across accounts", async () => {
@@ -259,9 +268,9 @@ describe("Subsonic annotations, now playing, play queues, and bookmarks", () => 
       (await callJson(app, `savePlayQueueByIndex?id=${ids.track}&currentIndex=5`, ownerKey)).error
         ?.code,
     ).toBe(10);
-    expect(
-      (await callJson(app, "savePlayQueueByIndex?currentIndex=0", ownerKey)).error?.code,
-    ).toBe(10);
+    expect((await callJson(app, "savePlayQueueByIndex?currentIndex=0", ownerKey)).error?.code).toBe(
+      10,
+    );
     expect(
       (
         await callJson(
@@ -285,13 +294,8 @@ describe("Subsonic annotations, now playing, play queues, and bookmarks", () => 
   test("creates, updates, lists, and deletes bookmarks per account", async () => {
     expect((await callJson(app, `createBookmark?id=${ids.track}`, ownerKey)).error?.code).toBe(10);
     expect(
-      (
-        await callJson(
-          app,
-          `createBookmark?id=${ids.track}&position=15000&comment=Intro`,
-          ownerKey,
-        )
-      ).status,
+      (await callJson(app, `createBookmark?id=${ids.track}&position=15000&comment=Intro`, ownerKey))
+        .status,
     ).toBe("ok");
 
     const listed = await callJson(app, "getBookmarks", ownerKey);

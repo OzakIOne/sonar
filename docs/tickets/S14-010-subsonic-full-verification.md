@@ -1,6 +1,6 @@
 # Ticket S14-010 — Vérification complète, clients réels, conformité et revue sécurité
 
-Statut : à faire.
+Statut : fait.
 
 ## Objectif
 

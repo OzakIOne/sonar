@@ -58,6 +58,8 @@ Le mot de passe Subsonic circule dans l'URL (`p`, `apiKey`) ou sous forme de jet
 
 Changer `SONAR_SECRET` rend tous les mots de passe Subsonic illisibles : chaque compte doit en générer un nouveau. Changer son mot de passe de connexion (profil) ou le faire réinitialiser par le propriétaire révoque le mot de passe Subsonic et la clé `apiKey` : reconfigurez ensuite chaque client Subsonic avec un nouveau mot de passe généré dans les réglages.
 
+La surface couvre les 87 méthodes Subsonic 1.16.1 et OpenSubsonic (66 implémentées, 4 vides, 17 refusées avec code documenté). Les radios internet sont gérées uniquement par le propriétaire (URL `http`/`https` sans identifiants, jamais contactées par le serveur). L'administration des comptes membres (`getUsers`, `createUser`, `updateUser`, `deleteUser`, `changePassword`) et `startScan` sont réservés au propriétaire ; le compte propriétaire n'est jamais modifiable par `/rest`. Les écoutes en cours (`getNowPlaying`), étoiles, notes, files sauvegardées, signets et partages sont strictement isolés par compte.
+
 ## Sauvegarde
 
 ```bash

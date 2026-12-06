@@ -144,6 +144,17 @@ Avec le correctif, même jour, `VITEST_MAX_WORKERS=4 pnpm check` passe 655 tests
 
 À la même date, `curl` confirme aussi les points suivants : `HEAD` sur `stream` renvoie les en-têtes sans corps, `/rest/ping.view/` répond, et un formulaire `POST` avec `charset=UTF-8` est accepté. Les erreurs de `stream` et de `getCoverArt` répondent HTTP 200 avec l'enveloppe XML.
 
+### Compatibilité Subsonic complète (S14-006 à S14-010)
+
+Branche `subsonic/full-compat`, 6 décembre 2026, après les correctifs de la revue de sécurité indépendante (masquage de `password` dans `subsonicRedactionLayer`, garde `trustedProxies` sur `X-Forwarded-Host`/`X-Forwarded-Proto` dans les URL de partage, rejet des caractères de contrôle CR/LF dans les URL de radio, restriction du repli direct `blobs.id` dans `coverBlobFor`, plafond par compte dans `SubsonicNowPlaying`) :
+
+- `VITEST_MAX_WORKERS=4 pnpm check` : 699 tests sur 699 (112 fichiers), zéro avertissement de lint typé ou Effect, format conforme, contrat OpenAPI valide. L'inventaire de 87 méthodes (66 implémentées, 4 vides, 17 refusées) est vérifié automatiquement par `apps/server-effect/src/subsonic/inventory.test.ts`.
+- Conformité Effect (`SONAR_PORT=20020`, dossier temporaire sous `/tmp/claude-501/`, arrêté et nettoyé ensuite) : 55 contrôles sur 55, dont `tokenInfo`, les 5 extensions OpenSubsonic, `setRating`, `savePlayQueueByIndex`/`getPlayQueueByIndex`, signets, `getScanStatus` et radios internet.
+- Clients Subsonic réels (`SONAR_PORT=20021`, backend jetable neuf, arrêté et nettoyé ensuite) : `scripts/subsonic-client-smoke.sh` passe 471 contrôles sur 471 pour `py-opensonic 11.0.0` et 486 sur 486 pour `go-subsonic`.
+- `SONAR_E2E_BACKEND_PORT=18880 SONAR_E2E_WEB_PORT=13800 pnpm exec playwright test apps/web/e2e/subsonic.spec.ts apps/web/e2e/family.spec.ts` : 2 tests Chromium sur 2 (13,8 s).
+
+Pas de résultat Go ni de déploiement.
+
 ## Docker
 
 ```bash
@@ -182,4 +193,4 @@ Le [run du 4 décembre 2026 après le lot P7](https://github.com/OzakIOne/sonar/
 - Import réseau YouTube Music (export JSON uniquement).
 - La conformité du backend Go et le comportement de la PWA sur Safari iOS ne sont pas vérifiés par ces commandes.
 - Last.fm réel (clés non disponibles dans la session) ; la livraison est couverte par un faux serveur HTTP.
-- Les applications Subsonic natives (Symfonium, Feishin, DSub, play:Sub, Supersonic) demandent une personne devant un téléphone ou un bureau. Seules leurs bibliothèques, ou des bibliothèques équivalentes, tournent ici. Les méthodes que Sonar ne prend pas en charge (`getArtistInfo2`, `getTopSongs`, `getSimilarSongs2`, `getPlayQueue`, `setRating`, `getNowPlaying`) répondent l'erreur 0, alors que des clients les appellent sur la page d'un artiste.
+- Les applications Subsonic natives (Symfonium, Feishin, DSub, play:Sub, Supersonic) demandent une personne devant un téléphone ou un bureau. Seules leurs bibliothèques, ou des bibliothèques équivalentes, tournent ici. Les 87 méthodes Subsonic 1.16.1 + OpenSubsonic sont inventoriées ; les 17 méthodes refusées (vidéos, HLS, avatar, écriture podcasts/chat, jukebox, similarité sonique, négociation transcodage, `reportPlayback`) répondent le code documenté dans `docs/spec/contract/subsonic.md`.

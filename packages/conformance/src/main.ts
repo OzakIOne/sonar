@@ -1202,6 +1202,64 @@ await check("subsonic: password, authentication modes, browse and stream", async
   const artistCount = indexes.reduce((sum, index) => sum + asArray(index["artist"]).length, 0);
   assert(artistCount >= 1, "getArtists returned no artist");
 
+  const tokenInfo = await subsonicEnvelope(`tokenInfo.view?f=json&apiKey=${password}`);
+  assert(
+    asRecord(tokenInfo["tokenInfo"])["username"] === username,
+    "tokenInfo returned wrong username",
+  );
+
+  const extensions = await subsonicEnvelope("getOpenSubsonicExtensions.view?f=json");
+  const extNames = asArray(extensions["openSubsonicExtensions"]).map((item) =>
+    asString(asRecord(item)["name"]),
+  );
+  assert(
+    extNames.includes("indexBasedQueue") && extNames.includes("topSongsByArtistId"),
+    `missing OpenSubsonic extensions: ${extNames.join(",")}`,
+  );
+
+  const rated = await subsonicEnvelope(`setRating.view?f=json&id=${trackId}&rating=4&${tokenAuth}`);
+  assert(rated["status"] === "ok", "setRating failed");
+  const ratedSong = await subsonicEnvelope(`getSong.view?f=json&id=${trackId}&${tokenAuth}`);
+  assert(asRecord(ratedSong["song"])["userRating"] === 4, "getSong did not return userRating");
+  await subsonicEnvelope(`setRating.view?f=json&id=${trackId}&rating=0&${tokenAuth}`);
+
+  const queued = await subsonicEnvelope(
+    `savePlayQueueByIndex.view?f=json&id=${trackId}&currentIndex=0&position=1500&${tokenAuth}`,
+  );
+  assert(queued["status"] === "ok", "savePlayQueueByIndex failed");
+  const queue = await subsonicEnvelope(`getPlayQueueByIndex.view?f=json&${tokenAuth}`);
+  assert(
+    asRecord(queue["playQueueByIndex"])["currentIndex"] === 0,
+    "getPlayQueueByIndex currentIndex mismatch",
+  );
+  await subsonicEnvelope(`savePlayQueue.view?f=json&${tokenAuth}`);
+
+  const bookmarked = await subsonicEnvelope(
+    `createBookmark.view?f=json&id=${trackId}&position=5000&comment=test&${tokenAuth}`,
+  );
+  assert(bookmarked["status"] === "ok", "createBookmark failed");
+  const bookmarks = await subsonicEnvelope(`getBookmarks.view?f=json&${tokenAuth}`);
+  assert(asArray(asRecord(bookmarks["bookmarks"])["bookmark"]).length === 1, "bookmark missing");
+  await subsonicEnvelope(`deleteBookmark.view?f=json&id=${trackId}&${tokenAuth}`);
+
+  const scanStatus = await subsonicEnvelope(`getScanStatus.view?f=json&${tokenAuth}`);
+  assert(
+    asRecord(scanStatus["scanStatus"])["folderCount"] === 1,
+    "getScanStatus folderCount mismatch",
+  );
+
+  const radioCreate = await subsonicEnvelope(
+    `createInternetRadioStation.view?f=json&name=FIP&streamUrl=${encodeURIComponent("https://stream.radiofrance.fr/fip/fip.m3u8")}&${tokenAuth}`,
+  );
+  assert(radioCreate["status"] === "ok", "createInternetRadioStation failed");
+  const radios = await subsonicEnvelope(`getInternetRadioStations.view?f=json&${tokenAuth}`);
+  const radioList = asArray(asRecord(radios["internetRadioStations"])["internetRadioStation"]).map(
+    asRecord,
+  );
+  assert(radioList.length >= 1, "getInternetRadioStations empty");
+  const radioId = asString(radioList[0]?.["id"]);
+  await subsonicEnvelope(`deleteInternetRadioStation.view?f=json&id=${radioId}&${tokenAuth}`);
+
   const range = await fetch(`${baseUrl}/rest/stream.view?id=${trackId}&${tokenAuth}`, {
     headers: { range: "bytes=0-99" },
   });

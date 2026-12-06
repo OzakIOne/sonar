@@ -8,12 +8,7 @@ import { setTrackFavorite } from "../repositories/track-favorites.ts";
 import * as users from "../repositories/users.ts";
 import { recordPlay } from "../scrobble/record-play.ts";
 import { loadAlbums, loadChildren } from "./browse.ts";
-import {
-  toAlbumDirectoryChild,
-  toArtist,
-  toArtistId3,
-  toSubsonicPlaylist,
-} from "./mapping.ts";
+import { toAlbumDirectoryChild, toArtist, toArtistId3, toSubsonicPlaylist } from "./mapping.ts";
 import {
   notAuthorized,
   notFound,
@@ -134,7 +129,10 @@ export const getStarred2 = Effect.fn("Subsonic.getStarred2")(function* (
       artist: loaded.artists.map((artist) =>
         toArtistId3(artist, loaded.artistAnnotations.get(artist.id)),
       ),
-      album: yield* loadAlbums({ ids: loaded.albums.map((album) => album.id), userId: context.user.id }),
+      album: yield* loadAlbums({
+        ids: loaded.albums.map((album) => album.id),
+        userId: context.user.id,
+      }),
       song: loaded.song,
     },
   };

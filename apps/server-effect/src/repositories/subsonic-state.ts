@@ -33,9 +33,7 @@ export const albumAnnotations = Effect.fn("SubsonicState.albumAnnotations")(func
       FROM albums al
       WHERE al.id IN (SELECT value FROM json_each(${JSON.stringify(input.albumIds)}))`,
   );
-  return new Map(
-    rows.map((row) => [row.id, { starredAt: row.starred_at, rating: row.rating }]),
-  );
+  return new Map(rows.map((row) => [row.id, { starredAt: row.starred_at, rating: row.rating }]));
 });
 
 export const artistAnnotations = Effect.fn("SubsonicState.artistAnnotations")(function* (input: {
@@ -55,9 +53,7 @@ export const artistAnnotations = Effect.fn("SubsonicState.artistAnnotations")(fu
       FROM artists a
       WHERE a.id IN (SELECT value FROM json_each(${JSON.stringify(input.artistIds)}))`,
   );
-  return new Map(
-    rows.map((row) => [row.id, { starredAt: row.starred_at, rating: row.rating }]),
-  );
+  return new Map(rows.map((row) => [row.id, { starredAt: row.starred_at, rating: row.rating }]));
 });
 
 export const existingAlbumIds = Effect.fn("SubsonicState.existingAlbumIds")(function* (

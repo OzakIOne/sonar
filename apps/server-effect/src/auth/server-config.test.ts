@@ -84,3 +84,21 @@ describe("server config public URL", () => {
     }
   });
 });
+
+describe("server config max body bytes", () => {
+  test("defaults to 1 MiB", async () => {
+    expect((await Effect.runPromise(loadServerConfig())).maxBodyBytes).toBe(1024 * 1024);
+  });
+
+  test("accepts a positive integer override", async () => {
+    vi.stubEnv("SONAR_MAX_BODY_BYTES", "2097152");
+    expect((await Effect.runPromise(loadServerConfig())).maxBodyBytes).toBe(2097152);
+  });
+
+  test("refuses non-positive or non-integer values", async () => {
+    for (const value of ["0", "-10", "1.5", "1mb"]) {
+      vi.stubEnv("SONAR_MAX_BODY_BYTES", value);
+      await expect(Effect.runPromise(loadServerConfig())).rejects.toThrow();
+    }
+  });
+});

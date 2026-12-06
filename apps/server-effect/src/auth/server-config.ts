@@ -22,6 +22,7 @@ export interface ServerConfigShape {
   readonly apiToken: string;
   readonly trustedProxies: ReadonlyArray<IpNetwork.IpNetwork>;
   readonly publicOrigin: string | undefined;
+  readonly maxBodyBytes: number;
   readonly lidarrUrl: string;
   readonly lidarrApiKey: string;
   readonly lidarrRootFolder: string;
@@ -57,6 +58,7 @@ export class ServerConfig extends Context.Service<ServerConfig, ServerConfigShap
 ) {}
 
 const DEFAULT_SECRETS = new Set(["dev-secret-change-me", "change-me", "test-secret"]);
+const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
 const DEFAULT_BUILT_AT = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 
 const parseTrustedProxy = (entry: string) =>
@@ -157,6 +159,14 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
         }),
       );
     }
+    const maxBodyBytes = yield* Config.Int("SONAR_MAX_BODY_BYTES").pipe(
+      Config.withDefault(DEFAULT_MAX_BODY_BYTES),
+    );
+    if (maxBodyBytes < 1) {
+      return yield* Effect.fail(
+        new ServerConfigError({ message: "SONAR_MAX_BODY_BYTES must be a positive integer" }),
+      );
+    }
     const lidarrUrl =
       overrides?.lidarrUrl ??
       (yield* Config.String("SONAR_LIDARR_URL").pipe(Config.withDefault("")));
@@ -237,6 +247,7 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
       prototypesEnabled: prototypesFlag === "1",
       trustedProxies: trustedProxies.success,
       publicOrigin: Option.getOrUndefined(publicOrigin),
+      maxBodyBytes,
       ...overrides,
       secret: effectiveSecret,
       apiToken,

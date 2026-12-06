@@ -7,6 +7,9 @@
 }
 
 (sonar_server) {
+  request_body {
+    max_size {$SONAR_MAX_BODY_BYTES:1048576}
+  }
   reverse_proxy server:8080 {
     header_up X-Forwarded-Host {host}
   }

@@ -139,9 +139,10 @@ describe("auth", () => {
     const login = (username: string, password: string) =>
       app.handle(jsonRequest("POST", "/api/v1/auth/login", { body: { username, password } }));
     for (let index = 0; index < 40; index += 1) {
-      const oversized = await login(`${index}${"x".repeat(1024 * 1024)}`, "wrong");
+      const oversized = await login(`${index}${"x".repeat(1024)}`, "wrong");
       expect(oversized.status).toBe(422);
     }
+    expect((await login("x".repeat(1024 * 1024), "wrong")).status).toBe(413);
     expect((await login("owner", "x".repeat(257))).status).toBe(422);
     expect((await login("owner", "correct horse")).status).toBe(200);
   });

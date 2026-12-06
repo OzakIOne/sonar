@@ -91,3 +91,6 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Préchargement à l'avance | `preloadAhead` | Fenêtre des pistes suivantes — en nombre de pistes ou en minutes — dont les octets audio sont gardés localement avant la fin de la piste active. Réglage client, `0` le désactive. |
 | Cache de préchargement | `preload cache` | Cache éphémère et borné (`sonar-preload-v1`) alimenté par le préchargement. Distinct du Hors-ligne, jamais listé, purgé à la déconnexion. |
 | Bascule hors-ligne | `offline failover` | Passage automatique de la lecture aux octets locaux (Hors-ligne ou préchargement) quand le réseau tombe, avec bouclage de la piste courante si aucune piste suivante n'est locale. |
+| Machine d'état | `state machine` | Graphe fini d'états et de transitions qui possède un flux concurrent : minuteurs, annulation, protocole multi-étapes. Réservée aux flux qui ont au moins deux de ces traits, jamais à un booléen. |
+| Acteur | `actor` | Instance vivante d'une machine, dont la durée de vie appartient au scope Effect qui l'a démarrée. Reçoit des événements par une boîte aux lettres ordonnée et publie des snapshots. |
+| Hôte d'acteurs | `actor host` | Scope Effect qui fournit aux acteurs leur `Clock`, leurs services et leurs ressources, et qui les arrête à sa fermeture. Un acteur démarré hors de cet hôte reste en statut `error`. |

@@ -18,7 +18,74 @@ export const loadContract = (): JsonObject => {
   return parsed;
 };
 
+const isCalendarDate = ({
+  year,
+  month,
+  day,
+}: {
+  readonly year: number;
+  readonly month: number;
+  readonly day: number;
+}): boolean => {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return (
+    parsed.getUTCFullYear() === year &&
+    parsed.getUTCMonth() === month - 1 &&
+    parsed.getUTCDate() === day
+  );
+};
+
+const datePattern = /^(\d{4})-(\d{2})-(\d{2})$/;
+const dateTimePattern =
+  /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:[Zz]|([+-])(\d{2}):(\d{2}))$/;
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const isValidDate = (value: string): boolean => {
+  const match = datePattern.exec(value);
+  if (match === null) return false;
+  return isCalendarDate({
+    year: Number(match[1]),
+    month: Number(match[2]),
+    day: Number(match[3]),
+  });
+};
+
+const isValidDateTime = (value: string): boolean => {
+  const match = dateTimePattern.exec(value);
+  if (match === null) return false;
+  if (
+    !isCalendarDate({
+      year: Number(match[1]),
+      month: Number(match[2]),
+      day: Number(match[3]),
+    })
+  )
+    return false;
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  if (hour > 23 || minute > 59 || second > 60) return false;
+  if (match[7] !== undefined) {
+    const offsetHour = Number(match[8]);
+    const offsetMinute = Number(match[9]);
+    if (offsetHour > 23 || offsetMinute > 59) return false;
+  }
+  return true;
+};
+
+const isValidUri = (value: string): boolean => !/\s/.test(value) && URL.canParse(value);
+
+const isValidUriReference = (value: string): boolean =>
+  !/\s/.test(value) && URL.canParse(value, "http://sonar.invalid");
+
 const ajv = new Ajv2020({ strict: false, allErrors: true, allowUnionTypes: true });
+ajv.addFormat("date", isValidDate);
+ajv.addFormat("date-time", isValidDateTime);
+ajv.addFormat("uuid", uuidPattern);
+ajv.addFormat("uri", isValidUri);
+ajv.addFormat("uri-reference", isValidUriReference);
+ajv.addFormat("binary", () => true);
 const contract = loadContract();
 ajv.addSchema(contract, "contract");
 

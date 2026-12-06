@@ -38,4 +38,11 @@ test("l'égaliseur s'active, applique un préréglage, ajuste une bande et survi
   await panel.getByRole("button", { name: "Réinitialiser" }).click();
   await expect(band32).toHaveAttribute("aria-valuetext", "32 Hz : 0 dB");
   await expect(preset).toHaveValue("flat");
+
+  await band32.click();
+  await expect(band32).toHaveAttribute("aria-valuetext", "32 Hz : 0 dB");
+
+  await panel.getByRole("button", { name: "SVG", exact: true }).click();
+  await band32.click();
+  await expect(band32).toHaveAttribute("aria-valuetext", "32 Hz : 0 dB");
 });

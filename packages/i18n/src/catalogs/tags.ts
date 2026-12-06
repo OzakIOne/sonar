@@ -3,6 +3,8 @@ import { defineCatalog } from "../define-catalog.ts";
 export const tagsCatalog = defineCatalog({
   fr: {
     "tags.add": "Ajouter un tag",
+    "tags.searchPlaceholder": "Rechercher un tag à ajouter…",
+    "tags.searchEmpty": "Aucun tag ne correspond à cette recherche.",
     "tags.remove": "Retirer {tag}",
     "tags.inherited": "hérité de {source}",
     "tags.source.album": "l'album",
@@ -17,6 +19,8 @@ export const tagsCatalog = defineCatalog({
   },
   en: {
     "tags.add": "Add a tag",
+    "tags.searchPlaceholder": "Search a tag to add…",
+    "tags.searchEmpty": "No tag matches this search.",
     "tags.remove": "Remove {tag}",
     "tags.inherited": "inherited from {source}",
     "tags.source.album": "the album",

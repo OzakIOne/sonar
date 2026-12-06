@@ -399,7 +399,8 @@ export const SettingsEqualizer = Html.component({
                               }),
                             })
                             .value(String(gain))
-                            .on("input", ({ value }) => Message.ChangedBand({ index, raw: value })),
+                            .on("input", ({ value }) => Message.ChangedBand({ index, raw: value }))
+                            .on("dblclick", Message.ChangedBand({ index, raw: "0" })),
                         );
                     }),
                   ),

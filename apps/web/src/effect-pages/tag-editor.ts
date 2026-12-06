@@ -32,6 +32,9 @@ type ManualAssertion = typeof ManualAssertion.Type;
 export const TagEditorMessage = UiSchema.TaggedEnum({
   LoadedAssertions: { assertions: Schema.Array(AssertionSchema) },
   IgnoredAssertions: {},
+  UpdatedQuery: { query: Schema.String },
+  FocusedPicker: {},
+  SubmittedQuery: {},
   PickedTag: { tagId: Schema.String },
   ClickedRemoveTag: { tagId: Schema.String },
   SucceededSaveTags: { assertions: Schema.Array(AssertionSchema) },
@@ -43,7 +46,16 @@ const TagEditorModel = Schema.Struct({
   manual: Schema.Array(ManualAssertion),
   saved: Schema.Array(ManualAssertion),
   rollback: Schema.NullOr(Schema.Array(ManualAssertion)),
+  query: Schema.String,
+  pickerOpen: Schema.Boolean,
 });
+
+const normalizeTagQuery = (value: string): string =>
+  value
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .trim();
 
 const manualEntries = (assertions: ReadonlyArray<Assertion>): ReadonlyArray<ManualAssertion> => {
   const seen = new Set<string>();
@@ -156,7 +168,13 @@ export class ReplaceTags extends Command.Service<ReplaceTags>()("tagEditor/Repla
 
 const TagEditorDef = Html.component({
   name: "TagEditor",
-  restore: (model) => ({ manual: model.saved, saved: model.saved, rollback: null }),
+  restore: (model) => ({
+    manual: model.saved,
+    saved: model.saved,
+    rollback: null,
+    query: "",
+    pickerOpen: false,
+  }),
   props: TagEditorProps,
   model: TagEditorModel,
   message: TagEditorMessage,
@@ -188,7 +206,7 @@ const viaLabel = (via: Assertion["via"]): string | undefined => {
 };
 
 export const TagEditor = TagEditorDef.make({
-  init: () => ({ manual: [], saved: [], rollback: null }),
+  init: () => ({ manual: [], saved: [], rollback: null, query: "", pickerOpen: false }),
   update: {
     LoadedAssertions: ($, { assertions }) => {
       if ($.model.rollback !== null) return $.model;
@@ -196,6 +214,27 @@ export const TagEditor = TagEditorDef.make({
       return $.evolve({ manual: entries, saved: entries });
     },
     IgnoredAssertions: ($) => $.model,
+    UpdatedQuery: ($, { query }) => $.evolve({ query, pickerOpen: true }),
+    FocusedPicker: ($) => $.evolve({ pickerOpen: true }),
+    SubmittedQuery: ($) => {
+      if (!AsyncResult.isSuccess($.queries.assertions) || !AsyncResult.isSuccess($.queries.tags)) {
+        return $.model;
+      }
+      const needle = normalizeTagQuery($.model.query);
+      if (needle.length === 0) return $.model;
+      const manualIds = new Set($.model.manual.map((entry) => entry.tagId));
+      const match = $.queries.tags.value.items.find((tag) => {
+        if (manualIds.has(tag.id) || tag.hidden === true) return false;
+        const haystack = normalizeTagQuery(
+          `${tag.name} ${facetLabel(tag.facet)} ${tag.slug} ${tag.aliases.join(" ")}`,
+        );
+        return haystack.includes(needle);
+      });
+      if (match === undefined) return $.model;
+      const manual = [...$.model.manual, { tagId: match.id, value: null }];
+      const rollback = $.model.rollback ?? $.model.saved;
+      return $.evolve({ manual, rollback, query: "" }).run(saveTags($.props.target, manual));
+    },
     PickedTag: ($, { tagId }) => {
       if (
         !AsyncResult.isSuccess($.queries.assertions) ||
@@ -206,7 +245,7 @@ export const TagEditor = TagEditorDef.make({
       }
       const manual = [...$.model.manual, { tagId, value: null }];
       const rollback = $.model.rollback ?? $.model.saved;
-      return $.evolve({ manual, rollback }).run(saveTags($.props.target, manual));
+      return $.evolve({ manual, rollback, query: "" }).run(saveTags($.props.target, manual));
     },
     ClickedRemoveTag: ($, { tagId }) => {
       if (
@@ -262,6 +301,17 @@ export const TagEditor = TagEditorDef.make({
       return true;
     });
     const available = tags.filter((tag) => !manualIds.has(tag.id) && tag.hidden !== true);
+    const needle = normalizeTagQuery(model.query);
+    const filtered =
+      needle.length === 0
+        ? available
+        : available.filter((tag) =>
+            normalizeTagQuery(
+              `${tag.name} ${facetLabel(tag.facet)} ${tag.slug} ${tag.aliases.join(" ")}`,
+            ).includes(needle),
+          );
+    const showList = !pickerDisabled && (model.pickerOpen || needle.length > 0);
+    const listboxId = `tag-editor-list-${h.props.target.type}-${h.props.target.id}`;
 
     return h.div.class("tag-editor").children(
       assertionsFailed && h.p.class("error").attr("role", "alert").children(t("tags.loadFailed")),
@@ -300,17 +350,45 @@ export const TagEditor = TagEditorDef.make({
           others.length === 0 &&
           h.span.class("muted").children(t("tags.none")),
       ),
-      h.select
-        .class("select", "tag-editor-picker")
-        .attr("aria-label", t("tags.add"))
-        .disabled(pickerDisabled)
-        .value("")
-        .on("change", ({ value }) => TagEditorMessage.PickedTag({ tagId: value }))
+      h.form
+        .class("tag-editor-combobox")
+        .on("submit", TagEditorMessage.SubmittedQuery())
         .children(
-          h.option.attr("value", "").children(`${t("tags.add")}…`),
-          available.map((tag) =>
-            h.option.attr("value", tag.id).children(`${facetLabel(tag.facet)} · ${tag.name}`),
-          ),
+          h.input
+            .class("input", "tag-editor-picker")
+            .attrs({
+              type: "search",
+              role: "combobox",
+              "aria-label": t("tags.add"),
+              "aria-autocomplete": "list",
+              "aria-expanded": showList ? "true" : "false",
+              "aria-controls": listboxId,
+              placeholder: t("tags.searchPlaceholder"),
+            })
+            .disabled(pickerDisabled)
+            .value(model.query)
+            .on("focus", TagEditorMessage.FocusedPicker())
+            .on("input", ({ value }) => TagEditorMessage.UpdatedQuery({ query: value })),
+          showList &&
+            h.div
+              .class("tag-editor-results")
+              .attrs({ id: listboxId, role: "listbox", "aria-label": t("tags.add") })
+              .children(
+                filtered.length === 0
+                  ? h.p.class("muted small tag-editor-empty").children(t("tags.searchEmpty"))
+                  : filtered.slice(0, 40).map((tag) =>
+                      h.button
+                        .key(tag.id)
+                        .attr("type", "button")
+                        .attr("role", "option")
+                        .class("tag-editor-option")
+                        .on("click", TagEditorMessage.PickedTag({ tagId: tag.id }))
+                        .children(
+                          h.span.class("tag-editor-option-name").children(tag.name),
+                          h.small.class("muted").children(facetLabel(tag.facet)),
+                        ),
+                    ),
+              ),
         ),
       catalogEmpty && h.p.class("muted").children(t("tags.emptyCatalog")),
     );

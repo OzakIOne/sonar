@@ -294,3 +294,40 @@ test("tag editor renders each tag once without duplicates and labels the picker"
     ),
   );
 });
+
+test("tag editor filters tags accent-insensitively and adds first match on submit", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* Story.make(TagEditor, { target: { type: "track", id: "tr1" } });
+        s.loaded("assertions", { items: [] });
+        s.loaded(
+          "tags",
+          tagList([tag("t1", "Chill"), tag("t2", "Électro"), tag("t3", "Synthwave")]),
+        );
+
+        s.send(TagEditorMessage.UpdatedQuery({ query: "electro" }));
+        expect(s.model.query).toBe("electro");
+        expect(s.model.pickerOpen).toBe(true);
+
+        s.send(TagEditorMessage.SubmittedQuery()).expectExact(ReplaceTags);
+        expect(s.model.manual).toEqual([{ tagId: "t2", value: null }]);
+        expect(s.model.query).toBe("");
+        s.resolve(
+          ReplaceTags,
+          TagEditorMessage.SucceededSaveTags({
+            assertions: [
+              {
+                tag: tag("t2", "Électro"),
+                value: null,
+                source: "manual",
+                inherited: false,
+                via: null,
+              },
+            ],
+          }),
+        );
+      }),
+    ),
+  );
+});

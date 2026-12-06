@@ -492,25 +492,28 @@ ul.field-error {
   padding-block: 12px;
 }
 .settings-eq-fader {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   height: 100%;
+  overflow: visible;
 }
 .settings-eq-slider {
-  writing-mode: vertical-lr;
-  direction: rtl;
   appearance: none;
   -webkit-appearance: none;
-  width: 24px;
-  height: 100%;
+  width: 156px;
+  height: 24px;
   margin: 0;
   background: transparent;
   cursor: ns-resize;
+  transform: rotate(-90deg);
+  transform-origin: center;
+  flex-shrink: 0;
 }
 .settings-eq-slider::-webkit-slider-runnable-track {
-  width: 2px;
-  height: 100%;
+  width: 100%;
+  height: 2px;
   background: color-mix(in srgb, var(--border) 75%, transparent);
   border-radius: 999px;
 }
@@ -518,7 +521,7 @@ ul.field-error {
   -webkit-appearance: none;
   width: 14px;
   height: 14px;
-  margin-inline: -6px;
+  margin-top: -6px;
   border-radius: 999px;
   border: 2px solid var(--accent);
   background: var(--surface-0);
@@ -533,8 +536,8 @@ ul.field-error {
   background: var(--accent);
 }
 .settings-eq-slider::-moz-range-track {
-  width: 2px;
-  height: 100%;
+  width: 100%;
+  height: 2px;
   background: color-mix(in srgb, var(--border) 75%, transparent);
   border-radius: 999px;
 }

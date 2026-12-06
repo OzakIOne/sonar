@@ -12,7 +12,7 @@ Prérequis : Node ≥ 24, pnpm 12, ffmpeg/ffprobe.
 
 ```bash
 pnpm install
-pnpm check
+pnpm check                     # quatre couches de lint, typecheck, tests, fmt, contrat
 pnpm check:contract
 pnpm --filter @sonar/server-effect db:migrate
 pnpm --filter @sonar/server-effect server   # http://127.0.0.1:8080
@@ -118,5 +118,6 @@ apps/server-effect/   backend A (Effect, SQLite, ffmpeg)
 apps/web/             client TanStack Start + Solid (S2, shell fonctionnel)
 packages/contract/    schéma SQL canonique
 packages/conformance/ juge de l'arène
+tools/                plugins Oxlint et règles ast-grep des quatre couches de lint
 docs/                 décisions, domaine, ADR, glossaire, tickets
 ```

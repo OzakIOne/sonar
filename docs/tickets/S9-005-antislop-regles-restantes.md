@@ -35,5 +35,5 @@ code conforme, après migration des sites existants. Le profil est décrit dans
 ## Commande de vérification
 
 ```bash
-pnpm lint && pnpm test scripts/anti-slop.test.ts --run && pnpm check
+pnpm lint && pnpm test scripts/anti-slop.test.ts && pnpm check
 ```

@@ -37,7 +37,7 @@ Chaque tranche suit cet ordre. Ne jamais sauter une étape parce que « c'est é
 | Backend B | Go, fork Navidrome, même contrat |
 | Client | Effect UI (snapshot épinglé), Vite, CSS Sonar |
 | Tests | Vitest, suite de conformité HTTP pilotée par le contrat |
-| Lint/format | Oxlint type-aware + Oxfmt |
+| Lint/format | Oxlint type-aware + Oxfmt, quatre couches et versions épinglées fixées par [ADR-0024](docs/adr/0024-lint-effect-quatre-couches.md) |
 | Emballage | pnpm 12, monorepo |
 | Machines d'état | `@typeonce/effect-machine` (`0.48.0` épinglé, 100 % Effect-natif Schema-first), périmètre et porte de sortie fixés par [ADR-0019](docs/adr/0019-machines-etat-xstate-effect.md) |
 | Déploiement | docker compose (OrbStack sur Mac), mode natif pour le dev |
@@ -74,13 +74,12 @@ Chaque tranche suit cet ordre. Ne jamais sauter une étape parce que « c'est é
 Une tâche n'est finie que si ces commandes passent, dans cet ordre :
 
 ```bash
-pnpm lint          # oxlint type-aware, zéro warning toléré
-pnpm typecheck     # tous les packages
-pnpm test          # unitaires + intégration
+pnpm check         # lint sur quatre couches, typecheck, tests, fmt, contrat
 pnpm conformance   # les deux backends contre le contrat
-pnpm fmt --check
 ```
 
+- `pnpm check` enchaîne les quatre couches de lint fixées par [ADR-0024](docs/adr/0024-lint-effect-quatre-couches.md) — structurel (`lint:effect:ast`), sémantique (`lint:effect`), typé (`lint:effect:tsgo`), anti-slop (`lint`) — puis le typage, Vitest et les fixtures de règles, le format et le contrat. Détail des règles et des versions épinglées dans [tools/oxlint/README.md](tools/oxlint/README.md).
+- Une règle de lint ne se désactive pas en silence : elle se mesure sur le code existant, puis devient un ticket avec son nombre d'occurrences.
 - Le résultat observé se cite dans le compte rendu. « Ça marche » sans commande ni sortie n'est pas une preuve.
 - La conformité tourne contre **chaque** backend, jamais contre un mock.
 - Un ticket qui touche le contrat doit prouver que `GET /openapi.json` est identique au fichier gelé.
@@ -118,4 +117,5 @@ apps/server-go/       backend B (fork Navidrome)
 apps/web/             client Effect UI + Vite
 packages/contract/    openapi gelé, schémas générés/partagés
 packages/conformance/ suite de conformité + fixtures
+tools/                plugins Oxlint, règles ast-grep et leurs fixtures
 ```

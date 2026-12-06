@@ -142,6 +142,7 @@ Chaque tranche est livrée au niveau pro : types, Schema aux frontières, tests 
 - Une feature n'existe que si elle est dans le contrat **et** couverte par la conformité.
 - Deux backends ne partagent aucun code métier ; ils partagent le contrat et les tests.
 - Le client Solid est le seul client v1 ; il ne parle qu'au contrat.
+- Quatre couches de lint tournent dans `pnpm check` et en CI : structurel (ast-grep), sémantique et anti-slop (greffons Oxlint), typé (`@effect/tsgo`). Les versions de binaires sont épinglées dans le dépôt, pas empruntées à la machine ([ADR-0024](../adr/0024-lint-effect-quatre-couches.md)).
 - Toute décision nouvelle met ce fichier à jour dans le même commit.
 
 ## 14. Ouvert

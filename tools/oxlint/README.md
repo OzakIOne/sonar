@@ -9,6 +9,9 @@ Four checkers cover Effect code, and `pnpm check` plus CI run all four.
 | Type-aware | `@effect/tsgo` presets | `tools/oxlint/effect-tsgo.json` | `pnpm lint:effect:tsgo` |
 | Anti-slop | Oxlint JS plugin | `tools/oxlint/anti-slop/index.mjs` | `pnpm lint` |
 
+Why these four layers exist, and why their versions are pinned:
+[ADR-0024](../../docs/adr/0024-lint-effect-quatre-couches.md).
+
 `@ast-grep/cli` is pinned in the root `devDependencies` so the structural rules
 run the same binary locally and in CI instead of whatever `ast-grep` a machine
 happens to have on `PATH`.
@@ -54,8 +57,6 @@ advice without blocking the gate.
 `.oxlintrc.json`, so `pnpm lint` enforces it in every package. The rules that
 apply only outside tests or layer modules declare that scope in their options.
 `scripts/anti-slop.test.ts` runs a valid and an invalid fixture for each rule.
-[ADR-0024](../../docs/adr/0024-quatre-couches-lint-effect.md) records why the
-four layers and the pinned versions exist.
 
 | Category | Enforced by |
 | --- | --- |
@@ -88,6 +89,6 @@ pnpm lint:effect:tsgo       # Effect type-aware rules (gate)
 pnpm lint:effect:tsgo:style # effect-native style profile (advisory)
 pnpm lint:effect:ast        # ast-grep structural rules (gate)
 pnpm test:effect:ast        # ast-grep valid/invalid rule fixtures (gate)
-pnpm test scripts/effect-antislop.test.ts --run  # Oxlint valid/invalid fixtures
-pnpm test scripts/anti-slop.test.ts --run        # anti-slop valid/invalid fixtures
+pnpm test scripts/effect-antislop.test.ts        # Oxlint valid/invalid fixtures
+pnpm test scripts/anti-slop.test.ts              # anti-slop valid/invalid fixtures
 ```

@@ -40,7 +40,7 @@ Point de reprise pour une session humaine ou un agent. Le produit est **utilisab
 ```bash
 cd ~/dev/sonar
 pnpm install
-pnpm check                     # lint, typecheck, tests, fmt, contrat
+pnpm check                     # quatre couches de lint, typecheck, tests, fmt, contrat
 pnpm --filter @sonar/server-effect server   # API sur 8080
 pnpm --filter @sonar/web dev               # client sur 3000 (proxy /sonar-api)
 pnpm e2e                       # navigateur réel (backend fixtures)

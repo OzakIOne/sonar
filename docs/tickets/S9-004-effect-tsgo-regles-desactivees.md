@@ -4,8 +4,8 @@
 
 Réactiver dans `tools/oxlint/effect-tsgo.json` les trois règles `@effect/tsgo`
 qui signalent du code réellement perfectible, après correction des violations
-existantes. La porte `pnpm lint:effect:tsgo` les couvre déjà pour tout code
-nouveau, puisque la configuration les désactive globalement.
+existantes. La configuration les désactive globalement : tant que la porte ne
+les réactive pas, le code nouveau peut les violer sans échec.
 
 ## Violations actuelles
 

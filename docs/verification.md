@@ -5,10 +5,22 @@ Vérifications locales sur macOS arm64, Node 24 et pnpm 12. Les résultats GitHu
 ## Contrôles locaux
 
 ```bash
-pnpm check       # lint + typecheck + tests + fmt + contrat — tout doit passer
+pnpm check       # quatre couches de lint, typecheck, tests, fmt, contrat — tout doit passer
 ```
 
-`pnpm check` lance le lint typé, le lint Effect, le typage des paquets, Vitest, le contrôle du format et la validation du contrat. Résultat du 4 décembre 2026 avec `VITEST_MAX_WORKERS=4 pnpm check` après le lot P7 : 524 tests sur 524 (86 fichiers), zéro avertissement de lint et format conforme. Le contrôle OpenAPI signale deux avertissements existants sur les chemins des plugins. Branche `p5/social`, 5 décembre 2026, même commande : 570 tests sur 570 (92 fichiers), zéro avertissement de lint typé ou Effect, format conforme, contrat 1.2.0 valide.
+`pnpm check` lance les quatre couches de lint fixées par [ADR-0024](adr/0024-lint-effect-quatre-couches.md), le typage des paquets, Vitest et les fixtures de règles, le contrôle du format et la validation du contrat. Résultat du 4 décembre 2026 avec `VITEST_MAX_WORKERS=4 pnpm check` après le lot P7 : 524 tests sur 524 (86 fichiers), zéro avertissement de lint et format conforme. Le contrôle OpenAPI signale deux avertissements existants sur les chemins des plugins. Branche `p5/social`, 5 décembre 2026, même commande : 570 tests sur 570 (92 fichiers), zéro avertissement de lint typé ou Effect, format conforme, contrat 1.2.0 valide.
+
+### Quatre couches de lint (6 décembre 2026)
+
+`pnpm check` sur la change `nqkxmxot`, au-dessus de `onpqskmv` :
+
+- `pnpm lint:effect:ast` : aucune règle structurelle ne se déclenche ; `pnpm test:effect:ast` passe ses 6 fixtures.
+- `pnpm lint:effect` : 0 avertissement, 360 fichiers, 110 règles.
+- `pnpm lint:effect:tsgo` : 0 avertissement, 360 fichiers, 132 règles.
+- `pnpm lint` : 0 avertissement, 444 fichiers, 127 règles, `anti-slop/*` inclus.
+- `pnpm typecheck` : aucune erreur. `pnpm test` : 767 tests sur 767 (126 fichiers). `pnpm fmt:check` : 501 fichiers conformes. Contrat valide, `paths=85 operations=116 schemas=175 refs=231`.
+
+Cinq règles type-aware restent désactivées : trois trouvent un défaut réel dans le code existant et sont chiffrées dans [S9-004](tickets/S9-004-effect-tsgo-regles-desactivees.md), deux signalent les annotations `@stability` d'Effect. Trois règles anti-slop restent hors de la porte faute d'être mesurées sur le code existant : [S9-005](tickets/S9-005-antislop-regles-restantes.md).
 
 ### Mix hebdomadaire P6
 

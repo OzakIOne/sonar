@@ -92,6 +92,9 @@ export const playerCatalog = defineCatalog({
     "player.key.space": "Espace",
     "player.key.escape": "Échap",
     "player.key.enter": "Entrée",
+    "player.offline.looping": "Hors ligne — lecture en boucle en attendant le réseau.",
+    "player.offline.paused": "Hors ligne — piste absente du cache local.",
+    "player.offline.retry": "Réessayer",
   },
   en: {
     "player.play": "Play",
@@ -183,5 +186,8 @@ export const playerCatalog = defineCatalog({
     "player.key.space": "Space",
     "player.key.escape": "Esc",
     "player.key.enter": "Enter",
+    "player.offline.looping": "Offline — looping current track until the network returns.",
+    "player.offline.paused": "Offline — track is not in the local cache.",
+    "player.offline.retry": "Retry",
   },
 });

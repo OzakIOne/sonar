@@ -60,6 +60,7 @@ const t = createTranslator("fr");
 
 const Repeat = Schema.Literals(["off", "all", "one"]);
 const Status = Schema.Literals(["idle", "loading", "ready", "error"]);
+const OfflineFailover = Schema.Literals(["none", "looping", "paused"]);
 const PanelVia = Schema.Literals(["pointer", "keyboard"]);
 
 const VolumeStep = 0.05;
@@ -97,6 +98,7 @@ export const PlayerBarMessage = UiSchema.TaggedEnum({
     track: NowPlaying,
     playing: Schema.Boolean,
     status: Status,
+    offlineFailover: Schema.optionalKey(OfflineFailover),
     position: Schema.Number,
     buffered: Schema.Number,
     volume: Schema.Number,
@@ -454,6 +456,7 @@ const changeMessage = (state: PlayerState): PlayerEvents => {
     track: nowPlaying(track),
     playing: state.playing,
     status: state.status,
+    offlineFailover: state.offlineFailover,
     position: state.position,
     buffered: state.buffered,
     volume: state.volume,
@@ -586,6 +589,7 @@ const PlayerBarDefinition = Html.component({
     track: NowPlaying,
     playing: Schema.Boolean,
     status: Status,
+    offlineFailover: OfflineFailover,
     position: Schema.Number,
     buffered: Schema.Number,
     volume: Schema.Number,
@@ -621,6 +625,7 @@ const PlayerBarDefinition = Html.component({
       track: nowPlaying(player.current()),
       playing: state.playing,
       status: state.status,
+      offlineFailover: state.offlineFailover,
       position: state.position,
       buffered: state.buffered,
       volume: state.volume,
@@ -657,6 +662,7 @@ const PlayerBarDefinition = Html.component({
       ReadPlayer: (played) =>
         $.evolve({
           ...played,
+          offlineFailover: played.offlineFailover ?? $.model.offlineFailover,
           scrub: played.track?.trackId === $.model.track?.trackId ? $.model.scrub : null,
           sheetOpen: played.track === null ? false : $.model.sheetOpen,
           playlistPicker: played.track === null ? null : $.model.playlistPicker,
@@ -1290,7 +1296,29 @@ const PlayerBarDefinition = Html.component({
         ),
     });
 
+    const offlineBanner =
+      model.offlineFailover === "none"
+        ? null
+        : h.div
+            .class("player-offline-banner")
+            .attr("role", "status")
+            .attr("aria-live", "polite")
+            .children(
+              h.span.children(
+                model.offlineFailover === "paused"
+                  ? t("player.offline.paused")
+                  : t("player.offline.looping"),
+              ),
+              model.offlineFailover === "paused" &&
+                h.button
+                  .attr("type", "button")
+                  .class("btn btn-secondary btn-sm")
+                  .on("click", PlayerBarMessage.ClickedRetry())
+                  .children(t("player.offline.retry")),
+            );
+
     return h.footer.class("player").children(
+      offlineBanner,
       h.span
         .class("visually-hidden")
         .attr("role", "status")

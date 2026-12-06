@@ -9,6 +9,7 @@ import {
 } from "./autoplay.ts";
 import { api } from "./client.ts";
 import { compactTrack, type CompactTrack, type PlayableTrack } from "./compact-track.ts";
+import { connectivity } from "./connectivity.ts";
 import { offline } from "./offline.ts";
 import { offlinePlaybackLocked } from "./offline-access.ts";
 import { preload } from "./preload.ts";
@@ -78,12 +79,15 @@ export type AdvanceResult = "changed" | "restart" | "stopped";
 
 export type PlaybackStatus = "idle" | "loading" | "ready" | "error";
 
+export type OfflineFailoverMode = "none" | "looping" | "paused";
+
 export interface PlayerState {
   readonly queue: ReadonlyArray<CompactTrack>;
   readonly order: ReadonlyArray<number>;
   readonly cursor: number;
   readonly playing: boolean;
   readonly status: PlaybackStatus;
+  readonly offlineFailover: OfflineFailoverMode;
   readonly position: number;
   readonly buffered: number;
   readonly volume: number;
@@ -113,6 +117,7 @@ const initialState: PlayerState = {
   ...restored,
   playing: false,
   status: "idle",
+  offlineFailover: "none",
   buffered: 0,
   volume: storedVolume(initialBoost),
   volumeBoost: initialBoost,
@@ -428,7 +433,12 @@ const updateMediaPosition = (position: number): void => {
   }
 };
 
+let scrobbledEpoch: { readonly trackId: string; readonly epoch: number } | null = null;
+
 const completeScrobble = (track: CompactTrack, value: number): void => {
+  const epoch = connectivity.epoch();
+  if (scrobbledEpoch?.trackId === track.id && scrobbledEpoch.epoch === epoch) return;
+  scrobbledEpoch = { trackId: track.id, epoch };
   void api.scrobbles
     .create({
       trackId: track.id,
@@ -658,6 +668,154 @@ const bindMediaSession = (): void => {
   mediaSession.setActionHandler("stop", stop);
 };
 
+const isNetworkSource = (deck: AudioDeck): boolean =>
+  deck.sourceUrl !== undefined && !deck.sourceUrl.startsWith("blob:");
+
+const isFullyBuffered = (element: HTMLAudioElement, track: CompactTrack | null): boolean => {
+  const duration = trackDurationSeconds(element, track);
+  if (duration <= 0) return false;
+  return bufferedEnd(element) >= duration - 0.5;
+};
+
+const resolveLocalUrl = async (trackId: string): Promise<string | null> => {
+  if (!("caches" in globalThis)) return null;
+  const preloaded = await preload.url(trackId);
+  if (preloaded !== null) return preloaded;
+  return offline.streamUrl(trackId);
+};
+
+const hasLocalAudio = async (trackId: string): Promise<boolean> => {
+  if (offline.isDownloaded(trackId)) return true;
+  return preload.has(trackId);
+};
+
+const setOfflineFailover = (mode: OfflineFailoverMode): void => {
+  if (read().offlineFailover === mode) return;
+  write((current) => ({ ...current, offlineFailover: mode }));
+};
+
+const restartOfflineLoop = (): void => {
+  cancelCrossfade();
+  const current = currentOf(read());
+  if (current === null) return;
+  setOfflineFailover("looping");
+  if (activeDeck !== undefined && !awaitingSource && !pendingLoad) {
+    activeDeck.element.currentTime = 0;
+    write((state) => ({ ...state, position: 0 }));
+    updateMediaPosition(0);
+    playElement();
+    return;
+  }
+  load(current, 0);
+};
+
+let failoverInFlight = false;
+
+const attemptLocalFailover = async (
+  deck: AudioDeck,
+  options?: { readonly force?: boolean },
+): Promise<void> => {
+  if (failoverInFlight || deck !== activeDeck) return;
+  const state = read();
+  const track = currentOf(state);
+  if (track === null || !isNetworkSource(deck)) return;
+  if (options?.force !== true && isFullyBuffered(deck.element, track)) return;
+
+  failoverInFlight = true;
+  const token = generation;
+  const savedPosition = Math.max(0, deck.element.currentTime || state.position);
+  try {
+    const localUrl = await resolveLocalUrl(track.id);
+    if (token !== generation || deck !== activeDeck) {
+      if (localUrl?.startsWith("blob:")) URL.revokeObjectURL(localUrl);
+      return;
+    }
+    if (localUrl === null) {
+      deck.element.pause();
+      write((current) => ({
+        ...current,
+        position: savedPosition,
+        status: "error",
+        playing: false,
+        offlineFailover: "paused",
+      }));
+      return;
+    }
+    releaseDeckSource(deck);
+    deck.sourceUrl = localUrl;
+    deck.trackId = track.id;
+    deck.element.src = localUrl;
+    if (savedPosition > 0) {
+      deck.element.addEventListener(
+        "loadedmetadata",
+        () => {
+          if (token !== generation || deck !== activeDeck) return;
+          deck.element.currentTime = savedPosition;
+        },
+        { once: true },
+      );
+    }
+    deck.element.load();
+    applyOutput(read());
+    write((current) => ({
+      ...current,
+      position: savedPosition,
+      status: "ready",
+      offlineFailover: "none",
+    }));
+    void deck.element.play().catch(() => markPlaying(false));
+  } finally {
+    failoverInFlight = false;
+  }
+};
+
+const advanceOffline = async (): Promise<void> => {
+  if (expireSleepTimer()) return;
+  if (playerRegistry.get(sleepTimerAtom).mode === "track-end") {
+    cancelSleepTimer();
+    stop();
+    return;
+  }
+  if (roomPlayback !== null) {
+    stop();
+    roomPlayback.onEnded();
+    return;
+  }
+  const state = read();
+  const current = currentOf(state);
+  if (current === null) return;
+  if (state.repeat === "one") {
+    restartOfflineLoop();
+    return;
+  }
+  const nextTrack = nextNaturalTrack(state);
+  if (nextTrack !== null && (await hasLocalAudio(nextTrack.id))) {
+    setOfflineFailover("none");
+    advance();
+    return;
+  }
+  restartOfflineLoop();
+};
+
+connectivity.subscribe((next) => {
+  if (next.online) {
+    if (read().offlineFailover !== "none") {
+      setOfflineFailover("none");
+    }
+    lastPreloadSignature = "";
+    syncPreloadWindow(read());
+    return;
+  }
+  const deck = activeDeck;
+  if (deck === undefined || !isNetworkSource(deck)) return;
+  const state = read();
+  if (!state.playing && state.status !== "loading") return;
+  if (isFullyBuffered(deck.element, currentOf(state))) return;
+  if (deck.element.readyState < 3 || state.status === "loading" || state.status === "error") {
+    void attemptLocalFailover(deck);
+  }
+});
+
 const createDeck = (): AudioDeck | undefined => {
   if (typeof Audio === "undefined") return undefined;
   const created = new Audio();
@@ -680,6 +838,7 @@ const createDeck = (): AudioDeck | undefined => {
   created.addEventListener("playing", () => {
     if (deck !== activeDeck) return;
     if (pendingLoad || awaitingSource) return;
+    if (isNetworkSource(deck)) connectivity.reportAudioProgress();
     setStatus("ready");
     recordBuffered(created);
   });
@@ -690,14 +849,24 @@ const createDeck = (): AudioDeck | undefined => {
     }
     if (deck !== activeDeck) return;
     if (pendingLoad || awaitingSource) return;
+    if (isNetworkSource(deck)) connectivity.reportAudioProgress();
     setStatus("ready");
     recordBuffered(created);
   });
   created.addEventListener("canplaythrough", () => {
     if (deck === standbyDeck) deck.ready = true;
   });
+  created.addEventListener("progress", () => {
+    if (deck !== activeDeck) return;
+    if (pendingLoad || awaitingSource) return;
+    if (isNetworkSource(deck) && bufferedEnd(created) > 0) {
+      connectivity.reportAudioProgress();
+    }
+    recordBuffered(created);
+  });
   const markBuffering = (): void => {
     if (deck !== activeDeck) return;
+    if (isNetworkSource(deck)) connectivity.reportAudioStallStart();
     if (!pendingLoad && !awaitingSource) setStatus("loading");
   };
   created.addEventListener("waiting", markBuffering);
@@ -713,6 +882,11 @@ const createDeck = (): AudioDeck | undefined => {
     }
     if (deck !== activeDeck) return;
     if (pendingLoad || awaitingSource || currentOf(read()) === null) return;
+    if (isNetworkSource(deck)) {
+      connectivity.reportAudioError();
+      void attemptLocalFailover(deck, { force: true });
+      return;
+    }
     setStatus("error");
     markPlaying(false);
   });
@@ -747,6 +921,10 @@ const createDeck = (): AudioDeck | undefined => {
     if (!created.ended || pendingLoad || awaitingSource || pausedAtDeadline) return;
     if (soughtToEnd && playerRegistry.get(sleepTimerAtom).mode === "track-end") {
       stop();
+      return;
+    }
+    if (!connectivity.online()) {
+      void advanceOffline();
       return;
     }
     advance();
@@ -891,7 +1069,7 @@ const promoteStandby = (
 
 const maybeHandleTransition = (deck: AudioDeck): void => {
   const state = read();
-  if (!state.playing || outgoingDeck !== undefined) return;
+  if (!state.playing || outgoingDeck !== undefined || !connectivity.online()) return;
   if (!state.gapless && state.crossfadeSeconds <= 0) return;
   const nextCursor = nextNaturalCursor(state);
   const nextTrack =
@@ -936,7 +1114,7 @@ const silence = (): void => {
   lastNotifiedTrackId = null;
   if (activeDeck === undefined) return;
   resetDeck(activeDeck);
-  write((current) => ({ ...current, status: "idle", buffered: 0 }));
+  write((current) => ({ ...current, status: "idle", buffered: 0, offlineFailover: "none" }));
   const mediaSession = mediaSessionOf();
   if (mediaSession !== undefined) mediaSession.metadata = null;
 };
@@ -1086,6 +1264,7 @@ export const player = {
   current: (): CompactTrack | null => playerRegistry.get(folded),
   playing: (): boolean => read().playing,
   status: (): PlaybackStatus => read().status,
+  offlineFailover: (): OfflineFailoverMode => read().offlineFailover,
   position: (): number => read().position,
   buffered: (): number => read().buffered,
   volume: (): number => read().volume,
@@ -1241,8 +1420,17 @@ export const applyHandoffSnapshot = (
 };
 
 export const retry = (): void => {
-  loadedTrackId = null;
-  write((state) => ({ ...state, status: "loading", buffered: 0 }));
+  const state = read();
+  const track = currentOf(state);
+  if (track === null) return;
+  loadedTrackId = track.id;
+  write((current) => ({
+    ...current,
+    status: "loading",
+    buffered: 0,
+    offlineFailover: "none",
+  }));
+  load(track, state.position);
 };
 
 export const playOfflineTrack = async (track: PlayableTrack): Promise<boolean> => {

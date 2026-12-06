@@ -1,9 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { CompactTrack } from "./compact-track.ts";
-import {
-  DEFAULT_PRELOAD_AHEAD,
-  decodePreloadAhead,
-} from "./player-storage.ts";
+import { DEFAULT_PRELOAD_AHEAD, decodePreloadAhead } from "./player-storage.ts";
 import { computePreloadWindow } from "./preload-window.ts";
 
 const makeTrack = (id: string, durationMs: number): CompactTrack => ({

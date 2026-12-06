@@ -1486,3 +1486,116 @@ test("preload populates sonar-preload-v1, resolves preload before offline before
     expect(buckets.has("sonar-preload-v1")).toBe(false);
   });
 });
+
+test("offline failover switches to local blob preserving position, pauses when absent, and loops with one scrobble per epoch", async () => {
+  const buckets = new Map<string, Map<string, Response>>();
+  const openBucket = (name: string) => {
+    let entries = buckets.get(name);
+    if (entries === undefined) {
+      entries = new Map<string, Response>();
+      buckets.set(name, entries);
+    }
+    return {
+      match: async (key: string) => entries.get(key)?.clone(),
+      put: async (key: string, response: Response) => {
+        entries.set(key, response.clone());
+      },
+      delete: async (key: string) => entries.delete(key),
+      keys: async () =>
+        Array.from(entries.keys(), (url) => new Request(new URL(url, "http://localhost"))),
+    };
+  };
+  vi.stubGlobal("caches", {
+    open: async (name: string) => openBucket(name),
+    delete: async (name: string) => buckets.delete(name),
+  });
+  let blobCount = 0;
+  vi.spyOn(URL, "createObjectURL").mockImplementation(() => {
+    blobCount += 1;
+    return `blob:failover-${blobCount}`;
+  });
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+
+  const scrobbles: Array<string> = [];
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+    if (input.includes("/api/v1/scrobbles") && init?.method === "POST") {
+      scrobbles.push(typeof init.body === "string" ? init.body : "");
+      return new Response("{}", { status: 201, headers: { "content-type": "application/json" } });
+    }
+    if (input.includes("/download/")) {
+      return new Response("audio-bytes", {
+        status: 200,
+        headers: { "content-type": "audio/mpeg" },
+      });
+    }
+    return new Response("{}", { status: 404 });
+  });
+
+  const created: Array<FakeAudio> = [];
+  vi.stubGlobal(
+    "Audio",
+    class extends FakeAudio {
+      constructor() {
+        super();
+        created.push(this);
+      }
+    },
+  );
+
+  const fakeWindow = new EventTarget();
+  vi.stubGlobal("window", fakeWindow);
+  const storage = memoryStorage();
+  const reloaded = await reload(storage);
+  reloaded.setPreloadAhead({ unit: "tracks", value: 0 });
+  reloaded.playQueue([track("a", "A"), track("b", "B")], 0);
+  await vi.waitFor(() => expect(created[0]?.src).toContain("/stream/a"));
+
+  const audio = created[0];
+  expect(audio).toBeDefined();
+  if (audio === undefined) return;
+  audio.duration = 120;
+  audio.currentTime = 65;
+  audio.emit("timeupdate");
+  await vi.waitFor(() => expect(scrobbles).toHaveLength(1));
+
+  const { api } = await import("./client.ts");
+  const preloadBucket = openBucket("sonar-preload-v1");
+  const keyA =
+    globalThis.location?.href !== undefined && globalThis.location.href !== ""
+      ? new URL(api.urls.download("a"), globalThis.location.href).href
+      : api.urls.download("a");
+  await preloadBucket.put(
+    keyA,
+    new Response("local-a", { status: 200, headers: { "content-type": "audio/mpeg" } }),
+  );
+
+  audio.emit("error");
+  await vi.waitFor(() => expect(audio.src).toContain("blob:failover-"));
+  audio.emit("loadedmetadata");
+  expect(audio.currentTime).toBe(65);
+  expect(reloaded.player.offlineFailover()).toBe("none");
+
+  audio.ended = true;
+  audio.emit("ended");
+  await vi.waitFor(() => expect(reloaded.player.offlineFailover()).toBe("looping"));
+  expect(reloaded.player.current()?.id).toBe("a");
+  expect(reloaded.player.repeat()).toBe("off");
+  expect(storage.getItem("sonar.player.repeat")).toBeNull();
+
+  audio.ended = false;
+  audio.currentTime = 70;
+  audio.emit("timeupdate");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(scrobbles).toHaveLength(1);
+
+  fakeWindow.dispatchEvent(new Event("online"));
+  await vi.waitFor(() => expect(reloaded.player.offlineFailover()).toBe("none"));
+
+  reloaded.next();
+  await vi.waitFor(() => expect(audio.src).toContain("/stream/b"));
+  audio.currentTime = 12;
+  audio.emit("error");
+  await vi.waitFor(() => expect(reloaded.player.offlineFailover()).toBe("paused"));
+  expect(reloaded.player.current()?.id).toBe("b");
+  expect(reloaded.player.playing()).toBe(false);
+});

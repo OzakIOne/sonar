@@ -18,8 +18,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm lint:effect
+      - run: pnpm lint:effect:ast
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm test:effect:ast
       - run: pnpm fmt:check
       - run: ruby scripts/check-contract.rb
 

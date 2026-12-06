@@ -715,6 +715,42 @@ a.tile:active :where(.cover, .tile-cover) {
   }
 }
 
+.ui-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 24px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-3);
+  transition:
+    background var(--dur-fast) var(--ease-standard),
+    border-color var(--dur-fast) var(--ease-standard);
+}
+.ui-switch[data-checked] {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.ui-switch[data-disabled] {
+  opacity: 0.45;
+}
+.ui-switch-thumb {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--fg);
+  transform: translateX(0);
+  transition: transform var(--dur-fast) var(--ease-standard);
+}
+.ui-switch[data-checked] .ui-switch-thumb {
+  background: var(--accent-ink);
+  transform: translateX(20px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .btn:active:not(:disabled, [aria-disabled="true"]),
   a.chip:active,

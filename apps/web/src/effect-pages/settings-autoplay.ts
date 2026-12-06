@@ -1,5 +1,6 @@
 import { Command, Component, Query, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
+import { Switch } from "@effect/ui-kit";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -52,13 +53,22 @@ export const SettingsAutoplay = Html.component({
                   .attr("role", "status")
                   .children(enabled ? t("settings.autoplay.on") : t("settings.autoplay.off")),
               ),
-            h.button
-              .class("btn btn-secondary btn-sm")
-              .attr("type", "button")
-              .attr("aria-pressed", enabled ? "true" : "false")
-              .attr("aria-describedby", "autoplay-title")
-              .on("click", Message.ClickedToggle({ enabled }))
-              .children(enabled ? t("settings.autoplay.disable") : t("settings.autoplay.enable")),
+            Switch(h, {
+              props: { checked: enabled },
+              onToggle: () => Message.ClickedToggle({ enabled }),
+              view: (parts) =>
+                parts
+                  .root(
+                    h.button
+                      .class("ui-switch")
+                      .attr(
+                        "aria-label",
+                        enabled ? t("settings.autoplay.disable") : t("settings.autoplay.enable"),
+                      )
+                      .attr("aria-describedby", "autoplay-title"),
+                  )
+                  .children(parts.thumb(h.span.class("ui-switch-thumb"))),
+            }),
           ),
         );
     },

@@ -460,9 +460,9 @@ test("SettingsAutoplay: shows the state and toggles autoplay", async () => {
         s.loaded("autoplay", true)
           .expect(HtmlLocator.role("status"))
           .toHaveText(t("settings.autoplay.on"))
-          .expect(HtmlLocator.role("button", { name: t("settings.autoplay.disable") }))
-          .toHaveAttribute("aria-pressed", "true")
-          .click(HtmlLocator.role("button", { name: t("settings.autoplay.disable") }))
+          .expect(HtmlLocator.role("switch", { name: t("settings.autoplay.disable") }))
+          .toHaveAttribute("aria-checked", "true")
+          .click(HtmlLocator.role("switch", { name: t("settings.autoplay.disable") }))
           .expectExact(ToggleAutoplay.make({ enabled: false }))
           .resolve(ToggleAutoplay, Component.noop)
           .expectNone();
@@ -470,7 +470,7 @@ test("SettingsAutoplay: shows the state and toggles autoplay", async () => {
         s.loaded("autoplay", false)
           .expect(HtmlLocator.role("status"))
           .toHaveText(t("settings.autoplay.off"))
-          .click(HtmlLocator.role("button", { name: t("settings.autoplay.enable") }))
+          .click(HtmlLocator.role("switch", { name: t("settings.autoplay.enable") }))
           .expectExact(ToggleAutoplay.make({ enabled: true }))
           .resolve(ToggleAutoplay, Component.noop)
           .expectNone();
@@ -487,7 +487,7 @@ test("SettingsNormalization: toggles audio normalization on and off", async () =
         s.loaded("normalization", false)
           .expect(HtmlLocator.role("status"))
           .toHaveText(t("settings.normalization.off"))
-          .click(HtmlLocator.role("button", { name: t("settings.normalization.enable") }))
+          .click(HtmlLocator.role("switch", { name: t("settings.normalization.enable") }))
           .expectExact(ToggleNormalization.make({ enabled: true }))
           .resolve(ToggleNormalization, Component.noop)
           .expectNone();
@@ -495,7 +495,7 @@ test("SettingsNormalization: toggles audio normalization on and off", async () =
         s.loaded("normalization", true)
           .expect(HtmlLocator.role("status"))
           .toHaveText(t("settings.normalization.on"))
-          .click(HtmlLocator.role("button", { name: t("settings.normalization.disable") }))
+          .click(HtmlLocator.role("switch", { name: t("settings.normalization.disable") }))
           .expectExact(ToggleNormalization.make({ enabled: false }))
           .resolve(ToggleNormalization, Component.noop)
           .expectNone();
@@ -509,8 +509,8 @@ test("SettingsNotifications: handles default, granted, denied, and unsupported p
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(SettingsNotifications, {});
-        const enableBtn = HtmlLocator.role("button", { name: t("settings.notifications.enable") });
-        const disableBtn = HtmlLocator.role("button", {
+        const enableBtn = HtmlLocator.role("switch", { name: t("settings.notifications.enable") });
+        const disableBtn = HtmlLocator.role("switch", {
           name: t("settings.notifications.disable"),
         });
 
@@ -564,7 +564,7 @@ test("SettingsVolumeBoost: toggles volume boost on and off", async () => {
         s.loaded("boost", false)
           .expect(HtmlLocator.role("status"))
           .toHaveText(t("settings.volumeBoost.off"))
-          .click(HtmlLocator.role("button", { name: t("settings.volumeBoost.enable") }))
+          .click(HtmlLocator.role("switch", { name: t("settings.volumeBoost.enable") }))
           .expectExact(ToggleVolumeBoost.make({ enabled: true }))
           .resolve(ToggleVolumeBoost, Component.noop)
           .expectNone();
@@ -572,7 +572,7 @@ test("SettingsVolumeBoost: toggles volume boost on and off", async () => {
         s.loaded("boost", true)
           .expect(HtmlLocator.role("status"))
           .toHaveText(t("settings.volumeBoost.on"))
-          .click(HtmlLocator.role("button", { name: t("settings.volumeBoost.disable") }))
+          .click(HtmlLocator.role("switch", { name: t("settings.volumeBoost.disable") }))
           .expectExact(ToggleVolumeBoost.make({ enabled: false }))
           .resolve(ToggleVolumeBoost, Component.noop)
           .expectNone();

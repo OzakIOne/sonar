@@ -1,5 +1,6 @@
 import { Command, Component, Query, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
+import { Switch } from "@effect/ui-kit";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -69,16 +70,24 @@ export const SettingsNotifications = Html.component({
                 h.span(t("settings.notifications.hint")),
                 h.small.attr("role", "status").children(statusText(current)),
               ),
-            h.button
-              .class("btn btn-secondary btn-sm")
-              .attr("type", "button")
-              .disabled(unavailable || busy)
-              .on("click", Message.ClickedToggle({ enabled: current.enabled }))
-              .children(
-                current.enabled
-                  ? t("settings.notifications.disable")
-                  : t("settings.notifications.enable"),
-              ),
+            Switch(h, {
+              props: { checked: current.enabled, disabled: unavailable || busy },
+              onToggle: () => Message.ClickedToggle({ enabled: current.enabled }),
+              view: (parts) =>
+                parts
+                  .root(
+                    h.button
+                      .class("ui-switch")
+                      .attr(
+                        "aria-label",
+                        current.enabled
+                          ? t("settings.notifications.disable")
+                          : t("settings.notifications.enable"),
+                      )
+                      .attr("aria-describedby", "track-notifications-title"),
+                  )
+                  .children(parts.thumb(h.span.class("ui-switch-thumb"))),
+            }),
           ),
         );
     },

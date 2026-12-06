@@ -1,5 +1,6 @@
 import { Command, Component, Query, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
+import { Switch } from "@effect/ui-kit";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -55,13 +56,24 @@ export const SettingsVolumeBoost = Html.component({
                   .attr("role", "status")
                   .children(enabled ? t("settings.volumeBoost.on") : t("settings.volumeBoost.off")),
               ),
-            h.button
-              .class("btn btn-secondary btn-sm")
-              .attr("type", "button")
-              .on("click", Message.ClickedToggle({ enabled }))
-              .children(
-                enabled ? t("settings.volumeBoost.disable") : t("settings.volumeBoost.enable"),
-              ),
+            Switch(h, {
+              props: { checked: enabled },
+              onToggle: () => Message.ClickedToggle({ enabled }),
+              view: (parts) =>
+                parts
+                  .root(
+                    h.button
+                      .class("ui-switch")
+                      .attr(
+                        "aria-label",
+                        enabled
+                          ? t("settings.volumeBoost.disable")
+                          : t("settings.volumeBoost.enable"),
+                      )
+                      .attr("aria-describedby", "volume-boost-title"),
+                  )
+                  .children(parts.thumb(h.span.class("ui-switch-thumb"))),
+            }),
           ),
         );
     },

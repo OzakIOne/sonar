@@ -1,5 +1,6 @@
 import { Command, Component, Query, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
+import { Switch } from "@effect/ui-kit";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -57,13 +58,24 @@ export const SettingsNormalization = Html.component({
                     enabled ? t("settings.normalization.on") : t("settings.normalization.off"),
                   ),
               ),
-            h.button
-              .class("btn btn-secondary btn-sm")
-              .attr("type", "button")
-              .on("click", Message.ClickedToggle({ enabled }))
-              .children(
-                enabled ? t("settings.normalization.disable") : t("settings.normalization.enable"),
-              ),
+            Switch(h, {
+              props: { checked: enabled },
+              onToggle: () => Message.ClickedToggle({ enabled }),
+              view: (parts) =>
+                parts
+                  .root(
+                    h.button
+                      .class("ui-switch")
+                      .attr(
+                        "aria-label",
+                        enabled
+                          ? t("settings.normalization.disable")
+                          : t("settings.normalization.enable"),
+                      )
+                      .attr("aria-describedby", "normalization-title"),
+                  )
+                  .children(parts.thumb(h.span.class("ui-switch-thumb"))),
+            }),
           ),
         );
     },

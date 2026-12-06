@@ -291,15 +291,20 @@
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
+  transition: background var(--dur-hover) var(--ease-out);
 }
-.menu-item[data-highlighted] {
+.menu-item[data-highlighted],
+.menu-item:hover:not([data-disabled]),
+.menu-item:focus-visible:not([data-disabled]) {
   background: var(--surface-3);
   outline: none;
 }
 .menu-item[data-tone="danger"] {
   color: var(--danger);
 }
-.menu-item[data-tone="danger"][data-highlighted] {
+.menu-item[data-tone="danger"][data-highlighted],
+.menu-item[data-tone="danger"]:hover:not([data-disabled]),
+.menu-item[data-tone="danger"]:focus-visible:not([data-disabled]) {
   background: var(--danger-soft);
 }
 .menu-item[data-disabled] {

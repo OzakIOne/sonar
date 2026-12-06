@@ -6,24 +6,36 @@
   }
 }
 
+(sonar_server) {
+  request_body {
+    max_size {$SONAR_MAX_BODY_BYTES:1048576}
+  }
+  reverse_proxy server:8080 {
+    header_up X-Forwarded-Host {host}
+  }
+}
+
 :8080 {
   handle /api/* {
-    reverse_proxy server:8080
+    import sonar_server
   }
   handle /health {
-    reverse_proxy server:8080
+    import sonar_server
   }
   handle /version {
-    reverse_proxy server:8080
+    import sonar_server
   }
   handle /openapi.json {
-    reverse_proxy server:8080
+    import sonar_server
   }
   handle /download/* {
-    reverse_proxy server:8080
+    import sonar_server
   }
   handle /rest/* {
-    reverse_proxy server:8080
+    import sonar_server
+  }
+  handle /share/* {
+    import sonar_server
   }
   handle {
     reverse_proxy web:3000

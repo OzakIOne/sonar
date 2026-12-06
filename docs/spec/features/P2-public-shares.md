@@ -12,7 +12,7 @@ Permettre à un utilisateur authentifié de créer un lien de partage public ré
   - `DELETE /api/v1/shares/{shareId}` révoque un lien appartenant à l'utilisateur (`204`, sinon `404`).
 - **Consultation publique (sans session)** :
   - `GET /api/v1/public/shares/{token}` renvoie les métadonnées JSON publiques (`PublicShare`) sans exposer de chemin disque, d'identifiant utilisateur ou de jeton privé. Renvoie `404` si inconnu, expiré ou si la cible a été supprimée.
-  - `GET /share/{token}` renvoie une page HTML autonome (`text/html; charset=utf-8`) avec balises Open Graph (`og:title`, `og:description`, `og:type` = `music.song` / `music.album` / `music.playlist`, `og:url`, `twitter:card`), échappement HTML strict anti-XSS, et liste lisible des pistes et durées. Renvoie `404` HTML si le lien est invalide ou expiré.
+  - `GET /share/{token}` renvoie une page HTML autonome (`text/html; charset=utf-8`) avec balises Open Graph (`og:title`, `og:description`, `og:type` = `music.song` / `music.album` / `music.playlist`, `og:url`, `twitter:card`), échappement HTML strict anti-XSS, et liste lisible des pistes et durées. Renvoie `404` HTML si le lien est invalide ou expiré. `og:url` part de `SONAR_PUBLIC_URL` quand elle est définie, sinon de l'hôte de la requête ; `X-Forwarded-Host` et `X-Forwarded-Proto` ne comptent que depuis un proxy de confiance ([ADR-0009](../../adr/0009-auth.md#url-publique-absolue-6-décembre-2026)).
 - **Stockage** : table `share_links` créée via la migration idempotente `5_share_links`.
 - **Interface client** : action **Partager** dans le menu d'une piste, sur une fiche album et sur une fiche playlist ; crée le lien, copie l'URL `/share/{token}` dans le presse-papiers si disponible et confirme par toast.
 

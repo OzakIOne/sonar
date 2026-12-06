@@ -190,7 +190,7 @@ describe("public share links & Open Graph HTML", () => {
     expect((await handle(req("GET", `/share/${token}`))).status).toBe(404);
   });
 
-  test("shares tracks, rejects expired links, and sanitizes forwarded headers for og:url", async () => {
+  test("shares tracks, rejects expired links, and ignores forwarded headers from an untrusted peer", async () => {
     const trackShareResp = await handle(
       req("POST", "/api/v1/shares", {
         cookie,
@@ -203,13 +203,16 @@ describe("public share links & Open Graph HTML", () => {
 
     const hostile = new Request(`http://sonar.test/share/${trackToken}`, {
       headers: {
-        "x-forwarded-proto": "javascript, https",
-        "x-forwarded-host": "evil.com/path",
+        host: "sonar.test",
+        "x-forwarded-for": "203.0.113.9",
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": "evil.com",
       },
     });
     const html = await (await handle(hostile)).text();
     expect(html).toContain('property="og:type" content="music.song"');
-    expect(html).toContain(`property="og:url" content="http://sonar.local/share/${trackToken}"`);
+    expect(html).toContain(`property="og:url" content="http://sonar.test/share/${trackToken}"`);
+    expect(html).not.toContain("evil.com");
 
     await Effect.runPromise(
       Effect.gen(function* () {

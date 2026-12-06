@@ -21,6 +21,8 @@ export interface ServerConfigShape {
   readonly acquisitionManifestPath: string;
   readonly apiToken: string;
   readonly trustedProxies: ReadonlyArray<IpNetwork.IpNetwork>;
+  readonly publicOrigin: string | undefined;
+  readonly maxBodyBytes: number;
   readonly lidarrUrl: string;
   readonly lidarrApiKey: string;
   readonly lidarrRootFolder: string;
@@ -56,6 +58,7 @@ export class ServerConfig extends Context.Service<ServerConfig, ServerConfigShap
 ) {}
 
 const DEFAULT_SECRETS = new Set(["dev-secret-change-me", "change-me", "test-secret"]);
+const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
 const DEFAULT_BUILT_AT = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 
 const parseTrustedProxy = (entry: string) =>
@@ -65,6 +68,19 @@ const parseTrustedProxy = (entry: string) =>
 
 const optionalString = (name: string) =>
   Config.String(name).pipe(Config.option, Effect.map(Option.getOrUndefined));
+
+const parsePublicOrigin = (raw: string): Option.Option<string> => {
+  if (/[\t\r\n?#@]/.test(raw) || !URL.canParse(raw)) return Option.none();
+  const url = new URL(raw);
+  const isBareOrigin =
+    (url.protocol === "http:" || url.protocol === "https:") &&
+    url.username === "" &&
+    url.password === "" &&
+    url.pathname === "/" &&
+    url.search === "" &&
+    url.hash === "";
+  return isBareOrigin ? Option.some(url.origin) : Option.none();
+};
 
 const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
   Effect.gen(function* () {
@@ -129,6 +145,26 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
           message:
             "SONAR_TRUSTED_PROXIES must list IP addresses or CIDR ranges separated by commas",
         }),
+      );
+    }
+    const publicUrl = (yield* Config.String("SONAR_PUBLIC_URL").pipe(
+      Config.withDefault(""),
+    )).trim();
+    const publicOrigin = parsePublicOrigin(publicUrl);
+    if (publicUrl.length > 0 && Option.isNone(publicOrigin)) {
+      return yield* Effect.fail(
+        new ServerConfigError({
+          message:
+            "SONAR_PUBLIC_URL must be an http(s) origin such as https://sonar.example.ts.net, without path, query or credentials",
+        }),
+      );
+    }
+    const maxBodyBytes = yield* Config.Int("SONAR_MAX_BODY_BYTES").pipe(
+      Config.withDefault(DEFAULT_MAX_BODY_BYTES),
+    );
+    if (maxBodyBytes < 1) {
+      return yield* Effect.fail(
+        new ServerConfigError({ message: "SONAR_MAX_BODY_BYTES must be a positive integer" }),
       );
     }
     const lidarrUrl =
@@ -210,6 +246,8 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
       builtAt,
       prototypesEnabled: prototypesFlag === "1",
       trustedProxies: trustedProxies.success,
+      publicOrigin: Option.getOrUndefined(publicOrigin),
+      maxBodyBytes,
       ...overrides,
       secret: effectiveSecret,
       apiToken,

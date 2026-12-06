@@ -22,6 +22,17 @@ Intégration du 5 décembre 2026 (recherches récentes, A2, P5, Subsonic) : `pnp
 
 Branche `a2/family-review`, 5 décembre 2026, après les correctifs de la revue indépendante : `VITEST_MAX_WORKERS=4 pnpm check` passe 643 tests sur 643 (106 fichiers), zéro avertissement de lint typé ou Effect, format conforme, contrat valide. Conformité Effect : 54 contrôles sur 54 sur une base neuve, backend jetable sur `SONAR_PORT=19720` avec un dossier sous `/tmp/claude-501/`, arrêté ensuite ; le contrôle `family: a password reset revokes the member session` vérifie aussi le refus du mot de passe Subsonic (erreur 44). `SONAR_E2E_BACKEND_PORT=18580 SONAR_E2E_WEB_PORT=13500 pnpm exec playwright test apps/web/e2e/family.spec.ts apps/web/e2e/a11y.spec.ts` : 16 tests Chromium passent. Pas de résultat Go.
 
+### Suites sécurité (`SONAR_PUBLIC_URL` et plafond des corps HTTP)
+
+Bookmark `followups/security-limits`, 6 décembre 2026, sur `main@origin` (`ea1ff758`), après la revue de sécurité indépendante et ses correctifs :
+
+- `VITEST_MAX_WORKERS=4 pnpm check` : 695 tests sur 695 (110 fichiers), zéro avertissement de lint typé ou Effect, format conforme, contrat 1.2.0 valide (`paths=85 operations=116 schemas=172 refs=228`, 35 opérations avec `requestBody` déclarant `413 PayloadTooLarge`).
+- Conformité Effect : 55 contrôles sur 55 sur une base neuve, dont `contract: served document equals the frozen file`. Backend jetable sur `SONAR_PORT=20120` (`SONAR_BASE_URL=http://127.0.0.1:20120`) avec un dossier sous `/tmp/claude-501/`, arrêté ensuite.
+- `SONAR_E2E_BACKEND_PORT=18980 SONAR_E2E_WEB_PORT=13900 pnpm exec playwright test apps/web/e2e/public-share.spec.ts apps/web/e2e/app.spec.ts` : 14 tests Chromium passent (24,5 s).
+- Pile Compose isolée sous OrbStack (`-p sonar-sec-verify`, sous-réseau `172.31.242.0/24`, port hôte `127.0.0.1:18088`, `SONAR_PUBLIC_URL=https://sonar.verify.ts.net`, `SONAR_MAX_BODY_BYTES=1048576`, démontée ensuite) : un `X-Forwarded-Host: evil.example` forgé à travers Caddy renvoie `og:url="https://sonar.verify.ts.net/share/<token>"` ; un corps de `1048577` octets (avec `Content-Length` comme en `Transfer-Encoding: chunked`) renvoie `413` à travers Caddy ; un appel direct sur le conteneur `server` renvoie `413 application/problem+json` (`code: "payload_too_large"`).
+
+Pas de résultat Go ni de déploiement.
+
 ### Suites auth et SQLite (limite par adresse, révocation, invitations, PRAGMA)
 
 Bookmark `followups/auth-sqlite`, 5 décembre 2026, après fusion de `main@origin` (`00a91c41`) et les correctifs de la revue de sécurité indépendante :

@@ -1,8 +1,8 @@
 import { NodeFileSystem, NodeHttpClient, NodeHttpPlatform } from "@effect/platform-node";
-import { Layer } from "effect";
+import { Effect, Layer } from "effect";
 import { HttpRouter } from "effect/http";
 import { LoginLimiter } from "../auth/login-limiter.ts";
-import { serverConfigLayer } from "../auth/server-config.ts";
+import { ServerConfig, serverConfigLayer } from "../auth/server-config.ts";
 import { databaseLayer } from "../db/database.ts";
 import { authRoutes } from "./auth-routes.ts";
 import { libraryRoutes } from "./library-routes.ts";
@@ -27,7 +27,21 @@ import { TasteBlends } from "../social/taste-blends.ts";
 import { subsonicSettingsRoutes } from "./subsonic-settings-routes.ts";
 import { subsonicRoutes } from "./subsonic-routes.ts";
 import { SubsonicNowPlaying } from "../subsonic/now-playing.ts";
-import { trustedProxiesLayer } from "./trusted-proxies.ts";
+import { limitRequestBody } from "./body-limit.ts";
+import { forwardedClientAddress } from "./trusted-proxies.ts";
+
+const requestPolicyLayer = HttpRouter.middleware(
+  Effect.gen(function* () {
+    const config = yield* ServerConfig;
+    const resolveClient = forwardedClientAddress(config.trustedProxies);
+    const enforceBodyLimit = limitRequestBody({
+      maxBodyBytes: config.maxBodyBytes,
+      serverVersion: config.version,
+    });
+    return (effect) => resolveClient(enforceBodyLimit(effect));
+  }),
+  { global: true },
+);
 
 export interface AppOptions {
   readonly filename: string;
@@ -56,7 +70,7 @@ export const makeAppLayer = (_options: AppOptions) =>
           socialRoutes,
         ),
       ),
-      Layer.merge(Layer.merge(subsonicSettingsRoutes, subsonicRoutes), trustedProxiesLayer),
+      Layer.merge(Layer.merge(subsonicSettingsRoutes, subsonicRoutes), requestPolicyLayer),
     ),
   );
 

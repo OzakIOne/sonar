@@ -47,6 +47,7 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Réinitialisation du mot de passe | `password reset` | Remplacement du mot de passe d'un membre par le propriétaire ; supprime toutes les sessions du membre, ses lecteurs de transfert d'écoute et son mot de passe Subsonic. |
 | Limiteur de connexion | `LoginLimiter` | Service qui compte les échecs de connexion web et Subsonic sur 15 minutes, dans un seau par compte (10 échecs) et un seau par adresse client (30 échecs). Une tentative bloquée reçoit `429` avec `Retry-After`, ou l'erreur Subsonic 40, sans vérification du mot de passe. |
 | Proxy de confiance | `SONAR_TRUSTED_PROXIES` | Adresse ou plage dont le serveur accepte `X-Forwarded-For`. L'adresse client est la plus à droite de l'en-tête qui n'est pas elle-même un proxy de confiance ; sans proxy de confiance, l'en-tête est ignoré. |
+| URL publique | `SONAR_PUBLIC_URL` | Origine `http(s)` sous laquelle les utilisateurs atteignent Sonar. Elle prime pour toute URL absolue émise par le serveur (`og:url` des pages de partage) ; sans elle, l'hôte vient de la requête, et des en-têtes `X-Forwarded-*` seulement depuis un proxy de confiance. |
 | Lecture d'administration | `admin read` | Lecture non filtrée par compte (export global, jobs, imports, demandes d'acquisition, cache), réservée au propriétaire. |
 | Mode manuel | `manual` | Contenu et ordre choisis à la main. Comportement YouTube Music. |
 | Mode auto | `auto` | Contenu produit par une règle, ordonné par le tri de la règle. |

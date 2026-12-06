@@ -18,6 +18,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm lint:effect
+      - run: pnpm lint:effect:tsgo
       - run: pnpm lint:effect:ast
       - run: pnpm typecheck
       - run: pnpm test

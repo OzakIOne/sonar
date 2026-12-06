@@ -1,0 +1,10 @@
+{
+  "extends": ["../../node_modules/@effect/tsgo/oxlint-presets/correctness.json"],
+  "rules": {
+    "effecttsgo/unstable-api-usage": "off",
+    "effecttsgo/experimental-api-usage": "off",
+    "effecttsgo/schema-class-missing-brand": "off",
+    "effecttsgo/missing-return-yield-star": "off",
+    "effecttsgo/any-unknown-in-error-context": "off"
+  }
+}

@@ -264,11 +264,7 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
       );
       return;
     }
-    if (
-      !dispatchPhase(
-        HandoffEvents.ConfirmStarted({ offerId, requestId: status.requestId }),
-      )
-    ) {
+    if (!dispatchPhase(HandoffEvents.ConfirmStarted({ offerId, requestId: status.requestId }))) {
       return;
     }
     runtime.confirmingOfferId = offerId;

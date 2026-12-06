@@ -1,9 +1,16 @@
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import {
+  AUDIO_STALL_TIMEOUT_MS,
+  ConnectivityEvents,
+  initialConnectivitySnapshot,
+  transitionConnectivity,
+  type ConnectivityEvent,
+  type ConnectivityReason,
+  type ConnectivitySnapshot,
+} from "./connectivity-machine.ts";
 
-export const AUDIO_STALL_TIMEOUT_MS = 3000;
-
-export type ConnectivityReason = "network" | "audio";
+export { AUDIO_STALL_TIMEOUT_MS, type ConnectivityReason };
 
 export interface ConnectivityState {
   readonly online: boolean;
@@ -31,6 +38,14 @@ export interface ConnectivityMonitor {
   readonly dispose: () => void;
 }
 
+const projectState = (snapshot: ConnectivitySnapshot): ConnectivityState => {
+  const node = snapshot.state;
+  if (node.path === "offline") {
+    return { online: false, epoch: node.value.epoch, reason: node.value.reason };
+  }
+  return { online: true, epoch: node.value.epoch, reason: "network" };
+};
+
 export const createConnectivity = (deps?: ConnectivityDeps): ConnectivityMonitor => {
   const win = deps?.window ?? (typeof window === "undefined" ? undefined : window);
   const nav = deps?.navigator ?? (typeof navigator === "undefined" ? undefined : navigator);
@@ -38,13 +53,8 @@ export const createConnectivity = (deps?: ConnectivityDeps): ConnectivityMonitor
   const cancel = deps?.clearTimeout ?? globalThis.clearTimeout;
   const stallTimeoutMs = deps?.stallTimeoutMs ?? AUDIO_STALL_TIMEOUT_MS;
 
-  const initial: ConnectivityState = {
-    online: nav?.onLine !== false,
-    epoch: 1,
-    reason: "network",
-  };
-
-  const stateAtom = Atom.make<ConnectivityState>(initial).pipe(Atom.keepAlive);
+  let snapshot = initialConnectivitySnapshot(nav?.onLine !== false);
+  const stateAtom = Atom.make<ConnectivityState>(projectState(snapshot)).pipe(Atom.keepAlive);
   const registry = AtomRegistry.make();
   registry.mount(stateAtom);
 
@@ -58,51 +68,60 @@ export const createConnectivity = (deps?: ConnectivityDeps): ConnectivityMonitor
     }
   };
 
-  const transition = (online: boolean, reason: ConnectivityReason): void => {
-    clearStallTimer();
-    const current = registry.get(stateAtom);
-    if (current.online === online && current.reason === reason) return;
-    const next: ConnectivityState = {
-      online,
-      epoch: current.online === online ? current.epoch : current.epoch + 1,
-      reason,
-    };
-    registry.set(stateAtom, next);
+  const dispatch = (event: ConnectivityEvent): void => {
+    const before = projectState(snapshot);
+    const step = transitionConnectivity(snapshot, event);
+    if (!step.changed) return;
+    snapshot = step.next;
+    const after = projectState(snapshot);
+    if (
+      before.online === after.online &&
+      before.epoch === after.epoch &&
+      before.reason === after.reason
+    ) {
+      return;
+    }
+    registry.set(stateAtom, after);
     for (const listener of listeners) {
-      listener(next);
+      listener(after);
     }
   };
 
   const onOffline = (): void => {
-    transition(false, "network");
+    clearStallTimer();
+    dispatch(ConnectivityEvents.NetworkOffline());
   };
 
   const onOnline = (): void => {
-    transition(true, "network");
+    clearStallTimer();
+    dispatch(ConnectivityEvents.NetworkOnline());
   };
 
   win?.addEventListener("offline", onOffline);
   win?.addEventListener("online", onOnline);
 
   const reportAudioError = (): void => {
-    transition(false, "audio");
+    clearStallTimer();
+    dispatch(ConnectivityEvents.AudioError());
   };
 
   const reportAudioStallStart = (): void => {
-    if (!registry.get(stateAtom).online) return;
-    if (stallTimer !== undefined) return;
+    if (snapshot.state.path !== "online" || stallTimer !== undefined) return;
+    dispatch(ConnectivityEvents.AudioStallStarted({ stallTimeoutMs }));
     stallTimer = schedule(() => {
       stallTimer = undefined;
-      transition(false, "audio");
+      dispatch(ConnectivityEvents.StallTimedOut());
     }, stallTimeoutMs);
+  };
+
+  const cancelAudioStall = (): void => {
+    clearStallTimer();
+    dispatch(ConnectivityEvents.AudioStallCanceled());
   };
 
   const reportAudioProgress = (): void => {
     clearStallTimer();
-    const current = registry.get(stateAtom);
-    if (!current.online) {
-      transition(true, "network");
-    }
+    dispatch(ConnectivityEvents.AudioProgress());
   };
 
   const subscribe = (listener: (state: ConnectivityState) => void): (() => void) => {
@@ -126,7 +145,7 @@ export const createConnectivity = (deps?: ConnectivityDeps): ConnectivityMonitor
     subscribe,
     reportAudioError,
     reportAudioStallStart,
-    cancelAudioStall: clearStallTimer,
+    cancelAudioStall,
     reportAudioProgress,
     dispose,
   };

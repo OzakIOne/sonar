@@ -91,6 +91,29 @@ export const LoadError = <Msg>(
           .children(t("error.retry")),
     );
 
+export const LoadMoreButton = <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly loaded: number;
+    readonly total: number;
+    readonly more: "End" | "Available" | "Loading" | "Failed";
+    readonly onLoadMore: Msg;
+  },
+) =>
+  options.loaded < options.total &&
+  h.div.class("library-more").children(
+    h.button
+      .attr("type", "button")
+      .class("btn", "btn-secondary")
+      .disabled(options.more === "Loading")
+      .on("click", options.onLoadMore)
+      .children(
+        options.more === "Loading"
+          ? t("library.loading")
+          : t("library.loadMore", { loaded: options.loaded, total: options.total }),
+      ),
+  );
+
 export const PlayIcon = <Msg>(h: Html.H<Msg>) =>
   h.svg
     .class("icon")

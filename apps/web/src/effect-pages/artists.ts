@@ -1,7 +1,7 @@
 import { Command, Component, Query, Router, UiSchema } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
@@ -9,7 +9,14 @@ import { countLabel } from "../lib/format.ts";
 import { hasInteractiveFocus, hasOpenDialog } from "../lib/shortcuts.ts";
 import { matchesSearchText } from "../lib/text-filter.ts";
 import { ArtistTile } from "./album-tile.ts";
-import { EmptyState, LinkButton, LoadError, PageHead, SkeletonTiles } from "./page-kit.ts";
+import {
+  EmptyState,
+  LinkButton,
+  LoadError,
+  LoadMoreButton,
+  PageHead,
+  SkeletonTiles,
+} from "./page-kit.ts";
 import { ApiFailure, decodeFailure, fetchFailure } from "./queries.ts";
 import { Artist as ArtistSchema } from "./schemas.ts";
 
@@ -17,26 +24,44 @@ const t = createTranslator("fr");
 
 type Artist = typeof ArtistSchema.Type;
 
-const ArtistPage = Schema.Struct({ items: Schema.Array(ArtistSchema) });
+const ArtistPage = Schema.Struct({ items: Schema.Array(ArtistSchema), total: Schema.Number });
 const ArtistSort = Schema.Literals(["name", "albumsDesc", "tracksDesc"]);
 type ArtistSort = typeof ArtistSort.Type;
 
-const artistsArgs = { limit: 200, sort: "name" };
+const artistsPageSize = 60;
+const artistsArgs = { sort: "name" };
 
 const parseArtistSort = (raw: string): ArtistSort => {
   if (raw === "albumsDesc" || raw === "tracksDesc") return raw;
   return "name";
 };
 
-class ListArtists extends Query.Service<ListArtists>()("catalogue/ListArtists", {
-  args: { limit: Schema.Number, sort: Schema.String },
-  success: ArtistPage,
+class ListArtists extends Query.InfiniteService<ListArtists>()("catalogue/ListArtists", {
+  args: { sort: Schema.String },
+  page: ArtistPage,
+  items: (page) => page.items,
+  key: (item) => item.id,
   error: ApiFailure,
+  cursor: Schema.Number,
+  next: (lastPage, allPages) => {
+    const loaded = allPages.reduce((sum, page) => sum + page.items.length, 0);
+    return loaded < lastPage.total && lastPage.items.length > 0
+      ? Option.some(loaded)
+      : Option.none();
+  },
   staleTime: "30 seconds",
 }) {
-  static readonly layer = this.toLayer(({ limit, sort }) =>
-    fetchFailure(() => api.library.artists({ limit, sort })).pipe(
-      Effect.flatMap((page) => Schema.decodeUnknownEffect(ArtistPage)({ items: page.items })),
+  static readonly layer = this.toLayer(({ sort }, cursor) =>
+    fetchFailure(() =>
+      api.library.artists({
+        limit: artistsPageSize,
+        offset: Option.getOrElse(cursor, () => 0),
+        sort,
+      }),
+    ).pipe(
+      Effect.flatMap((page) =>
+        Schema.decodeUnknownEffect(ArtistPage)({ items: page.items, total: page.total }),
+      ),
       Effect.mapError(decodeFailure),
     ),
   );
@@ -58,6 +83,7 @@ const ArtistsPageMessage = UiSchema.TaggedEnum({
   UpdatedFilter: { filter: Schema.String },
   SelectedSort: { sort: ArtistSort },
   ClickedRetry: {},
+  ClickedLoadMore: {},
 });
 
 const ArtistsPageModel = Schema.Struct({
@@ -67,9 +93,19 @@ const ArtistsPageModel = Schema.Struct({
   sort: ArtistSort,
 });
 
-const artistsOf = (
-  result: AsyncResult.AsyncResult<{ readonly items: ReadonlyArray<Artist> }, ApiFailure>,
-) => (AsyncResult.isSuccess(result) ? result.value.items : []);
+type ArtistsResult = AsyncResult.AsyncResult<
+  Component.InfiniteData<typeof ListArtists>,
+  ApiFailure
+>;
+
+const artistsOf = (result: ArtistsResult): ReadonlyArray<Artist> =>
+  AsyncResult.isSuccess(result) ? result.value.items : [];
+
+const artistsTotalOf = (result: ArtistsResult): number =>
+  AsyncResult.isSuccess(result) ? (result.value.pages[0]?.total ?? 0) : 0;
+
+const artistsMoreOf = (result: ArtistsResult): "End" | "Available" | "Loading" | "Failed" =>
+  AsyncResult.isSuccess(result) ? result.value.more._tag : "End";
 
 const visibleArtistsOf = (
   artists: ReadonlyArray<Artist>,
@@ -169,6 +205,8 @@ const ArtistsPageNoDeps = Html.component({
         patchArtistsSearch($.model.filter, sort),
       ),
     ClickedRetry: ($) => $.run(RetryArtists.make({})),
+    ClickedLoadMore: ($) =>
+      artistsMoreOf($.queries.artists) === "Available" ? $.loadMore("artists") : $.reset("artists"),
   },
   subscriptions: ({ model }) => [
     HtmlSubscription.onDocument(
@@ -237,18 +275,26 @@ const ArtistsPageNoDeps = Html.component({
               })
             : visible.length === 0
               ? EmptyState(h, { text: t("artists.filterEmpty") })
-              : h.div.class("grid artist-grid").children(
-                  visible.map((artist, position) =>
-                    ArtistTile(h, {
-                      artist,
-                      index: position,
-                      selected: position === model.selected,
-                      focus: model.focusRequested && position === model.selected,
-                      onFocus: ArtistsPageMessage.FocusedTile({ index: position }),
-                      onFocusDone: ArtistsPageMessage.CompletedFocusTile(),
-                    }),
+              : [
+                  h.div.class("grid artist-grid").children(
+                    visible.map((artist, position) =>
+                      ArtistTile(h, {
+                        artist,
+                        index: position,
+                        selected: position === model.selected,
+                        focus: model.focusRequested && position === model.selected,
+                        onFocus: ArtistsPageMessage.FocusedTile({ index: position }),
+                        onFocusDone: ArtistsPageMessage.CompletedFocusTile(),
+                      }),
+                    ),
                   ),
-                ),
+                  LoadMoreButton(h, {
+                    loaded: artists.length,
+                    total: artistsTotalOf(result),
+                    more: artistsMoreOf(result),
+                    onLoadMore: ArtistsPageMessage.ClickedLoadMore(),
+                  }),
+                ],
       }),
     );
   },

@@ -40,7 +40,7 @@ test("tags: empty state hides list box and opens create form on CTA", async () =
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(TagsPage, {});
-        s.loaded("tags", { items: [] })
+        s.loaded("tags", [{ items: [], total: 0 }])
           .loaded("facets", { items: facets })
           .expect(Locator.text("Aucun tag. Commence par un genre ou une ambiance."))
           .toExist()
@@ -60,7 +60,7 @@ test("tags: create derives slug from name, handles non-Latin fallback, requires 
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* Story.make(TagsPage, {});
-        s.loaded("tags", { items: [] });
+        s.loaded("tags", [{ items: [], total: 0 }]);
         s.loaded("facets", { items: facets });
 
         s.send(TagsMessage.SubmittedCreate()).expectNone();
@@ -109,7 +109,7 @@ test("tags: update rejects empty name inline, confirms delete, and handles error
       Effect.gen(function* () {
         const t1 = tag("t1");
         const s = yield* Story.make(TagsPage, {});
-        s.loaded("tags", { items: [t1] });
+        s.loaded("tags", [{ items: [t1], total: 1 }]);
         s.loaded("facets", { items: facets });
 
         s.send(TagsMessage.ClickedTag({ tag: t1 }));
@@ -175,7 +175,7 @@ test("tags scene: hides zero counts, formats aliases and parents, and filters as
         const other = tag("p2", { name: "House" });
         const child = tag("c1", { name: "Synthwave", aliases: ["retrowave"], parents: ["p1"] });
         const s = yield* HtmlScene.make(TagsPage, {});
-        s.loaded("tags", { items: [parent, other, child] })
+        s.loaded("tags", [{ items: [parent, other, child], total: 3 }])
           .loaded("facets", { items: facets })
           .expect(Locator.text("1 synonyme · dans Électro"))
           .toExist()

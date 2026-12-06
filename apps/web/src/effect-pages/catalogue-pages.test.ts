@@ -195,7 +195,7 @@ test("albums scene: album tiles render CoverArt, link and metadata", async () =>
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(AlbumsPage, {});
-        s.loaded("albums", { items: [album] })
+        s.loaded("albums", [{ items: [album], total: 1 }])
           .expect(Locator.attr("class", "grid album-grid"))
           .toExist()
           .expect(Locator.attr("class", "tile album-tile"))
@@ -252,7 +252,7 @@ test("artists scene: round generated cover and singular/plural counters", async 
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(ArtistsPage, {});
-        s.loaded("artists", { items: [artistRow] })
+        s.loaded("artists", [{ items: [artistRow], total: 1 }])
           .expect(Locator.attr("class", "tile artist-tile"))
           .toHaveAttribute("href", "/artists/ar1")
           .expect(Locator.text("1 album · 3 pistes"))

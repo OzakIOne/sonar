@@ -27,7 +27,7 @@ test("playlists refuses blank names, trims on create, and navigates to the new p
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* Story.make(PlaylistsPage, {});
-        s.loaded("playlists", { items: [] });
+        s.loaded("playlists", [{ items: [], total: 0 }]);
         s.send(PlaylistsMessage.UpdatedName({ name: "   " }));
         s.send(PlaylistsMessage.SubmittedCreate());
         expect(s.pending).toHaveLength(0);
@@ -54,7 +54,7 @@ test("playlists marks failure on create error and clears it on next input", asyn
     Effect.scoped(
       Effect.gen(function* () {
         const s = yield* Story.make(PlaylistsPage, {});
-        s.loaded("playlists", { items: [] });
+        s.loaded("playlists", [{ items: [], total: 0 }]);
         s.send(PlaylistsMessage.UpdatedName({ name: "Manual" }));
         s.send(PlaylistsMessage.SubmittedCreate()).expectExact(CreatePlaylist);
         s.resolve(CreatePlaylist, PlaylistsMessage.FailedCreatePlaylist());
@@ -72,13 +72,13 @@ test("scene: renders empty state CTA and playlist cards with formatted metadata"
       Effect.gen(function* () {
         const empty = yield* HtmlScene.make(PlaylistsPage, {});
         empty
-          .loaded("playlists", { items: [] })
+          .loaded("playlists", [{ items: [], total: 0 }])
           .expect(Locator.text("Aucune playlist pour l'instant"))
           .toHaveText("Aucune playlist pour l'instant");
 
         const filled = yield* HtmlScene.make(PlaylistsPage, {});
         filled
-          .loaded("playlists", { items: [playlist] })
+          .loaded("playlists", [{ items: [playlist], total: 1 }])
           .expect(HtmlLocator.role("link", { name: /Soirée/ }))
           .toHaveAttribute("href", "/playlists/p1")
           .expect(Locator.text("12 pistes · 36 min · automatique"))

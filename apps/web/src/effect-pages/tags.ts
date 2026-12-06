@@ -13,7 +13,7 @@ import { matchesSearchText } from "../lib/text-filter.ts";
 import { ShowToast } from "../lib/toast.ts";
 import { ConfirmDialog } from "./confirm-dialog.ts";
 import { guardedBlock } from "./navigation-guard.ts";
-import { EmptyState, LoadError, PageHead, SkeletonRows } from "./page-kit.ts";
+import { EmptyState, LoadError, LoadMoreButton, PageHead, SkeletonRows } from "./page-kit.ts";
 import { ApiFailure, decodeFailure, FacetTags, fetchFailure } from "./queries.ts";
 import { Facet as FacetSchema, FacetName, Tag as TagSchema } from "./schemas.ts";
 
@@ -49,7 +49,15 @@ export const runTagRequest = <Value, Success, Failure>(options: {
     }),
   );
 
-const listTags = (client: SonarClient) => client.tags.list({ limit: 200, sort: "facet" });
+const tagsPageSize = 100;
+
+const TagPage = Schema.Struct({
+  items: Schema.Array(TagSchema),
+  total: Schema.Number,
+});
+
+const listTags = (client: SonarClient, offset: number) =>
+  client.tags.list({ limit: tagsPageSize, offset, sort: "facet" });
 
 const decodeTags = (items: ReadonlyArray<unknown>) =>
   Schema.decodeUnknownEffect(Schema.Array(TagSchema))(items);
@@ -57,16 +65,31 @@ const decodeTags = (items: ReadonlyArray<unknown>) =>
 const decodeFacets = (items: ReadonlyArray<unknown>) =>
   Schema.decodeUnknownEffect(Schema.Array(FacetSchema))(items);
 
-class ListTags extends Query.Service<ListTags>()("tags/ListTags", {
+class ListTags extends Query.InfiniteService<ListTags>()("tags/ListTags", {
   args: {},
-  success: Schema.Struct({ items: Schema.Array(TagSchema) }),
+  page: TagPage,
+  items: (page) => page.items,
+  key: (item) => item.id,
   error: ApiFailure,
+  cursor: Schema.Number,
+  next: (lastPage, allPages) => {
+    const loaded = allPages.reduce((sum, page) => sum + page.items.length, 0);
+    return loaded < lastPage.total && lastPage.items.length > 0
+      ? Option.some(loaded)
+      : Option.none();
+  },
   staleTime: "5 seconds",
 }) {
-  static readonly layer = this.toLayer(() =>
-    fetchFailure(() => listTags(api)).pipe(
-      Effect.flatMap((page) => decodeTags(page.items)),
-      Effect.map((items) => ({ items })),
+  static readonly layer = this.toLayer((_, cursor) =>
+    fetchFailure(() =>
+      listTags(
+        api,
+        Option.getOrElse(cursor, () => 0),
+      ),
+    ).pipe(
+      Effect.flatMap((page) =>
+        decodeTags(page.items).pipe(Effect.map((items) => ({ items, total: page.total }))),
+      ),
       Effect.mapError(decodeFailure),
     ),
   );
@@ -98,6 +121,7 @@ export const TagsMessage = UiSchema.TaggedEnum({
   ClickedTag: { tag: TagSchema },
   ClickedOpenCreate: {},
   ClickedRetry: {},
+  ClickedLoadMore: {},
   UpdatedName: { name: Schema.String },
   UpdatedColor: { color: Schema.String },
   UpdatedAlias: { alias: Schema.String },
@@ -346,6 +370,10 @@ const TagsPageNoDeps = TagsPageDef.make({
     ClickedTag: ($, { tag }) => $.set({ ...cleared(tag), filter: $.model.filter }),
     ClickedOpenCreate: ($) => $.evolve({ creating: true, createError: "" }),
     ClickedRetry: ($) => $.run(RetryTags.make({})),
+    ClickedLoadMore: ($) =>
+      AsyncResult.isSuccess($.queries.tags) && $.queries.tags.value.more._tag === "Available"
+        ? $.loadMore("tags")
+        : $.reset("tags"),
     UpdatedName: ($, { name }) => $.evolve({ name, editError: "" }),
     UpdatedColor: ($, { color }) => $.evolve({ color }),
     UpdatedAlias: ($, { alias }) => $.evolve({ alias }),
@@ -565,6 +593,13 @@ const TagsPageNoDeps = TagsPageDef.make({
                       .children(h.span(tag.name), meta.length > 0 && h.small(meta)),
                   );
               }),
+          AsyncResult.isSuccess(tagsResult) &&
+            LoadMoreButton(h, {
+              loaded: tags.length,
+              total: tagsResult.value.pages[0]?.total ?? tags.length,
+              more: tagsResult.value.more._tag,
+              onLoadMore: TagsMessage.ClickedLoadMore(),
+            }),
         ),
         h.div.class("tags-editor").children(
           selected === null

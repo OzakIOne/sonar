@@ -1,12 +1,13 @@
 import { Command, Component, Query, Router, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
 import { countLabel, formatTotalDuration } from "../lib/format.ts";
 import { CoverArt } from "./cover-art.ts";
+import { LoadMoreButton } from "./page-kit.ts";
 import { ApiFailure, decodeFailure, fetchFailure, RecentPlaylists } from "./queries.ts";
 import { Playlist as PlaylistRecord } from "./schemas.ts";
 
@@ -14,21 +15,44 @@ const t = createTranslator("fr");
 
 const nameFieldId = "new-playlist-name";
 const nameErrorId = "new-playlist-error";
+const playlistsPageSize = 50;
 
-export class ListPlaylists extends Query.Service<ListPlaylists>()("playlists/ListPlaylists", {
-  args: {},
-  success: Schema.Struct({ items: Schema.Array(PlaylistRecord) }),
-  error: ApiFailure,
-  staleTime: "5 seconds",
-}) {
-  static readonly layer = this.toLayer(() =>
-    fetchFailure(() => api.playlists.list({ limit: 100, sort: "-updatedAt" })).pipe(
+const PlaylistPage = Schema.Struct({
+  items: Schema.Array(PlaylistRecord),
+  total: Schema.Number,
+});
+
+export class ListPlaylists extends Query.InfiniteService<ListPlaylists>()(
+  "playlists/ListPlaylists",
+  {
+    args: {},
+    page: PlaylistPage,
+    items: (page) => page.items,
+    key: (item) => item.id,
+    error: ApiFailure,
+    cursor: Schema.Number,
+    next: (lastPage, allPages) => {
+      const loaded = allPages.reduce((sum, page) => sum + page.items.length, 0);
+      return loaded < lastPage.total && lastPage.items.length > 0
+        ? Option.some(loaded)
+        : Option.none();
+    },
+    staleTime: "5 seconds",
+  },
+) {
+  static readonly layer = this.toLayer((_, cursor) =>
+    fetchFailure(() =>
+      api.playlists.list({
+        limit: playlistsPageSize,
+        offset: Option.getOrElse(cursor, () => 0),
+        sort: "-updatedAt",
+      }),
+    ).pipe(
       Effect.flatMap((page) =>
-        Schema.decodeUnknownEffect(Schema.Array(PlaylistRecord))(page.items).pipe(
+        Schema.decodeUnknownEffect(PlaylistPage)({ items: page.items, total: page.total }).pipe(
           Effect.mapError(decodeFailure),
         ),
       ),
-      Effect.map((items) => ({ items })),
     ),
   );
 }
@@ -38,6 +62,7 @@ export const PlaylistsMessage = UiSchema.TaggedEnum({
   SubmittedCreate: {},
   SucceededCreatePlaylist: { playlistId: Schema.String },
   FailedCreatePlaylist: {},
+  ClickedLoadMore: {},
 });
 
 const PlaylistsModel = Schema.Struct({
@@ -100,6 +125,11 @@ export const PlaylistsPage = PlaylistsPageDef.make({
         Router.push(AppRoute, AppRoute.Playlist({ params: { playlistId } })).pipe(Command.asNoop),
       ),
     FailedCreatePlaylist: ($) => $.evolve({ creating: false, failed: true }),
+    ClickedLoadMore: ($) =>
+      AsyncResult.isSuccess($.queries.playlists) &&
+      $.queries.playlists.value.more._tag === "Available"
+        ? $.loadMore("playlists")
+        : $.reset("playlists"),
   },
   view: (h, model) => {
     const createForm = h.form
@@ -156,26 +186,34 @@ export const PlaylistsPage = PlaylistsPageDef.make({
                   .attr("for", nameFieldId)
                   .children(t("playlist.create")),
               )
-          : h.div.class("grid", "playlist-grid").children(
-              value.items.map((playlist) =>
-                h.a
-                  .key(playlist.id)
-                  .attr("href", `/playlists/${playlist.id}`)
-                  .class("card", "playlist-card")
-                  .children(
-                    CoverArt(h, {
-                      kind: "playlist",
-                      id: playlist.id,
-                      coverId: playlist.coverId,
-                      title: playlist.name,
-                      size: "md",
-                      smart: playlist.mode !== "manual",
-                    }),
-                    h.span.class("card-title").children(playlist.name),
-                    h.small(metaOf(playlist)),
-                  ),
+          : [
+              h.div.class("grid", "playlist-grid").children(
+                value.items.map((playlist) =>
+                  h.a
+                    .key(playlist.id)
+                    .attr("href", `/playlists/${playlist.id}`)
+                    .class("card", "playlist-card")
+                    .children(
+                      CoverArt(h, {
+                        kind: "playlist",
+                        id: playlist.id,
+                        coverId: playlist.coverId,
+                        title: playlist.name,
+                        size: "md",
+                        smart: playlist.mode !== "manual",
+                      }),
+                      h.span.class("card-title").children(playlist.name),
+                      h.small(metaOf(playlist)),
+                    ),
+                ),
               ),
-            ),
+              LoadMoreButton(h, {
+                loaded: value.items.length,
+                total: value.pages[0]?.total ?? value.items.length,
+                more: value.more._tag,
+                onLoadMore: PlaylistsMessage.ClickedLoadMore(),
+              }),
+            ],
     });
 
     return h.section

@@ -1,7 +1,7 @@
 import { Command, Component, Query, Router, UiSchema } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
@@ -10,7 +10,14 @@ import { hasInteractiveFocus, hasOpenDialog } from "../lib/shortcuts.ts";
 import { matchesSearchText } from "../lib/text-filter.ts";
 import { ShowToast } from "../lib/toast.ts";
 import { AlbumTile } from "./album-tile.ts";
-import { EmptyState, LinkButton, LoadError, PageHead, SkeletonTiles } from "./page-kit.ts";
+import {
+  EmptyState,
+  LinkButton,
+  LoadError,
+  LoadMoreButton,
+  PageHead,
+  SkeletonTiles,
+} from "./page-kit.ts";
 import { PlayAlbum } from "./play-album.ts";
 import { ApiFailure, decodeFailure, fetchFailure } from "./queries.ts";
 import { Album as AlbumSchema } from "./schemas.ts";
@@ -19,26 +26,44 @@ const t = createTranslator("fr");
 
 type Album = typeof AlbumSchema.Type;
 
-const AlbumPage = Schema.Struct({ items: Schema.Array(AlbumSchema) });
+const AlbumPage = Schema.Struct({ items: Schema.Array(AlbumSchema), total: Schema.Number });
 const AlbumSort = Schema.Literals(["title", "artist", "yearDesc", "tracksDesc"]);
 type AlbumSort = typeof AlbumSort.Type;
 
-const albumsArgs = { limit: 200, sort: "title" };
+const albumsPageSize = 60;
+const albumsArgs = { sort: "title" };
 
 const parseAlbumSort = (raw: string): AlbumSort => {
   if (raw === "artist" || raw === "yearDesc" || raw === "tracksDesc") return raw;
   return "title";
 };
 
-class ListAlbums extends Query.Service<ListAlbums>()("catalogue/ListAlbums", {
-  args: { limit: Schema.Number, sort: Schema.String },
-  success: AlbumPage,
+class ListAlbums extends Query.InfiniteService<ListAlbums>()("catalogue/ListAlbums", {
+  args: { sort: Schema.String },
+  page: AlbumPage,
+  items: (page) => page.items,
+  key: (item) => item.id,
   error: ApiFailure,
+  cursor: Schema.Number,
+  next: (lastPage, allPages) => {
+    const loaded = allPages.reduce((sum, page) => sum + page.items.length, 0);
+    return loaded < lastPage.total && lastPage.items.length > 0
+      ? Option.some(loaded)
+      : Option.none();
+  },
   staleTime: "30 seconds",
 }) {
-  static readonly layer = this.toLayer(({ limit, sort }) =>
-    fetchFailure(() => api.library.albums({ limit, sort })).pipe(
-      Effect.flatMap((page) => Schema.decodeUnknownEffect(AlbumPage)({ items: page.items })),
+  static readonly layer = this.toLayer(({ sort }, cursor) =>
+    fetchFailure(() =>
+      api.library.albums({
+        limit: albumsPageSize,
+        offset: Option.getOrElse(cursor, () => 0),
+        sort,
+      }),
+    ).pipe(
+      Effect.flatMap((page) =>
+        Schema.decodeUnknownEffect(AlbumPage)({ items: page.items, total: page.total }),
+      ),
       Effect.mapError(decodeFailure),
     ),
   );
@@ -62,6 +87,7 @@ const AlbumsPageMessage = UiSchema.TaggedEnum({
   ClickedPlayAlbum: { albumId: Schema.String, title: Schema.String },
   FailedPlayAlbum: { title: Schema.String },
   ClickedRetry: {},
+  ClickedLoadMore: {},
 });
 
 const AlbumsPageModel = Schema.Struct({
@@ -71,9 +97,16 @@ const AlbumsPageModel = Schema.Struct({
   sort: AlbumSort,
 });
 
-const albumsOf = (
-  result: AsyncResult.AsyncResult<{ readonly items: ReadonlyArray<Album> }, ApiFailure>,
-) => (AsyncResult.isSuccess(result) ? result.value.items : []);
+type AlbumsResult = AsyncResult.AsyncResult<Component.InfiniteData<typeof ListAlbums>, ApiFailure>;
+
+const albumsOf = (result: AlbumsResult): ReadonlyArray<Album> =>
+  AsyncResult.isSuccess(result) ? result.value.items : [];
+
+const albumsTotalOf = (result: AlbumsResult): number =>
+  AsyncResult.isSuccess(result) ? (result.value.pages[0]?.total ?? 0) : 0;
+
+const albumsMoreOf = (result: AlbumsResult): "End" | "Available" | "Loading" | "Failed" =>
+  AsyncResult.isSuccess(result) ? result.value.more._tag : "End";
 
 const albumArtistText = (album: Album): string =>
   album.artists.map((artist) => artist.name).join(" ");
@@ -198,6 +231,8 @@ const AlbumsPageNoDeps = Html.component({
     FailedPlayAlbum: ($, { title }) =>
       $.run(ShowToast.make({ message: t("albums.playFailed", { title }), tone: "danger" })),
     ClickedRetry: ($) => $.run(RetryAlbums.make({})),
+    ClickedLoadMore: ($) =>
+      albumsMoreOf($.queries.albums) === "Available" ? $.loadMore("albums") : $.reset("albums"),
   },
   subscriptions: ({ model }) => [
     HtmlSubscription.onDocument(
@@ -267,22 +302,30 @@ const AlbumsPageNoDeps = Html.component({
               })
             : visible.length === 0
               ? EmptyState(h, { text: t("albums.filterEmpty") })
-              : h.div.class("grid album-grid").children(
-                  visible.map((album, position) =>
-                    AlbumTile(h, {
-                      album,
-                      index: position,
-                      selected: position === model.selected,
-                      focus: model.focusRequested && position === model.selected,
-                      onFocus: AlbumsPageMessage.FocusedTile({ index: position }),
-                      onFocusDone: AlbumsPageMessage.CompletedFocusTile(),
-                      onPlay: AlbumsPageMessage.ClickedPlayAlbum({
-                        albumId: album.id,
-                        title: album.title,
+              : [
+                  h.div.class("grid album-grid").children(
+                    visible.map((album, position) =>
+                      AlbumTile(h, {
+                        album,
+                        index: position,
+                        selected: position === model.selected,
+                        focus: model.focusRequested && position === model.selected,
+                        onFocus: AlbumsPageMessage.FocusedTile({ index: position }),
+                        onFocusDone: AlbumsPageMessage.CompletedFocusTile(),
+                        onPlay: AlbumsPageMessage.ClickedPlayAlbum({
+                          albumId: album.id,
+                          title: album.title,
+                        }),
                       }),
-                    }),
+                    ),
                   ),
-                ),
+                  LoadMoreButton(h, {
+                    loaded: albums.length,
+                    total: albumsTotalOf(result),
+                    more: albumsMoreOf(result),
+                    onLoadMore: AlbumsPageMessage.ClickedLoadMore(),
+                  }),
+                ],
       }),
     );
   },

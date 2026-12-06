@@ -40,9 +40,6 @@ const parseInventory = (): ReadonlyArray<InventoryRow> => {
 };
 
 const PENDING_NEXT_TICKETS = new Set([
-  "getNowPlaying",
-  "getStarred",
-  "setRating",
   "getShares",
   "createShare",
   "updateShare",
@@ -56,13 +53,6 @@ const PENDING_NEXT_TICKETS = new Set([
   "updateUser",
   "deleteUser",
   "changePassword",
-  "getBookmarks",
-  "createBookmark",
-  "deleteBookmark",
-  "getPlayQueue",
-  "savePlayQueue",
-  "getPlayQueueByIndex",
-  "savePlayQueueByIndex",
   "getScanStatus",
   "startScan",
 ]);

@@ -15,6 +15,8 @@ import {
   type SubsonicObject,
   type SubsonicParams,
 } from "./model.ts";
+import type { SubsonicNowPlaying } from "./now-playing.ts";
+import * as queue from "./queue.ts";
 
 export interface SubsonicMethodContext {
   readonly params: SubsonicParams;
@@ -28,7 +30,8 @@ type SubsonicRequirements =
   | FileSystem.FileSystem
   | HttpPlatform.HttpPlatform
   | PluginHost
-  | BackgroundRuntime;
+  | BackgroundRuntime
+  | SubsonicNowPlaying;
 
 type SubsonicMethod = (
   context: SubsonicMethodContext,
@@ -141,8 +144,18 @@ export const subsonicMethods: Readonly<Record<string, SubsonicMethod>> = {
   getLyricsBySongId: media.getLyricsBySongId,
   star: annotation.star,
   unstar: annotation.unstar,
+  getStarred: annotation.getStarred,
   getStarred2: annotation.getStarred2,
+  setRating: annotation.setRating,
   scrobble: annotation.scrobble,
+  getNowPlaying: annotation.getNowPlaying,
+  getPlayQueue: queue.getPlayQueue,
+  savePlayQueue: queue.savePlayQueue,
+  getPlayQueueByIndex: queue.getPlayQueueByIndex,
+  savePlayQueueByIndex: queue.savePlayQueueByIndex,
+  getBookmarks: queue.getBookmarks,
+  createBookmark: queue.createBookmark,
+  deleteBookmark: queue.deleteBookmark,
   getPlaylists: annotation.getPlaylists,
   getPlaylist: annotation.getPlaylist,
   createPlaylist: annotation.createPlaylist,

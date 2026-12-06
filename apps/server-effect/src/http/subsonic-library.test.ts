@@ -100,7 +100,13 @@ const Body = Schema.Struct({
     }),
   ),
   songsByGenre: Schema.optionalKey(Schema.Struct({ song: Schema.Array(Child) })),
-  starred2: Schema.optionalKey(Schema.Struct({ song: Schema.Array(Child) })),
+  starred2: Schema.optionalKey(
+    Schema.Struct({
+      artist: Schema.Array(ArtistId3),
+      album: Schema.Array(AlbumId3),
+      song: Schema.Array(Child),
+    }),
+  ),
   playlists: Schema.optionalKey(Schema.Struct({ playlist: Schema.Array(Playlist) })),
   playlist: Schema.optionalKey(Playlist),
   lyricsList: Schema.optionalKey(Schema.Struct({ structuredLyrics: Schema.Array(Schema.Unknown) })),
@@ -300,7 +306,9 @@ describe("Subsonic library surface", () => {
     expect((await readJsonObject(favorite))["favorite"]).toBe(true);
     await ok("unstar", `id=${ids.otherTrack}`);
     expect((await ok("getStarred2")).starred2?.song.map((song) => song.id)).toEqual([ids.track]);
-    expect(await errorOf("star", `albumId=${ids.album}`)).toBe(0);
+    await ok("star", `albumId=${ids.album}`);
+    expect((await ok("getStarred2")).starred2?.album.map((album) => album.id)).toEqual([ids.album]);
+    await ok("unstar", `albumId=${ids.album}`);
     expect(await errorOf("star", "id=nope")).toBe(70);
   });
 

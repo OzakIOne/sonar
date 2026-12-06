@@ -1,6 +1,6 @@
 # Ticket S14-008 — Annotations par compte, lecture en cours, files et signets
 
-Statut : à faire.
+Statut : fait.
 
 ## Objectif
 

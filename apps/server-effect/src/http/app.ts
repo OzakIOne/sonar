@@ -26,6 +26,7 @@ import { SocialRooms } from "../social/rooms.ts";
 import { TasteBlends } from "../social/taste-blends.ts";
 import { subsonicSettingsRoutes } from "./subsonic-settings-routes.ts";
 import { subsonicRoutes } from "./subsonic-routes.ts";
+import { SubsonicNowPlaying } from "../subsonic/now-playing.ts";
 import { trustedProxiesLayer } from "./trusted-proxies.ts";
 
 export interface AppOptions {
@@ -81,7 +82,7 @@ export const appServicesLayer = (options: AppOptions) => {
         ),
         Layer.merge(
           Layer.succeed(PluginHost, options.plugins ?? emptyPluginHost()),
-          LoginLimiter.layer,
+          Layer.merge(LoginLimiter.layer, SubsonicNowPlaying.layer),
         ),
       ),
       backgroundRuntimeLayer({

@@ -1,12 +1,19 @@
 import { Clock, Effect, Option } from "effect";
 import type { ServerConfigShape } from "../auth/server-config.ts";
+import { getArtist } from "../library/read.ts";
 import * as playlists from "../repositories/playlists.ts";
+import * as state from "../repositories/subsonic-state.ts";
 import * as repository from "../repositories/subsonic.ts";
 import { setTrackFavorite } from "../repositories/track-favorites.ts";
 import * as users from "../repositories/users.ts";
 import { recordPlay } from "../scrobble/record-play.ts";
-import { loadChildren } from "./browse.ts";
-import { toSubsonicPlaylist } from "./mapping.ts";
+import { loadAlbums, loadChildren } from "./browse.ts";
+import {
+  toAlbumDirectoryChild,
+  toArtist,
+  toArtistId3,
+  toSubsonicPlaylist,
+} from "./mapping.ts";
 import {
   notAuthorized,
   notFound,
@@ -15,6 +22,7 @@ import {
   SubsonicErrorCode,
   type SubsonicParams,
 } from "./model.ts";
+import { SubsonicNowPlaying } from "./now-playing.ts";
 
 interface AnnotationContext {
   readonly params: SubsonicParams;
@@ -39,19 +47,45 @@ const requireTracks = (ids: ReadonlyArray<string>) =>
     if (ids.some((id) => !existing.has(id))) return yield* notFound("Song");
   });
 
-const setStars = (context: AnnotationContext, favorite: boolean) =>
+const setStars = (context: AnnotationContext, starred: boolean) =>
   Effect.gen(function* () {
-    if (context.params.all("albumId").length > 0 || context.params.all("artistId").length > 0) {
-      return yield* subsonicError(
-        SubsonicErrorCode.generic,
-        "Only songs can be starred on this server",
-      );
+    const rawIds = [...new Set(context.params.all("id"))];
+    const albumIds = [...new Set(context.params.all("albumId"))];
+    const artistIds = [...new Set(context.params.all("artistId"))];
+    if (rawIds.length === 0 && albumIds.length === 0 && artistIds.length === 0) {
+      yield* requiredParam(context.params, "id");
     }
-    const ids = [...new Set(context.params.all("id"))];
-    if (ids.length === 0) yield* requiredParam(context.params, "id");
-    yield* requireTracks(ids);
-    yield* Effect.forEach(ids, (trackId) =>
-      setTrackFavorite({ userId: context.user.id, trackId, favorite }),
+    const existingTracks = yield* repository.existingTrackIds(rawIds);
+    const unresolvedAfterTracks = rawIds.filter((id) => !existingTracks.has(id));
+    const existingAlbums = yield* state.existingAlbumIds([...albumIds, ...unresolvedAfterTracks]);
+    const unresolvedAfterAlbums = unresolvedAfterTracks.filter((id) => !existingAlbums.has(id));
+    const existingArtists = yield* state.existingArtistIds([
+      ...artistIds,
+      ...unresolvedAfterAlbums,
+    ]);
+
+    if (albumIds.some((id) => !existingAlbums.has(id))) return yield* notFound("Album");
+    if (artistIds.some((id) => !existingArtists.has(id))) return yield* notFound("Artist");
+    if (unresolvedAfterAlbums.some((id) => !existingArtists.has(id))) {
+      return yield* notFound("Item");
+    }
+
+    const trackTargets = rawIds.filter((id) => existingTracks.has(id));
+    const albumTargets = [
+      ...new Set([...albumIds, ...unresolvedAfterTracks.filter((id) => existingAlbums.has(id))]),
+    ];
+    const artistTargets = [
+      ...new Set([...artistIds, ...unresolvedAfterAlbums.filter((id) => existingArtists.has(id))]),
+    ];
+
+    yield* Effect.forEach(trackTargets, (trackId) =>
+      setTrackFavorite({ userId: context.user.id, trackId, favorite: starred }),
+    );
+    yield* Effect.forEach(albumTargets, (albumId) =>
+      state.setAlbumStar({ userId: context.user.id, albumId, starred }),
+    );
+    yield* Effect.forEach(artistTargets, (artistId) =>
+      state.setArtistStar({ userId: context.user.id, artistId, starred }),
     );
     return {};
   });
@@ -64,24 +98,94 @@ export const unstar = Effect.fn("Subsonic.unstar")(function* (context: Annotatio
   return yield* setStars(context, false);
 });
 
+const loadStarredEntities = (userId: string) =>
+  Effect.gen(function* () {
+    const artistIds = yield* state.starredArtistIds(userId);
+    const artists = yield* Effect.forEach(artistIds, (artistId) => getArtist(artistId));
+    const artistAnnotations = yield* state.artistAnnotations({ userId, artistIds });
+    const albumIds = yield* state.starredAlbumIds(userId);
+    const albums = yield* repository.albumsByIds({ ids: albumIds, userId });
+    const song = yield* loadChildren({
+      trackIds: yield* repository.starredTrackIds(userId),
+      userId,
+    });
+    return { artists, artistAnnotations, albums, song };
+  });
+
+export const getStarred = Effect.fn("Subsonic.getStarred")(function* (context: AnnotationContext) {
+  const loaded = yield* loadStarredEntities(context.user.id);
+  return {
+    starred: {
+      artist: loaded.artists.map((artist) =>
+        toArtist(artist, loaded.artistAnnotations.get(artist.id)),
+      ),
+      album: loaded.albums.map(toAlbumDirectoryChild),
+      song: loaded.song,
+    },
+  };
+});
+
 export const getStarred2 = Effect.fn("Subsonic.getStarred2")(function* (
   context: AnnotationContext,
 ) {
-  const song = yield* loadChildren({
-    trackIds: yield* repository.starredTrackIds(context.user.id),
-    userId: context.user.id,
-  });
-  return { starred2: { artist: [], album: [], song } };
+  const loaded = yield* loadStarredEntities(context.user.id);
+  return {
+    starred2: {
+      artist: loaded.artists.map((artist) =>
+        toArtistId3(artist, loaded.artistAnnotations.get(artist.id)),
+      ),
+      album: yield* loadAlbums({ ids: loaded.albums.map((album) => album.id), userId: context.user.id }),
+      song: loaded.song,
+    },
+  };
+});
+
+export const setRating = Effect.fn("Subsonic.setRating")(function* (context: AnnotationContext) {
+  const id = yield* requiredParam(context.params, "id");
+  const rawRating = yield* requiredParam(context.params, "rating");
+  const rating = Number(rawRating);
+  if (!Number.isInteger(rating) || rating < 0 || rating > 5) {
+    return yield* subsonicError(
+      SubsonicErrorCode.generic,
+      "Parameter rating must be an integer between 0 and 5",
+    );
+  }
+  if ((yield* repository.existingTrackIds([id])).has(id)) {
+    yield* state.setTrackRating({ userId: context.user.id, trackId: id, rating });
+    return {};
+  }
+  if ((yield* state.existingAlbumIds([id])).has(id)) {
+    yield* state.setAlbumRating({ userId: context.user.id, albumId: id, rating });
+    return {};
+  }
+  if ((yield* state.existingArtistIds([id])).has(id)) {
+    yield* state.setArtistRating({ userId: context.user.id, artistId: id, rating });
+    return {};
+  }
+  return yield* notFound("Item");
 });
 
 export const scrobble = Effect.fn("Subsonic.scrobble")(function* (context: AnnotationContext) {
   const ids = context.params.all("id");
   if (ids.length === 0) yield* requiredParam(context.params, "id");
-  if (context.params.first("submission") === "false") return {};
-  const times = context.params.all("time");
-  const now = yield* Clock.currentTimeMillis;
   const durations = yield* repository.trackDurations(ids);
   if (ids.some((id) => !durations.has(id))) return yield* notFound("Song");
+  if (context.params.first("submission") === "false") {
+    const nowPlaying = yield* SubsonicNowPlaying;
+    const trackId = ids.at(-1);
+    if (trackId !== undefined) {
+      yield* nowPlaying.record({
+        userId: context.user.id,
+        username: context.user.username,
+        trackId,
+        durationMs: durations.get(trackId) ?? 0,
+        clientName: context.params.first("c") ?? "subsonic",
+      });
+    }
+    return {};
+  }
+  const times = context.params.all("time");
+  const now = yield* Clock.currentTimeMillis;
   yield* Effect.forEach(ids, (trackId, index) =>
     recordPlay({
       userId: context.user.id,
@@ -93,6 +197,36 @@ export const scrobble = Effect.fn("Subsonic.scrobble")(function* (context: Annot
     }),
   );
   return {};
+});
+
+export const getNowPlaying = Effect.fn("Subsonic.getNowPlaying")(function* (
+  context: AnnotationContext,
+) {
+  const nowPlaying = yield* SubsonicNowPlaying;
+  const items = yield* nowPlaying.listForUser(context.user.id);
+  if (items.length === 0) return { nowPlaying: { entry: [] } };
+  const children = yield* loadChildren({
+    trackIds: [...new Set(items.map((item) => item.trackId))],
+    userId: context.user.id,
+  });
+  const byId = new Map(children.map((child) => [String(child["id"]), child]));
+  return {
+    nowPlaying: {
+      entry: items.flatMap((item) => {
+        const child = byId.get(item.trackId);
+        if (child === undefined) return [];
+        return [
+          {
+            ...child,
+            username: item.username,
+            minutesAgo: item.minutesAgo,
+            playerId: item.playerId,
+            playerName: item.playerName,
+          },
+        ];
+      }),
+    },
+  };
 });
 
 const requireOwnUsername = (context: AnnotationContext) =>

@@ -17,11 +17,11 @@
     "@sonar/api-client": "workspace:*",
     "@sonar/i18n": "workspace:*",
     "@typeonce/effect-machine": "0.48.0",
-    "effect": "4.1.7"
+    "effect": "4.2.0"
   },
   "devDependencies": {
-    "@effect/platform-node": "4.1.7",
+    "@effect/platform-node": "4.2.0",
     "@types/node": "^26.6.11",
-    "vite": "^8.4.0"
+    "vite": "^8.4.1"
   }
 }

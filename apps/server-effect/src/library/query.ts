@@ -4,6 +4,7 @@ import type { SqlError } from "effect/sql/SqlError";
 import { httpError, invalidQueryAt } from "../http/problem.ts";
 
 import { tracksByIds, type TrackDto } from "./read.ts";
+import { primaryArtistName } from "./sort-sql.ts";
 
 export class QueryError extends Schema.TaggedError<QueryError>()("QueryError", {
   message: Schema.String,
@@ -652,7 +653,7 @@ const sortSql = (sort: string): { readonly clause: string; readonly needsUser: b
       return { clause: `t.title COLLATE NOCASE ${direction}`, needsUser: false };
     case "artist":
       return {
-        clause: `(SELECT MIN(a.name) FROM track_artists ta JOIN artists a ON a.id = ta.artist_id WHERE ta.track_id = t.id) COLLATE NOCASE ${direction}`,
+        clause: `${primaryArtistName("t")} COLLATE NOCASE ${direction}`,
         needsUser: false,
       };
     case "album":

@@ -6,6 +6,7 @@ import {
   effectiveVersionOf,
   type AssertionView,
 } from "../repositories/tags.ts";
+import { primaryArtistName } from "./sort-sql.ts";
 
 export interface ListResult<T> {
   readonly items: ReadonlyArray<T>;
@@ -154,10 +155,8 @@ const ALBUM_SORTS: Record<string, string> = {
 const TRACK_SORTS: Record<string, string> = {
   title: "t.title COLLATE NOCASE ASC",
   "-title": "t.title COLLATE NOCASE DESC",
-  artist:
-    "(SELECT MIN(a.name) FROM track_artists ta JOIN artists a ON a.id = ta.artist_id WHERE ta.track_id = t.id) COLLATE NOCASE ASC",
-  "-artist":
-    "(SELECT MIN(a.name) FROM track_artists ta JOIN artists a ON a.id = ta.artist_id WHERE ta.track_id = t.id) COLLATE NOCASE DESC",
+  artist: `${primaryArtistName("t")} COLLATE NOCASE ASC`,
+  "-artist": `${primaryArtistName("t")} COLLATE NOCASE DESC`,
   album: "album_title COLLATE NOCASE ASC",
   "-album": "album_title COLLATE NOCASE DESC",
   addedAt: "t.added_at ASC",

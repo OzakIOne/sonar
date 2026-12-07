@@ -239,6 +239,28 @@ describe("query DSL", () => {
     expect(titles(aliased.body)).toEqual(titles(existing.body));
   });
 
+  test("sorts by the primary credit, not the first name alphabetically", async () => {
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`INSERT INTO artists (id, name, sort_name, added_at, updated_at) VALUES
+          ('00000000-0000-7000-8000-000000000003', 'Zola', 'Zola', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
+          ('00000000-0000-7000-8000-000000000004', 'Aaron', 'Aaron', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`;
+        yield* sql`INSERT INTO tracks (id, title, track_no, duration_ms, path, format, added_at, updated_at) VALUES
+          ('00000000-0000-7000-8000-000000000200', 'Feu', 1, 1000, '/tmp/q3.flac', 'flac', '2026-01-03T00:00:00Z', '2026-01-03T00:00:00Z')`;
+        yield* sql`INSERT INTO track_artists (track_id, artist_id, position, role) VALUES
+          ('00000000-0000-7000-8000-000000000200', '00000000-0000-7000-8000-000000000003', 0, 'primary'),
+          ('00000000-0000-7000-8000-000000000200', '00000000-0000-7000-8000-000000000004', 1, 'featured')`;
+      }).pipe(Effect.provide(databaseLayer({ filename: app.filename }))),
+    );
+
+    const ascending = await run("sort:artist");
+    expect(titles(ascending.body).at(-1)).toBe("Feu");
+
+    const descending = await run("sort:-artist");
+    expect(titles(descending.body)[0]).toBe("Feu");
+  });
+
   test("rejects new invalid views without hiding or changing a retired expression", async () => {
     const save = (name: string, query: string) =>
       app.handle(request("POST", "/api/v1/views", { ...app, body: { name, query } }));

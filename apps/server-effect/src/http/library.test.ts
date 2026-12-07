@@ -174,4 +174,38 @@ describe("library read API", () => {
     const accentBody = await readJsonObject(accent);
     expect(asRecord(accentBody["artists"])["total"]).toBe(1);
   });
+
+  test("sorts by the primary credit, not the first name alphabetically", async () => {
+    await Effect.runPromise(
+      Effect.provide(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          yield* sql`INSERT INTO artists (id, name, sort_name, added_at, updated_at) VALUES
+            ('00000000-0000-7000-8000-000000000003', 'Zola', 'Zola', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
+            ('00000000-0000-7000-8000-000000000004', 'Aaron', 'Aaron', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`;
+          yield* sql`INSERT INTO tracks (id, title, track_no, duration_ms, path, format, added_at, updated_at) VALUES
+            ('00000000-0000-7000-8000-000000000200', 'Feu', 1, 1000, '/tmp/c.flac', 'flac', '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z'),
+            ('00000000-0000-7000-8000-000000000201', 'Neige', 1, 1000, '/tmp/d.flac', 'flac', '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z')`;
+          yield* sql`INSERT INTO track_artists (track_id, artist_id, position, role) VALUES
+            ('00000000-0000-7000-8000-000000000200', '00000000-0000-7000-8000-000000000003', 0, 'primary'),
+            ('00000000-0000-7000-8000-000000000200', '00000000-0000-7000-8000-000000000004', 1, 'featured'),
+            ('00000000-0000-7000-8000-000000000201', '00000000-0000-7000-8000-000000000002', 0, 'primary')`;
+        }),
+        databaseLayer({ filename: app.filename }),
+      ),
+    );
+
+    const titles = async (sort: string): Promise<ReadonlyArray<unknown>> => {
+      const response = await app.handle(
+        request("GET", `/api/v1/tracks?sort=${sort}`, { cookie: app.cookie }),
+      );
+      return asRecords((await readJsonObject(response))["items"]).map((item) => item["title"]);
+    };
+
+    const ascending = await titles("artist");
+    expect(ascending.indexOf("Feu")).toBe(ascending.indexOf("Neige") + 1);
+
+    const descending = await titles("-artist");
+    expect(descending.indexOf("Feu")).toBe(descending.indexOf("Neige") - 1);
+  });
 });

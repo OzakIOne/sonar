@@ -2,7 +2,8 @@ import { Effect, Schema } from "effect";
 import { createHash, createDecipheriv, createCipheriv } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { HttpClient } from "./http-client.ts";
+import { makeBlowfishCipher } from "./blowfish.ts";
+import { HttpClient, type HttpClientShape } from "./http-client.ts";
 import type { Source } from "./types.ts";
 
 const execFileAsync = promisify(execFile);
@@ -49,38 +50,40 @@ const asRecord = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value) ? { ...value } : {};
 
 const BLOWFISH_SECRET = "g4el58wc0zvf9na1";
+const DEEZER_IV = Buffer.from([0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07]);
 const DEEZER_CHUNK_SIZE = 3 * 2048;
 const DEEZER_ENCRYPTED_CHUNK_SIZE = 2048;
 
-const generateBlowfishKey = (trackId: string): Buffer => {
+const hexDigitValue = (digit: string): number => {
+  const code = digit.charCodeAt(0);
+  if (code >= 0x30 && code <= 0x39) return code - 0x30;
+  if (code >= 0x61 && code <= 0x66) return code - 0x61 + 10;
+  if (code >= 0x41 && code <= 0x46) return code - 0x41 + 10;
+  throw new Error(`Not a hexadecimal digit: ${digit}`);
+};
+
+export const generateBlowfishKey = (trackId: string): Buffer => {
   const md5Hash = createHash("md5").update(trackId, "utf-8").digest("hex");
   const key = Buffer.alloc(16);
   for (let i = 0; i < 16; i++) {
-    const a = md5Hash.charCodeAt(i);
-    const b = md5Hash.charCodeAt(i + 16);
-    const c = BLOWFISH_SECRET.charCodeAt(i);
-    key[i] = (a ^ b ^ c) & 0xff;
+    const high = hexDigitValue(md5Hash.charAt(i));
+    const low = hexDigitValue(md5Hash.charAt(i + 16));
+    const secret = BLOWFISH_SECRET.charCodeAt(i);
+    key[i] = high ^ low ^ secret;
   }
   return key;
 };
 
-const decryptDeezerChunk = (key: Buffer, data: Buffer): Buffer => {
-  const decipher = createDecipheriv(
-    "bf-cbc",
-    key,
-    Buffer.from([0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07]),
-  );
-  decipher.setAutoPadding(false);
-  return Buffer.concat([decipher.update(data), decipher.final()]);
-};
-
 const decryptDeezerFile = (data: Buffer, trackId: string): Buffer => {
-  const key = generateBlowfishKey(trackId);
+  const cipher = makeBlowfishCipher(generateBlowfishKey(trackId));
   const chunks: Buffer[] = [];
   for (let offset = 0; offset < data.length; offset += DEEZER_CHUNK_SIZE) {
     const chunk = data.subarray(offset, Math.min(offset + DEEZER_CHUNK_SIZE, data.length));
     if (chunk.length >= DEEZER_ENCRYPTED_CHUNK_SIZE) {
-      const decrypted = decryptDeezerChunk(key, chunk.subarray(0, DEEZER_ENCRYPTED_CHUNK_SIZE));
+      const decrypted = cipher.decryptCbc(
+        DEEZER_IV,
+        chunk.subarray(0, DEEZER_ENCRYPTED_CHUNK_SIZE),
+      );
       chunks.push(decrypted, chunk.subarray(DEEZER_ENCRYPTED_CHUNK_SIZE));
     } else {
       chunks.push(chunk);
@@ -169,7 +172,14 @@ export const createDeezerDownloadable = (
           }
         }
         onProgress?.(buf.length);
-        const decrypted = decryptDeezerFile(buf, info.id);
+        const decrypted = yield* Effect.try({
+          try: () => decryptDeezerFile(buf, info.id),
+          catch: (err) =>
+            new DownloadError({
+              source: "deezer",
+              message: err instanceof Error ? err.message : String(err),
+            }),
+        });
         const fs = yield* Effect.promise(() => import("node:fs/promises"));
         yield* Effect.promise(() => fs.writeFile(path, decrypted));
       }),
@@ -191,49 +201,148 @@ const decryptMqaFile = (data: Buffer, encryptionKey: string): Buffer => {
   return Buffer.concat([decipher.update(data), decipher.final()]);
 };
 
+const isManifestUrl = (value: string): boolean => {
+  const withoutFragment = value.split("#")[0] ?? value;
+  const path = (withoutFragment.split("?")[0] ?? withoutFragment).toLowerCase();
+  return path.endsWith(".m3u8") || path.includes("/playlist/");
+};
+
+const MAX_MANIFEST_DEPTH = 3;
+
+interface ManifestLookup {
+  readonly client: HttpClientShape;
+  readonly source: Source;
+  readonly depth: number;
+}
+
+const fetchManifestSegments = (input: ManifestLookup & { readonly url: string }) =>
+  Effect.gen(function* () {
+    if (input.depth >= MAX_MANIFEST_DEPTH) {
+      return yield* Effect.fail(
+        new DownloadError({
+          source: input.source,
+          message: `Manifest nesting deeper than ${MAX_MANIFEST_DEPTH} at ${input.url}`,
+        }),
+      );
+    }
+    const manifest = yield* input.client.getText(input.url).pipe(
+      Effect.mapError(
+        (err) =>
+          new DownloadError({
+            source: input.source,
+            message: `Manifest ${input.url}: ${err.message}`,
+          }),
+      ),
+    );
+    const entries = parseM3u8Segments(manifest);
+    if (entries.length === 0) {
+      return yield* Effect.fail(
+        new DownloadError({
+          source: input.source,
+          message: `Manifest ${input.url} has no segments`,
+        }),
+      );
+    }
+    return yield* resolvePlaylistEntries({ ...input, entries, depth: input.depth + 1 });
+  });
+
+const resolveSegmentEntry = (
+  input: ManifestLookup & { readonly entry: string },
+): Effect.Effect<ReadonlyArray<string>, DownloadError> =>
+  isManifestUrl(input.entry)
+    ? fetchManifestSegments({ ...input, url: input.entry })
+    : Effect.succeed([input.entry]);
+
+const resolvePlaylistEntries = (
+  input: ManifestLookup & { readonly entries: ReadonlyArray<string> },
+): Effect.Effect<ReadonlyArray<string>, DownloadError> =>
+  Effect.forEach(input.entries, (entry) => resolveSegmentEntry({ ...input, entry }), {
+    concurrency: 1,
+  }).pipe(Effect.map((resolved) => resolved.flat()));
+
+const tidalSegmentUrls = (
+  client: HttpClientShape,
+  entry: string,
+): Effect.Effect<ReadonlyArray<string>, DownloadError> =>
+  entry.trimStart().startsWith("#EXTM3U")
+    ? resolvePlaylistEntries({
+        client,
+        source: "tidal",
+        depth: 0,
+        entries: parseM3u8Segments(entry),
+      }).pipe(
+        Effect.filterOrFail(
+          (segments) => segments.length > 0,
+          () => new DownloadError({ source: "tidal", message: "Inline manifest has no segments" }),
+        ),
+      )
+    : isManifestUrl(entry)
+      ? fetchManifestSegments({ client, source: "tidal", depth: 0, url: entry })
+      : Effect.succeed([entry]);
+
 export const createTidalDownloadable = (
   m3u8OrUrl: string,
   extension: string,
   encryptionKey?: string | null,
   trackId?: string,
-): Downloadable => {
-  const isM3u8 = m3u8OrUrl.includes("#EXTM3U") || m3u8OrUrl.includes(".m3u8");
-  const segmentUrls = isM3u8 ? parseM3u8Segments(m3u8OrUrl) : [m3u8OrUrl];
-  const firstUrl = segmentUrls[0] ?? m3u8OrUrl;
-
-  return {
-    url: firstUrl,
-    extension,
-    source: "tidal",
-    size: Effect.succeed(0),
-    download: (path, onProgress) =>
-      Effect.gen(function* () {
-        const client = yield* HttpClient;
-        const fs = yield* Effect.promise(() => import("node:fs/promises"));
-        const pathModule = yield* Effect.promise(() => import("node:path"));
-        yield* Effect.promise(() => fs.mkdir(pathModule.dirname(path), { recursive: true }));
+): Downloadable => ({
+  url: m3u8OrUrl,
+  extension,
+  source: "tidal",
+  size: Effect.succeed(0),
+  download: (path, onProgress) =>
+    Effect.gen(function* () {
+      const client = yield* HttpClient;
+      const fs = yield* Effect.promise(() => import("node:fs/promises"));
+      const pathModule = yield* Effect.promise(() => import("node:path"));
+      const os = yield* Effect.promise(() => import("node:os"));
+      yield* Effect.promise(() => fs.mkdir(pathModule.dirname(path), { recursive: true }));
+      const segmentUrls = yield* tidalSegmentUrls(client, m3u8OrUrl);
+      const workDir = yield* Effect.promise(() =>
+        fs.mkdtemp(pathModule.join(os.tmpdir(), "streamrip-tidal-")),
+      );
+      const partPath = `${path}.part`;
+      yield* Effect.gen(function* () {
         const chunks: Buffer[] = [];
+        let index = 0;
         for (const segmentUrl of segmentUrls) {
-          const partPath = `${path}.part`;
-          yield* client
-            .downloadToFile(segmentUrl, partPath, onProgress)
-            .pipe(
-              Effect.mapError(
-                (err) => new DownloadError({ source: "tidal", message: err.message }),
-              ),
-            );
-          const data = yield* Effect.promise(() => fs.readFile(partPath));
-          chunks.push(data);
-          yield* Effect.promise(() => fs.unlink(partPath).catch(() => undefined));
+          const segmentPath = pathModule.join(workDir, `segment-${index}`);
+          index++;
+          yield* client.downloadToFile(segmentUrl, segmentPath, onProgress).pipe(
+            Effect.mapError(
+              (err) =>
+                new DownloadError({
+                  source: "tidal",
+                  message: `Segment ${segmentUrl}: ${err.message}`,
+                }),
+            ),
+          );
+          chunks.push(yield* Effect.promise(() => fs.readFile(segmentPath)));
         }
-        let buf = Buffer.concat(chunks);
-        if (encryptionKey !== null && encryptionKey !== undefined && trackId !== undefined) {
-          buf = Buffer.from(decryptMqaFile(buf, encryptionKey));
-        }
-        yield* Effect.promise(() => fs.writeFile(path, buf));
-      }),
-  };
-};
+        const joined = Buffer.concat(chunks);
+        const audio =
+          encryptionKey !== null && encryptionKey !== undefined && trackId !== undefined
+            ? yield* Effect.try({
+                try: () => Buffer.from(decryptMqaFile(joined, encryptionKey)),
+                catch: (err) =>
+                  new DownloadError({
+                    source: "tidal",
+                    message: err instanceof Error ? err.message : String(err),
+                  }),
+              })
+            : joined;
+        yield* Effect.promise(() => fs.writeFile(partPath, audio));
+        yield* Effect.promise(() => fs.rename(partPath, path));
+      }).pipe(
+        Effect.ensuring(
+          Effect.promise(() =>
+            fs.rm(workDir, { recursive: true, force: true }).catch(() => undefined),
+          ),
+        ),
+        Effect.ensuring(Effect.promise(() => fs.unlink(partPath).catch(() => undefined))),
+      );
+    }),
+});
 
 export const createQobuzDownloadable = (url: string, extension: string): Downloadable => ({
   url,
@@ -324,19 +433,12 @@ export const createSoundcloudHlsDownloadable = (m3u8Url: string): Downloadable =
       const pathModule = yield* Effect.promise(() => import("node:path"));
       const os = yield* Effect.promise(() => import("node:os"));
       yield* Effect.promise(() => fs.mkdir(pathModule.dirname(path), { recursive: true }));
-      const m3u8Content = yield* client
-        .getText(m3u8Url)
-        .pipe(
-          Effect.mapError(
-            (err) => new DownloadError({ source: "soundcloud", message: err.message }),
-          ),
-        );
-      const segmentUrls = parseM3u8Segments(m3u8Content);
-      if (segmentUrls.length === 0) {
-        return yield* Effect.fail(
-          new DownloadError({ source: "soundcloud", message: "No segments in HLS playlist" }),
-        );
-      }
+      const segmentUrls = yield* fetchManifestSegments({
+        client,
+        source: "soundcloud",
+        depth: 0,
+        url: m3u8Url,
+      });
       const tmpdir = os.tmpdir();
       const segmentPaths: string[] = [];
       for (let i = 0; i < segmentUrls.length; i++) {

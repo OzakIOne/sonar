@@ -36,11 +36,11 @@
     },
     {
       "name": "database",
-      "description": "Inspect or clear the download database. Input: { op: 'list'|'clear-downloads'|'clear-failed'|'remove-failed', id? }"
+      "description": "Inspect or clear the download database. Input: { op: 'list'|'clear-downloads'|'clear-failed' }, or { op: 'remove-failed', source, mediaType, id } to drop one failed row (a failed row is keyed by source, mediaType and id, so a bare id would hit every provider)"
     },
     {
       "name": "downloaded",
-      "description": "List downloaded track ids. Input: none."
+      "description": "List downloaded entries as { source, mediaType, id }. Input: none."
     },
     {
       "name": "failed",
@@ -48,7 +48,7 @@
     },
     {
       "name": "sources",
-      "description": "List sources and their login status, plus the effective config. Input: none."
+      "description": "List sources and their login status, plus the effective config with every secret masked (counts and flags only). Input: none."
     },
     {
       "name": "config",

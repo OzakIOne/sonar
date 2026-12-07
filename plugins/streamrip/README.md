@@ -21,11 +21,11 @@ The plugin stores its configuration in Sonar plugin storage (`state.json`) and i
 | `search` | `{ source, mediaType, query, limit? }` | Search results |
 | `resolve` | `{ url }` | Metadata for a URL |
 | `repair` | none | Retries the failed downloads table |
-| `database` | `{ op: "list" \| "clear-downloads" \| "clear-failed" \| "remove-failed", id? }` | Database contents or an empty result |
-| `downloaded` | none | Downloaded track ids |
-| `failed` | none | Failed downloads |
-| `sources` | none | Login status per source and the effective config |
-| `config` | `{ credentials?, quality?, downloadsFolder?, patch? }` | Reads or updates the config |
+| `database` | `{ op: "list" \| "clear-downloads" \| "clear-failed" }`, or `{ op: "remove-failed", source, mediaType, id }` | Database contents or an empty result |
+| `downloaded` | none | Downloaded entries, keyed by `source`, `mediaType` and `id` |
+| `failed` | none | Failed downloads, same key |
+| `sources` | none | Login status per source and the effective config, with every secret masked |
+| `config` | `{ credentials?, quality?, downloadsFolder?, patch? }` | Reads or updates the config; what comes back has every secret masked |
 | `login` | `{ source, credentials? }` | Checks a source login and stores the credentials once the source accepts them |
 
 `mediaType` is one of `track`, `album`, `playlist`, `artist`, `label`. `source` is one of `qobuz`, `tidal`, `deezer`, `soundcloud`.
@@ -46,7 +46,8 @@ rip [options] id <source> <mediaType> <id>
 rip [options] search <source> <mediaType> <query> [--first | --output-file PATH]
 rip [options] lastfm <playlist-url> [--source NAME] [--fallback-source NAME]
 rip [options] repair
-rip [options] database <list|browse|clear-downloads|clear-failed|remove-failed> [id]
+rip [options] database <list|browse|clear-downloads|clear-failed>
+rip [options] database remove-failed <source> <mediaType> <id>
 rip [options] config <show|path|open|reset|set> [json]
 rip [options] login <source> [credential options]
 rip [options] sources
@@ -153,6 +154,7 @@ Quality is `0` to `4`:
 - Credentials are never prompted for. Upstream drops into an interactive prompt when a client is not logged in and writes the answer back to its TOML file. Here the check is explicit: `rip login <source>` reads the credentials from flags or `STREAMRIP_*` environment variables, the `login` action does the same from Sonar's settings, and both store them only once the source accepts them. Tidal's device-code flow is not implemented, so paste an access or refresh token.
 - Refreshed Tidal, Deezer and SoundCloud tokens live in a process-wide cache, not in the config file. Sonar owns the settings document, so the plugin will not rewrite it; a restart re-runs the refresh from the configured refresh token or ARL.
 - A few upstream config keys have no equivalent and are dropped without warning when a TOML-era file is pasted in: `[cli]`, `[misc]`, `deezer.deezloader_warnings`, `conversion.lossy_bitrate`, and the split `downloads_path` / `failed_downloads_path` pair. `database.path` holds one SQLite file, and `database.failedDownloadsEnabled` decides whether the failed table is used at all.
+- A failed row is identified by `(source, mediaType, id)`, like upstream's `remove_failed(source, media_type, id)` and its composite primary key. `rip database remove-failed` and the `database` action therefore take the three values: an id alone used to delete the failed row of every provider at once. `database list` prints the same three fields for downloaded and failed rows, so two providers sharing an id stay distinguishable.
 
 ## Verification
 

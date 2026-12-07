@@ -1,32 +1,51 @@
-const PRINTABLE_ASCII = /^[\x20-\x7E]*$/;
-
 const MAX_NAME_BYTES = 255;
 
 const truncateBytes = (value: string, maxBytes: number): string => {
-  let result = value;
-  while (Buffer.byteLength(result, "utf8") > maxBytes) result = result.slice(0, -1);
+  let result = "";
+  let bytes = 0;
+  for (const character of value) {
+    const size = Buffer.byteLength(character, "utf8");
+    if (bytes + size > maxBytes) break;
+    bytes += size;
+    result += character;
+  }
   return result;
 };
 
-export const cleanFilename = (name: string, restrict = false): string => {
-  let cleaned = name.replace(/[/\\?%*:|"<>]/g, "_").trim();
-  if (restrict && !PRINTABLE_ASCII.test(cleaned)) {
-    cleaned = cleaned.replace(/[^\x20-\x7E]/g, "");
-  }
-  const stripped = cleaned.replace(/^\.+/, "").replace(/\.+$/, "") || "Unknown";
-  return truncateBytes(stripped, MAX_NAME_BYTES);
+// A name made only of characters that `restrict` removes keeps its own text: Unknown
+// means "nothing usable came in", not "sanitising emptied the value".
+const restrictToAscii = (value: string): string => {
+  const ascii = value.replace(/[^\x20-\x7E]/g, "");
+  return ascii === "" ? value : ascii;
 };
 
+export const cleanFilename = (name: string, restrict = false): string => {
+  const cleaned = name.replace(/[/\\?%*:|"<>]/g, "_").trim();
+  if (cleaned === "") return "Unknown";
+  const undotted = cleaned.replace(/^\.+/, "").replace(/\.+$/, "");
+  if (undotted === "") return "Unknown";
+  const restricted = restrict ? restrictToAscii(undotted) : undotted;
+  return truncateBytes(restricted, MAX_NAME_BYTES);
+};
+
+// A separator with nothing around it names no directory: leading, trailing and doubled
+// separators are dropped instead of becoming an `Unknown` folder.
 export const cleanFilepath = (path: string, restrict = false): string =>
   path
     .split(/[/\\]/)
+    .filter((segment) => segment.length > 0)
     .map((segment) => cleanFilename(segment, restrict))
     .join("/");
 
 export const truncatePath = (path: string, maxLength: number): string => {
-  if (maxLength <= 0 || path.length <= maxLength) return path;
-  return path.slice(0, maxLength);
+  if (maxLength <= 0) return path;
+  const codePoints = Array.from(path);
+  if (codePoints.length <= maxLength) return path;
+  return codePoints.slice(0, maxLength).join("");
 };
+
+const FOLDER_PLACEHOLDER_RE =
+  /\{(albumartist|title|year|bit_depth|sampling_rate|container|id|albumcomposer)\}/g;
 
 export const formatTrackPath = (
   format: string,
@@ -73,16 +92,20 @@ export const formatFolderPath = (
     id: string;
     albumcomposer: string | null;
   },
-): string =>
-  format
-    .replaceAll("{albumartist}", cleanFilename(meta.albumartist))
-    .replaceAll("{title}", cleanFilename(meta.title))
-    .replaceAll("{year}", meta.year)
-    .replaceAll("{bit_depth}", meta.bitDepth !== null ? String(meta.bitDepth) : "Unknown")
-    .replaceAll(
-      "{sampling_rate}",
-      meta.samplingRate !== null ? String(meta.samplingRate) : "Unknown",
-    )
-    .replaceAll("{container}", meta.container)
-    .replaceAll("{id}", meta.id)
-    .replaceAll("{albumcomposer}", cleanFilename(meta.albumcomposer ?? "") || "Unknown");
+): string => {
+  const values: Record<string, string> = {
+    albumartist: cleanFilename(meta.albumartist),
+    title: cleanFilename(meta.title),
+    year: meta.year,
+    bit_depth: meta.bitDepth !== null ? String(meta.bitDepth) : "Unknown",
+    sampling_rate: meta.samplingRate !== null ? String(meta.samplingRate) : "Unknown",
+    container: meta.container,
+    id: meta.id,
+    albumcomposer: cleanFilename(meta.albumcomposer ?? ""),
+  };
+  return format.replace(FOLDER_PLACEHOLDER_RE, (placeholder, key: string) => {
+    const value = values[key];
+    if (value === undefined) return placeholder;
+    return value;
+  });
+};

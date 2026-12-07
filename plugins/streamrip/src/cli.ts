@@ -10,7 +10,7 @@ import type {
   PluginStorage,
 } from "../../../packages/contract/src/plugin.ts";
 import plugin from "../plugin.ts";
-import { decodeConfig, decodeConfigResult, type ConfigDecodeResult } from "./config.ts";
+import { decodeConfigResult, maxQuality, type ConfigDecodeResult } from "./config.ts";
 import { defaultConfig, defaultSearchLimit, type StreamripConfig } from "./types.ts";
 
 const USAGE = `rip - streamrip port for sonar
@@ -22,7 +22,8 @@ Usage:
   rip [options] search <source> <mediaType> <query> [--first | --output-file PATH]
   rip [options] lastfm <playlist-url> [--source NAME] [--fallback-source NAME]
   rip [options] repair
-  rip [options] database <list|browse|clear-downloads|clear-failed|remove-failed> [id]
+  rip [options] database <list|browse|clear-downloads|clear-failed>
+  rip [options] database remove-failed <source> <mediaType> <id>
   rip [options] config <show|path|open|reset|set> [json]
   rip [options] login <source> [credential options]
   rip [options] sources
@@ -30,7 +31,7 @@ Usage:
 
 Options, before or after the command:
   --config PATH          Configuration file (default: $XDG_CONFIG_HOME/streamrip/config.json)
-  -q, --quality N        Maximum quality 0-4
+  -q, --quality N        Maximum quality 0-${maxQuality}
   -c, --codec NAME       Convert to flac, alac, opus, mp3, vorbis, or aac
   -f, --folder PATH      Download folder
   -n, --num-results N    Maximum number of search results (default: 100)
@@ -83,8 +84,19 @@ const writeConfigFile = async (path: string, config: StreamripConfig): Promise<v
   await writeFile(path, `${JSON.stringify({ config }, null, 2)}\n`);
 };
 
+const isMissingFile = (error: unknown): boolean => isRecord(error) && error["code"] === "ENOENT";
+
+const readConfigText = async (path: string): Promise<string | null> => {
+  try {
+    return await readFile(path, "utf8");
+  } catch (error) {
+    if (isMissingFile(error)) return null;
+    throw error;
+  }
+};
+
 const readConfigFile = async (path: string): Promise<ConfigDecodeResult> => {
-  const text = await readFile(path, "utf8").catch(() => null);
+  const text = await readConfigText(path);
   if (text === null) {
     const config = defaultConfig(downloadsFolderDefault());
     await writeConfigFile(path, config);
@@ -110,7 +122,7 @@ const withOverrides = (
     readonly noDb?: boolean;
     readonly noSslVerify?: boolean;
   },
-): StreamripConfig => {
+): ConfigDecodeResult => {
   const patch: Record<string, unknown> = { ...config };
   if (overrides.folder !== undefined) patch["downloadsFolder"] = overrides.folder;
   if (overrides.noSslVerify === true) patch["verifySsl"] = false;
@@ -129,7 +141,7 @@ const withOverrides = (
   if (overrides.noDb === true) {
     patch["database"] = { ...config.database, downloadsEnabled: false };
   }
-  return decodeConfig(patch, overrides.folder ?? config.downloadsFolder);
+  return decodeConfigResult(patch, overrides.folder ?? config.downloadsFolder);
 };
 
 const makeStorage = (input: {
@@ -141,8 +153,11 @@ const makeStorage = (input: {
   write: async (value) => {
     if (!input.persist) return;
     const stored = isRecord(value) ? value["config"] : value;
-    const config = decodeConfig(stored, input.readConfig.downloadsFolder);
-    await writeConfigFile(input.path, config);
+    const decoded = decodeConfigResult(stored, input.readConfig.downloadsFolder);
+    if (!decoded.ok) {
+      throw new Error(`Refusing to write an invalid config to ${input.path}: ${decoded.message}`);
+    }
+    await writeConfigFile(input.path, decoded.config);
   },
 });
 
@@ -161,19 +176,29 @@ const isFailure = (value: unknown): boolean =>
     (Array.isArray(value["results"]) &&
       value["results"].some((item) => isRecord(item) && item["status"] === "failed")));
 
-const splitConfigFlag = (args: ReadonlyArray<string>): { args: string[]; config?: string } => {
+type ConfigFlagSplit =
+  | { readonly ok: true; readonly args: ReadonlyArray<string>; readonly config?: string }
+  | { readonly ok: false; readonly error: string };
+
+const splitConfigFlag = (args: ReadonlyArray<string>): ConfigFlagSplit => {
   const rest: string[] = [];
   let config: string | undefined;
   for (let index = 0; index < args.length; index += 1) {
     const current = args[index];
-    if (current === "--config") {
-      config = args[index + 1];
-      index += 1;
+    if (current === undefined) continue;
+    if (current === "--config" || current.startsWith("--config=")) {
+      const inline = current === "--config" ? undefined : current.slice("--config=".length);
+      const value = inline ?? args[index + 1];
+      if (value === undefined || value.length === 0) {
+        return { ok: false, error: "rip --config needs a path" };
+      }
+      config = value;
+      if (inline === undefined) index += 1;
       continue;
     }
-    if (current !== undefined) rest.push(current);
+    rest.push(current);
   }
-  return { args: rest, ...(config !== undefined ? { config } : {}) };
+  return { ok: true, args: rest, ...(config !== undefined ? { config } : {}) };
 };
 
 const ALIASES: Readonly<Record<string, string>> = {
@@ -217,7 +242,8 @@ const options = {
 const parseOptions = (args: ReadonlyArray<string>) =>
   parseArgs({ args: [...args], options, allowPositionals: true, strict: false });
 
-const parseQuality = (raw: string): number | null => (/^[0-4]$/.test(raw) ? Number(raw) : null);
+const parseQuality = (raw: string): number | null =>
+  /^\d$/.test(raw) && Number(raw) <= maxQuality ? Number(raw) : null;
 
 const parseLimit = (raw: string | undefined): number => {
   if (raw === undefined) return defaultSearchLimit;
@@ -339,6 +365,7 @@ export const runCli = async (
   const print = (value: unknown): void => streams.out(`${JSON.stringify(value, null, 2)}\n`);
 
   const split = splitConfigFlag(expandAliases(argv));
+  if (!split.ok) return fail(split.error);
   const args = split.args;
   if (args[0] === "version" || args.includes("--version")) {
     streams.out("streamrip 2.2.0 (typescript port)\n");
@@ -354,15 +381,16 @@ export const runCli = async (
   }
 
   const path = configPath(split.config);
-  const loaded = await readConfigFile(path);
   const withoutConfig =
     command === "config" && (positionals[0] === "reset" || positionals[0] === "path");
-  if (!loaded.ok && !withoutConfig) {
+  const loaded = withoutConfig ? null : await readConfigFile(path);
+  if (loaded !== null && !loaded.ok) {
     return fail(
       `Error loading config from ${path}: ${loaded.message}\nTry running \`rip config reset\``,
     );
   }
-  const stored = loaded.ok ? loaded.config : defaultConfig(downloadsFolderDefault());
+  const stored =
+    loaded !== null && loaded.ok ? loaded.config : defaultConfig(downloadsFolderDefault());
   const folder = stringValue(values.folder);
   const rawQuality = values.quality;
   let quality: number | undefined;
@@ -370,7 +398,7 @@ export const runCli = async (
     const parsedQuality = typeof rawQuality === "string" ? parseQuality(rawQuality) : null;
     if (parsedQuality === null) {
       return fail(
-        `Invalid --quality ${JSON.stringify(String(rawQuality))}: expected an integer from 0 to 4`,
+        `Invalid --quality ${JSON.stringify(String(rawQuality))}: expected an integer from 0 to ${maxQuality}`,
       );
     }
     quality = parsedQuality;
@@ -378,13 +406,15 @@ export const runCli = async (
   const codec = stringValue(values.codec);
   const noDb = values["no-db"] === true;
   const noSslVerify = values["no-ssl-verify"] === true;
-  const config = withOverrides(stored, {
+  const configured = withOverrides(stored, {
     ...(folder !== undefined ? { folder } : {}),
     ...(quality !== undefined ? { quality } : {}),
     ...(noDb ? { noDb } : {}),
     ...(noSslVerify ? { noSslVerify } : {}),
   });
-  const persist = command === "config";
+  if (!configured.ok) return fail(`Invalid config from the command line: ${configured.message}`);
+  const config = configured.config;
+  const persist = command === "config" || command === "login";
   const context = makeContext(
     makeStorage({ path, readConfig: persist ? stored : config, persist }),
     streams,
@@ -493,17 +523,36 @@ export const runCli = async (
     case "repair": {
       const result = await actions.repair({}, context);
       print(result);
+      if (isFailure(result)) return 1;
       return isRecord(result) && typeof result["remaining"] === "number" && result["remaining"] > 0
         ? 1
         : 0;
     }
     case "database": {
-      const [requested, id, ...extra] = positionals;
-      if (requested === undefined || extra.length > 0) {
+      const [requested, ...rest] = positionals;
+      if (requested === undefined) {
         return fail("rip database needs <list|browse|clear-downloads|clear-failed|remove-failed>");
       }
+      if (requested === "remove-failed") {
+        const [source, mediaType, id, ...extra] = rest;
+        if (
+          source === undefined ||
+          mediaType === undefined ||
+          id === undefined ||
+          extra.length > 0
+        ) {
+          return fail("rip database remove-failed needs <source> <mediaType> <id>");
+        }
+        const removed = await actions.database(
+          { op: "remove-failed", source, mediaType, id },
+          context,
+        );
+        print(removed);
+        return isFailure(removed) ? 1 : 0;
+      }
+      if (rest.length > 0) return fail(`rip database ${requested} takes no argument`);
       const op = requested === "browse" ? "list" : requested;
-      const result = await actions.database({ op, ...(id !== undefined ? { id } : {}) }, context);
+      const result = await actions.database({ op }, context);
       print(result);
       return isFailure(result) ? 1 : 0;
     }
@@ -512,7 +561,7 @@ export const runCli = async (
       if (action === undefined || action === "show") {
         const result = await actions.config(undefined, context);
         print(result);
-        return 0;
+        return isFailure(result) ? 1 : 0;
       }
       if (action === "path") {
         streams.out(`${path}\n`);
@@ -527,7 +576,11 @@ export const runCli = async (
         return opened.status ?? 1;
       }
       if (action === "reset") {
-        await copyFile(path, `${path}.bak`).catch(() => undefined);
+        try {
+          await copyFile(path, `${path}.bak`);
+        } catch (error) {
+          streams.err(`No backup written for ${path}: ${messageOf(error)}\n`);
+        }
         await writeConfigFile(path, defaultConfig(downloadsFolderDefault()));
         streams.err(`reset ${path}\n`);
         return 0;
@@ -544,7 +597,7 @@ export const runCli = async (
         if (!isRecord(patch)) return fail("rip config set expects a JSON object");
         const result = await actions.config({ patch }, context);
         print(result);
-        return 0;
+        return isFailure(result) ? 1 : 0;
       }
       return fail(`unknown config action: ${action}`);
     }
@@ -562,7 +615,7 @@ export const runCli = async (
     case "sources": {
       const result = await actions.sources({}, context);
       print(result);
-      return 0;
+      return isFailure(result) ? 1 : 0;
     }
     default:
       return fail(`unknown command: ${command}\n\n${USAGE}`);

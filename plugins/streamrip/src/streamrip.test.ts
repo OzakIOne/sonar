@@ -387,7 +387,7 @@ describe("metadata divergences fixed against upstream", () => {
     return album;
   };
 
-  it("derives Tidal quality, bit depth and sampling rate from audioQuality", () => {
+  it("derives Tidal quality and bit depth from audioQuality and leaves the sampling rate null", () => {
     const hiRes = tidalAlbum({
       id: 1,
       title: "Album",
@@ -400,7 +400,7 @@ describe("metadata divergences fixed against upstream", () => {
     });
     expect(hiRes.info.quality).toBe(3);
     expect(hiRes.info.bitDepth).toBe(24);
-    expect(hiRes.info.samplingRate).toBe(44.1);
+    expect(hiRes.info.samplingRate).toBeNull();
     expect(hiRes.albumartist).toBe("A, B");
     expect(hiRes.genre).toEqual([]);
 
@@ -414,12 +414,46 @@ describe("metadata divergences fixed against upstream", () => {
     });
     expect(lossless.info.quality).toBe(2);
     expect(lossless.info.bitDepth).toBe(16);
+    expect(lossless.info.samplingRate).toBeNull();
     expect(lossless.albumartist).toBe("Solo");
 
     const lossy = tidalAlbum({ id: 3, title: "Album", audioQuality: "HIGH", artists: [] });
     expect(lossy.info.quality).toBe(1);
     expect(lossy.info.bitDepth).toBeNull();
     expect(lossy.info.samplingRate).toBeNull();
+  });
+
+  it("keeps the Tidal sampling rate only when the payload states one", () => {
+    const album = tidalAlbum({
+      id: 1,
+      title: "Album",
+      audioQuality: "HI_RES",
+      samplingRate: 96,
+      artists: [],
+    });
+    expect(album.info.samplingRate).toBe(96);
+
+    const unusable = tidalAlbum({
+      id: 2,
+      title: "Album",
+      audioQuality: "HI_RES",
+      samplingRate: 0,
+      artists: [],
+    });
+    expect(unusable.info.samplingRate).toBeNull();
+  });
+
+  it("passes the stated Tidal sampling rate down to the track", () => {
+    const album = tidalAlbum({ id: 222222, title: "Discovery", audioQuality: "HI_RES" });
+    const track = trackFromTidal(album, {
+      id: 3135556,
+      title: "One More Time",
+      allowStreaming: true,
+      audioQuality: "HI_RES",
+      samplingRate: 96,
+    });
+    expect(track?.info.samplingRate).toBe(96);
+    expect(track?.info.bitDepth).toBe(24);
   });
 
   it("ignores albums and tracks Tidal does not allow to stream", () => {

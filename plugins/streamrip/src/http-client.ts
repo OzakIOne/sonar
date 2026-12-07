@@ -1,7 +1,17 @@
-import { Context, Effect, Layer, Ref, Schema } from "effect";
+import { Clock, Context, Duration, Effect, Layer, Ref, Schedule, Schema } from "effect";
 
 const DEFAULT_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:83.0) Gecko/20100101 Firefox/83.0";
+
+const DEFAULT_REQUESTS_PER_MINUTE = 60;
+const DEFAULT_TIMEOUT: Duration.Input = "30 seconds";
+const RATE_LIMIT_WINDOW_MILLIS = 60_000;
+const RETRY_ATTEMPTS = 3;
+const RETRY_BASE_DELAY: Duration.Input = "500 millis";
+const MAX_RETRY_AFTER = Duration.minutes(2);
+const TIMEOUT_MESSAGE = "request timed out";
+const REDACTED_VALUE = "REDACTED";
+const SENSITIVE_QUERY_NAME = /pass|secret|token|key|sig|email|user_?id|app_?id|client_?id|session/i;
 
 export type QueryValue = string | number | boolean | undefined;
 
@@ -19,6 +29,26 @@ const buildUrl = (url: string, query?: Record<string, QueryValue>): string => {
   const encoded = search.toString();
   if (encoded.length === 0) return url;
   return `${url}${url.includes("?") ? "&" : "?"}${encoded}`;
+};
+
+const redactQueryPair = (pair: string): string => {
+  const separator = pair.indexOf("=");
+  if (separator === -1) return pair;
+  const name = pair.slice(0, separator);
+  return SENSITIVE_QUERY_NAME.test(name) ? `${name}=${REDACTED_VALUE}` : pair;
+};
+
+const redactUrl = (url: string): string => {
+  const queryStart = url.indexOf("?");
+  if (queryStart === -1) return url;
+  const fragmentStart = url.indexOf("#", queryStart);
+  const queryEnd = fragmentStart === -1 ? url.length : fragmentStart;
+  const query = url
+    .slice(queryStart + 1, queryEnd)
+    .split("&")
+    .map(redactQueryPair)
+    .join("&");
+  return `${url.slice(0, queryStart + 1)}${query}${url.slice(queryEnd)}`;
 };
 
 interface FetchInit {
@@ -76,11 +106,74 @@ export class HttpClientError extends Schema.TaggedError<HttpClientError>()("Http
   url: Schema.String,
   status: Schema.Number,
   message: Schema.String,
+  retryAfterMs: Schema.optional(Schema.Number),
 }) {}
 
 export interface HttpClientOptions {
   readonly requestsPerMinute?: number;
+  readonly timeout?: Duration.Input;
+  /**
+   * Certificate checks stay on: the transport has no per-request TLS switch, so
+   * `false` is ignored and reported once through a warning log.
+   */
   readonly verifySsl?: boolean;
+}
+
+interface RequestErrorInput {
+  readonly url: string;
+  readonly status: number;
+  readonly message: string;
+  readonly retryAfterMs?: number | undefined;
+}
+
+const requestError = (input: RequestErrorInput): HttpClientError =>
+  new HttpClientError({
+    url: redactUrl(input.url),
+    status: input.status,
+    message: input.message,
+    retryAfterMs: input.retryAfterMs,
+  });
+
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+const retryAfterSeconds = (header: string): number | undefined => {
+  const seconds = Number.parseInt(header, 10);
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined;
+};
+
+const retryAfterMillis = (header: string | null): Effect.Effect<number | undefined> => {
+  if (header === null) return Effect.succeed(undefined);
+  const trimmed = header.trim();
+  const seconds = retryAfterSeconds(trimmed);
+  if (seconds !== undefined) return Effect.succeed(seconds * 1_000);
+  const epochMillis = Date.parse(trimmed);
+  if (Number.isNaN(epochMillis)) return Effect.succeed(undefined);
+  return Clock.currentTimeMillis.pipe(Effect.map((now) => Math.max(epochMillis - now, 0)));
+};
+
+export const isRetryableStatus = (status: number): boolean => status === 429 || status >= 500;
+
+const isRetryable = (error: HttpClientError): boolean => isRetryableStatus(error.status);
+
+let verifySslWarningEmitted = false;
+
+const warnVerifySslIgnored: Effect.Effect<void> = Effect.suspend(() => {
+  if (verifySslWarningEmitted) return Effect.void;
+  verifySslWarningEmitted = true;
+  return Effect.logWarning(
+    "http.verify_ssl_ignored",
+    "certificate checks cannot be disabled per request; keep verification on and point NODE_EXTRA_CA_CERTS at the private CA",
+  );
+});
+
+interface RateLimitState {
+  readonly count: number;
+  readonly resetAt: number;
+}
+
+interface RateLimitDecision {
+  readonly waitMillis: number;
 }
 
 export class HttpClient extends Context.Service<HttpClient, HttpClientShape>()(
@@ -90,131 +183,156 @@ export class HttpClient extends Context.Service<HttpClient, HttpClientShape>()(
     Layer.effect(
       HttpClient,
       Effect.gen(function* () {
+        const requestsPerMinute = options.requestsPerMinute ?? DEFAULT_REQUESTS_PER_MINUTE;
+        const timeout = options.timeout ?? DEFAULT_TIMEOUT;
         if (options.verifySsl === false) {
-          process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = "0";
+          yield* warnVerifySslIgnored;
         }
 
-        const rateLimitRef = yield* Ref.make({ count: 0, resetAt: Date.now() + 60_000 });
-        const requestsPerMinute = options.requestsPerMinute ?? 60;
+        const rateLimitRef = yield* Ref.make<RateLimitState>({ count: 0, resetAt: 0 });
 
-        const rateLimited = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
-          Effect.gen(function* () {
-            if (requestsPerMinute <= 0) return yield* effect;
-            const now = Date.now();
-            const state = yield* Ref.get(rateLimitRef);
-            if (now > state.resetAt) {
-              yield* Ref.set(rateLimitRef, { count: 0, resetAt: now + 60_000 });
-            }
-            const current = yield* Ref.get(rateLimitRef);
-            if (current.count >= requestsPerMinute) {
-              const waitMs = current.resetAt - now;
-              yield* Effect.sleep(waitMs);
-              yield* Ref.set(rateLimitRef, { count: 0, resetAt: Date.now() + 60_000 });
-            }
-            yield* Ref.update(rateLimitRef, (s) => ({ ...s, count: s.count + 1 }));
-            return yield* effect;
-          });
+        const acquireSlot = Effect.fn("HttpClient.acquireSlot")(function* () {
+          if (requestsPerMinute <= 0) return;
+          while (true) {
+            const now = yield* Clock.currentTimeMillis;
+            const decision = yield* Ref.modify(
+              rateLimitRef,
+              (state): readonly [RateLimitDecision, RateLimitState] => {
+                const windowExpired = state.resetAt <= now;
+                const count = windowExpired ? 0 : state.count;
+                const resetAt = windowExpired ? now + RATE_LIMIT_WINDOW_MILLIS : state.resetAt;
+                return count < requestsPerMinute
+                  ? [{ waitMillis: 0 }, { count: count + 1, resetAt }]
+                  : [{ waitMillis: resetAt - now }, { count, resetAt }];
+              },
+            );
+            if (decision.waitMillis <= 0) return;
+            yield* Effect.sleep(Duration.millis(decision.waitMillis));
+          }
+        });
+
+        const retrySchedule = Schedule.exponential(RETRY_BASE_DELAY).pipe(
+          Schedule.jittered,
+          Schedule.upTo({ times: RETRY_ATTEMPTS }),
+          Schedule.setInputType<HttpClientError>(),
+          Schedule.tap(({ input }) =>
+            isRetryable(input)
+              ? Effect.logWarning("http.request_retry").pipe(
+                  Effect.annotateLogs({ url: input.url, status: input.status }),
+                )
+              : Effect.void,
+          ),
+          Schedule.modifyDelay(({ input, duration }) =>
+            Effect.succeed(
+              input.retryAfterMs === undefined
+                ? duration
+                : Duration.max(
+                    duration,
+                    Duration.min(Duration.millis(input.retryAfterMs), MAX_RETRY_AFTER),
+                  ),
+            ),
+          ),
+        );
 
         const baseHeaders = { "User-Agent": DEFAULT_USER_AGENT };
 
-        const fetchAttempt = (
+        const ensureOk = (
           url: string,
-          init: FetchInit,
+          response: Response,
         ): Effect.Effect<Response, HttpClientError> =>
-          Effect.tryPromise({
-            try: () =>
+          response.ok
+            ? Effect.succeed(response)
+            : Effect.flatMap(
+                retryAfterMillis(response.headers.get("retry-after")),
+                (retryAfterMs) =>
+                  Effect.fail(
+                    requestError({
+                      url,
+                      status: response.status,
+                      message: response.statusText,
+                      retryAfterMs,
+                    }),
+                  ),
+              );
+
+        const attempt = Effect.fn("HttpClient.attempt")(function* (url: string, init: FetchInit) {
+          const response = yield* Effect.tryPromise({
+            try: (signal) =>
               fetch(url, {
                 ...init,
                 headers: {
                   ...baseHeaders,
                   ...init.headers,
                 },
+                signal,
               }),
-            catch: (err) =>
-              new HttpClientError({
-                url: url,
-                status: 0,
-                message: err instanceof Error ? err.message : String(err),
-              }),
-          });
+            catch: (error) => requestError({ url, status: 0, message: messageOf(error) }),
+          }).pipe(
+            Effect.timeoutOrElse({
+              duration: timeout,
+              orElse: () => Effect.fail(requestError({ url, status: 0, message: TIMEOUT_MESSAGE })),
+            }),
+          );
+          return yield* ensureOk(url, response);
+        });
 
         const doFetch = (url: string, init: FetchInit): Effect.Effect<Response, HttpClientError> =>
-          rateLimited(fetchAttempt(url, init));
-
-        const ensureOk = (url: string, resp: Response): Effect.Effect<Response, HttpClientError> =>
-          resp.ok
-            ? Effect.succeed(resp)
-            : Effect.fail(
-                new HttpClientError({ url: url, status: resp.status, message: resp.statusText }),
-              );
+          Effect.retry(
+            Effect.flatMap(acquireSlot(), () => attempt(url, init)),
+            { schedule: retrySchedule, while: isRetryable },
+          );
 
         const get = (url: string, options?: HttpRequestOptions) =>
-          Effect.flatMap(
-            doFetch(buildUrl(url, options?.query), {
-              method: "GET",
-              headers: options?.headers,
-            }),
-            (resp) => ensureOk(url, resp),
-          );
+          doFetch(buildUrl(url, options?.query), { method: "GET", headers: options?.headers });
 
         const getFile = (url: string, headers?: Record<string, string>) =>
-          Effect.flatMap(
-            fetchAttempt(buildUrl(url, undefined), { method: "GET", headers }),
-            (resp) => ensureOk(url, resp),
-          );
+          doFetch(buildUrl(url, undefined), { method: "GET", headers });
 
         const post = (url: string, body: unknown, options?: HttpRequestOptions) =>
-          Effect.flatMap(
-            doFetch(buildUrl(url, options?.query), {
-              method: "POST",
-              headers: { "Content-Type": "application/json", ...options?.headers },
-              body: JSON.stringify(body),
-            }),
-            (resp) => ensureOk(url, resp),
-          );
+          doFetch(buildUrl(url, options?.query), {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...options?.headers },
+            body: JSON.stringify(body),
+          });
 
         const postForm = (
           url: string,
           params: Record<string, string>,
           headers?: Record<string, string>,
         ) =>
-          Effect.flatMap(
-            doFetch(url, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/x-www-form-urlencoded",
-                ...headers,
-              },
-              body: new URLSearchParams(params).toString(),
-            }),
-            (resp) => ensureOk(url, resp),
-          );
+          doFetch(url, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/x-www-form-urlencoded",
+              ...headers,
+            },
+            body: new URLSearchParams(params).toString(),
+          });
 
         const getText = (url: string, options?: HttpRequestOptions) =>
-          Effect.flatMap(get(url, options), (resp) =>
+          Effect.flatMap(get(url, options), (response) =>
             Effect.tryPromise({
-              try: () => resp.text(),
-              catch: (err) =>
-                new HttpClientError({ url: url, status: resp.status, message: String(err) }),
+              try: () => response.text(),
+              catch: (error) =>
+                requestError({ url, status: response.status, message: messageOf(error) }),
             }),
           );
 
-        const readJson = (url: string, resp: Response) =>
+        const readJson = (url: string, response: Response) =>
           Effect.gen(function* () {
             const text = yield* Effect.tryPromise({
-              try: () => resp.text(),
-              catch: (err) =>
-                new HttpClientError({ url: url, status: resp.status, message: String(err) }),
+              try: () => response.text(),
+              catch: (error) =>
+                requestError({ url, status: response.status, message: messageOf(error) }),
             });
             return yield* Effect.try({
               try: (): unknown => JSON.parse(text),
-              catch: () =>
-                new HttpClientError({ url: url, status: resp.status, message: "invalid JSON" }),
+              catch: () => requestError({ url, status: response.status, message: "invalid JSON" }),
             });
           });
 
         const getJsonValue = (url: string, options?: HttpRequestOptions) =>
-          Effect.flatMap(get(url, options), (resp) => readJson(url, resp));
+          Effect.flatMap(get(url, options), (response) => readJson(url, response));
 
         const getJson = <A>(
           url: string,
@@ -225,14 +343,14 @@ export class HttpClient extends Context.Service<HttpClient, HttpClientShape>()(
             schema
               .decode(json)
               .pipe(
-                Effect.mapError(
-                  (err) => new HttpClientError({ url: url, status: 0, message: String(err) }),
+                Effect.mapError((error) =>
+                  requestError({ url, status: 0, message: String(error) }),
                 ),
               ),
           );
 
         const postJsonValue = (url: string, body: unknown, options?: HttpRequestOptions) =>
-          Effect.flatMap(post(url, body, options), (resp) => readJson(url, resp));
+          Effect.flatMap(post(url, body, options), (response) => readJson(url, response));
 
         const downloadToFile = (
           url: string,
@@ -241,19 +359,19 @@ export class HttpClient extends Context.Service<HttpClient, HttpClientShape>()(
           headers?: Record<string, string>,
         ): Effect.Effect<number, HttpClientError> =>
           Effect.gen(function* () {
-            const resp = yield* getFile(url, headers);
-            const total = Number(resp.headers.get("content-length") ?? 0);
-            const reader = resp.body?.getReader();
+            const response = yield* getFile(url, headers);
+            const total = Number(response.headers.get("content-length") ?? 0);
+            const reader = response.body?.getReader();
             if (reader === undefined) {
-              const buf = yield* Effect.tryPromise({
-                try: () => resp.arrayBuffer(),
-                catch: (err) =>
-                  new HttpClientError({ url: url, status: resp.status, message: String(err) }),
+              const buffer = yield* Effect.tryPromise({
+                try: () => response.arrayBuffer(),
+                catch: (error) =>
+                  requestError({ url, status: response.status, message: messageOf(error) }),
               });
               const fs = yield* Effect.promise(() => import("node:fs/promises"));
-              yield* Effect.promise(() => fs.writeFile(path, Buffer.from(buf)));
-              onProgress?.(buf.byteLength);
-              return buf.byteLength || total;
+              yield* Effect.promise(() => fs.writeFile(path, Buffer.from(buffer)));
+              onProgress?.(buffer.byteLength);
+              return buffer.byteLength || total;
             }
             const fs = yield* Effect.promise(() => import("node:fs/promises"));
             const handle = yield* Effect.promise(() => fs.open(path, "w"));
@@ -262,8 +380,8 @@ export class HttpClient extends Context.Service<HttpClient, HttpClientShape>()(
               while (true) {
                 const { done, value } = yield* Effect.tryPromise({
                   try: () => reader.read(),
-                  catch: (err) =>
-                    new HttpClientError({ url: url, status: resp.status, message: String(err) }),
+                  catch: (error) =>
+                    requestError({ url, status: response.status, message: messageOf(error) }),
                 });
                 if (done) return;
                 received += value.byteLength;
@@ -275,12 +393,8 @@ export class HttpClient extends Context.Service<HttpClient, HttpClientShape>()(
           });
 
         const head = (url: string, headers?: Record<string, string>) =>
-          Effect.flatMap(doFetch(url, { method: "HEAD", headers }), (resp) =>
-            resp.ok
-              ? Effect.succeed(Number(resp.headers.get("content-length") ?? 0))
-              : Effect.fail(
-                  new HttpClientError({ url: url, status: resp.status, message: resp.statusText }),
-                ),
+          Effect.map(doFetch(url, { method: "HEAD", headers }), (response) =>
+            Number(response.headers.get("content-length") ?? 0),
           );
 
         return HttpClient.of({

@@ -8,6 +8,10 @@ import type { PluginActionHandler } from "../../../packages/contract/src/plugin.
 import { runCli, type CliActions, type CliStreams } from "./cli.ts";
 
 const execFileAsync = promisify(execFile);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 const cli = join(import.meta.dirname, "cli.ts");
 
 const run = async (args: ReadonlyArray<string>): Promise<{ stdout: string; stderr: string }> =>
@@ -54,8 +58,20 @@ const makeStreams = () => {
   return { streams, stdout: () => out.join(""), stderr: () => err.join("") };
 };
 
-const readJson = async (path: string): Promise<{ config: Record<string, unknown> }> =>
-  JSON.parse(await readFile(path, "utf8")) as { config: Record<string, unknown> };
+const parseJson = (text: string): unknown => {
+  const parsed: unknown = JSON.parse(text);
+  return parsed;
+};
+
+const configOf = (text: string): Record<string, unknown> => {
+  const parsed = parseJson(text);
+  const config = isRecord(parsed) ? parsed["config"] : undefined;
+  if (!isRecord(config)) throw new Error(`expected a { config } object, got ${text}`);
+  return config;
+};
+
+const readConfigFile = async (path: string): Promise<Record<string, unknown>> =>
+  configOf(await readFile(path, "utf8"));
 
 describe("rip cli", () => {
   it("prints usage", async () => {
@@ -68,6 +84,8 @@ describe("rip cli", () => {
       const path = join(directory, "config.json");
       const { stdout } = await run(["--config", path, "config", "path"]);
       expect(stdout.trim()).toBe(path);
+      const inline = await run([`--config=${path}`, "config", "path"]);
+      expect(inline.stdout.trim()).toBe(path);
     });
   });
 
@@ -76,8 +94,7 @@ describe("rip cli", () => {
       const path = join(directory, "config.json");
       await run(["--config", path, "config", "reset"]);
       const { stdout } = await run(["--config", path, "config", "show"]);
-      const parsed = JSON.parse(stdout) as { config: { defaultQuality: number } };
-      expect(parsed.config.defaultQuality).toBe(2);
+      expect(configOf(stdout)["defaultQuality"]).toBe(2);
     });
   });
 
@@ -90,10 +107,9 @@ describe("rip cli", () => {
       const path = join(directory, "nested", "config.json");
       const { stdout } = await run(["--config", path, "config", "show"]);
       const expected = join(homedir(), "StreamripDownloads");
-      const printed = JSON.parse(stdout) as { config: { downloadsFolder: string } };
-      expect(printed.config.downloadsFolder).toBe(expected);
-      const created = await readJson(path);
-      expect(created.config["downloadsFolder"]).toBe(expected);
+      expect(configOf(stdout)["downloadsFolder"]).toBe(expected);
+      const created = await readConfigFile(path);
+      expect(created["downloadsFolder"]).toBe(expected);
     });
   });
 
@@ -119,8 +135,7 @@ describe("rip cli", () => {
       await writeFile(path, JSON.stringify({ config: { defaultQuality: "loud" } }));
       await run(["--config", path, "config", "reset"]);
       const { stdout } = await run(["--config", path, "config", "show"]);
-      const parsed = JSON.parse(stdout) as { config: { defaultQuality: number } };
-      expect(parsed.config.defaultQuality).toBe(2);
+      expect(configOf(stdout)["defaultQuality"]).toBe(2);
     });
   });
 
@@ -139,10 +154,10 @@ describe("rip cli", () => {
         "--quality",
         "4",
       ]);
-      const written = await readJson(path);
-      expect(written.config["downloadsFolder"]).toBe("/from-file");
-      expect(written.config["defaultQuality"]).toBe(2);
-      expect(written.config["filepaths"]).toMatchObject({ truncateTo: 80 });
+      const written = await readConfigFile(path);
+      expect(written["downloadsFolder"]).toBe("/from-file");
+      expect(written["defaultQuality"]).toBe(2);
+      expect(written["filepaths"]).toMatchObject({ truncateTo: 80 });
     });
   });
 });
@@ -211,7 +226,7 @@ describe("rip cli options", () => {
       const calls: Call[] = [];
       const actions = makeActions(calls);
 
-      for (const invalid of ["9", "-1", "loud", "3.5"]) {
+      for (const invalid of ["5", "9", "-1", "loud", "3.5"]) {
         const { streams, stderr } = makeStreams();
         const code = await runCli(
           ["--config", path, "id", "qobuz", "track", "1", "--quality", invalid],
@@ -374,6 +389,106 @@ describe("rip cli global options", () => {
         makeStreams().streams,
       );
       expect(calls).toEqual([{ name: "database", input: { op: "list" } }]);
+    });
+  });
+
+  it("passes the full key to database remove-failed", async () => {
+    await withDirectory(async (directory) => {
+      const path = join(directory, "config.json");
+      const calls: Call[] = [];
+      const code = await runCli(
+        ["--config", path, "database", "remove-failed", "qobuz", "track", "7"],
+        makeActions(calls),
+        makeStreams().streams,
+      );
+      expect(code).toBe(0);
+      expect(calls).toEqual([
+        {
+          name: "database",
+          input: { op: "remove-failed", source: "qobuz", mediaType: "track", id: "7" },
+        },
+      ]);
+
+      calls.length = 0;
+      for (const partial of [["qobuz"], ["qobuz", "track"], ["qobuz", "track", "7", "8"]]) {
+        const { streams, stderr } = makeStreams();
+        const refused = await runCli(
+          ["--config", path, "database", "remove-failed", ...partial],
+          makeActions(calls),
+          streams,
+        );
+        expect(refused).toBe(1);
+        expect(stderr()).toContain("remove-failed needs <source> <mediaType> <id>");
+      }
+      expect(calls).toHaveLength(0);
+    });
+  });
+});
+
+describe("rip cli persistence and exit codes", () => {
+  it("writes the credentials of a successful login to the config file", async () => {
+    await withDirectory(async (directory) => {
+      const path = join(directory, "config.json");
+      const calls: Call[] = [];
+      const actions: CliActions = {
+        ...makeActions(calls),
+        login: async (input, context) => {
+          calls.push({ name: "login", input });
+          await context.storage.write({
+            config: { qobuz: { emailOrUserId: "a@b.c", passwordOrToken: "hash", appId: "app" } },
+          });
+          return { source: "qobuz", loggedIn: true };
+        },
+      };
+
+      const code = await runCli(
+        ["--config", path, "login", "qobuz", "--email", "a@b.c", "--password", "hash"],
+        actions,
+        makeStreams().streams,
+      );
+
+      expect(code).toBe(0);
+      const written = await readConfigFile(path);
+      expect(written["qobuz"]).toMatchObject({
+        emailOrUserId: "a@b.c",
+        passwordOrToken: "hash",
+        appId: "app",
+      });
+    });
+  });
+
+  it("exits 1 when a config or sources action reports an error", async () => {
+    await withDirectory(async (directory) => {
+      const path = join(directory, "config.json");
+      const failing: CliActions = {
+        ...makeActions([]),
+        config: async () => ({ error: "Invalid stored config: boom" }),
+        sources: async () => ({ error: "unable to list sources" }),
+      };
+
+      const shown = makeStreams();
+      expect(await runCli(["--config", path, "config", "show"], failing, shown.streams)).toBe(1);
+      expect(shown.stdout()).toContain("Invalid stored config");
+
+      const rejectedSet = makeStreams();
+      const setCode = await runCli(
+        ["--config", path, "config", "set", '{"filepaths":{"truncateTo":80}}'],
+        failing,
+        rejectedSet.streams,
+      );
+      expect(setCode).toBe(1);
+
+      const listed = makeStreams();
+      expect(await runCli(["--config", path, "sources"], failing, listed.streams)).toBe(1);
+    });
+  });
+
+  it("refuses --config without a path", async () => {
+    await withDirectory(async () => {
+      const { streams, stderr } = makeStreams();
+      const code = await runCli(["--config"], makeActions([]), streams);
+      expect(code).toBe(1);
+      expect(stderr()).toContain("--config needs a path");
     });
   });
 });

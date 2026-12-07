@@ -1,14 +1,14 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { Effect, Layer, Option, Schema } from "effect";
+import { lstat, readFile, realpath, stat } from "node:fs/promises";
+import { extname, isAbsolute, join, sep } from "node:path";
+import { Effect, Option, Schema } from "effect";
 import type {
   PluginActionHandler,
   PluginContext,
   PluginModule,
 } from "../../packages/contract/src/plugin.ts";
 import { ClientRegistry, makeClient } from "./src/clients.ts";
-import { decodeConfig, decodeConfigResult } from "./src/config.ts";
-import { DownloadDb } from "./src/database.ts";
+import { decodeConfigResult } from "./src/config.ts";
+import { DownloadDb, type DownloadKey } from "./src/database.ts";
 import { HttpClient } from "./src/http-client.ts";
 import { lastfmToDownloadIds } from "./src/lastfm.ts";
 import { ripMedia, resolveMedia } from "./src/media.ts";
@@ -23,7 +23,12 @@ import {
   parseUrl,
   type ParsedUrl,
 } from "./src/parse-url.ts";
-import { runWithServices } from "./src/runtime.ts";
+import {
+  runWithHttp,
+  runWithRuntime,
+  type HttpRuntime,
+  type StreamripRuntime,
+} from "./src/runtime.ts";
 import {
   Codec,
   defaultConfig,
@@ -71,6 +76,8 @@ const LastfmInput = Schema.Struct({
 
 const DatabaseInput = Schema.Struct({
   op: Schema.Literals(["list", "clear-downloads", "clear-failed", "remove-failed"]),
+  source: Schema.optional(Source),
+  mediaType: Schema.optional(MediaType),
   id: Schema.optional(Schema.String),
 });
 
@@ -125,11 +132,13 @@ const LoginInput = Schema.Struct({
   credentials: Schema.optional(CredentialsInput),
 });
 
-type LastfmResolution = {
-  readonly name: string;
-  readonly tracks: ReadonlyArray<{ readonly id: string; readonly source: Source }>;
-  readonly missing: number;
-};
+const IdInput = Schema.Struct({
+  source: Source,
+  mediaType: MediaType,
+  id: Schema.String,
+  quality: Schema.optional(Schema.Int),
+  codec: Schema.optional(Codec),
+});
 
 type DownloadOutcome = {
   readonly url: string;
@@ -141,6 +150,14 @@ type DownloadOutcome = {
   readonly id?: string;
 };
 
+type Attempt<A> =
+  | { readonly ok: true; readonly value: A }
+  | { readonly ok: false; readonly error: unknown };
+
+type ParsedUrlResolution =
+  | { readonly ok: true; readonly parsed: ParsedUrl }
+  | { readonly ok: false; readonly error: string };
+
 const parse = <S extends Schema.Decoder<unknown, never>>(
   schema: S,
   input: unknown,
@@ -148,6 +165,14 @@ const parse = <S extends Schema.Decoder<unknown, never>>(
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
+
+const attempt = async <A>(promise: Promise<A>): Promise<Attempt<A>> => {
+  try {
+    return { ok: true, value: await promise };
+  } catch (error) {
+    return { ok: false, error };
+  }
+};
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -180,13 +205,21 @@ const urlLines = (content: string): ReadonlyArray<string> =>
   content
     .split(/\r?\n/)
     .filter((line) => !line.trimStart().startsWith("#"))
-    .flatMap((line) => line.split(/\s+/))
+    .flatMap((line) => line.split(/[\s,]+/))
     .filter((token) => token.length > 0);
 
-const defaultDownloadsFolder = (): string => join(process.cwd(), "data", "downloads");
+const pluginDataFolder = join(import.meta.dirname, "..", "..", "data", "plugins", "streamrip");
 
-const defaultDbPath = (): string =>
-  join(process.cwd(), "data", "plugins", "streamrip", "downloads.db");
+const defaultDownloadsFolder = (): string => join(pluginDataFolder, "downloads");
+
+const defaultDbPath = (): string => join(pluginDataFolder, "downloads.db");
+
+const maxListFileBytes = 5 * 1024 * 1024;
+
+const listFileExtensions: ReadonlyArray<string> = [".txt", ".csv", ".json", ".m3u"];
+
+const isInsideFolder = (folder: string, target: string): boolean =>
+  target === folder || target.startsWith(`${folder}${sep}`);
 
 class ConfigLoadError extends Schema.TaggedError<ConfigLoadError>()("streamrip/ConfigLoadError", {
   message: Schema.String,
@@ -231,66 +264,174 @@ const withCodec = (config: StreamripConfig, codec: Codec | undefined): Streamrip
     ? config
     : { ...config, conversion: { ...config.conversion, enabled: true, codec } };
 
-const resolveParsedUrl = async (parsed: ParsedUrl, config: StreamripConfig): Promise<ParsedUrl> => {
-  if (!parsed.needsResolve) return parsed;
-  const http = HttpClient.Live({
-    requestsPerMinute: config.requestsPerMinute,
-    verifySsl: config.verifySsl,
-  });
-  const client = makeClient(parsed.source, config);
-  const resolved = await Effect.runPromise(
-    Effect.provide(client.resolveUrl(parsed.rawUrl), http),
-  ).catch(() => null);
-  if (resolved !== null) {
-    const kinds: Record<string, MediaType> = {
-      track: "track",
-      album: "album",
-      playlist: "playlist",
-      artist: "artist",
-      label: "label",
-    };
+const redactConfig = (config: StreamripConfig) => ({
+  downloadsFolder: config.downloadsFolder,
+  defaultQuality: config.defaultQuality,
+  conversion: config.conversion,
+  artwork: config.artwork,
+  maxConnections: config.maxConnections,
+  database: config.database,
+  lastfm: config.lastfm,
+  qobuz:
+    config.qobuz === undefined
+      ? null
+      : {
+          appId: config.qobuz.appId,
+          emailOrUserId: config.qobuz.emailOrUserId,
+          secretsCount: config.qobuz.secrets.length,
+          quality: config.qobuz.quality ?? config.defaultQuality,
+        },
+  tidal:
+    config.tidal === undefined
+      ? null
+      : {
+          userId: config.tidal.userId,
+          countryCode: config.tidal.countryCode,
+          quality: config.tidal.quality ?? config.defaultQuality,
+        },
+  deezer:
+    config.deezer === undefined
+      ? null
+      : {
+          arlSet: config.deezer.arl.length > 0,
+          quality: config.deezer.quality ?? config.defaultQuality,
+        },
+  soundcloud:
+    config.soundcloud === undefined
+      ? null
+      : {
+          clientIdSet: config.soundcloud.clientId.length > 0,
+          appVersion: config.soundcloud.appVersion,
+          quality: config.soundcloud.quality ?? config.defaultQuality,
+        },
+});
+
+const readListFile = async (input: {
+  readonly path: string;
+  readonly downloadsFolder: string;
+}): Promise<{ readonly content: string } | { readonly error: string }> => {
+  const extension = extname(input.path).toLowerCase();
+  if (!listFileExtensions.some((allowed) => allowed === extension)) {
+    return { error: `Unsupported file ${input.path}: expected ${listFileExtensions.join(", ")}` };
+  }
+  const folder = await attempt(realpath(input.downloadsFolder));
+  if (!folder.ok) {
     return {
-      source: parsed.source,
-      mediaType: kinds[resolved.kind] ?? "track",
-      itemId: resolved.id,
-      rawUrl: parsed.rawUrl,
+      error: `Unable to read ${input.path}: the downloads folder ${input.downloadsFolder} is not accessible (${messageOf(folder.error)})`,
     };
   }
+  const requested = isAbsolute(input.path) ? input.path : join(folder.value, input.path);
+  const entry = await attempt(lstat(requested));
+  if (!entry.ok) return { error: `Unable to read ${input.path}: ${messageOf(entry.error)}` };
+  const target = await attempt(realpath(requested));
+  if (!target.ok) {
+    return {
+      error: `Unable to read ${input.path}: ${
+        entry.value.isSymbolicLink()
+          ? `the symbolic link does not resolve (${messageOf(target.error)})`
+          : messageOf(target.error)
+      }`,
+    };
+  }
+  if (!isInsideFolder(folder.value, target.value)) {
+    return {
+      error: entry.value.isSymbolicLink()
+        ? `Unable to read ${input.path}: the symbolic link leaves the downloads folder`
+        : `Unable to read ${input.path}: it is outside the downloads folder`,
+    };
+  }
+  const info = await attempt(stat(target.value));
+  if (!info.ok) return { error: `Unable to read ${input.path}: ${messageOf(info.error)}` };
+  if (!info.value.isFile()) {
+    return { error: `Unable to read ${input.path}: it is not a regular file` };
+  }
+  if (info.value.size > maxListFileBytes) {
+    return { error: `Unable to read ${input.path}: larger than ${maxListFileBytes} bytes` };
+  }
+  const content = await attempt(readFile(target.value, "utf8"));
+  if (!content.ok) return { error: `Unable to read ${input.path}: ${messageOf(content.error)}` };
+  return { content: content.value };
+};
 
-  const html = await Effect.runPromise(
-    Effect.provide(
-      Effect.flatMap(HttpClient, (httpClient) => httpClient.getText(parsed.rawUrl)),
-      http,
-    ),
-  ).catch(() => "");
-  if (parsed.source === "deezer") {
-    const info = extractDeezerDynamicInfo(html);
-    if (info !== null) {
+const resolveParsedUrl = async (input: {
+  readonly parsed: ParsedUrl;
+  readonly runtime: HttpRuntime;
+}): Promise<ParsedUrlResolution> => {
+  if (!input.parsed.needsResolve) return { ok: true, parsed: input.parsed };
+  const client = makeClient(input.parsed.source, input.runtime.config);
+  const resolved = await attempt(input.runtime.run(client.resolveUrl(input.parsed.rawUrl)));
+  if (resolved.ok) {
+    const mediaType = Option.getOrNull(Schema.decodeUnknownOption(MediaType)(resolved.value.kind));
+    if (mediaType !== null) {
       return {
-        source: "deezer",
-        mediaType: info.mediaType,
-        itemId: info.itemId,
-        rawUrl: parsed.rawUrl,
+        ok: true,
+        parsed: {
+          source: input.parsed.source,
+          mediaType,
+          itemId: resolved.value.id,
+          rawUrl: input.parsed.rawUrl,
+          needsResolve: false,
+        },
       };
     }
   }
-  if (parsed.source === "qobuz") {
-    const id = extractQobuzInterpreterId(html);
-    if (id !== null) {
-      return { source: "qobuz", mediaType: "artist", itemId: id, rawUrl: parsed.rawUrl };
+
+  const page = await attempt(
+    input.runtime.run(Effect.flatMap(HttpClient, (http) => http.getText(input.parsed.rawUrl))),
+  );
+  const html = page.ok ? page.value : "";
+  if (input.parsed.source === "deezer") {
+    const info = extractDeezerDynamicInfo(html);
+    if (info !== null) {
+      return {
+        ok: true,
+        parsed: {
+          source: "deezer",
+          mediaType: info.mediaType,
+          itemId: info.itemId,
+          rawUrl: input.parsed.rawUrl,
+          needsResolve: false,
+        },
+      };
     }
   }
-  return parsed;
+  if (input.parsed.source === "qobuz") {
+    const id = extractQobuzInterpreterId(html);
+    if (id !== null) {
+      return {
+        ok: true,
+        parsed: {
+          source: "qobuz",
+          mediaType: "artist",
+          itemId: id,
+          rawUrl: input.parsed.rawUrl,
+          needsResolve: false,
+        },
+      };
+    }
+  }
+
+  const reasons = [
+    resolved.ok ? null : `resolve: ${messageOf(resolved.error)}`,
+    page.ok ? null : `page: ${messageOf(page.error)}`,
+  ].filter((reason): reason is string => reason !== null);
+  return {
+    ok: false,
+    error: `Unable to resolve ${input.parsed.rawUrl}${
+      reasons.length === 0 ? "" : ` (${reasons.join(", ")})`
+    }`,
+  };
 };
 
 const downloadTrackList = async (input: {
+  readonly runtime: StreamripRuntime;
   readonly url: string;
-  readonly config: StreamripConfig;
   readonly tracks: ReadonlyArray<{ readonly id: string; readonly source: Source }>;
   readonly name: string;
 }): Promise<DownloadOutcome> => {
-  const folder = join(input.config.downloadsFolder, cleanFilepath(input.name));
-  const results = await runWithServices(
+  const config = input.runtime.config;
+  const folder = join(config.downloadsFolder, cleanFilepath(input.name));
+  const results = await input.runtime.run(
     Effect.gen(function* () {
       const db = yield* DownloadDb;
       return yield* Effect.forEach(
@@ -301,16 +442,15 @@ const downloadTrackList = async (input: {
             mediaType: "track",
             itemId: track.id,
             rawUrl: input.url,
-            config: input.config,
+            config,
             db,
             playlistName: input.name,
             playlistPosition: index + 1,
             folderOverride: folder,
           }).pipe(Effect.catch((error) => Effect.succeed(failure(input.url, error)))),
-        { concurrency: input.config.concurrency ? input.config.maxConnections : 1 },
+        { concurrency: config.concurrency ? config.maxConnections : 1 },
       );
     }),
-    runtimeFor(input.config),
   );
 
   const failed = results.filter((result) => result.status === "failed").length;
@@ -326,22 +466,20 @@ const downloadTrackList = async (input: {
 };
 
 const downloadUrl = async (input: {
-  readonly url: string;
-  readonly config: StreamripConfig;
+  readonly runtime: StreamripRuntime;
   readonly context: PluginContext;
+  readonly url: string;
   readonly quality?: number;
   readonly source?: Source;
   readonly fallbackSource?: Source;
 }): Promise<DownloadOutcome> => {
   const url = input.url;
+  const config = input.runtime.config;
   if (isLastfmUrl(url)) {
     input.context.log(`Resolving last.fm playlist: ${url}`);
-    const resolution = await runWithServices<LastfmResolution, unknown>(
-      lastfmToDownloadIds(url, input.config, input.source, input.fallbackSource),
-      runtimeFor(input.config),
-    )
-      .then((value) => ({ ok: true as const, value }))
-      .catch((error: unknown) => ({ ok: false as const, error }));
+    const resolution = await attempt(
+      input.runtime.run(lastfmToDownloadIds(url, config, input.source, input.fallbackSource)),
+    );
     if (!resolution.ok) return failure(url, resolution.error);
     const resolved = resolution.value;
     if (resolved.tracks.length === 0) {
@@ -353,8 +491,8 @@ const downloadUrl = async (input: {
       };
     }
     return downloadTrackList({
+      runtime: input.runtime,
       url,
-      config: input.config,
       tracks: resolved.tracks,
       name: resolved.name,
     });
@@ -371,29 +509,96 @@ const downloadUrl = async (input: {
 
   const parsed = parseUrl(url);
   if (parsed === null) return failure(url, `Unable to parse URL: ${url}`);
-  const resolved = await resolveParsedUrl(parsed, input.config);
+  const resolution = await resolveParsedUrl({ parsed, runtime: input.runtime });
+  if (!resolution.ok) return failure(url, resolution.error);
+  const resolved = resolution.parsed;
   input.context.log(`Downloading ${resolved.mediaType} ${resolved.itemId} from ${resolved.source}`);
 
-  return runWithServices(
-    Effect.gen(function* () {
-      const db = yield* DownloadDb;
-      return yield* ripMedia({
-        source: resolved.source,
-        mediaType: resolved.mediaType,
-        itemId: resolved.itemId,
-        rawUrl: resolved.rawUrl,
-        config: input.config,
-        db,
-        ...(input.quality !== undefined ? { quality: input.quality } : {}),
-      });
-    }),
-    runtimeFor(input.config),
-  ).catch((error: unknown) => ({
-    ...failure(url, error),
-    source: resolved.source,
-    mediaType: resolved.mediaType,
-    id: resolved.itemId,
-  }));
+  try {
+    return await input.runtime.run(
+      Effect.gen(function* () {
+        const db = yield* DownloadDb;
+        return yield* ripMedia({
+          source: resolved.source,
+          mediaType: resolved.mediaType,
+          itemId: resolved.itemId,
+          rawUrl: resolved.rawUrl,
+          config,
+          db,
+          ...(input.quality === undefined ? {} : { quality: input.quality }),
+        });
+      }),
+    );
+  } catch (error) {
+    return {
+      ...failure(url, error),
+      source: resolved.source,
+      mediaType: resolved.mediaType,
+      id: resolved.itemId,
+    };
+  }
+};
+
+const downloadById = async (input: {
+  readonly runtime: StreamripRuntime;
+  readonly source: Source;
+  readonly mediaType: MediaType;
+  readonly id: string;
+  readonly quality?: number;
+}): Promise<DownloadOutcome> => {
+  const config = input.runtime.config;
+  try {
+    return await input.runtime.run(
+      Effect.gen(function* () {
+        const db = yield* DownloadDb;
+        return yield* ripMedia({
+          source: input.source,
+          mediaType: input.mediaType,
+          itemId: input.id,
+          rawUrl: "",
+          config,
+          db,
+          ...(input.quality === undefined ? {} : { quality: input.quality }),
+        });
+      }),
+    );
+  } catch (error) {
+    return {
+      ...failure(input.id, error),
+      source: input.source,
+      mediaType: input.mediaType,
+      id: input.id,
+    };
+  }
+};
+
+const downloadAll = async (input: {
+  readonly runtime: StreamripRuntime;
+  readonly context: PluginContext;
+  readonly urls: ReadonlyArray<string>;
+  readonly quality?: number;
+  readonly source?: Source;
+  readonly fallbackSource?: Source;
+}): Promise<DownloadOutcome | { readonly results: ReadonlyArray<DownloadOutcome> } | null> => {
+  const results: DownloadOutcome[] = [];
+  for (const url of input.urls) {
+    results.push(
+      await downloadUrl({
+        runtime: input.runtime,
+        context: input.context,
+        url,
+        ...(input.quality === undefined ? {} : { quality: input.quality }),
+        ...(input.source === undefined ? {} : { source: input.source }),
+        ...(input.fallbackSource === undefined ? {} : { fallbackSource: input.fallbackSource }),
+      }),
+    );
+  }
+  input.context.log(
+    `Download finished: ${results.filter((result) => result.status === "done").length}/${
+      results.length
+    } done`,
+  );
+  return input.urls.length === 1 ? (results[0] ?? null) : { results };
 };
 
 const downloadAction = async (input: unknown, context: PluginContext) => {
@@ -401,67 +606,65 @@ const downloadAction = async (input: unknown, context: PluginContext) => {
   if (parsed === null) {
     return { error: "Invalid input: { url?, urls?, quality?, codec?, source?, fallbackSource? }" };
   }
-  const urls = [...(parsed.urls ?? []), ...(parsed.url !== undefined ? [parsed.url] : [])];
+  const urls = [...(parsed.urls ?? []), ...(parsed.url === undefined ? [] : [parsed.url])];
   if (urls.length === 0) return { error: "Missing url in input" };
 
   const config = withCodec(await readConfig(context), parsed.codec);
-  const results: DownloadOutcome[] = [];
-  for (const url of urls) {
-    results.push(
-      await downloadUrl({
-        url,
-        config,
+  return runWithRuntime({
+    ...runtimeFor(config),
+    body: (runtime) =>
+      downloadAll({
+        runtime,
         context,
-        ...(parsed.quality !== undefined ? { quality: parsed.quality } : {}),
-        ...(parsed.source !== undefined ? { source: parsed.source } : {}),
-        ...(parsed.fallbackSource !== undefined ? { fallbackSource: parsed.fallbackSource } : {}),
+        urls,
+        ...(parsed.quality === undefined ? {} : { quality: parsed.quality }),
+        ...(parsed.source === undefined ? {} : { source: parsed.source }),
+        ...(parsed.fallbackSource === undefined ? {} : { fallbackSource: parsed.fallbackSource }),
       }),
-    );
-  }
-  context.log(
-    `Download finished: ${results.filter((r) => r.status === "done").length}/${results.length} done`,
-  );
-  return urls.length === 1 ? (results[0] ?? null) : { results };
+  });
 };
 
 const fileAction = async (input: unknown, context: PluginContext) => {
   const parsed = parse(FileInput, input);
   if (parsed === null) return { error: "Invalid input: { path?, urls? }" };
+  const config = await readConfig(context);
   let urls = [...(parsed.urls ?? [])];
   if (parsed.path !== undefined) {
-    const content = await readFile(parsed.path, "utf8").catch(() => null);
-    if (content === null) return { error: `Unable to read ${parsed.path}` };
-    const entries = parseFileEntries(content);
+    const file = await readListFile({ path: parsed.path, downloadsFolder: config.downloadsFolder });
+    if ("error" in file) return { error: file.error };
+    const entries = parseFileEntries(file.content);
     if (entries !== null) {
       context.log(`Detected json file. Loading ${entries.length} items from ${parsed.path}`);
-      const results: Array<unknown> = [];
-      for (const entry of entries) {
-        results.push(
-          await idAction(
-            { source: entry.source, mediaType: entry.mediaType, id: entry.id },
-            context,
-          ),
-        );
-      }
-      return results.length === 1 ? results[0] : { results };
+      return runWithRuntime({
+        ...runtimeFor(config),
+        body: async (runtime) => {
+          const results: Array<DownloadOutcome> = [];
+          for (const entry of entries) {
+            results.push(
+              await downloadById({
+                runtime,
+                source: entry.source,
+                mediaType: entry.mediaType,
+                id: entry.id,
+              }),
+            );
+          }
+          return results.length === 1 ? (results[0] ?? null) : { results };
+        },
+      });
     }
-    urls = [...urls, ...urlLines(content)];
+    urls = [...urls, ...urlLines(file.content)];
   }
   if (urls.length === 0) return { error: "No URLs to download" };
   const unique = [...new Set(urls)];
   if (unique.length < urls.length) {
     context.log(`Found ${urls.length - unique.length} repeated URLs`);
   }
-  return downloadAction({ urls: unique }, context);
+  return runWithRuntime({
+    ...runtimeFor(config),
+    body: (runtime) => downloadAll({ runtime, context, urls: unique }),
+  });
 };
-
-const IdInput = Schema.Struct({
-  source: Source,
-  mediaType: MediaType,
-  id: Schema.String,
-  quality: Schema.optional(Schema.Int),
-  codec: Schema.optional(Codec),
-});
 
 const idAction = async (input: unknown, context: PluginContext) => {
   const parsed = parse(IdInput, input);
@@ -469,26 +672,17 @@ const idAction = async (input: unknown, context: PluginContext) => {
     return { error: "Invalid input: { source, mediaType, id, quality?, codec? }" };
   }
   const config = withCodec(await readConfig(context), parsed.codec);
-  return runWithServices(
-    Effect.gen(function* () {
-      const db = yield* DownloadDb;
-      return yield* ripMedia({
+  return runWithRuntime({
+    ...runtimeFor(config),
+    body: (runtime) =>
+      downloadById({
+        runtime,
         source: parsed.source,
         mediaType: parsed.mediaType,
-        itemId: parsed.id,
-        rawUrl: "",
-        config,
-        db,
-        ...(parsed.quality !== undefined ? { quality: parsed.quality } : {}),
-      });
-    }),
-    runtimeFor(config),
-  ).catch((error: unknown) => ({
-    ...failure(parsed.id, error),
-    source: parsed.source,
-    mediaType: parsed.mediaType,
-    id: parsed.id,
-  }));
+        id: parsed.id,
+        ...(parsed.quality === undefined ? {} : { quality: parsed.quality }),
+      }),
+  });
 };
 
 const searchAction = async (input: unknown, context: PluginContext) => {
@@ -497,228 +691,214 @@ const searchAction = async (input: unknown, context: PluginContext) => {
     return { error: "Invalid input: { source, mediaType, query, limit? }" };
   }
   const config = await readConfig(context);
-  const client = makeClient(parsed.source, config);
-  const searched = await Effect.runPromise(
-    Effect.provide(
-      client.search(parsed.mediaType, parsed.query, parsed.limit ?? defaultSearchLimit),
-      HttpClient.Live({
-        requestsPerMinute: config.requestsPerMinute,
-        verifySsl: config.verifySsl,
-      }),
-    ),
-  ).then(
-    (items) => ({ ok: true as const, items }),
-    (error: unknown) => ({ ok: false as const, error: messageOf(error) }),
-  );
-  if (!searched.ok) return { error: searched.error, results: [] };
-  return searchResultWithSource(parsed.source, searched.items);
+  return runWithHttp({
+    config,
+    body: async (runtime) => {
+      const client = makeClient(parsed.source, config);
+      const searched = await attempt(
+        runtime.run(
+          client.search(parsed.mediaType, parsed.query, parsed.limit ?? defaultSearchLimit),
+        ),
+      );
+      if (!searched.ok) return { error: messageOf(searched.error), results: [] };
+      return searchResultWithSource(parsed.source, searched.value);
+    },
+  });
 };
 
 const resolveAction = async (input: unknown, context: PluginContext) => {
   const parsed = parse(ResolveInput, input);
   if (parsed === null) return { error: "Invalid input: { url }" };
   const config = await readConfig(context);
-  const parsedUrl = parseUrl(parsed.url);
-  if (parsedUrl === null) return { error: `Unable to parse URL: ${parsed.url}` };
-  const resolved = await resolveParsedUrl(parsedUrl, config);
-  const metadata = await runWithServices(
-    resolveMedia({
-      source: resolved.source,
-      mediaType: resolved.mediaType,
-      itemId: resolved.itemId,
-      config,
-    }),
-    runtimeFor(config),
-  ).catch((error: unknown) => ({ error: messageOf(error) }));
-  return {
-    source: resolved.source,
-    mediaType: resolved.mediaType,
-    id: resolved.itemId,
-    metadata,
-  };
+  return runWithRuntime({
+    ...runtimeFor(config),
+    body: async (runtime) => {
+      const parsedUrl = parseUrl(parsed.url);
+      if (parsedUrl === null) return { error: `Unable to parse URL: ${parsed.url}` };
+      const resolved = await resolveParsedUrl({ parsed: parsedUrl, runtime });
+      if (!resolved.ok) return { error: resolved.error };
+      const metadata = await attempt(
+        runtime.run(
+          resolveMedia({
+            source: resolved.parsed.source,
+            mediaType: resolved.parsed.mediaType,
+            itemId: resolved.parsed.itemId,
+            config,
+          }),
+        ),
+      );
+      return {
+        source: resolved.parsed.source,
+        mediaType: resolved.parsed.mediaType,
+        id: resolved.parsed.itemId,
+        metadata: metadata.ok ? metadata.value : { error: messageOf(metadata.error) },
+      };
+    },
+  });
 };
+
+const listDownloadedIds = Effect.gen(function* () {
+  const db = yield* DownloadDb;
+  return yield* db.listDownloaded;
+});
+
+const listFailedDownloads = Effect.gen(function* () {
+  const db = yield* DownloadDb;
+  return yield* db.listFailed;
+});
+
+const clearDownloadedEntries = Effect.gen(function* () {
+  const db = yield* DownloadDb;
+  return yield* db.clearDownloaded;
+});
+
+const clearFailedEntries = Effect.gen(function* () {
+  const db = yield* DownloadDb;
+  return yield* db.clearFailed;
+});
+
+const removeFailedEntry = (key: DownloadKey) =>
+  Effect.gen(function* () {
+    const db = yield* DownloadDb;
+    return yield* db.removeFailed(key);
+  });
 
 const downloadedAction = async (_input: unknown, context: PluginContext) => {
   const config = await readConfig(context);
-  return runWithServices(
-    Effect.gen(function* () {
-      const db = yield* DownloadDb;
-      return yield* db.listDownloaded;
-    }),
-    runtimeFor(config),
-  ).catch(() => []);
+  return runWithRuntime({
+    ...runtimeFor(config),
+    body: async (runtime) => {
+      const listed = await attempt(runtime.run(listDownloadedIds));
+      return listed.ok ? listed.value : { error: messageOf(listed.error) };
+    },
+  });
 };
 
 const failedAction = async (_input: unknown, context: PluginContext) => {
   const config = await readConfig(context);
-  return runWithServices(
-    Effect.gen(function* () {
-      const db = yield* DownloadDb;
-      return yield* db.listFailed;
-    }),
-    runtimeFor(config),
-  ).catch(() => []);
+  return runWithRuntime({
+    ...runtimeFor(config),
+    body: async (runtime) => {
+      const listed = await attempt(runtime.run(listFailedDownloads));
+      return listed.ok ? listed.value : { error: messageOf(listed.error) };
+    },
+  });
 };
 
 const repairAction = async (_input: unknown, context: PluginContext) => {
   const config = await readConfig(context);
-  const failed = await runWithServices(
-    Effect.gen(function* () {
-      const db = yield* DownloadDb;
-      return yield* db.listFailed;
-    }),
-    runtimeFor(config),
-  ).catch(() => []);
-  if (failed.length === 0) return { repaired: 0, remaining: 0, results: [] };
+  return runWithRuntime({
+    ...runtimeFor(config),
+    body: async (runtime) => {
+      const listed = await attempt(runtime.run(listFailedDownloads));
+      if (!listed.ok) return { error: messageOf(listed.error) };
+      if (listed.value.length === 0) return { repaired: 0, remaining: 0, results: [] };
 
-  const results: DownloadOutcome[] = [];
-  for (const item of failed) {
-    const source = Option.getOrNull(Schema.decodeUnknownOption(Source)(item.source));
-    const mediaType = Option.getOrNull(Schema.decodeUnknownOption(MediaType)(item.mediaType));
-    if (source === null || mediaType === null) continue;
-    const outcome = await runWithServices(
-      Effect.gen(function* () {
-        const db = yield* DownloadDb;
-        return yield* ripMedia({
-          source,
-          mediaType,
-          itemId: item.id,
-          rawUrl: "",
-          config,
-          db,
-        });
-      }),
-      runtimeFor(config),
-    ).catch((error: unknown) => ({ ...failure(item.id, error), id: item.id }));
-    results.push(outcome);
-    if (outcome.status === "done") {
-      await runWithServices(
-        Effect.gen(function* () {
-          const db = yield* DownloadDb;
-          return yield* db.removeFailed(item.id);
-        }),
-        runtimeFor(config),
-      ).catch(() => undefined);
-    }
-  }
-  const repaired = results.filter((result) => result.status === "done").length;
-  return { repaired, remaining: results.length - repaired, results };
+      const results: DownloadOutcome[] = [];
+      const removalErrors: string[] = [];
+      let repaired = 0;
+      for (const item of listed.value) {
+        const source = Option.getOrNull(Schema.decodeUnknownOption(Source)(item.source));
+        const mediaType = Option.getOrNull(Schema.decodeUnknownOption(MediaType)(item.mediaType));
+        if (source === null || mediaType === null) {
+          results.push({
+            ...failure(
+              item.id,
+              `Unsupported source or media type: ${item.source}/${item.mediaType}`,
+            ),
+            id: item.id,
+          });
+          continue;
+        }
+        const outcome = await downloadById({ runtime, source, mediaType, id: item.id });
+        results.push(outcome);
+        if (outcome.status !== "done" && outcome.status !== "skipped") continue;
+        const removed = await attempt(runtime.run(removeFailedEntry(item)));
+        if (removed.ok) repaired += 1;
+        else removalErrors.push(`${item.id}: ${messageOf(removed.error)}`);
+      }
+      const remaining = await attempt(runtime.run(listFailedDownloads));
+      if (!remaining.ok) return { repaired, results, error: messageOf(remaining.error) };
+      return {
+        repaired,
+        remaining: remaining.value.length,
+        results,
+        ...(removalErrors.length === 0
+          ? {}
+          : { error: `Unable to clear repaired entries: ${removalErrors.join(", ")}` }),
+      };
+    },
+  });
 };
 
 const databaseAction = async (input: unknown, context: PluginContext) => {
   const parsed = parse(DatabaseInput, input);
   if (parsed === null) {
-    return { error: "Invalid input: { op: list|clear-downloads|clear-failed|remove-failed, id? }" };
+    return {
+      error:
+        "Invalid input: { op: list|clear-downloads|clear-failed|remove-failed, source?, mediaType?, id? }",
+    };
   }
   const config = await readConfig(context);
-  const run = <A>(effect: Effect.Effect<A, unknown, DownloadDb>) =>
-    runWithServices(effect, runtimeFor(config)).catch((error: unknown) => ({
-      error: messageOf(error),
-    }));
-
-  switch (parsed.op) {
-    case "list": {
-      const downloads = await run(
-        Effect.gen(function* () {
-          const db = yield* DownloadDb;
-          return yield* db.listDownloaded;
-        }),
-      );
-      const failed = await run(
-        Effect.gen(function* () {
-          const db = yield* DownloadDb;
-          return yield* db.listFailed;
-        }),
-      );
-      return { downloads, failed };
-    }
-    case "clear-downloads":
-      return run(
-        Effect.gen(function* () {
-          const db = yield* DownloadDb;
-          return yield* db.clearDownloaded;
-        }),
-      );
-    case "clear-failed":
-      return run(
-        Effect.gen(function* () {
-          const db = yield* DownloadDb;
-          return yield* db.clearFailed;
-        }),
-      );
-    case "remove-failed":
-      if (parsed.id === undefined) return { error: "remove-failed requires an id" };
-      return run(
-        Effect.gen(function* () {
-          const db = yield* DownloadDb;
-          return yield* db.removeFailed(parsed.id ?? "");
-        }),
-      );
-  }
+  return runWithRuntime({
+    ...runtimeFor(config),
+    body: async (runtime) => {
+      switch (parsed.op) {
+        case "list": {
+          const downloads = await attempt(runtime.run(listDownloadedIds));
+          if (!downloads.ok) return { error: messageOf(downloads.error) };
+          const failed = await attempt(runtime.run(listFailedDownloads));
+          if (!failed.ok) return { error: messageOf(failed.error) };
+          return { downloads: downloads.value, failed: failed.value };
+        }
+        case "clear-downloads": {
+          const cleared = await attempt(runtime.run(clearDownloadedEntries));
+          return cleared.ok ? undefined : { error: messageOf(cleared.error) };
+        }
+        case "clear-failed": {
+          const cleared = await attempt(runtime.run(clearFailedEntries));
+          return cleared.ok ? undefined : { error: messageOf(cleared.error) };
+        }
+        case "remove-failed": {
+          if (
+            parsed.source === undefined ||
+            parsed.mediaType === undefined ||
+            parsed.id === undefined
+          ) {
+            return { error: "remove-failed requires source, mediaType and id" };
+          }
+          const removed = await attempt(
+            runtime.run(
+              removeFailedEntry({
+                source: parsed.source,
+                mediaType: parsed.mediaType,
+                id: parsed.id,
+              }),
+            ),
+          );
+          return removed.ok ? undefined : { error: messageOf(removed.error) };
+        }
+      }
+    },
+  });
 };
 
 const sourcesAction = async (_input: unknown, context: PluginContext) => {
   const config = await readConfig(context);
-  const status = await Effect.runPromise(
-    Effect.provide(
-      Effect.gen(function* () {
-        const registry = yield* ClientRegistry;
-        return yield* registry.loginStatus;
-      }),
-      Layer.merge(
-        ClientRegistry.Live(config),
-        HttpClient.Live({
-          requestsPerMinute: config.requestsPerMinute,
-          verifySsl: config.verifySsl,
-        }),
-      ),
-    ),
-  ).catch(() => []);
-  return {
-    sources: status,
-    config: {
-      downloadsFolder: config.downloadsFolder,
-      defaultQuality: config.defaultQuality,
-      conversion: config.conversion,
-      artwork: config.artwork,
-      maxConnections: config.maxConnections,
-      database: config.database,
-      lastfm: config.lastfm,
-      qobuz:
-        config.qobuz === undefined
-          ? null
-          : {
-              appId: config.qobuz.appId,
-              emailOrUserId: config.qobuz.emailOrUserId,
-              secretsCount: config.qobuz.secrets.length,
-              quality: config.qobuz.quality ?? config.defaultQuality,
-            },
-      tidal:
-        config.tidal === undefined
-          ? null
-          : {
-              userId: config.tidal.userId,
-              countryCode: config.tidal.countryCode,
-              quality: config.tidal.quality ?? config.defaultQuality,
-            },
-      deezer:
-        config.deezer === undefined
-          ? null
-          : {
-              arlSet: config.deezer.arl.length > 0,
-              quality: config.deezer.quality ?? config.defaultQuality,
-            },
-      soundcloud:
-        config.soundcloud === undefined
-          ? null
-          : {
-              clientIdSet: config.soundcloud.clientId.length > 0,
-              appVersion: config.soundcloud.appVersion,
-              quality: config.soundcloud.quality ?? config.defaultQuality,
-            },
+  return runWithHttp({
+    config,
+    body: async (runtime) => {
+      const status = await attempt(runtime.run(loginStatus));
+      if (!status.ok) return { error: messageOf(status.error) };
+      return { sources: status.value, config: redactConfig(runtime.config) };
     },
-  };
+  });
 };
+
+const loginStatus = Effect.gen(function* () {
+  const registry = yield* ClientRegistry;
+  return yield* registry.loginStatus;
+});
 
 type CredentialsPatch = typeof CredentialsInput.Type;
 
@@ -747,36 +927,37 @@ const loginAction = async (input: unknown, context: PluginContext) => {
   const parsed = parse(LoginInput, input);
   if (parsed === null) return { error: "Invalid input: { source, credentials? }" };
   const current = await readConfig(context);
-  const candidate = decodeConfig(
+  const candidate = decodeConfigResult(
     withCredentials(current, { ...current }, parsed.credentials ?? {}),
     current.downloadsFolder,
   );
-  const loggedIn = await Effect.runPromise(
-    Effect.provide(
-      makeClient(parsed.source, candidate).isLoggedIn,
-      HttpClient.Live({
-        requestsPerMinute: candidate.requestsPerMinute,
-        verifySsl: candidate.verifySsl,
-      }),
-    ),
-  );
-  if (!loggedIn) {
-    return {
-      source: parsed.source,
-      loggedIn: false,
-      error: `${parsed.source} refused the credentials`,
-    };
-  }
-  if (parsed.credentials !== undefined) {
-    await context.storage.write({ config: candidate });
-    context.log(`Stored ${parsed.source} credentials`);
-  }
-  return { source: parsed.source, loggedIn: true };
+  if (!candidate.ok) return { error: `Invalid config: ${candidate.message}` };
+  return runWithHttp({
+    config: candidate.config,
+    body: async (runtime) => {
+      const loggedIn = await attempt(
+        runtime.run(makeClient(parsed.source, candidate.config).isLoggedIn),
+      );
+      if (!loggedIn.ok) return { error: messageOf(loggedIn.error) };
+      if (!loggedIn.value) {
+        return {
+          source: parsed.source,
+          loggedIn: false,
+          error: `${parsed.source} refused the credentials`,
+        };
+      }
+      if (parsed.credentials !== undefined) {
+        await context.storage.write({ config: candidate.config });
+        context.log(`Stored ${parsed.source} credentials`);
+      }
+      return { source: parsed.source, loggedIn: true };
+    },
+  });
 };
 
 const configAction = async (input: unknown, context: PluginContext) => {
   const current = await readConfig(context);
-  if (input === null || input === undefined) return { config: current };
+  if (input === null || input === undefined) return { config: redactConfig(current) };
   const parsed = parse(ConfigInput, input);
   if (parsed === null) {
     return { error: "Invalid input: { credentials?, quality?, downloadsFolder?, patch? }" };
@@ -784,16 +965,17 @@ const configAction = async (input: unknown, context: PluginContext) => {
 
   const merged = withCredentials(
     current,
-    { ...current, ...(parsed.patch ?? {}) },
+    { ...current, ...parsed.patch },
     parsed.credentials ?? {},
   );
   if (parsed.quality !== undefined) merged["defaultQuality"] = parsed.quality;
   if (parsed.downloadsFolder !== undefined) merged["downloadsFolder"] = parsed.downloadsFolder;
 
-  const decoded = decodeConfig(merged, parsed.downloadsFolder ?? current.downloadsFolder);
-  await context.storage.write({ config: decoded });
+  const decoded = decodeConfigResult(merged, parsed.downloadsFolder ?? current.downloadsFolder);
+  if (!decoded.ok) return { error: `Invalid config: ${decoded.message}` };
+  await context.storage.write({ config: decoded.config });
   context.log("Streamrip config updated");
-  return { config: decoded };
+  return { config: redactConfig(decoded.config) };
 };
 
 const plugin = {
@@ -809,12 +991,17 @@ const plugin = {
         return { error: "Input must be { url: <last.fm playlist URL>, source? }" };
       }
       const config = await readConfig(context);
-      const resolved = await runWithServices(
-        lastfmToDownloadIds(parsed.url, config, parsed.source, parsed.fallbackSource),
-        runtimeFor(config),
-      ).catch((error: unknown) => ({ error: messageOf(error), url: parsed.url }));
-      if ("error" in resolved) return resolved;
-      return resolved;
+      const resolved = await attempt(
+        runWithRuntime({
+          ...runtimeFor(config),
+          body: (runtime) =>
+            runtime.run(
+              lastfmToDownloadIds(parsed.url, config, parsed.source, parsed.fallbackSource),
+            ),
+        }),
+      );
+      if (!resolved.ok) return { error: messageOf(resolved.error), url: parsed.url };
+      return resolved.value;
     }),
     downloaded: withConfigErrors(downloadedAction),
     failed: withConfigErrors(failedAction),

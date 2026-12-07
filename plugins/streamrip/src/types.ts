@@ -6,7 +6,9 @@ export type Source = typeof Source.Type;
 export const MediaType = Schema.Literals(["track", "album", "playlist", "artist", "label"]);
 export type MediaType = typeof MediaType.Type;
 
-export const Quality = Schema.Int;
+export const maxQuality = 4;
+
+export const Quality = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: maxQuality }));
 export type Quality = typeof Quality.Type;
 
 export const Codec = Schema.Literals(["flac", "alac", "opus", "mp3", "vorbis", "aac"]);
@@ -23,7 +25,7 @@ export const QobuzCredentials = Schema.Struct({
   passwordOrToken: Schema.String,
   appId: Schema.String,
   secrets: Schema.Array(Schema.String),
-  quality: Schema.optional(Schema.Int),
+  quality: Schema.optional(Quality),
   downloadBooklets: Schema.optional(Schema.Boolean),
 });
 
@@ -33,20 +35,20 @@ export const TidalCredentials = Schema.Struct({
   accessToken: Schema.String,
   refreshToken: Schema.String,
   tokenExpiry: Schema.String,
-  quality: Schema.optional(Schema.Int),
+  quality: Schema.optional(Quality),
   downloadVideos: Schema.optional(Schema.Boolean),
 });
 
 export const DeezerCredentials = Schema.Struct({
   arl: Schema.String,
-  quality: Schema.optional(Schema.Int),
+  quality: Schema.optional(Quality),
   useDeezloader: Schema.Boolean,
 });
 
 export const SoundcloudCredentials = Schema.Struct({
   clientId: Schema.String,
   appVersion: Schema.String,
-  quality: Schema.optional(Schema.Int),
+  quality: Schema.optional(Quality),
 });
 
 export const defaultQobuzCredentials: typeof QobuzCredentials.Type = {

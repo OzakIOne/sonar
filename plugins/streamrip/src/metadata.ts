@@ -1,7 +1,9 @@
+import { Schema } from "effect";
 import type {
   AlbumInfo,
   AlbumMetadata,
   CoverEntry,
+  CoverSize,
   PlaylistMetadata,
   SearchResultItem,
   Source,
@@ -12,8 +14,12 @@ import type {
 
 const TIDAL_COVER_URL = "https://resources.tidal.com/images/{uuid}/{width}x{height}.jpg";
 
+class MetadataDecodeError extends Schema.TaggedError<MetadataDecodeError>()("MetadataDecodeError", {
+  message: Schema.String,
+}) {}
+
 const isIndexable = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const unknownArray = (value: unknown): ReadonlyArray<unknown> =>
   Array.isArray(value) ? value : [];
@@ -30,8 +36,30 @@ const safeGet = (obj: unknown, ...keys: ReadonlyArray<string>): unknown => {
 const asString = (value: unknown, fallback = ""): string =>
   typeof value === "string" ? value : fallback;
 
-const asId = (value: unknown): string =>
-  typeof value === "number" ? String(value) : asString(value);
+const asId = (value: unknown): string | null => {
+  if (typeof value === "string") return value.length > 0 ? value : null;
+  if (typeof value === "number") return Number.isSafeInteger(value) ? String(value) : null;
+  return null;
+};
+
+const firstId = (...candidates: ReadonlyArray<unknown>): string | null => {
+  for (const candidate of candidates) {
+    const id = asId(candidate);
+    if (id !== null) return id;
+  }
+  return null;
+};
+
+const requiredId = (field: string, id: string | null): string => {
+  if (id !== null) return id;
+  throw new MetadataDecodeError({ message: `missing or invalid identifier: ${field}` });
+};
+
+const idsFrom = (items: ReadonlyArray<unknown>): ReadonlyArray<string> =>
+  items.flatMap((item) => {
+    const id = asId(safeGet(item, "id"));
+    return id === null ? [] : [id];
+  });
 
 const asNumber = (value: unknown, fallback = 0): number =>
   typeof value === "number" ? value : fallback;
@@ -54,16 +82,21 @@ const getQualityId = (bitDepth: number | null, samplingRate: number | null): num
 
 const TIDAL_QUALITY: Record<string, number> = { LOW: 0, HIGH: 1, LOSSLESS: 2, HI_RES: 3 };
 
+const TIDAL_BIT_DEPTH_BY_QUALITY: ReadonlyArray<number | null> = [null, null, 16, 24];
+
 interface TidalQuality {
   readonly quality: number;
   readonly bitDepth: number | null;
-  readonly samplingRate: number | null;
 }
 
 const tidalQuality = (resp: unknown): TidalQuality => {
   const quality = TIDAL_QUALITY[asString(safeGet(resp, "audioQuality"))] ?? 0;
-  if (quality < 2) return { quality, bitDepth: null, samplingRate: null };
-  return { quality, bitDepth: quality === 3 ? 24 : 16, samplingRate: 44.1 };
+  return { quality, bitDepth: TIDAL_BIT_DEPTH_BY_QUALITY[quality] ?? null };
+};
+
+const tidalSamplingRate = (resp: unknown): number | null => {
+  const samplingRate = asNumberOrNull(safeGet(resp, "samplingRate"));
+  return samplingRate !== null && samplingRate > 0 ? samplingRate : null;
 };
 
 const GENRE_SEPARATORS = /[\u2192/]/;
@@ -110,15 +143,25 @@ export const coversFromDeezer = (resp: unknown): ReadonlyArray<CoverEntry> => [
   { size: "thumbnail", url: asString(safeGet(resp, "cover_small")) || null, path: null },
 ];
 
+const labelName = (value: unknown): string | null =>
+  isIndexable(value) ? asStringOrNull(value["name"]) : asStringOrNull(value);
+
+const TIDAL_COVERS: ReadonlyArray<{ readonly size: CoverSize; readonly width: number }> = [
+  { size: "thumbnail", width: 160 },
+  { size: "small", width: 320 },
+  { size: "large", width: 640 },
+  { size: "original", width: 1280 },
+];
+
 export const coversFromTidal = (resp: unknown): ReadonlyArray<CoverEntry> => {
-  const uuid = asString(safeGet(resp, "cover"));
-  if (!uuid) return [];
+  const uuid = asId(safeGet(resp, "cover"));
+  if (uuid === null) return [];
   const cleanUuid = uuid.replaceAll("-", "/");
-  return ([160, 320, 640, 1280] as const).map((dim, i) => ({
-    size: (["thumbnail", "small", "large", "original"] as const)[i]!,
+  return TIDAL_COVERS.map((cover) => ({
+    size: cover.size,
     url: TIDAL_COVER_URL.replace("{uuid}", cleanUuid)
-      .replaceAll("{width}", String(dim))
-      .replaceAll("{height}", String(dim)),
+      .replaceAll("{width}", String(cover.width))
+      .replaceAll("{height}", String(cover.width)),
     path: null,
   }));
 };
@@ -146,14 +189,10 @@ export const albumFromQobuz = (resp: unknown): AlbumMetadata => {
       : asString(safeGet(resp, "artist", "name"));
 
   const info: AlbumInfo = {
-    id: asId(safeGet(resp, "qobuz_id") ?? safeGet(resp, "id")),
+    id: requiredId("album.id", firstId(safeGet(resp, "qobuz_id"), safeGet(resp, "id"))),
     quality: getQualityId(bitDepth, samplingRate),
     container: samplingRate !== null && bitDepth !== null ? "FLAC" : "MP3",
-    label: asStringOrNull(
-      typeof safeGet(resp, "label") === "object" && safeGet(resp, "label") !== null
-        ? safeGet(resp, "label", "name")
-        : safeGet(resp, "label"),
-    ),
+    label: labelName(safeGet(resp, "label")),
     explicit: asBool(safeGet(resp, "parental_warning")),
     samplingRate,
     bitDepth,
@@ -178,7 +217,7 @@ export const albumFromQobuz = (resp: unknown): AlbumMetadata => {
 
 export const albumFromDeezer = (resp: unknown): AlbumMetadata => {
   const info: AlbumInfo = {
-    id: asString(safeGet(resp, "id")),
+    id: requiredId("album.id", asId(safeGet(resp, "id"))),
     quality: 2,
     container: "FLAC",
     label: asStringOrNull(safeGet(resp, "label")),
@@ -212,15 +251,15 @@ export const albumFromDeezer = (resp: unknown): AlbumMetadata => {
 
 export const albumFromTidal = (resp: unknown): AlbumMetadata | null => {
   if (!asBool(safeGet(resp, "allowStreaming"), false)) return null;
-  const { quality, bitDepth, samplingRate } = tidalQuality(resp);
+  const { quality, bitDepth } = tidalQuality(resp);
   const artists = unknownArray(safeGet(resp, "artists"));
   const info: AlbumInfo = {
-    id: asString(safeGet(resp, "id")),
+    id: requiredId("album.id", asId(safeGet(resp, "id"))),
     quality,
     container: "MP4",
     label: null,
     explicit: asBool(safeGet(resp, "explicit")),
-    samplingRate,
+    samplingRate: tidalSamplingRate(resp),
     bitDepth,
   };
   return {
@@ -244,7 +283,7 @@ export const albumFromTidal = (resp: unknown): AlbumMetadata | null => {
 
 export const albumFromSoundcloud = (resp: unknown): AlbumMetadata => {
   const info: AlbumInfo = {
-    id: asString(safeGet(resp, "id")),
+    id: requiredId("album.id", asId(safeGet(resp, "id"))),
     quality: 0,
     container: "MP3",
     label: asStringOrNull(safeGet(resp, "label_name")),
@@ -271,18 +310,24 @@ export const albumFromSoundcloud = (resp: unknown): AlbumMetadata => {
   };
 };
 
+const requireAlbum = (resp: unknown): Record<string, unknown> => {
+  const album = safeGet(resp, "album");
+  if (isIndexable(album)) return album;
+  throw new MetadataDecodeError({ message: "missing album object in track response" });
+};
+
 const albumFromTidalTrack = (resp: unknown): AlbumMetadata => {
-  const albumResp = safeGet(resp, "album");
-  const { quality, bitDepth, samplingRate } = tidalQuality(resp);
+  const albumResp = requireAlbum(resp);
+  const { quality, bitDepth } = tidalQuality(resp);
   const artists = unknownArray(safeGet(resp, "artists"));
   const date = asStringOrNull(safeGet(resp, "streamStartDate"));
   const info: AlbumInfo = {
-    id: asString(safeGet(resp, "id")),
+    id: requiredId("album.id", asId(safeGet(albumResp, "id"))),
     quality,
     container: "MP4",
     label: null,
     explicit: asBool(safeGet(resp, "explicit")),
-    samplingRate,
+    samplingRate: tidalSamplingRate(resp),
     bitDepth,
   };
   return {
@@ -305,25 +350,21 @@ const albumFromTidalTrack = (resp: unknown): AlbumMetadata => {
 };
 
 export const albumFromTrackResp = (resp: unknown, source: Source): AlbumMetadata => {
-  if (source === "qobuz") {
-    const albumResp = safeGet(resp, "album");
-    return albumResp !== undefined && typeof albumResp === "object"
-      ? albumFromQobuz(albumResp)
-      : albumFromQobuz(resp);
+  switch (source) {
+    case "qobuz":
+      return albumFromQobuz(requireAlbum(resp));
+    case "deezer":
+      return albumFromDeezer(requireAlbum(resp));
+    case "tidal":
+      return albumFromTidalTrack(resp);
+    case "soundcloud":
+      return albumFromSoundcloud(resp);
   }
-  if (source === "deezer") {
-    const albumResp = safeGet(resp, "album");
-    return albumResp !== undefined && typeof albumResp === "object"
-      ? albumFromDeezer(albumResp)
-      : albumFromDeezer(resp);
-  }
-  if (source === "tidal") {
-    return albumFromTidalTrack(resp);
-  }
-  return albumFromSoundcloud(resp);
 };
 
 export const trackFromQobuz = (album: AlbumMetadata, resp: unknown): TrackMetadata | null => {
+  const id = asId(safeGet(resp, "id"));
+  if (id === null) return null;
   const streamable = asBool(safeGet(resp, "streamable"), false);
   if (!streamable) return null;
   let title = asString(safeGet(resp, "title")).trim();
@@ -333,7 +374,7 @@ export const trackFromQobuz = (album: AlbumMetadata, resp: unknown): TrackMetada
   if (work !== null && !title.includes(work)) title = `${work}: ${title}`;
 
   const info: TrackInfo = {
-    id: asString(safeGet(resp, "id")),
+    id,
     quality: album.info.quality,
     bitDepth: asNumberOrNull(safeGet(resp, "maximum_bit_depth")),
     explicit: false,
@@ -354,8 +395,10 @@ export const trackFromQobuz = (album: AlbumMetadata, resp: unknown): TrackMetada
 };
 
 export const trackFromDeezer = (album: AlbumMetadata, resp: unknown): TrackMetadata | null => {
+  const id = asId(safeGet(resp, "id"));
+  if (id === null) return null;
   const info: TrackInfo = {
-    id: asString(safeGet(resp, "id")),
+    id,
     quality: album.info.quality,
     bitDepth: 16,
     explicit: asBool(safeGet(resp, "explicit_lyrics")),
@@ -377,16 +420,18 @@ export const trackFromDeezer = (album: AlbumMetadata, resp: unknown): TrackMetad
 
 export const trackFromTidal = (album: AlbumMetadata, resp: unknown): TrackMetadata | null => {
   if (!asBool(safeGet(resp, "allowStreaming"), false)) return null;
-  const { quality, bitDepth, samplingRate } = tidalQuality(resp);
+  const id = asId(safeGet(resp, "id"));
+  if (id === null) return null;
+  const { quality, bitDepth } = tidalQuality(resp);
   const version = asStringOrNull(safeGet(resp, "version"));
   const baseTitle = asString(safeGet(resp, "title")).trim();
   const artists = unknownArray(safeGet(resp, "artists"));
   const info: TrackInfo = {
-    id: asString(safeGet(resp, "id")),
+    id,
     quality,
     bitDepth,
     explicit: asBool(safeGet(resp, "explicit")),
-    samplingRate,
+    samplingRate: tidalSamplingRate(resp),
     work: asStringOrNull(safeGet(resp, "work")),
   };
   return {
@@ -406,8 +451,10 @@ export const trackFromTidal = (album: AlbumMetadata, resp: unknown): TrackMetada
 };
 
 export const trackFromSoundcloud = (album: AlbumMetadata, resp: unknown): TrackMetadata | null => {
+  const id = asId(safeGet(resp, "id"));
+  if (id === null) return null;
   const info: TrackInfo = {
-    id: asString(safeGet(resp, "id")),
+    id,
     quality: 0,
     bitDepth: null,
     explicit: false,
@@ -454,7 +501,7 @@ export const albumTrackIds = (source: Source, resp: unknown): ReadonlyArray<stri
           ? (safeGet(resp, "tracks", "items") ?? safeGet(resp, "items"))
           : [];
   if (!Array.isArray(tracks)) return [];
-  return tracks.map((t) => asString(safeGet(t, "id"))).filter((id) => id.length > 0);
+  return idsFrom(tracks);
 };
 
 export const playlistFromResp = (source: Source, id: string, resp: unknown): PlaylistMetadata => {
@@ -467,9 +514,7 @@ export const playlistFromResp = (source: Source, id: string, resp: unknown): Pla
     source === "qobuz"
       ? tracks.filter((track) => asBool(safeGet(track, "streamable"), false))
       : tracks;
-  const trackIds = playable
-    .map((track) => asString(safeGet(track, "id")))
-    .filter((trackId) => trackId.length > 0);
+  const trackIds = idsFrom(playable);
   return {
     id,
     name: asString(safeGet(resp, "title") ?? safeGet(resp, "name"), "Unknown Playlist"),
@@ -504,22 +549,28 @@ export const searchResultsFromPages = (
     if (Array.isArray(collection)) return collection;
     return Array.isArray(page) ? page : [];
   });
-  return items.map((item) => ({
-    id: asString(safeGet(item, "id")),
-    mediaType,
-    title: asString(safeGet(item, "title") ?? safeGet(item, "name"), "Unknown"),
-    artist: asStringOrNull(
-      safeGet(item, "artist", "name") ??
-        safeGet(item, "user", "username") ??
-        safeGet(item, "owner", "name"),
-    ),
-    imageUrl:
-      source === "tidal"
-        ? (coversFromTidal(item)[0]?.url ?? null)
-        : source === "deezer"
-          ? asString(safeGet(item, "cover_xl") ?? safeGet(item, "picture_xl")) || null
-          : source === "soundcloud"
-            ? asString(safeGet(item, "artwork_url")) || null
-            : asString(safeGet(item, "image", "large")) || null,
-  }));
+  return items.flatMap((item): ReadonlyArray<SearchResultItem> => {
+    const id = asId(safeGet(item, "id"));
+    if (id === null) return [];
+    return [
+      {
+        id,
+        mediaType,
+        title: asString(safeGet(item, "title") ?? safeGet(item, "name"), "Unknown"),
+        artist: asStringOrNull(
+          safeGet(item, "artist", "name") ??
+            safeGet(item, "user", "username") ??
+            safeGet(item, "owner", "name"),
+        ),
+        imageUrl:
+          source === "tidal"
+            ? (coversFromTidal(item)[0]?.url ?? null)
+            : source === "deezer"
+              ? asString(safeGet(item, "cover_xl") ?? safeGet(item, "picture_xl")) || null
+              : source === "soundcloud"
+                ? asString(safeGet(item, "artwork_url")) || null
+                : asString(safeGet(item, "image", "large")) || null,
+      },
+    ];
+  });
 };

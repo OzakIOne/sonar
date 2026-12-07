@@ -1,11 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { decodeConfig, decodeConfigResult, effectiveQuality } from "./config.ts";
-import { defaultConfig, defaultTidalCredentials } from "./types.ts";
+import { decodeConfigResult, effectiveQuality, maxQuality } from "./config.ts";
+import { defaultConfig, defaultTidalCredentials, type StreamripConfig } from "./types.ts";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+const decoded = (raw: unknown, downloadsFolder = "/music"): StreamripConfig => {
+  const result = decodeConfigResult(raw, downloadsFolder);
+  if (!result.ok) throw new Error(`expected a decodable config: ${result.message}`);
+  return result.config;
+};
+
+const rejection = (raw: unknown, downloadsFolder = "/music"): string => {
+  const result = decodeConfigResult(raw, downloadsFolder);
+  if (result.ok) throw new Error("expected the config to be rejected");
+  return result.message;
+};
 
 describe("defaultConfig", () => {
   it("matches the config example shipped in the README", async () => {
@@ -20,45 +32,39 @@ describe("defaultConfig", () => {
   });
 });
 
-describe("decodeConfig", () => {
+describe("decodeConfigResult", () => {
   it("fills missing sections with defaults", () => {
-    const config = decodeConfig({ defaultQuality: 4 }, "/music");
-    expect(config.defaultQuality).toBe(4);
+    const config = decoded({ defaultQuality: 3 });
+    expect(config.defaultQuality).toBe(3);
     expect(config.downloadsFolder).toBe("/music");
     expect(config.conversion.enabled).toBe(false);
     expect(config.database.downloadsEnabled).toBe(true);
   });
 
   it("merges nested sections instead of replacing them", () => {
-    const config = decodeConfig({ filepaths: { truncateTo: 80 } }, "/music");
+    const config = decoded({ filepaths: { truncateTo: 80 } });
     expect(config.filepaths.truncateTo).toBe(80);
     expect(config.filepaths.folderFormat).toBe(defaultConfig("/music").filepaths.folderFormat);
   });
 
   it("keeps credentials and per-source quality", () => {
-    const config = decodeConfig(
-      {
-        qobuz: {
-          useAuthToken: false,
-          emailOrUserId: "a@b.c",
-          passwordOrToken: "x",
-          appId: "id",
-          secrets: [],
-          quality: 4,
-        },
+    const config = decoded({
+      qobuz: {
+        useAuthToken: false,
+        emailOrUserId: "a@b.c",
+        passwordOrToken: "x",
+        appId: "id",
+        secrets: [],
+        quality: 3,
       },
-      "/music",
-    );
+    });
     expect(config.qobuz?.appId).toBe("id");
-    expect(config.qobuz?.quality).toBe(4);
+    expect(config.qobuz?.quality).toBe(3);
   });
 
   it("completes a partial credentials block instead of dropping the whole config", () => {
-    const config = decodeConfig(
-      { qobuz: { appId: "id", secrets: ["s"] }, defaultQuality: 4 },
-      "/music",
-    );
-    expect(config.defaultQuality).toBe(4);
+    const config = decoded({ qobuz: { appId: "id", secrets: ["s"] }, defaultQuality: 3 });
+    expect(config.defaultQuality).toBe(3);
     expect(config.qobuz?.appId).toBe("id");
     expect(config.qobuz?.secrets).toEqual(["s"]);
     expect(config.qobuz?.useAuthToken).toBe(false);
@@ -66,7 +72,7 @@ describe("decodeConfig", () => {
   });
 
   it("gives every source the upstream quality when its block is absent", () => {
-    const config = decodeConfig({ defaultQuality: 4 }, "/music");
+    const config = decoded({});
     expect(config.qobuz?.quality).toBe(3);
     expect(config.tidal?.quality).toBe(3);
     expect(config.deezer?.quality).toBe(2);
@@ -75,9 +81,41 @@ describe("decodeConfig", () => {
     expect(config.deezer?.arl).toBe("");
   });
 
-  it("falls back to defaults on invalid values", () => {
-    const config = decodeConfig({ defaultQuality: "loud" }, "/music");
-    expect(config.defaultQuality).toBe(2);
+  it("accepts the Qobuz hi-res level at the ceiling", () => {
+    const config = decoded({
+      defaultQuality: maxQuality,
+      qobuz: { appId: "id", secrets: ["s"], quality: maxQuality },
+    });
+    expect(maxQuality).toBe(4);
+    expect(config.defaultQuality).toBe(4);
+    expect(config.qobuz?.quality).toBe(4);
+  });
+
+  it("rejects a quality above the ceiling instead of clamping it", () => {
+    expect(rejection({ defaultQuality: maxQuality + 1 })).toContain("defaultQuality");
+    expect(rejection({ defaultQuality: 9 })).toContain("defaultQuality");
+    expect(rejection({ qobuz: { quality: maxQuality + 1 } })).toContain("qobuz");
+  });
+
+  it("rejects a quality that is not an integer", () => {
+    expect(rejection({ defaultQuality: "loud" })).toContain("defaultQuality");
+    expect(rejection({ defaultQuality: -1 })).toContain("defaultQuality");
+  });
+
+  it("reports a mistyped section instead of replacing it with the defaults", () => {
+    expect(rejection({ conversion: "loud" })).toContain("config.conversion");
+    expect(rejection({ filepaths: [] })).toContain("config.filepaths");
+    expect(rejection({ database: null })).toContain("config.database");
+    expect(rejection({ tidal: "qobuz" })).toContain("config.tidal");
+  });
+
+  it("reports a file without a config object", () => {
+    expect(rejection(undefined)).toContain("config");
+    expect(rejection("not a config")).toContain("config");
+  });
+
+  it("still decodes a valid file", () => {
+    expect(decoded({ downloadsFolder: "/music" }).downloadsFolder).toBe("/music");
   });
 
   it("matches the upstream defaults of config.toml", () => {
@@ -92,51 +130,28 @@ describe("decodeConfig", () => {
   });
 });
 
-describe("decodeConfigResult", () => {
-  it("reports a file that exists but does not decode", () => {
-    const result = decodeConfigResult({ defaultQuality: "loud" }, "/music");
-    expect(result.ok).toBe(false);
-    expect(result.ok ? "" : result.message).toContain("defaultQuality");
-  });
-
-  it("reports a file without a config object", () => {
-    const missing = decodeConfigResult(undefined, "/music");
-    expect(missing.ok).toBe(false);
-    expect(missing.ok ? "" : missing.message).toContain("config");
-  });
-
-  it("still decodes a valid file", () => {
-    const result = decodeConfigResult({ downloadsFolder: "/music" }, "/music");
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.config.downloadsFolder : "").toBe("/music");
-  });
-});
-
 describe("effectiveQuality", () => {
-  const config = decodeConfig(
-    {
-      qobuz: {
-        useAuthToken: false,
-        emailOrUserId: "a@b.c",
-        passwordOrToken: "x",
-        appId: "id",
-        secrets: [],
-        quality: 4,
-      },
+  const config = decoded({
+    qobuz: {
+      useAuthToken: false,
+      emailOrUserId: "a@b.c",
+      passwordOrToken: "x",
+      appId: "id",
+      secrets: [],
+      quality: 1,
     },
-    "/music",
-  );
+  });
 
   it("prefers the explicit override", () => {
-    expect(effectiveQuality(config, "qobuz", 1)).toBe(1);
+    expect(effectiveQuality(config, "qobuz", 0)).toBe(0);
   });
 
   it("prefers the per-source quality", () => {
-    expect(effectiveQuality(config, "qobuz")).toBe(4);
+    expect(effectiveQuality(config, "qobuz")).toBe(1);
   });
 
   it("falls back to the default quality when a source carries none", () => {
-    const base = decodeConfig({}, "/music");
+    const base = decoded({});
     const withoutSourceQuality = {
       ...base,
       tidal: { ...defaultTidalCredentials, quality: undefined },
@@ -145,7 +160,7 @@ describe("effectiveQuality", () => {
   });
 
   it("resolves 3/3/2/0 when the file configures no source", () => {
-    const empty = decodeConfig({}, "/music");
+    const empty = decoded({});
     expect(effectiveQuality(empty, "qobuz")).toBe(3);
     expect(effectiveQuality(empty, "tidal")).toBe(3);
     expect(effectiveQuality(empty, "deezer")).toBe(2);

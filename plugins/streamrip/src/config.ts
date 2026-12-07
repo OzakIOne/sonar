@@ -5,12 +5,34 @@ import {
   defaultQobuzCredentials,
   defaultSoundcloudCredentials,
   defaultTidalCredentials,
+  maxQuality,
   StreamripConfig,
   type Source,
 } from "./types.ts";
 
+export { maxQuality };
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+const objectSections = [
+  "conversion",
+  "artwork",
+  "metadata",
+  "filters",
+  "filepaths",
+  "database",
+  "lastfm",
+  "qobuz",
+  "tidal",
+  "deezer",
+  "soundcloud",
+] as const;
+
+const mistypedSections = (raw: Record<string, unknown>): ReadonlyArray<string> =>
+  objectSections
+    .filter((name) => raw[name] !== undefined && !isRecord(raw[name]))
+    .map((name) => `config.${name} must be an object`);
 
 const mergeSection = <A extends object>(fallback: A, raw: unknown): A =>
   isRecord(raw) ? { ...fallback, ...raw } : fallback;
@@ -20,11 +42,6 @@ const credentialSkeletons = {
   tidal: defaultTidalCredentials,
   deezer: defaultDeezerCredentials,
   soundcloud: defaultSoundcloudCredentials,
-};
-
-const mergeCredentials = (skeleton: object, raw: unknown): unknown => {
-  if (raw === undefined || raw === null) return { ...skeleton };
-  return isRecord(raw) ? { ...skeleton, ...raw } : raw;
 };
 
 export type ConfigDecodeResult =
@@ -42,10 +59,15 @@ export const decodeConfigResult = (raw: unknown, downloadsFolder: string): Confi
   if (!isRecord(raw)) {
     return { ok: false, message: "the file has no `config` object" };
   }
+  const mistyped = mistypedSections(raw);
+  if (mistyped.length > 0) {
+    return { ok: false, message: mistyped.join("; ") };
+  }
   const defaults = defaultConfig(downloadsFolder);
   const merged = {
     ...defaults,
     ...raw,
+    defaultQuality: raw["defaultQuality"] ?? defaults.defaultQuality,
     conversion: mergeSection(defaults.conversion, raw["conversion"]),
     artwork: mergeSection(defaults.artwork, raw["artwork"]),
     metadata: mergeSection(defaults.metadata, raw["metadata"]),
@@ -53,21 +75,16 @@ export const decodeConfigResult = (raw: unknown, downloadsFolder: string): Confi
     filepaths: mergeSection(defaults.filepaths, raw["filepaths"]),
     database: mergeSection(defaults.database, raw["database"]),
     lastfm: mergeSection(defaults.lastfm, raw["lastfm"]),
-    qobuz: mergeCredentials(credentialSkeletons.qobuz, raw["qobuz"]),
-    tidal: mergeCredentials(credentialSkeletons.tidal, raw["tidal"]),
-    deezer: mergeCredentials(credentialSkeletons.deezer, raw["deezer"]),
-    soundcloud: mergeCredentials(credentialSkeletons.soundcloud, raw["soundcloud"]),
+    qobuz: mergeSection(credentialSkeletons.qobuz, raw["qobuz"]),
+    tidal: mergeSection(credentialSkeletons.tidal, raw["tidal"]),
+    deezer: mergeSection(credentialSkeletons.deezer, raw["deezer"]),
+    soundcloud: mergeSection(credentialSkeletons.soundcloud, raw["soundcloud"]),
   };
   try {
     return { ok: true, config: Schema.decodeUnknownSync(StreamripConfig)(merged) };
   } catch (error) {
     return { ok: false, message: summarize(error) };
   }
-};
-
-export const decodeConfig = (raw: unknown, downloadsFolder: string): StreamripConfig => {
-  const result = decodeConfigResult(raw, downloadsFolder);
-  return result.ok ? result.config : defaultConfig(downloadsFolder);
 };
 
 export const effectiveQuality = (

@@ -1,9 +1,9 @@
-import { Effect, Schema, TxSemaphore } from "effect";
-import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { Effect, Ref, Schema, TxSemaphore } from "effect";
+import { mkdir, rename, rm } from "node:fs/promises";
+import { extname, join } from "node:path";
 import { makeClient, type SourceClient } from "./clients.ts";
 import { effectiveQuality } from "./config.ts";
-import type { DownloadDbShape } from "./database.ts";
+import type { DownloadDbShape, DownloadKey } from "./database.ts";
 import { downloadArtwork, removeArtworkTempDir } from "./artwork.ts";
 import { convertFile } from "./converter.ts";
 import { tagFile } from "./tagger.ts";
@@ -32,6 +32,12 @@ type Db = DownloadDbShape;
 type Ctx = HttpClient;
 type RipEffect<A> = Effect.Effect<A, unknown, Ctx>;
 
+const trackKey = (source: Source, id: string): DownloadKey => ({
+  source,
+  mediaType: "track",
+  id,
+});
+
 interface RipState {
   readonly tempDirs: Array<string>;
   readonly downloadPermits: TxSemaphore.TxSemaphore;
@@ -42,13 +48,60 @@ const REMASTER_RE = /(re)?master(ed)?/i;
 const ESSENCE_RE = /^([^\u0028\u0029\u005B\u005D]+)/;
 const RESOLVE_CHUNK_SIZE = 10;
 
-const readArtistName = (response: unknown): string =>
+const readArtistName = (response: unknown): string | null =>
   typeof response === "object" &&
   response !== null &&
   "name" in response &&
   typeof response.name === "string"
     ? response.name
-    : "";
+    : null;
+
+const extensionOf = (path: string): string => extname(path).slice(1);
+
+const partialPath = (path: string): string => {
+  const extension = extname(path);
+  return `${path.slice(0, path.length - extension.length)}.part${extension}`;
+};
+
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+const discardStagedFile = (path: string): Effect.Effect<void> =>
+  Effect.promise(() => rm(path, { force: true })).pipe(
+    Effect.catch((error) =>
+      Effect.logWarning(
+        "media.staged_file_removal_failed",
+        `could not remove ${path}: ${messageOf(error)}`,
+      ),
+    ),
+  );
+
+const discardStagedFiles = (paths: ReadonlyArray<string>): Effect.Effect<void> =>
+  Effect.forEach(paths, discardStagedFile, { concurrency: 1 }).pipe(Effect.asVoid);
+
+const downloadToFinalPath = (input: {
+  readonly url: string;
+  readonly path: string;
+}): Effect.Effect<void, MediaError, Ctx> => {
+  const stagedPath = partialPath(input.path);
+  return Effect.gen(function* () {
+    const client = yield* HttpClient;
+    yield* client.downloadToFile(input.url, stagedPath).pipe(
+      Effect.mapError(
+        (error) =>
+          new MediaError({ message: `Download failed for ${input.url}: ${error.message}` }),
+      ),
+      Effect.asVoid,
+    );
+    yield* Effect.tryPromise({
+      try: () => rename(stagedPath, input.path),
+      catch: (error) =>
+        new MediaError({
+          message: `Failed to move ${stagedPath} to ${input.path}: ${messageOf(error)}`,
+        }),
+    });
+  }).pipe(Effect.ensuring(discardStagedFile(stagedPath)));
+};
 
 const buildFolderPath = (config: StreamripConfig, source: Source, album: AlbumMetadata): string => {
   let parent = config.downloadsFolder;
@@ -109,7 +162,7 @@ const downloadSingleTrack = (input: {
     const { client, config, db, trackId, quality } = input;
     const rawUrl = input.rawUrl ?? "";
 
-    const alreadyDownloaded = yield* db.isDownloaded(trackId);
+    const alreadyDownloaded = yield* db.isDownloaded(trackKey(client.source, trackId));
     if (alreadyDownloaded) {
       return {
         url: rawUrl,
@@ -170,41 +223,65 @@ const downloadSingleTrack = (input: {
         : folder;
     yield* Effect.promise(() => mkdir(discFolder, { recursive: true }));
 
-    const downloadPath = buildTrackPath(discFolder, config, trackMeta, downloadable.extension);
-
-    yield* TxSemaphore.withPermit(
-      input.state.downloadPermits,
-      downloadable.download(downloadPath).pipe(
-        Effect.mapError((e) => new MediaError({ message: `Download failed: ${e.message}` })),
-        Effect.retry({ times: 1 }),
-      ),
+    const downloadPath = partialPath(
+      buildTrackPath(discFolder, config, trackMeta, downloadable.extension),
     );
+    const stagedPaths = yield* Ref.make<ReadonlyArray<string>>([downloadPath]);
 
-    let finalPath = downloadPath;
-    if (config.conversion.enabled) {
-      finalPath = yield* convertFile({
-        filename: downloadPath,
-        codec: config.conversion.codec,
-        samplingRate: config.conversion.samplingRate,
-        bitDepth: config.conversion.bitDepth,
-        removeSource: true,
-      }).pipe(
-        Effect.mapError((e) => new MediaError({ message: `Conversion failed: ${e.message}` })),
-        Effect.catch(() => Effect.succeed(downloadPath)),
+    const finalPath = yield* Effect.gen(function* () {
+      yield* TxSemaphore.withPermit(
+        input.state.downloadPermits,
+        downloadable.download(downloadPath).pipe(
+          Effect.mapError(
+            (e) => new MediaError({ message: `Download failed for ${downloadPath}: ${e.message}` }),
+          ),
+          Effect.retry({ times: 1 }),
+        ),
       );
-    }
 
-    yield* tagFile({
-      path: finalPath,
-      meta: trackMeta,
-      coverPath: artwork.embedPath,
-      exclude: config.metadata.exclude,
+      const stagedPath = config.conversion.enabled
+        ? yield* convertFile({
+            filename: downloadPath,
+            codec: config.conversion.codec,
+            samplingRate: config.conversion.samplingRate,
+            bitDepth: config.conversion.bitDepth,
+            removeSource: false,
+          }).pipe(
+            Effect.mapError(
+              (e) =>
+                new MediaError({ message: `Conversion failed for ${downloadPath}: ${e.message}` }),
+            ),
+            Effect.tap((converted) => Ref.update(stagedPaths, (paths) => [...paths, converted])),
+          )
+        : downloadPath;
+
+      const destination = buildTrackPath(discFolder, config, trackMeta, extensionOf(stagedPath));
+
+      yield* tagFile({
+        path: stagedPath,
+        meta: trackMeta,
+        coverPath: artwork.embedPath,
+        exclude: config.metadata.exclude,
+      }).pipe(
+        Effect.mapError(
+          (e) => new MediaError({ message: `Tagging failed for ${stagedPath}: ${e.message}` }),
+        ),
+      );
+
+      yield* Effect.tryPromise({
+        try: () => rename(stagedPath, destination),
+        catch: (error) =>
+          new MediaError({
+            message: `Failed to move ${stagedPath} to ${destination}: ${messageOf(error)}`,
+          }),
+      });
+
+      return destination;
     }).pipe(
-      Effect.mapError((e) => new MediaError({ message: `Tagging failed: ${e.message}` })),
-      Effect.catch(() => Effect.void),
+      Effect.ensuring(Effect.flatMap(Ref.get(stagedPaths), (paths) => discardStagedFiles(paths))),
     );
 
-    yield* db.markDownloaded(trackId);
+    yield* db.markDownloaded(trackKey(client.source, trackId));
 
     return {
       url: rawUrl,
@@ -250,16 +327,12 @@ const downloadAlbum = (input: {
 
     const downloadBooklets = config.qobuz?.downloadBooklets === true && client.source === "qobuz";
     if (downloadBooklets && albumMeta.booklets.length > 0) {
-      const httpClient = yield* HttpClient;
       for (const booklet of albumMeta.booklets) {
         const bookletPath = join(
           folder,
           booklet.name.endsWith(".pdf") ? booklet.name : `${booklet.name}.pdf`,
         );
-        yield* httpClient.downloadToFile(booklet.url, bookletPath).pipe(
-          Effect.asVoid,
-          Effect.catch(() => Effect.void),
-        );
+        yield* downloadToFinalPath({ url: booklet.url, path: bookletPath });
       }
     }
 
@@ -287,7 +360,7 @@ const downloadAlbum = (input: {
       }).pipe(
         Effect.catch((error) =>
           Effect.gen(function* () {
-            yield* db.markFailed(client.source, "track", trackId);
+            yield* db.markFailed(trackKey(client.source, trackId));
             return {
               url: rawUrl,
               source: client.source,
@@ -357,7 +430,7 @@ const downloadPlaylist = (input: {
       }).pipe(
         Effect.catch((error) =>
           Effect.gen(function* () {
-            yield* db.markFailed(client.source, "track", trackId);
+            yield* db.markFailed(trackKey(client.source, trackId));
             return {
               url: rawUrl,
               source: client.source,
@@ -496,39 +569,38 @@ const downloadDiscography = (input: {
     let filteredIds = albumIds;
     const anyFilterActive = Object.values(config.filters).some(Boolean);
     if (mediaType === "artist" && anyFilterActive) {
-      const albumDetails: Array<{
-        id: string;
-        title: string;
-        albumartist: string;
-        explicit: boolean;
-        samplingRate: number | null;
-        bitDepth: number | null;
-        trackCount: number;
-      }> = [];
-      const resolved = yield* Effect.forEach(
+      const albumDetails = yield* Effect.forEach(
         albumIds,
         (albumId) =>
           client.getAlbumMetadata(albumId).pipe(
-            Effect.map((meta) => ({ id: albumId, meta })),
-            Effect.catch(() => Effect.succeed(null)),
+            Effect.map((meta) => ({
+              id: albumId,
+              title: meta.album,
+              albumartist: meta.albumartist,
+              explicit: meta.info.explicit,
+              samplingRate: meta.info.samplingRate,
+              bitDepth: meta.info.bitDepth,
+              trackCount: meta.tracktotal,
+            })),
+            Effect.mapError(
+              (e) =>
+                new MediaError({
+                  message: `Failed to get metadata for album ${albumId}: ${e.message}`,
+                }),
+            ),
           ),
         { concurrency: RESOLVE_CHUNK_SIZE },
       );
-      for (const entry of resolved) {
-        if (entry === null) continue;
-        albumDetails.push({
-          id: entry.id,
-          title: entry.meta.album,
-          albumartist: entry.meta.albumartist,
-          explicit: entry.meta.info.explicit,
-          samplingRate: entry.meta.info.samplingRate,
-          bitDepth: entry.meta.info.bitDepth,
-          trackCount: entry.meta.tracktotal,
-        });
-      }
       const artistName = yield* client.getMetadata(itemId, "artist").pipe(
-        Effect.map(readArtistName),
-        Effect.catch(() => Effect.succeed("")),
+        Effect.mapError(
+          (e) => new MediaError({ message: `Failed to get artist metadata: ${e.message}` }),
+        ),
+        Effect.flatMap((response) => {
+          const name = readArtistName(response);
+          return name === null
+            ? Effect.fail(new MediaError({ message: "Artist metadata has no name" }))
+            : Effect.succeed(name);
+        }),
       );
       const filtered = filterAlbums(albumDetails, config.filters, artistName);
       filteredIds = filtered.map((a) => a.id);
@@ -544,15 +616,15 @@ const downloadDiscography = (input: {
         quality,
         rawUrl,
       }).pipe(
-        Effect.catch(() =>
+        Effect.catch((error) =>
           Effect.succeed({
             url: rawUrl,
             source: client.source,
-            mediaType: "album",
+            mediaType: "album" as const,
             id: albumId,
             status: "failed" as const,
             files: [],
-            error: "album failed",
+            error: error instanceof MediaError ? error.message : String(error),
           }),
         ),
       );
@@ -615,7 +687,7 @@ export const ripMedia = (input: {
           }).pipe(
             Effect.catch((error) =>
               Effect.gen(function* () {
-                yield* input.db.markFailed(input.source, "track", input.itemId);
+                yield* input.db.markFailed(trackKey(input.source, input.itemId));
                 return {
                   url: input.rawUrl,
                   source: input.source,

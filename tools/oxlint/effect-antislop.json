@@ -4,12 +4,7 @@
     "effect-antislop/no-domain-effect-run": [
       "error",
       {
-        "domainPaths": [
-          "/apps/server-effect/src/",
-          "/apps/web/src/",
-          "/packages/api-client/src/",
-          "/plugins/streamrip/src/"
-        ],
+        "domainPaths": ["/src/"],
         "excludePaths": [
           "/apps/server-effect/src/main.ts",
           "/apps/server-effect/src/cli/",
@@ -28,12 +23,7 @@
     "effect-antislop/no-effect-context-reprovide": [
       "error",
       {
-        "implementationPaths": [
-          "/apps/server-effect/src/",
-          "/apps/web/src/",
-          "/packages/api-client/src/",
-          "/plugins/streamrip/src/"
-        ],
+        "implementationPaths": ["/src/"],
         "excludePaths": [
           "/plugins/streamrip/src/runtime.ts",
           "/test/",
@@ -47,24 +37,14 @@
     "effect-antislop/no-catch-if-tagged-error": [
       "error",
       {
-        "implementationPaths": [
-          "/apps/server-effect/src/",
-          "/apps/web/src/",
-          "/packages/api-client/src/",
-          "/plugins/streamrip/src/"
-        ],
+        "implementationPaths": ["/src/"],
         "excludePaths": ["/test/", "/tests/", ".test.ts", "/fixtures/", "/generated.ts"]
       }
     ],
     "effect-antislop/no-service-flat-map-facade": [
       "error",
       {
-        "implementationPaths": [
-          "/apps/server-effect/src/",
-          "/apps/web/src/",
-          "/packages/api-client/src/",
-          "/plugins/streamrip/src/"
-        ],
+        "implementationPaths": ["/src/"],
         "excludePaths": ["/test/", "/tests/", ".test.ts", "/fixtures/", "/generated.ts"],
         "serviceNames": ["ServerConfig", "BackgroundRuntime", "PluginHost", "Toasts"]
       }
@@ -83,24 +63,14 @@
     "effect-antislop/no-untyped-readable-stream-error": [
       "error",
       {
-        "streamPaths": [
-          "/apps/server-effect/src/",
-          "/apps/web/src/",
-          "/packages/api-client/src/",
-          "/plugins/streamrip/src/"
-        ],
+        "streamPaths": ["/src/"],
         "excludePaths": ["/test/", "/tests/", ".test.ts", "/fixtures/", "/generated.ts"]
       }
     ],
     "effect-antislop/no-sequential-effect-yield-in-loop": [
       "error",
       {
-        "domainPaths": [
-          "/apps/server-effect/src/",
-          "/apps/web/src/",
-          "/packages/api-client/src/",
-          "/plugins/streamrip/src/"
-        ],
+        "domainPaths": ["/src/"],
         "excludePaths": [
           "/apps/server-effect/src/main.ts",
           "/apps/server-effect/src/cli/",
@@ -118,12 +88,15 @@
     "effect-antislop/no-direct-process-env": [
       "error",
       {
-        "paths": ["/apps/server-effect/src/", "/plugins/streamrip/src/"],
+        "paths": ["/src/"],
         "excludePaths": [
           "/apps/server-effect/src/auth/server-config.ts",
           "/apps/server-effect/src/cli/",
           "/plugins/streamrip/src/cli.ts",
           "/plugins/streamrip/src/config.ts",
+          "/apps/mcp/src/main.ts",
+          "/apps/mcp/src/http.ts",
+          "/packages/conformance/src/",
           "/test/",
           "/tests/",
           ".test.ts",
@@ -141,31 +114,21 @@
     "effect-antislop/no-throw-in-effect-gen": [
       "error",
       {
-        "implementationPaths": [
-          "/apps/server-effect/src/",
-          "/apps/web/src/",
-          "/packages/api-client/src/",
-          "/plugins/streamrip/src/"
-        ],
+        "implementationPaths": ["/src/"],
         "excludePaths": ["/test/", "/tests/", ".test.ts", "/fixtures/", "/generated.ts"]
       }
     ],
     "effect-antislop/no-schema-class": [
       "error",
       {
-        "implementationPaths": [
-          "/apps/server-effect/src/",
-          "/apps/web/src/",
-          "/packages/api-client/src/",
-          "/plugins/streamrip/src/"
-        ],
+        "implementationPaths": ["/src/"],
         "excludePaths": ["/test/", "/tests/", ".test.ts", "/fixtures/", "/generated.ts"]
       }
     ],
     "effect-antislop/no-handrolled-error-class": [
       "error",
       {
-        "paths": ["/apps/server-effect/src/", "/plugins/streamrip/src/"],
+        "paths": ["/apps/server-effect/src/", "/plugins/"],
         "excludePaths": [
           "/apps/server-effect/src/cli/",
           "/test/",
@@ -177,10 +140,7 @@
     ],
     "effect-antislop/no-effect-sleep-in-tests": [
       "error",
-      {
-        "paths": [".test.ts"],
-        "excludePaths": []
-      }
+      { "paths": [".test.ts"], "excludePaths": [] }
     ],
     "effect-antislop/no-effect-sleep-in-web-pages": [
       "error",

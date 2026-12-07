@@ -71,41 +71,44 @@ apply only outside tests or layer modules declare that scope in their options.
 
 ## Scope
 
-Targets every Effect 4.x package in the repository:
+The four layers take their scope from the filesystem, not from a list of
+packages. `pnpm lint:effect` hands `apps`, `packages` and `plugins` to Oxlint,
+and each rule in `effect-antislop.json` matches `/src/`. A new package or plugin
+is covered the moment its source lands under `<group>/<name>/src`.
 
-- `apps/server-effect/src` (outer boundaries: `main.ts`, `cli/`, `background/runtime.ts`)
-- `apps/web/src` (outer boundary: `main.ts`)
-- `packages/api-client/src` (excluding `generated.ts`)
-- `plugins/streamrip/src` (outer boundary: `runtime.ts`)
+`scripts/effect-antislop.test.ts` reads the same filesystem: it lists every
+`apps|packages|plugins/*/src` root and requires `no-throw-in-effect-gen` to fire
+in each one. Narrowing a rule back to named packages makes that test fail with
+the root that lost its coverage. That failure is what
+[S18-007](../../docs/tickets/S18-007-porte-lint-plugins-effect.md) recorded
+twice: the directory was handed to Oxlint, and the rule's own path list left the
+package out, so the gate stayed green over unlinted source.
 
-Coverage is declared twice and both declarations must name the package:
-`pnpm lint:effect` hands the directory to Oxlint, and each rule in
-`effect-antislop.json` also carries its own `domainPaths`, `implementationPaths`,
-`databasePaths`, `streamPaths` or `paths` list. A rule whose list omits the package
-excludes itself, so passing the directory to Oxlint is not enough on its own.
+Two rules keep a narrower match on purpose. `no-handrolled-error-class` matches
+`/apps/server-effect/src/` and `/plugins/`, because the web client does not build
+its own error classes. `no-sql-in-http-routes` matches
+`/apps/server-effect/src/http/`.
 
-`plugins/streamrip/src` is covered by the semantic anti-slop layer
-(`effect-antislop.mjs`) rule by rule, through the same lists as
-`apps/server-effect/src`, with one boundary file: `plugins/streamrip/src/runtime.ts`
-is excluded from `no-domain-effect-run`, `no-effect-context-reprovide` and
-`no-sequential-effect-yield-in-loop`, exactly like
-`apps/server-effect/src/background/runtime.ts`. The file builds the service layer
-once and provides it to the program it was handed, so capturing and re-providing
-that context there is its job, not a domain violation. `plugins/streamrip/plugin.ts`
-stays outside the linted directory: it is the process entry point that calls
-`Effect.runPromise`.
+Boundary files are excluded by name, because the reported pattern is their job:
 
-`no-direct-process-env` covers `plugins/streamrip/src` minus `cli.ts`, a CLI reads
-its own environment like `apps/server-effect/src/cli/`, and `config.ts`, the module
-whose job is to turn environment variables into `StreamripConfig` like
-`apps/server-effect/src/auth/server-config.ts`. `no-fallible-database-promise`
-points at `plugins/streamrip/src/database.ts`, the plugin's database module, which
-sits at the root of `src/` instead of a `db/` folder.
-
-Two rules keep their single-package scope: `no-sql-in-http-routes` (the plugin
-serves no HTTP routes) and `no-effect-sleep-in-web-pages` (the plugin has no UI).
-The rules that reach the plugin only partly, and why, are recorded in
-[S18-007](../../docs/tickets/S18-007-porte-lint-plugins-effect.md).
+- `no-domain-effect-run`, `no-effect-context-reprovide` and
+  `no-sequential-effect-yield-in-loop` skip the files that build and run the
+  service layer: `apps/server-effect/src/main.ts`, its `cli/`,
+  `background/runtime.ts`, `apps/web/src/main.ts`,
+  `apps/web/src/lib/machine-runtime.ts` and `plugins/streamrip/src/runtime.ts`.
+  `plugins/streamrip/plugin.ts` stays outside the linted directory: it is the
+  process entry point that calls `Effect.runPromise`.
+- `no-direct-process-env` skips the modules whose job is to turn the environment
+  into a typed configuration: `apps/server-effect/src/auth/server-config.ts`,
+  `apps/server-effect/src/cli/`, `plugins/streamrip/src/config.ts` and
+  `plugins/streamrip/src/cli.ts`. It also skips `apps/mcp/src/main.ts`,
+  `apps/mcp/src/http.ts` (both parse `process.env` with a `Schema` before
+  anything else runs) and `packages/conformance/src`, a harness driven by
+  `SONAR_*` variables. Covering those three gave 14 hits of this one rule, 12 in
+  the harness and 2 in the MCP entry points, and no hits of any other rule.
+- `no-fallible-database-promise` points at `plugins/streamrip/src/database.ts`,
+  the plugin's database module, which sits at the root of `src/` instead of a
+  `db/` folder.
 
 Colocated `*.test.ts` files are excluded from domain/implementation rules.
 Custom `Context.Service` names (`ServerConfig`, `BackgroundRuntime`,

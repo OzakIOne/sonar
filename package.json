@@ -18,10 +18,10 @@
     "check": "pnpm lint && pnpm lint:effect && pnpm lint:effect:tsgo && pnpm lint:effect:ast && pnpm typecheck && pnpm test && pnpm test:effect:ast && pnpm fmt:check && ruby scripts/check-contract.rb",
     "mcp": "pnpm --filter @sonar/mcp start",
     "mcp:http": "pnpm --filter @sonar/mcp start:http",
-    "lint:effect": "oxlint --config tools/oxlint/effect-antislop.json --deny-warnings apps/server-effect/src apps/web/src packages/api-client/src plugins/streamrip/src",
-    "lint:effect:ast": "ast-grep scan --config tools/ast-grep/sgconfig.yml apps/server-effect/src apps/web/src packages/api-client/src plugins/streamrip/src",
-    "lint:effect:tsgo": "effect-tsgo oxlint --config tools/oxlint/effect-tsgo.json --type-aware --deny-warnings apps/server-effect/src apps/web/src packages/api-client/src plugins/streamrip/src",
-    "lint:effect:tsgo:style": "effect-tsgo oxlint --config node_modules/@effect/tsgo/oxlint-presets/effect-native.json --type-aware apps/server-effect/src apps/web/src packages/api-client/src plugins/streamrip/src",
+    "lint:effect": "oxlint --config tools/oxlint/effect-antislop.json --deny-warnings apps packages plugins",
+    "lint:effect:ast": "ast-grep scan --config tools/ast-grep/sgconfig.yml apps packages plugins",
+    "lint:effect:tsgo": "effect-tsgo oxlint --config tools/oxlint/effect-tsgo.json --type-aware --deny-warnings apps packages plugins",
+    "lint:effect:tsgo:style": "effect-tsgo oxlint --config node_modules/@effect/tsgo/oxlint-presets/effect-native.json --type-aware apps packages plugins",
     "test:effect:ast": "ast-grep test --config tools/ast-grep/sgconfig.yml --skip-snapshot-tests"
   },
   "devDependencies": {

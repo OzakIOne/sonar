@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -260,5 +260,28 @@ describe("effect-antislop oxlint rules", () => {
       { code: "effect-antislop(no-effect-sleep-in-web-pages)", severity: "error" },
     ]);
     expect(lintSnippet("apps/server-effect/src/acquisition/poll.ts", sleepSnippet)).toEqual([]);
+  });
+
+  it("requires every workspace src root to be in scope", () => {
+    const roots = ["apps", "packages", "plugins"].flatMap((group) =>
+      readdirSync(join(repoRoot, group), { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => join(group, entry.name, "src"))
+        .filter((root) => existsSync(join(repoRoot, root))),
+    );
+    const invalidGen = [
+      `import { Effect } from "effect";`,
+      `export const bad = Effect.gen(function* () {`,
+      `  yield* Effect.void;`,
+      `  throw new Error("boom");`,
+      `});`,
+    ].join("\n");
+
+    expect(roots.length).toBeGreaterThan(0);
+    for (const root of roots) {
+      expect(lintSnippet(join(root, "coverage-probe.ts"), invalidGen), root).toEqual([
+        { code: "effect-antislop(no-throw-in-effect-gen)", severity: "error" },
+      ]);
+    }
   });
 });

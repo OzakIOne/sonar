@@ -641,7 +641,6 @@ describe("lastfm html entities", () => {
       postForm: (target) => Effect.fail(notStubbed(target)),
       postJsonValue: (target) => Effect.fail(notStubbed(target)),
       getJsonValue: (target) => Effect.fail(notStubbed(target)),
-      getJson: (target) => Effect.fail(notStubbed(target)),
       downloadToFile: () => Effect.succeed(0),
       head: () => Effect.succeed(0),
     };

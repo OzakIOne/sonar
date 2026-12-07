@@ -35,16 +35,6 @@ const makeHttpStub = (
     calls.push(options === undefined ? { url } : { url, options });
     return handler(url, options);
   };
-  const decode = <A>(
-    url: string,
-    schema: { decode: (value: unknown) => Effect.Effect<A, unknown> },
-    value: unknown,
-  ): Effect.Effect<A, HttpClientError> =>
-    schema
-      .decode(value)
-      .pipe(
-        Effect.mapError((error) => new HttpClientError({ url, status: 0, message: String(error) })),
-      );
   const shape: HttpClientShape = {
     get: (url, options) => {
       if (getHandler === undefined) return Effect.fail(notFound(url));
@@ -52,8 +42,6 @@ const makeHttpStub = (
       return result instanceof HttpClientError ? Effect.fail(result) : Effect.succeed(result);
     },
     getJsonValue: (url, options) => Effect.succeed(record(url, options)),
-    getJson: (url, schema, options) =>
-      Effect.flatMap(shape.getJsonValue(url, options), (value) => decode(url, schema, value)),
     getText: (url) => {
       if (textHandler === undefined) return Effect.fail(notFound(url));
       const result = textHandler(url);

@@ -19,7 +19,6 @@ const makeProbeStub = (status: number) => {
       return Effect.succeed(new Response("{}", { status }));
     },
     getJsonValue: unused,
-    getJson: unused,
     getText: unused,
     post: unused,
     postForm: unused,

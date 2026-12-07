@@ -84,7 +84,6 @@ const makeHttpStub = (routes: HttpStubRoutes): HttpStub => {
       const text = routes.texts?.[url];
       return text === undefined ? Effect.fail(notStubbed(url)) : Effect.succeed(text);
     },
-    getJson: (url) => Effect.fail(notStubbed(url)),
     getJsonValue: (url) => Effect.fail(notStubbed(url)),
     post: (url) => Effect.fail(notStubbed(url)),
     postForm: (url) => Effect.fail(notStubbed(url)),

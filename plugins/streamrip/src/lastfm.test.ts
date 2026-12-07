@@ -58,7 +58,6 @@ const makeHttpStub = (
       Effect.suspend(() =>
         json === undefined ? Effect.fail(notFound(url)) : Effect.succeed(json(url, options)),
       ),
-    getJson: (url) => Effect.fail(notFound(url)),
     getText: (url: string, _options?: HttpRequestOptions) =>
       Effect.suspend(() => {
         calls.push(url);

@@ -52,7 +52,6 @@ const stubClient = (writes: Array<string>): Layer.Layer<HttpClient> => {
     postForm: (url) => Effect.fail(notStubbed(url)),
     postJsonValue: (url) => Effect.fail(notStubbed(url)),
     getJsonValue: (url) => Effect.fail(notStubbed(url)),
-    getJson: (url) => Effect.fail(notStubbed(url)),
     head: () => Effect.succeed(0),
     downloadToFile: (url, path) =>
       Effect.promise(async () => {
@@ -72,7 +71,6 @@ const failingClient = (error: HttpClientError): Layer.Layer<HttpClient> => {
     postForm: (url) => Effect.fail(notStubbed(url)),
     postJsonValue: (url) => Effect.fail(notStubbed(url)),
     getJsonValue: (url) => Effect.fail(notStubbed(url)),
-    getJson: (url) => Effect.fail(notStubbed(url)),
     head: () => Effect.succeed(0),
     downloadToFile: () => Effect.fail(error),
   };

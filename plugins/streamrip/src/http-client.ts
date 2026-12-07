@@ -72,11 +72,6 @@ export interface HttpClientShape {
     url: string,
     options?: HttpRequestOptions,
   ) => Effect.Effect<unknown, HttpClientError>;
-  readonly getJson: <A>(
-    url: string,
-    schema: { decode: (u: unknown) => Effect.Effect<A, unknown> },
-    options?: HttpRequestOptions,
-  ) => Effect.Effect<A, HttpClientError>;
   readonly getText: (
     url: string,
     options?: HttpRequestOptions,
@@ -432,21 +427,6 @@ export class HttpClient extends Context.Service<HttpClient, HttpClientShape>()(
         const getJsonValue = (url: string, options?: HttpRequestOptions) =>
           Effect.flatMap(get(url, options), (response) => readJson(url, response));
 
-        const getJson = <A>(
-          url: string,
-          schema: { decode: (u: unknown) => Effect.Effect<A, unknown> },
-          options?: HttpRequestOptions,
-        ): Effect.Effect<A, HttpClientError> =>
-          Effect.flatMap(getJsonValue(url, options), (json) =>
-            schema
-              .decode(json)
-              .pipe(
-                Effect.mapError((error) =>
-                  requestError({ url, status: 0, message: String(error) }),
-                ),
-              ),
-          );
-
         const postJsonValue = (url: string, body: unknown, options?: HttpRequestOptions) =>
           Effect.flatMap(post(url, body, options), (response) => readJson(url, response));
 
@@ -483,7 +463,6 @@ export class HttpClient extends Context.Service<HttpClient, HttpClientShape>()(
         return HttpClient.of({
           get,
           getJsonValue,
-          getJson,
           getText,
           post,
           postForm,

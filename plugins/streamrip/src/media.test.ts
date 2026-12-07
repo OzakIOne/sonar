@@ -104,16 +104,6 @@ const makeHttpStub = (input: StubInput) => {
       if (url.includes("track/get")) return Effect.succeed(qobuzTrack);
       return Effect.fail(notStubbed(url));
     },
-    getJson: (url, schema, options) =>
-      Effect.flatMap(shape.getJsonValue(url, options), (value) =>
-        schema
-          .decode(value)
-          .pipe(
-            Effect.mapError(
-              (error) => new HttpClientError({ url, status: 0, message: String(error) }),
-            ),
-          ),
-      ),
     head: (url) => Effect.succeed(url === STREAM_URL ? input.size : 1024),
     downloadToFile: (url, path) => {
       if (url !== STREAM_URL) return Effect.fail(notStubbed(url));

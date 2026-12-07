@@ -144,6 +144,7 @@ Un plugin peut fournir **des thèmes complets** et **modifier l'interface** sans
 
 - `plugins/listening-stats/` : hook `play.recorded` + actions `summary` et `reset`. Visible dans `/plugins` dès que le serveur tourne avec `SONAR_PLUGINS_DIR=./plugins`.
 - `plugins/midnight-synth/` : exemple de plugin purement thème + UI (`plugin.json` + `theme.css` + `ui.css`, `enabled: false` par défaut).
+- `plugins/streamrip/` : téléchargeur Qobuz, Tidal, Deezer et SoundCloud. Actions `download`, `file`, `id`, `search`, `lastfm`, `resolve`, `repair`, `sources`, `config` et `database`, plus un CLI `rip` équivalent : voir [plugins/streamrip/README.md](../plugins/streamrip/README.md).
 
 ## Sécurité et limites
 

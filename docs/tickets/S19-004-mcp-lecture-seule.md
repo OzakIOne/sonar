@@ -1,6 +1,6 @@
 # Ticket S19-004 — Ne pas annoncer les outils d'écriture en lecture seule
 
-Statut : à faire.
+Statut : fait. Correctif `5a726a38`. `pnpm check` vert (150 fichiers, 1143 tests).
 
 ## Objectif
 
@@ -25,10 +25,15 @@ Avec `SONAR_MCP_READ_ONLY=1`, le serveur MCP enregistre quand même les six outi
 - Sans le correctif, le premier test échoue en listant les outils d'écriture.
 - `pnpm check` vert.
 
+## Précisions de mise en œuvre
+
+- Le drapeau est lu au moment de la construction du serveur : chaque enregistrement d'outil d'écriture est simplement sauté, sans outil factice ni refus différé. Un client qui garde une liste en cache reçoit donc l'erreur « outil inconnu » du SDK, qui n'écrit rien.
+- Le test lit `tools/list` par un vrai client MCP en transport mémoire, comme le reste de l'intégration : il vérifie l'absence des six outils d'écriture, la présence des outils de lecture, et qu'un appel direct à `create_tag` échoue sans créer le tag.
+
 ## Commande de vérification
 
 ```bash
-pnpm exec vitest run apps/mcp/src
+pnpm exec vitest run apps/server-effect/src/http/mcp.integration.test.ts
 ```
 
 ## Hors périmètre

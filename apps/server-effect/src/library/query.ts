@@ -4,7 +4,7 @@ import type { SqlError } from "effect/sql/SqlError";
 import { httpError, invalidQueryAt } from "../http/problem.ts";
 
 import { tracksByIds, type TrackDto } from "./read.ts";
-import { primaryArtistName } from "./sort-sql.ts";
+import { primaryArtistName, withTieBreak } from "./sort-sql.ts";
 
 export class QueryError extends Schema.TaggedError<QueryError>()("QueryError", {
   message: Schema.String,
@@ -742,7 +742,7 @@ export const runQuery = (input: {
     const rows = yield* sql.unsafe<{ id: string }>(
       `SELECT t.id FROM tracks t LEFT JOIN albums al ON al.id = t.album_id
        WHERE ${clause}
-       ORDER BY ${sortSpec.clause}
+       ORDER BY ${withTieBreak(sortSpec.clause, "t.id")}
        LIMIT ? OFFSET ?`,
       [...params, ...sortParams, effectiveLimit, input.offset],
     );

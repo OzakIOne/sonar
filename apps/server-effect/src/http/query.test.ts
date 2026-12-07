@@ -261,6 +261,39 @@ describe("query DSL", () => {
     expect(titles(descending.body)[0]).toBe("Feu");
   });
 
+  test("pages a tied sort without repeating or losing a track", async () => {
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        for (const index of Array.from({ length: 40 }, (_ignored, position) => position)) {
+          yield* sql`INSERT INTO tracks (id, title, track_no, duration_ms, path, format, added_at, updated_at) VALUES
+            (${`00000000-0000-7000-8000-${String(index).padStart(12, "0")}`}, 'Boucle', ${index}, 1000,
+              ${`/tmp/qloop-${index}.flac`}, 'flac', '2026-03-01T00:00:00Z', '2026-03-01T00:00:00Z')`;
+        }
+      }).pipe(Effect.provide(databaseLayer({ filename: app.filename }))),
+    );
+
+    const page = async (offset: number) => {
+      const response = await app.handle(
+        request("POST", "/api/v1/query", {
+          cookie: app.cookie,
+          csrf: app.csrf,
+          body: { query: "sort:addedAt", limit: 20, offset },
+        }),
+      );
+      const body = await readJson(response);
+      return (body["items"] as ReadonlyArray<Record<string, unknown>>).map((track) =>
+        String(track["id"]),
+      );
+    };
+
+    const collected = [...(await page(0)), ...(await page(20)), ...(await page(40))];
+    expect(collected).toHaveLength(42);
+    expect(new Set(collected).size).toBe(42);
+
+    expect(await page(0)).toEqual(collected.slice(0, 20));
+  });
+
   test("rejects new invalid views without hiding or changing a retired expression", async () => {
     const save = (name: string, query: string) =>
       app.handle(request("POST", "/api/v1/views", { ...app, body: { name, query } }));

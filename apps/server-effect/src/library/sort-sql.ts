@@ -1,3 +1,6 @@
+export const withTieBreak = (clause: string, uniqueColumn: string): string =>
+  `${clause}, ${uniqueColumn} ASC`;
+
 export const primaryArtistName = (trackAlias: string): string =>
   `COALESCE(
     (SELECT a.name FROM track_artists ta JOIN artists a ON a.id = ta.artist_id

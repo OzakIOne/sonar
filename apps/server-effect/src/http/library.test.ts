@@ -208,4 +208,43 @@ describe("library read API", () => {
     const descending = await titles("-artist");
     expect(descending.indexOf("Feu")).toBe(descending.indexOf("Neige") - 1);
   });
+
+  test("gives every paginated sort a unique tie-break", async () => {
+    const ids = Array.from(
+      { length: 40 },
+      (_, index) => `00000000-0000-7000-8000-${String(index).padStart(12, "0")}`,
+    );
+    await Effect.runPromise(
+      Effect.provide(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          for (const [index, id] of ids.entries()) {
+            yield* sql`INSERT INTO tracks (id, title, track_no, duration_ms, path, format, added_at, updated_at)
+              VALUES (${id}, 'Boucle', ${index}, 1000, ${`/tmp/loop-${index}.flac`}, 'flac', '2026-03-01T00:00:00Z', '2026-03-01T00:00:00Z')`;
+          }
+        }),
+        databaseLayer({ filename: app.filename }),
+      ),
+    );
+
+    const pageIds = async (sort: string, offset: number): Promise<ReadonlyArray<string>> => {
+      const response = await app.handle(
+        request("GET", `/api/v1/tracks?sort=${sort}&limit=20&offset=${offset}`, {
+          cookie: app.cookie,
+        }),
+      );
+      const body = await readJsonObject(response);
+      expect(body["total"]).toBe(42);
+      return asRecords(body["items"]).map((item) => String(item["id"]));
+    };
+
+    for (const sort of ["addedAt", "-addedAt", "playCount", "title"]) {
+      const collected: string[] = [];
+      for (const offset of [0, 20, 40]) {
+        collected.push(...(await pageIds(sort, offset)));
+      }
+      expect(collected).toHaveLength(42);
+      expect(new Set(collected).size).toBe(42);
+    }
+  });
 });

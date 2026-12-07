@@ -6,7 +6,7 @@ import {
   effectiveVersionOf,
   type AssertionView,
 } from "../repositories/tags.ts";
-import { primaryArtistName } from "./sort-sql.ts";
+import { primaryArtistName, withTieBreak } from "./sort-sql.ts";
 
 export interface ListResult<T> {
   readonly items: ReadonlyArray<T>;
@@ -185,13 +185,18 @@ const normalize = (value: string): string =>
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 
-const sortClause = (table: Record<string, string>, sort: string | undefined, fallback: string) => {
+export const sortClause = (
+  table: Record<string, string>,
+  sort: string | undefined,
+  fallback: string,
+  uniqueColumn: string,
+) => {
   const key = sort ?? fallback;
   const clause = Object.hasOwn(table, key) ? table[key] : undefined;
   if (clause === undefined) {
     return Effect.fail(httpError(422, "invalid_sort", `Unknown sort value: ${key}`));
   }
-  return Effect.succeed({ key, clause });
+  return Effect.succeed({ key, clause: withTieBreak(clause, uniqueColumn) });
 };
 
 const toArtist = (row: ArtistRow): ArtistDto => ({
@@ -299,7 +304,7 @@ export const listArtists = (input: {
 }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const { clause } = yield* sortClause(ARTIST_SORTS, input.sort, "name");
+    const { clause } = yield* sortClause(ARTIST_SORTS, input.sort, "name", "a.id");
     const rows = yield* sql<ArtistRow>`
       SELECT a.id, a.name, a.sort_name, a.mbid, a.image_id, a.added_at,
         (SELECT COUNT(DISTINCT ta.track_id) FROM track_artists ta WHERE ta.artist_id = a.id) AS track_count,
@@ -344,7 +349,7 @@ export const listAlbums = (input: {
 }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const { clause } = yield* sortClause(ALBUM_SORTS, input.sort, "-addedAt");
+    const { clause } = yield* sortClause(ALBUM_SORTS, input.sort, "-addedAt", "al.id");
     const rows = yield* sql<AlbumRow>`
       SELECT al.id, al.title, al.sort_title, al.year, al.release_date, al.release_type,
         al.mbid, al.cover_id, al.added_at,
@@ -419,8 +424,8 @@ const queryTracks = (input: {
     const sql = yield* SqlClient.SqlClient;
     const sorting =
       input.albumOrder === true
-        ? { key: "albumOrder", clause: "t.disc_no ASC, t.track_no ASC" }
-        : yield* sortClause(TRACK_SORTS, input.sort, "-addedAt");
+        ? { key: "albumOrder", clause: withTieBreak("t.disc_no ASC, t.track_no ASC", "t.id") }
+        : yield* sortClause(TRACK_SORTS, input.sort, "-addedAt", "t.id");
     const { clause } = sorting;
     const fts = input.q === undefined ? null : ftsQuery(input.q) || null;
     if (input.q !== undefined && fts === null) {

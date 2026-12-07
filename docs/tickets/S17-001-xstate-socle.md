@@ -8,7 +8,7 @@ Installer les deux paquets une seule fois, prouver sur une machine jetable que l
 
 - Toute machine réelle : S17-002, S17-003, S17-004.
 - Activation des règles `@xstate/effect/oxlint` : décidée ici, mise en œuvre dans le ticket qui les utilise.
-- Changement de `openapi.yaml`, de la conformité ou du backend Go.
+- Changement de `openapi.yaml` ou de la conformité.
 
 ## Dépendances
 

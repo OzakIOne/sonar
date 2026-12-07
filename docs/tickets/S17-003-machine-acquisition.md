@@ -7,7 +7,6 @@ Donner au cycle `queued → resolving → downloading → importing → done | f
 ## Hors périmètre
 
 - Tout changement de `openapi.yaml` : le cycle observable reste celui de la conformité.
-- Le backend Go, qui ne reçoit aucune machine.
 - Reprise d'une demande après redémarrage du serveur depuis un snapshot persisté.
 - Les providers d'acquisition eux-mêmes (`qobuz`, `deezer`, `youtube`).
 

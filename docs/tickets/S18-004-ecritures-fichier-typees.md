@@ -1,5 +1,7 @@
 # Ticket S18-004 — Écritures fichier typées et reprise après arrêt
 
+Statut : fait. Correctif `13af0ee7`. Revérifié le 7 décembre 2026 sur le code en place par trois relecteurs indépendants : `pnpm check` vert (148 fichiers, 1127 tests) et `pnpm conformance` à 55/55.
+
 ## Objectif
 
 Le correctif de la cause racine ([S18-001](S18-001-streamrip-correctifs-audit.md)) n'est complet que si l'échec fs arrive dans le canal d'erreur typé. Aujourd'hui `Effect.promise` le transforme en défaut, qui traverse les `Effect.catch` chargés d'écrire `failed_downloads`.

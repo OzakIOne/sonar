@@ -1,5 +1,7 @@
 # Ticket S18-007 — Refermer la porte de lint sur `plugins/streamrip`
 
+Statut : fait. Correctif `27b2cd31`. Revérifié le 7 décembre 2026 sur le code en place par trois relecteurs indépendants : `pnpm check` vert (148 fichiers, 1127 tests) et `pnpm conformance` à 55/55.
+
 ## Objectif
 
 [S18-002](S18-002-porte-lint-plugins.md) a supprimé l'override `plugins/**` et ajouté `plugins/streamrip/src` aux quatre scripts. La mesure faite ensuite montre que la porte reste ouverte : les règles anti-slop filtrent par chemin **à l'intérieur de leur configuration**, et aucune de ces listes ne mentionne `plugins/`.

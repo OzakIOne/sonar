@@ -1,5 +1,7 @@
 # Ticket S18-002 — Refermer la porte de lint sur `plugins/`
 
+Statut : fait. Correctif `2bc8a974`. Revérifié le 7 décembre 2026 sur le code en place par trois relecteurs indépendants : `pnpm check` vert (148 fichiers, 1127 tests) et `pnpm conformance` à 55/55.
+
 ## Objectif
 
 Le commit `23aa865` a ajouté dans `.oxlintrc.json` un override `plugins/**` qui éteint cinq règles, et aucun des trois scripts `lint:effect*` ne couvrait `plugins/`. Conséquence : `pnpm check` était vert sur les quelque sept mille lignes du portage alors que les règles écrites du dépôt ne s'y appliquaient pas. Ce ticket rétablit la porte, après mesure.

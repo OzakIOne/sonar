@@ -1,5 +1,7 @@
 # Ticket S18-003 — Déchiffrement Tidal et résolution HLS
 
+Statut : fait. Correctif `3e91db06`. Revérifié le 7 décembre 2026 sur le code en place par trois relecteurs indépendants : `pnpm check` vert (148 fichiers, 1127 tests) et `pnpm conformance` à 55/55 ; la décision d'implémentation est dans l'[ADR-0026](../adr/0026-chiffrement-deezer-en-typescript.md).
+
 ## Objectif
 
 Deux chemins du pipeline écrivent des fichiers illisibles en les déclarant réussis. Ce ticket les ferme.

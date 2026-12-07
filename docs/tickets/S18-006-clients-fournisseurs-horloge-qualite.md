@@ -1,5 +1,7 @@
 # Ticket S18-006 — Clients fournisseurs : horloge, qualité, pagination
 
+Statut : fait. Correctif `30f58802`. Revérifié le 7 décembre 2026 sur le code en place par trois relecteurs indépendants : `pnpm check` vert (148 fichiers, 1127 tests) et `pnpm conformance` à 55/55.
+
 ## Objectif
 
 Quatre écarts de comportement fournisseur, dont un qui casse le téléchargement avec la configuration par défaut.

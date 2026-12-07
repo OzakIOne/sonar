@@ -1,5 +1,7 @@
 # Ticket S18-001 — Corriger les écarts d'audit du portage streamrip
 
+Statut : fait. Correctif `1c36da8c`. Revérifié le 7 décembre 2026 sur le code en place par trois relecteurs indépendants : `pnpm check` vert (148 fichiers, 1127 tests) et `pnpm conformance` à 55/55.
+
 ## Objectif
 
 Le portage TypeScript/Effect de `plugins/streamrip` (`b6f99d9`) est arrivé sur `main` avec une cause racine, sept bloqueurs et une série d'écarts de modèle. Ce ticket les ferme. La surface publique ne change qu'à un endroit, documenté plus bas.

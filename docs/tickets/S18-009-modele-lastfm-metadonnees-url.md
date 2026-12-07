@@ -1,5 +1,7 @@
 # Ticket S18-009 — Modèle Last.fm, métadonnées et URL
 
+Statut : fait. Correctif `30f58802`. Revérifié le 7 décembre 2026 sur le code en place par trois relecteurs indépendants : `pnpm check` vert (148 fichiers, 1127 tests) et `pnpm conformance` à 55/55.
+
 ## Objectif
 
 Last.fm dépend d'un balisage qu'aucun test ne fige, écrit des identifiants qui ne sont pas des identifiants, et deux fabriques de métadonnées lèvent au lieu d'échouer dans le canal typé.

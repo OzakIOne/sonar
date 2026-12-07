@@ -1,5 +1,7 @@
 # Ticket S18-008 — Surface du plugin et persistance
 
+Statut : fait. Correctif `d38b6690`. Revérifié le 7 décembre 2026 sur le code en place par trois relecteurs indépendants : `pnpm check` vert (148 fichiers, 1127 tests) et `pnpm conformance` à 55/55.
+
 ## Objectif
 
 L'action `download` du plugin fonctionne, mais trois garanties annoncées par [S18-001](S18-001-streamrip-correctifs-audit.md) ne tiennent pas à la lecture du code : `repair` ne compte pas les lignes réellement supprimées, une panne de stockage sort en 500 non typé, et `redactConfig` ne rend pas la configuration effective.

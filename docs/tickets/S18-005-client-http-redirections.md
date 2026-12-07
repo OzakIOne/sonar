@@ -1,5 +1,7 @@
 # Ticket S18-005 — Client HTTP : redirections, délai, fenêtre
 
+Statut : fait. Correctif `f0842bdf`. Revérifié le 7 décembre 2026 sur le code en place par trois relecteurs indépendants : `pnpm check` vert (148 fichiers, 1127 tests) et `pnpm conformance` à 55/55 ; la surface morte `getJson` est retirée en `cc59d4e0`.
+
 ## Objectif
 
 La garde d'hôte de [S18-001](S18-001-streamrip-correctifs-audit.md) ne couvre que le premier saut. Node suit les redirections tout seul, donc une URL de partage (`dzr.page.link`, `on.soundcloud.com`) ramène encore la requête vers une adresse interne.

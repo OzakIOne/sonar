@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { Effect, Fiber, Layer } from "effect";
 import { execFile } from "node:child_process";
-import { access, copyFile, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { access, copyFile, mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { DownloadDb, type DownloadDbShape, type DownloadKey } from "./database.ts";
 import {
@@ -467,6 +467,76 @@ describe("media pipeline", () => {
       expect(await failedIds(dbPath)).toEqual([TRACK_ID]);
       await expect(stat(join(downloadsFolder, `${TRACK_FILENAME}.mp3`))).rejects.toThrow();
       expect(await stageLeftovers(downloadsFolder)).toEqual([]);
+    });
+  });
+
+  it("enregistre une ligne failed quand une écriture fs échoue", async () => {
+    await withWorkspace(async ({ downloadsFolder, audio, dbPath }) => {
+      const { size } = await stat(audio);
+      const stub = makeHttpStub({ audio, size });
+      const blocker = join(dirname(downloadsFolder), "blocker");
+      await writeFile(blocker, "not a directory");
+
+      const result = await runRip({
+        config: configFor(join(blocker, "downloads")),
+        stub: stub.layer,
+        dbPath,
+        mediaType: "track",
+        itemId: TRACK_ID,
+      });
+
+      expect(result.status).toBe("failed");
+      expect(result.error).not.toBeNull();
+      expect(await downloadedIds(dbPath)).toEqual([]);
+      expect(await failedIds(dbPath)).toEqual([TRACK_ID]);
+    });
+  });
+
+  it("n'enregistre pas done quand le corps reçu est plus court que la taille annoncée", async () => {
+    await withWorkspace(async ({ downloadsFolder, audio, dbPath }) => {
+      const { size } = await stat(audio);
+      const stub = makeHttpStub({ audio, size: size + 4096 });
+
+      const result = await runRip({
+        config: configFor(downloadsFolder),
+        stub: stub.layer,
+        dbPath,
+        mediaType: "track",
+        itemId: TRACK_ID,
+      });
+
+      expect(result.status).toBe("failed");
+      expect(result.error).toContain(`expected ${size + 4096} bytes`);
+      expect(await downloadedIds(dbPath)).toEqual([]);
+      expect(await failedIds(dbPath)).toEqual([TRACK_ID]);
+      expect(await stageLeftovers(downloadsFolder)).toEqual([]);
+    });
+  });
+
+  it("supprime les restes .part du dossier de téléchargement au démarrage", async () => {
+    await withWorkspace(async ({ downloadsFolder, audio, dbPath }) => {
+      await mkdir(downloadsFolder, { recursive: true });
+      const stale = [
+        join(downloadsFolder, "01. Stale - Leftover.part.flac"),
+        join(downloadsFolder, "02. Stale - Leftover.part.mp3"),
+      ];
+      for (const path of stale) await writeFile(path, "partial");
+      const kept = join(downloadsFolder, "cover.jpg");
+      await writeFile(kept, "image");
+      const { size } = await stat(audio);
+      const stub = makeHttpStub({ audio, size });
+
+      const result = await runRip({
+        config: configFor(downloadsFolder),
+        stub: stub.layer,
+        dbPath,
+        mediaType: "track",
+        itemId: TRACK_ID,
+      });
+
+      expect(result.status).toBe("done");
+      expect(await stageLeftovers(downloadsFolder)).toEqual([]);
+      expect(await fileExists(kept)).toBe(true);
     });
   });
 

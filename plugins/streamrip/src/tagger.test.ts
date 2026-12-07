@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Effect } from "effect";
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -175,4 +175,18 @@ describe("tagFile", () => {
       await rm(directory, { recursive: true, force: true });
     }
   }, 30_000);
+
+  it("échoue sur un conteneur non mappé", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "streamrip-tag-"));
+    try {
+      const audio = join(directory, "track.wav");
+      await writeFile(audio, "not audio");
+
+      await expect(
+        Effect.runPromise(tagFile({ path: audio, meta: sampleTrack() })),
+      ).rejects.toThrow(/Unsupported container.*track\.wav/);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
 });

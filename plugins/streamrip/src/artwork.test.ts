@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Logger } from "effect";
 import { access, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -63,6 +63,26 @@ const stubClient = (writes: Array<string>): Layer.Layer<HttpClient> => {
   };
   return Layer.succeed(HttpClient, HttpClient.of(shape));
 };
+
+const failingClient = (error: HttpClientError): Layer.Layer<HttpClient> => {
+  const shape: HttpClientShape = {
+    get: (url) => Effect.fail(notStubbed(url)),
+    getText: (url) => Effect.fail(notStubbed(url)),
+    post: (url) => Effect.fail(notStubbed(url)),
+    postForm: (url) => Effect.fail(notStubbed(url)),
+    postJsonValue: (url) => Effect.fail(notStubbed(url)),
+    getJsonValue: (url) => Effect.fail(notStubbed(url)),
+    getJson: (url) => Effect.fail(notStubbed(url)),
+    head: () => Effect.succeed(0),
+    downloadToFile: () => Effect.fail(error),
+  };
+  return Layer.succeed(HttpClient, HttpClient.of(shape));
+};
+
+const captureLogger = (lines: Array<string>) =>
+  Logger.make((options) => {
+    lines.push(String(options.message));
+  });
 
 const exists = (path: string): Promise<boolean> =>
   access(path).then(
@@ -182,6 +202,57 @@ describe("downloadArtwork", () => {
       const written = await stat(join(folder, "cover.jpg"));
       expect(written.size).toBe(JPEG.byteLength);
       expect(result.tempDir).toBeNull();
+    });
+  });
+
+  it("logue la raison d'une pochette qui ne se télécharge pas", async () => {
+    await withFolder(async (folder) => {
+      const lines: Array<string> = [];
+      const result = await Effect.runPromise(
+        Effect.provide(
+          downloadArtwork({
+            folder,
+            covers: remoteCovers,
+            config: artworkConfig({}),
+          }),
+          Layer.merge(
+            failingClient(
+              new HttpClientError({
+                url: "https://img.test/cover.jpg",
+                status: 403,
+                message: "Forbidden by the image host",
+              }),
+            ),
+            Logger.layer([captureLogger(lines)]),
+          ),
+        ),
+      );
+
+      expect(result.embedPath).toBeNull();
+      expect(result.savedPath).toBeNull();
+      expect(lines.join("\n")).toContain("Forbidden by the image host");
+    });
+  });
+
+  it("logue l'échec fs de la pochette au lieu de le rendre en défaut", async () => {
+    await withFolder(async (folder) => {
+      const blocker = join(folder, "blocker");
+      await writeFile(blocker, "not a directory");
+      const lines: Array<string> = [];
+
+      const result = await Effect.runPromise(
+        Effect.provide(
+          downloadArtwork({
+            folder: join(blocker, "art"),
+            covers: remoteCovers,
+            config: artworkConfig({ embed: false }),
+          }),
+          Layer.merge(stubClient([]), Logger.layer([captureLogger(lines)])),
+        ),
+      );
+
+      expect(result.savedPath).toBeNull();
+      expect(lines.join("\n")).toContain("ENOTDIR");
     });
   });
 });

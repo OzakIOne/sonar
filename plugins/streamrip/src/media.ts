@@ -1,5 +1,5 @@
 import { Effect, Ref, Schema, TxSemaphore } from "effect";
-import { mkdir, rename, rm } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { makeClient, type SourceClient } from "./clients.ts";
 import { effectiveQuality } from "./config.ts";
@@ -38,6 +38,22 @@ const trackKey = (source: Source, id: string): DownloadKey => ({
   id,
 });
 
+const failedDownloadResult = (input: {
+  readonly url: string;
+  readonly source: Source;
+  readonly mediaType: MediaType;
+  readonly id: string;
+  readonly error: unknown;
+}): DownloadResult => ({
+  url: input.url,
+  source: input.source,
+  mediaType: input.mediaType,
+  id: input.id,
+  status: "failed",
+  files: [],
+  error: input.error instanceof MediaError ? input.error.message : String(input.error),
+});
+
 interface RipState {
   readonly tempDirs: Array<string>;
   readonly downloadPermits: TxSemaphore.TxSemaphore;
@@ -66,15 +82,88 @@ const partialPath = (path: string): string => {
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
+const PARTIAL_FILE_RE = /\.part\.[^/]+$/;
+const NO_STALE_FILES: ReadonlyArray<string> = [];
+
+const ensureFolder = (path: string): Effect.Effect<void, MediaError> =>
+  Effect.tryPromise({
+    try: () => mkdir(path, { recursive: true }),
+    catch: (error) => new MediaError({ message: `Failed to create ${path}: ${messageOf(error)}` }),
+  }).pipe(Effect.asVoid);
+
 const discardStagedFile = (path: string): Effect.Effect<void> =>
-  Effect.promise(() => rm(path, { force: true })).pipe(
-    Effect.catch((error) =>
-      Effect.logWarning(
-        "media.staged_file_removal_failed",
-        `could not remove ${path}: ${messageOf(error)}`,
-      ),
-    ),
+  Effect.tryPromise({
+    try: () => rm(path, { force: true }),
+    catch: (error) => new MediaError({ message: `Failed to remove ${path}: ${messageOf(error)}` }),
+  }).pipe(
+    Effect.asVoid,
+    Effect.catch((error) => Effect.logWarning("media.staged_file_removal_failed", error.message)),
   );
+
+const listStalePartials = (folder: string): Effect.Effect<ReadonlyArray<string>, MediaError> =>
+  Effect.gen(function* () {
+    const entries = yield* Effect.tryPromise({
+      try: () => readdir(folder, { withFileTypes: true }),
+      catch: (error) =>
+        new MediaError({ message: `Failed to list ${folder}: ${messageOf(error)}` }),
+    });
+    const stale: Array<string> = [];
+    for (const entry of entries) {
+      const path = join(folder, entry.name);
+      if (entry.isDirectory()) {
+        stale.push(
+          ...(yield* listStalePartials(path).pipe(
+            Effect.catch(() => Effect.succeed(NO_STALE_FILES)),
+          )),
+        );
+        continue;
+      }
+      if (PARTIAL_FILE_RE.test(entry.name)) stale.push(path);
+    }
+    return stale;
+  });
+
+export const sweepStalePartials = (folder: string): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const stale = yield* listStalePartials(folder).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("media.partial_sweep_failed", error.message).pipe(
+          Effect.as(NO_STALE_FILES),
+        ),
+      ),
+    );
+    if (stale.length === 0) return;
+    yield* Effect.forEach(stale, discardStagedFile, { concurrency: 1 });
+    yield* Effect.logInfo(
+      "media.partial_sweep",
+      `removed ${stale.length} leftover .part files from ${folder}`,
+    );
+  });
+
+const failedResult = (input: {
+  readonly url: string;
+  readonly source: Source;
+  readonly mediaType: MediaType;
+  readonly id: string;
+  readonly error: unknown;
+}): DownloadResult => ({
+  url: input.url,
+  source: input.source,
+  mediaType: input.mediaType,
+  id: input.id,
+  status: "failed",
+  files: [],
+  error: input.error instanceof MediaError ? input.error.message : String(input.error),
+});
+
+const aggregateStatus = (failedCount: number): DownloadResult["status"] =>
+  failedCount > 0 ? "failed" : "done";
+
+const receivedBytes = (path: string): Effect.Effect<number, MediaError> =>
+  Effect.tryPromise({
+    try: () => stat(path).then((stats) => stats.size),
+    catch: (error) => new MediaError({ message: `Failed to read ${path}: ${messageOf(error)}` }),
+  });
 
 const discardStagedFiles = (paths: ReadonlyArray<string>): Effect.Effect<void> =>
   Effect.forEach(paths, discardStagedFile, { concurrency: 1 }).pipe(Effect.asVoid);
@@ -164,15 +253,16 @@ const downloadSingleTrack = (input: {
 
     const alreadyDownloaded = yield* db.isDownloaded(trackKey(client.source, trackId));
     if (alreadyDownloaded) {
-      return {
+      const skipped: DownloadResult = {
         url: rawUrl,
         source: client.source,
         mediaType: "track",
         id: trackId,
-        status: "skipped" as const,
+        status: "skipped",
         files: [],
         error: null,
       };
+      return skipped;
     }
 
     let trackMeta = yield* client
@@ -196,7 +286,7 @@ const downloadSingleTrack = (input: {
         ? buildFolderPath(config, client.source, trackMeta.album)
         : config.downloadsFolder);
 
-    yield* Effect.promise(() => mkdir(folder, { recursive: true }));
+    yield* ensureFolder(folder);
 
     const artwork =
       input.artworkOverride === undefined
@@ -221,7 +311,7 @@ const downloadSingleTrack = (input: {
       input.fromAlbum === true && config.discSubdirectories && trackMeta.album.disctotal > 1
         ? join(folder, `Disc ${trackMeta.discnumber}`)
         : folder;
-    yield* Effect.promise(() => mkdir(discFolder, { recursive: true }));
+    yield* ensureFolder(discFolder);
 
     const downloadPath = partialPath(
       buildTrackPath(discFolder, config, trackMeta, downloadable.extension),
@@ -238,6 +328,25 @@ const downloadSingleTrack = (input: {
           Effect.retry({ times: 1 }),
         ),
       );
+
+      const announced = yield* downloadable.size.pipe(
+        Effect.catch((error) =>
+          Effect.logWarning(
+            "media.size_unavailable",
+            `could not read the announced size of ${trackId}: ${messageOf(error)}`,
+          ).pipe(Effect.as(0)),
+        ),
+      );
+      const received = yield* receivedBytes(downloadPath);
+      const sizeMismatch =
+        announced > 0 && received !== announced
+          ? new MediaError({
+              message: `Truncated download for ${trackId}: received ${received} bytes, expected ${announced} bytes`,
+            })
+          : null;
+      if (sizeMismatch !== null) {
+        yield* Effect.logWarning("media.size_mismatch", sizeMismatch.message);
+      }
 
       const stagedPath = config.conversion.enabled
         ? yield* convertFile({
@@ -268,6 +377,8 @@ const downloadSingleTrack = (input: {
         ),
       );
 
+      if (sizeMismatch !== null) return yield* Effect.fail(sizeMismatch);
+
       yield* Effect.tryPromise({
         try: () => rename(stagedPath, destination),
         catch: (error) =>
@@ -283,15 +394,16 @@ const downloadSingleTrack = (input: {
 
     yield* db.markDownloaded(trackKey(client.source, trackId));
 
-    return {
+    const done: DownloadResult = {
       url: rawUrl,
       source: client.source,
       mediaType: "track",
       id: trackId,
-      status: "done" as const,
+      status: "done",
       files: [finalPath],
       error: null,
     };
+    return done;
   });
 
 const downloadAlbum = (input: {
@@ -316,7 +428,7 @@ const downloadAlbum = (input: {
       );
 
     const folder = buildFolderPath(config, client.source, albumMeta);
-    yield* Effect.promise(() => mkdir(folder, { recursive: true }));
+    yield* ensureFolder(folder);
 
     const artwork = yield* downloadArtwork({
       folder,
@@ -344,7 +456,7 @@ const downloadAlbum = (input: {
         ),
       );
 
-    const downloadTrack = (trackId: string) =>
+    const downloadTrack = (trackId: string): RipEffect<DownloadResult> =>
       downloadSingleTrack({
         client,
         config,
@@ -361,15 +473,13 @@ const downloadAlbum = (input: {
         Effect.catch((error) =>
           Effect.gen(function* () {
             yield* db.markFailed(trackKey(client.source, trackId));
-            return {
+            return failedResult({
               url: rawUrl,
               source: client.source,
               mediaType: "track",
               id: trackId,
-              status: "failed" as const,
-              files: [],
-              error: error instanceof MediaError ? error.message : String(error),
-            };
+              error,
+            });
           }),
         ),
       );
@@ -384,7 +494,7 @@ const downloadAlbum = (input: {
       source: client.source,
       mediaType: "album",
       id: albumId,
-      status: failedCount > 0 ? ("failed" as const) : ("done" as const),
+      status: aggregateStatus(failedCount),
       files: results.flatMap((r) => r.files),
       error: failedCount > 0 ? `${failedCount}/${results.length} tracks failed` : null,
     };
@@ -412,9 +522,9 @@ const downloadPlaylist = (input: {
       );
 
     const folder = join(config.downloadsFolder, cleanFilepath(playlistMeta.name));
-    yield* Effect.promise(() => mkdir(folder, { recursive: true }));
+    yield* ensureFolder(folder);
 
-    const downloadTrack = (trackId: string, position: number) =>
+    const downloadTrack = (trackId: string, position: number): RipEffect<DownloadResult> =>
       downloadSingleTrack({
         client,
         config,
@@ -431,15 +541,13 @@ const downloadPlaylist = (input: {
         Effect.catch((error) =>
           Effect.gen(function* () {
             yield* db.markFailed(trackKey(client.source, trackId));
-            return {
+            return failedResult({
               url: rawUrl,
               source: client.source,
               mediaType: "track",
               id: trackId,
-              status: "failed" as const,
-              files: [],
-              error: error instanceof MediaError ? error.message : String(error),
-            };
+              error,
+            });
           }),
         ),
       );
@@ -459,7 +567,7 @@ const downloadPlaylist = (input: {
       source: client.source,
       mediaType: "playlist",
       id: playlistId,
-      status: failedCount > 0 ? ("failed" as const) : ("done" as const),
+      status: aggregateStatus(failedCount),
       files: results.flatMap((r) => r.files),
       error: failedCount > 0 ? `${failedCount}/${results.length} tracks failed` : null,
     };
@@ -617,15 +725,15 @@ const downloadDiscography = (input: {
         rawUrl,
       }).pipe(
         Effect.catch((error) =>
-          Effect.succeed({
-            url: rawUrl,
-            source: client.source,
-            mediaType: "album" as const,
-            id: albumId,
-            status: "failed" as const,
-            files: [],
-            error: error instanceof MediaError ? error.message : String(error),
-          }),
+          Effect.succeed(
+            failedDownloadResult({
+              url: rawUrl,
+              source: client.source,
+              mediaType: "album",
+              id: albumId,
+              error,
+            }),
+          ),
         ),
       );
 
@@ -641,7 +749,7 @@ const downloadDiscography = (input: {
       source: client.source,
       mediaType,
       id: itemId,
-      status: failedCount > 0 ? ("failed" as const) : ("done" as const),
+      status: failedCount > 0 ? "failed" : "done",
       files: results.flatMap((r) => r.files),
       error: failedCount > 0 ? `${failedCount}/${results.length} albums failed` : null,
     };
@@ -662,6 +770,7 @@ export const ripMedia = (input: {
   Effect.gen(function* () {
     const client = makeClient(input.source, input.config);
     const quality = effectiveQuality(input.config, input.source, input.quality);
+    yield* sweepStalePartials(input.config.downloadsFolder);
     const state: RipState = {
       tempDirs: [],
       downloadPermits: yield* TxSemaphore.make(Math.max(1, input.config.maxConnections)),
@@ -688,15 +797,13 @@ export const ripMedia = (input: {
             Effect.catch((error) =>
               Effect.gen(function* () {
                 yield* input.db.markFailed(trackKey(input.source, input.itemId));
-                return {
+                return failedDownloadResult({
                   url: input.rawUrl,
                   source: input.source,
-                  mediaType: "track" as const,
+                  mediaType: "track",
                   id: input.itemId,
-                  status: "failed" as const,
-                  files: [],
-                  error: error instanceof MediaError ? error.message : String(error),
-                };
+                  error,
+                });
               }),
             ),
           );

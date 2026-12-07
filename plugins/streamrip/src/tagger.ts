@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect";
 import { execFile } from "node:child_process";
-import { rename, unlink } from "node:fs/promises";
+import { rename, rm } from "node:fs/promises";
+import { extname } from "node:path";
 import { promisify } from "node:util";
 import type { TrackMetadata } from "./types.ts";
 
@@ -13,6 +14,23 @@ export class TagError extends Schema.TaggedError<TagError>()("TagError", {
 type Container = "vorbis" | "id3" | "mp4";
 
 export type TagPair = readonly [key: string, value: string];
+
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+const attempt = <A>(label: string, run: () => Promise<A>): Effect.Effect<A, TagError> =>
+  Effect.tryPromise({
+    try: run,
+    catch: (error) => new TagError({ message: `${label}: ${messageOf(error)}` }),
+  });
+
+const removeQuietly = (path: string): Effect.Effect<void> =>
+  attempt(`failed to remove ${path}`, () => rm(path, { force: true })).pipe(
+    Effect.asVoid,
+    Effect.catch((error) => Effect.logDebug("tagger.temp_file_removal_failed", error.message)),
+  );
+
+const extensionOf = (path: string): string => extname(path).slice(1);
 
 const containerFor = (extension: string): Container | null => {
   switch (extension.toLowerCase()) {
@@ -164,14 +182,9 @@ export const buildTagArgs = (input: {
 };
 
 const runFfmpeg = (args: ReadonlyArray<string>): Effect.Effect<void, TagError> =>
-  Effect.tryPromise({
-    try: () => execFileAsync("ffmpeg", [...args], { maxBuffer: 16 * 1024 * 1024 }),
-    catch: (error) =>
-      new TagError({ message: error instanceof Error ? error.message : String(error) }),
-  }).pipe(Effect.asVoid);
-
-const removeQuietly = (path: string): Effect.Effect<void> =>
-  Effect.promise(() => unlink(path).catch(() => undefined));
+  attempt("ffmpeg failed", () =>
+    execFileAsync("ffmpeg", [...args], { maxBuffer: 16 * 1024 * 1024 }),
+  ).pipe(Effect.asVoid);
 
 export const tagFile = (input: {
   readonly path: string;
@@ -180,25 +193,26 @@ export const tagFile = (input: {
   readonly exclude?: ReadonlyArray<string>;
 }): Effect.Effect<void, TagError> =>
   Effect.gen(function* () {
-    const extension = input.path.split(".").pop() ?? "";
+    const extension = extensionOf(input.path);
+    if (containerFor(extension) === null) {
+      return yield* Effect.fail(
+        new TagError({ message: `Unsupported container .${extension} for ${input.path}` }),
+      );
+    }
     const pairs = buildTagPairs(extension, input.meta, input.exclude ?? []);
     if (pairs.length === 0) return;
     const outputPath = `${input.path}.tagged.${extension}`;
-    const attempt = (coverPath: string | null) =>
+    const attemptWithCover = (coverPath: string | null) =>
       runFfmpeg(
         buildTagArgs({ path: input.path, outputPath, pairs, ...(coverPath ? { coverPath } : {}) }),
       );
 
     if (input.coverPath) {
-      yield* attempt(input.coverPath).pipe(Effect.catch(() => attempt(null)));
+      yield* attemptWithCover(input.coverPath).pipe(Effect.catch(() => attemptWithCover(null)));
     } else {
-      yield* attempt(null);
+      yield* attemptWithCover(null);
     }
-    yield* Effect.tryPromise({
-      try: () => rename(outputPath, input.path),
-      catch: (error) =>
-        new TagError({ message: error instanceof Error ? error.message : String(error) }),
-    });
-  }).pipe(
-    Effect.ensuring(removeQuietly(`${input.path}.tagged.${input.path.split(".").pop() ?? ""}`)),
-  );
+    yield* attempt(`failed to move ${outputPath} to ${input.path}`, () =>
+      rename(outputPath, input.path),
+    );
+  }).pipe(Effect.ensuring(removeQuietly(`${input.path}.tagged.${extensionOf(input.path)}`)));

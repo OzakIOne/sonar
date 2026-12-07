@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Effect } from "effect";
 import { execFile } from "node:child_process";
-import { access, mkdtemp, rm } from "node:fs/promises";
+import { access, chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -113,6 +113,27 @@ describe("convertFile", () => {
       expect(stream["codec_name"]).toBe("mp3");
       expect(await exists(source)).toBe(true);
     } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("rend une erreur ConversionError quand l'écriture du fichier converti échoue", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "streamrip-convert-"));
+    const readOnly = join(directory, "readonly");
+    await mkdir(readOnly);
+    const source = join(readOnly, "track.flac");
+    await makeFlac(source);
+    await chmod(readOnly, 0o500);
+    try {
+      const outcome = await Effect.runPromise(
+        convertFile({ filename: source, codec: "mp3" }).pipe(
+          Effect.as("converted"),
+          Effect.catchTag("ConversionError", (error) => Effect.succeed(`failed: ${error.message}`)),
+        ),
+      );
+      expect(outcome.startsWith("failed:")).toBe(true);
+    } finally {
+      await chmod(readOnly, 0o700);
       await rm(directory, { recursive: true, force: true });
     }
   }, 30_000);

@@ -48,7 +48,21 @@ const qobuzTrack = {
 const notStubbed = (url: string): HttpClientError =>
   new HttpClientError({ url, status: 404, message: "not stubbed" });
 
-const makeHttpStub = (source: string, payload: { readonly size: number }) => {
+const qobuzAlbum = {
+  id: "alb-0001",
+  title: "Rumours",
+  tracks_count: 1,
+  release_date_original: "1977-02-04",
+  artists: [{ name: "Fleetwood Mac" }],
+  genre: { name: "Rock" },
+  label: { name: "Warner Records" },
+  copyright: "1977 Warner Records",
+  maximum_bit_depth: 16,
+  maximum_sampling_rate: 44.1,
+  tracks: { items: [{ id: TRACK_ID }] },
+};
+
+const makeHttpStub = (source: string, payload: { readonly size: number }, album?: unknown) => {
   const urls: Array<string> = [];
   const shape: HttpClientShape = {
     get: (url) => Effect.fail(notStubbed(url)),
@@ -59,6 +73,7 @@ const makeHttpStub = (source: string, payload: { readonly size: number }) => {
     getJsonValue: (url: string, _options?: HttpRequestOptions) => {
       urls.push(url);
       if (url.includes("track/getFileUrl")) return Effect.succeed({ url: STREAM_URL });
+      if (url.includes("album/get") && album !== undefined) return Effect.succeed(album);
       if (url.includes("track/get")) return Effect.succeed(qobuzTrack);
       return Effect.fail(notStubbed(url));
     },
@@ -143,6 +158,28 @@ const runRip = (
           mediaType: "track",
           itemId: TRACK_ID,
           rawUrl: `https://play.qobuz.com/track/${TRACK_ID}`,
+          config,
+          db,
+        });
+      }),
+      Layer.merge(DownloadDb.Live(dbPath), stub),
+    ),
+  );
+
+const runRipAlbum = (
+  config: ReturnType<typeof decodeConfig>,
+  stub: Layer.Layer<HttpClient>,
+  dbPath: string,
+) =>
+  Effect.runPromise(
+    Effect.provide(
+      Effect.gen(function* () {
+        const db = yield* DownloadDb;
+        return yield* ripMedia({
+          source: "qobuz",
+          mediaType: "album",
+          itemId: "alb-0001",
+          rawUrl: "https://play.qobuz.com/album/alb-0001",
           config,
           db,
         });
@@ -238,6 +275,69 @@ describe("media pipeline", () => {
       const result = await runRip(config, stub.layer, dbPath);
 
       expect(result).toMatchObject({ status: "skipped", files: [] });
+    });
+  });
+
+  it("écrit les pistes d'un album dans le dossier d'album", async () => {
+    await withWorkspace(async ({ downloadsFolder, audio, dbPath }) => {
+      const { size } = await stat(audio);
+      const stub = makeHttpStub(audio, { size }, qobuzAlbum);
+      const config = decodeConfig(
+        {
+          qobuz: { appId: "123456789", secrets: ["secret"], passwordOrToken: "token" },
+          sourceSubdirectories: false,
+          filepaths: { addSinglesToFolder: false },
+          artwork: { embed: false, embedSize: "large" },
+        },
+        downloadsFolder,
+      );
+
+      const result = await runRipAlbum(config, stub.layer, dbPath);
+
+      const albumFolder = join(
+        downloadsFolder,
+        "Fleetwood Mac - Rumours (1977) [flac] [16B-44.1kHz]",
+      );
+      expect(result.files).toEqual([join(albumFolder, "03. Fleetwood Mac - Dreams.flac")]);
+      await expect(
+        stat(join(downloadsFolder, "03. Fleetwood Mac - Dreams.flac")),
+      ).rejects.toThrow();
+    });
+  });
+
+  it("enregistre l'échec d'une piste isolée dans la table failed", async () => {
+    await withWorkspace(async ({ downloadsFolder, dbPath }) => {
+      const shape: HttpClientShape = {
+        get: (url) => Effect.fail(notStubbed(url)),
+        getText: (url) => Effect.fail(notStubbed(url)),
+        post: (url) => Effect.fail(notStubbed(url)),
+        postForm: (url) => Effect.fail(notStubbed(url)),
+        postJsonValue: (url) => Effect.fail(notStubbed(url)),
+        getJsonValue: (url) => Effect.fail(notStubbed(url)),
+        getJson: (url: string) => Effect.fail(notStubbed(url)),
+        head: () => Effect.succeed(0),
+        downloadToFile: (url) => Effect.fail(notStubbed(url)),
+      };
+      const config = decodeConfig(
+        {
+          qobuz: { appId: "123456789", secrets: ["secret"], passwordOrToken: "token" },
+          sourceSubdirectories: false,
+          filepaths: { addSinglesToFolder: false },
+          artwork: { embed: false, embedSize: "large" },
+        },
+        downloadsFolder,
+      );
+
+      const result = await runRip(config, Layer.succeed(HttpClient, HttpClient.of(shape)), dbPath);
+
+      expect(result.status).toBe("failed");
+      const failed = await Effect.runPromise(
+        Effect.provide(
+          Effect.flatMap(DownloadDb, (db) => db.listFailed),
+          DownloadDb.Live(dbPath),
+        ),
+      );
+      expect(failed.map((entry) => entry.id)).toEqual([TRACK_ID]);
     });
   });
 });

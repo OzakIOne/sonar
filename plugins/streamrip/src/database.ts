@@ -65,10 +65,15 @@ export class DownloadDb extends Context.Service<DownloadDb, DownloadDbShape>()(
 ) {
   static Disabled = Layer.succeed(DownloadDb, emptyDb);
 
-  static Live = (dbPath: string) =>
+  static Live = (
+    dbPath: string,
+    options: { readonly downloads?: boolean; readonly failed?: boolean } = {},
+  ) =>
     Layer.effect(
       DownloadDb,
       Effect.gen(function* () {
+        const downloadsEnabled = options.downloads ?? true;
+        const failedEnabled = options.failed ?? true;
         const sql = yield* SqlClient.SqlClient;
         yield* sql`
           CREATE TABLE IF NOT EXISTS downloads (
@@ -85,37 +90,56 @@ export class DownloadDb extends Context.Service<DownloadDb, DownloadDbShape>()(
 
         return DownloadDb.of({
           isDownloaded: (id) =>
-            sql`SELECT EXISTS(SELECT 1 FROM downloads WHERE id = ${id}) AS found`.pipe(
-              Effect.flatMap((rows) => decodeFirst(ExistsRow, rows)),
-              Effect.map((row) => row.found > 0),
-            ),
+            downloadsEnabled
+              ? sql`SELECT EXISTS(SELECT 1 FROM downloads WHERE id = ${id}) AS found`.pipe(
+                  Effect.flatMap((rows) => decodeFirst(ExistsRow, rows)),
+                  Effect.map((row) => row.found > 0),
+                )
+              : Effect.succeed(false),
           markDownloaded: (id) =>
-            sql`INSERT OR IGNORE INTO downloads (id) VALUES (${id})`.pipe(Effect.asVoid),
-          removeDownloaded: (id) => sql`DELETE FROM downloads WHERE id = ${id}`.pipe(Effect.asVoid),
+            downloadsEnabled
+              ? sql`INSERT OR IGNORE INTO downloads (id) VALUES (${id})`.pipe(Effect.asVoid)
+              : Effect.void,
+          removeDownloaded: (id) =>
+            downloadsEnabled
+              ? sql`DELETE FROM downloads WHERE id = ${id}`.pipe(Effect.asVoid)
+              : Effect.void,
           markFailed: (source, mediaType, id) =>
-            sql`
+            failedEnabled
+              ? sql`
               INSERT INTO failed_downloads (source, media_type, id)
               VALUES (${source}, ${mediaType}, ${id})
               ON CONFLICT(id) DO UPDATE SET source = excluded.source, media_type = excluded.media_type
-            `.pipe(Effect.asVoid),
+            `.pipe(Effect.asVoid)
+              : Effect.void,
           removeFailed: (id) =>
-            sql`DELETE FROM failed_downloads WHERE id = ${id}`.pipe(Effect.asVoid),
-          listDownloaded: sql`SELECT id FROM downloads ORDER BY id`.pipe(
-            Effect.flatMap((rows) => decodeAll(DownloadedRow, rows)),
-            Effect.map((rows) => rows.map((row) => row.id)),
-          ),
-          listFailed: sql`SELECT source, media_type, id FROM failed_downloads ORDER BY id`.pipe(
-            Effect.flatMap((rows) => decodeAll(FailedRow, rows)),
-            Effect.map((rows) =>
-              rows.map((row) => ({
-                source: row.source,
-                mediaType: row.media_type,
-                id: row.id,
-              })),
-            ),
-          ),
-          clearDownloaded: sql`DELETE FROM downloads`.pipe(Effect.asVoid),
-          clearFailed: sql`DELETE FROM failed_downloads`.pipe(Effect.asVoid),
+            failedEnabled
+              ? sql`DELETE FROM failed_downloads WHERE id = ${id}`.pipe(Effect.asVoid)
+              : Effect.void,
+          listDownloaded: downloadsEnabled
+            ? sql`SELECT id FROM downloads ORDER BY id`.pipe(
+                Effect.flatMap((rows) => decodeAll(DownloadedRow, rows)),
+                Effect.map((rows) => rows.map((row) => row.id)),
+              )
+            : Effect.succeed([]),
+          listFailed: failedEnabled
+            ? sql`SELECT source, media_type, id FROM failed_downloads ORDER BY id`.pipe(
+                Effect.flatMap((rows) => decodeAll(FailedRow, rows)),
+                Effect.map((rows) =>
+                  rows.map((row) => ({
+                    source: row.source,
+                    mediaType: row.media_type,
+                    id: row.id,
+                  })),
+                ),
+              )
+            : Effect.succeed([]),
+          clearDownloaded: downloadsEnabled
+            ? sql`DELETE FROM downloads`.pipe(Effect.asVoid)
+            : Effect.void,
+          clearFailed: failedEnabled
+            ? sql`DELETE FROM failed_downloads`.pipe(Effect.asVoid)
+            : Effect.void,
         });
       }),
     ).pipe(Layer.provide(SqliteClient.layer({ filename: dbPath })));

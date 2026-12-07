@@ -148,6 +148,13 @@ describe("filepath utils", () => {
     );
     expect(formatTrackPath("{tracknumber}. {title}", meta)).toBe("3. Song");
     expect(formatTrackPath("{unknown} {title}", meta)).toBe("{unknown} Song");
+    expect(formatTrackPath("{tracknumber:02d}. {title}", meta)).toBe("03. Song");
+  });
+
+  it("plafonne un nom de fichier à 255 octets", () => {
+    const cleaned = cleanFilename("é".repeat(200));
+    expect(Buffer.byteLength(cleaned, "utf8")).toBeLessThanOrEqual(255);
+    expect(cleaned.length).toBeLessThan(200);
   });
 
   it("sanitises a slash inside a track title into one segment", () => {

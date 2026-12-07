@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { buildTagPairs, tagFile } from "./tagger.ts";
-import { sampleTrack } from "./test-helpers.ts";
+import { sampleAlbum, sampleTrack } from "./test-helpers.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -55,6 +55,28 @@ describe("buildTagPairs", () => {
     expect(tags.get("DISCNUMBER")).toBe("01");
     expect(tags.get("ISRC")).toBe("USWB10100001");
     expect(tags.get("COPYRIGHT")).toBe("1977 Warner Records");
+  });
+
+  it("préfère la date de sortie complète au millésime", () => {
+    const tags = intoMap(
+      buildTagPairs("flac", sampleTrack({ album: sampleAlbum({ date: "1977-02-04" }) })),
+    );
+    expect(tags.get("DATE")).toBe("1977-02-04");
+  });
+
+  it("substitue les symboles copyright", () => {
+    const tags = intoMap(
+      buildTagPairs(
+        "flac",
+        sampleTrack({ album: sampleAlbum({ copyright: "(P) 1977 Warner Records (C) 1977" }) }),
+      ),
+    );
+    expect(tags.get("COPYRIGHT")).toBe("℗ 1977 Warner Records © 1977");
+  });
+
+  it("écrit l'ISRC dans un conteneur mp4", () => {
+    const tags = intoMap(buildTagPairs("m4a", sampleTrack()));
+    expect(tags.get("isrc")).toBe("USWB10100001");
   });
 
   it("uses combined track and disc numbers for ID3", () => {

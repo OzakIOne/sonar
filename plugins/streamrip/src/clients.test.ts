@@ -17,7 +17,10 @@ interface Call {
 const notFound = (url: string): HttpClientError =>
   new HttpClientError({ url, status: 404, message: "not stubbed" });
 
-const makeHttpStub = (handler: (url: string, options?: HttpRequestOptions) => unknown) => {
+const makeHttpStub = (
+  handler: (url: string, options?: HttpRequestOptions) => unknown,
+  getHandler?: (url: string, options?: HttpRequestOptions) => Response | HttpClientError,
+) => {
   const calls: Array<Call> = [];
   const record = (url: string, options?: HttpRequestOptions): unknown => {
     calls.push(options === undefined ? { url } : { url, options });
@@ -34,7 +37,11 @@ const makeHttpStub = (handler: (url: string, options?: HttpRequestOptions) => un
         Effect.mapError((error) => new HttpClientError({ url, status: 0, message: String(error) })),
       );
   const shape: HttpClientShape = {
-    get: (url) => Effect.fail(notFound(url)),
+    get: (url, options) => {
+      if (getHandler === undefined) return Effect.fail(notFound(url));
+      const result = getHandler(url, options);
+      return result instanceof HttpClientError ? Effect.fail(result) : Effect.succeed(result);
+    },
     getJsonValue: (url, options) => Effect.succeed(record(url, options)),
     getJson: (url, schema, options) =>
       Effect.flatMap(shape.getJsonValue(url, options), (value) => decode(url, schema, value)),
@@ -80,6 +87,108 @@ describe("qobuz client", () => {
     });
     expect(stub.calls[0]?.options?.headers?.["X-App-Id"]).toBe("app-id");
     expect(stub.calls[0]?.options?.headers?.["album_id"]).toBeUndefined();
+  });
+
+  it("échange les identifiants contre un jeton via user/login", async () => {
+    const config = decodeConfig(
+      {
+        qobuz: {
+          useAuthToken: false,
+          emailOrUserId: "user@example.com",
+          passwordOrToken: "hashed-password",
+          appId: "app-id",
+          secrets: ["secret"],
+        },
+      },
+      "/tmp/streamrip",
+    );
+    const logins: Array<Call> = [];
+    const stub = makeHttpStub(
+      () => ({ tracks: { items: [] } }),
+      (url, options) => {
+        logins.push(options === undefined ? { url } : { url, options });
+        return new Response(
+          JSON.stringify({ user: { credential: { parameters: [{}] } }, user_auth_token: "uat" }),
+          { status: 200 },
+        );
+      },
+    );
+
+    await run(makeClient("qobuz", config).getAlbumTrackIds("7"), stub.layer);
+
+    expect(logins[0]?.url).toBe("https://www.qobuz.com/api.json/0.2/user/login");
+    expect(logins[0]?.options?.query).toMatchObject({
+      email: "user@example.com",
+      password: "hashed-password",
+      app_id: "app-id",
+    });
+    expect(stub.calls[0]?.options?.headers?.["X-User-Auth-Token"]).toBe("uat");
+  });
+
+  it("refuse un compte Qobuz gratuit", async () => {
+    const config = decodeConfig(
+      {
+        qobuz: {
+          useAuthToken: false,
+          emailOrUserId: "user@example.com",
+          passwordOrToken: "hashed-password",
+          appId: "app-id",
+          secrets: ["secret"],
+        },
+      },
+      "/tmp/streamrip",
+    );
+    const stub = makeHttpStub(
+      () => ({ tracks: { items: [] } }),
+      () =>
+        new Response(
+          JSON.stringify({ user: { credential: { parameters: [] } }, user_auth_token: "uat" }),
+          { status: 200 },
+        ),
+    );
+
+    const error = await run(makeClient("qobuz", config).getAlbumTrackIds("7"), stub.layer).then(
+      () => null,
+      (failure: { message: string }) => failure,
+    );
+
+    expect(error?.message).toContain("free accounts");
+  });
+
+  it("demande et pagine les pistes d'une playlist", async () => {
+    const config = decodeConfig(
+      {
+        qobuz: {
+          useAuthToken: true,
+          emailOrUserId: "user",
+          passwordOrToken: "token",
+          appId: "app-id",
+          secrets: ["secret"],
+        },
+      },
+      "/tmp/streamrip",
+    );
+    const page = (start: number, count: number) => ({
+      name: "Mix",
+      tracks_count: 600,
+      tracks: {
+        items: Array.from({ length: count }, (_, index) => ({ id: `${start + index}` })),
+      },
+    });
+    const stub = makeHttpStub((_url, options) => {
+      const offset = Number(options?.query?.["offset"] ?? 0);
+      return offset === 0 ? page(0, 500) : page(500, 100);
+    });
+
+    const playlist = await run(makeClient("qobuz", config).getPlaylistMetadata("pl"), stub.layer);
+
+    expect(playlist.trackIds).toHaveLength(600);
+    expect(stub.calls[0]?.options?.query).toMatchObject({
+      limit: 500,
+      offset: 0,
+      extra: "tracks",
+    });
+    expect(stub.calls[1]?.options?.query).toMatchObject({ limit: 500, offset: 500 });
   });
 });
 

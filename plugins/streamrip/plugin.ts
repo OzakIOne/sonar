@@ -8,6 +8,7 @@ import { DownloadDb } from "./src/database.ts";
 import { HttpClient } from "./src/http-client.ts";
 import { lastfmToDownloadIds } from "./src/lastfm.ts";
 import { ripMedia, resolveMedia } from "./src/media.ts";
+import { cleanFilepath } from "./src/filepath-utils.ts";
 import {
   extractDeezerDynamicInfo,
   extractQobuzInterpreterId,
@@ -209,12 +210,13 @@ const downloadTrackList = async (input: {
   readonly tracks: ReadonlyArray<{ readonly id: string; readonly source: Source }>;
   readonly name: string;
 }): Promise<DownloadOutcome> => {
+  const folder = join(input.config.downloadsFolder, cleanFilepath(input.name));
   const results = await runWithServices(
     Effect.gen(function* () {
       const db = yield* DownloadDb;
       return yield* Effect.forEach(
         input.tracks,
-        (track) =>
+        (track, index) =>
           ripMedia({
             source: track.source,
             mediaType: "track",
@@ -222,6 +224,9 @@ const downloadTrackList = async (input: {
             rawUrl: input.url,
             config: input.config,
             db,
+            playlistName: input.name,
+            playlistPosition: index + 1,
+            folderOverride: folder,
           }).pipe(Effect.catch((error) => Effect.succeed(failure(input.url, error)))),
         { concurrency: input.config.concurrency ? input.config.maxConnections : 1 },
       );

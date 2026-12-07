@@ -43,6 +43,15 @@ const append = (pairs: TagPair[], key: string, value: string | null | undefined)
 const joinGenres = (genres: ReadonlyArray<string>): string =>
   genres.filter((genre) => genre.trim().length > 0).join(", ");
 
+const replaceCopyrightSymbols = (value: string | null): string | null =>
+  value === null ? null : value.replaceAll("(P)", "\u2117").replaceAll("(C)", "\u00a9");
+
+const releaseDate = (meta: TrackMetadata): string | null => {
+  const date = meta.album.date;
+  if (date !== null && date.trim().length > 0) return date;
+  return meta.album.year.length > 0 ? meta.album.year : null;
+};
+
 export const buildTagPairs = (
   extension: string,
   meta: TrackMetadata,
@@ -56,7 +65,7 @@ export const buildTagPairs = (
     if (skip.has(name)) return;
     append(pairs, key, value);
   };
-  const date = meta.album.year.length > 0 ? meta.album.year : meta.album.date;
+  const date = releaseDate(meta);
 
   if (container === "vorbis") {
     add("title", "TITLE", meta.title);
@@ -66,7 +75,7 @@ export const buildTagPairs = (
     add("composer", "COMPOSER", meta.composer);
     add("year", "DATE", date);
     add("genre", "GENRE", joinGenres(meta.album.genre));
-    add("copyright", "COPYRIGHT", meta.album.copyright);
+    add("copyright", "COPYRIGHT", replaceCopyrightSymbols(meta.album.copyright));
     add("lyrics", "LYRICS", meta.lyrics);
     add("isrc", "ISRC", meta.isrc);
     add("tracknumber", "TRACKNUMBER", pad(meta.tracknumber));
@@ -85,7 +94,7 @@ export const buildTagPairs = (
     add("composer", "composer", meta.composer);
     add("year", "date", date);
     add("genre", "genre", joinGenres(meta.album.genre));
-    add("copyright", "copyright", meta.album.copyright);
+    add("copyright", "copyright", replaceCopyrightSymbols(meta.album.copyright));
     add("lyrics", "lyrics", meta.lyrics);
     add("isrc", "isrc", meta.isrc);
     add(
@@ -113,8 +122,9 @@ export const buildTagPairs = (
   add("composer", "composer", meta.composer);
   add("year", "date", date);
   add("genre", "genre", joinGenres(meta.album.genre));
-  add("copyright", "copyright", meta.album.copyright);
+  add("copyright", "copyright", replaceCopyrightSymbols(meta.album.copyright));
   add("lyrics", "lyrics", meta.lyrics);
+  add("isrc", "isrc", meta.isrc);
   add(
     "tracknumber",
     "track",

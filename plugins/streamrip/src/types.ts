@@ -55,6 +55,7 @@ export const StreamripConfig = Schema.Struct({
   maxConnections: Schema.Int,
   requestsPerMinute: Schema.Int,
   verifySsl: Schema.Boolean,
+  lowerQualityIfNotAvailable: Schema.Boolean,
   qobuz: Schema.optional(QobuzCredentials),
   tidal: Schema.optional(TidalCredentials),
   deezer: Schema.optional(DeezerCredentials),
@@ -114,6 +115,7 @@ export const defaultConfig = (downloadsFolder: string): StreamripConfig => ({
   maxConnections: 10,
   requestsPerMinute: 60,
   verifySsl: true,
+  lowerQualityIfNotAvailable: true,
   defaultQuality: 2,
   conversion: {
     enabled: false,

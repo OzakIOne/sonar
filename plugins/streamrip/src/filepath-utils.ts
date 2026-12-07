@@ -1,11 +1,20 @@
 const PRINTABLE_ASCII = /^[\x20-\x7E]*$/;
 
+const MAX_NAME_BYTES = 255;
+
+const truncateBytes = (value: string, maxBytes: number): string => {
+  let result = value;
+  while (Buffer.byteLength(result, "utf8") > maxBytes) result = result.slice(0, -1);
+  return result;
+};
+
 export const cleanFilename = (name: string, restrict = false): string => {
   let cleaned = name.replace(/[/\\?%*:|"<>]/g, "_").trim();
   if (restrict && !PRINTABLE_ASCII.test(cleaned)) {
     cleaned = cleaned.replace(/[^\x20-\x7E]/g, "");
   }
-  return cleaned.replace(/^\.+/, "").replace(/\.+$/, "") || "Unknown";
+  const stripped = cleaned.replace(/^\.+/, "").replace(/\.+$/, "") || "Unknown";
+  return truncateBytes(stripped, MAX_NAME_BYTES);
 };
 
 export const cleanFilepath = (path: string, restrict = false): string =>
@@ -43,7 +52,7 @@ export const formatTrackPath = (
     explicit: meta.explicit ? " (Explicit) " : "",
   };
   return format.replace(
-    /\{(\w+)(?::0?(\d+))?\}/g,
+    /\{(\w+)(?::0?(\d+)[dD]?)?\}/g,
     (placeholder, key: string, padding: string | undefined) => {
       const value = values[key];
       if (value === undefined) return placeholder;

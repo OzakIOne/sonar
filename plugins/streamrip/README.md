@@ -64,6 +64,7 @@ The CLI reads and writes `$XDG_CONFIG_HOME/streamrip/config.json` by default. Us
     "maxConnections": 10,
     "requestsPerMinute": 60,
     "verifySsl": true,
+    "lowerQualityIfNotAvailable": true,
     "defaultQuality": 2,
     "qobuz": {
       "useAuthToken": false,
@@ -141,6 +142,9 @@ Quality is `0` to `4`:
 - Sampling rates are always in kHz (`44.1`, `96`), so upstream's default `{sampling_rate}kHz` folder token reads correctly for every source. Upstream mixes Hz for Tidal and Deezer with kHz for Qobuz.
 - `filters.nonRemaster` keeps albums that are *not* remasters, which is what the name says. Upstream keeps only remasters.
 - `downloadable` for Qobuz is a plain download. Upstream's code path has no decryption step either; an earlier revision of this port applied an AES pass that could silently corrupt a FLAC stream, and it is gone.
+- Qobuz login follows upstream: with `useAuthToken: false`, `emailOrUserId` and `passwordOrToken` are exchanged against `user/login` and the returned token is used for every request. With `useAuthToken: true`, `passwordOrToken` is the token. A config that only carries a token and no `emailOrUserId` keeps working without a login round trip.
+- `verifySsl` is accepted for compatibility but not applied. Node's `fetch` has no per-request TLS toggle, and the port does not ship a custom dispatcher. Behind an intercepting proxy, point `NODE_EXTRA_CA_CERTS` at the proxy CA instead.
+- `lowerQualityIfNotAvailable: false` makes a request fail when the source cannot serve the requested quality, instead of quietly falling back to a lower one. Upstream defaults it to `true` and only wires it for Deezer; here it covers Deezer and Tidal.
 
 ## Verification
 

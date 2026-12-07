@@ -265,6 +265,7 @@ const downloadAlbum = (input: {
         rawUrl,
         albumOverride: albumMeta,
         artworkOverride: artwork,
+        folderOverride: folder,
         fromAlbum: true,
       }).pipe(
         Effect.catch((error) =>
@@ -558,6 +559,9 @@ export const ripMedia = (input: {
   readonly config: StreamripConfig;
   readonly db: Db;
   readonly quality?: number;
+  readonly playlistName?: string;
+  readonly playlistPosition?: number;
+  readonly folderOverride?: string;
 }): RipEffect<DownloadResult> =>
   Effect.gen(function* () {
     const client = makeClient(input.source, input.config);
@@ -572,7 +576,27 @@ export const ripMedia = (input: {
           trackId: input.itemId,
           quality,
           rawUrl: input.rawUrl,
-        });
+          ...(input.playlistName === undefined ? {} : { playlistName: input.playlistName }),
+          ...(input.playlistPosition === undefined
+            ? {}
+            : { playlistPosition: input.playlistPosition }),
+          ...(input.folderOverride === undefined ? {} : { folderOverride: input.folderOverride }),
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.gen(function* () {
+              yield* input.db.markFailed(input.source, "track", input.itemId);
+              return {
+                url: input.rawUrl,
+                source: input.source,
+                mediaType: "track" as const,
+                id: input.itemId,
+                status: "failed" as const,
+                files: [],
+                error: error instanceof MediaError ? error.message : String(error),
+              };
+            }),
+          ),
+        );
       case "album":
         return yield* downloadAlbum({
           client,

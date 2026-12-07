@@ -241,22 +241,22 @@ export class HttpClient extends Context.Service<HttpClient, HttpClientShape>()(
               onProgress?.(buf.byteLength);
               return buf.byteLength || total;
             }
-            const chunks: Uint8Array[] = [];
-            let received = 0;
-            while (true) {
-              const { done, value } = yield* Effect.tryPromise({
-                try: () => reader.read(),
-                catch: (err) =>
-                  new HttpClientError({ url: url, status: resp.status, message: String(err) }),
-              });
-              if (done) break;
-              chunks.push(value);
-              received += value.byteLength;
-              onProgress?.(value.byteLength);
-            }
             const fs = yield* Effect.promise(() => import("node:fs/promises"));
-            const buf = Buffer.concat(chunks.map((c) => Buffer.from(c)));
-            yield* Effect.promise(() => fs.writeFile(path, buf));
+            const handle = yield* Effect.promise(() => fs.open(path, "w"));
+            let received = 0;
+            yield* Effect.gen(function* () {
+              while (true) {
+                const { done, value } = yield* Effect.tryPromise({
+                  try: () => reader.read(),
+                  catch: (err) =>
+                    new HttpClientError({ url: url, status: resp.status, message: String(err) }),
+                });
+                if (done) return;
+                received += value.byteLength;
+                yield* Effect.promise(() => handle.write(value));
+                onProgress?.(value.byteLength);
+              }
+            }).pipe(Effect.ensuring(Effect.promise(() => handle.close().catch(() => undefined))));
             return received || total;
           });
 

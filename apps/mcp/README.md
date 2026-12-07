@@ -33,7 +33,9 @@ pnpm --filter @sonar/mcp start:http
 
 - endpoint : `POST http://127.0.0.1:8090/mcp` (Streamable HTTP, HTTP/JSON) ;
 - auth : `Authorization: Bearer <SONAR_MCP_TOKEN>` — un token absent ou faux répond **401** ;
-- sessions MCP : en-tête `mcp-session-id` renvoyé par `initialize`, à réutiliser pour les appels suivants ; session inconnue → **404** ;
+- sessions MCP : en-tête `mcp-session-id` renvoyé par `initialize`, à réutiliser pour les appels suivants ; session inconnue ou expirée → **404** ; une session inactive depuis 30 minutes est oubliée et le nombre de sessions est plafonné à 32, la moins récemment vue étant évincée ;
+- corps de requête : refusé au-delà de 1 Mo par **413**, sans être bufferisé ;
+- session sonar expirée : un **401** de l'API déclenche une reconnexion et un rejeu unique de la requête ; un second 401 est remonté tel quel ;
 - écriture autorisée par défaut (création de tags, application de tags, playlists, acquisition explicite) : c'est le mode « modification par prompt LLM ». `SONAR_MCP_READ_ONLY=1` reste disponible pour un bot explorateur ;
 - `SONAR_MCP_HTTP_HOST` permet de choisir l'interface d'écoute (loopback par défaut ; Tailscale si voulu).
 
@@ -47,7 +49,7 @@ curl -i -X POST http://127.0.0.1:8090/mcp \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"0"}}}'
 ```
 
-Vérifié en smoke : `initialize` 200, `tools/list` → **23 outils**, `create_tag` via HTTP 200, mauvais token → 401.
+Vérifié en smoke : `initialize` 200, `tools/list` → **23 outils**, `create_tag` via HTTP 200, mauvais token → 401. Le transport lui-même est couvert par `apps/mcp/src/http-server.test.ts` (plafond de sessions, expiration, corps trop gros) et `apps/mcp/src/api.test.ts` (rejeu sur 401).
 
 ## Configuration client
 

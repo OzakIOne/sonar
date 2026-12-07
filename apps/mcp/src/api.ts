@@ -22,10 +22,16 @@ const mergeCookies = (jar: Map<string, string>, headers: ReadonlyArray<string>):
 const cookieHeader = (jar: Map<string, string>): string =>
   [...jar.entries()].map(([name, value]) => `${name}=${value}`).join("; ");
 
+const urlOf = (input: string | URL | Request): string =>
+  input instanceof Request ? input.url : String(input);
+
+const LOGIN_PATH = "/api/v1/auth/login";
+
 export const createSonarSession = async (options: SessionOptions): Promise<SonarClient> => {
   const jar = new Map<string, string>();
   const baseFetch = options.fetch ?? fetch;
-  const fetchImpl: FetchLike = async (input, init) => {
+
+  const raw: FetchLike = async (input, init) => {
     const headers = new Headers(init?.headers);
     const cookies = cookieHeader(jar);
     if (cookies.length > 0) headers.set("cookie", cookies);
@@ -34,7 +40,41 @@ export const createSonarSession = async (options: SessionOptions): Promise<Sonar
     return response;
   };
 
-  const client = createClient({ baseUrl: options.baseUrl, fetch: fetchImpl, credentials: "omit" });
+  let relogin: Promise<void> | null = null;
+
+  const reconnect = async (): Promise<void> => {
+    relogin ??= (async () => {
+      jar.clear();
+      const response = await raw(new URL(LOGIN_PATH, options.baseUrl), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ username: options.username, password: options.password }),
+      });
+      if (response.status !== 200) {
+        throw new Error(`sonar relogin answered ${response.status}`);
+      }
+    })().finally(() => {
+      relogin = null;
+    });
+    return relogin;
+  };
+
+  const replaying: FetchLike = async (input, init) => {
+    const response = await raw(input, init);
+    if (response.status !== 401 || urlOf(input).endsWith(LOGIN_PATH)) return response;
+    try {
+      await reconnect();
+    } catch {
+      return response;
+    }
+    return raw(input, init);
+  };
+
+  const client = createClient({
+    baseUrl: options.baseUrl,
+    fetch: replaying,
+    credentials: "omit",
+  });
   const status = await client.auth.status();
   if (status.setupRequired) {
     throw new Error(

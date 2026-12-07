@@ -61,6 +61,7 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Résolution | `resolve` | Exécution d'une requête ou d'une règle, sans écriture. |
 | Acquisition | `acquisition` | Téléchargement explicite d'une piste non possédée, de la recherche à l'import. |
 | Demande d'acquisition | `acquisition request` | Objet d'état qui suit une acquisition. |
+| Fournisseur de téléchargement | `download source` | Service musical interrogé par le plugin streamrip — `qobuz`, `tidal`, `deezer`, `soundcloud` — avec sa qualité et ses identifiants. À ne pas confondre avec `source`, qui désigne la provenance d'un tag. |
 | Cache éphémère | `media cache` | Fichiers temporaires permettant d'écouter du non-possédé sans l'importer. LRU, purgé. |
 | Transcodage | `transcode` | Conversion à la volée vers AAC/Opus pour le client. |
 | Job | `job` | Travail asynchrone suivi (scan, acquisition, import, transcodage, backfill). |

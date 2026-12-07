@@ -1,6 +1,6 @@
 # Ticket S19-001 — Trier par l'artiste principal, pas par le premier nom venu
 
-Statut : à faire.
+Statut : fait. Correctif `b9dfe47a`. `pnpm check` vert (149 fichiers, 1134 tests), et les deux tests rougissent bien quand `MIN(a.name)` revient à la place de l'expression partagée.
 
 ## Objectif
 

@@ -54,9 +54,6 @@ export const createSonarMcpServer = (options: SonarMcpOptions) => {
     }
   };
 
-  const readOnlyError = () =>
-    run(() => Promise.reject(new Error("server is read-only (SONAR_MCP_READ_ONLY=1)")));
-
   server.registerTool(
     "server_status",
     {
@@ -266,46 +263,43 @@ export const createSonarMcpServer = (options: SonarMcpOptions) => {
       run(async () => client.tags.forTrack(trackId, includeInherited ?? true)),
   );
 
-  server.registerTool(
-    "set_track_tags",
-    {
-      title: "Replace a track's manual tags",
-      description:
-        "Replace every manual tag assertion on a track with the given tag ids. auto/import assertions are preserved. Destructive: omitted tags are removed.",
-      inputSchema: {
-        trackId: z.string().uuid(),
-        tagIds: z.array(z.string().uuid()),
+  if (!readOnly)
+    server.registerTool(
+      "set_track_tags",
+      {
+        title: "Replace a track's manual tags",
+        description:
+          "Replace every manual tag assertion on a track with the given tag ids. auto/import assertions are preserved. Destructive: omitted tags are removed.",
+        inputSchema: {
+          trackId: z.string().uuid(),
+          tagIds: z.array(z.string().uuid()),
+        },
+        annotations: { readOnlyHint: false, destructiveHint: true },
       },
-      annotations: { readOnlyHint: false, destructiveHint: true },
-    },
-    async ({ trackId, tagIds }) => {
-      if (readOnly) return readOnlyError();
-      return run(async () =>
-        client.tags.replaceForTrack(
-          trackId,
-          tagIds.map((tagId) => ({ tagId, value: null })),
+      async ({ trackId, tagIds }) =>
+        run(async () =>
+          client.tags.replaceForTrack(
+            trackId,
+            tagIds.map((tagId) => ({ tagId, value: null })),
+          ),
         ),
-      );
-    },
-  );
+    );
 
-  server.registerTool(
-    "create_tag",
-    {
-      title: "Create a tag",
-      description: "Create a tag in one facet. Slug must be unique within the facet.",
-      inputSchema: {
-        facet: z.enum(facets),
-        slug: z.string().min(1),
-        name: z.string().min(1),
+  if (!readOnly)
+    server.registerTool(
+      "create_tag",
+      {
+        title: "Create a tag",
+        description: "Create a tag in one facet. Slug must be unique within the facet.",
+        inputSchema: {
+          facet: z.enum(facets),
+          slug: z.string().min(1),
+          name: z.string().min(1),
+        },
+        annotations: { readOnlyHint: false },
       },
-      annotations: { readOnlyHint: false },
-    },
-    async ({ facet, slug, name }) => {
-      if (readOnly) return readOnlyError();
-      return run(async () => client.tags.create({ facet, slug, name }));
-    },
-  );
+      async ({ facet, slug, name }) => run(async () => client.tags.create({ facet, slug, name })),
+    );
 
   server.registerTool(
     "list_playlists",
@@ -338,34 +332,33 @@ export const createSonarMcpServer = (options: SonarMcpOptions) => {
       }),
   );
 
-  server.registerTool(
-    "create_playlist",
-    {
-      title: "Create a playlist",
-      description:
-        "Create a manual, automatic (rule DSL) or hybrid playlist. Track ids become manual items in order.",
-      inputSchema: {
-        name: z.string().min(1),
-        mode: z.enum(playModes).optional(),
-        rule: z.string().optional().describe("DSL rule, required for auto and hybrid"),
-        trackIds: z.array(z.string().uuid()).optional(),
-        description: z.string().optional(),
+  if (!readOnly)
+    server.registerTool(
+      "create_playlist",
+      {
+        title: "Create a playlist",
+        description:
+          "Create a manual, automatic (rule DSL) or hybrid playlist. Track ids become manual items in order.",
+        inputSchema: {
+          name: z.string().min(1),
+          mode: z.enum(playModes).optional(),
+          rule: z.string().optional().describe("DSL rule, required for auto and hybrid"),
+          trackIds: z.array(z.string().uuid()).optional(),
+          description: z.string().optional(),
+        },
+        annotations: { readOnlyHint: false },
       },
-      annotations: { readOnlyHint: false },
-    },
-    async (args) => {
-      if (readOnly) return readOnlyError();
-      return run(async () =>
-        client.playlists.create({
-          name: args.name,
-          mode: args.mode ?? "manual",
-          rule: args.rule ?? null,
-          description: args.description ?? null,
-          items: (args.trackIds ?? []).map((trackId) => ({ trackId })),
-        }),
-      );
-    },
-  );
+      async (args) =>
+        run(async () =>
+          client.playlists.create({
+            name: args.name,
+            mode: args.mode ?? "manual",
+            rule: args.rule ?? null,
+            description: args.description ?? null,
+            items: (args.trackIds ?? []).map((trackId) => ({ trackId })),
+          }),
+        ),
+    );
 
   server.registerTool(
     "resolve_playlist",
@@ -378,40 +371,38 @@ export const createSonarMcpServer = (options: SonarMcpOptions) => {
     async ({ playlistId }) => run(async () => client.playlists.resolve(playlistId)),
   );
 
-  server.registerTool(
-    "add_playlist_item",
-    {
-      title: "Add a playlist item",
-      description:
-        "Add a track to a playlist. origin=pin or exclusion is accepted in auto/hybrid playlists only.",
-      inputSchema: {
-        playlistId: z.string().uuid(),
-        trackId: z.string().uuid(),
-        origin: z.enum(origins).optional(),
+  if (!readOnly)
+    server.registerTool(
+      "add_playlist_item",
+      {
+        title: "Add a playlist item",
+        description:
+          "Add a track to a playlist. origin=pin or exclusion is accepted in auto/hybrid playlists only.",
+        inputSchema: {
+          playlistId: z.string().uuid(),
+          trackId: z.string().uuid(),
+          origin: z.enum(origins).optional(),
+        },
+        annotations: { readOnlyHint: false },
       },
-      annotations: { readOnlyHint: false },
-    },
-    async ({ playlistId, trackId, origin }) => {
-      if (readOnly) return readOnlyError();
-      return run(async () =>
-        client.playlists.addItem(playlistId, { trackId, origin: origin ?? "manual" }),
-      );
-    },
-  );
+      async ({ playlistId, trackId, origin }) =>
+        run(async () =>
+          client.playlists.addItem(playlistId, { trackId, origin: origin ?? "manual" }),
+        ),
+    );
 
-  server.registerTool(
-    "remove_playlist_item",
-    {
-      title: "Remove a playlist item",
-      description: "Remove a track from a playlist (all origins for that track).",
-      inputSchema: { playlistId: z.string().uuid(), trackId: z.string().uuid() },
-      annotations: { readOnlyHint: false, destructiveHint: true },
-    },
-    async ({ playlistId, trackId }) => {
-      if (readOnly) return readOnlyError();
-      return run(async () => client.playlists.removeItem(playlistId, trackId));
-    },
-  );
+  if (!readOnly)
+    server.registerTool(
+      "remove_playlist_item",
+      {
+        title: "Remove a playlist item",
+        description: "Remove a track from a playlist (all origins for that track).",
+        inputSchema: { playlistId: z.string().uuid(), trackId: z.string().uuid() },
+        annotations: { readOnlyHint: false, destructiveHint: true },
+      },
+      async ({ playlistId, trackId }) =>
+        run(async () => client.playlists.removeItem(playlistId, trackId)),
+    );
 
   server.registerTool(
     "run_query",
@@ -468,30 +459,29 @@ export const createSonarMcpServer = (options: SonarMcpOptions) => {
       ),
   );
 
-  server.registerTool(
-    "request_acquisition",
-    {
-      title: "Request an acquisition",
-      description:
-        "Explicitly request one remote item. May return a duplicate with an existing trackId, or an accepted request with jobId.",
-      inputSchema: {
-        provider: z.enum(providers),
-        providerId: z.string().min(1),
-        query: z.string().optional(),
+  if (!readOnly)
+    server.registerTool(
+      "request_acquisition",
+      {
+        title: "Request an acquisition",
+        description:
+          "Explicitly request one remote item. May return a duplicate with an existing trackId, or an accepted request with jobId.",
+        inputSchema: {
+          provider: z.enum(providers),
+          providerId: z.string().min(1),
+          query: z.string().optional(),
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false },
       },
-      annotations: { readOnlyHint: false, destructiveHint: false },
-    },
-    async ({ provider, providerId, query }) => {
-      if (readOnly) return readOnlyError();
-      return run(async () =>
-        client.acquisition.create({
-          provider,
-          providerId,
-          ...(query === undefined ? {} : { query }),
-        }),
-      );
-    },
-  );
+      async ({ provider, providerId, query }) =>
+        run(async () =>
+          client.acquisition.create({
+            provider,
+            providerId,
+            ...(query === undefined ? {} : { query }),
+          }),
+        ),
+    );
 
   server.registerTool(
     "stream_url",

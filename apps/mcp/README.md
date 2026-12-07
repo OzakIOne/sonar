@@ -17,7 +17,7 @@ Variables :
 | --- | --- |
 | `SONAR_URL` | base URL de l'API (défaut `http://127.0.0.1:8080`) |
 | `SONAR_USERNAME` / `SONAR_PASSWORD` | compte owner utilisé pour se connecter au démarrage |
-| `SONAR_MCP_READ_ONLY=1` | n'expose que les outils de lecture ; toute mutation est refusée |
+| `SONAR_MCP_READ_ONLY=1` | n'enregistre que les outils de lecture ; les outils d'écriture sont absents de `tools/list` et un appel direct échoue sans écrire |
 
 Le serveur écrit ses logs sur **stderr** ; stdout est réservé au protocole MCP. L'instance doit déjà avoir un owner (`POST /auth/setup` ou écran de connexion).
 
@@ -76,7 +76,7 @@ Ne commite jamais le mot de passe : préfère une variable d'environnement ou le
 
 **Lecture** : `server_status`, `search_library`, `list_tracks`, `get_track`, `list_albums`, `get_album`, `list_artists`, `get_artist`, `list_tags`, `get_track_tags`, `list_playlists`, `get_playlist`, `resolve_playlist`, `run_query`, `recent_plays`, `discover_music`, `stream_url`.
 
-**Écriture** (désactivée en read-only) : `create_tag`, `set_track_tags`, `create_playlist`, `add_playlist_item`, `remove_playlist_item`, `request_acquisition`.
+**Écriture** (non enregistrée en read-only) : `create_tag`, `set_track_tags`, `create_playlist`, `add_playlist_item`, `remove_playlist_item`, `request_acquisition`.
 
 `set_track_tags` remplace **toutes** les assertions manuelles de la piste (les assertions `auto` et `import` survivent) ; l'outil est annoté destructif. `request_acquisition` ne télécharge rien sans appel explicite.
 
@@ -89,4 +89,4 @@ Ne commite jamais le mot de passe : préfère une variable d'environnement ou le
 
 ## Tests
 
-L'intégration vit dans `apps/server-effect/src/http/mcp.integration.test.ts` : vrai handler HTTP, vrai client MCP en transport mémoire, parcours recherche → tag → playlist → requête, et refus des mutations en read-only.
+L'intégration vit dans `apps/server-effect/src/http/mcp.integration.test.ts` : vrai handler HTTP, vrai client MCP en transport mémoire, parcours recherche → tag → playlist → requête, et lecture de `tools/list` en read-only qui vérifie l'absence des outils d'écriture.

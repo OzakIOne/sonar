@@ -13,6 +13,15 @@ import { createWebHandler } from "./app.ts";
 import { createSonarSession } from "../../../mcp/src/api.ts";
 import { createSonarMcpServer } from "../../../mcp/src/server.ts";
 
+const WRITE_TOOLS = [
+  "set_track_tags",
+  "create_tag",
+  "create_playlist",
+  "add_playlist_item",
+  "remove_playlist_item",
+  "request_acquisition",
+] as const;
+
 const TRACK_ID = "00000000-0000-7000-8000-000000000100";
 const ALBUM_ID = "00000000-0000-7000-8000-000000000010";
 const ARTIST_ID = "00000000-0000-7000-8000-000000000001";
@@ -34,6 +43,7 @@ const seed = () =>
 interface Harness {
   readonly call: (name: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>;
   readonly raw: (name: string, args: Record<string, unknown>) => Promise<unknown>;
+  readonly tools: () => Promise<ReadonlyArray<string>>;
   readonly close: () => Promise<void>;
   readonly dispose: () => Promise<void>;
 }
@@ -86,6 +96,10 @@ const createHarness = async (filename: string, readOnly = false): Promise<Harnes
       return textOf(result);
     },
     raw: async (name, args) => mcpClient.callTool({ name, arguments: args }),
+    tools: async () => {
+      const listed = await mcpClient.listTools();
+      return listed.tools.map((tool) => tool.name);
+    },
     close: async () => {
       await mcpClient.close();
       await server.close();
@@ -148,15 +162,32 @@ describe("sonar MCP", () => {
     expect(Number(query["total"])).toBe(1);
   });
 
-  test("read-only mode blocks mutations", async () => {
+  test("read-only mode hides the write tools from tools/list", async () => {
+    const writable = await harness.tools();
+    expect(writable).toContain("create_tag");
+    expect(writable).toContain("request_acquisition");
+
     const readonly = await createHarness(filename, true);
     try {
-      const result = (await readonly.raw("create_tag", {
-        facet: "custom",
-        slug: "blocked",
-        name: "Blocked",
-      })) as { isError?: boolean };
-      expect(result.isError).toBe(true);
+      const listed = await readonly.tools();
+      for (const write of WRITE_TOOLS) expect(listed).not.toContain(write);
+      expect(listed).toContain("search_library");
+      expect(listed).toContain("list_tags");
+
+      const refused = await readonly
+        .raw("create_tag", {
+          facet: "custom",
+          slug: "blocked",
+          name: "Blocked",
+        })
+        .then(
+          (value) => (value as { isError?: boolean }).isError === true,
+          () => true,
+        );
+      expect(refused).toBe(true);
+
+      const tags = await readonly.call("list_tags", {});
+      expect(JSON.stringify(tags)).not.toContain("blocked");
     } finally {
       await readonly.close();
     }

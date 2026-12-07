@@ -1,6 +1,6 @@
 # Ticket S18-006 — Clients fournisseurs : horloge, qualité, pagination
 
-Statut : fait. Correctif `30f58802`. Revérifié le 7 décembre 2026 sur le code en place par trois relecteurs indépendants : `pnpm check` vert (148 fichiers, 1127 tests) et `pnpm conformance` à 55/55.
+Statut : fait. Correctif `30f58802`, livré avec [S18-009](S18-009-modele-lastfm-metadonnees-url.md) dans le même commit parce que les deux tickets touchent le même canal d'erreur typé. Revérifié le 7 décembre 2026 sur le code en place par trois relecteurs indépendants : `pnpm check` vert (148 fichiers, 1127 tests) et `pnpm conformance` à 55/55.
 
 ## Objectif
 

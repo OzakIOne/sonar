@@ -40,15 +40,15 @@ const hasHistory = hasCommit(["rev-parse", "--git-dir"]);
 const reachableFromHead = (hash: string): boolean =>
   hasCommit(["merge-base", "--is-ancestor", hash, "HEAD"]);
 
-const citedHashesOf = (file: string): ReadonlyArray<string> => {
-  const statusLine = readFileSync(join(ticketsDir, file), "utf8")
+const statusLineOf = (file: string): string =>
+  readFileSync(join(ticketsDir, file), "utf8")
     .split("\n")
-    .find((line) => line.startsWith("Statut"));
-  if (statusLine === undefined) return [];
-  return [...statusLine.matchAll(citedCommit)].flatMap((match) =>
+    .find((line) => line.startsWith("Statut")) ?? "";
+
+const citedHashesOf = (file: string): ReadonlyArray<string> =>
+  [...statusLineOf(file).matchAll(citedCommit)].flatMap((match) =>
     match[1] === undefined ? [] : [match[1]],
   );
-};
 
 describe("tickets", () => {
   it("donne un numéro unique à chaque ticket", () => {
@@ -65,6 +65,26 @@ describe("tickets", () => {
       (ticket) => !titleOf(ticket.file).includes(ticket.prefix),
     );
     expect(mismatched.map((ticket) => ticket.file)).toEqual([]);
+  });
+
+  it("ne partage un correctif qu'en le déclarant", () => {
+    const ticketsByHash = new Map<string, ReadonlyArray<Ticket>>();
+    for (const ticket of readTickets()) {
+      for (const hash of citedHashesOf(ticket.file)) {
+        ticketsByHash.set(hash, [...(ticketsByHash.get(hash) ?? []), ticket]);
+      }
+    }
+    const undeclared = [...ticketsByHash].flatMap(([hash, tickets]) =>
+      tickets
+        .filter((ticket) =>
+          tickets.some(
+            (other) =>
+              other.file !== ticket.file && !statusLineOf(ticket.file).includes(other.prefix),
+          ),
+        )
+        .map((ticket) => `${ticket.file} -> ${hash}`),
+    );
+    expect(undeclared).toEqual([]);
   });
 
   it.skipIf(!hasHistory)("cite un commit atteignable depuis HEAD", () => {

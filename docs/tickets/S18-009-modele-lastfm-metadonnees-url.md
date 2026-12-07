@@ -1,6 +1,6 @@
 # Ticket S18-009 — Modèle Last.fm, métadonnées et URL
 
-Statut : fait. Correctif `30f58802`. Revérifié le 7 décembre 2026 sur le code en place par trois relecteurs indépendants : `pnpm check` vert (148 fichiers, 1127 tests) et `pnpm conformance` à 55/55.
+Statut : fait. Correctif `30f58802`, livré avec [S18-006](S18-006-clients-fournisseurs-horloge-qualite.md) dans le même commit parce que les deux tickets touchent le même canal d'erreur typé. Revérifié le 7 décembre 2026 sur le code en place par trois relecteurs indépendants : `pnpm check` vert (148 fichiers, 1127 tests) et `pnpm conformance` à 55/55.
 
 ## Objectif
 

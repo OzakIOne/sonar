@@ -16,11 +16,14 @@ import {
   albumFromSoundcloud,
   albumFromTidal,
   coversFromQobuz,
+  playlistFromResp,
+  trackFromSoundcloud,
   trackFromTidal,
   trackFromResp,
 } from "./metadata.ts";
 import { parseM3u8Segments } from "./downloadable.ts";
 import { defaultConfig, StreamripConfig, Source } from "./types.ts";
+import type { AlbumMetadata } from "./types.ts";
 import { Schema } from "effect";
 
 describe("parseUrl", () => {
@@ -376,8 +379,14 @@ describe("trackFromResp", () => {
 });
 
 describe("metadata divergences fixed against upstream", () => {
+  const tidalAlbum = (resp: Record<string, unknown>): AlbumMetadata => {
+    const album = albumFromTidal({ allowStreaming: true, ...resp });
+    if (album === null) throw new Error("expected a streamable album");
+    return album;
+  };
+
   it("derives Tidal quality, bit depth and sampling rate from audioQuality", () => {
-    const hiRes = albumFromTidal({
+    const hiRes = tidalAlbum({
       id: 1,
       title: "Album",
       artists: [{ name: "A" }, { name: "B" }],
@@ -393,7 +402,7 @@ describe("metadata divergences fixed against upstream", () => {
     expect(hiRes.albumartist).toBe("A, B");
     expect(hiRes.genre).toEqual([]);
 
-    const lossless = albumFromTidal({
+    const lossless = tidalAlbum({
       id: 2,
       title: "Album",
       audioQuality: "LOSSLESS",
@@ -405,18 +414,28 @@ describe("metadata divergences fixed against upstream", () => {
     expect(lossless.info.bitDepth).toBe(16);
     expect(lossless.albumartist).toBe("Solo");
 
-    const lossy = albumFromTidal({ id: 3, title: "Album", audioQuality: "HIGH", artists: [] });
+    const lossy = tidalAlbum({ id: 3, title: "Album", audioQuality: "HIGH", artists: [] });
     expect(lossy.info.quality).toBe(1);
     expect(lossy.info.bitDepth).toBeNull();
     expect(lossy.info.samplingRate).toBeNull();
   });
 
+  it("ignores albums and tracks Tidal does not allow to stream", () => {
+    expect(albumFromTidal({ id: 1, title: "Album", allowStreaming: false })).toBeNull();
+    expect(albumFromTidal({ id: 1, title: "Album" })).toBeNull();
+    const album = tidalAlbum({ id: 1, title: "Album", artists: [] });
+    expect(
+      trackFromTidal(album, { id: 9, title: "Song", allowStreaming: false, audioQuality: "LOSSLESS" }),
+    ).toBeNull();
+  });
+
   it("appends the Tidal version and joins featured artists", () => {
-    const album = albumFromTidal({ id: 1, title: "Album", artists: [{ name: "A" }] });
+    const album = tidalAlbum({ id: 1, title: "Album", artists: [{ name: "A" }] });
     const track = trackFromTidal(album, {
       id: 9,
       title: "Song",
       version: "Remix",
+      allowStreaming: true,
       artists: [{ name: "A" }, { name: "B" }],
       trackNumber: 2,
       volumeNumber: 1,
@@ -481,5 +500,49 @@ describe("metadata divergences fixed against upstream", () => {
     expect(coversFromQobuz({ image: { large: "https://img/600/cover600.jpg" } })[0]?.url).toBe(
       "https://img/600/coverorg.jpg",
     );
+  });
+});
+
+describe("alignement des métadonnées sur upstream", () => {
+  it("écrit le conteneur en majuscules comme les dossiers Python", () => {
+    expect(
+      albumFromQobuz({ id: "1", title: "A", maximum_bit_depth: 16, maximum_sampling_rate: 44.1 })
+        .info.container,
+    ).toBe("FLAC");
+    expect(albumFromQobuz({ id: "1", title: "A" }).info.container).toBe("MP3");
+    expect(albumFromDeezer({ id: 1, title: "A" }).info.container).toBe("FLAC");
+    expect(albumFromSoundcloud({ id: 1, title: "A" }).info.container).toBe("MP3");
+    expect(
+      albumFromTidal({ id: 1, title: "A", allowStreaming: true, audioQuality: "LOSSLESS" })?.info
+        .container,
+    ).toBe("MP4");
+  });
+
+  it("lit l'ISRC SoundCloud et laisse le disque à zéro", () => {
+    const album = albumFromSoundcloud({ id: 1, title: "A" });
+    const track = trackFromSoundcloud(album, {
+      id: 2,
+      title: "Song",
+      user: { username: "uploader" },
+      description: "not lyrics",
+      publisher_metadata: { isrc: "USABC1234567" },
+    });
+    expect(track?.discnumber).toBe(0);
+    expect(track?.isrc).toBe("USABC1234567");
+    expect(track?.lyrics).toBeNull();
+  });
+
+  it("retire les pistes Qobuz non streamables d'une playlist", () => {
+    const playlist = playlistFromResp("qobuz", "pl", {
+      name: "Mix",
+      tracks: {
+        items: [
+          { id: "1", streamable: true },
+          { id: "2", streamable: false },
+          { id: "3" },
+        ],
+      },
+    });
+    expect(playlist.trackIds).toEqual(["1"]);
   });
 });

@@ -118,15 +118,21 @@ export const testSecret = (probe: SecretProbe) =>
     const sig = makeRequestSig(probe.trackId, formatId, ts, probe.secret);
     const url = `https://www.qobuz.com/api.json/0.2/track/getFileUrl?track_id=${probe.trackId}&format_id=${formatId}&intent=stream&request_ts=${ts}&request_sig=${sig}`;
     const result = yield* client
-      .head(url, {
-        "X-App-Id": probe.appId,
-        "X-User-Auth-Token": probe.userAuthToken,
+      .get(url, {
+        headers: {
+          "X-App-Id": probe.appId,
+          "X-User-Auth-Token": probe.userAuthToken,
+        },
       })
       .pipe(
-        Effect.map((size) => ({ status: 200, size })),
+        Effect.flatMap((response) =>
+          Effect.promise(async () => {
+            await response.body?.cancel().catch(() => undefined);
+          }).pipe(Effect.as({ status: response.status })),
+        ),
         Effect.catch((err: unknown) =>
           err instanceof HttpClientError
-            ? Effect.succeed({ status: err.status, size: 0 })
+            ? Effect.succeed({ status: err.status })
             : Effect.fail(err instanceof Error ? err : new Error(String(err))),
         ),
       );

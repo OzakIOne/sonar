@@ -172,7 +172,10 @@ describe("qobuz client", () => {
       name: "Mix",
       tracks_count: 600,
       tracks: {
-        items: Array.from({ length: count }, (_, index) => ({ id: `${start + index}` })),
+        items: Array.from({ length: count }, (_, index) => ({
+          id: `${start + index}`,
+          streamable: true,
+        })),
       },
     });
     const stub = makeHttpStub((_url, options) => {
@@ -206,7 +209,10 @@ describe("tidal client", () => {
       },
       "/tmp/streamrip",
     );
-    const stub = makeHttpStub((_url, options) => {
+    const stub = makeHttpStub((url, options) => {
+      if (url === "https://api.tidal.com/v1/sessions") {
+        return { status: 200, userId: "user", countryCode: "FR" };
+      }
       const offset = Number(options?.query?.["offset"] ?? 0);
       return offset === 0
         ? { items: [{ item: { id: 1 } }, { item: { id: 2 } }], totalNumberOfItems: 3 }
@@ -215,14 +221,15 @@ describe("tidal client", () => {
 
     const ids = await run(makeClient("tidal", config).getAlbumTrackIds("42"), stub.layer);
 
+    const apiCalls = stub.calls.filter((call) => !call.url.includes("/sessions"));
     expect(ids).toEqual(["1", "2", "3"]);
-    expect(stub.calls[0]?.url).toBe("https://api.tidalhifi.com/v1/albums/42/items");
-    expect(stub.calls[0]?.options?.query).toMatchObject({
+    expect(apiCalls[0]?.url).toBe("https://api.tidalhifi.com/v1/albums/42/items");
+    expect(apiCalls[0]?.options?.query).toMatchObject({
       countryCode: "FR",
       limit: 100,
       offset: 0,
     });
-    expect(stub.calls[1]?.options?.query).toMatchObject({ offset: 100 });
+    expect(apiCalls[1]?.options?.query).toMatchObject({ offset: 100 });
   });
 
   it("includes eps and singles in an artist discography", async () => {
@@ -238,15 +245,66 @@ describe("tidal client", () => {
       },
       "/tmp/streamrip",
     );
-    const stub = makeHttpStub((_url, options) =>
-      options?.query?.["filter"] === "EPSANDSINGLES"
-        ? { items: [{ id: 2 }], totalNumberOfItems: 1 }
-        : { items: [{ id: 1 }], totalNumberOfItems: 1 },
+    const stub = makeHttpStub((url, options) =>
+      url === "https://api.tidal.com/v1/sessions"
+        ? { status: 200, userId: "user", countryCode: "US" }
+        : options?.query?.["filter"] === "EPSANDSINGLES"
+          ? { items: [{ id: 2 }], totalNumberOfItems: 1 }
+          : { items: [{ id: 1 }], totalNumberOfItems: 1 },
     );
 
     const ids = await run(makeClient("tidal", config).getArtistAlbumIds("9"), stub.layer);
 
     expect(ids).toEqual(["1", "2"]);
+  });
+
+  it("adopte le pays de la session Tidal plutôt que celui de la config", async () => {
+    const config = decodeConfig(
+      {
+        tidal: {
+          userId: "user",
+          countryCode: "US",
+          accessToken: "token",
+          refreshToken: "refresh",
+          tokenExpiry: futureExpiry(),
+        },
+      },
+      "/tmp/streamrip",
+    );
+    const stub = makeHttpStub((url) =>
+      url === "https://api.tidal.com/v1/sessions"
+        ? { status: 200, userId: "user", countryCode: "FR" }
+        : { items: [], totalNumberOfItems: 0 },
+    );
+
+    await run(makeClient("tidal", config).getAlbumTrackIds("42"), stub.layer);
+
+    const apiCall = stub.calls.find((call) => !call.url.includes("/sessions"));
+    expect(apiCall?.options?.query).toMatchObject({ countryCode: "FR" });
+  });
+
+  it("refuse une session qui n'appartient pas à l'utilisateur configuré", async () => {
+    const config = decodeConfig(
+      {
+        tidal: {
+          userId: "user",
+          countryCode: "US",
+          accessToken: "token",
+          refreshToken: "refresh",
+          tokenExpiry: futureExpiry(),
+        },
+      },
+      "/tmp/streamrip",
+    );
+    const stub = makeHttpStub((url) =>
+      url === "https://api.tidal.com/v1/sessions"
+        ? { status: 200, userId: "someone-else", countryCode: "FR" }
+        : { items: [], totalNumberOfItems: 0 },
+    );
+
+    await expect(
+      run(makeClient("tidal", config).getAlbumTrackIds("42"), stub.layer),
+    ).rejects.toThrow(/mismatch/);
   });
 });
 

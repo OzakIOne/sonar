@@ -65,7 +65,10 @@ const qobuzAlbum = {
 const makeHttpStub = (source: string, payload: { readonly size: number }, album?: unknown) => {
   const urls: Array<string> = [];
   const shape: HttpClientShape = {
-    get: (url) => Effect.fail(notStubbed(url)),
+    get: (url) =>
+      url.includes("track/getFileUrl")
+        ? Effect.succeed(new Response(null, { status: 200 }))
+        : Effect.fail(notStubbed(url)),
     getText: (url) => Effect.fail(notStubbed(url)),
     post: (url) => Effect.fail(notStubbed(url)),
     postForm: (url) => Effect.fail(notStubbed(url)),
@@ -296,7 +299,7 @@ describe("media pipeline", () => {
 
       const albumFolder = join(
         downloadsFolder,
-        "Fleetwood Mac - Rumours (1977) [flac] [16B-44.1kHz]",
+        "Fleetwood Mac - Rumours (1977) [FLAC] [16B-44.1kHz]",
       );
       expect(result.files).toEqual([join(albumFolder, "03. Fleetwood Mac - Dreams.flac")]);
       await expect(

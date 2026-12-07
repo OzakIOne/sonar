@@ -113,25 +113,29 @@ export class HttpClient extends Context.Service<HttpClient, HttpClientShape>()(
 
         const baseHeaders = { "User-Agent": DEFAULT_USER_AGENT };
 
+        const fetchAttempt = (
+          url: string,
+          init: FetchInit,
+        ): Effect.Effect<Response, HttpClientError> =>
+          Effect.tryPromise({
+            try: () =>
+              fetch(url, {
+                ...init,
+                headers: {
+                  ...baseHeaders,
+                  ...init.headers,
+                },
+              }),
+            catch: (err) =>
+              new HttpClientError({
+                url: url,
+                status: 0,
+                message: err instanceof Error ? err.message : String(err),
+              }),
+          });
+
         const doFetch = (url: string, init: FetchInit): Effect.Effect<Response, HttpClientError> =>
-          rateLimited(
-            Effect.tryPromise({
-              try: () =>
-                fetch(url, {
-                  ...init,
-                  headers: {
-                    ...baseHeaders,
-                    ...init.headers,
-                  },
-                }),
-              catch: (err) =>
-                new HttpClientError({
-                  url: url,
-                  status: 0,
-                  message: err instanceof Error ? err.message : String(err),
-                }),
-            }),
-          );
+          rateLimited(fetchAttempt(url, init));
 
         const ensureOk = (url: string, resp: Response): Effect.Effect<Response, HttpClientError> =>
           resp.ok
@@ -146,6 +150,12 @@ export class HttpClient extends Context.Service<HttpClient, HttpClientShape>()(
               method: "GET",
               headers: options?.headers,
             }),
+            (resp) => ensureOk(url, resp),
+          );
+
+        const getFile = (url: string, headers?: Record<string, string>) =>
+          Effect.flatMap(
+            fetchAttempt(buildUrl(url, undefined), { method: "GET", headers }),
             (resp) => ensureOk(url, resp),
           );
 
@@ -227,7 +237,7 @@ export class HttpClient extends Context.Service<HttpClient, HttpClientShape>()(
           headers?: Record<string, string>,
         ): Effect.Effect<number, HttpClientError> =>
           Effect.gen(function* () {
-            const resp = yield* get(url, headers === undefined ? undefined : { headers });
+            const resp = yield* getFile(url, headers);
             const total = Number(resp.headers.get("content-length") ?? 0);
             const reader = resp.body?.getReader();
             if (reader === undefined) {

@@ -1,10 +1,10 @@
-import { Effect, Schema } from "effect";
+import { Effect, Schema, TxSemaphore } from "effect";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { makeClient, type SourceClient } from "./clients.ts";
 import { effectiveQuality } from "./config.ts";
 import type { DownloadDbShape } from "./database.ts";
-import { downloadArtwork, removeArtworkTempDirs } from "./artwork.ts";
+import { downloadArtwork, removeArtworkTempDir } from "./artwork.ts";
 import { convertFile } from "./converter.ts";
 import { tagFile } from "./tagger.ts";
 import { HttpClient } from "./http-client.ts";
@@ -32,9 +32,15 @@ type Db = DownloadDbShape;
 type Ctx = HttpClient;
 type RipEffect<A> = Effect.Effect<A, unknown, Ctx>;
 
+interface RipState {
+  readonly tempDirs: Array<string>;
+  readonly downloadPermits: TxSemaphore.TxSemaphore;
+}
+
 const EXTRA_RE = /(anniversary|deluxe|live|collector|demo|expanded|remix)/i;
 const REMASTER_RE = /(re)?master(ed)?/i;
 const ESSENCE_RE = /^([^\u0028\u0029\u005B\u005D]+)/;
+const RESOLVE_CHUNK_SIZE = 10;
 
 const readArtistName = (response: unknown): string =>
   typeof response === "object" &&
@@ -59,7 +65,7 @@ const buildFolderPath = (config: StreamripConfig, source: Source, album: AlbumMe
     id: album.info.id,
     albumcomposer: album.albumcomposer,
   });
-  return join(parent, cleanFilepath(formatted));
+  return join(parent, cleanFilepath(formatted, config.filepaths.restrictCharacters));
 };
 
 const buildTrackPath = (
@@ -87,6 +93,7 @@ const downloadSingleTrack = (input: {
   readonly client: SourceClient;
   readonly config: StreamripConfig;
   readonly db: Db;
+  readonly state: RipState;
   readonly trackId: string;
   readonly quality: number;
   readonly rawUrl?: string;
@@ -95,6 +102,7 @@ const downloadSingleTrack = (input: {
   readonly playlistPosition?: number;
   readonly folderOverride?: string;
   readonly artworkOverride?: { readonly embedPath: string | null };
+  readonly forPlaylist?: boolean;
   readonly fromAlbum?: boolean;
 }): RipEffect<DownloadResult> =>
   Effect.gen(function* () {
@@ -138,12 +146,15 @@ const downloadSingleTrack = (input: {
     yield* Effect.promise(() => mkdir(folder, { recursive: true }));
 
     const artwork =
-      input.artworkOverride ??
-      (yield* downloadArtwork({
-        folder,
-        covers: trackMeta.album.covers,
-        config: config.artwork,
-      }));
+      input.artworkOverride === undefined
+        ? yield* downloadArtwork({
+            folder,
+            covers: trackMeta.album.covers,
+            config: config.artwork,
+            forPlaylist: input.forPlaylist === true,
+          })
+        : { embedPath: input.artworkOverride.embedPath, tempDir: null };
+    if (artwork.tempDir !== null) input.state.tempDirs.push(artwork.tempDir);
 
     const downloadable = yield* client
       .getDownloadable(trackId, quality)
@@ -161,9 +172,12 @@ const downloadSingleTrack = (input: {
 
     const downloadPath = buildTrackPath(discFolder, config, trackMeta, downloadable.extension);
 
-    yield* downloadable.download(downloadPath).pipe(
-      Effect.mapError((e) => new MediaError({ message: `Download failed: ${e.message}` })),
-      Effect.retry({ times: 1 }),
+    yield* TxSemaphore.withPermit(
+      input.state.downloadPermits,
+      downloadable.download(downloadPath).pipe(
+        Effect.mapError((e) => new MediaError({ message: `Download failed: ${e.message}` })),
+        Effect.retry({ times: 1 }),
+      ),
     );
 
     let finalPath = downloadPath;
@@ -207,12 +221,13 @@ const downloadAlbum = (input: {
   readonly client: SourceClient;
   readonly config: StreamripConfig;
   readonly db: Db;
+  readonly state: RipState;
   readonly albumId: string;
   readonly quality: number;
   readonly rawUrl?: string;
 }): RipEffect<DownloadResult> =>
   Effect.gen(function* () {
-    const { client, config, db, albumId, quality } = input;
+    const { client, config, db, state, albumId, quality } = input;
     const rawUrl = input.rawUrl ?? "";
 
     const albumMeta = yield* client
@@ -231,6 +246,7 @@ const downloadAlbum = (input: {
       covers: albumMeta.covers,
       config: config.artwork,
     });
+    if (artwork.tempDir !== null) input.state.tempDirs.push(artwork.tempDir);
 
     const downloadBooklets = config.qobuz?.downloadBooklets === true && client.source === "qobuz";
     if (downloadBooklets && albumMeta.booklets.length > 0) {
@@ -260,11 +276,12 @@ const downloadAlbum = (input: {
         client,
         config,
         db,
+        state,
         trackId,
         quality,
         rawUrl,
         albumOverride: albumMeta,
-        artworkOverride: artwork,
+        artworkOverride: { embedPath: artwork.embedPath },
         folderOverride: folder,
         fromAlbum: true,
       }).pipe(
@@ -304,12 +321,13 @@ const downloadPlaylist = (input: {
   readonly client: SourceClient;
   readonly config: StreamripConfig;
   readonly db: Db;
+  readonly state: RipState;
   readonly playlistId: string;
   readonly quality: number;
   readonly rawUrl?: string;
 }): RipEffect<DownloadResult> =>
   Effect.gen(function* () {
-    const { client, config, db, playlistId, quality } = input;
+    const { client, config, db, state, playlistId, quality } = input;
     const rawUrl = input.rawUrl ?? "";
 
     const playlistMeta = yield* client
@@ -320,10 +338,7 @@ const downloadPlaylist = (input: {
         ),
       );
 
-    const folder = join(
-      config.downloadsFolder,
-      cleanFilename(playlistMeta.name, config.filepaths.restrictCharacters),
-    );
+    const folder = join(config.downloadsFolder, cleanFilepath(playlistMeta.name));
     yield* Effect.promise(() => mkdir(folder, { recursive: true }));
 
     const downloadTrack = (trackId: string, position: number) =>
@@ -331,12 +346,14 @@ const downloadPlaylist = (input: {
         client,
         config,
         db,
+        state,
         trackId,
         quality,
         rawUrl,
         playlistName: playlistMeta.name,
         playlistPosition: position,
         folderOverride: folder,
+        forPlaylist: true,
       }).pipe(
         Effect.catch((error) =>
           Effect.gen(function* () {
@@ -449,13 +466,14 @@ const downloadDiscography = (input: {
   readonly client: SourceClient;
   readonly config: StreamripConfig;
   readonly db: Db;
+  readonly state: RipState;
   readonly itemId: string;
   readonly mediaType: "artist" | "label";
   readonly quality: number;
   readonly rawUrl?: string;
 }): RipEffect<DownloadResult> =>
   Effect.gen(function* () {
-    const { client, config, db, itemId, mediaType, quality } = input;
+    const { client, config, db, state, itemId, mediaType, quality } = input;
     const rawUrl = input.rawUrl ?? "";
 
     const albumIds =
@@ -487,21 +505,26 @@ const downloadDiscography = (input: {
         bitDepth: number | null;
         trackCount: number;
       }> = [];
-      for (const albumId of albumIds) {
-        const meta = yield* client
-          .getAlbumMetadata(albumId)
-          .pipe(Effect.catch(() => Effect.succeed(null)));
-        if (meta !== null) {
-          albumDetails.push({
-            id: albumId,
-            title: meta.album,
-            albumartist: meta.albumartist,
-            explicit: meta.info.explicit,
-            samplingRate: meta.info.samplingRate,
-            bitDepth: meta.info.bitDepth,
-            trackCount: meta.tracktotal,
-          });
-        }
+      const resolved = yield* Effect.forEach(
+        albumIds,
+        (albumId) =>
+          client.getAlbumMetadata(albumId).pipe(
+            Effect.map((meta) => ({ id: albumId, meta })),
+            Effect.catch(() => Effect.succeed(null)),
+          ),
+        { concurrency: RESOLVE_CHUNK_SIZE },
+      );
+      for (const entry of resolved) {
+        if (entry === null) continue;
+        albumDetails.push({
+          id: entry.id,
+          title: entry.meta.album,
+          albumartist: entry.meta.albumartist,
+          explicit: entry.meta.info.explicit,
+          samplingRate: entry.meta.info.samplingRate,
+          bitDepth: entry.meta.info.bitDepth,
+          trackCount: entry.meta.tracktotal,
+        });
       }
       const artistName = yield* client.getMetadata(itemId, "artist").pipe(
         Effect.map(readArtistName),
@@ -516,6 +539,7 @@ const downloadDiscography = (input: {
         client,
         config,
         db,
+        state,
         albumId,
         quality,
         rawUrl,
@@ -566,68 +590,87 @@ export const ripMedia = (input: {
   Effect.gen(function* () {
     const client = makeClient(input.source, input.config);
     const quality = effectiveQuality(input.config, input.source, input.quality);
+    const state: RipState = {
+      tempDirs: [],
+      downloadPermits: yield* TxSemaphore.make(Math.max(1, input.config.maxConnections)),
+    };
 
-    switch (input.mediaType) {
-      case "track":
-        return yield* downloadSingleTrack({
-          client,
-          config: input.config,
-          db: input.db,
-          trackId: input.itemId,
-          quality,
-          rawUrl: input.rawUrl,
-          ...(input.playlistName === undefined ? {} : { playlistName: input.playlistName }),
-          ...(input.playlistPosition === undefined
-            ? {}
-            : { playlistPosition: input.playlistPosition }),
-          ...(input.folderOverride === undefined ? {} : { folderOverride: input.folderOverride }),
-        }).pipe(
-          Effect.catch((error) =>
-            Effect.gen(function* () {
-              yield* input.db.markFailed(input.source, "track", input.itemId);
-              return {
-                url: input.rawUrl,
-                source: input.source,
-                mediaType: "track" as const,
-                id: input.itemId,
-                status: "failed" as const,
-                files: [],
-                error: error instanceof MediaError ? error.message : String(error),
-              };
-            }),
-          ),
-        );
-      case "album":
-        return yield* downloadAlbum({
-          client,
-          config: input.config,
-          db: input.db,
-          albumId: input.itemId,
-          quality,
-          rawUrl: input.rawUrl,
-        });
-      case "playlist":
-        return yield* downloadPlaylist({
-          client,
-          config: input.config,
-          db: input.db,
-          playlistId: input.itemId,
-          quality,
-          rawUrl: input.rawUrl,
-        });
-      case "artist":
-      case "label":
-        return yield* downloadDiscography({
-          client,
-          config: input.config,
-          db: input.db,
-          itemId: input.itemId,
-          mediaType: input.mediaType,
-          quality,
-          rawUrl: input.rawUrl,
-        });
-    }
-  }).pipe(Effect.ensuring(removeArtworkTempDirs()));
+    return yield* Effect.gen(function* () {
+      switch (input.mediaType) {
+        case "track":
+          return yield* downloadSingleTrack({
+            client,
+            config: input.config,
+            db: input.db,
+            state,
+            trackId: input.itemId,
+            quality,
+            rawUrl: input.rawUrl,
+            ...(input.playlistName === undefined ? {} : { playlistName: input.playlistName }),
+            ...(input.playlistPosition === undefined
+              ? {}
+              : { playlistPosition: input.playlistPosition }),
+            ...(input.folderOverride === undefined ? {} : { folderOverride: input.folderOverride }),
+            ...(input.playlistName === undefined ? {} : { forPlaylist: true }),
+          }).pipe(
+            Effect.catch((error) =>
+              Effect.gen(function* () {
+                yield* input.db.markFailed(input.source, "track", input.itemId);
+                return {
+                  url: input.rawUrl,
+                  source: input.source,
+                  mediaType: "track" as const,
+                  id: input.itemId,
+                  status: "failed" as const,
+                  files: [],
+                  error: error instanceof MediaError ? error.message : String(error),
+                };
+              }),
+            ),
+          );
+        case "album":
+          return yield* downloadAlbum({
+            client,
+            config: input.config,
+            db: input.db,
+            state,
+            albumId: input.itemId,
+            quality,
+            rawUrl: input.rawUrl,
+          });
+        case "playlist":
+          return yield* downloadPlaylist({
+            client,
+            config: input.config,
+            db: input.db,
+            state,
+            playlistId: input.itemId,
+            quality,
+            rawUrl: input.rawUrl,
+          });
+        case "artist":
+        case "label":
+          return yield* downloadDiscography({
+            client,
+            config: input.config,
+            db: input.db,
+            state,
+            itemId: input.itemId,
+            mediaType: input.mediaType,
+            quality,
+            rawUrl: input.rawUrl,
+          });
+      }
+    }).pipe(
+      Effect.ensuring(
+        Effect.suspend(() =>
+          state.tempDirs.length === 0
+            ? Effect.void
+            : Effect.forEach(state.tempDirs, removeArtworkTempDir).pipe(Effect.asVoid),
+        ),
+      ),
+    );
+  });
 
 export const resolveMedia = (input: {
   readonly source: Source;

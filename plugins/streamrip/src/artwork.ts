@@ -1,7 +1,6 @@
 import { Effect } from "effect";
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import { access, mkdir, rename, rm, unlink } from "node:fs/promises";
+import { access, mkdir, mkdtemp, rename, rm, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -12,14 +11,11 @@ const execFileAsync = promisify(execFile);
 
 const COVER_RANK: Record<CoverSize, number> = { thumbnail: 0, small: 1, large: 2, original: 3 };
 
-const hashUrl = (url: string): string => createHash("sha1").update(url).digest("hex");
+export const makeArtworkTempDir = (): Effect.Effect<string> =>
+  Effect.promise(() => mkdtemp(join(tmpdir(), "streamrip-artwork-")));
 
-export const artworkTempRoot = (): string => join(tmpdir(), "streamrip-artwork");
-
-export const removeArtworkTempDirs = (): Effect.Effect<void> =>
-  Effect.promise(() =>
-    rm(artworkTempRoot(), { recursive: true, force: true }).catch(() => undefined),
-  );
+export const removeArtworkTempDir = (path: string): Effect.Effect<void> =>
+  Effect.promise(() => rm(path, { recursive: true, force: true }).catch(() => undefined));
 
 export const pickCover = (
   covers: ReadonlyArray<CoverEntry>,
@@ -35,7 +31,7 @@ export const pickCover = (
   return sorted[0] ?? null;
 };
 
-const imageWidth = (path: string): Effect.Effect<number> =>
+const imageDimensions = (path: string): Effect.Effect<{ width: number; height: number }> =>
   Effect.promise(async () => {
     const { stdout } = await execFileAsync("ffprobe", [
       "-v",
@@ -43,20 +39,24 @@ const imageWidth = (path: string): Effect.Effect<number> =>
       "-select_streams",
       "v:0",
       "-show_entries",
-      "stream=width",
+      "stream=width,height",
       "-of",
       "csv=p=0",
       path,
     ]);
-    const width = Number.parseInt(stdout.trim(), 10);
-    return Number.isFinite(width) ? width : 0;
-  }).pipe(Effect.catch(() => Effect.succeed(0)));
+    const [width, height] = stdout.trim().split(",");
+    return {
+      width: Number.parseInt(width ?? "", 10) || 0,
+      height: Number.parseInt(height ?? "", 10) || 0,
+    };
+  }).pipe(Effect.catch(() => Effect.succeed({ width: 0, height: 0 })));
 
-const resizeImage = (path: string, maxWidth: number): Effect.Effect<void> => {
-  if (maxWidth <= 0) return Effect.void;
+const resizeImage = (path: string, maxDimension: number): Effect.Effect<void> => {
+  if (maxDimension <= 0) return Effect.void;
   return Effect.gen(function* () {
-    const width = yield* imageWidth(path);
-    if (width === 0 || width <= maxWidth) return;
+    const dimensions = yield* imageDimensions(path);
+    const longest = Math.max(dimensions.width, dimensions.height);
+    if (longest === 0 || longest <= maxDimension) return;
     const temporary = `${path}.resized.jpg`;
     yield* Effect.tryPromise({
       try: () =>
@@ -64,7 +64,7 @@ const resizeImage = (path: string, maxWidth: number): Effect.Effect<void> => {
           "-i",
           path,
           "-vf",
-          `scale=w=${maxWidth}:h=-2`,
+          `scale=${maxDimension}:${maxDimension}:force_original_aspect_ratio=decrease`,
           "-q:v",
           "2",
           "-y",
@@ -83,7 +83,7 @@ const downloadCover = (input: {
   readonly client: HttpClientShape;
   readonly url: string;
   readonly path: string;
-  readonly maxWidth: number;
+  readonly maxDimension: number;
 }): Effect.Effect<string | null> =>
   Effect.gen(function* () {
     const exists = yield* Effect.promise(() =>
@@ -94,7 +94,7 @@ const downloadCover = (input: {
     );
     if (exists) return input.path;
     return yield* input.client.downloadToFile(input.url, input.path).pipe(
-      Effect.flatMap(() => resizeImage(input.path, input.maxWidth)),
+      Effect.flatMap(() => resizeImage(input.path, input.maxDimension)),
       Effect.as(input.path),
       Effect.catch(() =>
         Effect.promise(() => unlink(input.path).catch(() => undefined)).pipe(Effect.as(null)),
@@ -106,24 +106,32 @@ export const downloadArtwork = (input: {
   readonly folder: string;
   readonly covers: ReadonlyArray<CoverEntry>;
   readonly config: StreamripConfig["artwork"];
-}): Effect.Effect<{ embedPath: string | null; savedPath: string | null }, never, HttpClient> =>
+  readonly forPlaylist?: boolean;
+}): Effect.Effect<
+  { embedPath: string | null; savedPath: string | null; tempDir: string | null },
+  never,
+  HttpClient
+> =>
   Effect.gen(function* () {
-    const client = yield* HttpClient;
-    let embedPath: string | null = null;
-    let savedPath: string | null = null;
     if (input.covers.every((cover) => cover.url === null)) {
-      return { embedPath, savedPath };
+      return { embedPath: null, savedPath: null, tempDir: null };
     }
 
-    if (input.config.saveArtwork) {
+    const client = yield* HttpClient;
+    const saveArtwork = input.config.saveArtwork && input.forPlaylist !== true;
+    let saved: string | null = null;
+    let embedded: string | null = null;
+    let tempDir: string | null = null;
+
+    if (saveArtwork) {
       const cover = pickCover(input.covers, "original");
       if (cover?.url != null) {
         yield* Effect.promise(() => mkdir(input.folder, { recursive: true }));
-        savedPath = yield* downloadCover({
+        saved = yield* downloadCover({
           client,
           url: cover.url,
           path: join(input.folder, "cover.jpg"),
-          maxWidth: input.config.savedMaxWidth,
+          maxDimension: input.config.savedMaxWidth,
         });
       }
     }
@@ -131,16 +139,15 @@ export const downloadArtwork = (input: {
     if (input.config.embed) {
       const cover = pickCover(input.covers, input.config.embedSize);
       if (cover?.url != null) {
-        const directory = join(artworkTempRoot(), hashUrl(cover.url));
-        yield* Effect.promise(() => mkdir(directory, { recursive: true }));
-        embedPath = yield* downloadCover({
+        tempDir = yield* makeArtworkTempDir();
+        embedded = yield* downloadCover({
           client,
           url: cover.url,
-          path: join(directory, "cover.jpg"),
-          maxWidth: input.config.embedMaxWidth,
+          path: join(tempDir, "cover.jpg"),
+          maxDimension: input.config.embedMaxWidth,
         });
       }
     }
 
-    return { embedPath, savedPath };
+    return { embedPath: embedded, savedPath: saved, tempDir };
   });

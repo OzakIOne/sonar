@@ -148,7 +148,7 @@ export const albumFromQobuz = (resp: unknown): AlbumMetadata => {
   const info: AlbumInfo = {
     id: asId(safeGet(resp, "qobuz_id") ?? safeGet(resp, "id")),
     quality: getQualityId(bitDepth, samplingRate),
-    container: samplingRate !== null && bitDepth !== null ? "flac" : "mp3",
+    container: samplingRate !== null && bitDepth !== null ? "FLAC" : "MP3",
     label: asStringOrNull(
       typeof safeGet(resp, "label") === "object" && safeGet(resp, "label") !== null
         ? safeGet(resp, "label", "name")
@@ -180,7 +180,7 @@ export const albumFromDeezer = (resp: unknown): AlbumMetadata => {
   const info: AlbumInfo = {
     id: asString(safeGet(resp, "id")),
     quality: 2,
-    container: "flac",
+    container: "FLAC",
     label: asStringOrNull(safeGet(resp, "label")),
     explicit: asBool(safeGet(resp, "parental_warning")) || asBool(safeGet(resp, "explicit_lyrics")),
     samplingRate: 44.1,
@@ -210,13 +210,14 @@ export const albumFromDeezer = (resp: unknown): AlbumMetadata => {
   };
 };
 
-export const albumFromTidal = (resp: unknown): AlbumMetadata => {
+export const albumFromTidal = (resp: unknown): AlbumMetadata | null => {
+  if (!asBool(safeGet(resp, "allowStreaming"), false)) return null;
   const { quality, bitDepth, samplingRate } = tidalQuality(resp);
   const artists = unknownArray(safeGet(resp, "artists"));
   const info: AlbumInfo = {
     id: asString(safeGet(resp, "id")),
     quality,
-    container: "flac",
+    container: "MP4",
     label: null,
     explicit: asBool(safeGet(resp, "explicit")),
     samplingRate,
@@ -245,7 +246,7 @@ export const albumFromSoundcloud = (resp: unknown): AlbumMetadata => {
   const info: AlbumInfo = {
     id: asString(safeGet(resp, "id")),
     quality: 0,
-    container: "mp3",
+    container: "MP3",
     label: asStringOrNull(safeGet(resp, "label_name")),
     explicit: asBool(safeGet(resp, "publisher_metadata", "explicit")),
     samplingRate: null,
@@ -278,7 +279,7 @@ const albumFromTidalTrack = (resp: unknown): AlbumMetadata => {
   const info: AlbumInfo = {
     id: asString(safeGet(resp, "id")),
     quality,
-    container: "flac",
+    container: "MP4",
     label: null,
     explicit: asBool(safeGet(resp, "explicit")),
     samplingRate,
@@ -375,6 +376,7 @@ export const trackFromDeezer = (album: AlbumMetadata, resp: unknown): TrackMetad
 };
 
 export const trackFromTidal = (album: AlbumMetadata, resp: unknown): TrackMetadata | null => {
+  if (!asBool(safeGet(resp, "allowStreaming"), false)) return null;
   const { quality, bitDepth, samplingRate } = tidalQuality(resp);
   const version = asStringOrNull(safeGet(resp, "version"));
   const baseTitle = asString(safeGet(resp, "title")).trim();
@@ -418,10 +420,10 @@ export const trackFromSoundcloud = (album: AlbumMetadata, resp: unknown): TrackM
     album,
     artist: asString(safeGet(resp, "user", "username"), "Unknown"),
     tracknumber: 1,
-    discnumber: 1,
+    discnumber: 0,
     composer: null,
-    isrc: null,
-    lyrics: asStringOrNull(safeGet(resp, "description")),
+    isrc: asStringOrNull(safeGet(resp, "publisher_metadata", "isrc")),
+    lyrics: null,
   };
 };
 
@@ -456,13 +458,18 @@ export const albumTrackIds = (source: Source, resp: unknown): ReadonlyArray<stri
 };
 
 export const playlistFromResp = (source: Source, id: string, resp: unknown): PlaylistMetadata => {
-  const tracks =
+  const rawTracks =
     source === "deezer"
       ? safeGet(resp, "tracks", "data")
       : (safeGet(resp, "tracks", "items") ?? safeGet(resp, "tracks") ?? safeGet(resp, "items"));
-  const trackIds = Array.isArray(tracks)
-    ? tracks.map((t) => asString(safeGet(t, "id"))).filter((id) => id.length > 0)
-    : [];
+  const tracks = Array.isArray(rawTracks) ? rawTracks : [];
+  const playable =
+    source === "qobuz"
+      ? tracks.filter((track) => asBool(safeGet(track, "streamable"), false))
+      : tracks;
+  const trackIds = playable
+    .map((track) => asString(safeGet(track, "id")))
+    .filter((trackId) => trackId.length > 0);
   return {
     id,
     name: asString(safeGet(resp, "title") ?? safeGet(resp, "name"), "Unknown Playlist"),

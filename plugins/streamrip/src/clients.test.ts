@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { Effect, Layer } from "effect";
+import { TestClock } from "effect/testing";
 import {
   HttpClient,
   HttpClientError,
   type HttpClientShape,
   type HttpRequestOptions,
 } from "./http-client.ts";
-import { makeClient } from "./clients.ts";
+import { ClientRegistry, makeClient } from "./clients.ts";
 import { decodeConfigResult } from "./config.ts";
+import { getQobuzFormatId, makeRequestSig } from "./qobuz-spoofer.ts";
 import type { StreamripConfig } from "./types.ts";
+
+const FIXED_NOW = 1_767_225_600_000;
 
 interface Call {
   readonly url: string;
@@ -24,6 +28,7 @@ const makeHttpStub = (
   getHandler?: (url: string, options?: HttpRequestOptions) => Response | HttpClientError,
   postHandler?: (url: string, body: unknown) => unknown,
   textHandler?: (url: string) => string | HttpClientError,
+  postFormHandler?: (url: string, params: Record<string, string>) => Response | HttpClientError,
 ) => {
   const calls: Array<Call> = [];
   const record = (url: string, options?: HttpRequestOptions): unknown => {
@@ -55,7 +60,11 @@ const makeHttpStub = (
       return result instanceof HttpClientError ? Effect.fail(result) : Effect.succeed(result);
     },
     post: (url) => Effect.fail(notFound(url)),
-    postForm: (url) => Effect.fail(notFound(url)),
+    postForm: (url, params) => {
+      if (postFormHandler === undefined) return Effect.fail(notFound(url));
+      const result = postFormHandler(url, params);
+      return result instanceof HttpClientError ? Effect.fail(result) : Effect.succeed(result);
+    },
     postJsonValue: (url, body, options) => {
       calls.push(options === undefined ? { url, body } : { url, options, body });
       const result = postHandler === undefined ? handler(url, options) : postHandler(url, body);
@@ -75,19 +84,28 @@ const makeHtmlStub = (html: string) =>
     () => html,
   );
 
+const withFrozenClock = <A, E>(
+  effect: Effect.Effect<A, E, HttpClient>,
+  layer: Layer.Layer<HttpClient>,
+): Effect.Effect<A, E> =>
+  Effect.provide(
+    TestClock.setTime(FIXED_NOW).pipe(Effect.andThen(effect)),
+    Layer.merge(layer, TestClock.layer()),
+  );
+
 const run = <A>(effect: Effect.Effect<A, unknown, HttpClient>, layer: Layer.Layer<HttpClient>) =>
-  Effect.runPromise(Effect.provide(effect, layer));
+  Effect.runPromise(withFrozenClock(effect, layer));
 
 const failureOf = (
   effect: Effect.Effect<unknown, unknown, HttpClient>,
   layer: Layer.Layer<HttpClient>,
 ) =>
-  Effect.runPromise(Effect.provide(effect, layer)).then(
+  run(effect, layer).then(
     () => null,
     (error: { message: string }) => error,
   );
 
-const futureExpiry = (): string => String(Math.floor(Date.now() / 1000) + 100_000);
+const futureExpiry = (): string => String(FIXED_NOW / 1000 + 100_000);
 
 const configOf = (raw: Record<string, unknown>): StreamripConfig => {
   const result = decodeConfigResult(raw, "/tmp/streamrip");
@@ -95,8 +113,12 @@ const configOf = (raw: Record<string, unknown>): StreamripConfig => {
   return result.config;
 };
 
-const qobuzConfig = (overrides: Record<string, unknown> = {}) =>
+const qobuzConfig = (
+  overrides: Record<string, unknown> = {},
+  configOverrides: Record<string, unknown> = {},
+) =>
   configOf({
+    ...configOverrides,
     qobuz: {
       useAuthToken: true,
       emailOrUserId: "user",
@@ -119,6 +141,28 @@ const qobuzLoginResponse = (): Response =>
 
 const qobuzCalls = (calls: ReadonlyArray<Call>, path: string): ReadonlyArray<Call> =>
   calls.filter((call) => call.url === `${QOBUZ_API}/${path}`);
+
+const qobuzFileStub = (availability: (formatId: string) => unknown) => {
+  const formats: Array<string> = [];
+  const stub = makeHttpStub(
+    (_url, options) => {
+      const formatId = String(options?.query?.["format_id"] ?? "");
+      if (formatId.length === 0) return { tracks: { items: [] } };
+      formats.push(formatId);
+      return availability(formatId);
+    },
+    () => new Response("{}", { status: 200 }),
+    qobuzLoginPayload,
+  );
+  return { formats, calls: stub.calls, layer: stub.layer };
+};
+
+const qobuzPageCapStub = () =>
+  makeHttpStub(
+    () => ({ tracks: { items: [], total: 500 * 41 } }),
+    () => qobuzLoginResponse(),
+    qobuzLoginPayload,
+  );
 
 describe("qobuz client", () => {
   it("sends album_id as a query parameter, never as a header", async () => {
@@ -291,6 +335,74 @@ describe("qobuz client", () => {
       limit: 500,
       offset: 0,
     });
+  });
+
+  it("descend la qualité de 4 à 2 quand le format demandé est refusé", async () => {
+    const stub = qobuzFileStub((formatId) =>
+      formatId === "6" ? { url: "https://cdn.example/flac" } : { restrictions: [{ code: "1" }] },
+    );
+
+    const downloadable = await run(
+      makeClient("qobuz", qobuzConfig()).getDownloadable("7", 4),
+      stub.layer,
+    );
+
+    expect(stub.formats).toEqual(["27", "7", "6"]);
+    expect(downloadable.url).toBe("https://cdn.example/flac");
+    expect(downloadable.extension).toBe("flac");
+  });
+
+  it("échoue seulement quand aucune variante ne convient", async () => {
+    const stub = qobuzFileStub(() => ({ restrictions: [{ code: "2" }] }));
+
+    const error = await failureOf(
+      makeClient("qobuz", qobuzConfig()).getDownloadable("7", 4),
+      stub.layer,
+    );
+
+    expect(error?.message).toBe("Restricted: 2");
+    expect(stub.formats).toEqual(["27", "7", "6"]);
+  });
+
+  it("n'essaie aucune variante quand le fallback est désactivé", async () => {
+    const stub = qobuzFileStub(() => ({ restrictions: [{ code: "1" }] }));
+
+    const error = await failureOf(
+      makeClient("qobuz", qobuzConfig({}, { lowerQualityIfNotAvailable: false })).getDownloadable(
+        "7",
+        4,
+      ),
+      stub.layer,
+    );
+
+    expect(error?.message).toBe("Restricted: 1");
+    expect(stub.formats).toEqual(["27"]);
+  });
+
+  it("signe la demande de fichier avec l'instant de l'horloge", async () => {
+    const stub = qobuzFileStub(() => ({ url: "https://cdn.example/flac" }));
+    const timestamp = FIXED_NOW / 1000;
+
+    await run(makeClient("qobuz", qobuzConfig()).getDownloadable("7", 2), stub.layer);
+
+    const fileCall = stub.calls.find((call) => call.url === `${QOBUZ_API}/track/getFileUrl`);
+    expect(fileCall?.options?.query).toMatchObject({
+      format_id: getQobuzFormatId(2),
+      request_ts: timestamp,
+      request_sig: makeRequestSig("7", getQobuzFormatId(2), timestamp, "secret"),
+    });
+  });
+
+  it("refuse de dépasser le plafond de pages d'un album", async () => {
+    const stub = qobuzPageCapStub();
+
+    const error = await failureOf(
+      makeClient("qobuz", qobuzConfig()).getAlbumTrackIds("7"),
+      stub.layer,
+    );
+
+    expect(error?.message).toContain("exceeded 40 pages");
+    expect(qobuzCalls(stub.calls, "album/get")).toHaveLength(1);
   });
 });
 
@@ -466,6 +578,22 @@ describe("deezer client", () => {
 
     expect(error?.message).toContain("exceeded 40 pages");
     expect(stub.calls).toHaveLength(40);
+  });
+
+  it("refuse une page suivante servie par un autre hôte", async () => {
+    const config = configOf({ deezer: { arl: "arl" } });
+    const first = "https://api.deezer.com/artist/9/albums";
+    const stub = makeHttpStub((url) =>
+      url === first
+        ? { data: [{ id: 1 }], total: 600, next: "https://evil.test/collect?session=1" }
+        : { data: [{ id: 2 }], total: 600 },
+    );
+
+    const error = await failureOf(makeClient("deezer", config).getArtistAlbumIds("9"), stub.layer);
+
+    expect(error?.message).toContain("api.deezer.com");
+    expect(stub.calls.map((call) => new URL(call.url).host)).toEqual(["api.deezer.com"]);
+    expect(stub.calls.map((call) => call.options?.headers?.["Cookie"])).toEqual(["arl=arl"]);
   });
 
   it("plafonne la recherche à sa taille de page", async () => {
@@ -716,6 +844,61 @@ describe("tidal client", () => {
     expect(error?.message).toBe("denied");
     expect(stub.calls).toEqual(["HI_RES"]);
   });
+
+  it("ramène la qualité demandée au plafond du fournisseur", async () => {
+    const stub = tidalPlaybackStub(() => ({ manifest: manifestFor("flac") }));
+
+    const downloadable = await run(
+      makeClient("tidal", tidalConfig({ lowerQualityIfNotAvailable: false })).getDownloadable(
+        "7",
+        4,
+      ),
+      stub.layer,
+    );
+
+    expect(downloadable.url).toBe("https://cdn.example/flac");
+    expect(stub.calls).toEqual(["HI_RES"]);
+  });
+
+  it("juge l'expiration du jeton Tidal avec l'horloge", async () => {
+    const refreshes: Array<string> = [];
+    const stub = makeHttpStub(
+      (url) =>
+        url === "https://api.tidal.com/v1/sessions"
+          ? { status: 200, userId: "user", countryCode: "FR" }
+          : { items: [], totalNumberOfItems: 0 },
+      undefined,
+      undefined,
+      undefined,
+      () => {
+        refreshes.push("refresh");
+        return new Response(JSON.stringify({ access_token: "fresh", expires_in: 100_000 }), {
+          status: 200,
+        });
+      },
+    );
+    const config = configOf({
+      tidal: {
+        userId: "user",
+        countryCode: "FR",
+        accessToken: "token",
+        refreshToken: "refresh",
+        tokenExpiry: "0",
+      },
+    });
+    const client = makeClient("tidal", config);
+
+    await run(
+      Effect.gen(function* () {
+        yield* client.getAlbumTrackIds("42");
+        yield* TestClock.adjust("20000 seconds");
+        yield* client.getAlbumTrackIds("42");
+      }),
+      stub.layer,
+    );
+
+    expect(refreshes).toHaveLength(2);
+  });
 });
 
 describe("soundcloud client", () => {
@@ -735,5 +918,40 @@ describe("soundcloud client", () => {
     expect(downloadable.url).toBe("https://cdn.example/track.mp3");
     expect(downloadable.extension).toBe("mp3");
     expect(stub.calls[0]?.url).toBe(transcoding);
+  });
+
+  it("lit les pages suivantes de la recherche", async () => {
+    const config = configOf({ soundcloud: { clientId: "client", appVersion: "1234" } });
+    const first = "https://api-v2.soundcloud.com/search/tracks";
+    const next = `${first}?q=blue&limit=50&offset=50&linked_partitioning=1`;
+    const stub = makeHttpStub((url) =>
+      url === next
+        ? { collection: [{ id: "2", title: "B" }], next_href: null }
+        : { collection: [{ id: "1", title: "A" }], next_href: next },
+    );
+
+    const results = await run(
+      makeClient("soundcloud", config).search("track", "blue", 50),
+      stub.layer,
+    );
+
+    expect(stub.calls.map((call) => call.url)).toEqual([first, next]);
+    expect(results.map((result) => result.title)).toEqual(["A", "B"]);
+  });
+});
+
+describe("client registry", () => {
+  it("garde un client par source pour la durée du run", async () => {
+    const reused = await Effect.runPromise(
+      Effect.provide(
+        Effect.gen(function* () {
+          const registry = yield* ClientRegistry;
+          return registry.getClient("qobuz") === registry.getClient("qobuz");
+        }),
+        ClientRegistry.Live(qobuzConfig()),
+      ),
+    );
+
+    expect(reused).toBe(true);
   });
 });

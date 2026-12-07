@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect";
+import { Clock, Effect, Schema } from "effect";
 import { HttpClient, HttpClientError } from "./http-client.ts";
 
 export class SpooferError extends Schema.TaggedError<SpooferError>()("SpooferError", {
@@ -110,11 +110,17 @@ export interface SecretProbe {
   readonly userAuthToken: string;
 }
 
-export const testSecret = (probe: SecretProbe) =>
+const discardBody = (response: Response): Effect.Effect<{ status: number }> =>
+  Effect.tryPromise({
+    try: () => response.body?.cancel() ?? Promise.resolve(),
+    catch: () => undefined,
+  }).pipe(Effect.ignore, Effect.as({ status: response.status }));
+
+export const testSecret = (probe: SecretProbe, now: number) =>
   Effect.gen(function* () {
     const client = yield* HttpClient;
     const formatId = getQobuzFormatId(probe.quality);
-    const ts = Math.floor(Date.now() / 1000);
+    const ts = Math.floor(now / 1000);
     const sig = makeRequestSig(probe.trackId, formatId, ts, probe.secret);
     const url = `https://www.qobuz.com/api.json/0.2/track/getFileUrl?track_id=${probe.trackId}&format_id=${formatId}&intent=stream&request_ts=${ts}&request_sig=${sig}`;
     const result = yield* client
@@ -125,11 +131,7 @@ export const testSecret = (probe: SecretProbe) =>
         },
       })
       .pipe(
-        Effect.flatMap((response) =>
-          Effect.promise(async () => {
-            await response.body?.cancel().catch(() => undefined);
-          }).pipe(Effect.as({ status: response.status })),
-        ),
+        Effect.flatMap(discardBody),
         Effect.catch((err: unknown) =>
           err instanceof HttpClientError
             ? Effect.succeed({ status: err.status })
@@ -146,16 +148,20 @@ export const getValidSecret = (
   session: { readonly appId: string; readonly userAuthToken: string },
 ) =>
   Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
     const results = yield* Effect.forEach(
       secrets,
       (secret) =>
-        testSecret({
-          trackId: "19512574",
-          quality: 4,
-          secret,
-          appId: session.appId,
-          userAuthToken: session.userAuthToken,
-        }),
+        testSecret(
+          {
+            trackId: "19512574",
+            quality: 4,
+            secret,
+            appId: session.appId,
+            userAuthToken: session.userAuthToken,
+          },
+          now,
+        ),
       { concurrency: secrets.length },
     );
     const working = results.filter((s): s is string => s !== null);

@@ -1,5 +1,4 @@
 import { Effect, Result, Schedule, Schema } from "effect";
-import { DownloadDb, type DownloadDbError } from "./database.ts";
 import { HttpClient, isRetryableStatus, type HttpClientError } from "./http-client.ts";
 import { makeClient, type SourceClient } from "./clients.ts";
 import type { SearchResultItem, Source, StreamripConfig } from "./types.ts";
@@ -29,9 +28,8 @@ export interface LastfmResolution {
 
 const TRACK_CLASS = "playlisting-playlist-item__track-name";
 const ARTIST_CLASS = "playlisting-playlist-item__artist-name";
-const TAG_RE = /<[^>]*>/g;
-const CLASS_ATTRIBUTE_RE = /(?:^|\s)class="([^"]*)"/;
-const TITLE_ATTRIBUTE_RE = /(?:^|\s)title="([^"]*)"/;
+const TAG_RE = /<([a-zA-Z][-\w]*)\b([^>]*)>/g;
+const ATTRIBUTE_RE = /([a-zA-Z_:][-\w:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 const H1_RE = /<h1[^>]*class="[^"]*playlisting-playlist-header-title[^"]*"[^>]*>([^<]+)<\/h1>/;
 const PAGINATION_RE = /href="(\?page=\d+)"/g;
 const ENTITY_RE = /&(#[0-9]+|#x[0-9a-fA-F]+|[a-zA-Z]+);/g;
@@ -68,19 +66,92 @@ export const decodeHtmlEntities = (value: string): string =>
 
 type ItemField = "title" | "artist";
 
-const fieldOf = (tag: string): ItemField | null => {
-  const className = CLASS_ATTRIBUTE_RE.exec(tag)?.[1];
-  if (className === undefined) return null;
-  if (className.includes(TRACK_CLASS)) return "title";
-  if (className.includes(ARTIST_CLASS)) return "artist";
+interface Attribute {
+  readonly name: string;
+  readonly value: string;
+}
+
+const attributesOf = (source: string): ReadonlyArray<Attribute> => {
+  const attributes: Attribute[] = [];
+  for (const match of source.matchAll(ATTRIBUTE_RE)) {
+    attributes.push({ name: (match[1] ?? "").toLowerCase(), value: match[2] ?? match[3] ?? "" });
+  }
+  return attributes;
+};
+
+const attributeOf = (attributes: ReadonlyArray<Attribute>, name: string): string | null => {
+  const found = attributes.find((attribute) => attribute.name === name);
+  return found === undefined ? null : found.value;
+};
+
+const FIELD_CLASSES: ReadonlyArray<readonly [string, ItemField]> = [
+  [TRACK_CLASS, "title"],
+  [ARTIST_CLASS, "artist"],
+];
+
+const fieldOf = (attributes: ReadonlyArray<Attribute>): ItemField | null => {
+  const classes = (attributeOf(attributes, "class") ?? "").split(/\s+/);
+  const found = FIELD_CLASSES.find(([className]) => classes.includes(className));
+  return found === undefined ? null : found[1];
+};
+
+const textOf = (value: string): string | null => {
+  const text = decodeHtmlEntities(value).replace(/\s+/g, " ").trim();
+  return text.length === 0 ? null : text;
+};
+
+const nestedTitle = (inner: string): string | null => {
+  for (const tag of inner.matchAll(TAG_RE)) {
+    const title = attributeOf(attributesOf(tag[2] ?? ""), "title");
+    if (title !== null) return title;
+  }
   return null;
 };
 
-const titleOf = (tag: string): string | null => {
-  const raw = TITLE_ATTRIBUTE_RE.exec(tag)?.[1];
-  if (raw === undefined) return null;
-  const decoded = decodeHtmlEntities(raw).trim();
-  return decoded.length === 0 ? null : decoded;
+const cellValueOf = (html: string, lower: string, tag: RegExpExecArray): string | null => {
+  const ownTitle = attributeOf(attributesOf(tag[2] ?? ""), "title");
+  if (ownTitle !== null) return textOf(ownTitle);
+
+  const openEnd = tag.index + tag[0].length;
+  const closeAt = lower.indexOf(`</${(tag[1] ?? "").toLowerCase()}>`, openEnd);
+  const inner = html.slice(openEnd, closeAt === -1 ? html.length : closeAt);
+  const nested = nestedTitle(inner);
+  return textOf(nested ?? inner.replace(TAG_RE, " "));
+};
+
+interface PageTracks {
+  readonly tracks: ReadonlyArray<LastfmTrack>;
+  readonly unpaired: ReadonlyArray<string>;
+}
+
+const pairTracks = (html: string): PageTracks => {
+  const lower = html.toLowerCase();
+  const tracks: LastfmTrack[] = [];
+  const unpaired: string[] = [];
+  let pendingTitle: string | null = null;
+
+  for (const tag of html.matchAll(TAG_RE)) {
+    const field = fieldOf(attributesOf(tag[2] ?? ""));
+    if (field === null) continue;
+    const value = cellValueOf(html, lower, tag);
+    if (value === null) {
+      unpaired.push(`<${field}> without a title attribute or text`);
+      continue;
+    }
+    if (field === "title") {
+      if (pendingTitle !== null) unpaired.push(pendingTitle);
+      pendingTitle = value;
+      continue;
+    }
+    if (pendingTitle === null) {
+      unpaired.push(value);
+      continue;
+    }
+    tracks.push({ title: pendingTitle, artist: value });
+    pendingTitle = null;
+  }
+  if (pendingTitle !== null) unpaired.push(pendingTitle);
+  return { tracks, unpaired };
 };
 
 const unpairedError = (pageUrl: string, unpaired: ReadonlyArray<string>): LastfmError =>
@@ -91,37 +162,40 @@ const unpairedError = (pageUrl: string, unpaired: ReadonlyArray<string>): Lastfm
 const parseLastfmPage = (
   html: string,
   pageUrl: string,
-): Effect.Effect<ReadonlyArray<LastfmTrack>, LastfmError> =>
-  Effect.gen(function* () {
-    const tracks: LastfmTrack[] = [];
-    const unpaired: string[] = [];
-    let pendingTitle: string | null = null;
+): Effect.Effect<ReadonlyArray<LastfmTrack>, LastfmError> => {
+  const parsed = pairTracks(html);
+  return parsed.unpaired.length > 0
+    ? Effect.fail(unpairedError(pageUrl, parsed.unpaired))
+    : Effect.succeed(parsed.tracks);
+};
 
-    for (const tag of html.matchAll(TAG_RE)) {
-      const field = fieldOf(tag[0]);
-      if (field === null) continue;
-      const value = titleOf(tag[0]);
-      if (value === null) {
-        unpaired.push(`<${field}> without a title attribute`);
-        continue;
-      }
-      if (field === "title") {
-        if (pendingTitle !== null) unpaired.push(pendingTitle);
-        pendingTitle = value;
-        continue;
-      }
-      if (pendingTitle === null) {
-        unpaired.push(value);
-        continue;
-      }
-      tracks.push({ title: pendingTitle, artist: value });
-      pendingTitle = null;
-    }
-    if (pendingTitle !== null) unpaired.push(pendingTitle);
+const entryKeyOf = (track: LastfmTrack): string => `${track.title}\u0000${track.artist}`;
 
-    if (unpaired.length > 0) return yield* Effect.fail(unpairedError(pageUrl, unpaired));
-    return tracks;
-  });
+const addsNewEntry = (
+  seen: ReadonlyMap<string, number>,
+  pageTracks: ReadonlyArray<LastfmTrack>,
+): boolean => {
+  const remaining = new Map(seen);
+  for (const track of pageTracks) {
+    const key = entryKeyOf(track);
+    const count = remaining.get(key) ?? 0;
+    if (count === 0) return true;
+    remaining.set(key, count - 1);
+  }
+  return false;
+};
+
+const recordEntries = (seen: Map<string, number>, pageTracks: ReadonlyArray<LastfmTrack>): void => {
+  for (const track of pageTracks) {
+    const key = entryKeyOf(track);
+    seen.set(key, (seen.get(key) ?? 0) + 1);
+  }
+};
+
+const advertisedPages = (html: string): ReadonlyArray<number> =>
+  [...html.matchAll(PAGINATION_RE)]
+    .map((page) => Number((page[1] ?? "").replace("?page=", "")))
+    .filter((page) => Number.isInteger(page) && page > 0);
 
 export const scrapeLastfmPlaylist = (
   url: string,
@@ -142,16 +216,15 @@ export const scrapeLastfmPlaylist = (
 
     let name = "Last.fm Playlist";
     const tracks: LastfmTrack[] = [];
+    const seen = new Map<string, number>();
     const baseUrl = url.split("?")[0] ?? url;
     let pageNo = 1;
     let lastPage = 1;
     let currentUrl: string | null = url;
     const seenPages = new Set<string>();
-    const seenTracks = new Set<string>();
 
-    while (currentUrl !== null && !seenPages.has(currentUrl) && tracks.length < MAX_TRACKS) {
+    while (currentUrl !== null && !seenPages.has(currentUrl)) {
       seenPages.add(currentUrl);
-      const pageStart = tracks.length;
       const html: string = yield* fetchPage(currentUrl);
 
       if (name === "Last.fm Playlist") {
@@ -159,20 +232,32 @@ export const scrapeLastfmPlaylist = (
         if (h1?.[1] !== undefined) name = decodeHtmlEntities(h1[1]).trim();
       }
 
-      for (const track of yield* parseLastfmPage(html, currentUrl)) {
-        const key = `${track.title}\u0000${track.artist}`;
-        if (seenTracks.has(key)) continue;
-        seenTracks.add(key);
-        tracks.push(track);
+      const pageTracks = yield* parseLastfmPage(html, currentUrl);
+
+      const advertised = advertisedPages(html);
+      if (advertised.length > 0) lastPage = Math.max(lastPage, ...advertised);
+      const hasNextPage = pageNo < lastPage;
+
+      if (hasNextPage && !addsNewEntry(seen, pageTracks)) {
+        return yield* Effect.fail(
+          new LastfmError({
+            message: `Last.fm playlist ${currentUrl} lists no new track but announces page ${lastPage}; refusing to return a truncated or looping playlist`,
+          }),
+        );
       }
 
-      const advertised = [...html.matchAll(PAGINATION_RE)]
-        .map((page) => Number((page[1] ?? "").replace("?page=", "")))
-        .filter((page) => Number.isInteger(page) && page > 0);
-      if (advertised.length > 0) lastPage = Math.max(lastPage, ...advertised);
-      if (tracks.length === pageStart) lastPage = pageNo;
+      tracks.push(...pageTracks);
+      recordEntries(seen, pageTracks);
 
-      if (pageNo < lastPage) {
+      if (hasNextPage && tracks.length >= MAX_TRACKS) {
+        return yield* Effect.fail(
+          new LastfmError({
+            message: `Last.fm playlist ${url} advertised more pages after ${tracks.length} tracks; refusing to return a truncated playlist`,
+          }),
+        );
+      }
+
+      if (hasNextPage) {
         pageNo += 1;
         currentUrl = `${baseUrl}?page=${pageNo}`;
       } else {
@@ -184,13 +269,6 @@ export const scrapeLastfmPlaylist = (
       return yield* Effect.fail(
         new LastfmError({
           message: "No tracks found in last.fm playlist (page structure may have changed)",
-        }),
-      );
-    }
-    if (tracks.length >= MAX_TRACKS && currentUrl !== null) {
-      return yield* Effect.fail(
-        new LastfmError({
-          message: `Last.fm playlist ${url} advertised more pages after ${tracks.length} tracks; refusing to return a truncated playlist`,
         }),
       );
     }
@@ -300,8 +378,8 @@ export const searchLastfmTracks = (input: {
     resolved: ReadonlyArray<LastfmResolution>;
     failures: ReadonlyArray<LastfmFailure>;
   },
-  LastfmError | DownloadDbError,
-  HttpClient | DownloadDb
+  LastfmError,
+  HttpClient
 > =>
   Effect.gen(function* () {
     const playlist = yield* scrapeLastfmPlaylist(input.playlistUrl);
@@ -315,7 +393,6 @@ export const searchLastfmTracks = (input: {
       fallbackSource === undefined
         ? null
         : { client: makeClient(fallbackSource, input.config), source: fallbackSource };
-    const db = yield* DownloadDb;
 
     const resolutions = yield* Effect.forEach(
       playlist.tracks,
@@ -325,12 +402,6 @@ export const searchLastfmTracks = (input: {
     const resolved = resolutions.map((resolution) => resolution.entry);
     const failures = resolutions.flatMap((resolution) =>
       resolution.ok ? [] : [resolution.failure],
-    );
-
-    yield* Effect.forEach(
-      failures,
-      (failure) => db.markFailed({ source: failure.source, mediaType: "track", id: failure.query }),
-      { discard: true },
     );
 
     if (failures.length === resolved.length) {
@@ -351,8 +422,8 @@ export const lastfmToDownloadIds = (
   fallbackSource?: Source,
 ): Effect.Effect<
   { name: string; tracks: ReadonlyArray<{ id: string; source: Source }>; failed: number },
-  LastfmError | DownloadDbError,
-  HttpClient | DownloadDb
+  LastfmError,
+  HttpClient
 > =>
   Effect.gen(function* () {
     const primary: Source =

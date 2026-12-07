@@ -12,12 +12,30 @@ const truncateBytes = (value: string, maxBytes: number): string => {
   return result;
 };
 
-// A name made only of characters that `restrict` removes keeps its own text: Unknown
-// means "nothing usable came in", not "sanitising emptied the value".
-const restrictToAscii = (value: string): string => {
-  const ascii = value.replace(/[^\x20-\x7E]/g, "");
-  return ascii === "" ? value : ascii;
-};
+// NFD leaves these undecoded, so they need a written-out replacement.
+const ASCII_FOLDS: ReadonlyArray<readonly [string, string]> = [
+  ["ß", "ss"],
+  ["æ", "ae"],
+  ["Æ", "AE"],
+  ["œ", "oe"],
+  ["Œ", "OE"],
+  ["ø", "o"],
+  ["Ø", "O"],
+  ["ł", "l"],
+  ["Ł", "L"],
+  ["đ", "d"],
+  ["Đ", "D"],
+  ["ð", "d"],
+  ["Ð", "D"],
+  ["þ", "th"],
+  ["Þ", "Th"],
+];
+
+const fold = (value: string): string =>
+  ASCII_FOLDS.reduce((folded, [from, to]) => folded.replaceAll(from, to), value);
+
+const restrictToAscii = (value: string): string =>
+  fold(value.normalize("NFD").replace(/\p{Diacritic}/gu, "")).replace(/[^\x20-\x7E]/g, "");
 
 export const cleanFilename = (name: string, restrict = false): string => {
   const cleaned = name.replace(/[/\\?%*:|"<>]/g, "_").trim();
@@ -25,6 +43,7 @@ export const cleanFilename = (name: string, restrict = false): string => {
   const undotted = cleaned.replace(/^\.+/, "").replace(/\.+$/, "");
   if (undotted === "") return "Unknown";
   const restricted = restrict ? restrictToAscii(undotted) : undotted;
+  if (restricted === "") return "Unknown";
   return truncateBytes(restricted, MAX_NAME_BYTES);
 };
 

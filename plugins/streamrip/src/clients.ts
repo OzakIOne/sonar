@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Result, Schema } from "effect";
+import { Clock, Context, Effect, Layer, Result, Schema } from "effect";
 import { HttpClient, HttpClientError, type QueryValue } from "./http-client.ts";
 import {
   albumFromDeezer,
@@ -85,14 +85,21 @@ export interface SourceClient {
 const QOBUZ_BASE = "https://www.qobuz.com/api.json/0.2";
 const QOBUZ_PAGE = 500;
 const QOBUZ_LOGIN_TIMEOUT = "15 seconds";
+const QOBUZ_MAX_QUALITY = 4;
+const QOBUZ_MIN_QUALITY = 2;
 const TIDAL_BASE = "https://api.tidalhifi.com/v1";
 const TIDAL_AUTH_URL = "https://auth.tidal.com/v1/oauth2";
 const TIDAL_PAGE = 100;
+const TIDAL_MAX_QUALITY = 3;
+const TIDAL_MIN_QUALITY = 0;
 const DEEZER_API = "https://api.deezer.com";
 const DEEZER_GATEWAY = "https://www.deezer.com/ajax/gw-light.php";
 const DEEZER_PAGE = 300;
+const DEEZER_MAX_QUALITY = 2;
 const SOUNDCLOUD_BASE = "https://api-v2.soundcloud.com";
+const SOUNDCLOUD_MAX_QUALITY = 0;
 const MAX_PAGES = 40;
+const SOURCES: ReadonlyArray<Source> = ["qobuz", "tidal", "deezer", "soundcloud"];
 
 const tidalQualityName = (quality: number): string | null => {
   switch (quality) {
@@ -137,17 +144,53 @@ const idsOf = (items: ReadonlyArray<Record<string, unknown>>): ReadonlyArray<str
 const dataOf = (body: Record<string, unknown>): ReadonlyArray<Record<string, unknown>> =>
   asArray(body["data"]).map(asRecord);
 
-const nextOf = (body: Record<string, unknown>): string | null => {
-  const next = body["next"];
-  return typeof next === "string" && next.length > 0 ? next : null;
+const nextLinkOf = (body: Record<string, unknown>, field: "next" | "next_href"): string | null => {
+  const link = body[field];
+  return typeof link === "string" && link.length > 0 ? link : null;
 };
 
-const offsetsOf = (total: number, page: number): ReadonlyArray<number> => {
-  const offsets: Array<number> = [];
+const offsetsOf = (total: number, page: number): ReadonlyArray<number> | null => {
   const pages = Math.ceil(total / page);
-  for (let index = 1; index < pages; index += 1) offsets.push(index * page);
+  const count = Number.isFinite(pages) && pages > 0 ? pages : 1;
+  if (count > MAX_PAGES) return null;
+  const offsets: Array<number> = [];
+  for (let index = 1; index < count; index += 1) offsets.push(index * page);
   return offsets;
 };
+
+const clampQuality = (requested: number, maxQuality: number): number =>
+  Math.min(requested, maxQuality);
+
+const qualityLadder = (input: {
+  readonly requested: number;
+  readonly maxQuality: number;
+  readonly floor: number;
+  readonly allowFallback: boolean;
+}): ReadonlyArray<number> => {
+  const ceiling = clampQuality(input.requested, input.maxQuality);
+  const ladder: Array<number> = [ceiling];
+  if (!input.allowFallback) return ladder;
+  for (let quality = ceiling - 1; quality >= input.floor; quality -= 1) ladder.push(quality);
+  return ladder;
+};
+
+const bestAvailable = <A>(input: {
+  readonly ladder: ReadonlyArray<number>;
+  readonly attemptAt: (quality: number) => Effect.Effect<A | null, ClientError, HttpClient>;
+  readonly exhausted: ClientError;
+}): Effect.Effect<A, ClientError, HttpClient> =>
+  Effect.gen(function* () {
+    let last = input.exhausted;
+    for (const quality of input.ladder) {
+      const outcome = yield* Effect.result(input.attemptAt(quality));
+      if (Result.isSuccess(outcome)) {
+        if (outcome.success !== null) return outcome.success;
+        continue;
+      }
+      last = outcome.failure;
+    }
+    return yield* Effect.fail(last);
+  });
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -278,6 +321,18 @@ const makeQobuzClient = (config: StreamripConfig): SourceClient => {
     session.loggedIn = true;
   });
 
+  const offsetsFor = (
+    label: string,
+    total: number,
+  ): Effect.Effect<ReadonlyArray<number>, ClientError> =>
+    Effect.gen(function* () {
+      const offsets = offsetsOf(total, QOBUZ_PAGE);
+      if (offsets === null) {
+        return yield* Effect.fail(fail(`Qobuz pagination of ${label} exceeded ${MAX_PAGES} pages`));
+      }
+      return offsets;
+    });
+
   const albumPages = (
     path: string,
     idField: string,
@@ -293,7 +348,7 @@ const makeQobuzClient = (config: StreamripConfig): SourceClient => {
       const collection = asRecord(first["albums"]);
       const items = [...itemsOf(collection)];
       const total = Number(collection["total"] ?? items.length);
-      const offsets = offsetsOf(total, QOBUZ_PAGE);
+      const offsets = yield* offsetsFor(path, total);
       if (offsets.length > 0) {
         const pages = yield* Effect.forEach(
           offsets,
@@ -315,7 +370,7 @@ const makeQobuzClient = (config: StreamripConfig): SourceClient => {
       const tracks = asRecord(first["tracks"]);
       const items = [...itemsOf(tracks)];
       const total = Number(tracks["total"] ?? first["tracks_count"] ?? items.length);
-      const offsets = offsetsOf(total, QOBUZ_PAGE);
+      const offsets = yield* offsetsFor("album/get", total);
       if (offsets.length > 0) {
         const pages = yield* Effect.forEach(
           offsets,
@@ -327,9 +382,36 @@ const makeQobuzClient = (config: StreamripConfig): SourceClient => {
       return { ...first, tracks: { items } };
     });
 
+  const qobuzDownloadable = (
+    id: string,
+    quality: number,
+    secret: string,
+  ): Effect.Effect<Downloadable, ClientError, HttpClient> =>
+    Effect.gen(function* () {
+      const formatId = getQobuzFormatId(quality);
+      const now = yield* Clock.currentTimeMillis;
+      const timestamp = Math.floor(now / 1000);
+      const response = yield* request("track/getFileUrl", {
+        track_id: id,
+        format_id: formatId,
+        intent: "stream",
+        request_ts: timestamp,
+        request_sig: makeRequestSig(id, formatId, timestamp, secret),
+      });
+      const url = response["url"];
+      if (typeof url !== "string") {
+        const restrictions = asArray(response["restrictions"]).map(asRecord);
+        const code = text(restrictions[0]?.["code"]);
+        return yield* Effect.fail(
+          fail(code.length > 0 ? `Restricted: ${code}` : `No download URL for track ${id}`),
+        );
+      }
+      return createQobuzDownloadable(url, quality >= 2 ? "flac" : "mp3");
+    });
+
   return {
     source: "qobuz",
-    maxQuality: 4,
+    maxQuality: QOBUZ_MAX_QUALITY,
     login,
     isLoggedIn: login.pipe(
       Effect.as(true),
@@ -347,11 +429,14 @@ const makeQobuzClient = (config: StreamripConfig): SourceClient => {
               : "",
       }),
     getAlbumMetadata: (id) =>
-      albumWithAllTracks(id).pipe(Effect.map((response) => albumFromQobuz(response))),
+      Effect.gen(function* () {
+        const response = yield* albumWithAllTracks(id);
+        return yield* albumFromQobuz(response);
+      }),
     getTrackMetadata: (id, album) =>
       Effect.gen(function* () {
         const response = yield* request("track/get", { track_id: id });
-        const albumMeta = album ?? albumFromTrackResp(response, "qobuz");
+        const albumMeta = album ?? (yield* albumFromTrackResp(response, "qobuz"));
         const track = trackFromResp(albumMeta, "qobuz", response);
         if (track === null) {
           return yield* Effect.fail(fail(`Track ${id} not streamable`));
@@ -369,7 +454,7 @@ const makeQobuzClient = (config: StreamripConfig): SourceClient => {
         const tracks = asRecord(first["tracks"]);
         const items = [...itemsOf(tracks)];
         const total = Number(first["tracks_count"] ?? tracks["total"] ?? items.length);
-        const offsets = offsetsOf(total, QOBUZ_PAGE);
+        const offsets = yield* offsetsFor("playlist/get", total);
         if (offsets.length > 0) {
           const pages = yield* Effect.forEach(
             offsets,
@@ -398,7 +483,7 @@ const makeQobuzClient = (config: StreamripConfig): SourceClient => {
         const items = [...itemsOf(collection)];
         const available = Number(collection["total"] ?? items.length);
         const total = wanted < available ? wanted : available;
-        const offsets = offsetsOf(total, QOBUZ_PAGE);
+        const offsets = yield* offsetsFor(`${mediaType}/search`, total);
         if (offsets.length > 0) {
           const pages = yield* Effect.forEach(
             offsets,
@@ -414,25 +499,16 @@ const makeQobuzClient = (config: StreamripConfig): SourceClient => {
     getDownloadable: (id, quality) =>
       Effect.gen(function* () {
         const secret = yield* ensureSecret;
-        const formatId = getQobuzFormatId(quality);
-        const timestamp = Math.floor(Date.now() / 1000);
-        const signature = makeRequestSig(id, formatId, timestamp, secret);
-        const response = yield* request("track/getFileUrl", {
-          track_id: id,
-          format_id: formatId,
-          intent: "stream",
-          request_ts: timestamp,
-          request_sig: signature,
+        return yield* bestAvailable({
+          ladder: qualityLadder({
+            requested: quality,
+            maxQuality: QOBUZ_MAX_QUALITY,
+            floor: QOBUZ_MIN_QUALITY,
+            allowFallback: config.lowerQualityIfNotAvailable,
+          }),
+          attemptAt: (attempt) => qobuzDownloadable(id, attempt, secret),
+          exhausted: fail(`No download URL for track ${id}`),
         });
-        const url = response["url"];
-        if (typeof url !== "string") {
-          const restrictions = asArray(response["restrictions"]).map(asRecord);
-          const code = text(restrictions[0]?.["code"]);
-          return yield* Effect.fail(
-            fail(code.length > 0 ? `Restricted: ${code}` : "No download URL"),
-          );
-        }
-        return createQobuzDownloadable(url, quality >= 2 ? "flac" : "mp3");
       }),
     resolveUrl: () => Effect.fail(fail("resolveUrl not supported for qobuz")),
   };
@@ -476,12 +552,14 @@ const makeTidalClient = (config: StreamripConfig): SourceClient => {
       return yield* Effect.fail(fail("No access_token in refresh response"));
     }
     session.accessToken = accessToken;
-    session.expiresAt = Number(record["expires_in"] ?? 0) + Math.floor(Date.now() / 1000);
+    const now = yield* Clock.currentTimeMillis;
+    session.expiresAt = Number(record["expires_in"] ?? 0) + Math.floor(now / 1000);
   });
 
   const ensureToken: Effect.Effect<string, ClientError, HttpClient> = Effect.gen(function* () {
     const expiresAt = session.expiresAt;
-    const valid = Number.isFinite(expiresAt) && expiresAt - Date.now() / 1000 >= 86_400;
+    const now = yield* Clock.currentTimeMillis;
+    const valid = Number.isFinite(expiresAt) && expiresAt - now / 1000 >= 86_400;
     if (session.accessToken.length === 0 || !valid) {
       yield* refresh;
     }
@@ -639,7 +717,7 @@ const makeTidalClient = (config: StreamripConfig): SourceClient => {
 
   return {
     source: "tidal",
-    maxQuality: 3,
+    maxQuality: TIDAL_MAX_QUALITY,
     login: ensureSession.pipe(Effect.asVoid),
     isLoggedIn: ensureSession.pipe(
       Effect.map(() => true),
@@ -657,18 +735,17 @@ const makeTidalClient = (config: StreamripConfig): SourceClient => {
         return response;
       }),
     getAlbumMetadata: (id) =>
-      request(`albums/${id}`).pipe(
-        Effect.flatMap((response) => {
-          const album = albumFromTidal(response);
-          return album === null
-            ? Effect.fail(fail(`Album ${id} is not available to stream`))
-            : Effect.succeed(album);
-        }),
-      ),
+      Effect.gen(function* () {
+        const response = yield* request(`albums/${id}`);
+        const album = yield* albumFromTidal(response);
+        return album === null
+          ? yield* Effect.fail(fail(`Album ${id} is not available to stream`))
+          : album;
+      }),
     getTrackMetadata: (id, album) =>
       Effect.gen(function* () {
         const response = yield* request(`tracks/${id}`);
-        const albumMeta = album ?? albumFromTrackResp(response, "tidal");
+        const albumMeta = album ?? (yield* albumFromTrackResp(response, "tidal"));
         const track = trackFromResp(albumMeta, "tidal", response);
         if (track === null) {
           return yield* Effect.fail(fail(`Track ${id} not available`));
@@ -698,18 +775,15 @@ const makeTidalClient = (config: StreamripConfig): SourceClient => {
         Effect.map((response) => searchResultsFromPages("tidal", mediaType, [response])),
       ),
     getDownloadable: (id, quality) =>
-      Effect.gen(function* () {
-        const floor = config.lowerQualityIfNotAvailable ? 0 : quality;
-        let denied: ClientError | null = null;
-        for (let attempt = quality; attempt >= floor; attempt -= 1) {
-          const outcome = yield* Effect.result(attemptDownloadable(id, attempt));
-          if (Result.isSuccess(outcome)) {
-            if (outcome.success !== null) return outcome.success;
-            continue;
-          }
-          denied = outcome.failure;
-        }
-        return yield* Effect.fail(denied ?? fail(`No streamable manifest for track ${id}`));
+      bestAvailable({
+        ladder: qualityLadder({
+          requested: quality,
+          maxQuality: TIDAL_MAX_QUALITY,
+          floor: TIDAL_MIN_QUALITY,
+          allowFallback: config.lowerQualityIfNotAvailable,
+        }),
+        attemptAt: (attempt) => attemptDownloadable(id, attempt),
+        exhausted: fail(`No streamable manifest for track ${id}`),
       }),
     resolveUrl: () => Effect.fail(fail("resolveUrl not supported for tidal")),
   };
@@ -787,13 +861,23 @@ const makeDeezerClient = (config: StreamripConfig): SourceClient => {
   ): Effect.Effect<Record<string, unknown>, ClientError, HttpClient> =>
     requestUrl(`${DEEZER_API}/${path}`, query);
 
+  const pinnedPageUrl = (next: string): Effect.Effect<string, ClientError> => {
+    if (!URL.canParse(next)) {
+      return Effect.fail(fail("Refusing to replay a next page that is not an absolute url"));
+    }
+    const parsed = new URL(next);
+    return parsed.origin === DEEZER_API
+      ? Effect.succeed(`${DEEZER_API}${parsed.pathname}${parsed.search}`)
+      : Effect.fail(fail(`Refusing to replay a next page outside ${DEEZER_API}`));
+  };
+
   const collect = (
     path: string,
   ): Effect.Effect<ReadonlyArray<Record<string, unknown>>, ClientError, HttpClient> =>
     Effect.gen(function* () {
       const first = yield* request(path, { limit: DEEZER_PAGE });
       const items = [...dataOf(first)];
-      let next = nextOf(first);
+      let next = nextLinkOf(first, "next");
       let pages = 1;
       while (next !== null) {
         if (pages >= MAX_PAGES) {
@@ -801,9 +885,9 @@ const makeDeezerClient = (config: StreamripConfig): SourceClient => {
             fail(`Deezer pagination of ${path} exceeded ${MAX_PAGES} pages`),
           );
         }
-        const page = yield* requestUrl(next);
+        const page = yield* pinnedPageUrl(next).pipe(Effect.flatMap((url) => requestUrl(url)));
         items.push(...dataOf(page));
-        next = nextOf(page);
+        next = nextLinkOf(page, "next");
         pages += 1;
       }
       return items;
@@ -903,15 +987,15 @@ const makeDeezerClient = (config: StreamripConfig): SourceClient => {
   ): Effect.Effect<AlbumMetadata, ClientError, HttpClient> =>
     Effect.gen(function* () {
       const albumId = text(asRecord(trackResponse["album"])["id"]);
-      if (albumId.length === 0) return albumFromTrackResp(trackResponse, "deezer");
+      if (albumId.length === 0) return yield* albumFromTrackResp(trackResponse, "deezer");
       const albumResponse = yield* request(`album/${albumId}`);
       const tracks = yield* collect(`album/${albumId}/tracks`);
-      return albumFromDeezer({ ...albumResponse, tracks: { data: tracks } });
+      return yield* albumFromDeezer({ ...albumResponse, tracks: { data: tracks } });
     });
 
   return {
     source: "deezer",
-    maxQuality: 2,
+    maxQuality: DEEZER_MAX_QUALITY,
     login: login.pipe(Effect.asVoid),
     isLoggedIn: login.pipe(
       Effect.map(() => true),
@@ -919,7 +1003,10 @@ const makeDeezerClient = (config: StreamripConfig): SourceClient => {
     ),
     getMetadata: (id, mediaType) => request(`${mediaType}/${id}`),
     getAlbumMetadata: (id) =>
-      request(`album/${id}`).pipe(Effect.map((response) => albumFromDeezer(response))),
+      Effect.gen(function* () {
+        const response = yield* request(`album/${id}`);
+        return yield* albumFromDeezer(response);
+      }),
     getTrackMetadata: (id, album) =>
       Effect.gen(function* () {
         const response = yield* request(`track/${id}`);
@@ -946,7 +1033,8 @@ const makeDeezerClient = (config: StreamripConfig): SourceClient => {
       request(`search/${mediaType}`, { q: query, limit: Math.min(limit, DEEZER_PAGE) }).pipe(
         Effect.map((response) => searchResultsFromPages("deezer", mediaType, [response])),
       ),
-    getDownloadable: (id, quality) => resolveDownloadable(id, quality, true),
+    getDownloadable: (id, quality) =>
+      resolveDownloadable(id, clampQuality(quality, DEEZER_MAX_QUALITY), true),
     resolveUrl: (url) =>
       Effect.flatMap(HttpClient, (client) =>
         client.getText(url).pipe(
@@ -1154,9 +1242,48 @@ const makeSoundcloudClient = (config: StreamripConfig): SourceClient => {
         : createBasicDownloadable(url, "mp3", "soundcloud");
     });
 
+  const searchCollection = (
+    mediaType: MediaType,
+    body: Record<string, unknown>,
+  ): ReadonlyArray<Record<string, unknown>> =>
+    asArray(body["collection"])
+      .map(asRecord)
+      .map((item) => (mediaType === "track" ? { ...item, id: getCustomSoundcloudId(item) } : item));
+
+  const searchAll = (
+    mediaType: MediaType,
+    query: string,
+    limit: number,
+  ): Effect.Effect<ReadonlyArray<SearchResultItem>, ClientError, HttpClient> =>
+    Effect.gen(function* () {
+      const path = `search/${mediaType === "artist" ? "users" : `${mediaType}s`}`;
+      const first = yield* request(path, {
+        q: query,
+        limit: String(limit),
+        linked_partitioning: "1",
+      });
+      const pages: Array<ReadonlyArray<Record<string, unknown>>> = [
+        searchCollection(mediaType, first),
+      ];
+      let next = nextLinkOf(first, "next_href");
+      let fetched = 1;
+      while (next !== null) {
+        if (fetched >= MAX_PAGES) {
+          return yield* Effect.fail(
+            fail(`SoundCloud search of ${path} exceeded ${MAX_PAGES} pages`),
+          );
+        }
+        const page = yield* request(next);
+        pages.push(searchCollection(mediaType, page));
+        next = nextLinkOf(page, "next_href");
+        fetched += 1;
+      }
+      return searchResultsFromPages("soundcloud", mediaType, pages);
+    });
+
   return {
     source: "soundcloud",
-    maxQuality: 0,
+    maxQuality: SOUNDCLOUD_MAX_QUALITY,
     login: authenticate,
     isLoggedIn: authenticate.pipe(
       Effect.map(() => true),
@@ -1170,12 +1297,16 @@ const makeSoundcloudClient = (config: StreamripConfig): SourceClient => {
         return response;
       }),
     getAlbumMetadata: (id) =>
-      request(`playlists/${id}`).pipe(Effect.map((response) => albumFromSoundcloud(response))),
+      Effect.gen(function* () {
+        const response = yield* request(`playlists/${id}`);
+        return yield* albumFromSoundcloud(response);
+      }),
     getTrackMetadata: (id) =>
       Effect.gen(function* () {
         const itemId = text(id.split("|")[0]);
         const response = yield* request(`tracks/${itemId}`);
-        const track = trackFromResp(albumFromSoundcloud(response), "soundcloud", response);
+        const albumMeta = yield* albumFromSoundcloud(response);
+        const track = trackFromResp(albumMeta, "soundcloud", response);
         if (track === null) {
           return yield* Effect.fail(fail(`Track ${id} not available`));
         }
@@ -1190,21 +1321,7 @@ const makeSoundcloudClient = (config: StreamripConfig): SourceClient => {
     getAlbumTrackIds: () => Effect.fail(fail("SoundCloud has no albums")),
     getArtistAlbumIds: () => Effect.fail(fail("SoundCloud has no artist discographies")),
     getLabelAlbumIds: () => Effect.fail(fail("Labels are only available on Qobuz")),
-    search: (mediaType, query, limit = 50) =>
-      request(`search/${mediaType === "artist" ? "users" : `${mediaType}s`}`, {
-        q: query,
-        limit: String(limit),
-        linked_partitioning: "1",
-      }).pipe(
-        Effect.map((response) => {
-          const collection = asArray(response["collection"]).map(asRecord);
-          const mapped =
-            mediaType === "track"
-              ? collection.map((item) => ({ ...item, id: getCustomSoundcloudId(item) }))
-              : collection;
-          return searchResultsFromPages("soundcloud", mediaType, mapped);
-        }),
-      ),
+    search: (mediaType, query, limit = 50) => searchAll(mediaType, query, limit),
     getDownloadable: (id) =>
       Effect.gen(function* () {
         const [rawId = "", downloadInfo = ""] = id.split("|");
@@ -1240,6 +1357,24 @@ const makeSoundcloudClient = (config: StreamripConfig): SourceClient => {
   };
 };
 
+const makeClientRegistry = (config: StreamripConfig) => {
+  const clients = new Map<Source, SourceClient>();
+  const clientFor = (source: Source): SourceClient => {
+    const cached = clients.get(source);
+    if (cached !== undefined) return cached;
+    const created = makeClient(source, config);
+    clients.set(source, created);
+    return created;
+  };
+  return {
+    getClient: clientFor,
+    allSources: SOURCES,
+    loginStatus: Effect.forEach(SOURCES, (source) =>
+      Effect.map(clientFor(source).isLoggedIn, (loggedIn) => ({ source, loggedIn })),
+    ),
+  };
+};
+
 export class ClientRegistry extends Context.Service<
   ClientRegistry,
   {
@@ -1253,22 +1388,7 @@ export class ClientRegistry extends Context.Service<
   }
 >()("streamrip/ClientRegistry") {
   static Live = (config: StreamripConfig) =>
-    Layer.succeed(ClientRegistry, {
-      getClient: (source) => makeClient(source, config),
-      allSources: ["qobuz", "tidal", "deezer", "soundcloud"],
-      loginStatus: Effect.gen(function* () {
-        const sources: ReadonlyArray<Source> = ["qobuz", "tidal", "deezer", "soundcloud"];
-        const results: Array<{ source: Source; loggedIn: boolean }> = [];
-        for (const source of sources) {
-          const client = makeClient(source, config);
-          results.push({
-            source,
-            loggedIn: yield* client.isLoggedIn,
-          });
-        }
-        return results;
-      }),
-    });
+    Layer.succeed(ClientRegistry, makeClientRegistry(config));
 }
 
 export const makeClient = (source: Source, config: StreamripConfig): SourceClient => {

@@ -106,9 +106,19 @@ describe("cleanFilename", () => {
     expect(cleanFilename("😀".repeat(100))).toBe("😀".repeat(63));
   });
 
-  it("keeps a name that restricting would empty", () => {
-    expect(cleanFilename("Sigur Rós", true)).toBe("Sigur Rs");
-    expect(cleanFilename("日本語", true)).toBe("日本語");
+  it("transliterates the diacritics instead of deleting the letters", () => {
+    expect(cleanFilename("Sigur Rós", true)).toBe("Sigur Ros");
+    expect(cleanFilename("Motörhead", true)).toBe("Motorhead");
+    expect(cleanFilename("Ágætis byrjun", true)).toBe("Agaetis byrjun");
+    expect(cleanFilename("Straße", true)).toBe("Strasse");
+  });
+
+  it("leaves a name alone unless the restriction is asked for", () => {
+    expect(cleanFilename("Sigur Rós")).toBe("Sigur Rós");
+  });
+
+  it("never renders the original once the restriction empties the name", () => {
+    expect(cleanFilename("日本語", true)).toBe("Unknown");
   });
 });
 
@@ -123,7 +133,7 @@ describe("cleanFilepath", () => {
 
   it("cleans every remaining segment", () => {
     expect(cleanFilepath("Fleetwood Mac/Rumours: Live")).toBe("Fleetwood Mac/Rumours_ Live");
-    expect(cleanFilepath("Sigur Rós/Ágætis", true)).toBe("Sigur Rs/gtis");
+    expect(cleanFilepath("Sigur Rós/Ágætis", true)).toBe("Sigur Ros/Agaetis");
   });
 });
 

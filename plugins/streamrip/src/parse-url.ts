@@ -11,7 +11,7 @@ export interface ParsedUrl {
 
 const SOURCES: ReadonlyArray<Source> = ["qobuz", "tidal", "deezer", "soundcloud"];
 
-const PROVIDER_HOSTS: Record<Source, ReadonlyArray<string>> = {
+export const PROVIDER_HOSTS: Record<Source, ReadonlyArray<string>> = {
   qobuz: ["qobuz.com", "www.qobuz.com", "play.qobuz.com", "open.qobuz.com"],
   tidal: ["tidal.com", "www.tidal.com", "listen.tidal.com", "desktop.tidal.com"],
   deezer: ["deezer.com", "www.deezer.com", "link.deezer.com", "deezer.page.link", "dzr.page.link"],
@@ -82,6 +82,10 @@ const lastSegmentOf = (segments: ReadonlyArray<string>): string | null => {
   return last === undefined || !SEGMENT_REGEX.test(last) ? null : last;
 };
 
+// The first segment names the media type, so it can never be the id.
+const lastIdSegmentOf = (segments: ReadonlyArray<string>): string | null =>
+  lastSegmentOf(segments.slice(1));
+
 const parseHttpUrl = (raw: string): URL | null => {
   let url: URL;
   try {
@@ -112,7 +116,7 @@ const parseQobuz = (url: URL, match: HostMatch): ParsedUrl | null => {
   const segments = withoutPrefix(segmentsOf(url));
   const kind = segments[0];
   const mediaType = kindOf(QOBUZ_KINDS, kind);
-  const itemId = lastSegmentOf(segments);
+  const itemId = lastIdSegmentOf(segments);
   if (mediaType === null || itemId === null) return null;
   return {
     source: "qobuz",
@@ -126,7 +130,7 @@ const parseQobuz = (url: URL, match: HostMatch): ParsedUrl | null => {
 const parseTidal = (url: URL, match: HostMatch): ParsedUrl | null => {
   const segments = withoutPrefix(segmentsOf(url));
   const mediaType = kindOf(TIDAL_KINDS, segments[0]);
-  const itemId = lastSegmentOf(segments);
+  const itemId = lastIdSegmentOf(segments);
   if (mediaType === null || itemId === null) return null;
   return {
     source: "tidal",
@@ -150,7 +154,7 @@ const parseDeezer = (url: URL, match: HostMatch): ParsedUrl | null => {
   }
   const segments = withoutPrefix(segmentsOf(url));
   const mediaType = kindOf(DEEZER_KINDS, segments[0]);
-  const itemId = lastSegmentOf(segments);
+  const itemId = lastIdSegmentOf(segments);
   if (mediaType === null || itemId === null) return null;
   return {
     source: "deezer",

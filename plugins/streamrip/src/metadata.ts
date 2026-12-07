@@ -1,4 +1,5 @@
-import { Schema } from "effect";
+import { Effect } from "effect";
+import { ClientError } from "./clients.ts";
 import type {
   AlbumInfo,
   AlbumMetadata,
@@ -13,10 +14,6 @@ import type {
 } from "./types.ts";
 
 const TIDAL_COVER_URL = "https://resources.tidal.com/images/{uuid}/{width}x{height}.jpg";
-
-class MetadataDecodeError extends Schema.TaggedError<MetadataDecodeError>()("MetadataDecodeError", {
-  message: Schema.String,
-}) {}
 
 const isIndexable = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -50,10 +47,14 @@ const firstId = (...candidates: ReadonlyArray<unknown>): string | null => {
   return null;
 };
 
-const requiredId = (field: string, id: string | null): string => {
-  if (id !== null) return id;
-  throw new MetadataDecodeError({ message: `missing or invalid identifier: ${field}` });
-};
+const requiredId = (
+  source: Source,
+  field: string,
+  id: string | null,
+): Effect.Effect<string, ClientError> =>
+  id === null
+    ? Effect.fail(new ClientError({ source, message: `missing or invalid identifier: ${field}` }))
+    : Effect.succeed(id);
 
 const idsFrom = (items: ReadonlyArray<unknown>): ReadonlyArray<string> =>
   items.flatMap((item) => {
@@ -173,188 +174,208 @@ export const coversFromSoundcloud = (resp: unknown): ReadonlyArray<CoverEntry> =
   return url ? [{ size: "large", url, path: null }] : [];
 };
 
-export const albumFromQobuz = (resp: unknown): AlbumMetadata => {
-  const tracks = unknownArray(safeGet(resp, "tracks", "items"));
-  const disctotal =
-    tracks.length > 0 ? Math.max(...tracks.map((t) => asNumber(safeGet(t, "media_number"), 1))) : 1;
-  const date =
-    asStringOrNull(safeGet(resp, "release_date_original")) ??
-    asStringOrNull(safeGet(resp, "release_date"));
-  const bitDepth = asNumberOrNull(safeGet(resp, "maximum_bit_depth"));
-  const samplingRate = asNumberOrNull(safeGet(resp, "maximum_sampling_rate"));
-  const artists = unknownArray(safeGet(resp, "artists"));
-  const albumartist =
-    artists.length > 0
-      ? artists.map((a) => asString(safeGet(a, "name"))).join(", ")
-      : asString(safeGet(resp, "artist", "name"));
+export const albumFromQobuz = (resp: unknown): Effect.Effect<AlbumMetadata, ClientError> =>
+  Effect.gen(function* () {
+    const tracks = unknownArray(safeGet(resp, "tracks", "items"));
+    const disctotal =
+      tracks.length > 0
+        ? Math.max(...tracks.map((t) => asNumber(safeGet(t, "media_number"), 1)))
+        : 1;
+    const date =
+      asStringOrNull(safeGet(resp, "release_date_original")) ??
+      asStringOrNull(safeGet(resp, "release_date"));
+    const bitDepth = asNumberOrNull(safeGet(resp, "maximum_bit_depth"));
+    const samplingRate = asNumberOrNull(safeGet(resp, "maximum_sampling_rate"));
+    const artists = unknownArray(safeGet(resp, "artists"));
+    const albumartist =
+      artists.length > 0
+        ? artists.map((a) => asString(safeGet(a, "name"))).join(", ")
+        : asString(safeGet(resp, "artist", "name"));
 
-  const info: AlbumInfo = {
-    id: requiredId("album.id", firstId(safeGet(resp, "qobuz_id"), safeGet(resp, "id"))),
-    quality: getQualityId(bitDepth, samplingRate),
-    container: samplingRate !== null && bitDepth !== null ? "FLAC" : "MP3",
-    label: labelName(safeGet(resp, "label")),
-    explicit: asBool(safeGet(resp, "parental_warning")),
-    samplingRate,
-    bitDepth,
-  };
-
-  return {
-    info,
-    album: asString(safeGet(resp, "title"), "Unknown Album"),
-    albumartist: albumartist || "Unknown Artist",
-    year: date !== null ? date.slice(0, 4) : "Unknown",
-    genre: splitGenres(asString(safeGet(resp, "genre", "name"))),
-    covers: coversFromQobuz(resp),
-    tracktotal: asNumber(safeGet(resp, "tracks_count"), 1),
-    disctotal,
-    albumcomposer: asStringOrNull(safeGet(resp, "composer", "name")),
-    copyright: asStringOrNull(safeGet(resp, "copyright")),
-    date,
-    description: asStringOrNull(safeGet(resp, "description")),
-    booklets: parseQobuzBooklets(resp),
-  };
-};
-
-export const albumFromDeezer = (resp: unknown): AlbumMetadata => {
-  const info: AlbumInfo = {
-    id: requiredId("album.id", asId(safeGet(resp, "id"))),
-    quality: 2,
-    container: "FLAC",
-    label: asStringOrNull(safeGet(resp, "label")),
-    explicit: asBool(safeGet(resp, "parental_warning")) || asBool(safeGet(resp, "explicit_lyrics")),
-    samplingRate: 44.1,
-    bitDepth: 16,
-  };
-  return {
-    info,
-    album: asString(safeGet(resp, "title"), "Unknown Album"),
-    albumartist: asString(safeGet(resp, "artist", "name"), "Unknown Artist"),
-    year: asString(safeGet(resp, "release_date")).slice(0, 4) || "Unknown",
-    genre: unknownArray(safeGet(resp, "genres", "data"))
-      .map((genre) => asString(safeGet(genre, "name")))
-      .filter((genre) => genre.length > 0),
-    covers: coversFromDeezer(resp),
-    tracktotal: asNumber(safeGet(resp, "track_total")) || asNumber(safeGet(resp, "nb_tracks"), 1),
-    disctotal: Math.max(
-      ...unknownArray(safeGet(resp, "tracks", "data")).map((t) =>
-        asNumber(safeGet(t, "disk_number"), 1),
+    const info: AlbumInfo = {
+      id: yield* requiredId(
+        "qobuz",
+        "album.id",
+        firstId(safeGet(resp, "qobuz_id"), safeGet(resp, "id")),
       ),
-      1,
-    ),
-    albumcomposer: null,
-    copyright: null,
-    date: asStringOrNull(safeGet(resp, "release_date")),
-    description: null,
-    booklets: [],
-  };
-};
+      quality: getQualityId(bitDepth, samplingRate),
+      container: samplingRate !== null && bitDepth !== null ? "FLAC" : "MP3",
+      label: labelName(safeGet(resp, "label")),
+      explicit: asBool(safeGet(resp, "parental_warning")),
+      samplingRate,
+      bitDepth,
+    };
 
-export const albumFromTidal = (resp: unknown): AlbumMetadata | null => {
-  if (!asBool(safeGet(resp, "allowStreaming"), false)) return null;
+    return {
+      info,
+      album: asString(safeGet(resp, "title"), "Unknown Album"),
+      albumartist: albumartist || "Unknown Artist",
+      year: date !== null ? date.slice(0, 4) : "Unknown",
+      genre: splitGenres(asString(safeGet(resp, "genre", "name"))),
+      covers: coversFromQobuz(resp),
+      tracktotal: asNumber(safeGet(resp, "tracks_count"), 1),
+      disctotal,
+      albumcomposer: asStringOrNull(safeGet(resp, "composer", "name")),
+      copyright: asStringOrNull(safeGet(resp, "copyright")),
+      date,
+      description: asStringOrNull(safeGet(resp, "description")),
+      booklets: parseQobuzBooklets(resp),
+    };
+  });
+
+export const albumFromDeezer = (resp: unknown): Effect.Effect<AlbumMetadata, ClientError> =>
+  Effect.gen(function* () {
+    const info: AlbumInfo = {
+      id: yield* requiredId("deezer", "album.id", asId(safeGet(resp, "id"))),
+      quality: 2,
+      container: "FLAC",
+      label: asStringOrNull(safeGet(resp, "label")),
+      explicit:
+        asBool(safeGet(resp, "parental_warning")) || asBool(safeGet(resp, "explicit_lyrics")),
+      samplingRate: 44.1,
+      bitDepth: 16,
+    };
+    return {
+      info,
+      album: asString(safeGet(resp, "title"), "Unknown Album"),
+      albumartist: asString(safeGet(resp, "artist", "name"), "Unknown Artist"),
+      year: asString(safeGet(resp, "release_date")).slice(0, 4) || "Unknown",
+      genre: unknownArray(safeGet(resp, "genres", "data"))
+        .map((genre) => asString(safeGet(genre, "name")))
+        .filter((genre) => genre.length > 0),
+      covers: coversFromDeezer(resp),
+      tracktotal: asNumber(safeGet(resp, "track_total")) || asNumber(safeGet(resp, "nb_tracks"), 1),
+      disctotal: Math.max(
+        ...unknownArray(safeGet(resp, "tracks", "data")).map((t) =>
+          asNumber(safeGet(t, "disk_number"), 1),
+        ),
+        1,
+      ),
+      albumcomposer: null,
+      copyright: null,
+      date: asStringOrNull(safeGet(resp, "release_date")),
+      description: null,
+      booklets: [],
+    };
+  });
+
+export const albumFromTidal = (resp: unknown): Effect.Effect<AlbumMetadata | null, ClientError> => {
+  if (!asBool(safeGet(resp, "allowStreaming"), false)) return Effect.succeed(null);
   const { quality, bitDepth } = tidalQuality(resp);
   const artists = unknownArray(safeGet(resp, "artists"));
-  const info: AlbumInfo = {
-    id: requiredId("album.id", asId(safeGet(resp, "id"))),
-    quality,
-    container: "MP4",
-    label: null,
-    explicit: asBool(safeGet(resp, "explicit")),
-    samplingRate: tidalSamplingRate(resp),
-    bitDepth,
-  };
-  return {
-    info,
-    album: asString(safeGet(resp, "title"), "Unknown Album"),
-    albumartist:
-      artists.map((artist) => asString(safeGet(artist, "name"))).join(", ") ||
-      asString(safeGet(resp, "artist", "name"), "Unknown Artist"),
-    year: asString(safeGet(resp, "releaseDate")).slice(0, 4) || "Unknown",
-    genre: [],
-    covers: coversFromTidal(resp),
-    tracktotal: asNumber(safeGet(resp, "numberOfTracks"), 1),
-    disctotal: asNumber(safeGet(resp, "numberOfVolumes"), 1),
-    albumcomposer: null,
-    copyright: asStringOrNull(safeGet(resp, "copyright")),
-    date: asStringOrNull(safeGet(resp, "releaseDate")),
-    description: asStringOrNull(safeGet(resp, "description")),
-    booklets: [],
-  };
+  return Effect.gen(function* () {
+    const info: AlbumInfo = {
+      id: yield* requiredId("tidal", "album.id", asId(safeGet(resp, "id"))),
+      quality,
+      container: "MP4",
+      label: null,
+      explicit: asBool(safeGet(resp, "explicit")),
+      samplingRate: tidalSamplingRate(resp),
+      bitDepth,
+    };
+    return {
+      info,
+      album: asString(safeGet(resp, "title"), "Unknown Album"),
+      albumartist:
+        artists.map((artist) => asString(safeGet(artist, "name"))).join(", ") ||
+        asString(safeGet(resp, "artist", "name"), "Unknown Artist"),
+      year: asString(safeGet(resp, "releaseDate")).slice(0, 4) || "Unknown",
+      genre: [],
+      covers: coversFromTidal(resp),
+      tracktotal: asNumber(safeGet(resp, "numberOfTracks"), 1),
+      disctotal: asNumber(safeGet(resp, "numberOfVolumes"), 1),
+      albumcomposer: null,
+      copyright: asStringOrNull(safeGet(resp, "copyright")),
+      date: asStringOrNull(safeGet(resp, "releaseDate")),
+      description: asStringOrNull(safeGet(resp, "description")),
+      booklets: [],
+    };
+  });
 };
 
-export const albumFromSoundcloud = (resp: unknown): AlbumMetadata => {
-  const info: AlbumInfo = {
-    id: requiredId("album.id", asId(safeGet(resp, "id"))),
-    quality: 0,
-    container: "MP3",
-    label: asStringOrNull(safeGet(resp, "label_name")),
-    explicit: asBool(safeGet(resp, "publisher_metadata", "explicit")),
-    samplingRate: null,
-    bitDepth: null,
-  };
-  return {
-    info,
-    album: asString(safeGet(resp, "publisher_metadata", "album_title"), "Unknown album"),
-    albumartist:
-      asStringOrNull(safeGet(resp, "publisher_metadata", "artist")) ??
-      asString(safeGet(resp, "user", "username"), "Unknown"),
-    year: asString(safeGet(resp, "created_at")).slice(0, 4) || "Unknown",
-    genre: splitGenres(asString(safeGet(resp, "genre"))),
-    covers: coversFromSoundcloud(resp),
-    tracktotal: 1,
-    disctotal: 1,
-    albumcomposer: null,
-    copyright: asStringOrNull(safeGet(resp, "publisher_metadata", "p_line")),
-    date: asStringOrNull(safeGet(resp, "created_at")),
-    description: asStringOrNull(safeGet(resp, "description")),
-    booklets: [],
-  };
-};
+export const albumFromSoundcloud = (resp: unknown): Effect.Effect<AlbumMetadata, ClientError> =>
+  Effect.gen(function* () {
+    const info: AlbumInfo = {
+      id: yield* requiredId("soundcloud", "album.id", asId(safeGet(resp, "id"))),
+      quality: 0,
+      container: "MP3",
+      label: asStringOrNull(safeGet(resp, "label_name")),
+      explicit: asBool(safeGet(resp, "publisher_metadata", "explicit")),
+      samplingRate: null,
+      bitDepth: null,
+    };
+    return {
+      info,
+      album: asString(safeGet(resp, "publisher_metadata", "album_title"), "Unknown album"),
+      albumartist:
+        asStringOrNull(safeGet(resp, "publisher_metadata", "artist")) ??
+        asString(safeGet(resp, "user", "username"), "Unknown"),
+      year: asString(safeGet(resp, "created_at")).slice(0, 4) || "Unknown",
+      genre: splitGenres(asString(safeGet(resp, "genre"))),
+      covers: coversFromSoundcloud(resp),
+      tracktotal: 1,
+      disctotal: 1,
+      albumcomposer: null,
+      copyright: asStringOrNull(safeGet(resp, "publisher_metadata", "p_line")),
+      date: asStringOrNull(safeGet(resp, "created_at")),
+      description: asStringOrNull(safeGet(resp, "description")),
+      booklets: [],
+    };
+  });
 
-const requireAlbum = (resp: unknown): Record<string, unknown> => {
+const requireAlbum = (
+  source: Source,
+  resp: unknown,
+): Effect.Effect<Record<string, unknown>, ClientError> => {
   const album = safeGet(resp, "album");
-  if (isIndexable(album)) return album;
-  throw new MetadataDecodeError({ message: "missing album object in track response" });
+  return isIndexable(album)
+    ? Effect.succeed(album)
+    : Effect.fail(new ClientError({ source, message: "missing album object in track response" }));
 };
 
-const albumFromTidalTrack = (resp: unknown): AlbumMetadata => {
-  const albumResp = requireAlbum(resp);
-  const { quality, bitDepth } = tidalQuality(resp);
-  const artists = unknownArray(safeGet(resp, "artists"));
-  const date = asStringOrNull(safeGet(resp, "streamStartDate"));
-  const info: AlbumInfo = {
-    id: requiredId("album.id", asId(safeGet(albumResp, "id"))),
-    quality,
-    container: "MP4",
-    label: null,
-    explicit: asBool(safeGet(resp, "explicit")),
-    samplingRate: tidalSamplingRate(resp),
-    bitDepth,
-  };
-  return {
-    info,
-    album: asString(safeGet(albumResp, "title"), "Unknown Album"),
-    albumartist:
-      artists.map((artist) => asString(safeGet(artist, "name"))).join(", ") ||
-      asString(safeGet(resp, "artist", "name"), "Unknown Artist"),
-    year: date !== null ? date.slice(0, 4) : "Unknown",
-    genre: [],
-    covers: coversFromTidal(albumResp),
-    tracktotal: 1,
-    disctotal: asNumber(safeGet(resp, "volumeNumber"), 1),
-    albumcomposer: null,
-    copyright: asStringOrNull(safeGet(resp, "copyright")),
-    date,
-    description: null,
-    booklets: [],
-  };
-};
+const albumFromTidalTrack = (resp: unknown): Effect.Effect<AlbumMetadata, ClientError> =>
+  Effect.gen(function* () {
+    const albumResp = yield* requireAlbum("tidal", resp);
+    const { quality, bitDepth } = tidalQuality(resp);
+    const artists = unknownArray(safeGet(resp, "artists"));
+    const date = asStringOrNull(safeGet(resp, "streamStartDate"));
+    const info: AlbumInfo = {
+      id: yield* requiredId("tidal", "album.id", asId(safeGet(albumResp, "id"))),
+      quality,
+      container: "MP4",
+      label: null,
+      explicit: asBool(safeGet(resp, "explicit")),
+      samplingRate: tidalSamplingRate(resp),
+      bitDepth,
+    };
+    return {
+      info,
+      album: asString(safeGet(albumResp, "title"), "Unknown Album"),
+      albumartist:
+        artists.map((artist) => asString(safeGet(artist, "name"))).join(", ") ||
+        asString(safeGet(resp, "artist", "name"), "Unknown Artist"),
+      year: date !== null ? date.slice(0, 4) : "Unknown",
+      genre: [],
+      covers: coversFromTidal(albumResp),
+      tracktotal: 1,
+      disctotal: asNumber(safeGet(resp, "volumeNumber"), 1),
+      albumcomposer: null,
+      copyright: asStringOrNull(safeGet(resp, "copyright")),
+      date,
+      description: null,
+      booklets: [],
+    };
+  });
 
-export const albumFromTrackResp = (resp: unknown, source: Source): AlbumMetadata => {
+export const albumFromTrackResp = (
+  resp: unknown,
+  source: Source,
+): Effect.Effect<AlbumMetadata, ClientError> => {
   switch (source) {
     case "qobuz":
-      return albumFromQobuz(requireAlbum(resp));
+      return Effect.flatMap(requireAlbum("qobuz", resp), albumFromQobuz);
     case "deezer":
-      return albumFromDeezer(requireAlbum(resp));
+      return Effect.flatMap(requireAlbum("deezer", resp), albumFromDeezer);
     case "tidal":
       return albumFromTidalTrack(resp);
     case "soundcloud":

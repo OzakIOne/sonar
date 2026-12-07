@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  PROVIDER_HOSTS,
   extractDeezerDynamicInfo,
   extractQobuzInterpreterId,
   isAppleMusicUrl,
@@ -42,12 +43,29 @@ describe("parseUrl", () => {
     expect(parseUrl("https://evil.test/?u=qobuz.com/album/999")).toBeNull();
   });
 
+  it("renders no id when the URL stops at the media type", () => {
+    expect(parseUrl("https://www.qobuz.com/us-en/album/")).toBeNull();
+    expect(parseUrl("https://www.qobuz.com/us-en/album")).toBeNull();
+    expect(parseUrl("https://www.qobuz.com/fr-fr/playlist/")).toBeNull();
+    expect(parseUrl("https://tidal.com/browse/playlist/")).toBeNull();
+    expect(parseUrl("https://www.deezer.com/fr/album/")).toBeNull();
+  });
+
   it("rejects credentials, non-http schemes and empty input", () => {
     expect(parseUrl("https://user:pass@open.qobuz.com/album/999")).toBeNull();
     expect(parseUrl("file:///etc/passwd")).toBeNull();
     expect(parseUrl("javascript:alert(1)")).toBeNull();
     expect(parseUrl("   ")).toBeNull();
     expect(parseUrl("not a url")).toBeNull();
+  });
+});
+
+describe("PROVIDER_HOSTS", () => {
+  it("lists the canonical host of every source for the redirect guard", () => {
+    expect(PROVIDER_HOSTS.qobuz).toContain("www.qobuz.com");
+    expect(PROVIDER_HOSTS.tidal).toContain("listen.tidal.com");
+    expect(PROVIDER_HOSTS.deezer).toContain("dzr.page.link");
+    expect(PROVIDER_HOSTS.soundcloud).toContain("on.soundcloud.com");
   });
 });
 

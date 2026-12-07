@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Effect, Layer } from "effect";
+import { readFileSync } from "node:fs";
 import {
   HttpClient,
   HttpClientError,
@@ -9,6 +10,11 @@ import {
 import { DownloadDb, type DownloadDbShape, type DownloadKey } from "./database.ts";
 import { lastfmToDownloadIds, scrapeLastfmPlaylist, searchLastfmTracks } from "./lastfm.ts";
 import { defaultConfig, defaultDeezerCredentials, type StreamripConfig } from "./types.ts";
+
+const playlistFixture = readFileSync(
+  new URL("./__fixtures__/lastfm-playlist.html", import.meta.url),
+  "utf8",
+);
 
 const notFound = (url: string): HttpClientError =>
   new HttpClientError({ url, status: 404, message: "not stubbed" });
@@ -79,9 +85,10 @@ const makeDbStub = () => {
       Effect.sync(() => {
         marked.push(item);
       }),
-    removeFailed: () => Effect.void,
+    removeFailed: () => Effect.succeed(0),
     listDownloaded: Effect.succeed([]),
     listFailed: Effect.succeed([]),
+    listQuarantined: Effect.succeed([]),
     clearDownloaded: Effect.void,
     clearFailed: Effect.void,
   };
@@ -108,6 +115,17 @@ const deezerSearchStub = (input: {
 const base = "https://www.last.fm/user/clem/playlists/road-trip";
 
 describe("scrapeLastfmPlaylist", () => {
+  it("reads a real page whose cells carry the title on a nested link, only text, and single-quoted classes", async () => {
+    const stub = makeHttpStub((url) => (url === base ? playlistFixture : undefined));
+    const result = await Effect.runPromise(Effect.provide(scrapeLastfmPlaylist(base), stub.layer));
+    expect(result.name).toBe("Road Trip");
+    expect(result.tracks).toEqual([
+      { title: "Dreams", artist: "Fleetwood Mac" },
+      { title: "The Chain", artist: "Fleetwood Mac" },
+    ]);
+    expect(stub.calls).toEqual([base]);
+  });
+
   it("walks every advertised page instead of jumping to the last one", async () => {
     const byPage: Record<string, string> = {
       [base]: page("First", "A", 3),
@@ -121,14 +139,34 @@ describe("scrapeLastfmPlaylist", () => {
     expect(stub.calls).toEqual([base, `${base}?page=2`, `${base}?page=3`]);
   });
 
-  it("stops and dedupes when a page repeats nothing new", async () => {
+  it("keeps two entries that share a title and an artist", async () => {
+    const stub = makeHttpStub(() =>
+      pageWith([trackItem("Dreams", "Fleetwood Mac"), trackItem("Dreams", "Fleetwood Mac")], 1),
+    );
+    const result = await Effect.runPromise(Effect.provide(scrapeLastfmPlaylist(base), stub.layer));
+    expect(result.tracks).toEqual([
+      { title: "Dreams", artist: "Fleetwood Mac" },
+      { title: "Dreams", artist: "Fleetwood Mac" },
+    ]);
+  });
+
+  it("fails when a page announces more pages but lists no track", async () => {
     const byPage: Record<string, string> = {
-      [base]: page("Only", "A", 5),
-      [`${base}?page=2`]: page("Only", "A", 5),
+      [base]: page("Only", "A", 2),
+      [`${base}?page=2`]: pageWith([], 5),
     };
     const stub = makeHttpStub((url) => byPage[url]);
-    const result = await Effect.runPromise(Effect.provide(scrapeLastfmPlaylist(base), stub.layer));
-    expect(result.tracks).toHaveLength(1);
+    await expect(
+      Effect.runPromise(Effect.provide(scrapeLastfmPlaylist(base), stub.layer)),
+    ).rejects.toThrow(/announces page 5/);
+    expect(stub.calls).toEqual([base, `${base}?page=2`]);
+  });
+
+  it("fails on a page that only repeats entries already read", async () => {
+    const stub = makeHttpStub(() => page("Dreams", "Fleetwood Mac", 3));
+    await expect(
+      Effect.runPromise(Effect.provide(scrapeLastfmPlaylist(base), stub.layer)),
+    ).rejects.toThrow(/no new track but announces page 3/);
     expect(stub.calls).toEqual([base, `${base}?page=2`]);
   });
 
@@ -220,7 +258,7 @@ describe("searchLastfmTracks", () => {
     1,
   );
 
-  it("records every per-track failure and reports which track failed", async () => {
+  it("reports an unresolved track in the failures and writes no failed download", async () => {
     const stub = deezerSearchStub({
       html: twoTracks,
       matches: (query) =>
@@ -244,7 +282,7 @@ describe("searchLastfmTracks", () => {
         message: 'deezer returned no match for "Rumours Nobody"',
       },
     ]);
-    expect(db.marked).toEqual([{ source: "deezer", mediaType: "track", id: "Rumours Nobody" }]);
+    expect(db.marked).toEqual([]);
     expect(
       result.resolved.flatMap((entry) => (entry.result === null ? [] : [entry.result.id])),
     ).toEqual(["111"]);
@@ -261,7 +299,7 @@ describe("searchLastfmTracks", () => {
         ),
       ),
     ).rejects.toThrow(/None of the 2 last\.fm tracks could be resolved/);
-    expect(db.marked).toHaveLength(2);
+    expect(db.marked).toEqual([]);
   });
 });
 
@@ -291,5 +329,6 @@ describe("lastfmToDownloadIds", () => {
       tracks: [{ id: "111", source: "deezer" }],
       failed: 1,
     });
+    expect(db.marked).toEqual([]);
   });
 });

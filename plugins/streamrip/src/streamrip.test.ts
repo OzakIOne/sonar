@@ -180,7 +180,7 @@ describe("filepath utils", () => {
 
   it("cleanFilename keeps accents unless restricted", () => {
     expect(cleanFilename("Sigur Rós")).toBe("Sigur Rós");
-    expect(cleanFilename("Sigur Rós", true)).toBe("Sigur Rs");
+    expect(cleanFilename("Sigur Rós", true)).toBe("Sigur Ros");
   });
 
   it("formatFolderPath substitutes all fields", () => {
@@ -313,7 +313,7 @@ describe("extractQobuzInterpreterId", () => {
 });
 
 describe("albumFromQobuz", () => {
-  it("parses Qobuz album response with booklets", () => {
+  it("parses Qobuz album response with booklets", async () => {
     const resp = {
       id: "0603497941032",
       title: "Rumours",
@@ -334,7 +334,7 @@ describe("albumFromQobuz", () => {
         { type: "other", url: "https://example.com/other" },
       ],
     };
-    const album = albumFromQobuz(resp);
+    const album = await Effect.runPromise(albumFromQobuz(resp));
     expect(album.album).toBe("Rumours");
     expect(album.albumartist).toBe("Fleetwood Mac");
     expect(album.booklets.length).toBe(1);
@@ -343,26 +343,30 @@ describe("albumFromQobuz", () => {
 });
 
 describe("trackFromResp", () => {
-  it("returns null for non-streamable Qobuz track", () => {
-    const album = albumFromQobuz({
-      id: "1",
-      title: "Test",
-      artist: { name: "A" },
-      tracks_count: 1,
-      image: {},
-    });
+  it("returns null for non-streamable Qobuz track", async () => {
+    const album = await Effect.runPromise(
+      albumFromQobuz({
+        id: "1",
+        title: "Test",
+        artist: { name: "A" },
+        tracks_count: 1,
+        image: {},
+      }),
+    );
     const track = trackFromResp(album, "qobuz", { id: "123", streamable: false, title: "Song" });
     expect(track).toBeNull();
   });
 
-  it("parses streamable Qobuz track with version", () => {
-    const album = albumFromQobuz({
-      id: "1",
-      title: "Test",
-      artist: { name: "A" },
-      tracks_count: 1,
-      image: {},
-    });
+  it("parses streamable Qobuz track with version", async () => {
+    const album = await Effect.runPromise(
+      albumFromQobuz({
+        id: "1",
+        title: "Test",
+        artist: { name: "A" },
+        tracks_count: 1,
+        image: {},
+      }),
+    );
     const track = trackFromResp(album, "qobuz", {
       id: "123",
       streamable: true,
@@ -381,14 +385,14 @@ describe("trackFromResp", () => {
 });
 
 describe("metadata divergences fixed against upstream", () => {
-  const tidalAlbum = (resp: Record<string, unknown>): AlbumMetadata => {
-    const album = albumFromTidal({ allowStreaming: true, ...resp });
+  const tidalAlbum = async (resp: Record<string, unknown>): Promise<AlbumMetadata> => {
+    const album = await Effect.runPromise(albumFromTidal({ allowStreaming: true, ...resp }));
     if (album === null) throw new Error("expected a streamable album");
     return album;
   };
 
-  it("derives Tidal quality and bit depth from audioQuality and leaves the sampling rate null", () => {
-    const hiRes = tidalAlbum({
+  it("derives Tidal quality and bit depth from audioQuality and leaves the sampling rate null", async () => {
+    const hiRes = await tidalAlbum({
       id: 1,
       title: "Album",
       artists: [{ name: "A" }, { name: "B" }],
@@ -404,7 +408,7 @@ describe("metadata divergences fixed against upstream", () => {
     expect(hiRes.albumartist).toBe("A, B");
     expect(hiRes.genre).toEqual([]);
 
-    const lossless = tidalAlbum({
+    const lossless = await tidalAlbum({
       id: 2,
       title: "Album",
       audioQuality: "LOSSLESS",
@@ -417,14 +421,14 @@ describe("metadata divergences fixed against upstream", () => {
     expect(lossless.info.samplingRate).toBeNull();
     expect(lossless.albumartist).toBe("Solo");
 
-    const lossy = tidalAlbum({ id: 3, title: "Album", audioQuality: "HIGH", artists: [] });
+    const lossy = await tidalAlbum({ id: 3, title: "Album", audioQuality: "HIGH", artists: [] });
     expect(lossy.info.quality).toBe(1);
     expect(lossy.info.bitDepth).toBeNull();
     expect(lossy.info.samplingRate).toBeNull();
   });
 
-  it("keeps the Tidal sampling rate only when the payload states one", () => {
-    const album = tidalAlbum({
+  it("keeps the Tidal sampling rate only when the payload states one", async () => {
+    const album = await tidalAlbum({
       id: 1,
       title: "Album",
       audioQuality: "HI_RES",
@@ -433,7 +437,7 @@ describe("metadata divergences fixed against upstream", () => {
     });
     expect(album.info.samplingRate).toBe(96);
 
-    const unusable = tidalAlbum({
+    const unusable = await tidalAlbum({
       id: 2,
       title: "Album",
       audioQuality: "HI_RES",
@@ -443,8 +447,8 @@ describe("metadata divergences fixed against upstream", () => {
     expect(unusable.info.samplingRate).toBeNull();
   });
 
-  it("passes the stated Tidal sampling rate down to the track", () => {
-    const album = tidalAlbum({ id: 222222, title: "Discovery", audioQuality: "HI_RES" });
+  it("passes the stated Tidal sampling rate down to the track", async () => {
+    const album = await tidalAlbum({ id: 222222, title: "Discovery", audioQuality: "HI_RES" });
     const track = trackFromTidal(album, {
       id: 3135556,
       title: "One More Time",
@@ -456,10 +460,12 @@ describe("metadata divergences fixed against upstream", () => {
     expect(track?.info.bitDepth).toBe(24);
   });
 
-  it("ignores albums and tracks Tidal does not allow to stream", () => {
-    expect(albumFromTidal({ id: 1, title: "Album", allowStreaming: false })).toBeNull();
-    expect(albumFromTidal({ id: 1, title: "Album" })).toBeNull();
-    const album = tidalAlbum({ id: 1, title: "Album", artists: [] });
+  it("ignores albums and tracks Tidal does not allow to stream", async () => {
+    expect(
+      await Effect.runPromise(albumFromTidal({ id: 1, title: "Album", allowStreaming: false })),
+    ).toBeNull();
+    expect(await Effect.runPromise(albumFromTidal({ id: 1, title: "Album" }))).toBeNull();
+    const album = await tidalAlbum({ id: 1, title: "Album", artists: [] });
     expect(
       trackFromTidal(album, {
         id: 9,
@@ -470,8 +476,8 @@ describe("metadata divergences fixed against upstream", () => {
     ).toBeNull();
   });
 
-  it("appends the Tidal version and joins featured artists", () => {
-    const album = tidalAlbum({ id: 1, title: "Album", artists: [{ name: "A" }] });
+  it("appends the Tidal version and joins featured artists", async () => {
+    const album = await tidalAlbum({ id: 1, title: "Album", artists: [{ name: "A" }] });
     const track = trackFromTidal(album, {
       id: 9,
       title: "Song",
@@ -487,20 +493,22 @@ describe("metadata divergences fixed against upstream", () => {
     expect(track?.info.bitDepth).toBe(24);
   });
 
-  it("reads SoundCloud publisher metadata", () => {
-    const album = albumFromSoundcloud({
-      id: 1,
-      title: "Upload title",
-      user: { username: "uploader" },
-      genre: "Pop/Rock",
-      label_name: "Label",
-      publisher_metadata: {
-        album_title: "Release album",
-        artist: "Release artist",
-        explicit: true,
-        p_line: "2020 Label",
-      },
-    });
+  it("reads SoundCloud publisher metadata", async () => {
+    const album = await Effect.runPromise(
+      albumFromSoundcloud({
+        id: 1,
+        title: "Upload title",
+        user: { username: "uploader" },
+        genre: "Pop/Rock",
+        label_name: "Label",
+        publisher_metadata: {
+          album_title: "Release album",
+          artist: "Release artist",
+          explicit: true,
+          p_line: "2020 Label",
+        },
+      }),
+    );
     expect(album.album).toBe("Release album");
     expect(album.albumartist).toBe("Release artist");
     expect(album.info.explicit).toBe(true);
@@ -509,33 +517,37 @@ describe("metadata divergences fixed against upstream", () => {
     expect(album.genre).toEqual(["Pop", "Rock"]);
   });
 
-  it("accepts Deezer explicit_lyrics, track_total and every genre", () => {
-    const album = albumFromDeezer({
-      id: 1,
-      title: "Album",
-      artist: { name: "A" },
-      release_date: "2020-01-01",
-      explicit_lyrics: true,
-      track_total: 12,
-      genres: { data: [{ name: "Pop" }, { name: "Rock" }] },
-      tracks: { data: [{ disk_number: 1 }] },
-    });
+  it("accepts Deezer explicit_lyrics, track_total and every genre", async () => {
+    const album = await Effect.runPromise(
+      albumFromDeezer({
+        id: 1,
+        title: "Album",
+        artist: { name: "A" },
+        release_date: "2020-01-01",
+        explicit_lyrics: true,
+        track_total: 12,
+        genres: { data: [{ name: "Pop" }, { name: "Rock" }] },
+        tracks: { data: [{ disk_number: 1 }] },
+      }),
+    );
     expect(album.info.explicit).toBe(true);
     expect(album.tracktotal).toBe(12);
     expect(album.genre).toEqual(["Pop", "Rock"]);
   });
 
-  it("splits Qobuz genres, uses qobuz_id and rewrites the last cover size", () => {
-    const album = albumFromQobuz({
-      id: "abc",
-      qobuz_id: 42,
-      title: "Album",
-      genre: { name: "Pop/Rock" },
-      release_date: "2020-01-01",
-      maximum_bit_depth: 16,
-      maximum_sampling_rate: 44.1,
-      image: { large: "https://img/600/cover600.jpg", small: "s", thumbnail: "t" },
-    });
+  it("splits Qobuz genres, uses qobuz_id and rewrites the last cover size", async () => {
+    const album = await Effect.runPromise(
+      albumFromQobuz({
+        id: "abc",
+        qobuz_id: 42,
+        title: "Album",
+        genre: { name: "Pop/Rock" },
+        release_date: "2020-01-01",
+        maximum_bit_depth: 16,
+        maximum_sampling_rate: 44.1,
+        image: { large: "https://img/600/cover600.jpg", small: "s", thumbnail: "t" },
+      }),
+    );
     expect(album.info.id).toBe("42");
     expect(album.genre).toEqual(["Pop", "Rock"]);
     expect(coversFromQobuz({ image: { large: "https://img/600/cover600.jpg" } })[0]?.url).toBe(
@@ -545,22 +557,39 @@ describe("metadata divergences fixed against upstream", () => {
 });
 
 describe("alignement des métadonnées sur upstream", () => {
-  it("écrit le conteneur en majuscules comme les dossiers Python", () => {
+  it("écrit le conteneur en majuscules comme les dossiers Python", async () => {
     expect(
-      albumFromQobuz({ id: "1", title: "A", maximum_bit_depth: 16, maximum_sampling_rate: 44.1 })
-        .info.container,
+      (
+        await Effect.runPromise(
+          albumFromQobuz({
+            id: "1",
+            title: "A",
+            maximum_bit_depth: 16,
+            maximum_sampling_rate: 44.1,
+          }),
+        )
+      ).info.container,
     ).toBe("FLAC");
-    expect(albumFromQobuz({ id: "1", title: "A" }).info.container).toBe("MP3");
-    expect(albumFromDeezer({ id: 1, title: "A" }).info.container).toBe("FLAC");
-    expect(albumFromSoundcloud({ id: 1, title: "A" }).info.container).toBe("MP3");
+    expect((await Effect.runPromise(albumFromQobuz({ id: "1", title: "A" }))).info.container).toBe(
+      "MP3",
+    );
+    expect((await Effect.runPromise(albumFromDeezer({ id: 1, title: "A" }))).info.container).toBe(
+      "FLAC",
+    );
     expect(
-      albumFromTidal({ id: 1, title: "A", allowStreaming: true, audioQuality: "LOSSLESS" })?.info
-        .container,
+      (await Effect.runPromise(albumFromSoundcloud({ id: 1, title: "A" }))).info.container,
+    ).toBe("MP3");
+    expect(
+      (
+        await Effect.runPromise(
+          albumFromTidal({ id: 1, title: "A", allowStreaming: true, audioQuality: "LOSSLESS" }),
+        )
+      )?.info.container,
     ).toBe("MP4");
   });
 
-  it("lit l'ISRC SoundCloud et laisse le disque à zéro", () => {
-    const album = albumFromSoundcloud({ id: 1, title: "A" });
+  it("lit l'ISRC SoundCloud et laisse le disque à zéro", async () => {
+    const album = await Effect.runPromise(albumFromSoundcloud({ id: 1, title: "A" }));
     const track = trackFromSoundcloud(album, {
       id: 2,
       title: "Song",

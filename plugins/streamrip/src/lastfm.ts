@@ -16,6 +16,34 @@ const TITLE_RE = /title="([^"]+)"[^>]*class="[^"]*playlisting-playlist-item__tra
 const ARTIST_RE = /title="([^"]+)"[^>]*class="[^"]*playlisting-playlist-item__artist-name[^"]*"/g;
 const H1_RE = /<h1[^>]*class="[^"]*playlisting-playlist-header-title[^"]*"[^>]*>([^<]+)<\/h1>/;
 const PAGINATION_RE = /href="(\?page=\d+)"/g;
+const ENTITY_RE = /&(#[0-9]+|#x[0-9a-fA-F]+|[a-zA-Z]+);/g;
+
+const NAMED_ENTITIES: Readonly<Record<string, string>> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+};
+
+const decodeEntity = (match: string): string => {
+  const body = match.slice(1, -1);
+  if (body.startsWith("#x") || body.startsWith("#X")) {
+    const hex = Number.parseInt(body.slice(2), 16);
+    return Number.isFinite(hex) && hex > 0 && hex <= 0x10ffff ? String.fromCodePoint(hex) : match;
+  }
+  if (body.startsWith("#")) {
+    const decimal = Number.parseInt(body.slice(1), 10);
+    return Number.isFinite(decimal) && decimal > 0 && decimal <= 0x10ffff
+      ? String.fromCodePoint(decimal)
+      : match;
+  }
+  return NAMED_ENTITIES[body.toLowerCase()] ?? match;
+};
+
+export const decodeHtmlEntities = (value: string): string =>
+  value.replace(ENTITY_RE, (match: string) => decodeEntity(match));
 
 export const scrapeLastfmPlaylist = (
   url: string,
@@ -48,19 +76,19 @@ export const scrapeLastfmPlaylist = (
 
       if (name === "Last.fm Playlist") {
         const h1 = H1_RE.exec(html);
-        if (h1?.[1] !== undefined) name = h1[1].trim();
+        if (h1?.[1] !== undefined) name = decodeHtmlEntities(h1[1]).trim();
       }
 
       const titles: string[] = [];
       let m: RegExpExecArray | null;
       TITLE_RE.lastIndex = 0;
       while ((m = TITLE_RE.exec(html)) !== null) {
-        if (m[1] !== undefined) titles.push(m[1]);
+        if (m[1] !== undefined) titles.push(decodeHtmlEntities(m[1]));
       }
       const artists: string[] = [];
       ARTIST_RE.lastIndex = 0;
       while ((m = ARTIST_RE.exec(html)) !== null) {
-        if (m[1] !== undefined) artists.push(m[1]);
+        if (m[1] !== undefined) artists.push(decodeHtmlEntities(m[1]));
       }
       const pairCount = Math.min(titles.length, artists.length);
       for (let i = 0; i < pairCount; i++) {
@@ -148,6 +176,7 @@ export const lastfmToDownloadIds = (
   playlistUrl: string,
   config: StreamripConfig,
   searchSource?: "qobuz" | "tidal" | "deezer" | "soundcloud",
+  fallbackSource?: "qobuz" | "tidal" | "deezer" | "soundcloud",
 ): Effect.Effect<
   { name: string; tracks: ReadonlyArray<{ id: string; source: Source }>; missing: number },
   LastfmError,
@@ -157,7 +186,8 @@ export const lastfmToDownloadIds = (
     const primary: Source =
       searchSource ?? (config.lastfm.source === "" ? "qobuz" : config.lastfm.source);
     const fallback: Source | undefined =
-      config.lastfm.fallbackSource === "" ? undefined : config.lastfm.fallbackSource;
+      fallbackSource ??
+      (config.lastfm.fallbackSource === "" ? undefined : config.lastfm.fallbackSource);
     const result = yield* searchLastfmTracks({
       playlistUrl,
       config,

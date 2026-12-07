@@ -1,5 +1,13 @@
 import { Schema } from "effect";
-import { defaultConfig, StreamripConfig, type Source } from "./types.ts";
+import {
+  defaultConfig,
+  defaultDeezerCredentials,
+  defaultQobuzCredentials,
+  defaultSoundcloudCredentials,
+  defaultTidalCredentials,
+  StreamripConfig,
+  type Source,
+} from "./types.ts";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -8,32 +16,33 @@ const mergeSection = <A extends object>(fallback: A, raw: unknown): A =>
   isRecord(raw) ? { ...fallback, ...raw } : fallback;
 
 const credentialSkeletons = {
-  qobuz: {
-    useAuthToken: false,
-    emailOrUserId: "",
-    passwordOrToken: "",
-    appId: "",
-    secrets: [] as ReadonlyArray<string>,
-  },
-  tidal: {
-    userId: "",
-    countryCode: "US",
-    accessToken: "",
-    refreshToken: "",
-    tokenExpiry: "0",
-  },
-  deezer: { arl: "", useDeezloader: false },
-  soundcloud: { clientId: "", appVersion: "" },
+  qobuz: defaultQobuzCredentials,
+  tidal: defaultTidalCredentials,
+  deezer: defaultDeezerCredentials,
+  soundcloud: defaultSoundcloudCredentials,
 };
 
 const mergeCredentials = (skeleton: object, raw: unknown): unknown => {
-  if (raw === undefined || raw === null) return undefined;
+  if (raw === undefined || raw === null) return { ...skeleton };
   return isRecord(raw) ? { ...skeleton, ...raw } : raw;
 };
 
-export const decodeConfig = (raw: unknown, downloadsFolder: string): StreamripConfig => {
+export type ConfigDecodeResult =
+  | { readonly ok: true; readonly config: StreamripConfig }
+  | { readonly ok: false; readonly message: string };
+
+const summarize = (error: unknown): string =>
+  (error instanceof Error ? error.message : String(error))
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .join(" ");
+
+export const decodeConfigResult = (raw: unknown, downloadsFolder: string): ConfigDecodeResult => {
+  if (!isRecord(raw)) {
+    return { ok: false, message: "the file has no `config` object" };
+  }
   const defaults = defaultConfig(downloadsFolder);
-  if (!isRecord(raw)) return defaults;
   const merged = {
     ...defaults,
     ...raw,
@@ -50,10 +59,15 @@ export const decodeConfig = (raw: unknown, downloadsFolder: string): StreamripCo
     soundcloud: mergeCredentials(credentialSkeletons.soundcloud, raw["soundcloud"]),
   };
   try {
-    return Schema.decodeUnknownSync(StreamripConfig)(merged);
-  } catch {
-    return defaults;
+    return { ok: true, config: Schema.decodeUnknownSync(StreamripConfig)(merged) };
+  } catch (error) {
+    return { ok: false, message: summarize(error) };
   }
+};
+
+export const decodeConfig = (raw: unknown, downloadsFolder: string): StreamripConfig => {
+  const result = decodeConfigResult(raw, downloadsFolder);
+  return result.ok ? result.config : defaultConfig(downloadsFolder);
 };
 
 export const effectiveQuality = (

@@ -92,3 +92,34 @@ describe("HttpClient request building", () => {
     });
   });
 });
+
+const withTlsEnv = async <A>(run: () => Promise<A>): Promise<A> => {
+  const previous = process.env["NODE_TLS_REJECT_UNAUTHORIZED"];
+  try {
+    return await run();
+  } finally {
+    if (previous === undefined) delete process.env["NODE_TLS_REJECT_UNAUTHORIZED"];
+    else process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = previous;
+  }
+};
+
+const buildLayer = (options: { readonly verifySsl?: boolean }): Promise<void> =>
+  Effect.runPromise(
+    Effect.provide(
+      Effect.flatMap(HttpClient, () => Effect.void),
+      HttpClient.Live({ requestsPerMinute: -1, ...options }),
+    ),
+  );
+
+describe("HttpClient TLS verification", () => {
+  it("disables certificate checks only when verifySsl is false", async () => {
+    await withTlsEnv(async () => {
+      delete process.env["NODE_TLS_REJECT_UNAUTHORIZED"];
+      await buildLayer({});
+      expect(process.env["NODE_TLS_REJECT_UNAUTHORIZED"]).toBeUndefined();
+
+      await buildLayer({ verifySsl: false });
+      expect(process.env["NODE_TLS_REJECT_UNAUTHORIZED"]).toBe("0");
+    });
+  });
+});

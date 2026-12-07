@@ -53,6 +53,10 @@
     {
       "name": "config",
       "description": "Read or update configuration. Input: { credentials?: {...}, quality?: number, downloadsFolder?: string, patch?: object }"
+    },
+    {
+      "name": "login",
+      "description": "Check a source login, store the credentials when they work. Input: { source, credentials?: {...} }"
     }
   ]
 }

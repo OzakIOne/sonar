@@ -22,9 +22,11 @@ import {
   trackFromResp,
 } from "./metadata.ts";
 import { parseM3u8Segments } from "./downloadable.ts";
-import { defaultConfig, StreamripConfig, Source } from "./types.ts";
+import { defaultConfig, defaultSearchLimit, StreamripConfig, Source } from "./types.ts";
+import { decodeHtmlEntities, scrapeLastfmPlaylist } from "./lastfm.ts";
+import { HttpClient, HttpClientError, type HttpClientShape } from "./http-client.ts";
 import type { AlbumMetadata } from "./types.ts";
-import { Schema } from "effect";
+import { Effect, Layer, Schema } from "effect";
 
 describe("parseUrl", () => {
   it("parses Qobuz album URL", () => {
@@ -425,7 +427,12 @@ describe("metadata divergences fixed against upstream", () => {
     expect(albumFromTidal({ id: 1, title: "Album" })).toBeNull();
     const album = tidalAlbum({ id: 1, title: "Album", artists: [] });
     expect(
-      trackFromTidal(album, { id: 9, title: "Song", allowStreaming: false, audioQuality: "LOSSLESS" }),
+      trackFromTidal(album, {
+        id: 9,
+        title: "Song",
+        allowStreaming: false,
+        audioQuality: "LOSSLESS",
+      }),
     ).toBeNull();
   });
 
@@ -536,13 +543,55 @@ describe("alignement des métadonnées sur upstream", () => {
     const playlist = playlistFromResp("qobuz", "pl", {
       name: "Mix",
       tracks: {
-        items: [
-          { id: "1", streamable: true },
-          { id: "2", streamable: false },
-          { id: "3" },
-        ],
+        items: [{ id: "1", streamable: true }, { id: "2", streamable: false }, { id: "3" }],
       },
     });
     expect(playlist.trackIds).toEqual(["1"]);
+  });
+});
+
+const notStubbed = (url: string): HttpClientError =>
+  new HttpClientError({ url, status: 404, message: "not stubbed" });
+
+describe("lastfm html entities", () => {
+  it("décode les entités renvoyées par last.fm", () => {
+    expect(decodeHtmlEntities("AC/DC &amp; Friends")).toBe("AC/DC & Friends");
+    expect(decodeHtmlEntities("&lt;b&gt; &quot;hi&quot;")).toBe('<b> "hi"');
+    expect(decodeHtmlEntities("it&#39;s &#x27;quoted&#x27;")).toBe("it's 'quoted'");
+    expect(decodeHtmlEntities("Sigur R&#243;s")).toBe("Sigur Rós");
+    expect(decodeHtmlEntities("&amp;amp;")).toBe("&amp;");
+    expect(decodeHtmlEntities("&unknown; &amp")).toBe("&unknown; &amp");
+  });
+
+  it("décode le nom, les titres et les artistes avant de construire les requêtes", async () => {
+    const url = "https://www.last.fm/user/clem/playlists/rock";
+    const html = `<html><body>
+<h1 class="playlisting-playlist-header-title">Rock &amp; Roll</h1>
+<div title="Thunderstruck &amp; Roll" class="playlisting-playlist-item__track-name"></div>
+<div title="AC&#x2F;DC" class="playlisting-playlist-item__artist-name"></div>
+</body></html>`;
+    const shape: HttpClientShape = {
+      get: (target) => Effect.fail(notStubbed(target)),
+      getText: (target) =>
+        target === url ? Effect.succeed(html) : Effect.fail(notStubbed(target)),
+      post: (target) => Effect.fail(notStubbed(target)),
+      postForm: (target) => Effect.fail(notStubbed(target)),
+      postJsonValue: (target) => Effect.fail(notStubbed(target)),
+      getJsonValue: (target) => Effect.fail(notStubbed(target)),
+      getJson: (target) => Effect.fail(notStubbed(target)),
+      downloadToFile: () => Effect.succeed(0),
+      head: () => Effect.succeed(0),
+    };
+    const result = await Effect.runPromise(
+      Effect.provide(scrapeLastfmPlaylist(url), Layer.succeed(HttpClient, HttpClient.of(shape))),
+    );
+    expect(result.name).toBe("Rock & Roll");
+    expect(result.tracks).toEqual([{ title: "Thunderstruck & Roll", artist: "AC/DC" }]);
+  });
+});
+
+describe("shared search default", () => {
+  it("uses the upstream limit of 100 results", () => {
+    expect(defaultSearchLimit).toBe(100);
   });
 });

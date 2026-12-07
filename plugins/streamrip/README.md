@@ -14,10 +14,10 @@ The plugin stores its configuration in Sonar plugin storage (`state.json`) and i
 
 | Action | Input | Result |
 | --- | --- | --- |
-| `download` | `{ url?, urls?, quality?, codec?, source? }` | One download result per URL, or `{ results }` |
-| `file` | `{ path?, urls? }` | Downloads every URL in the file or array |
-| `id` | `{ source, mediaType, id, quality? }` | Downloads one item by id |
-| `lastfm` | `{ url, source? }` | Resolves a last.fm playlist without downloading |
+| `download` | `{ url?, urls?, quality?, codec?, source?, fallbackSource? }` | One download result per URL, or `{ results }` |
+| `file` | `{ path?, urls? }` | Downloads every URL in the file, or the JSON entries written by `search --output-file` |
+| `id` | `{ source, mediaType, id, quality?, codec? }` | Downloads one item by id |
+| `lastfm` | `{ url, source?, fallbackSource? }` | Resolves a last.fm playlist without downloading |
 | `search` | `{ source, mediaType, query, limit? }` | Search results |
 | `resolve` | `{ url }` | Metadata for a URL |
 | `repair` | none | Retries the failed downloads table |
@@ -26,6 +26,7 @@ The plugin stores its configuration in Sonar plugin storage (`state.json`) and i
 | `failed` | none | Failed downloads |
 | `sources` | none | Login status per source and the effective config |
 | `config` | `{ credentials?, quality?, downloadsFolder?, patch? }` | Reads or updates the config |
+| `login` | `{ source, credentials? }` | Checks a source login and stores the credentials once the source accepts them |
 
 `mediaType` is one of `track`, `album`, `playlist`, `artist`, `label`. `source` is one of `qobuz`, `tidal`, `deezer`, `soundcloud`.
 
@@ -39,18 +40,21 @@ pnpm --filter @sonar/plugin-streamrip rip --help
 Commands mirror upstream `rip`:
 
 ```text
-rip url <url...> [--quality N] [--codec NAME] [--folder PATH] [--no-db]
-rip file <path> [options]
-rip id <source> <mediaType> <id> [options]
-rip search <source> <mediaType> <query> [--num-results N] [--output-file PATH]
-rip lastfm <playlist-url> [--source NAME]
-rip repair
-rip database <list|clear-downloads|clear-failed|remove-failed> [id]
-rip config <show|path|reset|set> [json]
-rip sources
+rip [options] url <url...>
+rip [options] file <path>
+rip [options] id <source> <mediaType> <id>
+rip [options] search <source> <mediaType> <query> [--first | --output-file PATH]
+rip [options] lastfm <playlist-url> [--source NAME] [--fallback-source NAME]
+rip [options] repair
+rip [options] database <list|browse|clear-downloads|clear-failed|remove-failed> [id]
+rip [options] config <show|path|open|reset|set> [json]
+rip [options] login <source> [credential options]
+rip [options] sources
 ```
 
-The CLI reads and writes `$XDG_CONFIG_HOME/streamrip/config.json` by default. Use `--config PATH` or `STREAMRIP_CONFIG` to change it. Command results go to stdout as JSON, logs go to stderr.
+Options are accepted before or after the command, by long name or by the upstream short alias: `-q/--quality`, `-c/--codec`, `-f/--folder`, `-n/--num-results`, `-o/--output-file`, `-ndb/--no-db`, `-fs/--fallback-source`, plus `--no-ssl-verify` and `--config PATH`.
+
+The CLI reads and writes `$XDG_CONFIG_HOME/streamrip/config.json` by default, and creates it on first launch. Use `--config PATH` or `STREAMRIP_CONFIG` to change it. Command results go to stdout as JSON, logs go to stderr. `rip config open` launches `$VISUAL` or `$EDITOR` on the file, and `rip config reset` keeps the previous contents in `config.json.bak`.
 
 ## Configuration
 
@@ -58,18 +62,18 @@ The CLI reads and writes `$XDG_CONFIG_HOME/streamrip/config.json` by default. Us
 {
   "config": {
     "downloadsFolder": "/music/streamrip",
-    "sourceSubdirectories": true,
+    "sourceSubdirectories": false,
     "discSubdirectories": true,
     "concurrency": true,
-    "maxConnections": 10,
+    "maxConnections": 6,
     "requestsPerMinute": 60,
     "verifySsl": true,
     "lowerQualityIfNotAvailable": true,
     "defaultQuality": 2,
     "qobuz": {
       "useAuthToken": false,
-      "emailOrUserId": "you@example.com",
-      "passwordOrToken": "md5-or-token",
+      "emailOrUserId": "",
+      "passwordOrToken": "",
       "appId": "",
       "secrets": [],
       "quality": 3,
@@ -80,12 +84,12 @@ The CLI reads and writes `$XDG_CONFIG_HOME/streamrip/config.json` by default. Us
       "countryCode": "US",
       "accessToken": "",
       "refreshToken": "",
-      "tokenExpiry": "",
+      "tokenExpiry": "0",
       "quality": 3
     },
     "deezer": { "arl": "", "quality": 2, "useDeezloader": false },
     "soundcloud": { "clientId": "", "appVersion": "", "quality": 0 },
-    "conversion": { "enabled": false, "codec": "flac", "samplingRate": 48000, "bitDepth": 16 },
+    "conversion": { "enabled": false, "codec": "alac", "samplingRate": 48000, "bitDepth": 24 },
     "artwork": {
       "embed": true,
       "embedSize": "large",
@@ -93,7 +97,7 @@ The CLI reads and writes `$XDG_CONFIG_HOME/streamrip/config.json` by default. Us
       "saveArtwork": true,
       "savedMaxWidth": -1
     },
-    "metadata": { "setPlaylistToAlbum": false, "renumberPlaylistTracks": false, "exclude": [] },
+    "metadata": { "setPlaylistToAlbum": true, "renumberPlaylistTracks": true, "exclude": [] },
     "filters": {
       "extras": false,
       "repeats": false,
@@ -103,10 +107,10 @@ The CLI reads and writes `$XDG_CONFIG_HOME/streamrip/config.json` by default. Us
       "nonRemaster": false
     },
     "filepaths": {
-      "addSinglesToFolder": true,
-      "folderFormat": "{albumartist} - {title} ({year})",
-      "trackFormat": "{tracknumber}. {title}",
-      "restrictCharacters": true,
+      "addSinglesToFolder": false,
+      "folderFormat": "{albumartist} - {title} ({year}) [{container}] [{bit_depth}B-{sampling_rate}kHz]",
+      "trackFormat": "{tracknumber:02}. {artist} - {title}{explicit}",
+      "restrictCharacters": false,
       "truncateTo": 120
     },
     "database": {
@@ -137,15 +141,18 @@ Quality is `0` to `4`:
 - Tagging and conversion run through `ffmpeg` instead of `mutagen` and `Pillow`. Tags are written after conversion so the final file keeps them.
 - Spotify, Apple Music and YouTube URLs are rejected. Upstream also only supports last.fm playlists for those services.
 - Tidal video URLs (`/video/`) are not parsed. Upstream accepts them but has no video metadata path.
-- Search is non-interactive: results are returned as JSON, and the CLI writes them with `--output-file`.
+- Search is non-interactive: results are returned as JSON, and the CLI writes them with `--output-file`. `rip file` reads that file back, and also accepts upstream's `{source, media_type, id, desc}` entries.
 - Sonar runs the downloader in-process, so there are no terminal progress bars.
 - Sampling rates are always in kHz (`44.1`, `96`), so upstream's default `{sampling_rate}kHz` folder token reads correctly for every source. Upstream mixes Hz for Tidal and Deezer with kHz for Qobuz.
 - `filters.nonRemaster` keeps albums that are *not* remasters, which is what the name says. Upstream keeps only remasters.
 - `filters.nonAlbums` drops EPs and singles, as its documentation promises. Upstream ships the predicate but never calls it, so the setting does nothing there.
 - `downloadable` for Qobuz is a plain download. Upstream's code path has no decryption step either; an earlier revision of this port applied an AES pass that could silently corrupt a FLAC stream, and it is gone.
 - Qobuz login follows upstream: with `useAuthToken: false`, `emailOrUserId` and `passwordOrToken` are exchanged against `user/login` and the returned token is used for every request. With `useAuthToken: true`, `passwordOrToken` is the token. A config that only carries a token and no `emailOrUserId` keeps working without a login round trip.
-- `verifySsl` is accepted for compatibility but not applied. Node's `fetch` has no per-request TLS toggle, and the port does not ship a custom dispatcher. Behind an intercepting proxy, point `NODE_EXTRA_CA_CERTS` at the proxy CA instead.
+- `verifySsl: false`, or `--no-ssl-verify` on the CLI, disables certificate checks through `NODE_TLS_REJECT_UNAUTHORIZED=0`. Node applies that to the whole process, which is coarser than upstream's per-client context. When you only need one extra root, point `NODE_EXTRA_CA_CERTS` at the proxy CA instead.
 - `lowerQualityIfNotAvailable: false` makes a request fail when the source cannot serve the requested quality, instead of quietly falling back to a lower one. Upstream defaults it to `true` and only wires it for Deezer; here it covers Deezer and Tidal.
+- Credentials are never prompted for. Upstream drops into an interactive prompt when a client is not logged in and writes the answer back to its TOML file. Here the check is explicit: `rip login <source>` reads the credentials from flags or `STREAMRIP_*` environment variables, the `login` action does the same from Sonar's settings, and both store them only once the source accepts them. Tidal's device-code flow is not implemented, so paste an access or refresh token.
+- Refreshed Tidal, Deezer and SoundCloud tokens live in a process-wide cache, not in the config file. Sonar owns the settings document, so the plugin will not rewrite it; a restart re-runs the refresh from the configured refresh token or ARL.
+- A few upstream config keys have no equivalent and are dropped without warning when a TOML-era file is pasted in: `[cli]`, `[misc]`, `deezer.deezloader_warnings`, `conversion.lossy_bitrate`, and the split `downloads_path` / `failed_downloads_path` pair. `database.path` holds one SQLite file, and `database.failedDownloadsEnabled` decides whether the failed table is used at all.
 
 ## Verification
 

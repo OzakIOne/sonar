@@ -1,9 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Effect, Layer, Option, Schema } from "effect";
-import type { PluginContext, PluginModule } from "../../packages/contract/src/plugin.ts";
+import type {
+  PluginActionHandler,
+  PluginContext,
+  PluginModule,
+} from "../../packages/contract/src/plugin.ts";
 import { ClientRegistry, makeClient } from "./src/clients.ts";
-import { decodeConfig } from "./src/config.ts";
+import { decodeConfig, decodeConfigResult } from "./src/config.ts";
 import { DownloadDb } from "./src/database.ts";
 import { HttpClient } from "./src/http-client.ts";
 import { lastfmToDownloadIds } from "./src/lastfm.ts";
@@ -20,7 +24,15 @@ import {
   type ParsedUrl,
 } from "./src/parse-url.ts";
 import { runWithServices } from "./src/runtime.ts";
-import { Codec, MediaType, Source, StreamripConfig } from "./src/types.ts";
+import {
+  Codec,
+  defaultConfig,
+  defaultSearchLimit,
+  MediaType,
+  Source,
+  StreamripConfig,
+} from "./src/types.ts";
+import type { SearchResultItem } from "./src/types.ts";
 
 const DownloadInput = Schema.Struct({
   url: Schema.optional(Schema.String),
@@ -28,11 +40,18 @@ const DownloadInput = Schema.Struct({
   quality: Schema.optional(Schema.Int),
   codec: Schema.optional(Codec),
   source: Schema.optional(Source),
+  fallbackSource: Schema.optional(Source),
 });
 
 const FileInput = Schema.Struct({
   path: Schema.optional(Schema.String),
   urls: Schema.optional(Schema.Array(Schema.String)),
+});
+
+const FileEntry = Schema.Struct({
+  source: Source,
+  mediaType: MediaType,
+  id: Schema.String,
 });
 
 const SearchInput = Schema.Struct({
@@ -44,7 +63,11 @@ const SearchInput = Schema.Struct({
 
 const ResolveInput = Schema.Struct({ url: Schema.String });
 
-const LastfmInput = Schema.Struct({ url: Schema.String, source: Schema.optional(Source) });
+const LastfmInput = Schema.Struct({
+  url: Schema.String,
+  source: Schema.optional(Source),
+  fallbackSource: Schema.optional(Source),
+});
 
 const DatabaseInput = Schema.Struct({
   op: Schema.Literals(["list", "clear-downloads", "clear-failed", "remove-failed"]),
@@ -97,6 +120,11 @@ const ConfigInput = Schema.Struct({
   patch: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
 });
 
+const LoginInput = Schema.Struct({
+  source: Source,
+  credentials: Schema.optional(CredentialsInput),
+});
+
 type LastfmResolution = {
   readonly name: string;
   readonly tracks: ReadonlyArray<{ readonly id: string; readonly source: Source }>;
@@ -124,16 +152,67 @@ const messageOf = (error: unknown): string =>
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+export const searchResultWithSource = (
+  source: Source,
+  items: ReadonlyArray<SearchResultItem>,
+): ReadonlyArray<SearchResultItem> => items.map((item) => ({ ...item, source }));
+
+const withCamelCaseMediaType = (value: unknown): unknown =>
+  isRecord(value) && value["mediaType"] === undefined
+    ? { ...value, mediaType: value["media_type"] }
+    : value;
+
+export const parseFileEntries = (
+  content: string,
+): ReadonlyArray<(typeof FileEntry)["Type"]> | null => {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    return null;
+  }
+  const normalized = Array.isArray(parsed) ? parsed.map(withCamelCaseMediaType) : parsed;
+  const entries = parse(Schema.Array(FileEntry), normalized);
+  return entries === null || entries.length === 0 ? null : entries;
+};
+
+const urlLines = (content: string): ReadonlyArray<string> =>
+  content
+    .split(/\r?\n/)
+    .filter((line) => !line.trimStart().startsWith("#"))
+    .flatMap((line) => line.split(/\s+/))
+    .filter((token) => token.length > 0);
+
 const defaultDownloadsFolder = (): string => join(process.cwd(), "data", "downloads");
 
 const defaultDbPath = (): string =>
   join(process.cwd(), "data", "plugins", "streamrip", "downloads.db");
 
+class ConfigLoadError extends Schema.TaggedError<ConfigLoadError>()("streamrip/ConfigLoadError", {
+  message: Schema.String,
+}) {}
+
 const readConfig = async (context: PluginContext): Promise<StreamripConfig> => {
   const raw = await context.storage.read();
   const stored = isRecord(raw) ? raw["config"] : undefined;
-  return decodeConfig(stored, defaultDownloadsFolder());
+  if (stored === undefined) return defaultConfig(defaultDownloadsFolder());
+  const decoded = decodeConfigResult(stored, defaultDownloadsFolder());
+  if (!decoded.ok) {
+    throw new ConfigLoadError({ message: `Invalid stored config: ${decoded.message}` });
+  }
+  return decoded.config;
 };
+
+const withConfigErrors =
+  (handler: PluginActionHandler): PluginActionHandler =>
+  async (input, context) => {
+    try {
+      return await handler(input, context);
+    } catch (error) {
+      if (error instanceof ConfigLoadError) return { error: error.message };
+      throw error;
+    }
+  };
 
 const runtimeFor = (config: StreamripConfig) => ({
   config,
@@ -252,12 +331,13 @@ const downloadUrl = async (input: {
   readonly context: PluginContext;
   readonly quality?: number;
   readonly source?: Source;
+  readonly fallbackSource?: Source;
 }): Promise<DownloadOutcome> => {
   const url = input.url;
   if (isLastfmUrl(url)) {
     input.context.log(`Resolving last.fm playlist: ${url}`);
     const resolution = await runWithServices<LastfmResolution, unknown>(
-      lastfmToDownloadIds(url, input.config, input.source),
+      lastfmToDownloadIds(url, input.config, input.source, input.fallbackSource),
       runtimeFor(input.config),
     )
       .then((value) => ({ ok: true as const, value }))
@@ -319,7 +399,7 @@ const downloadUrl = async (input: {
 const downloadAction = async (input: unknown, context: PluginContext) => {
   const parsed = parse(DownloadInput, input);
   if (parsed === null) {
-    return { error: "Invalid input: { url?, urls?, quality?, codec? }" };
+    return { error: "Invalid input: { url?, urls?, quality?, codec?, source?, fallbackSource? }" };
   }
   const urls = [...(parsed.urls ?? []), ...(parsed.url !== undefined ? [parsed.url] : [])];
   if (urls.length === 0) return { error: "Missing url in input" };
@@ -334,6 +414,7 @@ const downloadAction = async (input: unknown, context: PluginContext) => {
         context,
         ...(parsed.quality !== undefined ? { quality: parsed.quality } : {}),
         ...(parsed.source !== undefined ? { source: parsed.source } : {}),
+        ...(parsed.fallbackSource !== undefined ? { fallbackSource: parsed.fallbackSource } : {}),
       }),
     );
   }
@@ -348,17 +429,30 @@ const fileAction = async (input: unknown, context: PluginContext) => {
   if (parsed === null) return { error: "Invalid input: { path?, urls? }" };
   let urls = [...(parsed.urls ?? [])];
   if (parsed.path !== undefined) {
-    const content = await readFile(parsed.path, "utf8").catch(() => "");
-    urls = [
-      ...urls,
-      ...content
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0 && !line.startsWith("#")),
-    ];
+    const content = await readFile(parsed.path, "utf8").catch(() => null);
+    if (content === null) return { error: `Unable to read ${parsed.path}` };
+    const entries = parseFileEntries(content);
+    if (entries !== null) {
+      context.log(`Detected json file. Loading ${entries.length} items from ${parsed.path}`);
+      const results: Array<unknown> = [];
+      for (const entry of entries) {
+        results.push(
+          await idAction(
+            { source: entry.source, mediaType: entry.mediaType, id: entry.id },
+            context,
+          ),
+        );
+      }
+      return results.length === 1 ? results[0] : { results };
+    }
+    urls = [...urls, ...urlLines(content)];
   }
   if (urls.length === 0) return { error: "No URLs to download" };
-  return downloadAction({ urls }, context);
+  const unique = [...new Set(urls)];
+  if (unique.length < urls.length) {
+    context.log(`Found ${urls.length - unique.length} repeated URLs`);
+  }
+  return downloadAction({ urls: unique }, context);
 };
 
 const IdInput = Schema.Struct({
@@ -366,14 +460,15 @@ const IdInput = Schema.Struct({
   mediaType: MediaType,
   id: Schema.String,
   quality: Schema.optional(Schema.Int),
+  codec: Schema.optional(Codec),
 });
 
 const idAction = async (input: unknown, context: PluginContext) => {
   const parsed = parse(IdInput, input);
   if (parsed === null) {
-    return { error: "Invalid input: { source, mediaType, id, quality? }" };
+    return { error: "Invalid input: { source, mediaType, id, quality?, codec? }" };
   }
-  const config = await readConfig(context);
+  const config = withCodec(await readConfig(context), parsed.codec);
   return runWithServices(
     Effect.gen(function* () {
       const db = yield* DownloadDb;
@@ -403,15 +498,20 @@ const searchAction = async (input: unknown, context: PluginContext) => {
   }
   const config = await readConfig(context);
   const client = makeClient(parsed.source, config);
-  return Effect.runPromise(
+  const searched = await Effect.runPromise(
     Effect.provide(
-      client.search(parsed.mediaType, parsed.query, parsed.limit ?? 20),
+      client.search(parsed.mediaType, parsed.query, parsed.limit ?? defaultSearchLimit),
       HttpClient.Live({
         requestsPerMinute: config.requestsPerMinute,
         verifySsl: config.verifySsl,
       }),
     ),
-  ).catch((error: unknown) => ({ error: messageOf(error), results: [] }));
+  ).then(
+    (items) => ({ ok: true as const, items }),
+    (error: unknown) => ({ ok: false as const, error: messageOf(error) }),
+  );
+  if (!searched.ok) return { error: searched.error, results: [] };
+  return searchResultWithSource(parsed.source, searched.items);
 };
 
 const resolveAction = async (input: unknown, context: PluginContext) => {
@@ -620,6 +720,60 @@ const sourcesAction = async (_input: unknown, context: PluginContext) => {
   };
 };
 
+type CredentialsPatch = typeof CredentialsInput.Type;
+
+const withCredentials = (
+  current: StreamripConfig,
+  base: Record<string, unknown>,
+  credentials: CredentialsPatch,
+): Record<string, unknown> => {
+  const merged = { ...base };
+  if (credentials.qobuz !== undefined) {
+    merged["qobuz"] = { ...current.qobuz, ...credentials.qobuz };
+  }
+  if (credentials.tidal !== undefined) {
+    merged["tidal"] = { ...current.tidal, ...credentials.tidal };
+  }
+  if (credentials.deezer !== undefined) {
+    merged["deezer"] = { ...current.deezer, ...credentials.deezer };
+  }
+  if (credentials.soundcloud !== undefined) {
+    merged["soundcloud"] = { ...current.soundcloud, ...credentials.soundcloud };
+  }
+  return merged;
+};
+
+const loginAction = async (input: unknown, context: PluginContext) => {
+  const parsed = parse(LoginInput, input);
+  if (parsed === null) return { error: "Invalid input: { source, credentials? }" };
+  const current = await readConfig(context);
+  const candidate = decodeConfig(
+    withCredentials(current, { ...current }, parsed.credentials ?? {}),
+    current.downloadsFolder,
+  );
+  const loggedIn = await Effect.runPromise(
+    Effect.provide(
+      makeClient(parsed.source, candidate).isLoggedIn,
+      HttpClient.Live({
+        requestsPerMinute: candidate.requestsPerMinute,
+        verifySsl: candidate.verifySsl,
+      }),
+    ),
+  );
+  if (!loggedIn) {
+    return {
+      source: parsed.source,
+      loggedIn: false,
+      error: `${parsed.source} refused the credentials`,
+    };
+  }
+  if (parsed.credentials !== undefined) {
+    await context.storage.write({ config: candidate });
+    context.log(`Stored ${parsed.source} credentials`);
+  }
+  return { source: parsed.source, loggedIn: true };
+};
+
 const configAction = async (input: unknown, context: PluginContext) => {
   const current = await readConfig(context);
   if (input === null || input === undefined) return { config: current };
@@ -628,40 +782,13 @@ const configAction = async (input: unknown, context: PluginContext) => {
     return { error: "Invalid input: { credentials?, quality?, downloadsFolder?, patch? }" };
   }
 
-  const merged: Record<string, unknown> = { ...current, ...(parsed.patch ?? {}) };
+  const merged = withCredentials(
+    current,
+    { ...current, ...(parsed.patch ?? {}) },
+    parsed.credentials ?? {},
+  );
   if (parsed.quality !== undefined) merged["defaultQuality"] = parsed.quality;
   if (parsed.downloadsFolder !== undefined) merged["downloadsFolder"] = parsed.downloadsFolder;
-  const credentials = parsed.credentials;
-  if (credentials?.qobuz !== undefined) {
-    merged["qobuz"] = {
-      ...(current.qobuz ?? {
-        useAuthToken: false,
-        emailOrUserId: "",
-        passwordOrToken: "",
-        appId: "",
-        secrets: [],
-      }),
-      ...credentials.qobuz,
-    };
-  }
-  if (credentials?.tidal !== undefined) {
-    merged["tidal"] = {
-      ...(current.tidal ?? {
-        userId: "",
-        countryCode: "",
-        accessToken: "",
-        refreshToken: "",
-        tokenExpiry: "",
-      }),
-      ...credentials.tidal,
-    };
-  }
-  if (credentials?.deezer !== undefined) {
-    merged["deezer"] = { useDeezloader: false, ...(current.deezer ?? {}), ...credentials.deezer };
-  }
-  if (credentials?.soundcloud !== undefined) {
-    merged["soundcloud"] = { ...(current.soundcloud ?? {}), ...credentials.soundcloud };
-  }
 
   const decoded = decodeConfig(merged, parsed.downloadsFolder ?? current.downloadsFolder);
   await context.storage.write({ config: decoded });
@@ -671,30 +798,31 @@ const configAction = async (input: unknown, context: PluginContext) => {
 
 const plugin = {
   actions: {
-    download: downloadAction,
-    file: fileAction,
-    id: idAction,
-    search: searchAction,
-    resolve: resolveAction,
-    lastfm: async (input: unknown, context: PluginContext) => {
+    download: withConfigErrors(downloadAction),
+    file: withConfigErrors(fileAction),
+    id: withConfigErrors(idAction),
+    search: withConfigErrors(searchAction),
+    resolve: withConfigErrors(resolveAction),
+    lastfm: withConfigErrors(async (input: unknown, context: PluginContext) => {
       const parsed = parse(LastfmInput, input);
       if (parsed === null || !isLastfmUrl(parsed.url)) {
         return { error: "Input must be { url: <last.fm playlist URL>, source? }" };
       }
       const config = await readConfig(context);
       const resolved = await runWithServices(
-        lastfmToDownloadIds(parsed.url, config, parsed.source),
+        lastfmToDownloadIds(parsed.url, config, parsed.source, parsed.fallbackSource),
         runtimeFor(config),
       ).catch((error: unknown) => ({ error: messageOf(error), url: parsed.url }));
       if ("error" in resolved) return resolved;
       return resolved;
-    },
-    downloaded: downloadedAction,
-    failed: failedAction,
-    repair: repairAction,
-    database: databaseAction,
-    sources: sourcesAction,
-    config: configAction,
+    }),
+    downloaded: withConfigErrors(downloadedAction),
+    failed: withConfigErrors(failedAction),
+    repair: withConfigErrors(repairAction),
+    database: withConfigErrors(databaseAction),
+    sources: withConfigErrors(sourcesAction),
+    config: withConfigErrors(configAction),
+    login: withConfigErrors(loginAction),
   },
 } satisfies PluginModule;
 

@@ -485,7 +485,9 @@ const makeTidalClient = (config: StreamripConfig): SourceClient => {
     const expectedUserId = text(credentials.userId);
     if (expectedUserId.length > 0 && userId !== expectedUserId) {
       return yield* Effect.fail(
-        fail(`Tidal user id mismatch: the response carries ${userId}, the config ${expectedUserId}`),
+        fail(
+          `Tidal user id mismatch: the response carries ${userId}, the config ${expectedUserId}`,
+        ),
       );
     }
     const countryCode = text(record["countryCode"]);

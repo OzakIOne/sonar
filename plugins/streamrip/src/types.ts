@@ -15,6 +15,8 @@ export type Codec = typeof Codec.Type;
 export const CoverSize = Schema.Literals(["thumbnail", "small", "large", "original"]);
 export type CoverSize = typeof CoverSize.Type;
 
+export const defaultSearchLimit = 100;
+
 export const QobuzCredentials = Schema.Struct({
   useAuthToken: Schema.Boolean,
   emailOrUserId: Schema.String,
@@ -46,6 +48,37 @@ export const SoundcloudCredentials = Schema.Struct({
   appVersion: Schema.String,
   quality: Schema.optional(Schema.Int),
 });
+
+export const defaultQobuzCredentials: typeof QobuzCredentials.Type = {
+  useAuthToken: false,
+  emailOrUserId: "",
+  passwordOrToken: "",
+  appId: "",
+  secrets: [],
+  quality: 3,
+  downloadBooklets: true,
+};
+
+export const defaultTidalCredentials: typeof TidalCredentials.Type = {
+  userId: "",
+  countryCode: "US",
+  accessToken: "",
+  refreshToken: "",
+  tokenExpiry: "0",
+  quality: 3,
+};
+
+export const defaultDeezerCredentials: typeof DeezerCredentials.Type = {
+  arl: "",
+  useDeezloader: false,
+  quality: 2,
+};
+
+export const defaultSoundcloudCredentials: typeof SoundcloudCredentials.Type = {
+  clientId: "",
+  appVersion: "",
+  quality: 0,
+};
 
 export const StreamripConfig = Schema.Struct({
   downloadsFolder: Schema.String,
@@ -109,19 +142,23 @@ export type StreamripConfig = typeof StreamripConfig.Type;
 
 export const defaultConfig = (downloadsFolder: string): StreamripConfig => ({
   downloadsFolder,
-  sourceSubdirectories: true,
+  sourceSubdirectories: false,
   discSubdirectories: true,
   concurrency: true,
-  maxConnections: 10,
+  maxConnections: 6,
   requestsPerMinute: 60,
   verifySsl: true,
   lowerQualityIfNotAvailable: true,
+  qobuz: { ...defaultQobuzCredentials },
+  tidal: { ...defaultTidalCredentials },
+  deezer: { ...defaultDeezerCredentials },
+  soundcloud: { ...defaultSoundcloudCredentials },
   defaultQuality: 2,
   conversion: {
     enabled: false,
-    codec: "flac",
+    codec: "alac",
     samplingRate: 48000,
-    bitDepth: 16,
+    bitDepth: 24,
   },
   artwork: {
     embed: true,
@@ -131,8 +168,8 @@ export const defaultConfig = (downloadsFolder: string): StreamripConfig => ({
     savedMaxWidth: -1,
   },
   metadata: {
-    setPlaylistToAlbum: false,
-    renumberPlaylistTracks: false,
+    setPlaylistToAlbum: true,
+    renumberPlaylistTracks: true,
     exclude: [],
   },
   filters: {
@@ -144,7 +181,7 @@ export const defaultConfig = (downloadsFolder: string): StreamripConfig => ({
     nonRemaster: false,
   },
   filepaths: {
-    addSinglesToFolder: true,
+    addSinglesToFolder: false,
     folderFormat:
       "{albumartist} - {title} ({year}) [{container}] [{bit_depth}B-{sampling_rate}kHz]",
     trackFormat: "{tracknumber:02}. {artist} - {title}{explicit}",
@@ -229,6 +266,7 @@ export interface SearchResultItem {
   readonly title: string;
   readonly artist: string | null;
   readonly imageUrl: string | null;
+  readonly source?: Source;
 }
 
 export type DownloadStatus =

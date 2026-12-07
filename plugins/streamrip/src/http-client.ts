@@ -90,6 +90,10 @@ export class HttpClient extends Context.Service<HttpClient, HttpClientShape>()(
     Layer.effect(
       HttpClient,
       Effect.gen(function* () {
+        if (options.verifySsl === false) {
+          process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = "0";
+        }
+
         const rateLimitRef = yield* Ref.make({ count: 0, resetAt: Date.now() + 60_000 });
         const requestsPerMinute = options.requestsPerMinute ?? 60;
 

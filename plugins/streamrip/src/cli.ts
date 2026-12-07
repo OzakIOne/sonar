@@ -1,37 +1,72 @@
 #!/usr/bin/env node
+import { spawnSync } from "node:child_process";
 import { parseArgs } from "node:util";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import type { PluginContext, PluginStorage } from "../../../packages/contract/src/plugin.ts";
+import type {
+  PluginActionHandler,
+  PluginContext,
+  PluginStorage,
+} from "../../../packages/contract/src/plugin.ts";
 import plugin from "../plugin.ts";
-import { decodeConfig } from "./config.ts";
-import { defaultConfig, type StreamripConfig } from "./types.ts";
+import { decodeConfig, decodeConfigResult, type ConfigDecodeResult } from "./config.ts";
+import { defaultConfig, defaultSearchLimit, type StreamripConfig } from "./types.ts";
 
 const USAGE = `rip - streamrip port for sonar
 
 Usage:
-  rip url <url...> [--quality N] [--codec NAME] [--folder PATH] [--no-db]
-  rip file <path> [options]
-  rip id <source> <mediaType> <id> [options]
-  rip search <source> <mediaType> <query> [--num-results N] [--output-file PATH]
-  rip lastfm <playlist-url> [--source NAME]
-  rip repair
-  rip database <list|clear-downloads|clear-failed|remove-failed> [id]
-  rip config <show|path|reset|set> [json]
-  rip sources
+  rip [options] url <url...>
+  rip [options] file <path>
+  rip [options] id <source> <mediaType> <id>
+  rip [options] search <source> <mediaType> <query> [--first | --output-file PATH]
+  rip [options] lastfm <playlist-url> [--source NAME] [--fallback-source NAME]
+  rip [options] repair
+  rip [options] database <list|browse|clear-downloads|clear-failed|remove-failed> [id]
+  rip [options] config <show|path|open|reset|set> [json]
+  rip [options] login <source> [credential options]
+  rip [options] sources
   rip --help | --version
 
-Options:
-  --config PATH   Configuration file (default: $XDG_CONFIG_HOME/streamrip/config.json)
-  --quality N     Maximum quality 0-4
-  --codec NAME    Convert to flac, alac, opus, mp3, vorbis, or aac
-  --folder PATH   Download folder
-  --no-db         Ignore the downloaded-tracks database
+Options, before or after the command:
+  --config PATH          Configuration file (default: $XDG_CONFIG_HOME/streamrip/config.json)
+  -q, --quality N        Maximum quality 0-4
+  -c, --codec NAME       Convert to flac, alac, opus, mp3, vorbis, or aac
+  -f, --folder PATH      Download folder
+  -n, --num-results N    Maximum number of search results (default: 100)
+  -o, --output-file PATH Write search results to a file
+  -ndb, --no-db          Ignore the downloaded-tracks database
+  --no-ssl-verify        Skip TLS certificate verification
+
+Login options (values fall back to STREAMRIP_* environment variables):
+  --email, --password    Qobuz account, or --app-id and --secrets
+  --arl                  Deezer ARL cookie
+  --access-token, --refresh-token, --user-id, --country-code   Tidal tokens
+  --client-id, --app-version                                   SoundCloud app credentials
 `;
+
+export interface CliStreams {
+  readonly out: (text: string) => void;
+  readonly err: (text: string) => void;
+}
+
+export interface CliActions {
+  readonly download: PluginActionHandler;
+  readonly file: PluginActionHandler;
+  readonly id: PluginActionHandler;
+  readonly search: PluginActionHandler;
+  readonly repair: PluginActionHandler;
+  readonly database: PluginActionHandler;
+  readonly config: PluginActionHandler;
+  readonly sources: PluginActionHandler;
+  readonly login: PluginActionHandler;
+}
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
 const configPath = (override?: string): string => {
   if (override !== undefined && override.length > 0) return override;
@@ -41,22 +76,30 @@ const configPath = (override?: string): string => {
   return join(base, "streamrip", "config.json");
 };
 
-const downloadsFolderDefault = (): string => join(process.cwd(), "downloads");
-
-const readConfigFile = async (path: string): Promise<StreamripConfig> => {
-  const text = await readFile(path, "utf8").catch(() => null);
-  if (text === null) return defaultConfig(downloadsFolderDefault());
-  try {
-    const parsed: unknown = JSON.parse(text);
-    return decodeConfig(isRecord(parsed) ? parsed["config"] : undefined, downloadsFolderDefault());
-  } catch {
-    return defaultConfig(downloadsFolderDefault());
-  }
-};
+const downloadsFolderDefault = (): string => join(homedir(), "StreamripDownloads");
 
 const writeConfigFile = async (path: string, config: StreamripConfig): Promise<void> => {
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, `${JSON.stringify({ config }, null, 2)}\n`);
+};
+
+const readConfigFile = async (path: string): Promise<ConfigDecodeResult> => {
+  const text = await readFile(path, "utf8").catch(() => null);
+  if (text === null) {
+    const config = defaultConfig(downloadsFolderDefault());
+    await writeConfigFile(path, config);
+    return { ok: true, config };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    return { ok: false, message: `invalid JSON (${messageOf(error)})` };
+  }
+  return decodeConfigResult(
+    isRecord(parsed) ? parsed["config"] : undefined,
+    downloadsFolderDefault(),
+  );
 };
 
 const withOverrides = (
@@ -65,10 +108,12 @@ const withOverrides = (
     readonly folder?: string;
     readonly quality?: number;
     readonly noDb?: boolean;
+    readonly noSslVerify?: boolean;
   },
 ): StreamripConfig => {
   const patch: Record<string, unknown> = { ...config };
   if (overrides.folder !== undefined) patch["downloadsFolder"] = overrides.folder;
+  if (overrides.noSslVerify === true) patch["verifySsl"] = false;
   if (overrides.quality !== undefined) {
     patch["defaultQuality"] = overrides.quality;
     if (config.qobuz !== undefined)
@@ -89,34 +134,25 @@ const withOverrides = (
 
 const makeStorage = (input: {
   readonly path: string;
-  readonly config: StreamripConfig;
+  readonly readConfig: StreamripConfig;
   readonly persist: boolean;
 }): PluginStorage => ({
-  read: async () => ({ config: input.config }),
+  read: async () => ({ config: input.readConfig }),
   write: async (value) => {
     if (!input.persist) return;
     const stored = isRecord(value) ? value["config"] : value;
-    const config = decodeConfig(stored, input.config.downloadsFolder);
+    const config = decodeConfig(stored, input.readConfig.downloadsFolder);
     await writeConfigFile(input.path, config);
   },
 });
 
-const makeContext = (storage: PluginStorage): PluginContext => ({
+const makeContext = (storage: PluginStorage, streams: CliStreams): PluginContext => ({
   storage,
-  log: (message) => process.stderr.write(`${message}\n`),
+  log: (message) => streams.err(`${message}\n`),
   userId: "cli",
   username: "cli",
   role: "owner",
 });
-
-const print = (value: unknown): void => {
-  process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
-};
-
-const fail = (message: string): number => {
-  process.stderr.write(`${message}\n`);
-  return 1;
-};
 
 const isFailure = (value: unknown): boolean =>
   isRecord(value) &&
@@ -140,80 +176,257 @@ const splitConfigFlag = (args: ReadonlyArray<string>): { args: string[]; config?
   return { args: rest, ...(config !== undefined ? { config } : {}) };
 };
 
+const ALIASES: Readonly<Record<string, string>> = {
+  "-q": "--quality",
+  "-c": "--codec",
+  "-f": "--folder",
+  "-n": "--num-results",
+  "-o": "--output-file",
+  "-ndb": "--no-db",
+  "-fs": "--fallback-source",
+};
+
+const expandAliases = (args: ReadonlyArray<string>): string[] =>
+  args.map((arg) => ALIASES[arg] ?? arg);
+
 const options = {
   quality: { type: "string" as const },
   codec: { type: "string" as const },
   folder: { type: "string" as const },
   "no-db": { type: "boolean" as const },
+  "no-ssl-verify": { type: "boolean" as const },
   "num-results": { type: "string" as const },
   "output-file": { type: "string" as const },
+  first: { type: "boolean" as const },
   source: { type: "string" as const },
+  "fallback-source": { type: "string" as const },
+  email: { type: "string" as const },
+  password: { type: "string" as const },
+  arl: { type: "string" as const },
+  "app-id": { type: "string" as const },
+  secrets: { type: "string" as const },
+  "access-token": { type: "string" as const },
+  "refresh-token": { type: "string" as const },
+  "user-id": { type: "string" as const },
+  "country-code": { type: "string" as const },
+  "client-id": { type: "string" as const },
+  "app-version": { type: "string" as const },
   help: { type: "boolean" as const },
 };
 
 const parseOptions = (args: ReadonlyArray<string>) =>
-  parseArgs({ args: [...args], options, allowPositionals: true, strict: false }).values;
+  parseArgs({ args: [...args], options, allowPositionals: true, strict: false });
 
-const parseQuality = (raw: string | undefined): number | undefined => {
-  if (raw === undefined) return undefined;
+const parseQuality = (raw: string): number | null => (/^[0-4]$/.test(raw) ? Number(raw) : null);
+
+const parseLimit = (raw: string | undefined): number => {
+  if (raw === undefined) return defaultSearchLimit;
   const value = Number.parseInt(raw, 10);
-  return Number.isFinite(value) && value >= 0 && value <= 4 ? value : undefined;
+  return Number.isFinite(value) && value > 0 ? value : defaultSearchLimit;
 };
 
-const main = async (): Promise<number> => {
-  const split = splitConfigFlag(process.argv.slice(2));
-  const [command, ...rest] = split.args;
-  if (command === undefined || command === "--help" || command === "help") {
-    process.stdout.write(USAGE);
+const stringValue = (value: string | boolean | undefined): string | undefined =>
+  typeof value === "string" ? value : undefined;
+
+const envValue = (name: string): string | undefined => {
+  const value = process.env[name];
+  return value === undefined || value.length === 0 ? undefined : value;
+};
+
+const listValue = (raw: string | undefined): ReadonlyArray<string> =>
+  raw === undefined
+    ? []
+    : raw
+        .split(",")
+        .map((entry) => entry.trim())
+        .filter((entry) => entry.length > 0);
+
+type LoginCredentials =
+  | { readonly ok: true; readonly credentials: Record<string, unknown> }
+  | { readonly ok: false; readonly error: string };
+
+const loginCredentials = (
+  source: string,
+  values: Record<string, string | boolean | undefined>,
+  config: StreamripConfig,
+): LoginCredentials => {
+  if (source === "qobuz") {
+    const email = stringValue(values["email"]) ?? envValue("STREAMRIP_QOBUZ_EMAIL");
+    const password = stringValue(values["password"]) ?? envValue("STREAMRIP_QOBUZ_PASSWORD");
+    if (email === undefined || password === undefined) {
+      return {
+        ok: false,
+        error:
+          "rip login qobuz needs --email and --password, or STREAMRIP_QOBUZ_EMAIL and STREAMRIP_QOBUZ_PASSWORD",
+      };
+    }
+    const appId = stringValue(values["app-id"]);
+    const secrets = listValue(stringValue(values["secrets"]));
+    return {
+      ok: true,
+      credentials: {
+        qobuz: {
+          ...config.qobuz,
+          emailOrUserId: email,
+          passwordOrToken: password,
+          useAuthToken: false,
+          ...(appId !== undefined ? { appId } : {}),
+          ...(secrets.length > 0 ? { secrets: [...secrets] } : {}),
+        },
+      },
+    };
+  }
+  if (source === "deezer") {
+    const arl = stringValue(values["arl"]) ?? envValue("STREAMRIP_DEEZER_ARL");
+    if (arl === undefined) {
+      return { ok: false, error: "rip login deezer needs --arl, or STREAMRIP_DEEZER_ARL" };
+    }
+    return { ok: true, credentials: { deezer: { ...config.deezer, arl } } };
+  }
+  if (source === "tidal") {
+    const accessToken =
+      stringValue(values["access-token"]) ?? envValue("STREAMRIP_TIDAL_ACCESS_TOKEN");
+    const refreshToken =
+      stringValue(values["refresh-token"]) ?? envValue("STREAMRIP_TIDAL_REFRESH_TOKEN");
+    const userId = stringValue(values["user-id"]) ?? envValue("STREAMRIP_TIDAL_USER_ID");
+    const countryCode =
+      stringValue(values["country-code"]) ?? envValue("STREAMRIP_TIDAL_COUNTRY_CODE");
+    if (accessToken === undefined && refreshToken === undefined) {
+      return {
+        ok: false,
+        error:
+          "rip login tidal needs --access-token or --refresh-token, or the STREAMRIP_TIDAL_* variables",
+      };
+    }
+    return {
+      ok: true,
+      credentials: {
+        tidal: {
+          ...config.tidal,
+          ...(accessToken !== undefined ? { accessToken } : {}),
+          ...(refreshToken !== undefined ? { refreshToken } : {}),
+          ...(userId !== undefined ? { userId } : {}),
+          ...(countryCode !== undefined ? { countryCode } : {}),
+          tokenExpiry: "0",
+        },
+      },
+    };
+  }
+  if (source === "soundcloud") {
+    const clientId = stringValue(values["client-id"]) ?? envValue("STREAMRIP_SOUNDCLOUD_CLIENT_ID");
+    const appVersion =
+      stringValue(values["app-version"]) ?? envValue("STREAMRIP_SOUNDCLOUD_APP_VERSION");
+    if (clientId === undefined || appVersion === undefined) {
+      return { ok: false, error: "rip login soundcloud needs --client-id and --app-version" };
+    }
+    return {
+      ok: true,
+      credentials: { soundcloud: { ...config.soundcloud, clientId, appVersion } },
+    };
+  }
+  return { ok: false, error: `unknown source: ${source}` };
+};
+
+export const runCli = async (
+  argv: ReadonlyArray<string>,
+  actions: CliActions,
+  streams: CliStreams,
+): Promise<number> => {
+  const fail = (message: string): number => {
+    streams.err(`${message}\n`);
+    return 1;
+  };
+  const print = (value: unknown): void => streams.out(`${JSON.stringify(value, null, 2)}\n`);
+
+  const split = splitConfigFlag(expandAliases(argv));
+  const args = split.args;
+  if (args[0] === "version" || args.includes("--version")) {
+    streams.out("streamrip 2.2.0 (typescript port)\n");
     return 0;
   }
-  if (command === "--version" || command === "version") {
-    process.stdout.write("streamrip 2.2.0 (typescript port)\n");
+
+  const parsedOptions = parseOptions(args);
+  const values = parsedOptions.values;
+  const [command, ...positionals] = parsedOptions.positionals;
+  if (command === undefined || command === "help" || args.includes("--help")) {
+    streams.out(USAGE);
     return 0;
   }
 
   const path = configPath(split.config);
-  const stored = await readConfigFile(path);
-  const values = parseOptions(rest);
-  const folder = typeof values.folder === "string" ? values.folder : undefined;
-  const quality = parseQuality(typeof values.quality === "string" ? values.quality : undefined);
+  const loaded = await readConfigFile(path);
+  const withoutConfig =
+    command === "config" && (positionals[0] === "reset" || positionals[0] === "path");
+  if (!loaded.ok && !withoutConfig) {
+    return fail(
+      `Error loading config from ${path}: ${loaded.message}\nTry running \`rip config reset\``,
+    );
+  }
+  const stored = loaded.ok ? loaded.config : defaultConfig(downloadsFolderDefault());
+  const folder = stringValue(values.folder);
+  const rawQuality = values.quality;
+  let quality: number | undefined;
+  if (rawQuality !== undefined) {
+    const parsedQuality = typeof rawQuality === "string" ? parseQuality(rawQuality) : null;
+    if (parsedQuality === null) {
+      return fail(
+        `Invalid --quality ${JSON.stringify(String(rawQuality))}: expected an integer from 0 to 4`,
+      );
+    }
+    quality = parsedQuality;
+  }
+  const codec = stringValue(values.codec);
   const noDb = values["no-db"] === true;
+  const noSslVerify = values["no-ssl-verify"] === true;
   const config = withOverrides(stored, {
     ...(folder !== undefined ? { folder } : {}),
     ...(quality !== undefined ? { quality } : {}),
     ...(noDb ? { noDb } : {}),
+    ...(noSslVerify ? { noSslVerify } : {}),
   });
   const persist = command === "config";
-  const context = makeContext(makeStorage({ path, config, persist }));
+  const context = makeContext(
+    makeStorage({ path, readConfig: persist ? stored : config, persist }),
+    streams,
+  );
 
   switch (command) {
     case "url": {
-      if (rest.length === 0) return fail("rip url needs at least one URL");
-      const result = await plugin.actions.download({ urls: rest }, context);
+      if (positionals.length === 0) return fail("rip url needs at least one URL");
+      const result = await actions.download(
+        { urls: [...positionals], ...(codec !== undefined ? { codec } : {}) },
+        context,
+      );
       print(result);
       return isFailure(result) ? 1 : 0;
     }
     case "file": {
-      const target = rest[0];
+      const target = positionals[0];
       if (target === undefined) return fail("rip file needs a path");
-      const result = await plugin.actions.file({ path: target }, context);
+      const result = await actions.file({ path: target }, context);
       print(result);
       return isFailure(result) ? 1 : 0;
     }
     case "id": {
-      const [source, mediaType, id, ...extra] = rest;
+      const [source, mediaType, id, ...extra] = positionals;
       if (source === undefined || mediaType === undefined || id === undefined || extra.length > 0) {
         return fail("rip id needs <source> <mediaType> <id>");
       }
-      const result = await plugin.actions.id(
-        { source, mediaType, id, ...(quality !== undefined ? { quality } : {}) },
+      const result = await actions.id(
+        {
+          source,
+          mediaType,
+          id,
+          ...(quality !== undefined ? { quality } : {}),
+          ...(codec !== undefined ? { codec } : {}),
+        },
         context,
       );
       print(result);
       return isFailure(result) ? 1 : 0;
     }
     case "search": {
-      const [source, mediaType, query, ...extra] = rest;
+      const [source, mediaType, query, ...extra] = positionals;
       if (
         source === undefined ||
         mediaType === undefined ||
@@ -222,67 +435,101 @@ const main = async (): Promise<number> => {
       ) {
         return fail("rip search needs <source> <mediaType> <query>");
       }
-      const limit = Number.parseInt(
-        typeof values["num-results"] === "string" ? values["num-results"] : "20",
-        10,
-      );
-      const result = await plugin.actions.search(
-        { source, mediaType, query, limit: Number.isFinite(limit) ? limit : 20 },
+      const first = values.first === true;
+      const outputFile = stringValue(values["output-file"]);
+      if (first && outputFile !== undefined) {
+        return fail("--first and --output-file cannot be combined");
+      }
+      const result = await actions.search(
+        {
+          source,
+          mediaType,
+          query,
+          limit: first ? 1 : parseLimit(stringValue(values["num-results"])),
+        },
         context,
       );
-      const outputFile = values["output-file"];
-      if (typeof outputFile === "string") {
+      if (first) {
+        const item = Array.isArray(result) ? result[0] : undefined;
+        const hitId = isRecord(item) ? item["id"] : undefined;
+        if (typeof hitId !== "string") return fail("no search result to download");
+        const downloaded = await actions.id(
+          {
+            source,
+            mediaType,
+            id: hitId,
+            ...(quality !== undefined ? { quality } : {}),
+            ...(codec !== undefined ? { codec } : {}),
+          },
+          context,
+        );
+        print(downloaded);
+        return isFailure(downloaded) ? 1 : 0;
+      }
+      if (outputFile !== undefined) {
         await writeFile(outputFile, `${JSON.stringify(result, null, 2)}\n`);
-        process.stderr.write(`wrote ${outputFile}\n`);
+        streams.err(`wrote ${outputFile}\n`);
         return 0;
       }
       print(result);
       return isFailure(result) ? 1 : 0;
     }
     case "lastfm": {
-      const target = rest[0];
+      const target = positionals[0];
       if (target === undefined) return fail("rip lastfm needs a playlist URL");
-      const source = typeof values.source === "string" ? values.source : undefined;
-      const result = await plugin.actions.download(
-        { url: target, ...(source !== undefined ? { source } : {}) },
+      const source = stringValue(values.source);
+      const fallbackSource = stringValue(values["fallback-source"]);
+      const result = await actions.download(
+        {
+          url: target,
+          ...(source !== undefined ? { source } : {}),
+          ...(fallbackSource !== undefined ? { fallbackSource } : {}),
+        },
         context,
       );
       print(result);
       return isFailure(result) ? 1 : 0;
     }
     case "repair": {
-      const result = await plugin.actions.repair({}, context);
+      const result = await actions.repair({}, context);
       print(result);
       return isRecord(result) && typeof result["remaining"] === "number" && result["remaining"] > 0
         ? 1
         : 0;
     }
     case "database": {
-      const [op, id, ...extra] = rest;
-      if (op === undefined || extra.length > 0) {
-        return fail("rip database needs <list|clear-downloads|clear-failed|remove-failed> [id]");
+      const [requested, id, ...extra] = positionals;
+      if (requested === undefined || extra.length > 0) {
+        return fail("rip database needs <list|browse|clear-downloads|clear-failed|remove-failed>");
       }
-      const result = await plugin.actions.database(
-        { op, ...(id !== undefined ? { id } : {}) },
-        context,
-      );
+      const op = requested === "browse" ? "list" : requested;
+      const result = await actions.database({ op, ...(id !== undefined ? { id } : {}) }, context);
       print(result);
       return isFailure(result) ? 1 : 0;
     }
     case "config": {
-      const [action, payload, ...extra] = rest;
+      const [action, payload, ...extra] = positionals;
       if (action === undefined || action === "show") {
-        const result = await plugin.actions.config(undefined, context);
+        const result = await actions.config(undefined, context);
         print(result);
         return 0;
       }
       if (action === "path") {
-        process.stdout.write(`${path}\n`);
+        streams.out(`${path}\n`);
         return 0;
       }
+      if (action === "open") {
+        const editor = process.env["VISUAL"] ?? process.env["EDITOR"];
+        if (editor === undefined || editor.length === 0) {
+          return fail("set $VISUAL or $EDITOR to open the config file");
+        }
+        const opened = spawnSync(editor, [path], { stdio: "inherit", shell: true });
+        return opened.status ?? 1;
+      }
       if (action === "reset") {
+        await copyFile(path, `${path}.bak`).catch(() => undefined);
         await writeConfigFile(path, defaultConfig(downloadsFolderDefault()));
-        process.stderr.write(`reset ${path}\n`);
+        streams.err(`reset ${path}\n`);
         return 0;
       }
       if (action === "set") {
@@ -295,14 +542,25 @@ const main = async (): Promise<number> => {
           return fail("rip config set expects valid JSON");
         }
         if (!isRecord(patch)) return fail("rip config set expects a JSON object");
-        const result = await plugin.actions.config({ patch }, context);
+        const result = await actions.config({ patch }, context);
         print(result);
         return 0;
       }
       return fail(`unknown config action: ${action}`);
     }
+    case "login": {
+      const [source, ...extra] = positionals;
+      if (source === undefined || extra.length > 0) {
+        return fail("rip login needs <qobuz|tidal|deezer|soundcloud>");
+      }
+      const built = loginCredentials(source, values, config);
+      if (!built.ok) return fail(built.error);
+      const result = await actions.login({ source, credentials: built.credentials }, context);
+      print(result);
+      return isRecord(result) && result["loggedIn"] === true ? 0 : 1;
+    }
     case "sources": {
-      const result = await plugin.actions.sources({}, context);
+      const result = await actions.sources({}, context);
       print(result);
       return 0;
     }
@@ -311,7 +569,15 @@ const main = async (): Promise<number> => {
   }
 };
 
-const code = await main().catch((error: unknown) =>
-  fail(error instanceof Error ? error.message : String(error)),
-);
-process.exitCode = code;
+const main = async (): Promise<number> =>
+  runCli(process.argv.slice(2), plugin.actions, {
+    out: (text) => process.stdout.write(text),
+    err: (text) => process.stderr.write(text),
+  });
+
+if (import.meta.main) {
+  process.exitCode = await main().catch((error: unknown) => {
+    process.stderr.write(`${messageOf(error)}\n`);
+    return 1;
+  });
+}

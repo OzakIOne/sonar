@@ -35,7 +35,15 @@ const hasCommit = (args: ReadonlyArray<string>): boolean => {
   }
 };
 
-const hasHistory = hasCommit(["rev-parse", "--git-dir"]);
+const gitOutput = (args: ReadonlyArray<string>): string | null => {
+  try {
+    return execFileSync("git", [...args], { encoding: "utf8" }).trim();
+  } catch {
+    return null;
+  }
+};
+
+const shallowMarker = (): string | null => gitOutput(["rev-parse", "--is-shallow-repository"]);
 
 const reachableFromHead = (hash: string): boolean =>
   hasCommit(["merge-base", "--is-ancestor", hash, "HEAD"]);
@@ -51,6 +59,8 @@ const citedHashesOf = (file: string): ReadonlyArray<string> =>
   );
 
 describe("tickets", () => {
+  const repository = shallowMarker();
+
   it("donne un numéro unique à chaque ticket", () => {
     const filesByPrefix = new Map<string, Array<string>>();
     for (const ticket of readTickets()) {
@@ -87,7 +97,11 @@ describe("tickets", () => {
     expect(undeclared).toEqual([]);
   });
 
-  it.skipIf(!hasHistory)("cite un commit atteignable depuis HEAD", () => {
+  it.skipIf(repository === null)("cite un commit atteignable depuis HEAD", () => {
+    expect(
+      repository,
+      "clone peu profond : les ancêtres manquent, relancer la vérification avec fetch-depth: 0",
+    ).toBe("false");
     const broken = readTickets().flatMap((ticket) =>
       citedHashesOf(ticket.file)
         .filter((hash) => !reachableFromHead(hash))

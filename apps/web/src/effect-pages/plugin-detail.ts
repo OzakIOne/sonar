@@ -32,7 +32,7 @@ class RunPluginAction extends Command.Service<RunPluginAction>()("sonar/web/RunP
     Effect.gen(function* () {
       const parsed =
         args.input.trim().length === 0
-          ? null
+          ? undefined
           : yield* Schema.decodeUnknownEffect(JsonUnknown)(args.input).pipe(
               Effect.mapError(
                 () => new ApiFailure({ code: "invalid_json", detail: "", status: 0 }),

@@ -16,7 +16,7 @@ const readJson = (request: HttpServerRequest.HttpServerRequest) =>
   });
 
 const ActionRequest = Schema.Struct({
-  input: Schema.optional(Schema.Unknown),
+  input: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
 });
 
 export const listPluginsRoute = HttpRouter.add(
@@ -32,7 +32,7 @@ export const listPluginsRoute = HttpRouter.add(
       return yield* HttpServerResponse.json({
         items,
         total: items.length,
-        limit: items.length,
+        limit: Math.max(items.length, 1),
         offset: 0,
       });
     }),
@@ -55,7 +55,7 @@ export const runPluginActionRoute = HttpRouter.add(
       const pluginId = parts[3] ?? "";
       const action = parts[5] ?? "";
       const body = yield* Schema.decodeUnknownEffect(ActionRequest)(yield* readJson(request)).pipe(
-        Effect.mapError(() => httpError(400, "invalid_body", "Invalid plugin action input")),
+        Effect.mapError(() => httpError(422, "invalid_body", "Invalid plugin action input")),
       );
       const host = yield* PluginHost;
       const result = yield* host.run({

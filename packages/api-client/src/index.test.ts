@@ -241,3 +241,20 @@ test("sends the room edit key with CSRF and decodes room and taste results", asy
     basis: "favorites",
   });
 });
+
+test("omits the plugin action input when there is nothing to send", async () => {
+  const fake = fakeFetch((captured) => {
+    if (captured.url.endsWith("/api/v1/auth/login")) {
+      return json({ user: validUser, csrfToken: "csrf-plugins" });
+    }
+    return json({ ok: true, result: { echoed: null } });
+  });
+  const client = createClient({ baseUrl: "http://server", fetch: fake.fetch });
+  await client.auth.login({ username: "owner", password: "pw" });
+
+  await client.plugins.action("echo", "echo");
+  expect(fake.calls[1]?.body).toBe("{}");
+
+  await client.plugins.action("echo", "echo", { hello: "world" });
+  expect(fake.calls[2]?.body).toBe(JSON.stringify({ input: { hello: "world" } }));
+});

@@ -671,11 +671,11 @@ export const createClient = (options: ClientOptions) => {
 
   const plugins = {
     list: () => requestJson(ApiSchemas.PluginList, { method: "GET", path: "/api/v1/plugins" }),
-    action: (pluginId: string, action: string, input: unknown = null) =>
+    action: (pluginId: string, action: string, input?: unknown) =>
       requestJson(ApiSchemas.PluginActionResult, {
         method: "POST",
         path: `/api/v1/plugins/${segment(pluginId)}/actions/${segment(action)}`,
-        body: { input },
+        body: input === undefined ? {} : { input },
       }),
   };
 

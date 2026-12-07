@@ -25,25 +25,27 @@ interface TestApp {
   readonly root: string;
 }
 
-const createApp = async (): Promise<TestApp> => {
+const createApp = async (options: { readonly installEcho?: boolean } = {}): Promise<TestApp> => {
   const root = await mkdtemp(join(tmpdir(), `sonar-plugins-${randomUUID()}-`));
   const pluginDir = join(root, "plugins", "echo");
-  await mkdir(pluginDir, { recursive: true });
-  await writeFile(
-    join(pluginDir, "plugin.json"),
-    JSON.stringify({
-      id: "echo",
-      name: "Echo",
-      version: "1.0.0",
-      description: "Echoes its input",
-      apiVersion: 1,
-      actions: [{ name: "echo", description: "Echo the input" }],
-    }),
-  );
-  await writeFile(
-    join(pluginDir, "plugin.js"),
-    "export default { actions: { echo: async (input, context) => { await context.storage.write(input); return { echoed: input }; } } };\n",
-  );
+  if (options.installEcho !== false) {
+    await mkdir(pluginDir, { recursive: true });
+    await writeFile(
+      join(pluginDir, "plugin.json"),
+      JSON.stringify({
+        id: "echo",
+        name: "Echo",
+        version: "1.0.0",
+        description: "Echoes its input",
+        apiVersion: 1,
+        actions: [{ name: "echo", description: "Echo the input" }],
+      }),
+    );
+    await writeFile(
+      join(pluginDir, "plugin.js"),
+      "export default { actions: { echo: async (input, context) => { await context.storage.write(input); return { echoed: input }; } } };\n",
+    );
+  }
   const host = await loadPlugins({
     directory: join(root, "plugins"),
     dataDir: root,
@@ -115,11 +117,44 @@ describe("plugin HTTP API", () => {
       request("POST", "/api/v1/plugins/echo/actions/nope", {
         cookie: app.cookie,
         csrf: app.csrf,
-        body: { input: null },
+        body: {},
       }),
     );
     expect(unknown.status).toBe(404);
     expect(await readJson(unknown)).toMatchObject({ code: "action_not_found" });
+  });
+
+  test("answers a contract-shaped list when no plugin is loaded", async () => {
+    await app.dispose();
+    app = await createApp({ installEcho: false });
+    const listed = await app.handle(request("GET", "/api/v1/plugins", { cookie: app.cookie }));
+    expect(listed.status).toBe(200);
+    const list = await readJson(listed);
+    expect(list["items"]).toEqual([]);
+    expect(list["total"]).toBe(0);
+    expect(Number(list["limit"])).toBeGreaterThanOrEqual(1);
+  });
+
+  test("refuses a null action input the contract does not allow", async () => {
+    const nulled = await app.handle(
+      request("POST", "/api/v1/plugins/echo/actions/echo", {
+        cookie: app.cookie,
+        csrf: app.csrf,
+        body: { input: null },
+      }),
+    );
+    expect(nulled.status).toBe(422);
+    expect(await readJson(nulled)).toMatchObject({ code: "invalid_body" });
+
+    const scalar = await app.handle(
+      request("POST", "/api/v1/plugins/echo/actions/echo", {
+        cookie: app.cookie,
+        csrf: app.csrf,
+        body: { input: "plain" },
+      }),
+    );
+    expect(scalar.status).toBe(422);
+    expect(await readJson(scalar)).toMatchObject({ code: "invalid_body" });
   });
 
   test("denies plugin actions to an authenticated member with valid CSRF", async () => {

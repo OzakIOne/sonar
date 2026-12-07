@@ -1,10 +1,12 @@
 # Spec — S19 : durcissement des findings P0 restés ouverts
 
+Statut : **tranche close le 2026-12-07**. Les six findings sont fermés, un correctif par ticket : S19-001 `b9dfe47a`, S19-002 `e71b72cd`, S19-003 `14fd2162`, S19-004 `5a726a38`, S19-005 `048363b4`, S19-006 `fc5db45c`. Deux points de la spec ont bougé et sont notés dans leurs tickets : le recouvrement de pagination ne se reproduisait pas (SQLite départage les égalités par rowid), et le transport MCP évince la session la plus ancienne au lieu de répondre `429`.
+
 ## Objectif
 
 La [review multi-skills du 28 novembre 2026](../../reviews/2026-11-28-multi-skill.md) a listé dix findings P0. Quatre agents les ont réaudités à HEAD le 7 décembre 2026 : trois sont fermés, un est partiellement fermé, six tiennent encore. Cette tranche ferme ces six-là, un ticket par finding, sans élargir le périmètre.
 
-| Finding | État à HEAD | Ticket |
+| Finding | État au 7 décembre | Ticket |
 | --- | --- | --- |
 | 10 — tri artiste faux en multi-artistes | ouvert | S19-001 |
 | 9 — pagination non déterministe | ouvert | S19-002 |

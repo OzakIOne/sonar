@@ -1,8 +1,8 @@
-# Ticket S10-007 — Refermer la porte de lint sur `plugins/streamrip`
+# Ticket S18-007 — Refermer la porte de lint sur `plugins/streamrip`
 
 ## Objectif
 
-[S10-002](S10-002-porte-lint-plugins.md) a supprimé l'override `plugins/**` et ajouté `plugins/streamrip/src` aux quatre scripts. La mesure faite ensuite montre que la porte reste ouverte : les règles anti-slop filtrent par chemin **à l'intérieur de leur configuration**, et aucune de ces listes ne mentionne `plugins/`.
+[S18-002](S18-002-porte-lint-plugins.md) a supprimé l'override `plugins/**` et ajouté `plugins/streamrip/src` aux quatre scripts. La mesure faite ensuite montre que la porte reste ouverte : les règles anti-slop filtrent par chemin **à l'intérieur de leur configuration**, et aucune de ces listes ne mentionne `plugins/`.
 
 ## Constat
 
@@ -15,7 +15,7 @@ Conséquences mesurables :
 | 1 | `Effect.provideContext` interdit par `no-effect-context-reprovide` | `src/runtime.ts:52` |
 | 2 | `Effect.runPromise` hors d'un point d'entrée déclaré (`no-domain-effect-run`) | `src/runtime.ts:48`-`:55` |
 | 3 | Quatre lectures directes de `process.env` | `src/cli.ts:74`, `:76`, `:258`, `:571` |
-| 4 | 35 assertions `as const` alors que le critère 2 de S10-001 exige zéro `as` | `src/cli.ts` (22), `src/media.ts` (11), `src/database.ts` (1), `src/config.ts` (1) |
+| 4 | 35 assertions `as const` alors que le critère 2 de S18-001 exige zéro `as` | `src/cli.ts` (22), `src/media.ts` (11), `src/database.ts` (1), `src/config.ts` (1) |
 
 ## Correctif attendu
 

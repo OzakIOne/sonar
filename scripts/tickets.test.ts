@@ -1,0 +1,78 @@
+import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const ticketsDir = resolve(dirname(fileURLToPath(import.meta.url)), "../docs/tickets");
+const ticketPrefix = /^(S\d+-\d+)-/;
+const citedCommit = /\b([0-9a-f]{8})\b/g;
+
+interface Ticket {
+  readonly prefix: string;
+  readonly file: string;
+}
+
+const readTickets = (): ReadonlyArray<Ticket> => {
+  const tickets: Array<Ticket> = [];
+  for (const file of readdirSync(ticketsDir)) {
+    const match = ticketPrefix.exec(file);
+    if (match === null || match[1] === undefined) continue;
+    tickets.push({ prefix: match[1], file });
+  }
+  return tickets;
+};
+
+const titleOf = (file: string): string =>
+  readFileSync(join(ticketsDir, file), "utf8").split("\n")[0] ?? "";
+
+const hasCommit = (args: ReadonlyArray<string>): boolean => {
+  try {
+    execFileSync("git", [...args], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const hasHistory = hasCommit(["rev-parse", "--git-dir"]);
+
+const reachableFromHead = (hash: string): boolean =>
+  hasCommit(["merge-base", "--is-ancestor", hash, "HEAD"]);
+
+const citedHashesOf = (file: string): ReadonlyArray<string> => {
+  const statusLine = readFileSync(join(ticketsDir, file), "utf8")
+    .split("\n")
+    .find((line) => line.startsWith("Statut"));
+  if (statusLine === undefined) return [];
+  return [...statusLine.matchAll(citedCommit)].flatMap((match) =>
+    match[1] === undefined ? [] : [match[1]],
+  );
+};
+
+describe("tickets", () => {
+  it("donne un numéro unique à chaque ticket", () => {
+    const filesByPrefix = new Map<string, Array<string>>();
+    for (const ticket of readTickets()) {
+      filesByPrefix.set(ticket.prefix, [...(filesByPrefix.get(ticket.prefix) ?? []), ticket.file]);
+    }
+    const collisions = [...filesByPrefix].filter(([, files]) => files.length > 1);
+    expect(collisions).toEqual([]);
+  });
+
+  it("nomme son numéro dans le titre du ticket", () => {
+    const mismatched = readTickets().filter(
+      (ticket) => !titleOf(ticket.file).includes(ticket.prefix),
+    );
+    expect(mismatched.map((ticket) => ticket.file)).toEqual([]);
+  });
+
+  it.skipIf(!hasHistory)("cite un commit atteignable depuis HEAD", () => {
+    const broken = readTickets().flatMap((ticket) =>
+      citedHashesOf(ticket.file)
+        .filter((hash) => !reachableFromHead(hash))
+        .map((hash) => `${ticket.file} -> ${hash}`),
+    );
+    expect(broken).toEqual([]);
+  });
+});

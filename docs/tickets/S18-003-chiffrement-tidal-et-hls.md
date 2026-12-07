@@ -1,4 +1,4 @@
-# Ticket S10-003 — Déchiffrement Tidal et résolution HLS
+# Ticket S18-003 — Déchiffrement Tidal et résolution HLS
 
 ## Objectif
 

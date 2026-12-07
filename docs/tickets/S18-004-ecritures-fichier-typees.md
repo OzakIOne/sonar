@@ -1,8 +1,8 @@
-# Ticket S10-004 — Écritures fichier typées et reprise après arrêt
+# Ticket S18-004 — Écritures fichier typées et reprise après arrêt
 
 ## Objectif
 
-Le correctif de la cause racine ([S10-001](S10-001-streamrip-correctifs-audit.md)) n'est complet que si l'échec fs arrive dans le canal d'erreur typé. Aujourd'hui `Effect.promise` le transforme en défaut, qui traverse les `Effect.catch` chargés d'écrire `failed_downloads`.
+Le correctif de la cause racine ([S18-001](S18-001-streamrip-correctifs-audit.md)) n'est complet que si l'échec fs arrive dans le canal d'erreur typé. Aujourd'hui `Effect.promise` le transforme en défaut, qui traverse les `Effect.catch` chargés d'écrire `failed_downloads`.
 
 ## Constat
 

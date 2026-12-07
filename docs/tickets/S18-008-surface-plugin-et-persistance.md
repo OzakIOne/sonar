@@ -1,8 +1,8 @@
-# Ticket S10-008 — Surface du plugin et persistance
+# Ticket S18-008 — Surface du plugin et persistance
 
 ## Objectif
 
-L'action `download` du plugin fonctionne, mais trois garanties annoncées par [S10-001](S10-001-streamrip-correctifs-audit.md) ne tiennent pas à la lecture du code : `repair` ne compte pas les lignes réellement supprimées, une panne de stockage sort en 500 non typé, et `redactConfig` ne rend pas la configuration effective.
+L'action `download` du plugin fonctionne, mais trois garanties annoncées par [S18-001](S18-001-streamrip-correctifs-audit.md) ne tiennent pas à la lecture du code : `repair` ne compte pas les lignes réellement supprimées, une panne de stockage sort en 500 non typé, et `redactConfig` ne rend pas la configuration effective.
 
 ## Constat
 

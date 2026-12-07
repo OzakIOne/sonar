@@ -1,4 +1,4 @@
-# Ticket S10-002 — Refermer la porte de lint sur `plugins/`
+# Ticket S18-002 — Refermer la porte de lint sur `plugins/`
 
 ## Objectif
 
@@ -31,7 +31,7 @@ Les règles encore désactivées globalement dans `tools/oxlint/effect-tsgo.json
 
 ## Dépendances
 
-Aucune. Le code du plugin doit être propre avant que la porte se referme, ce que fait [S10-001](S10-001-streamrip-correctifs-audit.md) ; l'ordre des deux commits suit cette dépendance.
+Aucune. Le code du plugin doit être propre avant que la porte se referme, ce que fait [S18-001](S18-001-streamrip-correctifs-audit.md) ; l'ordre des deux commits suit cette dépendance.
 
 ## Critères d'acceptation
 

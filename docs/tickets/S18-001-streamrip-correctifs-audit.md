@@ -1,4 +1,4 @@
-# Ticket S10-001 — Corriger les écarts d'audit du portage streamrip
+# Ticket S18-001 — Corriger les écarts d'audit du portage streamrip
 
 ## Objectif
 
@@ -48,7 +48,7 @@ Le portage TypeScript/Effect de `plugins/streamrip` (`b6f99d9`) est arrivé sur 
 
 ## Dépendances
 
-Aucune. Le ticket est indépendant de [S10-002](S10-002-porte-lint-plugins.md).
+Aucune. Le ticket est indépendant de [S18-002](S18-002-porte-lint-plugins.md).
 
 ## Critères d'acceptation
 

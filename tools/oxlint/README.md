@@ -105,7 +105,7 @@ sits at the root of `src/` instead of a `db/` folder.
 Two rules keep their single-package scope: `no-sql-in-http-routes` (the plugin
 serves no HTTP routes) and `no-effect-sleep-in-web-pages` (the plugin has no UI).
 The rules that reach the plugin only partly, and why, are recorded in
-[S10-007](../../docs/tickets/S10-007-porte-lint-plugins-effect.md).
+[S18-007](../../docs/tickets/S18-007-porte-lint-plugins-effect.md).
 
 Colocated `*.test.ts` files are excluded from domain/implementation rules.
 Custom `Context.Service` names (`ServerConfig`, `BackgroundRuntime`,

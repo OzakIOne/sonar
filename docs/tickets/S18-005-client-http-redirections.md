@@ -1,8 +1,8 @@
-# Ticket S10-005 — Client HTTP : redirections, délai, fenêtre
+# Ticket S18-005 — Client HTTP : redirections, délai, fenêtre
 
 ## Objectif
 
-La garde d'hôte de [S10-001](S10-001-streamrip-correctifs-audit.md) ne couvre que le premier saut. Node suit les redirections tout seul, donc une URL de partage (`dzr.page.link`, `on.soundcloud.com`) ramène encore la requête vers une adresse interne.
+La garde d'hôte de [S18-001](S18-001-streamrip-correctifs-audit.md) ne couvre que le premier saut. Node suit les redirections tout seul, donc une URL de partage (`dzr.page.link`, `on.soundcloud.com`) ramène encore la requête vers une adresse interne.
 
 ## Constat
 

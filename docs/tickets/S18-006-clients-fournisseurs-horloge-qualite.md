@@ -1,4 +1,4 @@
-# Ticket S10-006 — Clients fournisseurs : horloge, qualité, pagination
+# Ticket S18-006 — Clients fournisseurs : horloge, qualité, pagination
 
 ## Objectif
 

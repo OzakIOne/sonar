@@ -1,4 +1,4 @@
-# Ticket S10-009 — Modèle Last.fm, métadonnées et URL
+# Ticket S18-009 — Modèle Last.fm, métadonnées et URL
 
 ## Objectif
 

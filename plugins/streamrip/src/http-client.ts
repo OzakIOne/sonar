@@ -1,4 +1,6 @@
 import { Clock, Context, Duration, Effect, Layer, Ref, Schedule, Schema } from "effect";
+import { open, writeFile } from "node:fs/promises";
+import { PROVIDER_HOSTS } from "./parse-url.ts";
 
 const DEFAULT_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:83.0) Gecko/20100101 Firefox/83.0";
@@ -9,9 +11,13 @@ const RATE_LIMIT_WINDOW_MILLIS = 60_000;
 const RETRY_ATTEMPTS = 3;
 const RETRY_BASE_DELAY: Duration.Input = "500 millis";
 const MAX_RETRY_AFTER = Duration.minutes(2);
+const MAX_REDIRECTS = 5;
 const TIMEOUT_MESSAGE = "request timed out";
+const TOO_MANY_REDIRECTS_MESSAGE = "too many redirects";
 const REDACTED_VALUE = "REDACTED";
 const SENSITIVE_QUERY_NAME = /pass|secret|token|key|sig|email|user_?id|app_?id|client_?id|session/i;
+
+const PROVIDER_HOSTS_ALLOW_LIST: ReadonlyArray<string> = Object.values(PROVIDER_HOSTS).flat();
 
 export type QueryValue = string | number | boolean | undefined;
 
@@ -137,6 +143,26 @@ const requestError = (input: RequestErrorInput): HttpClientError =>
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
+const requestErrorAt =
+  (url: string, status: number) =>
+  (cause: unknown): HttpClientError =>
+    requestError({ url, status, message: messageOf(cause) });
+
+const isRedirectStatus = (status: number): boolean => status >= 300 && status <= 399;
+
+const resolveRedirect = (current: string, location: string): URL | null => {
+  let target: URL;
+  try {
+    target = new URL(location, current);
+  } catch {
+    return null;
+  }
+  return target.protocol === "http:" || target.protocol === "https:" ? target : null;
+};
+
+const isProviderHost = (hostname: string): boolean =>
+  PROVIDER_HOSTS_ALLOW_LIST.some((host) => host === hostname);
+
 const retryAfterSeconds = (header: string): number | undefined => {
   const seconds = Number.parseInt(header, 10);
   return Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined;
@@ -156,25 +182,59 @@ export const isRetryableStatus = (status: number): boolean => status === 429 || 
 
 const isRetryable = (error: HttpClientError): boolean => isRetryableStatus(error.status);
 
-let verifySslWarningEmitted = false;
-
-const warnVerifySslIgnored: Effect.Effect<void> = Effect.suspend(() => {
-  if (verifySslWarningEmitted) return Effect.void;
-  verifySslWarningEmitted = true;
-  return Effect.logWarning(
-    "http.verify_ssl_ignored",
-    "certificate checks cannot be disabled per request; keep verification on and point NODE_EXTRA_CA_CERTS at the private CA",
-  );
-});
-
-interface RateLimitState {
-  readonly count: number;
-  readonly resetAt: number;
-}
-
-interface RateLimitDecision {
+interface SlotDecision {
   readonly waitMillis: number;
+  readonly grants: ReadonlyArray<number>;
 }
+
+const slotDecision = (
+  grants: ReadonlyArray<number>,
+  now: number,
+  requestsPerMinute: number,
+): SlotDecision => {
+  const active = grants.filter((grant) => now - grant < RATE_LIMIT_WINDOW_MILLIS);
+  if (active.length < requestsPerMinute) return { waitMillis: 0, grants: [...active, now] };
+  const oldest = active[0] ?? now;
+  return { waitMillis: oldest + RATE_LIMIT_WINDOW_MILLIS - now, grants: active };
+};
+
+type FailureOf = (cause: unknown) => HttpClientError;
+
+const downloadWholeBody = (
+  response: Response,
+  path: string,
+  onProgress: ((bytes: number) => void) | undefined,
+  fail: FailureOf,
+): Effect.Effect<number, HttpClientError> =>
+  Effect.gen(function* () {
+    const buffer = yield* Effect.tryPromise({ try: () => response.arrayBuffer(), catch: fail });
+    yield* Effect.tryPromise({ try: () => writeFile(path, Buffer.from(buffer)), catch: fail });
+    onProgress?.(buffer.byteLength);
+    return buffer.byteLength;
+  });
+
+const downloadStream = (
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  path: string,
+  onProgress: ((bytes: number) => void) | undefined,
+  fail: FailureOf,
+): Effect.Effect<number, HttpClientError> =>
+  Effect.gen(function* () {
+    const handle = yield* Effect.tryPromise({ try: () => open(path, "w"), catch: fail });
+    const close = Effect.tryPromise({ try: () => handle.close(), catch: fail }).pipe(
+      Effect.catch(() => Effect.void),
+    );
+    return yield* Effect.gen(function* () {
+      let received = 0;
+      while (true) {
+        const chunk = yield* Effect.tryPromise({ try: () => reader.read(), catch: fail });
+        if (chunk.done) return received;
+        received += chunk.value.byteLength;
+        yield* Effect.tryPromise({ try: () => handle.write(chunk.value), catch: fail });
+        onProgress?.(chunk.value.byteLength);
+      }
+    }).pipe(Effect.ensuring(close));
+  });
 
 export class HttpClient extends Context.Service<HttpClient, HttpClientShape>()(
   "streamrip/HttpClient",
@@ -186,10 +246,13 @@ export class HttpClient extends Context.Service<HttpClient, HttpClientShape>()(
         const requestsPerMinute = options.requestsPerMinute ?? DEFAULT_REQUESTS_PER_MINUTE;
         const timeout = options.timeout ?? DEFAULT_TIMEOUT;
         if (options.verifySsl === false) {
-          yield* warnVerifySslIgnored;
+          yield* Effect.logWarning(
+            "http.verify_ssl_ignored",
+            "certificate checks cannot be disabled per request; keep verification on and point NODE_EXTRA_CA_CERTS at the private CA",
+          );
         }
 
-        const rateLimitRef = yield* Ref.make<RateLimitState>({ count: 0, resetAt: 0 });
+        const rateLimitRef = yield* Ref.make<ReadonlyArray<number>>([]);
 
         const acquireSlot = Effect.fn("HttpClient.acquireSlot")(function* () {
           if (requestsPerMinute <= 0) return;
@@ -197,13 +260,9 @@ export class HttpClient extends Context.Service<HttpClient, HttpClientShape>()(
             const now = yield* Clock.currentTimeMillis;
             const decision = yield* Ref.modify(
               rateLimitRef,
-              (state): readonly [RateLimitDecision, RateLimitState] => {
-                const windowExpired = state.resetAt <= now;
-                const count = windowExpired ? 0 : state.count;
-                const resetAt = windowExpired ? now + RATE_LIMIT_WINDOW_MILLIS : state.resetAt;
-                return count < requestsPerMinute
-                  ? [{ waitMillis: 0 }, { count: count + 1, resetAt }]
-                  : [{ waitMillis: resetAt - now }, { count, resetAt }];
+              (grants): readonly [SlotDecision, ReadonlyArray<number>] => {
+                const outcome = slotDecision(grants, now, requestsPerMinute);
+                return [outcome, outcome.grants];
               },
             );
             if (decision.waitMillis <= 0) return;
@@ -256,24 +315,63 @@ export class HttpClient extends Context.Service<HttpClient, HttpClientShape>()(
               );
 
         const attempt = Effect.fn("HttpClient.attempt")(function* (url: string, init: FetchInit) {
-          const response = yield* Effect.tryPromise({
-            try: (signal) =>
-              fetch(url, {
-                ...init,
-                headers: {
-                  ...baseHeaders,
-                  ...init.headers,
-                },
-                signal,
-              }),
-            catch: (error) => requestError({ url, status: 0, message: messageOf(error) }),
-          }).pipe(
+          const fetchHop = (hopUrl: string): Effect.Effect<Response, HttpClientError> =>
+            Effect.tryPromise({
+              try: (signal) =>
+                fetch(hopUrl, {
+                  ...init,
+                  headers: {
+                    ...baseHeaders,
+                    ...init.headers,
+                  },
+                  redirect: "manual",
+                  signal,
+                }),
+              catch: (error) => requestError({ url: hopUrl, status: 0, message: messageOf(error) }),
+            });
+
+          const redirectTargetOf = (
+            hopUrl: string,
+            response: Response,
+          ): Effect.Effect<string | null, HttpClientError> =>
+            Effect.gen(function* () {
+              const location = response.headers.get("location");
+              if (!isRedirectStatus(response.status) || location === null) return null;
+              const target = resolveRedirect(hopUrl, location);
+              if (target !== null && isProviderHost(target.hostname)) return target.href;
+              const refused = target === null ? location : target.host;
+              return yield* Effect.fail(
+                requestError({
+                  url: target === null ? location : target.href,
+                  status: response.status,
+                  message: `redirect to ${refused} refused: not a provider host`,
+                }),
+              );
+            });
+
+          const follow = (hopUrl: string, hop: number): Effect.Effect<Response, HttpClientError> =>
+            Effect.gen(function* () {
+              const response = yield* fetchHop(hopUrl);
+              const target = yield* redirectTargetOf(hopUrl, response);
+              if (target === null) return yield* ensureOk(hopUrl, response);
+              if (hop >= MAX_REDIRECTS) {
+                return yield* Effect.fail(
+                  requestError({
+                    url: target,
+                    status: response.status,
+                    message: TOO_MANY_REDIRECTS_MESSAGE,
+                  }),
+                );
+              }
+              return yield* follow(target, hop + 1);
+            });
+
+          return yield* follow(url, 0).pipe(
             Effect.timeoutOrElse({
               duration: timeout,
               orElse: () => Effect.fail(requestError({ url, status: 0, message: TIMEOUT_MESSAGE })),
             }),
           );
-          return yield* ensureOk(url, response);
         });
 
         const doFetch = (url: string, init: FetchInit): Effect.Effect<Response, HttpClientError> =>
@@ -360,36 +458,21 @@ export class HttpClient extends Context.Service<HttpClient, HttpClientShape>()(
         ): Effect.Effect<number, HttpClientError> =>
           Effect.gen(function* () {
             const response = yield* getFile(url, headers);
-            const total = Number(response.headers.get("content-length") ?? 0);
+            const fail = requestErrorAt(url, response.status);
+            const declared = Number(response.headers.get("content-length") ?? 0);
             const reader = response.body?.getReader();
-            if (reader === undefined) {
-              const buffer = yield* Effect.tryPromise({
-                try: () => response.arrayBuffer(),
-                catch: (error) =>
-                  requestError({ url, status: response.status, message: messageOf(error) }),
-              });
-              const fs = yield* Effect.promise(() => import("node:fs/promises"));
-              yield* Effect.promise(() => fs.writeFile(path, Buffer.from(buffer)));
-              onProgress?.(buffer.byteLength);
-              return buffer.byteLength || total;
-            }
-            const fs = yield* Effect.promise(() => import("node:fs/promises"));
-            const handle = yield* Effect.promise(() => fs.open(path, "w"));
-            let received = 0;
-            yield* Effect.gen(function* () {
-              while (true) {
-                const { done, value } = yield* Effect.tryPromise({
-                  try: () => reader.read(),
-                  catch: (error) =>
-                    requestError({ url, status: response.status, message: messageOf(error) }),
-                });
-                if (done) return;
-                received += value.byteLength;
-                yield* Effect.promise(() => handle.write(value));
-                onProgress?.(value.byteLength);
-              }
-            }).pipe(Effect.ensuring(Effect.promise(() => handle.close().catch(() => undefined))));
-            return received || total;
+            const body =
+              reader === undefined
+                ? downloadWholeBody(response, path, onProgress, fail)
+                : downloadStream(reader, path, onProgress, fail);
+            const received = yield* body.pipe(
+              Effect.timeoutOrElse({
+                duration: timeout,
+                orElse: () =>
+                  Effect.fail(requestError({ url, status: 0, message: TIMEOUT_MESSAGE })),
+              }),
+            );
+            return received || declared;
           });
 
         const head = (url: string, headers?: Record<string, string>) =>

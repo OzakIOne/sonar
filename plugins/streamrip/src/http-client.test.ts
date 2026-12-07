@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { Effect, Fiber, Layer } from "effect";
+import { Effect, Fiber, Layer, Logger, Result } from "effect";
 import { TestClock } from "effect/testing";
 import { createServer, type IncomingHttpHeaders } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   HttpClient,
   HttpClientError,
@@ -140,6 +142,115 @@ describe("HttpClient request building", () => {
   });
 });
 
+interface FetchScript {
+  readonly calls: Array<string>;
+  readonly fetch: typeof fetch;
+}
+
+const requestUrlOf = (input: Parameters<typeof fetch>[0]): string => {
+  if (typeof input === "string") return input;
+  return input instanceof URL ? input.href : input.url;
+};
+
+const scriptFetch = (replies: ReadonlyArray<Response>): FetchScript => {
+  const calls: Array<string> = [];
+  const scripted: typeof fetch = async (input) => {
+    calls.push(requestUrlOf(input));
+    const reply = replies[calls.length - 1];
+    if (reply === undefined) throw new Error(`unscripted request ${calls.length}`);
+    return reply;
+  };
+  return { calls, fetch: scripted };
+};
+
+const withFetch = async <A>(replacement: typeof fetch, run: () => Promise<A>): Promise<A> => {
+  const previous = globalThis.fetch;
+  globalThis.fetch = replacement;
+  try {
+    return await run();
+  } finally {
+    globalThis.fetch = previous;
+  }
+};
+
+const redirectTo = (location: string): Response =>
+  new Response(null, { status: 302, headers: { location } });
+
+const okResponse = (): Response =>
+  new Response(okBody, { status: 200, headers: { "content-type": "application/json" } });
+
+const failureOf = <A, E>(outcome: Result.Result<A, E>): E => {
+  if (Result.isSuccess(outcome))
+    throw new Error(`expected a failure, got ${String(outcome.success)}`);
+  return outcome.failure;
+};
+
+describe("HttpClient redirects", () => {
+  it("refuses a redirect to a host outside the provider allow-list without a second request", async () => {
+    await withServer(async (targetPort, targetRequests) => {
+      await withServer(
+        async (port) => {
+          const outcome = await request(
+            Effect.result(
+              Effect.flatMap(HttpClient, (client) =>
+                client.getText(`http://127.0.0.1:${port}/share`),
+              ),
+            ),
+          );
+
+          expect(targetRequests).toHaveLength(0);
+          const error = failureOf(outcome);
+          expect(error).toBeInstanceOf(HttpClientError);
+          expect(error.status).toBe(302);
+          expect(error.message).toContain("localhost");
+        },
+        () => ({
+          status: 302,
+          headers: { location: `http://localhost:${targetPort}/steal` },
+        }),
+      );
+    });
+  });
+
+  it("follows a redirect to a provider host", async () => {
+    const script = scriptFetch([redirectTo("https://dzr.page.link/abc"), okResponse()]);
+
+    const result = await withFetch(script.fetch, () =>
+      request(
+        Effect.flatMap(HttpClient, (client) =>
+          client.getJsonValue("https://www.deezer.com/track/7"),
+        ),
+      ),
+    );
+
+    expect(result).toEqual({ ok: true });
+    expect(script.calls).toEqual(["https://www.deezer.com/track/7", "https://dzr.page.link/abc"]);
+  });
+
+  it("gives up after five redirects", async () => {
+    const script = scriptFetch([
+      redirectTo("https://www.deezer.com/1"),
+      redirectTo("https://www.deezer.com/2"),
+      redirectTo("https://www.deezer.com/3"),
+      redirectTo("https://www.deezer.com/4"),
+      redirectTo("https://www.deezer.com/5"),
+      redirectTo("https://www.deezer.com/6"),
+    ]);
+
+    const error = await withFetch(script.fetch, () =>
+      request(
+        Effect.flip(
+          Effect.flatMap(HttpClient, (client) => client.getText("https://www.deezer.com/track/7")),
+        ),
+      ),
+    );
+
+    expect(error).toBeInstanceOf(HttpClientError);
+    expect(error.message).toContain("redirect");
+    expect(script.calls).toHaveLength(6);
+  });
+});
+
 describe("HttpClient rate limiting", () => {
   it("keeps the limit when concurrent fibers race for a slot", async () => {
     await withServer(async (port, captured) => {
@@ -164,6 +275,38 @@ describe("HttpClient rate limiting", () => {
 
       await runWithTestClock(program, { requestsPerMinute: 2 });
       expect(captured).toHaveLength(3);
+    });
+  });
+
+  it("grants at most requestsPerMinute over any sliding sixty-second window", async () => {
+    await withServer(async (port, captured) => {
+      const url = `http://127.0.0.1:${port}/album/get`;
+      const program = Effect.gen(function* () {
+        const client = yield* HttpClient;
+
+        yield* client.getText(url);
+        expect(captured).toHaveLength(1);
+
+        yield* TestClock.adjust("30 seconds");
+        yield* client.getText(url);
+        expect(captured).toHaveLength(2);
+
+        yield* TestClock.adjust("30 seconds");
+        const burst = yield* Effect.forEach([1, 2], () =>
+          client.getText(url).pipe(Effect.forkChild),
+        );
+        yield* Effect.promise(() => waitForRequests(captured, 3));
+        yield* Effect.promise(settle);
+        expect(captured).toHaveLength(3);
+
+        yield* TestClock.adjust("30 seconds");
+        yield* Effect.promise(() => waitForRequests(captured, 4));
+        const bodies = yield* Effect.forEach(burst, (fiber) => Fiber.join(fiber));
+        expect(bodies).toEqual([okBody, okBody]);
+      });
+
+      await runWithTestClock(program, { requestsPerMinute: 2 });
+      expect(captured).toHaveLength(4);
     });
   });
 });
@@ -258,6 +401,35 @@ describe("HttpClient failures", () => {
       },
       () => ({ status: 401 }),
     );
+  });
+
+  it("fails with a typed error when the body stalls before its declared length", async () => {
+    const path = join(tmpdir(), "streamrip-http-stalled.bin");
+    const server = createServer((_request, response) => {
+      response.writeHead(200, { "content-length": "1024" });
+      response.write("partial");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    const port = typeof address === "object" && address !== null ? address.port : 0;
+    try {
+      const error = await request(
+        Effect.flip(
+          Effect.flatMap(HttpClient, (client) =>
+            client.downloadToFile(`http://127.0.0.1:${port}/file`, path),
+          ),
+        ),
+        { timeout: "100 millis" },
+      );
+
+      expect(error).toBeInstanceOf(HttpClientError);
+      expect(error._tag).toBe("HttpClientError");
+      expect(error.status).toBe(0);
+      expect(error.message).toBe("request timed out");
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });
 
@@ -367,6 +539,26 @@ describe("HttpClient TLS verification", () => {
       await buildLayer({ verifySsl: false });
       expect(process.env["NODE_TLS_REJECT_UNAUTHORIZED"]).toBe("1");
     });
+  });
+
+  it("emits the verifySsl warning once per layer, not once per process", async () => {
+    const messages: Array<string> = [];
+    const collector = Logger.make<unknown, void>((options) => {
+      messages.push(String(options.message));
+    });
+
+    const buildWithLogger = Effect.provide(
+      Effect.flatMap(HttpClient, () => Effect.void),
+      Layer.provide(
+        HttpClient.Live({ requestsPerMinute: -1, verifySsl: false }),
+        Logger.layer([collector]),
+      ),
+    );
+
+    await Effect.runPromise(buildWithLogger);
+    await Effect.runPromise(buildWithLogger);
+
+    expect(messages.filter((message) => message.includes("verify_ssl_ignored"))).toHaveLength(2);
   });
 });
 

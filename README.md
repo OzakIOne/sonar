@@ -105,19 +105,24 @@ Voir le [relevé de vérification](docs/verification.md) pour les résultats loc
 
 ## Limites assumées
 
-- Providers distants (Qobuz, Deezer, YouTube) : interface prête, implémentations **non branchées** faute de credentials. Le provider `local` sert de démonstration et de test.
+- Providers distants (Qobuz, Deezer, YouTube) : interface prête, implémentations **non branchées** faute de credentials, qui répondent `503 provider_unavailable`. La file d'acquisition ne branche que `local` (manifeste de développement) et `lidarr` quand il est configuré.
 - Import YouTube Music : format JSON documenté uniquement ; l'API `ytmusicapi` n'est pas branchée, les envois `headers` répondent `422 import_requires_export`.
 - Pas d'importeur inverse pour l'export JSON (sortie seulement).
 - Pas de gapless, pas de mode clair, pas de CarPlay natif ; ces choix sont des ADR, pas des oublis.
-- Le backend Go reste en préparation. La conformité n'est vérifiée que sur le backend Effect.
+- Le fork Navidrome en Go est abandonné et supprimé ([ADR-0025](docs/adr/0025-cloture-arene-backend-effect.md)) : `apps/server-effect` est l'unique backend, et la conformité le vérifie.
 
 ## Arborescence
 
 ```
-apps/server-effect/   backend A (Effect, SQLite, ffmpeg)
-apps/web/             client TanStack Start + Solid (S2, shell fonctionnel)
-packages/contract/    schéma SQL canonique
-packages/conformance/ juge de l'arène
+apps/server-effect/   backend unique (Effect, SQLite, ffmpeg)
+apps/web/             client Effect UI + Vite, service worker au build
+apps/mcp/             serveur MCP pour clients LLM
+packages/api-client/  client typé du contrat OpenAPI
+packages/contract/    schémas du domaine (db, plugin)
+packages/conformance/ juge du contrat (55 contrôles HTTP)
+packages/i18n/        clés de traduction partagées
+plugins/              modules locaux (actions HTTP, hooks, pages)
+scripts/              vérifications (contrat, tickets, anti-slop)
 tools/                plugins Oxlint et règles ast-grep des quatre couches de lint
 docs/                 décisions, domaine, ADR, glossaire, tickets
 ```

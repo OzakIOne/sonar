@@ -117,14 +117,14 @@ Vérifié le 2026-11-27, pas supposé :
 | `GET /rest/ping.view` | `openSubsonic: true`, erreur 40 sans identifiants — l'API Subsonic existe bien |
 | UI web embarquée | **404** : le build source n'embarque pas les assets de l'UI (le binaire de release le fait) |
 
-Écarts à combler pour que B soit comparable à A (détail dans `apps/server-go/README.md`) : couche REST `/api/v1` conforme au contrat, moteur de facettes/tags avec provenance et précédence, DSL, playlists hybrides (pins/exclusions/gel), sessions cookie + CSRF, acquisition/scrobble/import. **Ce n'est pas un adaptateur, c'est un fork substantiel.**
+Écarts à combler pour que B soit comparable à A (détaillés dans le README du fork, supprimé avec lui) : couche REST `/api/v1` conforme au contrat, moteur de facettes/tags avec provenance et précédence, DSL, playlists hybrides (pins/exclusions/gel), sessions cookie + CSRF, acquisition/scrobble/import. **Ce n'est pas un adaptateur, c'est un fork substantiel.**
 
-Timebox 6 semaines : **pas démarré**. Démarrer avant d'avoir un remote GitHub et les six semaines réservées serait une fausse mesure.
+Timebox 6 semaines : ouverte le 2026-11-28, close le 2026-12-06 sans mesure de B ([ADR-0025](../adr/0025-cloture-arene-backend-effect.md)).
 
 ## Décision
 
 - Backend A mesuré et **dans les cibles** (scan froid, chaud, API, premier octet, RAM au repos).
-- **Backend B non démarré** : comparaison différée, aucune décision d'arène tirée d'un seul backend.
+- **Backend B abandonné** ([ADR-0025](../adr/0025-cloture-arene-backend-effect.md)) : la décision s'appuie sur les mesures de A et sur le coût du portage, pas sur une comparaison à deux backends.
 - Le protocole est validé par deux runs complets reproductibles (avant/après).
 - S1-011 clos : cibles atteintes, profil publié.
 
@@ -175,7 +175,7 @@ Run de contrôle sur 2 000 pistes : scan froid 29,3 s, scan chaud 0,52 s, API p9
 
 ## Décision
 
-- Backend A mesuré ; **backend B non démarré**, comparaison différée au moment où il existera.
+- Backend A mesuré ; **backend B abandonné** depuis ([ADR-0025](../adr/0025-cloture-arene-backend-effect.md)).
 - Le protocole est validé par un run complet reproductible.
 - Aucune conclusion d'arène n'est tirée d'un seul backend.
 - Ouverture de **S1-011** : ramener le scan à froid 10k sous 60 s et la RAM au repos sous 200 Mo, avec mesures avant/après.

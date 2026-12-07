@@ -125,4 +125,3 @@ La page d'accueil rassemble la bibliothèque en rayons horizontaux : « Réécou
 - Retirer un pin supprime toutes les lignes de cette piste dans la playlist.
 - Cinq onglets mobiles seulement ; le reste passe par les réglages.
 - Radio et hors-ligne d'une playlist portent sur ses 200 premiers éléments ; la radio de la bibliothèque, sur les pages déjà chargées.
-- Arène backend B : fork buildé, timebox non lancé.

@@ -1,6 +1,6 @@
 # Conformité — ce qui décide qu'un backend est valide
 
-La conformité est un **prérequis éliminatoire** de l'arène (ADR-0010). Elle ne teste pas des détails d'implémentation : elle teste le contrat observable par le client.
+La conformité est le **juge du contrat**. Elle ne teste pas des détails d'implémentation : elle teste le contrat observable par le client. L'arène qui en avait fait un prérequis éliminatoire ([ADR-0010](../adr/0010-arena.md)) est close ([ADR-0025](../adr/0025-cloture-arene-backend-effect.md)) ; la suite reste la porte de sortie de toute évolution du contrat.
 
 ## Emplacement
 

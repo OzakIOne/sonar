@@ -69,7 +69,7 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Stream local | `stream` | Lecture d'une piste possédée, avec support `Range`. |
 | Stream distant | `remote stream` | Lecture d'une piste non possédée via un provider, servie depuis le cache éphémère. |
 | Tranche | `slice` | Lot de travail livrable et vérifiable (S1…S6). |
-| Arène | `arena` | Comparaison timeboxée de deux backends derrière un contrat commun. |
+| Arène | `arena` | Comparaison timeboxée de deux backends derrière un contrat commun. Close le 2026-12-06 en faveur de `server-effect`. |
 | Contrat | `contract` | Surface HTTP gelée (`openapi.yaml`) + sémantique du domaine. |
 | Conformité | `conformance` | Suite de tests HTTP qu'un backend doit passer intégralement. |
 | Porte à double sens | `two-way door` | Changement réversible sans migration ni perte de données. |

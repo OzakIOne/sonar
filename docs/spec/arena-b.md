@@ -1,13 +1,15 @@
-# Arène B — fork Navidrome, timebox ouvert le 2026-11-28
+# Arène B — fork Navidrome, timebox ouvert puis clos
+
+Statut : **close par [ADR-0025](../adr/0025-cloture-arene-backend-effect.md)** (2026-12-06) — le fork Navidrome en Go est abandonné et supprimé, `apps/server-effect` reste l'unique backend maintenu. Ce document conserve le règlement, les jalons et les conditions de mesure de B.
 
 ## Décision
 
-Le user a donné le feu vert le 2026-11-28. L'arène B est **lancée**.
+Le user a donné le feu vert le 2026-11-28 : l'arène B a été lancée le même jour, puis close le 2026-12-06 sans désignation d'un gagnant mesuré.
 
 - Fork : https://github.com/OzakIOne/navidrome
 - Branche : `sonar-arena-b` (part de Navidrome `v0.64.2`, commit `bc0c73f`)
 - Plan versionné dans le fork : `SONAR-ARENA.md`
-- Deadline : **2027-01-09** (six semaines). À la deadline, l'arène s'arrête et le gagnant est désigné sur preuves.
+- Deadline prévue : **2027-01-09** (six semaines). L'arène s'est arrêtée avant l'échéance, le 2026-12-06 ([ADR-0025](../adr/0025-cloture-arene-backend-effect.md)).
 
 ## Règlement
 

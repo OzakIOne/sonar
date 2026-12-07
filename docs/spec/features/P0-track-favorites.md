@@ -1,6 +1,6 @@
 # P0. Favoris de piste
 
-Statut : implémentation en attente de revue humaine du contrat et de la migration. Voir l'[issue #1](https://github.com/OzakIOne/sonar/issues/1) et l'[ADR-0014](../../adr/0014-track-favorites.md). Ne pas activer avant les vérifications de compatibilité ci-dessous.
+Statut : livré sur `main` (`d8d0f2c4`), couvert par la conformité et les tests navigateur. La mise en service d'une instance reste soumise à l'approbation de l'exploitant. Voir l'[issue #1](https://github.com/OzakIOne/sonar/issues/1) et l'[ADR-0014](../../adr/0014-track-favorites.md). L'inventaire des règles `special:downloaded` et l'essai de restauration sont consignés dans le [relevé de vérification](../../favorites-upgrade-check.md).
 
 ## Parcours
 

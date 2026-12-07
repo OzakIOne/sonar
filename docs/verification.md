@@ -198,10 +198,12 @@ Le [run du 4 décembre 2026 après le lot P7](https://github.com/OzakIOne/sonar/
 - `device-handoff.spec.ts` dépendait du temps qui passe. Les pistes du jeu de test durent quelques secondes, donc la lecture avançait avant le transfert. La source est maintenant mise en pause avant de proposer le transfert. La destination doit reprendre le même morceau, en pause, puis la télécommande passe au suivant. Le test ouvre deux contextes navigateur et dispose de 120 s. Il passe 3 fois sur 3 en local.
 - `docker` : l'image tournait sous l'uid 1000, et le dossier `data/` du runner appartient à l'uid 1001. Le serveur s'arrêtait sur `SqlError: Failed to open database`. Le code de `/app` appartient désormais à root et reste lisible par tout uid ; seul `/data` est inscriptible. Le smoke test lance le conteneur avec `--user "$(id -u):$(id -g)"`. Vérifié sous OrbStack avec un volume de l'uid 1000 (utilisateur par défaut) et de l'uid 1001 (`--user`) : `/health` et `/version` répondent 200, et `/app` n'est pas modifiable.
 
+Le `main` du 7 décembre 2026 est vert : le [run 47943468541](https://github.com/OzakIOne/sonar/actions/runs/47943468541) (`e86c5b5e`) passe `check`, `conformance`, `e2e` et `docker`, et les cinq runs qui le précèdent sur la branche aussi. Deux runs consécutifs avaient auparavant échoué sur `check` : `actions/checkout` clonait un historique d'un seul commit, donc le test des tickets lisait chaque citation de commit comme un ancêtre manquant. Le job récupère maintenant l'historique complet (`c128086`) et le test nomme la cause quand le clone est peu profond.
+
 ## Ce qui n'est PAS couvert
 
 - Providers Qobuz/Deezer/YouTube (interfaces seules, `503 provider_unavailable`).
 - Import réseau YouTube Music (export JSON uniquement).
-- La conformité du backend Go et le comportement de la PWA sur Safari iOS ne sont pas vérifiés par ces commandes.
+- Le comportement de la PWA sur Safari iOS n'est pas vérifié par ces commandes.
 - Last.fm réel (clés non disponibles dans la session) ; la livraison est couverte par un faux serveur HTTP.
 - Les applications Subsonic natives (Symfonium, Feishin, DSub, play:Sub, Supersonic) demandent une personne devant un téléphone ou un bureau. Seules leurs bibliothèques, ou des bibliothèques équivalentes, tournent ici. Les 87 méthodes Subsonic 1.16.1 + OpenSubsonic sont inventoriées ; les 17 méthodes refusées (vidéos, HLS, avatar, écriture podcasts/chat, jukebox, similarité sonique, négociation transcodage, `reportPlayback`) répondent le code documenté dans `docs/spec/contract/subsonic.md`.

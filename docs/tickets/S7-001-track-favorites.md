@@ -1,6 +1,6 @@
 # S7-001. Gérer les favoris de piste depuis le dock
 
-Statut : implémentation en attente de revue et d'essai de restauration avant activation. Voir la [spec P0](../spec/features/P0-track-favorites.md), l'[ADR-0014](../adr/0014-track-favorites.md) et l'[issue #1](https://github.com/OzakIOne/sonar/issues/1).
+Statut : fait. Correctif `d8d0f2c4` pour le serveur et sa validation du DSL. Revue technique du contrat et de la migration, inventaire `special:downloaded` et essai de restauration rejoués le 7 décembre ([relevé](../favorites-upgrade-check.md)) ; la mise en service d'une instance attend l'approbation de l'exploitant. Voir la [spec P0](../spec/features/P0-track-favorites.md), l'[ADR-0014](../adr/0014-track-favorites.md) et l'[issue #1](https://github.com/OzakIOne/sonar/issues/1).
 
 ## Objectif et dépendances
 

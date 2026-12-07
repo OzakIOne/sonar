@@ -18,5 +18,5 @@ Suivez la [procédure de vérification](../../docs/verification.md#conformance-j
 ## Limites actuelles
 
 - Suppose un backend local avec accès au dossier de fixtures.
-- La suite vérifie aussi les tags, les favoris, le DSL, les playlists, l'acquisition et le scrobble. Le backend Go n'a pas encore passé cette suite.
+- La suite vérifie aussi les tags, les favoris, le DSL, les playlists, l'acquisition et le scrobble.
 - Pas encore de mesure de performance (voir `docs/spec/arena.md`).

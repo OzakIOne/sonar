@@ -65,7 +65,7 @@ Tags et playlists (S3), UI de curation (S2/S3), acquisition et stream distant (S
 
 ## Acceptation
 
-- Conformité verte sur backend A, puis sur backend B, sur la matrice S1.
+- Conformité verte sur `server-effect`, seul backend maintenu ([ADR-0025](../../adr/0025-cloture-arene-backend-effect.md)), sur la matrice S1.
 - `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm fmt --check` verts.
 - Démonstration manuelle : setup, scan de 12 fixtures, recherche accentuée, stream avec seek dans VLC ou le navigateur, téléchargement, lecture sur téléphone via Tailscale.
-- Rapport `docs/spec/arena.md` : mesures S1 des deux backends.
+- Rapport `docs/spec/arena.md` : mesures S1 relevées avant la clôture de l'arène.

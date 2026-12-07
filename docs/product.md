@@ -26,7 +26,7 @@ La page d'accueil rassemble la bibliothèque en rayons horizontaux : « Réécou
 - Le serveur sert le fichier avec `Range`, `ETag`, `HEAD` et `304` ; les réponses 206/416 sont testées.
 - Les formats non supportés par le navigateur sont transcodés en **AAC** (priorité) ou **Opus** dans un cache LRU borné.
 - Le client utilise `<audio>` (avec double platine paresseuse pour les transitions) et **MediaSession** : titre, artiste, pochette, pause/play, précédent/suivant — y compris les boutons du casque et de l'écran verrouillé.
-- Le bouton **Favori** du lecteur enregistre ou retire la piste pour le compte connecté. `special:favorite` retrouve ces pistes dans les requêtes. Le [lot P0](spec/features/P0-track-favorites.md) reste soumis à revue avant activation.
+- Le bouton **Favori** du lecteur enregistre ou retire la piste pour le compte connecté. `special:favorite` retrouve ces pistes dans les requêtes. L'inventaire des règles `special:downloaded` et l'essai de restauration avant mise en service sont dans le [relevé](favorites-upgrade-check.md).
 - Dans **Réglages → Lecture**, le [minuteur de sommeil](spec/features/P1-sleep-timer.md) met la lecture en pause après une durée ou à la prochaine fin naturelle. Il ne vide pas la file.
 - Les [notifications de changement de piste](spec/features/P1-track-notifications.md) s'activent sur demande explicite dans ces mêmes réglages (silencieuses, refusables, remplacées d'une piste à l'autre).
 - L'[amplification du volume](spec/features/P1-volume-boost.md) étend le plafond de 100 % à 200 % via un `GainNode` Web Audio et se rabat à 100 % dès sa désactivation.

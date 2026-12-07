@@ -41,7 +41,6 @@ Le projet décrit aujourd'hui ses flux concurrents par des unions de chaînes et
 ## Hors périmètre
 
 - Tout changement de `openapi.yaml` et toute évolution de la conformité : les machines sont des détails internes, le contrat observable ne bouge pas.
-- Le backend Go : le fork Navidrome ne reçoit aucune machine. La contrainte SQL et la conformité restent sa seule règle de cycle de vie.
 - Persistance de snapshots entre deux processus, restauration d'une machine après redémarrage.
 - Remplacement du runtime Effect UI, des requêtes, des commandes ou de la navigation.
 - Les règles oxlint amont de `@xstate/effect/oxlint` : activées seulement si S17-001 montre qu'elles cohabitent avec `tools/oxlint/effect-antislop.json`.

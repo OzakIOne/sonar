@@ -65,7 +65,6 @@ Permettre au propriétaire d'un serveur Sonar de créer des comptes `member` pou
 - Inscription publique, invitations par lien, promotion d'un membre en propriétaire, plusieurs propriétaires.
 - Jetons d'API par compte.
 - Quotas, contrôle parental, profils sans mot de passe.
-- Conformité du backend Go.
 
 ## Erreurs attendues
 

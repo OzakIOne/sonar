@@ -51,4 +51,4 @@ Les lettres représentent des identifiants de piste distincts en ordre croissant
 
 Rejouer le dernier cas avec un favori supplémentaire dont la piste n'est plus disponible : ni le dénominateur ni la sélection ne changent. Vérifier aussi qu'inverser les deux comptes conserve le score et l'ordre des titres.
 
-La suite doit aussi vérifier l'égalité de `GET /openapi.json` avec le contrat gelé. Une réussite Effect ne prouve pas la conformité Go.
+La suite doit aussi vérifier l'égalité de `GET /openapi.json` avec le contrat gelé.

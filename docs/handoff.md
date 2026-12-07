@@ -18,12 +18,13 @@ Point de reprise pour une session humaine ou un agent. Le produit est **utilisab
 | S3 tags/playlists | fait | conformance : alias, parents, précédence, héritage, DSL, hybride, pins, gel |
 | S4 acquisition | local fait, providers bloqués | demande explicite, doublon, idempotence, cache éphémère, `503 provider_unavailable` |
 | S5 intégrations | fait sauf réseau | scrobble signé (faux serveur), import JSON, export CLI+HTTP, runbook |
+| S18 et S19 durcissement | fait | quinze tickets soldés par un correctif tracé, revérifiés le 7 décembre ; `pnpm check` et `pnpm conformance` verts |
 | Déploiement | fait | compose `server` + `web` + `caddy` (+ sidecar Tailscale HTTPS), une origine, health/setup/scan/export vérifiés |
 | Arène B (Go) | abandonnée | close en faveur de `server-effect` ([ADR-0025](adr/0025-cloture-arene-backend-effect.md)) |
 
 ## Décisions en attente (bloquantes)
 
-1. [Favoris P0](spec/features/P0-track-favorites.md). Avant activation, faire relire le contrat et la migration, tester la restauration d'une sauvegarde et inventorier les règles qui utilisent `special:downloaded`.
+1. [Favoris P0](spec/features/P0-track-favorites.md). Revue technique, essai de restauration et inventaire des règles `special:downloaded` faits le 7 décembre ([relevé](favorites-upgrade-check.md)). Reste l'approbation de l'exploitant avant le redémarrage qui met la fonctionnalité en service : aucun indicateur ne permet de l'activer séparément.
 2. **Providers réels.** Qobuz et Deezer nécessitent des comptes et des clés. Last.fm est testé avec un faux serveur, pas avec un compte réel.
 
 ## Angles morts écrits

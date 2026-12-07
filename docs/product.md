@@ -82,7 +82,8 @@ La page d'accueil rassemble la bibliothèque en rayons horizontaux : « Réécou
 - Un morceau déjà possédé répond `200 duplicate` avec la piste existante, sans second téléchargement.
 - `Idempotency-Key` rejoue la même réponse pour la même demande.
 - Le cache éphémère sert les fichiers non possédés (Range, ETag) et se purge ; il n'entre jamais dans la bibliothèque.
-- Provider `local` pour le développement ; Qobuz/Deezer/YouTube sont des interfaces **non branchées** faute de credentials.
+- Deux providers branchés dans la file : `local` (manifeste de développement) et `lidarr` quand il est configuré. Qobuz, Deezer et YouTube restent des interfaces **non branchées** faute de credentials et répondent `503 provider_unavailable`.
+- Le plugin streamrip (Qobuz, Tidal, Deezer, SoundCloud) télécharge hors de cette file, dans le `downloadsFolder` de sa configuration ; la file d'acquisition ne suit pas ces téléchargements.
 
 ## Hors-ligne
 
@@ -118,7 +119,7 @@ La page d'accueil rassemble la bibliothèque en rayons horizontaux : « Réécou
 
 ## Limites connues
 
-- Providers distants non branchés ; acquisition limitée au provider local.
+- La file d'acquisition ne branche que `local` et `lidarr`. Qobuz, Deezer et YouTube répondent `503 provider_unavailable` ; le plugin streamrip couvre Qobuz, Tidal, Deezer et SoundCloud, mais hors file et sans job suivi par sonar.
 - Pas d'import réseau YouTube Music (export uniquement), pas d'importeur d'export sonar.
 - Démarrage hors-ligne et lecture épinglée testés en production ; la navigation vers toutes les pages hors-ligne dépend des chunks visités auparavant.
 - Retirer un pin supprime toutes les lignes de cette piste dans la playlist.

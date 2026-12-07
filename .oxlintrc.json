@@ -46,17 +46,6 @@
       "rules": {
         "typescript/no-unsafe-type-assertion": "off"
       }
-    },
-    {
-      "files": ["plugins/**"],
-      "rules": {
-        "typescript/no-unsafe-type-assertion": "off",
-        "typescript/no-unnecessary-type-assertion": "off",
-        "typescript/switch-exhaustiveness-check": "off",
-        "typescript/no-non-null-assertion": "off",
-        "anti-slop/no-double-assertion": "off",
-        "unicorn/no-useless-fallback-in-spread": "off"
-      }
     }
   ]
 }

@@ -76,6 +76,7 @@ Targets every Effect 4.x package in the repository:
 - `apps/server-effect/src` (outer boundaries: `main.ts`, `cli/`, `background/runtime.ts`)
 - `apps/web/src` (outer boundary: `main.ts`)
 - `packages/api-client/src` (excluding `generated.ts`)
+- `plugins/streamrip/src` (outer boundary: `../plugin.ts`)
 
 Colocated `*.test.ts` files are excluded from domain/implementation rules.
 Custom `Context.Service` names (`ServerConfig`, `BackgroundRuntime`,

@@ -1,10 +1,10 @@
 # Ticket S19-002 — Donner un départage unique à chaque tri paginé
 
-Statut : à faire.
+Statut : fait. Correctif `e71b72cd`. `pnpm check` vert (150 fichiers, 1140 tests).
 
 ## Objectif
 
-Aucun `ORDER BY` de liste ne se termine par une colonne unique : `LIMIT`/`OFFSET` peut donc répéter ou sauter une piste quand deux lignes partagent la même clé de tri. Chaque tri doit finir par l'identifiant de la ligne triée.
+Aucun `ORDER BY` de liste ne se termine par une colonne unique : SQLite ne promet alors aucun ordre entre deux lignes de même clé, si bien que rien ne garantit à `LIMIT`/`OFFSET` de répéter ni de sauter une piste. Chaque tri doit finir par l'identifiant de la ligne triée.
 
 ## Constat
 
@@ -22,13 +22,17 @@ Aucun `ORDER BY` de liste ne se termine par une colonne unique : `LIMIT`/`OFFSET
 
 - Un test insère quarante pistes partageant `added_at` et vérifie que deux pages successives, tous tris confondus (`addedAt`, `-addedAt`, `playCount`, `title`), ne se recouvrent pas et couvrent toutes les pistes.
 - Un test vérifie que la console DSL rend le même ordre sur deux appels identiques avec un tri non unique.
-- Sans le correctif, le test de recouvrement échoue sur au moins un tri.
+- Un test unitaire de `sortClause` vérifie que chaque clause rendue finit par la colonne unique, y compris quand le tri demandé est descendant et quand le repli s'applique. C'est ce test qui rougit sans le correctif.
 - `pnpm check` vert.
+
+## Écart constaté à la clôture
+
+Le critère « le test de recouvrement échoue sans correctif » était faux : deux pages d'une même requête passent par le même plan, et SQLite rend les égalités dans l'ordre du rowid, donc le recouvrement ne se produit pas. Mesuré en neutralisant `withTieBreak` : `library.test.ts` et `query.test.ts` restent verts. Le test de recouvrement est conservé comme filet (il couvre l'ordre total de bout en bout), et la preuve du rouge est portée par le test unitaire de la clause, qui échoue bien sur trois assertions. La garantie apportée n'est donc pas un bogue réparé mais un ordre total explicite, que SQLite ne promet pas sans colonne unique.
 
 ## Commande de vérification
 
 ```bash
-pnpm exec vitest run apps/server-effect/src/http/library.test.ts apps/server-effect/src/http/query.test.ts
+pnpm exec vitest run apps/server-effect/src/library/sort-clause.test.ts apps/server-effect/src/http/library.test.ts apps/server-effect/src/http/query.test.ts
 ```
 
 ## Hors périmètre

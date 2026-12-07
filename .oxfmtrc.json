@@ -4,6 +4,7 @@
     "*.md",
     "pnpm-lock.yaml",
     "packages/conformance/fixtures/**",
+    "plugins/streamrip/src/__fixtures__/**",
     "**/*.rb",
     "**/generated.ts",
     "**/routeTree.gen.ts",

@@ -76,7 +76,36 @@ Targets every Effect 4.x package in the repository:
 - `apps/server-effect/src` (outer boundaries: `main.ts`, `cli/`, `background/runtime.ts`)
 - `apps/web/src` (outer boundary: `main.ts`)
 - `packages/api-client/src` (excluding `generated.ts`)
-- `plugins/streamrip/src` (outer boundary: `../plugin.ts`)
+- `plugins/streamrip/src` (outer boundary: `runtime.ts`)
+
+Coverage is declared twice and both declarations must name the package:
+`pnpm lint:effect` hands the directory to Oxlint, and each rule in
+`effect-antislop.json` also carries its own `domainPaths`, `implementationPaths`,
+`databasePaths`, `streamPaths` or `paths` list. A rule whose list omits the package
+excludes itself, so passing the directory to Oxlint is not enough on its own.
+
+`plugins/streamrip/src` is covered by the semantic anti-slop layer
+(`effect-antislop.mjs`) rule by rule, through the same lists as
+`apps/server-effect/src`, with one boundary file: `plugins/streamrip/src/runtime.ts`
+is excluded from `no-domain-effect-run`, `no-effect-context-reprovide` and
+`no-sequential-effect-yield-in-loop`, exactly like
+`apps/server-effect/src/background/runtime.ts`. The file builds the service layer
+once and provides it to the program it was handed, so capturing and re-providing
+that context there is its job, not a domain violation. `plugins/streamrip/plugin.ts`
+stays outside the linted directory: it is the process entry point that calls
+`Effect.runPromise`.
+
+`no-direct-process-env` covers `plugins/streamrip/src` minus `cli.ts`, a CLI reads
+its own environment like `apps/server-effect/src/cli/`, and `config.ts`, the module
+whose job is to turn environment variables into `StreamripConfig` like
+`apps/server-effect/src/auth/server-config.ts`. `no-fallible-database-promise`
+points at `plugins/streamrip/src/database.ts`, the plugin's database module, which
+sits at the root of `src/` instead of a `db/` folder.
+
+Two rules keep their single-package scope: `no-sql-in-http-routes` (the plugin
+serves no HTTP routes) and `no-effect-sleep-in-web-pages` (the plugin has no UI).
+The rules that reach the plugin only partly, and why, are recorded in
+[S10-007](../../docs/tickets/S10-007-porte-lint-plugins-effect.md).
 
 Colocated `*.test.ts` files are excluded from domain/implementation rules.
 Custom `Context.Service` names (`ServerConfig`, `BackgroundRuntime`,

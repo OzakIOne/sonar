@@ -1,8 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
-import { decodeConfigResult, effectiveQuality, maxQuality } from "./config.ts";
+import {
+  decodeConfigResult,
+  defaultDbPath,
+  defaultDownloadsFolder,
+  effectiveQuality,
+  maxQuality,
+} from "./config.ts";
 import { defaultConfig, defaultTidalCredentials, type StreamripConfig } from "./types.ts";
+
+const withEnv = (values: Readonly<Record<string, string | undefined>>, body: () => void): void => {
+  const previous = new Map<string, string | undefined>();
+  for (const [name, value] of Object.entries(values)) {
+    previous.set(name, process.env[name]);
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  try {
+    body();
+  } finally {
+    for (const [name, value] of previous) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+};
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -127,6 +151,33 @@ describe("decodeConfigResult", () => {
     expect(config.conversion.codec).toBe("alac");
     expect(config.conversion.bitDepth).toBe(24);
     expect(config.conversion.samplingRate).toBe(48000);
+  });
+});
+
+describe("default data paths", () => {
+  it("puts the database and the downloads folder under SONAR_DATA_DIR", () => {
+    withEnv({ SONAR_DATA_DIR: "/tmp/sonar-data", XDG_DATA_HOME: "/tmp/ignored" }, () => {
+      expect(defaultDbPath()).toBe("/tmp/sonar-data/plugins/streamrip/downloads.db");
+      expect(defaultDownloadsFolder()).toBe("/tmp/sonar-data/plugins/streamrip/downloads");
+    });
+  });
+
+  it("falls back to XDG_DATA_HOME, then to the home share folder", () => {
+    withEnv({ SONAR_DATA_DIR: undefined, XDG_DATA_HOME: "/tmp/xdg-data" }, () => {
+      expect(defaultDbPath()).toBe("/tmp/xdg-data/sonar/plugins/streamrip/downloads.db");
+    });
+    withEnv({ SONAR_DATA_DIR: undefined, XDG_DATA_HOME: undefined }, () => {
+      expect(defaultDownloadsFolder()).toBe(
+        join(homedir(), ".local", "share", "sonar", "plugins", "streamrip", "downloads"),
+      );
+    });
+  });
+
+  it("never writes inside the source tree", () => {
+    withEnv({ SONAR_DATA_DIR: undefined, XDG_DATA_HOME: undefined }, () => {
+      expect(defaultDbPath()).not.toContain(join(import.meta.dirname, ".."));
+      expect(defaultDbPath().startsWith(join(import.meta.dirname, ".."))).toBe(false);
+    });
   });
 });
 

@@ -21,15 +21,16 @@ export interface DownloadDbShape {
   readonly markDownloaded: (key: DownloadKey) => Effect.Effect<void, DownloadDbError>;
   readonly removeDownloaded: (key: DownloadKey) => Effect.Effect<void, DownloadDbError>;
   readonly markFailed: (key: DownloadKey) => Effect.Effect<void, DownloadDbError>;
-  readonly removeFailed: (key: DownloadKey) => Effect.Effect<void, DownloadDbError>;
+  readonly removeFailed: (key: DownloadKey) => Effect.Effect<number, DownloadDbError>;
   readonly listDownloaded: Effect.Effect<ReadonlyArray<DownloadKey>, DownloadDbError>;
   readonly listFailed: Effect.Effect<ReadonlyArray<DownloadKey>, DownloadDbError>;
+  readonly listQuarantined: Effect.Effect<ReadonlyArray<string>, DownloadDbError>;
   readonly clearDownloaded: Effect.Effect<void, DownloadDbError>;
   readonly clearFailed: Effect.Effect<void, DownloadDbError>;
 }
 
 const SCHEMA_VERSION = 1;
-const KEY_COLUMNS = ["source", "media_type", "id"] as const;
+const KEY_COLUMNS: ReadonlyArray<string> = ["source", "media_type", "id"];
 const KEY_SIGNATURE = KEY_COLUMNS.join(",");
 const KEY_SIGNATURE_SORTED = [...KEY_COLUMNS].sort().join(",");
 const LEGACY_SUFFIX = "_v0_legacy";
@@ -37,11 +38,23 @@ const LEGACY_SUFFIX = "_v0_legacy";
 type TableName = "downloads" | "failed_downloads";
 type LegacyShape = "provider" | "id-only";
 
+interface Quarantine {
+  readonly table: string;
+  readonly rows: number;
+}
+
+const TABLES: ReadonlyArray<TableName> = ["downloads", "failed_downloads"];
+const NO_QUARANTINE: ReadonlyArray<Quarantine> = [];
+const NO_QUARANTINED_IDS: ReadonlyArray<string> = [];
+
 const ExistsRow = Schema.Struct({ found: Schema.Number });
 const UserVersionRow = Schema.Struct({ user_version: Schema.Number });
 const ColumnRow = Schema.Struct({ name: Schema.String, pk: Schema.Number });
 const TableRow = Schema.Struct({ name: Schema.String });
 const KeyRow = Schema.Struct({ source: Source, media_type: MediaType, id: Schema.String });
+const QuarantinedRow = Schema.Struct({ id: Schema.String });
+const CountRow = Schema.Struct({ count: Schema.Number });
+const ChangesRow = Schema.Struct({ changes: Schema.Number });
 
 type Column = typeof ColumnRow.Type;
 type KeyRow = typeof KeyRow.Type;
@@ -64,12 +77,12 @@ const withOperation = <A>(
 ): Effect.Effect<A, DownloadDbError> =>
   Effect.mapError(effect, (error) => sqlError(operation, error));
 
-const decodeFirst = <S extends Schema.Decoder<unknown, never>>(
+const decodeValue = <S extends Schema.Decoder<unknown, never>>(
   operation: string,
   schema: S,
-  rows: ReadonlyArray<unknown>,
+  value: unknown,
 ): Effect.Effect<S["Type"], DownloadDbError> =>
-  Schema.decodeUnknownEffect(schema)(rows[0]).pipe(
+  Schema.decodeUnknownEffect(schema)(value).pipe(
     Effect.mapError(
       (issue) =>
         new DownloadDbError({
@@ -78,6 +91,12 @@ const decodeFirst = <S extends Schema.Decoder<unknown, never>>(
         }),
     ),
   );
+
+const decodeFirst = <S extends Schema.Decoder<unknown, never>>(
+  operation: string,
+  schema: S,
+  rows: ReadonlyArray<unknown>,
+): Effect.Effect<S["Type"], DownloadDbError> => decodeValue(operation, schema, rows[0]);
 
 const decodeAll = <S extends Schema.Decoder<unknown, never>>(
   operation: string,
@@ -93,6 +112,15 @@ const decodeAll = <S extends Schema.Decoder<unknown, never>>(
         }),
     ),
   );
+
+const affectedRows = Effect.fn("DownloadDb.affectedRows")(function* (
+  operation: string,
+  raw: Effect.Effect<unknown, SqlError>,
+) {
+  const result = yield* withOperation(operation, raw);
+  const decoded = yield* decodeValue(operation, ChangesRow, result);
+  return decoded.changes;
+});
 
 const sortedColumnsOf = (columns: ReadonlyArray<Column>): string =>
   columns
@@ -120,16 +148,29 @@ const readVersion = Effect.fn("DownloadDb.readVersion")(function* (sql: SqlClien
   return row.user_version;
 });
 
-const tableExists = Effect.fn("DownloadDb.tableExists")(function* (
-  sql: SqlClient.SqlClient,
-  table: string,
-) {
+const tableExists = Effect.fn("DownloadDb.tableExists")(function* (input: {
+  readonly sql: SqlClient.SqlClient;
+  readonly table: string;
+  readonly operation: string;
+}) {
+  const { sql, table, operation } = input;
   const rows = yield* withOperation(
-    "migrate",
+    operation,
     sql`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ${table}`,
   );
-  const tables = yield* decodeAll("migrate", TableRow, rows);
+  const tables = yield* decodeAll(operation, TableRow, rows);
   return tables.length > 0;
+});
+
+const countRows = Effect.fn("DownloadDb.countRows")(function* (input: {
+  readonly sql: SqlClient.SqlClient;
+  readonly table: string;
+  readonly operation: string;
+}) {
+  const { sql, table, operation } = input;
+  const rows = yield* withOperation(operation, sql`SELECT COUNT(*) AS count FROM ${sql(table)}`);
+  const row = yield* decodeFirst(operation, CountRow, rows);
+  return row.count;
 });
 
 const tableColumns = Effect.fn("DownloadDb.tableColumns")(function* (
@@ -176,9 +217,10 @@ const upgradeTable = Effect.fn("DownloadDb.upgradeTable")(function* (input: {
   const { sql, table, legacyShapes } = input;
   const columns = yield* tableColumns(sql, table);
   if (columns.length === 0) {
-    return yield* createTable(sql, table);
+    yield* createTable(sql, table);
+    return NO_QUARANTINE;
   }
-  if (keyColumnsOf(columns) === KEY_SIGNATURE) return;
+  if (keyColumnsOf(columns) === KEY_SIGNATURE) return NO_QUARANTINE;
 
   const shape = legacyShapeOf(columns);
   if (shape === null || !legacyShapes.includes(shape)) {
@@ -191,7 +233,7 @@ const upgradeTable = Effect.fn("DownloadDb.upgradeTable")(function* (input: {
   }
 
   const legacy = `${table}${LEGACY_SUFFIX}`;
-  if (yield* tableExists(sql, legacy)) {
+  if (yield* tableExists({ sql, table: legacy, operation: "migrate" })) {
     return yield* Effect.fail(
       new DownloadDbError({
         operation: "migrate",
@@ -203,19 +245,21 @@ const upgradeTable = Effect.fn("DownloadDb.upgradeTable")(function* (input: {
   yield* withOperation("migrate", sql`ALTER TABLE ${sql(table)} RENAME TO ${sql(legacy)}`);
   yield* createTable(sql, table);
   switch (shape) {
-    case "provider":
+    case "provider": {
       yield* copyLegacyRows({ sql, table, legacy });
       yield* withOperation("migrate", sql`DROP TABLE ${sql(legacy)}`);
-      return;
-    case "id-only":
-      // A v0 id names no provider: the renamed table keeps it instead of inventing one.
-      return;
+      return NO_QUARANTINE;
+    }
+    case "id-only": {
+      const rows = yield* countRows({ sql, table: legacy, operation: "migrate" });
+      return rows === 0 ? NO_QUARANTINE : [{ table: legacy, rows }];
+    }
   }
 });
 
 const migrate = Effect.fn("DownloadDb.migrate")(function* (sql: SqlClient.SqlClient) {
   const version = yield* readVersion(sql);
-  if (version === SCHEMA_VERSION) return;
+  if (version === SCHEMA_VERSION) return NO_QUARANTINE;
   if (version > SCHEMA_VERSION) {
     return yield* Effect.fail(
       new DownloadDbError({
@@ -225,24 +269,56 @@ const migrate = Effect.fn("DownloadDb.migrate")(function* (sql: SqlClient.SqlCli
     );
   }
 
-  yield* upgradeTable({ sql, table: "downloads", legacyShapes: ["provider", "id-only"] });
-  yield* upgradeTable({ sql, table: "failed_downloads", legacyShapes: ["provider"] });
+  const downloads = yield* upgradeTable({
+    sql,
+    table: "downloads",
+    legacyShapes: ["provider", "id-only"],
+  });
+  const failed = yield* upgradeTable({
+    sql,
+    table: "failed_downloads",
+    legacyShapes: ["provider"],
+  });
   yield* withOperation(
     "migrate",
     sql`PRAGMA user_version = ${sql.literal(String(SCHEMA_VERSION))}`,
   );
+  return [...downloads, ...failed];
 });
+
+const logQuarantine = (quarantine: Quarantine) =>
+  Effect.logInfo(
+    "database.migration_quarantined",
+    `${quarantine.table}: ${quarantine.rows} ${quarantine.rows === 1 ? "row" : "rows"} without a source or media type`,
+  );
 
 const applyMigrations = Effect.fn("DownloadDb.applyMigrations")(function* (
   sql: SqlClient.SqlClient,
 ) {
-  yield* sql
+  const quarantined = yield* sql
     .withTransaction(migrate(sql))
     .pipe(
       Effect.mapError((error) =>
         error._tag === "DownloadDbError" ? error : sqlError("migrate", error),
       ),
     );
+  yield* Effect.forEach(quarantined, logQuarantine, { discard: true, concurrency: 1 });
+});
+
+const quarantinedIds = Effect.fn("DownloadDb.quarantinedIds")(function* (input: {
+  readonly sql: SqlClient.SqlClient;
+  readonly table: TableName;
+}) {
+  const { sql, table } = input;
+  const legacy = `${table}${LEGACY_SUFFIX}`;
+  const exists = yield* tableExists({ sql, table: legacy, operation: "listQuarantined" });
+  if (!exists) return NO_QUARANTINED_IDS;
+  const rows = yield* withOperation(
+    "listQuarantined",
+    sql`SELECT id FROM ${sql(legacy)} ORDER BY id`,
+  );
+  const decoded = yield* decodeAll("listQuarantined", QuarantinedRow, rows);
+  return decoded.map((row) => row.id);
 });
 
 const emptyDb: DownloadDbShape = {
@@ -250,9 +326,10 @@ const emptyDb: DownloadDbShape = {
   markDownloaded: () => Effect.void,
   removeDownloaded: () => Effect.void,
   markFailed: () => Effect.void,
-  removeFailed: () => Effect.void,
+  removeFailed: () => Effect.succeed(0),
   listDownloaded: Effect.succeed([]),
   listFailed: Effect.succeed([]),
+  listQuarantined: Effect.succeed([]),
   clearDownloaded: Effect.void,
   clearFailed: Effect.void,
 };
@@ -320,13 +397,13 @@ export class DownloadDb extends Context.Service<DownloadDb, DownloadDbShape>()(
             );
           }),
           removeFailed: Effect.fn("DownloadDb.removeFailed")(function* (key: DownloadKey) {
-            if (!failedEnabled) return;
-            yield* withOperation(
+            if (!failedEnabled) return 0;
+            return yield* affectedRows(
               "removeFailed",
               sql`
                 DELETE FROM failed_downloads
                 WHERE source = ${key.source} AND media_type = ${key.mediaType} AND id = ${key.id}
-              `,
+              `.raw,
             );
           }),
           listDownloaded: Effect.gen(function* () {
@@ -347,6 +424,12 @@ export class DownloadDb extends Context.Service<DownloadDb, DownloadDbShape>()(
             const decoded = yield* decodeAll("listFailed", KeyRow, rows);
             return decoded.map(toKey);
           }).pipe(Effect.withSpan("DownloadDb.listFailed")),
+          listQuarantined: Effect.gen(function* () {
+            const ids = yield* Effect.forEach(TABLES, (table) => quarantinedIds({ sql, table }), {
+              concurrency: 1,
+            });
+            return ids.flat();
+          }).pipe(Effect.withSpan("DownloadDb.listQuarantined")),
           clearDownloaded: Effect.gen(function* () {
             if (!downloadsEnabled) return;
             yield* withOperation("clearDownloaded", sql`DELETE FROM downloads`);

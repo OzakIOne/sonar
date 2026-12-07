@@ -1,10 +1,64 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Effect, Schema } from "effect";
+import { SqlClient } from "effect/sql";
+import { SqliteClient } from "@effect/sql-sqlite-node";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import plugin, { parseFileEntries, searchResultWithSource } from "../plugin.ts";
 import { searchResultsFromPages } from "./metadata.ts";
+import { StreamripConfig } from "./types.ts";
 import type { PluginContext, PluginStorage } from "../../../packages/contract/src/plugin.ts";
+
+const previousDataDir = process.env["SONAR_DATA_DIR"];
+let dataDir = "";
+
+beforeAll(async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "streamrip-data-"));
+  await mkdir(join(dataDir, "plugins", "streamrip", "downloads"), { recursive: true });
+  process.env["SONAR_DATA_DIR"] = dataDir;
+});
+
+afterAll(async () => {
+  if (previousDataDir === undefined) delete process.env["SONAR_DATA_DIR"];
+  else process.env["SONAR_DATA_DIR"] = previousDataDir;
+  await rm(dataDir, { recursive: true, force: true });
+});
+
+type Row = {
+  readonly source: string;
+  readonly mediaType: string;
+  readonly id: string;
+};
+
+const withSql = <A>(
+  dbPath: string,
+  body: (sql: SqlClient.SqlClient) => Effect.Effect<A, unknown>,
+): Promise<A> =>
+  Effect.runPromise(
+    Effect.flatMap(SqlClient.SqlClient, body).pipe(
+      Effect.provide(SqliteClient.layer({ filename: dbPath })),
+    ),
+  );
+
+const seedRow = (
+  dbPath: string,
+  table: "downloads" | "failed_downloads",
+  row: Row,
+): Promise<unknown> =>
+  withSql(
+    dbPath,
+    (sql) =>
+      sql`INSERT INTO ${sql(table)} (source, media_type, id) VALUES (${row.source}, ${row.mediaType}, ${row.id})`,
+  );
+
+const seedLegacyDb = (dbPath: string): Promise<void> =>
+  withSql(dbPath, (sql) =>
+    Effect.gen(function* () {
+      yield* sql`CREATE TABLE downloads (id TEXT PRIMARY KEY)`;
+      yield* sql`INSERT INTO downloads (id) VALUES ('abc')`;
+    }),
+  );
 
 const makeContext = (initial: unknown = null) => {
   let stored: unknown = initial;
@@ -22,6 +76,21 @@ const makeContext = (initial: unknown = null) => {
     role: "owner",
   };
   return { context, read: async () => stored };
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const storedConfig = (stored: unknown): StreamripConfig => {
+  if (!isRecord(stored) || stored["config"] === undefined) {
+    throw new Error("the plugin stored no config");
+  }
+  return Schema.decodeUnknownSync(StreamripConfig)(stored["config"]);
+};
+
+const sectionOf = <A>(value: A | undefined): A => {
+  if (value === undefined) throw new Error("the plugin stored no credentials for that source");
+  return value;
 };
 
 const withDownloads = async <A>(
@@ -118,7 +187,7 @@ describe("streamrip plugin actions", () => {
     expect(await read()).toMatchObject({ config: { qobuz: { appId: "app", secrets: ["s"] } } });
   });
 
-  it("reports the database contents and clears it", async () => {
+  it("reports the database contents, the quarantined rows and the clears", async () => {
     const directory = await mkdtemp(join(tmpdir(), "streamrip-plugin-"));
     try {
       const { context } = makeContext();
@@ -127,12 +196,70 @@ describe("streamrip plugin actions", () => {
         context,
       );
       const listed = await plugin.actions.database({ op: "list" }, context);
-      expect(listed).toEqual({ downloads: [], failed: [] });
-      const cleared = await plugin.actions.database({ op: "clear-downloads" }, context);
-      expect(cleared).toBeUndefined();
+      expect(listed).toEqual({ downloads: [], failed: [], quarantined: [] });
+      const clearedDownloads = await plugin.actions.database({ op: "clear-downloads" }, context);
+      expect(clearedDownloads).toEqual({ cleared: true });
+      const clearedFailed = await plugin.actions.database({ op: "clear-failed" }, context);
+      expect(clearedFailed).toEqual({ cleared: true });
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
+  });
+
+  it("exposes the rows the migration had to quarantine", async () => {
+    await withDownloads({ failedTable: true }, async ({ folder, context }) => {
+      await seedLegacyDb(join(folder, "downloads.db"));
+      const listed = await plugin.actions.database({ op: "list" }, context);
+      expect(listed).toMatchObject({ downloads: [], quarantined: ["abc"] });
+    });
+  });
+});
+
+describe("streamrip actions never let a storage failure escape", () => {
+  it("answers with the read error instead of throwing", async () => {
+    const storage: PluginStorage = {
+      read: async () => {
+        throw new Error("EACCES: permission denied, open 'state.json'");
+      },
+      write: async () => undefined,
+    };
+    const context: PluginContext = {
+      storage,
+      log: () => undefined,
+      userId: "test",
+      username: "test",
+      role: "owner",
+    };
+
+    expect(await plugin.actions.sources({}, context)).toMatchObject({
+      error: expect.stringContaining("EACCES"),
+    });
+    expect(await plugin.actions.database({ op: "list" }, context)).toMatchObject({
+      error: expect.stringContaining("EACCES"),
+    });
+    expect(await plugin.actions.repair({}, context)).toMatchObject({
+      error: expect.stringContaining("EACCES"),
+    });
+  });
+
+  it("answers with the write error instead of throwing", async () => {
+    const storage: PluginStorage = {
+      read: async () => null,
+      write: async () => {
+        throw new Error("ENOSPC: no space left on device");
+      },
+    };
+    const context: PluginContext = {
+      storage,
+      log: () => undefined,
+      userId: "test",
+      username: "test",
+      role: "owner",
+    };
+
+    expect(await plugin.actions.config({ quality: 2 }, context)).toMatchObject({
+      error: expect.stringContaining("ENOSPC"),
+    });
   });
 });
 
@@ -264,7 +391,7 @@ describe("rip file reads stay inside the downloads folder", () => {
 });
 
 describe("streamrip credentials never leave the plugin in clear", () => {
-  it("redacts every secret in the config it returns", async () => {
+  it("masks every secret field and keeps the shape of its section", async () => {
     const { context } = makeContext();
     const secret = "0123456789abcdef-secret";
     await plugin.actions.config(
@@ -294,10 +421,101 @@ describe("streamrip credentials never leave the plugin in clear", () => {
     expect(JSON.stringify(shown)).not.toContain(secret);
     expect(shown).toMatchObject({
       config: {
-        qobuz: { appId: "app", secretsCount: 1 },
-        tidal: { userId: "42", countryCode: "FR" },
-        deezer: { arlSet: true },
-        soundcloud: { clientIdSet: true, appVersion: "1.2.3" },
+        qobuz: { emailOrUserId: "a@b.c", passwordOrToken: "***", secrets: ["***"], appId: "app" },
+        tidal: { userId: "42", countryCode: "FR", accessToken: "***", refreshToken: "***" },
+        deezer: { arl: "***" },
+        soundcloud: { clientId: "***", appVersion: "1.2.3" },
+      },
+    });
+  });
+
+  it("keeps every non-secret field a credential section carries", async () => {
+    const { context, read } = makeContext();
+    const secret = "0123456789abcdef-secret";
+    await plugin.actions.config(
+      {
+        credentials: {
+          qobuz: {
+            emailOrUserId: "listener@example.com",
+            passwordOrToken: secret,
+            appId: "app",
+            secrets: [secret, secret],
+          },
+          tidal: {
+            userId: "42",
+            countryCode: "FR",
+            accessToken: secret,
+            refreshToken: secret,
+            tokenExpiry: "1893456000",
+          },
+          deezer: { arl: secret, useDeezloader: true },
+          soundcloud: { clientId: secret, appVersion: "1.2.3" },
+        },
+      },
+      context,
+    );
+
+    const effective = storedConfig(await read());
+    const qobuz = sectionOf(effective.qobuz);
+    const tidal = sectionOf(effective.tidal);
+    const deezer = sectionOf(effective.deezer);
+    const soundcloud = sectionOf(effective.soundcloud);
+
+    const shown = await plugin.actions.config(undefined, context);
+
+    expect(shown).toEqual({
+      config: {
+        ...effective,
+        qobuz: { ...qobuz, passwordOrToken: "***", secrets: qobuz.secrets.map(() => "***") },
+        tidal: { ...tidal, accessToken: "***", refreshToken: "***" },
+        deezer: { ...deezer, arl: "***" },
+        soundcloud: { ...soundcloud, clientId: "***" },
+      },
+    });
+  });
+
+  it("keeps every non-secret field of the effective config", async () => {
+    const { context } = makeContext();
+    const secret = "0123456789abcdef-secret";
+    await plugin.actions.config(
+      {
+        patch: { requestsPerMinute: 12, verifySsl: false, filepaths: { truncateTo: 80 } },
+        credentials: {
+          qobuz: {
+            emailOrUserId: "a@b.c",
+            passwordOrToken: secret,
+            appId: "app",
+            secrets: [secret],
+          },
+          tidal: {
+            userId: "42",
+            countryCode: "FR",
+            accessToken: secret,
+            refreshToken: secret,
+            tokenExpiry: "0",
+          },
+          deezer: { arl: secret },
+          soundcloud: { clientId: secret, appVersion: "1.2.3" },
+        },
+      },
+      context,
+    );
+
+    const shown = await plugin.actions.config(undefined, context);
+    expect(JSON.stringify(shown)).not.toContain(secret);
+    expect(shown).toMatchObject({
+      config: {
+        requestsPerMinute: 12,
+        verifySsl: false,
+        lowerQualityIfNotAvailable: true,
+        sourceSubdirectories: false,
+        filepaths: { truncateTo: 80, addSinglesToFolder: false },
+        metadata: { setPlaylistToAlbum: true, renumberPlaylistTracks: true },
+        filters: { extras: false, nonRemaster: false },
+        conversion: { enabled: false, codec: "alac" },
+        artwork: { embed: true },
+        database: { downloadsEnabled: true },
+        lastfm: { source: "" },
       },
     });
   });
@@ -326,6 +544,52 @@ describe("repair converges on the failed table", () => {
       ]);
     });
   });
+
+  it("skips a row whose id is a search query and keeps it in remaining", async () => {
+    await withDownloads({ failedTable: true }, async ({ folder, context }) => {
+      const dbPath = join(folder, "downloads.db");
+      await plugin.actions.database({ op: "list" }, context);
+      await seedRow(dbPath, "failed_downloads", {
+        source: "qobuz",
+        mediaType: "track",
+        id: "Dreams Fleetwood Mac",
+      });
+
+      const result = await plugin.actions.repair({}, context);
+
+      expect(result).toMatchObject({ repaired: 0, remaining: 1 });
+      expect(result).toMatchObject({
+        results: [
+          {
+            id: "Dreams Fleetwood Mac",
+            status: "failed",
+            error: expect.stringContaining("not a provider media id"),
+          },
+        ],
+      });
+      expect(await plugin.actions.failed({}, context)).toEqual([
+        { source: "qobuz", mediaType: "track", id: "Dreams Fleetwood Mac" },
+      ]);
+    });
+  });
+
+  it("counts a row it really deleted as repaired", async () => {
+    await withDownloads({ failedTable: true }, async ({ folder, context }) => {
+      const dbPath = join(folder, "downloads.db");
+      await plugin.actions.database({ op: "list" }, context);
+      await seedRow(dbPath, "downloads", { source: "qobuz", mediaType: "track", id: "4242" });
+      await seedRow(dbPath, "failed_downloads", {
+        source: "qobuz",
+        mediaType: "track",
+        id: "4242",
+      });
+
+      const result = await plugin.actions.repair({}, context);
+
+      expect(result).toMatchObject({ repaired: 1, remaining: 0 });
+      expect(await plugin.actions.failed({}, context)).toEqual([]);
+    });
+  });
 });
 
 describe("database remove-failed drops one provider only", () => {
@@ -342,7 +606,7 @@ describe("database remove-failed drops one provider only", () => {
         { op: "remove-failed", source: "qobuz", mediaType: "track", id: "7" },
         context,
       );
-      expect(removed).toBeUndefined();
+      expect(removed).toEqual({ removed: 1 });
       expect(await plugin.actions.failed({}, context)).toMatchObject([
         { source: "deezer", mediaType: "track", id: "7" },
       ]);

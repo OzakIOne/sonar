@@ -21,7 +21,7 @@ The plugin stores its configuration in Sonar plugin storage (`state.json`) and i
 | `search` | `{ source, mediaType, query, limit? }` | Search results |
 | `resolve` | `{ url }` | Metadata for a URL |
 | `repair` | none | Retries the failed downloads table |
-| `database` | `{ op: "list" \| "clear-downloads" \| "clear-failed" }`, or `{ op: "remove-failed", source, mediaType, id }` | Database contents or an empty result |
+| `database` | `{ op: "list" \| "clear-downloads" \| "clear-failed" }`, or `{ op: "remove-failed", source, mediaType, id }` | `{ downloads, failed, quarantined }` for `list`, `{ cleared: true }` for the clears, `{ removed: n }` for `remove-failed` |
 | `downloaded` | none | Downloaded entries, keyed by `source`, `mediaType` and `id` |
 | `failed` | none | Failed downloads, same key |
 | `sources` | none | Login status per source and the effective config, with every secret masked |

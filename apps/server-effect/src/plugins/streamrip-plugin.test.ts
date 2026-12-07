@@ -91,7 +91,7 @@ describe("streamrip plugin as loaded by sonar", () => {
     const listed = await Effect.runPromise(
       host.run({ pluginId: "streamrip", action: "database", user: owner, input: { op: "list" } }),
     );
-    expect(listed).toEqual({ downloads: [], failed: [] });
+    expect(listed).toEqual({ downloads: [], failed: [], quarantined: [] });
   });
 
   test("reports invalid input as a result instead of throwing", async () => {

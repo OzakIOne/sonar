@@ -1,13 +1,33 @@
-import { Effect, Exit, Layer, Scope } from "effect";
+import { Deferred, Effect, Fiber, Layer, Schema, Scope } from "effect";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { ClientRegistry } from "./clients.ts";
+import { defaultDbPath } from "./config.ts";
 import { DownloadDb } from "./database.ts";
 import { HttpClient } from "./http-client.ts";
+import { sweepStalePartials } from "./media.ts";
 import type { StreamripConfig } from "./types.ts";
+
+export class RuntimeFailure extends Schema.TaggedError<RuntimeFailure>()(
+  "streamrip/RuntimeFailure",
+  {
+    message: Schema.String,
+  },
+) {}
+
+export type RuntimeServices = DownloadDb | HttpClient | ClientRegistry;
+
+export interface WithRuntimeInput<A, E> {
+  readonly config: StreamripConfig;
+  readonly dbPath?: string;
+  readonly program: Effect.Effect<A, E, RuntimeServices | Scope.Scope>;
+}
 
 const dbEnabled = (config: StreamripConfig): boolean =>
   config.database.downloadsEnabled || config.database.failedDownloadsEnabled;
+
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
 const httpLayer = (config: StreamripConfig) =>
   Layer.merge(
@@ -29,52 +49,69 @@ const servicesLayer = (input: { readonly config: StreamripConfig; readonly dbPat
     httpLayer(input.config),
   );
 
-export type ServiceRunner<R> = <A, E>(effect: Effect.Effect<A, E, R>) => Promise<A>;
-
-export interface StreamripRuntime {
+const resolveDbPath = (input: {
   readonly config: StreamripConfig;
-  readonly run: ServiceRunner<DownloadDb | HttpClient | ClientRegistry>;
-}
+  readonly dbPath?: string;
+}): string => {
+  const candidate = input.dbPath ?? input.config.database.path;
+  return candidate !== undefined && candidate.length > 0 ? candidate : defaultDbPath();
+};
 
-export interface HttpRuntime {
-  readonly config: StreamripConfig;
-  readonly run: ServiceRunner<HttpClient | ClientRegistry>;
-}
-
-const runScoped = async <R, A>(input: {
-  readonly layer: Layer.Layer<R, unknown, never>;
-  readonly body: (run: ServiceRunner<R>) => Promise<A>;
-}): Promise<A> => {
-  const scope = await Effect.runPromise(Scope.make());
-  try {
-    const context = await Effect.runPromise(Scope.provide(scope)(Layer.build(input.layer)));
-    return await input.body(<X, E>(effect: Effect.Effect<X, E, R>) =>
-      Effect.runPromise(Effect.provideContext(effect, context)),
+const sigintLatch: Effect.Effect<Deferred.Deferred<void>, never, Scope.Scope> = Effect.gen(
+  function* () {
+    const latch = yield* Deferred.make<void>();
+    yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        const handler = () => {
+          Deferred.doneUnsafe(latch, Effect.void);
+        };
+        process.on("SIGINT", handler);
+        return handler;
+      }),
+      (handler) =>
+        Effect.sync(() => {
+          process.off("SIGINT", handler);
+        }),
     );
-  } finally {
-    await Effect.runPromise(Scope.close(scope, Exit.succeed(undefined)));
-  }
+    return latch;
+  },
+);
+
+const prepareDatabaseFolder = (dbPath: string): Effect.Effect<void, RuntimeFailure> => {
+  const folder = dirname(dbPath);
+  return Effect.tryPromise({
+    try: () => mkdir(folder, { recursive: true }),
+    catch: (error) =>
+      new RuntimeFailure({ message: `Cannot create ${folder}: ${messageOf(error)}` }),
+  }).pipe(Effect.asVoid);
 };
 
-export const runWithRuntime = async <A>(input: {
-  readonly config: StreamripConfig;
-  readonly dbPath: string;
-  readonly body: (runtime: StreamripRuntime) => Promise<A>;
-}): Promise<A> => {
-  if (dbEnabled(input.config)) {
-    await mkdir(dirname(input.dbPath), { recursive: true });
-  }
-  return runScoped({
-    layer: servicesLayer({ config: input.config, dbPath: input.dbPath }),
-    body: (run) => input.body({ config: input.config, run }),
+const runProgram = <A, E>(
+  input: WithRuntimeInput<A, E>,
+): Effect.Effect<A, E | RuntimeFailure, Scope.Scope> =>
+  Effect.gen(function* () {
+    yield* sweepStalePartials(input.config.downloadsFolder);
+    const dbPath = resolveDbPath(input);
+    if (dbEnabled(input.config)) yield* prepareDatabaseFolder(dbPath);
+    const context = yield* Layer.build(servicesLayer({ config: input.config, dbPath })).pipe(
+      Effect.mapError(
+        (error) =>
+          new RuntimeFailure({
+            message: `Cannot start the streamrip services: ${messageOf(error)}`,
+          }),
+      ),
+    );
+    const latch = yield* sigintLatch;
+    const fiber = yield* Effect.forkScoped(Effect.provide(input.program, context));
+    return yield* Effect.raceFirst(
+      Fiber.join(fiber),
+      Effect.andThen(
+        Deferred.await(latch),
+        Effect.andThen(Fiber.interrupt(fiber), Effect.interrupt),
+      ),
+    );
   });
-};
 
-export const runWithHttp = async <A>(input: {
-  readonly config: StreamripConfig;
-  readonly body: (runtime: HttpRuntime) => Promise<A>;
-}): Promise<A> =>
-  runScoped({
-    layer: httpLayer(input.config),
-    body: (run) => input.body({ config: input.config, run }),
-  });
+export const withRuntime = <A, E>(
+  input: WithRuntimeInput<A, E>,
+): Effect.Effect<A, E | RuntimeFailure, never> => Effect.scoped(runProgram(input));

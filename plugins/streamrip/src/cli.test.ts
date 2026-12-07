@@ -392,6 +392,37 @@ describe("rip cli global options", () => {
     });
   });
 
+  it("prints the database result instead of undefined", async () => {
+    await withDirectory(async (directory) => {
+      const path = join(directory, "config.json");
+      const cleared = makeStreams();
+      const clearCode = await runCli(
+        ["--config", path, "database", "clear-downloads"],
+        { ...makeActions([]), database: async () => undefined },
+        cleared.streams,
+      );
+      expect(clearCode).toBe(0);
+      expect(parseJson(cleared.stdout())).toEqual({ cleared: true });
+
+      const counted = makeStreams();
+      const countCode = await runCli(
+        ["--config", path, "database", "remove-failed", "qobuz", "track", "7"],
+        { ...makeActions([]), database: async () => 2 },
+        counted.streams,
+      );
+      expect(countCode).toBe(0);
+      expect(parseJson(counted.stdout())).toEqual({ removed: 2 });
+
+      const reported = makeStreams();
+      await runCli(
+        ["--config", path, "database", "remove-failed", "qobuz", "track", "7"],
+        { ...makeActions([]), database: async () => ({ removed: 1 }) },
+        reported.streams,
+      );
+      expect(parseJson(reported.stdout())).toEqual({ removed: 1 });
+    });
+  });
+
   it("passes the full key to database remove-failed", async () => {
     await withDirectory(async (directory) => {
       const path = join(directory, "config.json");

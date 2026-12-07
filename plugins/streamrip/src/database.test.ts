@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Effect } from "effect";
+import { Effect, Logger } from "effect";
 import { SqlClient } from "effect/sql";
 import { SqliteClient } from "@effect/sql-sqlite-node";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -154,6 +154,23 @@ describe("DownloadDb", () => {
     });
   });
 
+  it("counts the failed rows it deletes", async () => {
+    await withTempDb(async (dbPath) => {
+      const result = await withDb(
+        dbPath,
+        Effect.gen(function* () {
+          const db = yield* DownloadDb;
+          const key = trackKey("qobuz", "1");
+          yield* db.markFailed(key);
+          const first = yield* db.removeFailed(key);
+          const second = yield* db.removeFailed(key);
+          return { first, second, listed: yield* db.listFailed };
+        }),
+      );
+      expect(result).toEqual({ first: 1, second: 0, listed: [] });
+    });
+  });
+
   it("clears downloaded keys", async () => {
     await withTempDb(async (dbPath) => {
       const listed = await withDb(
@@ -223,6 +240,28 @@ describe("DownloadDb", () => {
         { cid: 1, name: "media_type", type: "TEXT", notnull: 1, dflt_value: null, pk: 2 },
         { cid: 2, name: "id", type: "TEXT", notnull: 1, dflt_value: null, pk: 3 },
       ]);
+    });
+  });
+
+  it("quarantines the v0 rows it cannot attribute and logs how many", async () => {
+    await withTempDb(async (dbPath) => {
+      await seedV0(dbPath);
+
+      const messages: string[] = [];
+      const collector = Logger.make<unknown, void>((options) => {
+        messages.push(String(options.message));
+      });
+
+      const quarantined = await Effect.runPromise(
+        Effect.flatMap(DownloadDb, (db) => db.listQuarantined).pipe(
+          Effect.provide(DownloadDb.Live(dbPath)),
+          Effect.provide(Logger.layer([collector])),
+        ),
+      );
+
+      expect(quarantined).toEqual(["abc"]);
+      expect(messages.filter((message) => message.includes("downloads_v0_legacy"))).toHaveLength(1);
+      expect(messages.some((message) => message.includes("1 row"))).toBe(true);
     });
   });
 

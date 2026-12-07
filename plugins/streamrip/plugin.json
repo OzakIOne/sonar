@@ -32,11 +32,11 @@
     },
     {
       "name": "repair",
-      "description": "Retry the failed downloads recorded in the database. Input: none."
+      "description": "Retry the failed downloads recorded in the database. Returns { repaired, remaining }: repaired counts the rows actually deleted, and a row that cannot be replayed (an unknown source, or an id that is not a provider media id) is reported in results and stays in remaining. Input: none."
     },
     {
       "name": "database",
-      "description": "Inspect or clear the download database. Input: { op: 'list'|'clear-downloads'|'clear-failed' }, or { op: 'remove-failed', source, mediaType, id } to drop one failed row (a failed row is keyed by source, mediaType and id, so a bare id would hit every provider)"
+      "description": "Inspect or clear the download database. { op: 'list' } returns { downloads, failed, quarantined }. { op: 'clear-downloads' } and { op: 'clear-failed' } return { cleared: true }. { op: 'remove-failed', source, mediaType, id } drops one failed row and returns { removed: n }; the three key fields are required, so a bare id would hit every provider"
     },
     {
       "name": "downloaded",
@@ -48,11 +48,11 @@
     },
     {
       "name": "sources",
-      "description": "List sources and their login status, plus the effective config with every secret masked (counts and flags only). Input: none."
+      "description": "List sources and their login status, plus the effective config with every secret masked field by field (password, tokens, ARL, client id); no non-secret field is dropped. Input: none."
     },
     {
       "name": "config",
-      "description": "Read or update configuration. Input: { credentials?: {...}, quality?: number, downloadsFolder?: string, patch?: object }"
+      "description": "Read or update configuration. Input: { credentials?: {...}, quality?: number, downloadsFolder?: string, patch?: object }. The config it returns has every secret masked."
     },
     {
       "name": "login",

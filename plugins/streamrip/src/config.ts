@@ -1,4 +1,6 @@
 import { Schema } from "effect";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import {
   defaultConfig,
   defaultDeezerCredentials,
@@ -12,10 +14,28 @@ import {
 
 export { maxQuality };
 
+const configured = (name: string): string | undefined => {
+  const value = process.env[name];
+  return value === undefined || value.length === 0 ? undefined : value;
+};
+
+const dataRoot = (): string => {
+  const sonarDataDir = configured("SONAR_DATA_DIR");
+  if (sonarDataDir !== undefined) return sonarDataDir;
+  const shared = configured("XDG_DATA_HOME") ?? join(homedir(), ".local", "share");
+  return join(shared, "sonar");
+};
+
+const pluginDataFolder = (): string => join(dataRoot(), "plugins", "streamrip");
+
+export const defaultDbPath = (): string => join(pluginDataFolder(), "downloads.db");
+
+export const defaultDownloadsFolder = (): string => join(pluginDataFolder(), "downloads");
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const objectSections = [
+const objectSections: ReadonlyArray<string> = [
   "conversion",
   "artwork",
   "metadata",
@@ -27,7 +47,7 @@ const objectSections = [
   "tidal",
   "deezer",
   "soundcloud",
-] as const;
+];
 
 const mistypedSections = (raw: Record<string, unknown>): ReadonlyArray<string> =>
   objectSections

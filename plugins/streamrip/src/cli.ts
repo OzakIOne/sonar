@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { parseArgs } from "node:util";
+import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -176,6 +176,14 @@ const isFailure = (value: unknown): boolean =>
     (Array.isArray(value["results"]) &&
       value["results"].some((item) => isRecord(item) && item["status"] === "failed")));
 
+const databaseOutput = (op: string, result: unknown): unknown => {
+  if (typeof result === "number") return { removed: result };
+  if (result !== undefined && result !== null) return result;
+  if (op === "clear-downloads" || op === "clear-failed") return { cleared: true };
+  if (op === "remove-failed") return { removed: 0 };
+  return [];
+};
+
 type ConfigFlagSplit =
   | { readonly ok: true; readonly args: ReadonlyArray<string>; readonly config?: string }
   | { readonly ok: false; readonly error: string };
@@ -215,29 +223,29 @@ const expandAliases = (args: ReadonlyArray<string>): string[] =>
   args.map((arg) => ALIASES[arg] ?? arg);
 
 const options = {
-  quality: { type: "string" as const },
-  codec: { type: "string" as const },
-  folder: { type: "string" as const },
-  "no-db": { type: "boolean" as const },
-  "no-ssl-verify": { type: "boolean" as const },
-  "num-results": { type: "string" as const },
-  "output-file": { type: "string" as const },
-  first: { type: "boolean" as const },
-  source: { type: "string" as const },
-  "fallback-source": { type: "string" as const },
-  email: { type: "string" as const },
-  password: { type: "string" as const },
-  arl: { type: "string" as const },
-  "app-id": { type: "string" as const },
-  secrets: { type: "string" as const },
-  "access-token": { type: "string" as const },
-  "refresh-token": { type: "string" as const },
-  "user-id": { type: "string" as const },
-  "country-code": { type: "string" as const },
-  "client-id": { type: "string" as const },
-  "app-version": { type: "string" as const },
-  help: { type: "boolean" as const },
-};
+  quality: { type: "string" },
+  codec: { type: "string" },
+  folder: { type: "string" },
+  "no-db": { type: "boolean" },
+  "no-ssl-verify": { type: "boolean" },
+  "num-results": { type: "string" },
+  "output-file": { type: "string" },
+  first: { type: "boolean" },
+  source: { type: "string" },
+  "fallback-source": { type: "string" },
+  email: { type: "string" },
+  password: { type: "string" },
+  arl: { type: "string" },
+  "app-id": { type: "string" },
+  secrets: { type: "string" },
+  "access-token": { type: "string" },
+  "refresh-token": { type: "string" },
+  "user-id": { type: "string" },
+  "country-code": { type: "string" },
+  "client-id": { type: "string" },
+  "app-version": { type: "string" },
+  help: { type: "boolean" },
+} satisfies ParseArgsOptionsConfig;
 
 const parseOptions = (args: ReadonlyArray<string>) =>
   parseArgs({ args: [...args], options, allowPositionals: true, strict: false });
@@ -547,13 +555,13 @@ export const runCli = async (
           { op: "remove-failed", source, mediaType, id },
           context,
         );
-        print(removed);
+        print(databaseOutput("remove-failed", removed));
         return isFailure(removed) ? 1 : 0;
       }
       if (rest.length > 0) return fail(`rip database ${requested} takes no argument`);
       const op = requested === "browse" ? "list" : requested;
       const result = await actions.database({ op }, context);
-      print(result);
+      print(databaseOutput(op, result));
       return isFailure(result) ? 1 : 0;
     }
     case "config": {

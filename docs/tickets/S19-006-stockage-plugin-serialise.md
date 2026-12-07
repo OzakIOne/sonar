@@ -1,6 +1,6 @@
 # Ticket S19-006 — Sérialiser les écritures du storage de plugin
 
-Statut : à faire.
+Statut : fait. Correctif `fc5db45c`. `pnpm check` vert (152 fichiers, 1150 tests).
 
 ## Objectif
 
@@ -25,10 +25,16 @@ L'écriture du storage d'un plugin passe par un nom temporaire fixe, `<fichier>.
 - Sans le correctif, le premier test échoue en `ENOENT` sur le `rename`.
 - `pnpm check` vert.
 
+## Précisions de mise en œuvre
+
+- La sérialisation vit dans le host, pas dans le storage : c'est l'action ou le hook entier qui s'exécute seul pour son plugin. Sérialiser les seules écritures aurait laissé deux enchaînements lire-modifier-écrire se croiser entre le `read` et le `write`.
+- La file est une promesse enchaînée par identifiant de plugin ; un échec ne bloque pas la suite, la promesse suivante repart.
+- Deux écritures simultanées restent départagées par le `rename` : le fichier final porte l'une des deux valeurs, complète, jamais un mélange.
+
 ## Commande de vérification
 
 ```bash
-pnpm exec vitest run apps/server-effect/src/plugins
+pnpm exec vitest run apps/server-effect/src/http/plugins.test.ts apps/server-effect/src/plugins
 ```
 
 ## Hors périmètre

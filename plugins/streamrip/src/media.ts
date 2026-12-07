@@ -1,0 +1,627 @@
+import { Effect, Schema } from "effect";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { makeClient, type SourceClient } from "./clients.ts";
+import { effectiveQuality } from "./config.ts";
+import type { DownloadDbShape } from "./database.ts";
+import { downloadArtwork, removeArtworkTempDirs } from "./artwork.ts";
+import { convertFile } from "./converter.ts";
+import { tagFile } from "./tagger.ts";
+import { HttpClient } from "./http-client.ts";
+import {
+  cleanFilepath,
+  cleanFilename,
+  formatFolderPath,
+  formatTrackPath,
+  truncatePath,
+} from "./filepath-utils.ts";
+import type {
+  AlbumMetadata,
+  DownloadResult,
+  MediaType,
+  Source,
+  StreamripConfig,
+  TrackMetadata,
+} from "./types.ts";
+
+export class MediaError extends Schema.TaggedError<MediaError>()("MediaError", {
+  message: Schema.String,
+}) {}
+
+type Db = DownloadDbShape;
+type Ctx = HttpClient;
+type RipEffect<A> = Effect.Effect<A, unknown, Ctx>;
+
+const EXTRA_RE = /(anniversary|deluxe|live|collector|demo|expanded|remix)/i;
+const REMASTER_RE = /(re)?master(ed)?/i;
+const ESSENCE_RE = /^([^\u0028\u0029\u005B\u005D]+)/;
+
+const readArtistName = (response: unknown): string =>
+  typeof response === "object" &&
+  response !== null &&
+  "name" in response &&
+  typeof response.name === "string"
+    ? response.name
+    : "";
+
+const buildFolderPath = (config: StreamripConfig, source: Source, album: AlbumMetadata): string => {
+  let parent = config.downloadsFolder;
+  if (config.sourceSubdirectories) {
+    parent = join(parent, source.charAt(0).toUpperCase() + source.slice(1));
+  }
+  const formatted = formatFolderPath(config.filepaths.folderFormat, {
+    albumartist: album.albumartist,
+    title: album.album,
+    year: album.year,
+    bitDepth: album.info.bitDepth,
+    samplingRate: album.info.samplingRate,
+    container: album.info.container,
+    id: album.info.id,
+    albumcomposer: album.albumcomposer,
+  });
+  return join(parent, cleanFilepath(formatted));
+};
+
+const buildTrackPath = (
+  folder: string,
+  config: StreamripConfig,
+  track: TrackMetadata,
+  extension: string,
+): string => {
+  const formatted = formatTrackPath(config.filepaths.trackFormat, {
+    id: track.info.id,
+    tracknumber: track.tracknumber,
+    artist: track.artist,
+    albumartist: track.album.albumartist,
+    composer: track.composer,
+    title: track.title,
+    albumcomposer: track.album.albumcomposer,
+    explicit: track.info.explicit,
+  });
+  let name = cleanFilename(formatted, config.filepaths.restrictCharacters);
+  name = truncatePath(name, config.filepaths.truncateTo);
+  return join(folder, `${name}.${extension}`);
+};
+
+const downloadSingleTrack = (input: {
+  readonly client: SourceClient;
+  readonly config: StreamripConfig;
+  readonly db: Db;
+  readonly trackId: string;
+  readonly quality: number;
+  readonly rawUrl?: string;
+  readonly albumOverride?: AlbumMetadata;
+  readonly playlistName?: string;
+  readonly playlistPosition?: number;
+  readonly folderOverride?: string;
+  readonly artworkOverride?: { readonly embedPath: string | null };
+  readonly fromAlbum?: boolean;
+}): RipEffect<DownloadResult> =>
+  Effect.gen(function* () {
+    const { client, config, db, trackId, quality } = input;
+    const rawUrl = input.rawUrl ?? "";
+
+    const alreadyDownloaded = yield* db.isDownloaded(trackId);
+    if (alreadyDownloaded) {
+      return {
+        url: rawUrl,
+        source: client.source,
+        mediaType: "track",
+        id: trackId,
+        status: "skipped" as const,
+        files: [],
+        error: null,
+      };
+    }
+
+    let trackMeta = yield* client
+      .getTrackMetadata(trackId, input.albumOverride)
+      .pipe(
+        Effect.mapError(
+          (e) => new MediaError({ message: `Failed to get track metadata: ${e.message}` }),
+        ),
+      );
+
+    if (input.playlistName !== undefined && config.metadata.setPlaylistToAlbum) {
+      trackMeta = { ...trackMeta, album: { ...trackMeta.album, album: input.playlistName } };
+    }
+    if (input.playlistPosition !== undefined && config.metadata.renumberPlaylistTracks) {
+      trackMeta = { ...trackMeta, tracknumber: input.playlistPosition };
+    }
+
+    const folder =
+      input.folderOverride ??
+      (config.filepaths.addSinglesToFolder
+        ? buildFolderPath(config, client.source, trackMeta.album)
+        : config.downloadsFolder);
+
+    yield* Effect.promise(() => mkdir(folder, { recursive: true }));
+
+    const artwork =
+      input.artworkOverride ??
+      (yield* downloadArtwork({
+        folder,
+        covers: trackMeta.album.covers,
+        config: config.artwork,
+      }));
+
+    const downloadable = yield* client
+      .getDownloadable(trackId, quality)
+      .pipe(
+        Effect.mapError(
+          (e) => new MediaError({ message: `Failed to get downloadable: ${e.message}` }),
+        ),
+      );
+
+    const discFolder =
+      input.fromAlbum === true && config.discSubdirectories && trackMeta.album.disctotal > 1
+        ? join(folder, `Disc ${trackMeta.discnumber}`)
+        : folder;
+    yield* Effect.promise(() => mkdir(discFolder, { recursive: true }));
+
+    const downloadPath = buildTrackPath(discFolder, config, trackMeta, downloadable.extension);
+
+    yield* downloadable.download(downloadPath).pipe(
+      Effect.mapError((e) => new MediaError({ message: `Download failed: ${e.message}` })),
+      Effect.retry({ times: 1 }),
+    );
+
+    let finalPath = downloadPath;
+    if (config.conversion.enabled) {
+      finalPath = yield* convertFile({
+        filename: downloadPath,
+        codec: config.conversion.codec,
+        samplingRate: config.conversion.samplingRate,
+        bitDepth: config.conversion.bitDepth,
+        removeSource: true,
+      }).pipe(
+        Effect.mapError((e) => new MediaError({ message: `Conversion failed: ${e.message}` })),
+        Effect.catch(() => Effect.succeed(downloadPath)),
+      );
+    }
+
+    yield* tagFile({
+      path: finalPath,
+      meta: trackMeta,
+      coverPath: artwork.embedPath,
+      exclude: config.metadata.exclude,
+    }).pipe(
+      Effect.mapError((e) => new MediaError({ message: `Tagging failed: ${e.message}` })),
+      Effect.catch(() => Effect.void),
+    );
+
+    yield* db.markDownloaded(trackId);
+
+    return {
+      url: rawUrl,
+      source: client.source,
+      mediaType: "track",
+      id: trackId,
+      status: "done" as const,
+      files: [finalPath],
+      error: null,
+    };
+  });
+
+const downloadAlbum = (input: {
+  readonly client: SourceClient;
+  readonly config: StreamripConfig;
+  readonly db: Db;
+  readonly albumId: string;
+  readonly quality: number;
+  readonly rawUrl?: string;
+}): RipEffect<DownloadResult> =>
+  Effect.gen(function* () {
+    const { client, config, db, albumId, quality } = input;
+    const rawUrl = input.rawUrl ?? "";
+
+    const albumMeta = yield* client
+      .getAlbumMetadata(albumId)
+      .pipe(
+        Effect.mapError(
+          (e) => new MediaError({ message: `Failed to get album metadata: ${e.message}` }),
+        ),
+      );
+
+    const folder = buildFolderPath(config, client.source, albumMeta);
+    yield* Effect.promise(() => mkdir(folder, { recursive: true }));
+
+    const artwork = yield* downloadArtwork({
+      folder,
+      covers: albumMeta.covers,
+      config: config.artwork,
+    });
+
+    const downloadBooklets = config.qobuz?.downloadBooklets === true && client.source === "qobuz";
+    if (downloadBooklets && albumMeta.booklets.length > 0) {
+      const httpClient = yield* HttpClient;
+      for (const booklet of albumMeta.booklets) {
+        const bookletPath = join(
+          folder,
+          booklet.name.endsWith(".pdf") ? booklet.name : `${booklet.name}.pdf`,
+        );
+        yield* httpClient.downloadToFile(booklet.url, bookletPath).pipe(
+          Effect.asVoid,
+          Effect.catch(() => Effect.void),
+        );
+      }
+    }
+
+    const trackIds = yield* client
+      .getAlbumTrackIds(albumId)
+      .pipe(
+        Effect.mapError(
+          (e) => new MediaError({ message: `Failed to get track IDs: ${e.message}` }),
+        ),
+      );
+
+    const downloadTrack = (trackId: string) =>
+      downloadSingleTrack({
+        client,
+        config,
+        db,
+        trackId,
+        quality,
+        rawUrl,
+        albumOverride: albumMeta,
+        artworkOverride: artwork,
+        fromAlbum: true,
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.gen(function* () {
+            yield* db.markFailed(client.source, "track", trackId);
+            return {
+              url: rawUrl,
+              source: client.source,
+              mediaType: "track",
+              id: trackId,
+              status: "failed" as const,
+              files: [],
+              error: error instanceof MediaError ? error.message : String(error),
+            };
+          }),
+        ),
+      );
+
+    const results = config.concurrency
+      ? yield* Effect.forEach(trackIds, downloadTrack, { concurrency: config.maxConnections })
+      : yield* Effect.forEach(trackIds, downloadTrack, { concurrency: 1 });
+
+    const failedCount = results.filter((r) => r.status === "failed").length;
+    return {
+      url: rawUrl,
+      source: client.source,
+      mediaType: "album",
+      id: albumId,
+      status: failedCount > 0 ? ("failed" as const) : ("done" as const),
+      files: results.flatMap((r) => r.files),
+      error: failedCount > 0 ? `${failedCount}/${results.length} tracks failed` : null,
+    };
+  });
+
+const downloadPlaylist = (input: {
+  readonly client: SourceClient;
+  readonly config: StreamripConfig;
+  readonly db: Db;
+  readonly playlistId: string;
+  readonly quality: number;
+  readonly rawUrl?: string;
+}): RipEffect<DownloadResult> =>
+  Effect.gen(function* () {
+    const { client, config, db, playlistId, quality } = input;
+    const rawUrl = input.rawUrl ?? "";
+
+    const playlistMeta = yield* client
+      .getPlaylistMetadata(playlistId)
+      .pipe(
+        Effect.mapError(
+          (e) => new MediaError({ message: `Failed to get playlist metadata: ${e.message}` }),
+        ),
+      );
+
+    const folder = join(
+      config.downloadsFolder,
+      cleanFilename(playlistMeta.name, config.filepaths.restrictCharacters),
+    );
+    yield* Effect.promise(() => mkdir(folder, { recursive: true }));
+
+    const downloadTrack = (trackId: string, position: number) =>
+      downloadSingleTrack({
+        client,
+        config,
+        db,
+        trackId,
+        quality,
+        rawUrl,
+        playlistName: playlistMeta.name,
+        playlistPosition: position,
+        folderOverride: folder,
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.gen(function* () {
+            yield* db.markFailed(client.source, "track", trackId);
+            return {
+              url: rawUrl,
+              source: client.source,
+              mediaType: "track",
+              id: trackId,
+              status: "failed" as const,
+              files: [],
+              error: error instanceof MediaError ? error.message : String(error),
+            };
+          }),
+        ),
+      );
+
+    const trackEntries = playlistMeta.trackIds.map((id, i) => ({ id, position: i + 1 }));
+    const results = config.concurrency
+      ? yield* Effect.forEach(trackEntries, (entry) => downloadTrack(entry.id, entry.position), {
+          concurrency: config.maxConnections,
+        })
+      : yield* Effect.forEach(trackEntries, (entry) => downloadTrack(entry.id, entry.position), {
+          concurrency: 1,
+        });
+
+    const failedCount = results.filter((r) => r.status === "failed").length;
+    return {
+      url: rawUrl,
+      source: client.source,
+      mediaType: "playlist",
+      id: playlistId,
+      status: failedCount > 0 ? ("failed" as const) : ("done" as const),
+      files: results.flatMap((r) => r.files),
+      error: failedCount > 0 ? `${failedCount}/${results.length} tracks failed` : null,
+    };
+  });
+
+const filterAlbums = (
+  albums: ReadonlyArray<{
+    id: string;
+    title: string;
+    albumartist: string;
+    explicit: boolean;
+    samplingRate: number | null;
+    bitDepth: number | null;
+    trackCount: number;
+  }>,
+  filters: {
+    extras: boolean;
+    repeats: boolean;
+    nonAlbums: boolean;
+    features: boolean;
+    nonStudioAlbums: boolean;
+    nonRemaster: boolean;
+  },
+  artistName: string,
+): ReadonlyArray<{
+  id: string;
+  title: string;
+  albumartist: string;
+  explicit: boolean;
+  samplingRate: number | null;
+  bitDepth: number | null;
+  trackCount: number;
+}> => {
+  let result = [...albums];
+
+  if (filters.repeats) {
+    const groups = new Map<string, typeof result>();
+    for (const album of result) {
+      const essence =
+        ESSENCE_RE.exec(album.title)?.[1]?.trim().toLowerCase() ?? album.title.toLowerCase();
+      const existing = groups.get(essence) ?? [];
+      existing.push(album);
+      groups.set(essence, existing);
+    }
+    result = [...groups.values()]
+      .map((group) => {
+        const sorted = [...group].sort((a, b) => {
+          if ((b.bitDepth ?? 0) !== (a.bitDepth ?? 0)) return (b.bitDepth ?? 0) - (a.bitDepth ?? 0);
+          if ((b.samplingRate ?? 0) !== (a.samplingRate ?? 0))
+            return (b.samplingRate ?? 0) - (a.samplingRate ?? 0);
+          if (a.explicit !== b.explicit) return a.explicit ? -1 : 1;
+          return 0;
+        });
+        return sorted[0];
+      })
+      .filter((a): a is NonNullable<typeof a> => a !== undefined);
+  }
+  if (filters.extras) {
+    result = result.filter((a) => !EXTRA_RE.test(a.title));
+  }
+  if (filters.features) {
+    result = result.filter((a) => a.albumartist === artistName);
+  }
+  if (filters.nonStudioAlbums) {
+    result = result.filter((a) => a.albumartist !== "Various Artists" && !EXTRA_RE.test(a.title));
+  }
+  if (filters.nonRemaster) {
+    result = result.filter((a) => !REMASTER_RE.test(a.title));
+  }
+  if (filters.nonAlbums) {
+    result = result.filter((a) => a.trackCount > 1);
+  }
+  return result;
+};
+
+const downloadDiscography = (input: {
+  readonly client: SourceClient;
+  readonly config: StreamripConfig;
+  readonly db: Db;
+  readonly itemId: string;
+  readonly mediaType: "artist" | "label";
+  readonly quality: number;
+  readonly rawUrl?: string;
+}): RipEffect<DownloadResult> =>
+  Effect.gen(function* () {
+    const { client, config, db, itemId, mediaType, quality } = input;
+    const rawUrl = input.rawUrl ?? "";
+
+    const albumIds =
+      mediaType === "artist"
+        ? yield* client
+            .getArtistAlbumIds(itemId)
+            .pipe(
+              Effect.mapError(
+                (e) => new MediaError({ message: `Failed to get artist albums: ${e.message}` }),
+              ),
+            )
+        : yield* client
+            .getLabelAlbumIds(itemId)
+            .pipe(
+              Effect.mapError(
+                (e) => new MediaError({ message: `Failed to get label albums: ${e.message}` }),
+              ),
+            );
+
+    let filteredIds = albumIds;
+    const anyFilterActive = Object.values(config.filters).some(Boolean);
+    if (mediaType === "artist" && anyFilterActive) {
+      const albumDetails: Array<{
+        id: string;
+        title: string;
+        albumartist: string;
+        explicit: boolean;
+        samplingRate: number | null;
+        bitDepth: number | null;
+        trackCount: number;
+      }> = [];
+      for (const albumId of albumIds) {
+        const meta = yield* client
+          .getAlbumMetadata(albumId)
+          .pipe(Effect.catch(() => Effect.succeed(null)));
+        if (meta !== null) {
+          albumDetails.push({
+            id: albumId,
+            title: meta.album,
+            albumartist: meta.albumartist,
+            explicit: meta.info.explicit,
+            samplingRate: meta.info.samplingRate,
+            bitDepth: meta.info.bitDepth,
+            trackCount: meta.tracktotal,
+          });
+        }
+      }
+      const artistName = yield* client.getMetadata(itemId, "artist").pipe(
+        Effect.map(readArtistName),
+        Effect.catch(() => Effect.succeed("")),
+      );
+      const filtered = filterAlbums(albumDetails, config.filters, artistName);
+      filteredIds = filtered.map((a) => a.id);
+    }
+
+    const downloadOne = (albumId: string) =>
+      downloadAlbum({
+        client,
+        config,
+        db,
+        albumId,
+        quality,
+        rawUrl,
+      }).pipe(
+        Effect.catch(() =>
+          Effect.succeed({
+            url: rawUrl,
+            source: client.source,
+            mediaType: "album",
+            id: albumId,
+            status: "failed" as const,
+            files: [],
+            error: "album failed",
+          }),
+        ),
+      );
+
+    const results = config.concurrency
+      ? yield* Effect.forEach(filteredIds, downloadOne, {
+          concurrency: Math.min(config.maxConnections, 5),
+        })
+      : yield* Effect.forEach(filteredIds, downloadOne, { concurrency: 1 });
+
+    const failedCount = results.filter((r) => r.status === "failed").length;
+    return {
+      url: rawUrl,
+      source: client.source,
+      mediaType,
+      id: itemId,
+      status: failedCount > 0 ? ("failed" as const) : ("done" as const),
+      files: results.flatMap((r) => r.files),
+      error: failedCount > 0 ? `${failedCount}/${results.length} albums failed` : null,
+    };
+  });
+
+export const ripMedia = (input: {
+  readonly source: Source;
+  readonly mediaType: MediaType;
+  readonly itemId: string;
+  readonly rawUrl: string;
+  readonly config: StreamripConfig;
+  readonly db: Db;
+  readonly quality?: number;
+}): RipEffect<DownloadResult> =>
+  Effect.gen(function* () {
+    const client = makeClient(input.source, input.config);
+    const quality = effectiveQuality(input.config, input.source, input.quality);
+
+    switch (input.mediaType) {
+      case "track":
+        return yield* downloadSingleTrack({
+          client,
+          config: input.config,
+          db: input.db,
+          trackId: input.itemId,
+          quality,
+          rawUrl: input.rawUrl,
+        });
+      case "album":
+        return yield* downloadAlbum({
+          client,
+          config: input.config,
+          db: input.db,
+          albumId: input.itemId,
+          quality,
+          rawUrl: input.rawUrl,
+        });
+      case "playlist":
+        return yield* downloadPlaylist({
+          client,
+          config: input.config,
+          db: input.db,
+          playlistId: input.itemId,
+          quality,
+          rawUrl: input.rawUrl,
+        });
+      case "artist":
+      case "label":
+        return yield* downloadDiscography({
+          client,
+          config: input.config,
+          db: input.db,
+          itemId: input.itemId,
+          mediaType: input.mediaType,
+          quality,
+          rawUrl: input.rawUrl,
+        });
+    }
+  }).pipe(Effect.ensuring(removeArtworkTempDirs()));
+
+export const resolveMedia = (input: {
+  readonly source: Source;
+  readonly mediaType: MediaType;
+  readonly itemId: string;
+  readonly config: StreamripConfig;
+}): Effect.Effect<unknown, Error, Ctx> => {
+  const client = makeClient(input.source, input.config);
+  switch (input.mediaType) {
+    case "track":
+      return client.getTrackMetadata(input.itemId).pipe(Effect.mapError((e) => e));
+    case "album":
+      return client.getAlbumMetadata(input.itemId).pipe(Effect.mapError((e) => e));
+    case "playlist":
+      return client.getPlaylistMetadata(input.itemId).pipe(Effect.mapError((e) => e));
+    case "artist":
+      return client.getArtistAlbumIds(input.itemId).pipe(Effect.mapError((e) => e));
+    case "label":
+      return client.getLabelAlbumIds(input.itemId).pipe(Effect.mapError((e) => e));
+  }
+};

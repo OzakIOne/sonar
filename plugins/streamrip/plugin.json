@@ -1,0 +1,58 @@
+{
+  "id": "streamrip",
+  "name": "Streamrip Downloader",
+  "version": "2.2.0",
+  "description": "Download music from Qobuz, Tidal, Deezer and SoundCloud. Full TypeScript/Effect port of streamrip (nathom/streamrip) with Qobuz secrets, Tidal tokens, Deezer Blowfish decryption, SoundCloud HLS, concurrent downloads, discography filters, conversion and metadata tagging.",
+  "apiVersion": 1,
+  "enabled": true,
+  "actions": [
+    {
+      "name": "download",
+      "description": "Download one or more URLs (track, album, playlist, artist, label, last.fm playlist). Input: { url?: string, urls?: string[], quality?: 0-4, codec?: 'flac'|'alac'|'opus'|'mp3'|'vorbis'|'aac', source?: source for last.fm resolution }"
+    },
+    {
+      "name": "file",
+      "description": "Download every URL listed in a file, or in the urls array. Input: { path?: string, urls?: string[] }"
+    },
+    {
+      "name": "id",
+      "description": "Download an item by source and id. Input: { source, mediaType: 'track'|'album'|'playlist'|'artist'|'label', id, quality? }"
+    },
+    {
+      "name": "lastfm",
+      "description": "Resolve a last.fm playlist URL to source track ids without downloading. Input: { url, source? }"
+    },
+    {
+      "name": "search",
+      "description": "Search a source. Input: { source, mediaType, query, limit? }"
+    },
+    {
+      "name": "resolve",
+      "description": "Resolve a URL to metadata without downloading. Input: { url }"
+    },
+    {
+      "name": "repair",
+      "description": "Retry the failed downloads recorded in the database. Input: none."
+    },
+    {
+      "name": "database",
+      "description": "Inspect or clear the download database. Input: { op: 'list'|'clear-downloads'|'clear-failed'|'remove-failed', id? }"
+    },
+    {
+      "name": "downloaded",
+      "description": "List downloaded track ids. Input: none."
+    },
+    {
+      "name": "failed",
+      "description": "List failed downloads. Input: none."
+    },
+    {
+      "name": "sources",
+      "description": "List sources and their login status, plus the effective config. Input: none."
+    },
+    {
+      "name": "config",
+      "description": "Read or update configuration. Input: { credentials?: {...}, quality?: number, downloadsFolder?: string, patch?: object }"
+    }
+  ]
+}

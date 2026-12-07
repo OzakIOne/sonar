@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - plugins/*
 minimumReleaseAgeExclude:
   - "@effect/sql-sqlite-node@4.1.7"
   - effect@4.1.7

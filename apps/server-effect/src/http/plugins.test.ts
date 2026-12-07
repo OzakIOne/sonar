@@ -38,12 +38,33 @@ const createApp = async (options: { readonly installEcho?: boolean } = {}): Prom
         version: "1.0.0",
         description: "Echoes its input",
         apiVersion: 1,
-        actions: [{ name: "echo", description: "Echo the input" }],
+        actions: [
+          { name: "echo", description: "Echo the input" },
+          { name: "bump", description: "Read, wait, write" },
+          { name: "double", description: "Write twice at once" },
+        ],
       }),
     );
     await writeFile(
       join(pluginDir, "plugin.js"),
-      "export default { actions: { echo: async (input, context) => { await context.storage.write(input); return { echoed: input }; } } };\n",
+      [
+        "const pause = () => new Promise((resolve) => setTimeout(resolve, 20));",
+        "export default { actions: {",
+        "  echo: async (input, context) => { await context.storage.write(input); return { echoed: input }; },",
+        "  bump: async (_input, context) => {",
+        "    const current = await context.storage.read();",
+        "    const count = typeof current === 'object' && current !== null && 'count' in current ? Number(current.count) : 0;",
+        "    await pause();",
+        "    await context.storage.write({ count: count + 1 });",
+        "    return { count: count + 1 };",
+        "  },",
+        "  double: async (_input, context) => {",
+        "    await Promise.all([context.storage.write({ a: 1 }), context.storage.write({ b: 2 })]);",
+        "    return { ok: true };",
+        "  },",
+        "} };",
+        "",
+      ].join("\n"),
     );
   }
   const host = await loadPlugins({
@@ -93,7 +114,9 @@ describe("plugin HTTP API", () => {
     const list = await readJson(listed);
     expect(list["total"]).toBe(1);
     const plugin = (list["items"] as ReadonlyArray<Record<string, unknown>>)[0];
-    expect(plugin).toMatchObject({ id: "echo", actions: [{ name: "echo" }] });
+    expect(plugin).toMatchObject({ id: "echo" });
+    const actions = (plugin?.["actions"] ?? []) as ReadonlyArray<Record<string, unknown>>;
+    expect(actions[0]).toMatchObject({ name: "echo" });
 
     const ran = await app.handle(
       request("POST", "/api/v1/plugins/echo/actions/echo", {
@@ -155,6 +178,40 @@ describe("plugin HTTP API", () => {
     );
     expect(scalar.status).toBe(422);
     expect(await readJson(scalar)).toMatchObject({ code: "invalid_body" });
+  });
+
+  test("runs two concurrent reads-modify-writes without losing one", async () => {
+    const bump = () =>
+      app.handle(
+        request("POST", "/api/v1/plugins/echo/actions/bump", {
+          cookie: app.cookie,
+          csrf: app.csrf,
+          body: {},
+        }),
+      );
+    const [first, second] = await Promise.all([bump(), bump()]);
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+
+    const stored = JSON.parse(
+      await readFile(join(app.root, "plugins", "echo", "state.json"), "utf8"),
+    ) as Record<string, unknown>;
+    expect(stored["count"]).toBe(2);
+  });
+
+  test("runs two concurrent writes without colliding on the temporary file", async () => {
+    const response = await app.handle(
+      request("POST", "/api/v1/plugins/echo/actions/double", {
+        cookie: app.cookie,
+        csrf: app.csrf,
+        body: {},
+      }),
+    );
+    expect(response.status).toBe(200);
+    const stored = JSON.parse(
+      await readFile(join(app.root, "plugins", "echo", "state.json"), "utf8"),
+    ) as Record<string, unknown>;
+    expect([{ a: 1 }, { b: 2 }]).toContainEqual(stored);
   });
 
   test("denies plugin actions to an authenticated member with valid CSRF", async () => {

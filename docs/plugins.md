@@ -73,7 +73,7 @@ Un hook qui lève une erreur est journalisé et n'interrompt pas la requête.
 ### Contexte
 
 - `userId`, `username`, `role` (actions) ;
-- `storage.read()` / `storage.write(value)` : JSON persistant dans `${SONAR_DATA_DIR}/plugins/<id>/state.json` ;
+- `storage.read()` / `storage.write(value)` : JSON persistant dans `${SONAR_DATA_DIR}/plugins/<id>/state.json` ; l'écriture passe par un temporaire unique puis un `rename`, et les actions comme les hooks d'un même plugin s'exécutent en série, si bien qu'un `read` puis `write` ne perd pas la modification d'un autre appel ;
 - `log(message)`.
 
 Pas d'accès direct aux services Effect en v1 ; un plugin peut appeler l'API HTTP sonar s'il a besoin de plus.

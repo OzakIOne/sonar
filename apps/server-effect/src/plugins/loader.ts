@@ -1,4 +1,5 @@
-import { mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Option, Schema } from "effect";
@@ -227,9 +228,14 @@ const createStorage = (dataDir: string, pluginId: string): PluginStorage => {
     },
     write: async (value) => {
       await mkdir(directory, { recursive: true });
-      const temporary = `${file}.tmp`;
-      await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`);
-      await rename(temporary, file);
+      const temporary = `${file}.${randomUUID()}.tmp`;
+      try {
+        await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`);
+        await rename(temporary, file);
+      } catch (error) {
+        await rm(temporary, { force: true });
+        throw error;
+      }
     },
   };
 };

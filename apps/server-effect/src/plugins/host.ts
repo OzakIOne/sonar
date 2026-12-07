@@ -51,6 +51,20 @@ export const makePluginHost = (
   logger: (message: string) => void = (message) => process.stderr.write(`${message}\n`),
 ): PluginHostShape => {
   const byId = new Map(plugins.map((plugin) => [plugin.manifest.id, plugin]));
+  const queues = new Map<string, Promise<void>>();
+
+  const serialized = <T>(pluginId: string, task: () => Promise<T>): Promise<T> => {
+    const previous = queues.get(pluginId) ?? Promise.resolve();
+    const current = previous.then(task, task);
+    queues.set(
+      pluginId,
+      current.then(
+        () => undefined,
+        () => undefined,
+      ),
+    );
+    return current;
+  };
 
   return {
     list: () =>
@@ -87,7 +101,7 @@ export const makePluginHost = (
           log: (message) => logger(`[plugin ${pluginId}] ${message}`),
         };
         const result = yield* Effect.tryPromise({
-          try: async () => handler(input, context),
+          try: () => serialized(pluginId, async () => handler(input, context)),
           catch: (error) =>
             httpError(
               500,
@@ -104,11 +118,13 @@ export const makePluginHost = (
           if (hook === undefined) continue;
           yield* Effect.result(
             Effect.tryPromise({
-              try: async () =>
-                hook(payload, {
-                  storage: plugin.storage,
-                  log: (message) => logger(`[plugin ${plugin.manifest.id}] ${message}`),
-                }),
+              try: () =>
+                serialized(plugin.manifest.id, async () =>
+                  hook(payload, {
+                    storage: plugin.storage,
+                    log: (message) => logger(`[plugin ${plugin.manifest.id}] ${message}`),
+                  }),
+                ),
               catch: (error) => {
                 logger(
                   `[plugin ${plugin.manifest.id}] hook ${event} failed: ${error instanceof Error ? error.message : "unknown error"}`,

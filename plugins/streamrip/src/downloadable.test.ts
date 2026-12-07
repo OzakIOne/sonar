@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Effect, Layer } from "effect";
+import { createCipheriv } from "node:crypto";
 import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +9,7 @@ import {
   createDeezerDownloadable,
   createSoundcloudHlsDownloadable,
   createTidalDownloadable,
+  decryptMqaFile,
   DownloadError,
   generateBlowfishKey,
 } from "./downloadable.ts";
@@ -36,6 +38,22 @@ const encryptCbc = (key: Buffer, iv: Buffer, plain: Buffer): Buffer => {
     previousRight = encrypted.readUInt32BE(4);
   }
   return out;
+};
+
+const TIDAL_MASTER_KEY = Buffer.from("UIlTTEMmmLfGowo/UC60x2H45W6MdGgTRfo/umg4754=", "base64");
+
+const encryptAesCtr = (key: Buffer, iv: Buffer, plain: Buffer): Buffer => {
+  const cipher = createCipheriv("aes-128-ctr", key, iv);
+  return Buffer.concat([cipher.update(plain), cipher.final()]);
+};
+
+const tidalSecurityToken = (contentKey: Buffer, nonce: Buffer): string => {
+  const iv = hex("00112233445566778899aabbccddeeff");
+  const cipher = createCipheriv("aes-256-cbc", TIDAL_MASTER_KEY, iv);
+  cipher.setAutoPadding(false);
+  const sealed = Buffer.concat([contentKey, nonce, Buffer.alloc(8, 0x5a)]);
+  const encrypted = Buffer.concat([cipher.update(sealed), cipher.final()]);
+  return Buffer.concat([iv, encrypted]).toString("base64");
 };
 
 const notStubbed = (url: string): HttpClientError =>
@@ -78,10 +96,13 @@ const makeHttpStub = (routes: HttpStubRoutes): HttpStub => {
       if (body === undefined) {
         return Effect.fail(new HttpClientError({ url, status: 404, message: "Not Found" }));
       }
-      return Effect.promise(async () => {
-        await writeFile(path, body);
-        onProgress?.(body.byteLength);
-        return body.byteLength;
+      return Effect.tryPromise({
+        try: async () => {
+          await writeFile(path, body);
+          onProgress?.(body.byteLength);
+          return body.byteLength;
+        },
+        catch: (error) => new HttpClientError({ url, status: 0, message: String(error) }),
       });
     },
   };
@@ -207,6 +228,24 @@ describe("deezer download", () => {
 
     expect((await readFile(path)).equals(Buffer.concat(expected))).toBe(true);
     expect(stub.calls).toEqual([url]);
+  });
+});
+
+describe("tidal mqa decryption", () => {
+  it("decrypts AES-128-CTR with the 16-byte IV that an 8-byte PyCryptodome nonce implies", () => {
+    const contentKey = hex("000102030405060708090a0b0c0d0e0f");
+    const nonce = hex("a1b2c3d4e5f60718");
+    const plaintext = pattern(1024, 5);
+    const ciphertext = encryptAesCtr(
+      contentKey,
+      Buffer.concat([nonce, Buffer.alloc(8)]),
+      plaintext,
+    );
+
+    expect(ciphertext.equals(plaintext)).toBe(false);
+    expect(
+      decryptMqaFile(ciphertext, tidalSecurityToken(contentKey, nonce)).equals(plaintext),
+    ).toBe(true);
   });
 });
 
@@ -336,6 +375,184 @@ describe("tidal download", () => {
     expect(written.equals(Buffer.concat([segmentOne, segmentTwo]))).toBe(true);
     expect(written.toString("utf-8").includes("#EXTM3U")).toBe(false);
     expect(stub.calls).toEqual([MASTER_URL, variantUrl, SEGMENT_ONE, SEGMENT_TWO]);
+  });
+
+  it("downloads only the highest-bandwidth variant it can play, never two renditions", async () => {
+    const lowVariant = "https://sp-pr-fa.audio.tidal.com/mediatracks/1/1_low.m3u8?token=abc";
+    const highVariant = "https://sp-pr-fa.audio.tidal.com/mediatracks/1/1_high.m3u8?token=abc";
+    const lowSegment = "https://sp-pr-fa.audio.tidal.com/mediatracks/1/1_low_1.flac";
+    const masterPlaylist = [
+      "#EXTM3U",
+      '#EXT-X-STREAM-INF:BANDWIDTH=640000,CODECS="flac"',
+      lowVariant,
+      '#EXT-X-STREAM-INF:BANDWIDTH=2304000,CODECS="flac"',
+      highVariant,
+      "#EXT-X-ENDLIST",
+    ].join("\n");
+    const lowManifest = ["#EXTM3U", "#EXTINF:10.0,", lowSegment, "#EXT-X-ENDLIST"].join("\n");
+    const stub = makeHttpStub({
+      texts: { [MASTER_URL]: masterPlaylist, [lowVariant]: lowManifest, [highVariant]: manifest },
+      bodies: {
+        [lowSegment]: Buffer.from("low rendition"),
+        [SEGMENT_ONE]: segmentOne,
+        [SEGMENT_TWO]: segmentTwo,
+      },
+    });
+    const path = join(workDir, "variant.flac");
+
+    await run(createTidalDownloadable(MASTER_URL, "flac").download(path), stub.layer);
+
+    expect((await readFile(path)).equals(Buffer.concat([segmentOne, segmentTwo]))).toBe(true);
+    expect(stub.calls).toEqual([MASTER_URL, highVariant, SEGMENT_ONE, SEGMENT_TWO]);
+  });
+
+  it("keeps the first variant when no declared codec can be played", async () => {
+    const firstVariant = "https://sp-pr-fa.audio.tidal.com/mediatracks/1/1_1_1.m3u8?token=abc";
+    const secondVariant = "https://sp-pr-fa.audio.tidal.com/mediatracks/1/1_1_2.m3u8?token=abc";
+    const videoMaster = [
+      "#EXTM3U",
+      '#EXT-X-STREAM-INF:BANDWIDTH=900000,CODECS="hvc1.2.4.L120.B0"',
+      firstVariant,
+      '#EXT-X-STREAM-INF:BANDWIDTH=2400000,CODECS="hvc1.2.4.L120.B0"',
+      secondVariant,
+      "#EXT-X-ENDLIST",
+    ].join("\n");
+    const stub = makeHttpStub({
+      texts: {
+        [MASTER_URL]: videoMaster,
+        [firstVariant]: manifest,
+        [secondVariant]: manifest,
+      },
+      bodies: { [SEGMENT_ONE]: segmentOne, [SEGMENT_TWO]: segmentTwo },
+    });
+    const path = join(workDir, "fallback.flac");
+
+    await run(createTidalDownloadable(MASTER_URL, "flac").download(path), stub.layer);
+
+    expect(stub.calls).toEqual([MASTER_URL, firstVariant, SEGMENT_ONE, SEGMENT_TWO]);
+  });
+
+  it("resolves relative segment entries against the manifest URL", async () => {
+    const relativeManifest = [
+      "#EXTM3U",
+      "#EXTINF:10.0,",
+      "seg-1.flac",
+      "#EXTINF:10.0,",
+      "sub/seg-2.flac",
+      "#EXT-X-ENDLIST",
+    ].join("\n");
+    const first = "https://sp-pr-fa.audio.tidal.com/mediatracks/1/seg-1.flac";
+    const second = "https://sp-pr-fa.audio.tidal.com/mediatracks/1/sub/seg-2.flac";
+    const stub = makeHttpStub({
+      texts: { [MANIFEST_URL]: relativeManifest },
+      bodies: { [first]: segmentOne, [second]: segmentTwo },
+    });
+    const path = join(workDir, "relative.flac");
+
+    await run(createTidalDownloadable(MANIFEST_URL, "flac").download(path), stub.layer);
+
+    expect((await readFile(path)).equals(Buffer.concat([segmentOne, segmentTwo]))).toBe(true);
+    expect(stub.calls).toEqual([MANIFEST_URL, first, second]);
+  });
+
+  it("prefixes the init segment declared by EXT-X-MAP", async () => {
+    const initUrl = "https://sp-pr-fa.audio.tidal.com/mediatracks/1/init.mp4";
+    const fmp4Manifest = [
+      "#EXTM3U",
+      "#EXT-X-VERSION:7",
+      '#EXT-X-MAP:URI="init.mp4"',
+      "#EXTINF:10.0,",
+      SEGMENT_ONE,
+      "#EXT-X-ENDLIST",
+    ].join("\n");
+    const init = Buffer.from("ftyp-init");
+    const stub = makeHttpStub({
+      texts: { [MANIFEST_URL]: fmp4Manifest },
+      bodies: { [initUrl]: init, [SEGMENT_ONE]: segmentOne },
+    });
+    const path = join(workDir, "fmp4.flac");
+
+    await run(createTidalDownloadable(MANIFEST_URL, "flac").download(path), stub.layer);
+
+    expect((await readFile(path)).equals(Buffer.concat([init, segmentOne]))).toBe(true);
+    expect(stub.calls).toEqual([MANIFEST_URL, initUrl, SEGMENT_ONE]);
+  });
+
+  it("treats a media file whose path contains /playlist/ as a single segment", async () => {
+    const url = "https://sp-pr-fa.audio.tidal.com/playlist/1/1_1.flac";
+    const stub = makeHttpStub({ bodies: { [url]: segmentOne } });
+    const path = join(workDir, "playlisted.flac");
+
+    await run(createTidalDownloadable(url, "flac").download(path), stub.layer);
+
+    expect((await readFile(path)).equals(segmentOne)).toBe(true);
+    expect(stub.calls).toEqual([url]);
+  });
+
+  it("recognises a manifest by its .m3u suffix", async () => {
+    const url = "https://sp-pr-fa.audio.tidal.com/mediatracks/1/1_1.m3u?token=abc";
+    const stub = makeHttpStub({
+      texts: { [url]: manifest },
+      bodies: { [SEGMENT_ONE]: segmentOne, [SEGMENT_TWO]: segmentTwo },
+    });
+    const path = join(workDir, "m3u.flac");
+
+    await run(createTidalDownloadable(url, "flac").download(path), stub.layer);
+
+    expect((await readFile(path)).equals(Buffer.concat([segmentOne, segmentTwo]))).toBe(true);
+    expect(stub.calls).toEqual([url, SEGMENT_ONE, SEGMENT_TWO]);
+  });
+
+  it("writes the decrypted audio of a CTR-encrypted rendition", async () => {
+    const contentKey = hex("101112131415161718191a1b1c1d1e1f");
+    const nonce = hex("0102030405060708");
+    const plaintext = pattern(4096, 9);
+    const ciphertext = encryptAesCtr(
+      contentKey,
+      Buffer.concat([nonce, Buffer.alloc(8)]),
+      plaintext,
+    );
+    const stub = makeHttpStub({
+      texts: { [MANIFEST_URL]: manifest },
+      bodies: {
+        [SEGMENT_ONE]: ciphertext.subarray(0, 2000),
+        [SEGMENT_TWO]: ciphertext.subarray(2000),
+      },
+    });
+    const path = join(workDir, "encrypted.flac");
+
+    await run(
+      createTidalDownloadable(
+        MANIFEST_URL,
+        "flac",
+        tidalSecurityToken(contentKey, nonce),
+        "1234",
+      ).download(path),
+      stub.layer,
+    );
+
+    expect((await readFile(path)).equals(plaintext)).toBe(true);
+  });
+
+  it("reports a failed directory creation as a DownloadError rather than a defect", async () => {
+    const blocker = join(workDir, "blocker");
+    await writeFile(blocker, "not a directory");
+    const url = "https://sp-pr-fa.audio.tidal.com/mediatracks/1/1_1.flac";
+    const stub = makeHttpStub({ bodies: { [url]: segmentOne } });
+
+    const failure = await Effect.runPromise(
+      Effect.provide(
+        createTidalDownloadable(url, "flac")
+          .download(join(blocker, "track.flac"))
+          .pipe(Effect.catchTag("DownloadError", (error) => Effect.succeed(error))),
+        stub.layer,
+      ),
+    ).then(
+      (value) => value,
+      (error: unknown) => error,
+    );
+
+    expect(failure).toBeInstanceOf(DownloadError);
   });
 });
 

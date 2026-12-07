@@ -1,5 +1,5 @@
-import { Effect, Schema } from "effect";
-import { createHash, createDecipheriv, createCipheriv } from "node:crypto";
+import { Clock, Effect, Schema } from "effect";
+import { createHash, createDecipheriv, createCipheriv, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { makeBlowfishCipher } from "./blowfish.ts";
@@ -48,6 +48,18 @@ export class DownloadError extends Schema.TaggedError<DownloadError>()("Download
 
 const asRecord = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value) ? { ...value } : {};
+
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+const attempt = <A>(source: Source, run: () => Promise<A>): Effect.Effect<A, DownloadError> =>
+  Effect.tryPromise({
+    try: run,
+    catch: (error) => new DownloadError({ source, message: messageOf(error) }),
+  });
+
+const uniqueName = (prefix: string, suffix: string): Effect.Effect<string> =>
+  Effect.map(Clock.currentTimeMillis, (millis) => `${prefix}-${millis}-${randomUUID()}${suffix}`);
 
 const BLOWFISH_SECRET = "g4el58wc0zvf9na1";
 const DEEZER_IV = Buffer.from([0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07]);
@@ -180,15 +192,15 @@ export const createDeezerDownloadable = (
               message: err instanceof Error ? err.message : String(err),
             }),
         });
-        const fs = yield* Effect.promise(() => import("node:fs/promises"));
-        yield* Effect.promise(() => fs.writeFile(path, decrypted));
+        const fs = yield* attempt("deezer", () => import("node:fs/promises"));
+        yield* attempt("deezer", () => fs.writeFile(path, decrypted));
       }),
   };
 };
 
 const TIDAL_MASTER_KEY = Buffer.from("UIlTTEMmmLfGowo/UC60x2H45W6MdGgTRfo/umg4754=", "base64");
 
-const decryptMqaFile = (data: Buffer, encryptionKey: string): Buffer => {
+export const decryptMqaFile = (data: Buffer, encryptionKey: string): Buffer => {
   const securityToken = Buffer.from(encryptionKey, "base64");
   const iv = securityToken.subarray(0, 16);
   const encryptedSt = securityToken.subarray(16);
@@ -197,17 +209,130 @@ const decryptMqaFile = (data: Buffer, encryptionKey: string): Buffer => {
   const decryptedSt = Buffer.concat([decryptor.update(encryptedSt), decryptor.final()]);
   const key = decryptedSt.subarray(0, 16);
   const nonce = decryptedSt.subarray(16, 24);
-  const decipher = createCipheriv("aes-128-ctr", key, nonce);
+  // PyCryptodome's AES.MODE_CTR(nonce=...) completes the counter block with an
+  // 8-byte big-endian counter starting at 0, and Node takes the whole block as IV.
+  const counterBlock = Buffer.concat([nonce, Buffer.alloc(8)]);
+  const decipher = createCipheriv("aes-128-ctr", key, counterBlock);
   return Buffer.concat([decipher.update(data), decipher.final()]);
 };
 
 const isManifestUrl = (value: string): boolean => {
   const withoutFragment = value.split("#")[0] ?? value;
   const path = (withoutFragment.split("?")[0] ?? withoutFragment).toLowerCase();
-  return path.endsWith(".m3u8") || path.includes("/playlist/");
+  return path.endsWith(".m3u8") || path.endsWith(".m3u");
 };
 
 const MAX_MANIFEST_DEPTH = 3;
+
+const PLAYABLE_CODECS: ReadonlyArray<string> = [
+  "flac",
+  "alac",
+  "mp4a",
+  "aac",
+  "ec-3",
+  "ac-3",
+  "opus",
+  "mp3",
+];
+
+interface HlsVariant {
+  readonly uri: string;
+  readonly bandwidth: number;
+  readonly codecs: ReadonlyArray<string>;
+}
+
+interface HlsManifest {
+  readonly variants: ReadonlyArray<HlsVariant>;
+  readonly segments: ReadonlyArray<string>;
+  readonly initSegment: string | undefined;
+}
+
+const splitAttributeList = (value: string): ReadonlyArray<string> => {
+  const parts: Array<string> = [];
+  let current = "";
+  let quoted = false;
+  for (const character of value) {
+    if (character === '"') {
+      quoted = !quoted;
+      current += character;
+    } else if (character === "," && !quoted) {
+      parts.push(current);
+      current = "";
+    } else {
+      current += character;
+    }
+  }
+  parts.push(current);
+  return parts;
+};
+
+const parseAttributes = (value: string): Readonly<Record<string, string>> => {
+  const attributes: Record<string, string> = {};
+  for (const part of splitAttributeList(value)) {
+    const separator = part.indexOf("=");
+    if (separator === -1) continue;
+    const name = part.slice(0, separator).trim().toUpperCase();
+    const raw = part.slice(separator + 1).trim();
+    attributes[name] = raw.startsWith('"') && raw.endsWith('"') ? raw.slice(1, -1) : raw;
+  }
+  return attributes;
+};
+
+const bandwidthOf = (attributes: Readonly<Record<string, string>>): number => {
+  const raw = attributes["BANDWIDTH"];
+  if (raw === undefined) return 0;
+  const bandwidth = Number.parseInt(raw, 10);
+  return Number.isNaN(bandwidth) ? 0 : bandwidth;
+};
+
+const codecsOf = (attributes: Readonly<Record<string, string>>): ReadonlyArray<string> => {
+  const raw = attributes["CODECS"];
+  if (raw === undefined) return [];
+  return raw
+    .split(",")
+    .map((codec) => codec.trim().toLowerCase())
+    .filter((codec) => codec.length > 0);
+};
+
+const parseManifest = (content: string): HlsManifest => {
+  const lines = content
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  const variants: Array<HlsVariant> = [];
+  const segments: Array<string> = [];
+  let initSegment: string | undefined;
+  let pending: Readonly<Record<string, string>> | undefined;
+  for (const line of lines) {
+    if (line.startsWith("#EXT-X-STREAM-INF:")) {
+      pending = parseAttributes(line.slice("#EXT-X-STREAM-INF:".length));
+    } else if (line.startsWith("#EXT-X-MAP:")) {
+      const uri = parseAttributes(line.slice("#EXT-X-MAP:".length))["URI"];
+      if (uri !== undefined) initSegment = uri;
+    } else if (!line.startsWith("#")) {
+      if (pending === undefined) {
+        segments.push(line);
+      } else {
+        variants.push({ uri: line, bandwidth: bandwidthOf(pending), codecs: codecsOf(pending) });
+        pending = undefined;
+      }
+    }
+  }
+  return { variants, segments, initSegment };
+};
+
+const isPlayableVariant = (variant: HlsVariant): boolean =>
+  variant.codecs.every((codec) => PLAYABLE_CODECS.some((accepted) => codec.startsWith(accepted)));
+
+const chooseVariant = (variants: ReadonlyArray<HlsVariant>): HlsVariant | undefined => {
+  const first = variants[0];
+  if (first === undefined) return undefined;
+  const playable = variants.filter(isPlayableVariant);
+  if (playable.length === 0) return first;
+  return playable.reduce((best, candidate) =>
+    candidate.bandwidth > best.bandwidth ? candidate : best,
+  );
+};
 
 interface ManifestLookup {
   readonly client: HttpClientShape;
@@ -215,7 +340,67 @@ interface ManifestLookup {
   readonly depth: number;
 }
 
-const fetchManifestSegments = (input: ManifestLookup & { readonly url: string }) =>
+const resolveEntryUrl = (input: {
+  readonly source: Source;
+  readonly base: string | undefined;
+  readonly entry: string;
+}): Effect.Effect<string, DownloadError> => {
+  const base = input.base;
+  if (base === undefined) return Effect.succeed(input.entry);
+  return Effect.try({
+    try: () => new URL(input.entry, base).toString(),
+    catch: (error) =>
+      new DownloadError({
+        source: input.source,
+        message: `Cannot resolve ${input.entry} against ${base}: ${messageOf(error)}`,
+      }),
+  });
+};
+
+const manifestSegments = (
+  input: ManifestLookup & { readonly base: string | undefined; readonly manifest: HlsManifest },
+): Effect.Effect<ReadonlyArray<string>, DownloadError> =>
+  Effect.gen(function* () {
+    const variant = chooseVariant(input.manifest.variants);
+    if (variant !== undefined) {
+      const variantUrl = yield* resolveEntryUrl({
+        source: input.source,
+        base: input.base,
+        entry: variant.uri,
+      });
+      return yield* fetchManifestSegments({
+        client: input.client,
+        source: input.source,
+        depth: input.depth + 1,
+        url: variantUrl,
+      });
+    }
+    if (input.manifest.segments.length === 0) {
+      return yield* Effect.fail(
+        new DownloadError({
+          source: input.source,
+          message: `Manifest ${input.base ?? "inline"} has no segments`,
+        }),
+      );
+    }
+    const segments = yield* Effect.forEach(
+      input.manifest.segments,
+      (entry) => resolveEntryUrl({ source: input.source, base: input.base, entry }),
+      { concurrency: 1 },
+    );
+    const initSegment = input.manifest.initSegment;
+    if (initSegment === undefined) return segments;
+    const initUrl = yield* resolveEntryUrl({
+      source: input.source,
+      base: input.base,
+      entry: initSegment,
+    });
+    return [initUrl, ...segments];
+  });
+
+const fetchManifestSegments = (
+  input: ManifestLookup & { readonly url: string },
+): Effect.Effect<ReadonlyArray<string>, DownloadError> =>
   Effect.gen(function* () {
     if (input.depth >= MAX_MANIFEST_DEPTH) {
       return yield* Effect.fail(
@@ -234,48 +419,27 @@ const fetchManifestSegments = (input: ManifestLookup & { readonly url: string })
           }),
       ),
     );
-    const entries = parseM3u8Segments(manifest);
-    if (entries.length === 0) {
-      return yield* Effect.fail(
-        new DownloadError({
-          source: input.source,
-          message: `Manifest ${input.url} has no segments`,
-        }),
-      );
-    }
-    return yield* resolvePlaylistEntries({ ...input, entries, depth: input.depth + 1 });
+    return yield* manifestSegments({
+      client: input.client,
+      source: input.source,
+      depth: input.depth,
+      base: input.url,
+      manifest: parseManifest(manifest),
+    });
   });
-
-const resolveSegmentEntry = (
-  input: ManifestLookup & { readonly entry: string },
-): Effect.Effect<ReadonlyArray<string>, DownloadError> =>
-  isManifestUrl(input.entry)
-    ? fetchManifestSegments({ ...input, url: input.entry })
-    : Effect.succeed([input.entry]);
-
-const resolvePlaylistEntries = (
-  input: ManifestLookup & { readonly entries: ReadonlyArray<string> },
-): Effect.Effect<ReadonlyArray<string>, DownloadError> =>
-  Effect.forEach(input.entries, (entry) => resolveSegmentEntry({ ...input, entry }), {
-    concurrency: 1,
-  }).pipe(Effect.map((resolved) => resolved.flat()));
 
 const tidalSegmentUrls = (
   client: HttpClientShape,
   entry: string,
 ): Effect.Effect<ReadonlyArray<string>, DownloadError> =>
   entry.trimStart().startsWith("#EXTM3U")
-    ? resolvePlaylistEntries({
+    ? manifestSegments({
         client,
         source: "tidal",
         depth: 0,
-        entries: parseM3u8Segments(entry),
-      }).pipe(
-        Effect.filterOrFail(
-          (segments) => segments.length > 0,
-          () => new DownloadError({ source: "tidal", message: "Inline manifest has no segments" }),
-        ),
-      )
+        base: undefined,
+        manifest: parseManifest(entry),
+      })
     : isManifestUrl(entry)
       ? fetchManifestSegments({ client, source: "tidal", depth: 0, url: entry })
       : Effect.succeed([entry]);
@@ -293,12 +457,12 @@ export const createTidalDownloadable = (
   download: (path, onProgress) =>
     Effect.gen(function* () {
       const client = yield* HttpClient;
-      const fs = yield* Effect.promise(() => import("node:fs/promises"));
-      const pathModule = yield* Effect.promise(() => import("node:path"));
-      const os = yield* Effect.promise(() => import("node:os"));
-      yield* Effect.promise(() => fs.mkdir(pathModule.dirname(path), { recursive: true }));
+      const fs = yield* attempt("tidal", () => import("node:fs/promises"));
+      const pathModule = yield* attempt("tidal", () => import("node:path"));
+      const os = yield* attempt("tidal", () => import("node:os"));
+      yield* attempt("tidal", () => fs.mkdir(pathModule.dirname(path), { recursive: true }));
       const segmentUrls = yield* tidalSegmentUrls(client, m3u8OrUrl);
-      const workDir = yield* Effect.promise(() =>
+      const workDir = yield* attempt("tidal", () =>
         fs.mkdtemp(pathModule.join(os.tmpdir(), "streamrip-tidal-")),
       );
       const partPath = `${path}.part`;
@@ -317,29 +481,25 @@ export const createTidalDownloadable = (
                 }),
             ),
           );
-          chunks.push(yield* Effect.promise(() => fs.readFile(segmentPath)));
+          chunks.push(yield* attempt("tidal", () => fs.readFile(segmentPath)));
         }
         const joined = Buffer.concat(chunks);
         const audio =
           encryptionKey !== null && encryptionKey !== undefined && trackId !== undefined
             ? yield* Effect.try({
-                try: () => Buffer.from(decryptMqaFile(joined, encryptionKey)),
-                catch: (err) =>
-                  new DownloadError({
-                    source: "tidal",
-                    message: err instanceof Error ? err.message : String(err),
-                  }),
+                try: () => decryptMqaFile(joined, encryptionKey),
+                catch: (err) => new DownloadError({ source: "tidal", message: messageOf(err) }),
               })
             : joined;
-        yield* Effect.promise(() => fs.writeFile(partPath, audio));
-        yield* Effect.promise(() => fs.rename(partPath, path));
+        yield* attempt("tidal", () => fs.writeFile(partPath, audio));
+        yield* attempt("tidal", () => fs.rename(partPath, path));
       }).pipe(
         Effect.ensuring(
-          Effect.promise(() =>
-            fs.rm(workDir, { recursive: true, force: true }).catch(() => undefined),
+          attempt("tidal", () => fs.rm(workDir, { recursive: true, force: true })).pipe(
+            Effect.ignore,
           ),
         ),
-        Effect.ensuring(Effect.promise(() => fs.unlink(partPath).catch(() => undefined))),
+        Effect.ensuring(attempt("tidal", () => fs.unlink(partPath)).pipe(Effect.ignore)),
       );
     }),
 });
@@ -363,28 +523,22 @@ const concatAudioFiles = (
   outputPath: string,
 ): Effect.Effect<void, DownloadError> =>
   Effect.gen(function* () {
-    const fs = yield* Effect.promise(() => import("node:fs/promises"));
-    const os = yield* Effect.promise(() => import("node:os"));
-    const pathModule = yield* Effect.promise(() => import("node:path"));
-    if (segmentPaths.length === 1) {
-      const single = segmentPaths[0];
-      if (single !== undefined) {
-        yield* Effect.promise(() => fs.rename(single, outputPath));
-        return;
-      }
+    const fs = yield* attempt("soundcloud", () => import("node:fs/promises"));
+    const os = yield* attempt("soundcloud", () => import("node:os"));
+    const pathModule = yield* attempt("soundcloud", () => import("node:path"));
+    const single = segmentPaths[0];
+    if (segmentPaths.length === 1 && single !== undefined) {
+      yield* attempt("soundcloud", () => fs.rename(single, outputPath));
+      return;
     }
     const tmpdir = os.tmpdir();
-    const concatListPath = pathModule.join(
-      tmpdir,
-      `streamrip-concat-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`,
-    );
+    const listName = yield* uniqueName("streamrip-concat", ".txt");
+    const concatListPath = pathModule.join(tmpdir, listName);
+    const outName = yield* uniqueName("streamrip-out", ".mp3");
+    const tempOut = pathModule.join(tmpdir, outName);
     const listContent = segmentPaths.map((p) => `file '${p.replaceAll("'", "'\\''")}'`).join("\n");
-    yield* Effect.promise(() => fs.writeFile(concatListPath, listContent, "utf-8"));
-    const tempOut = pathModule.join(
-      tmpdir,
-      `streamrip-out-${Date.now()}-${Math.random().toString(36).slice(2)}.mp3`,
-    );
-    try {
+    yield* Effect.gen(function* () {
+      yield* attempt("soundcloud", () => fs.writeFile(concatListPath, listContent, "utf-8"));
       yield* Effect.tryPromise({
         try: () =>
           execFileAsync("ffmpeg", [
@@ -399,17 +553,13 @@ const concatAudioFiles = (
             "-y",
             tempOut,
           ]),
-        catch: (err) =>
-          new DownloadError({
-            source: "soundcloud",
-            message: err instanceof Error ? err.message : String(err),
-          }),
+        catch: (err) => new DownloadError({ source: "soundcloud", message: messageOf(err) }),
       });
-      yield* Effect.promise(() => fs.rename(tempOut, outputPath));
-    } finally {
-      yield* Effect.promise(() => fs.unlink(concatListPath).catch(() => undefined));
-      yield* Effect.promise(() => fs.unlink(tempOut).catch(() => undefined));
-    }
+      yield* attempt("soundcloud", () => fs.rename(tempOut, outputPath));
+    }).pipe(
+      Effect.ensuring(attempt("soundcloud", () => fs.unlink(concatListPath)).pipe(Effect.ignore)),
+      Effect.ensuring(attempt("soundcloud", () => fs.unlink(tempOut)).pipe(Effect.ignore)),
+    );
   });
 
 export const createSoundcloudHlsDownloadable = (m3u8Url: string): Downloadable => ({
@@ -429,10 +579,10 @@ export const createSoundcloudHlsDownloadable = (m3u8Url: string): Downloadable =
   download: (path, onProgress) =>
     Effect.gen(function* () {
       const client = yield* HttpClient;
-      const fs = yield* Effect.promise(() => import("node:fs/promises"));
-      const pathModule = yield* Effect.promise(() => import("node:path"));
-      const os = yield* Effect.promise(() => import("node:os"));
-      yield* Effect.promise(() => fs.mkdir(pathModule.dirname(path), { recursive: true }));
+      const fs = yield* attempt("soundcloud", () => import("node:fs/promises"));
+      const pathModule = yield* attempt("soundcloud", () => import("node:path"));
+      const os = yield* attempt("soundcloud", () => import("node:os"));
+      yield* attempt("soundcloud", () => fs.mkdir(pathModule.dirname(path), { recursive: true }));
       const segmentUrls = yield* fetchManifestSegments({
         client,
         source: "soundcloud",
@@ -440,14 +590,12 @@ export const createSoundcloudHlsDownloadable = (m3u8Url: string): Downloadable =
         url: m3u8Url,
       });
       const tmpdir = os.tmpdir();
-      const segmentPaths: string[] = [];
+      const runName = yield* uniqueName("sc-seg", "");
+      const segmentPaths: Array<string> = [];
       for (let i = 0; i < segmentUrls.length; i++) {
         const segUrl = segmentUrls[i];
         if (segUrl === undefined) continue;
-        const segPath = pathModule.join(
-          tmpdir,
-          `sc-seg-${Date.now()}-${i}-${Math.random().toString(36).slice(2)}.ts`,
-        );
+        const segPath = pathModule.join(tmpdir, `${runName}-${i}.ts`);
         yield* client
           .downloadToFile(segUrl, segPath)
           .pipe(
@@ -460,9 +608,9 @@ export const createSoundcloudHlsDownloadable = (m3u8Url: string): Downloadable =
       }
       yield* concatAudioFiles(segmentPaths, path).pipe(
         Effect.ensuring(
-          Effect.promise(() =>
-            Promise.all(segmentPaths.map((p) => fs.unlink(p).catch(() => undefined))),
-          ),
+          attempt("soundcloud", () =>
+            Promise.allSettled(segmentPaths.map((segmentPath) => fs.unlink(segmentPath))),
+          ).pipe(Effect.ignore),
         ),
       );
     }),
@@ -476,14 +624,12 @@ export const createSoundcloudOriginalDownloadable = (url: string): Downloadable 
   download: (path, onProgress) =>
     Effect.gen(function* () {
       const client = yield* HttpClient;
-      const fs = yield* Effect.promise(() => import("node:fs/promises"));
-      const os = yield* Effect.promise(() => import("node:os"));
-      const pathModule = yield* Effect.promise(() => import("node:path"));
-      const temp = pathModule.join(
-        os.tmpdir(),
-        `streamrip-original-${Date.now()}-${Math.random().toString(36).slice(2)}.audio`,
-      );
-      yield* Effect.promise(() => fs.mkdir(pathModule.dirname(path), { recursive: true }));
+      const fs = yield* attempt("soundcloud", () => import("node:fs/promises"));
+      const os = yield* attempt("soundcloud", () => import("node:os"));
+      const pathModule = yield* attempt("soundcloud", () => import("node:path"));
+      const tempName = yield* uniqueName("streamrip-original", ".audio");
+      const temp = pathModule.join(os.tmpdir(), tempName);
+      yield* attempt("soundcloud", () => fs.mkdir(pathModule.dirname(path), { recursive: true }));
       yield* client
         .downloadToFile(url, temp, onProgress)
         .pipe(
@@ -493,11 +639,7 @@ export const createSoundcloudOriginalDownloadable = (url: string): Downloadable 
         );
       yield* Effect.tryPromise({
         try: () => execFileAsync("ffmpeg", ["-i", temp, "-c:a", "flac", "-y", path]),
-        catch: (err) =>
-          new DownloadError({
-            source: "soundcloud",
-            message: err instanceof Error ? err.message : String(err),
-          }),
-      }).pipe(Effect.ensuring(Effect.promise(() => fs.unlink(temp).catch(() => undefined))));
+        catch: (err) => new DownloadError({ source: "soundcloud", message: messageOf(err) }),
+      }).pipe(Effect.ensuring(attempt("soundcloud", () => fs.unlink(temp)).pipe(Effect.ignore)));
     }),
 });

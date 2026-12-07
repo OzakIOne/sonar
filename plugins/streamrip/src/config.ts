@@ -7,8 +7,29 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const mergeSection = <A extends object>(fallback: A, raw: unknown): A =>
   isRecord(raw) ? { ...fallback, ...raw } : fallback;
 
-const mergeCredentials = (fallback: unknown, raw: unknown): unknown =>
-  isRecord(raw) && isRecord(fallback) ? { ...fallback, ...raw } : (raw ?? fallback);
+const credentialSkeletons = {
+  qobuz: {
+    useAuthToken: false,
+    emailOrUserId: "",
+    passwordOrToken: "",
+    appId: "",
+    secrets: [] as ReadonlyArray<string>,
+  },
+  tidal: {
+    userId: "",
+    countryCode: "US",
+    accessToken: "",
+    refreshToken: "",
+    tokenExpiry: "0",
+  },
+  deezer: { arl: "", useDeezloader: false },
+  soundcloud: { clientId: "", appVersion: "" },
+};
+
+const mergeCredentials = (skeleton: object, raw: unknown): unknown => {
+  if (raw === undefined || raw === null) return undefined;
+  return isRecord(raw) ? { ...skeleton, ...raw } : raw;
+};
 
 export const decodeConfig = (raw: unknown, downloadsFolder: string): StreamripConfig => {
   const defaults = defaultConfig(downloadsFolder);
@@ -23,10 +44,10 @@ export const decodeConfig = (raw: unknown, downloadsFolder: string): StreamripCo
     filepaths: mergeSection(defaults.filepaths, raw["filepaths"]),
     database: mergeSection(defaults.database, raw["database"]),
     lastfm: mergeSection(defaults.lastfm, raw["lastfm"]),
-    qobuz: mergeCredentials(defaults.qobuz, raw["qobuz"]),
-    tidal: mergeCredentials(defaults.tidal, raw["tidal"]),
-    deezer: mergeCredentials(defaults.deezer, raw["deezer"]),
-    soundcloud: mergeCredentials(defaults.soundcloud, raw["soundcloud"]),
+    qobuz: mergeCredentials(credentialSkeletons.qobuz, raw["qobuz"]),
+    tidal: mergeCredentials(credentialSkeletons.tidal, raw["tidal"]),
+    deezer: mergeCredentials(credentialSkeletons.deezer, raw["deezer"]),
+    soundcloud: mergeCredentials(credentialSkeletons.soundcloud, raw["soundcloud"]),
   };
   try {
     return Schema.decodeUnknownSync(StreamripConfig)(merged);

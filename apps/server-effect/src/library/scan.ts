@@ -32,6 +32,15 @@ export interface ScanSummary {
   readonly duplicates: number;
   readonly missing: number;
   readonly restored: number;
+  readonly loudnessPending: number;
+}
+
+interface PlanCandidate {
+  readonly file: string;
+  readonly size: number;
+  readonly mtime: number;
+  readonly previous: library.ExistingTrack | undefined;
+  readonly format: TrackFormat;
 }
 
 const TrackFormatSchema = Schema.Literals(TRACK_FORMATS);
@@ -112,51 +121,54 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
       const walkMillis = Math.round(performance.now() - walkStartedAt);
       const planStartedAt = performance.now();
       const existing = yield* library.listTracksBySource;
-      const hashes = yield* library.listHashes;
       const hashIndex = new Map<string, string>();
-      for (const row of hashes) {
+      for (const row of existing) {
         if (row.content_hash !== null) hashIndex.set(row.content_hash, row.id);
       }
       const artistCache = new Map<string, string>();
       const albumCache = new Map<string, string>();
       const createdDirectories = new Set<string>();
       const bySource = new Map(existing.map((track) => [track.source_path, track]));
-      const seen = new Set<string>();
+      const seen = new Set<string>(files);
       let added = 0;
       let updated = 0;
-      let unchanged = 0;
       let duplicates = 0;
 
       const coverAttempted = new Set<string>();
-      const candidates: Array<{
-        readonly file: string;
-        readonly size: number;
-        readonly mtime: number;
-        readonly previous: library.ExistingTrack | undefined;
-        readonly format: TrackFormat;
-      }> = [];
+      const candidates: Array<PlanCandidate> = [];
 
-      // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- stat order matches candidates
-      for (const file of files) {
-        const info = yield* fs.stat(file);
-        const size = Number(info.size);
-        const mtime = Option.getOrNull(info.mtime)?.getTime() ?? 0;
-        const previous = bySource.get(file);
-        seen.add(file);
-
-        if (
-          options.full !== true &&
-          previous !== undefined &&
-          previous.source_mtime === mtime &&
-          previous.source_size === size
-        ) {
+      const planned = yield* Effect.forEach(
+        files,
+        (file) =>
+          Effect.gen(function* () {
+            const info = yield* fs.stat(file);
+            const size = Number(info.size);
+            const mtime = Option.getOrNull(info.mtime)?.getTime() ?? 0;
+            const previous = bySource.get(file);
+            if (
+              options.full !== true &&
+              previous !== undefined &&
+              previous.source_mtime === mtime &&
+              previous.source_size === size
+            ) {
+              return { kind: "unchanged" as const };
+            }
+            const format = formatOf(file);
+            if (format === null) return { kind: "ignored" as const };
+            return {
+              kind: "candidate" as const,
+              candidate: { file, size, mtime, previous, format },
+            };
+          }),
+        { concurrency: 16 },
+      );
+      let unchanged = 0;
+      for (const outcome of planned) {
+        if (outcome.kind === "unchanged") {
           unchanged += 1;
           continue;
         }
-
-        const format = formatOf(file);
-        if (format === null) continue;
-        candidates.push({ file, size, mtime, previous, format });
+        if (outcome.kind === "candidate") candidates.push(outcome.candidate);
       }
 
       const planMillis = Math.round(performance.now() - planStartedAt);
@@ -292,8 +304,6 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
             bitRate: probe.bitRate,
             sampleRate: probe.sampleRate,
             channels: probe.channels,
-            loudnessLufs: probe.loudnessLufs,
-            loudnessPeakDb: probe.loudnessPeakDb,
             sizeBytes: size,
             isrc: probe.isrc,
             mbid: probe.mbid,
@@ -334,6 +344,7 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
       );
 
       const missingMillis = Math.round(performance.now() - missingStartedAt);
+      const loudnessPending = yield* library.countTracksWithoutLoudness;
       return {
         jobId,
         timings: {
@@ -351,6 +362,7 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
         duplicates,
         missing: stale.length,
         restored: restored.length,
+        loudnessPending,
       } satisfies ScanSummary;
     });
 

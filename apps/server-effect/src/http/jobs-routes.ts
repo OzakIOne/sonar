@@ -1,9 +1,7 @@
-import { Duration, Effect, Layer, Metric, Option, Result, Schedule, Schema } from "effect";
+import { Effect, Layer, Option, Result, Schedule, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig } from "../auth/server-config.ts";
-import { BackgroundRuntime } from "../background/runtime.ts";
-import { scanDuration, scanRuns } from "../observability/metrics.ts";
-import { scanLibrary } from "../library/scan.ts";
+import { launchLibraryScan } from "../background/scan-jobs.ts";
 import * as jobs from "../repositories/jobs.ts";
 import { requireOwner, requireOwnerMutation } from "./guards.ts";
 import { limitParam, offsetParam, textParam } from "./params.ts";
@@ -56,18 +54,7 @@ export const getJobRoute = HttpRouter.add(
   ),
 );
 
-const launchScan = (jobId: string, full: boolean) =>
-  Effect.gen(function* () {
-    const background = yield* BackgroundRuntime;
-    yield* background.spawn(
-      Effect.timed(scanLibrary({ jobId, full })).pipe(
-        Effect.withSpan("library.scan"),
-        Effect.tap(([duration]) => Metric.update(scanDuration, Duration.toMillis(duration))),
-        Effect.tap(() => Metric.update(scanRuns, 1)),
-        Effect.asVoid,
-      ),
-    );
-  });
+const launchScan = (jobId: string, full: boolean) => launchLibraryScan({ jobId, full });
 
 const isTerminalJobState = (state: string): boolean =>
   state === "succeeded" || state === "failed" || state === "canceled";

@@ -93,12 +93,15 @@ export const listJobs = (input: {
     };
   });
 
-export const findRunningScan = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
-  const rows = yield* sql<{ id: string }>`
-    SELECT id FROM jobs WHERE kind = 'scan' AND state IN ('queued', 'running') LIMIT 1`;
-  return Option.fromUndefinedOr(rows[0]);
-});
+export const findRunningJob = (kind: JobKind) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ id: string }>`
+      SELECT id FROM jobs WHERE kind = ${kind} AND state IN ('queued', 'running') LIMIT 1`;
+    return Option.fromUndefinedOr(rows[0]);
+  });
+
+export const findRunningScan = findRunningJob("scan");
 
 export const createScanJob = startJob;
 

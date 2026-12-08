@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "db:migrate": "node src/cli/migrate.ts",
     "library:scan": "node src/cli/scan.ts",
+    "library:loudness": "node src/cli/loudness.ts",
     "server": "node src/main.ts",
     "db:backup": "node src/cli/backup.ts",
     "db:export": "node src/cli/export.ts"

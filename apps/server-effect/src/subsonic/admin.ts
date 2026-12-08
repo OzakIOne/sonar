@@ -1,11 +1,9 @@
-import { Clock, Duration, Effect, Metric, Option } from "effect";
+import { Clock, Effect, Option } from "effect";
 import type { HttpServerRequest } from "effect/http";
 import type { ServerConfigShape } from "../auth/server-config.ts";
 import { createMember, deleteMember, listAccounts, updateMember } from "../auth/members.ts";
-import { BackgroundRuntime } from "../background/runtime.ts";
+import { launchLibraryScan } from "../background/scan-jobs.ts";
 import { libraryStats } from "../library/read.ts";
-import { scanLibrary } from "../library/scan.ts";
-import { scanDuration, scanRuns } from "../observability/metrics.ts";
 import * as jobs from "../repositories/jobs.ts";
 import * as playlists from "../repositories/playlists.ts";
 import * as shares from "../repositories/shares.ts";
@@ -402,15 +400,7 @@ export const startScan = Effect.fn("Subsonic.startScan")(function* (context: Adm
   }
   const full = context.params.first("fullScan") === "true";
   const jobId = yield* jobs.createScanJob("scan");
-  const background = yield* BackgroundRuntime;
-  yield* background.spawn(
-    Effect.timed(scanLibrary({ jobId, full })).pipe(
-      Effect.withSpan("library.scan"),
-      Effect.tap(([duration]) => Metric.update(scanDuration, Duration.toMillis(duration))),
-      Effect.tap(() => Metric.update(scanRuns, 1)),
-      Effect.asVoid,
-    ),
-  );
+  yield* launchLibraryScan({ jobId, full });
   const stats = yield* libraryStats(context.user.id);
   return {
     scanStatus: {

@@ -2,14 +2,15 @@
 
 ## Objectif
 
-Mesurer l'intensité sonore perçue (EBU R128) et le pic vrai de chaque piste lors du scan bibliothèque, stocker ces mesures sur la piste, les exposer dans le contrat HTTP, et permettre au lecteur web de normaliser le volume vers `-14 LUFS` sans écrêtage.
+Mesurer l'intensité sonore perçue (EBU R128) et le pic vrai de chaque piste après le scan bibliothèque, stocker ces mesures sur la piste, les exposer dans le contrat HTTP, et permettre au lecteur web de normaliser le volume vers `-14 LUFS` sans écrêtage.
 
 ## Règles métier
 
-- **Mesure au scan** : lors de l'analyse d'un fichier audio, `ffmpeg -nostats -i <path> -af ebur128=peak=true -f null -` extrait du bloc `Summary:` :
+- **Mesure après le scan** : le scan n'exécute plus `ffmpeg`. Il écrit la piste avec `loudness_lufs` et `loudness_peak_db` à `NULL`, puis une tâche `backfill` mesure les pistes qui en manquent ([ADR-0027](../../adr/0027-loudness-hors-du-scan.md)). Pour chaque piste, `ffmpeg -nostats -i <path> -af ebur128=peak=true -f null -` extrait du bloc `Summary:` :
   - `loudness_lufs` : intensité intégrée (`I: <valeur> LUFS`), flottant fini (ex. `-11.4`).
   - `loudness_peak_db` : pic vrai (`Peak: <valeur> dBFS`), flottant fini (ex. `-0.8`).
-- **Résilience** : si `ffmpeg` est absent, échoue ou produit un fichier silencieux (`-inf`), les mesures valent `null` et le scan se poursuit normalement sans erreur.
+- **Tâche de mesure** : `backfill` pagine par `id` sur `loudness_lufs IS NULL AND missing = 0`, par lots, avec une concurrence bornée ; son avancement est publié dans `jobs.progress` et un backfill déjà en cours n'est pas doublé. `library:loudness` la lance à la demande.
+- **Résilience** : si `ffmpeg` est absent, échoue ou produit un fichier silencieux (`-inf`), les mesures restent `null`, la tâche continue, et le scan lui-même n'échoue jamais pour cette raison.
 - **Stockage et migration** : deux colonnes nullables (`loudness_lufs REAL`, `loudness_peak_db REAL`) ajoutées à `tracks` via la migration idempotente `4_track_loudness` (porte réversible, aucune donnée perdue).
 - **Contrat HTTP** : les champs optionnels nullables `loudnessLufs` et `loudnessPeakDb` sont ajoutés au schéma `Track` dans `docs/spec/contract/openapi.yaml` et régénérés dans `@sonar/api-client`.
 - **Normalisation côté lecteur** :

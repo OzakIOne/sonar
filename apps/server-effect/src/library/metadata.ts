@@ -1,6 +1,5 @@
 import { parseFile } from "music-metadata";
 import { Effect, Schema } from "effect";
-import { measureLoudness } from "./loudness.ts";
 
 export class MetadataError extends Schema.TaggedError<MetadataError>()("MetadataError", {
   path: Schema.String,
@@ -28,8 +27,6 @@ export interface TrackProbe {
   readonly bitRate: number | null;
   readonly sampleRate: number | null;
   readonly channels: number | null;
-  readonly loudnessLufs: number | null;
-  readonly loudnessPeakDb: number | null;
   readonly picture: ProbePicture | null;
 }
 
@@ -53,7 +50,6 @@ export const probeAudio = (path: string): Effect.Effect<TrackProbe, MetadataErro
           message: cause instanceof Error ? cause.message : "metadata parsing failed",
         }),
     });
-    const loudness = yield* measureLoudness(path);
     const common = metadata.common;
     const format = metadata.format;
     const artists = splitArtists(common.artist);
@@ -78,8 +74,6 @@ export const probeAudio = (path: string): Effect.Effect<TrackProbe, MetadataErro
       bitRate: format.bitrate === undefined ? null : Math.round(format.bitrate),
       sampleRate: format.sampleRate === undefined ? null : Math.round(format.sampleRate),
       channels: format.numberOfChannels ?? null,
-      loudnessLufs: loudness.loudnessLufs,
-      loudnessPeakDb: loudness.loudnessPeakDb,
       picture:
         picture === undefined ? null : { mime: picture.format, data: new Uint8Array(picture.data) },
     };

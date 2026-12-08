@@ -4,7 +4,7 @@ Statut : **tranche close le 2026-12-07**. Les six findings sont fermés, un corr
 
 ## Objectif
 
-La [review multi-skills du 28 novembre 2026](../../reviews/2026-11-28-multi-skill.md) a listé dix findings P0. Quatre agents les ont réaudités à HEAD le 7 décembre 2026 : trois sont fermés, un est partiellement fermé, six tiennent encore. Cette tranche ferme ces six-là, un ticket par finding, sans élargir le périmètre.
+La review multi-skills du 28 novembre 2026 a listé dix findings P0. Quatre agents les ont réaudités à HEAD le 7 décembre 2026 : trois sont fermés, un est partiellement fermé, six tiennent encore. Cette tranche ferme ces six-là, un ticket par finding, sans élargir le périmètre.
 
 | Finding | État au 7 décembre | Ticket |
 | --- | --- | --- |

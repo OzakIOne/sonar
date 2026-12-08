@@ -100,8 +100,8 @@ Boundary files are excluded by name, because the reported pattern is their job:
   process entry point that calls `Effect.runPromise`.
 - `no-direct-process-env` skips the modules whose job is to turn the environment
   into a typed configuration: `apps/server-effect/src/auth/server-config.ts`,
-  `apps/server-effect/src/cli/`, `plugins/streamrip/src/config.ts` and
-  `plugins/streamrip/src/cli.ts`. It also skips `apps/mcp/src/main.ts`,
+  `apps/server-effect/src/cli/`, `plugins/streamrip/src/config.ts`,
+  `plugins/streamrip/src/cli.ts` and `plugins/yt-dlp/src/config.ts`. It also skips `apps/mcp/src/main.ts`,
   `apps/mcp/src/http.ts` (both parse `process.env` with a `Schema` before
   anything else runs) and `packages/conformance/src`, a harness driven by
   `SONAR_*` variables. Covering those three gave 14 hits of this one rule, 12 in

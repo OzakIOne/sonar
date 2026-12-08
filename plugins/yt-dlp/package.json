@@ -1,0 +1,12 @@
+{
+  "name": "@sonar/plugin-yt-dlp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit -p ../tsconfig.json"
+  },
+  "dependencies": {
+    "effect": "4.2.0"
+  }
+}

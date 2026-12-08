@@ -94,6 +94,7 @@
           "/apps/server-effect/src/cli/",
           "/plugins/streamrip/src/cli.ts",
           "/plugins/streamrip/src/config.ts",
+          "/plugins/yt-dlp/src/config.ts",
           "/apps/mcp/src/main.ts",
           "/apps/mcp/src/http.ts",
           "/packages/conformance/src/",

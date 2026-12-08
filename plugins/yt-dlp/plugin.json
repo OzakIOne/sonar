@@ -1,0 +1,38 @@
+{
+  "id": "yt-dlp",
+  "name": "yt-dlp",
+  "version": "1.0.0",
+  "description": "Download YouTube and other sites' audio into the sonar inbox through yt-dlp, with uv-managed Python and tagged files (title, artist, album, cover).",
+  "apiVersion": 1,
+  "enabled": true,
+  "actions": [
+    {
+      "name": "doctor",
+      "description": "Check that uv, the managed Python, yt-dlp and ffmpeg are usable. Builds the Python environment on first call. Input: none."
+    },
+    {
+      "name": "info",
+      "description": "Resolve a URL to normalized metadata without downloading. Input: { url, playlist? }"
+    },
+    {
+      "name": "search",
+      "description": "Search YouTube through yt-dlp and return normalized candidates. Input: { query, limit? }"
+    },
+    {
+      "name": "download",
+      "description": "Start a background download into SONAR_INBOX_DIR; the next library scan ingests it. Input: { url, audioFormat?, playlist?, embedMetadata?, embedThumbnail? }. Returns { jobId }."
+    },
+    {
+      "name": "jobs",
+      "description": "List download jobs with their state, progress and files. Input: none."
+    },
+    {
+      "name": "cancel",
+      "description": "Stop a running download job. Input: { jobId }"
+    },
+    {
+      "name": "config",
+      "description": "Read the effective configuration, or patch it. Input: { patch? } with keys audioFormat, playlist, embedMetadata, embedThumbnail, concurrency, cookieFile, proxy, retries."
+    }
+  ]
+}

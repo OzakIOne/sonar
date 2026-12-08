@@ -14,6 +14,7 @@ COPY packages/api-client/package.json packages/api-client/
 COPY packages/conformance/package.json packages/conformance/
 COPY packages/contract/package.json packages/contract/
 COPY packages/i18n/package.json packages/i18n/
+COPY packages/web-e2e/package.json packages/web-e2e/
 
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
   pnpm config set store-dir /pnpm/store \

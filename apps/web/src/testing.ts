@@ -6,7 +6,7 @@ import { focusPlaylist } from "./lib/inspector.ts";
 import { resetOfflineAccess } from "./lib/offline-access.ts";
 import { offline } from "./lib/offline.ts";
 import { reloadPlayerShortcutsFromStorage } from "./lib/player-shortcuts.ts";
-import { flushQueueSave, player, reloadPlayerFromStorage } from "./lib/player.ts";
+import { checkSleepTimer, flushQueueSave, player, reloadPlayerFromStorage } from "./lib/player.ts";
 import { pluginUi, reloadPluginUiFromStorage } from "./lib/plugin-ui.ts";
 import { stopRoomPlayback } from "./lib/room-playback.ts";
 import { bootstrapSession, notifyAuthBroadcast, resetSession } from "./lib/session.ts";
@@ -19,6 +19,7 @@ export {
   AppRoute,
   api,
   bootstrapSession,
+  checkSleepTimer,
   flushQueueSave,
   notifyAuthBroadcast,
   offline,

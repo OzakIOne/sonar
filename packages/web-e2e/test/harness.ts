@@ -294,6 +294,7 @@ export const makeFakeAudio = (): FakeAudioController => {
   class FakeAudioElement implements FakeAudioRecord {
     private _src = "";
     paused = true;
+    ended = false;
     muted = false;
     volume = 1;
     currentTime = 0;
@@ -319,6 +320,7 @@ export const makeFakeAudio = (): FakeAudioController => {
 
     set src(value: string) {
       this._src = value;
+      this.ended = false;
       if (value.includes("/api/v1/stream/")) streams.push(value);
       this.currentTime = 0;
       queueMicrotask(() => {
@@ -359,6 +361,7 @@ export const makeFakeAudio = (): FakeAudioController => {
 
     play(): Promise<void> {
       this.paused = false;
+      this.ended = false;
       this.dispatch("play");
       this.dispatch("playing");
       return Promise.resolve();
@@ -376,9 +379,18 @@ export const makeFakeAudio = (): FakeAudioController => {
     instances,
     streams,
     mediaSession,
-    active: () => [...instances].reverse().find((item) => item.src.length > 0) ?? instances.at(-1),
+    active: () =>
+      instances.find((item) => !item.paused && item.src.length > 0) ??
+      [...instances].reverse().find((item) => item.src.length > 0) ??
+      instances.at(-1),
     emitEnded: () => {
-      const current = [...instances].reverse().find((item) => item.src.length > 0);
+      const current =
+        instances.find((item) => !item.paused && item.src.length > 0) ??
+        instances.find((item) => item.src.length > 0);
+      if (current instanceof FakeAudioElement) {
+        current.ended = true;
+        current.paused = true;
+      }
       current?.dispatch("ended");
     },
   };
@@ -704,18 +716,65 @@ export interface AppSession {
   readonly dispose: () => Promise<void>;
 }
 
+export interface MemoryCacheStorage {
+  readonly open: (name: string) => Promise<{
+    readonly match: (key: string | URL | Request) => Promise<Response | undefined>;
+    readonly put: (key: string | URL | Request, response: Response) => Promise<void>;
+    readonly delete: (key: string | URL | Request) => Promise<boolean>;
+    readonly keys: () => Promise<ReadonlyArray<Request>>;
+  }>;
+  readonly delete: (name: string) => Promise<boolean>;
+}
+
+export const makeMemoryCaches = (): MemoryCacheStorage => {
+  const buckets = new Map<string, Map<string, Response>>();
+  const keyOf = (input: string | URL | Request): string =>
+    typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  return {
+    async open(name) {
+      let bucket = buckets.get(name);
+      if (bucket === undefined) {
+        bucket = new Map();
+        buckets.set(name, bucket);
+      }
+      const target = bucket;
+      return {
+        async match(input) {
+          return target.get(keyOf(input))?.clone();
+        },
+        async put(input, response) {
+          target.set(keyOf(input), response.clone());
+        },
+        async delete(input) {
+          return target.delete(keyOf(input));
+        },
+        async keys() {
+          return Array.from(target.keys()).map(
+            (key) => new Request(new URL(key, "http://sonar.test")),
+          );
+        },
+      };
+    },
+    async delete(name) {
+      return buckets.delete(name);
+    },
+  };
+};
+
 const installGlobals = (options: {
   readonly fetch: FetchLike;
   readonly storage: MemoryStorage;
   readonly audio: FakeAudioController;
   readonly notifications: FakeNotificationsController;
   readonly clipboard: { text: string };
+  readonly caches: MemoryCacheStorage;
 }) => {
   const prevFetch = globalThis.fetch;
   const prevStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   const prevAudio = Object.getOwnPropertyDescriptor(globalThis, "Audio");
   const prevNotification = Object.getOwnPropertyDescriptor(globalThis, "Notification");
   const prevMediaMetadata = Object.getOwnPropertyDescriptor(globalThis, "MediaMetadata");
+  const prevCaches = Object.getOwnPropertyDescriptor(globalThis, "caches");
   const prevClipboard = Object.getOwnPropertyDescriptor(globalThis.navigator, "clipboard");
   const prevMediaSession = Object.getOwnPropertyDescriptor(globalThis.navigator, "mediaSession");
 
@@ -734,6 +793,11 @@ const installGlobals = (options: {
     configurable: true,
     writable: true,
     value: options.notifications.NotificationClass,
+  });
+  Object.defineProperty(globalThis, "caches", {
+    configurable: true,
+    writable: true,
+    value: options.caches,
   });
   Object.defineProperty(globalThis, "MediaMetadata", {
     configurable: true,
@@ -781,6 +845,7 @@ const installGlobals = (options: {
     restoreDescriptor(globalThis, "Audio", prevAudio);
     restoreDescriptor(globalThis, "Notification", prevNotification);
     restoreDescriptor(globalThis, "MediaMetadata", prevMediaMetadata);
+    restoreDescriptor(globalThis, "caches", prevCaches);
     restoreDescriptor(globalThis.navigator, "clipboard", prevClipboard);
     restoreDescriptor(globalThis.navigator, "mediaSession", prevMediaSession);
   };
@@ -800,12 +865,14 @@ export const mountSonarApp = async (
   const audio = makeFakeAudio();
   const notifications = options.notifications ?? makeFakeNotifications();
   const clipboard = { text: "" };
+  const caches = makeMemoryCaches();
   const restoreGlobals = installGlobals({
     fetch: jar.fetch,
     storage,
     audio,
     notifications,
     clipboard,
+    caches,
   });
 
   let currentScope: Scope.Closeable | null = null;

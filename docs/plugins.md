@@ -61,6 +61,8 @@ POST /api/v1/plugins/{pluginId}/actions/{action}
 
 La réponse est `{ "ok": true, "result": ... }`. Session de propriétaire et CSRF obligatoires, erreurs du plugin → `500 plugin_error`. Les actions sont exécutées **en série** dans la requête : garde-les rapides, ou délègue à un job.
 
+Pour un travail long, le plugin détache le processus et rend un identifiant, puis expose une action de suivi qui lit l'état sur disque : `plugins/yt-dlp/` suit ce modèle avec `download`, `jobs` et `cancel`.
+
 ### Hooks
 
 | Événement | Payload | Déclenché |
@@ -145,6 +147,17 @@ Un plugin peut fournir **des thèmes complets** et **modifier l'interface** sans
 - `plugins/listening-stats/` : hook `play.recorded` + actions `summary` et `reset`. Visible dans `/plugins` dès que le serveur tourne avec `SONAR_PLUGINS_DIR=./plugins`.
 - `plugins/midnight-synth/` : exemple de plugin purement thème + UI (`plugin.json` + `theme.css` + `ui.css`, `enabled: false` par défaut).
 - `plugins/streamrip/` : téléchargeur Qobuz, Tidal, Deezer et SoundCloud. Actions `download`, `file`, `id`, `search`, `lastfm`, `resolve`, `repair`, `sources`, `config`, `login`, `database`, `downloaded` et `failed`, plus un CLI `rip` équivalent : voir [plugins/streamrip/README.md](../plugins/streamrip/README.md).
+- `plugins/yt-dlp/` : téléchargeur YouTube et autres sites via yt-dlp, dont le code Python vit derrière uv. Actions `doctor`, `info`, `search`, `download`, `jobs`, `cancel` et `config` : voir [plugins/yt-dlp/README.md](../plugins/yt-dlp/README.md).
+
+## Plugins écrits dans un autre langage
+
+Un plugin peut déléguer à un autre langage dès qu'il garde un adaptateur TypeScript pour les actions. `plugins/yt-dlp/` en est l'exemple : le paquet Python est déclaré par un `pyproject.toml` et figé par `uv.lock`, et `uv run --frozen --no-dev` installe l'interpréteur et les dépendances dans `$SONAR_DATA_DIR/plugins/<id>/`.
+
+- `SONAR_DATA_DIR/plugins/<id>/venv` : environnement Python, hors du dépôt. Le dossier du plugin, lui, est souvent monté en lecture seule (`compose.yaml` monte `./plugins:/app/plugins:ro`), donc rien d'installable n'y est écrit.
+- `SONAR_DATA_DIR/plugins/<id>/uv-cache` et `.../python` : cache uv et interpréteur téléchargé.
+- Le premier appel demande du réseau vers PyPI ; les suivants sont locaux.
+- L'image serveur embarque `uv`, pas de Python applicatif : l'interpréteur vient du lock.
+- `uv` s'installe hors du dépôt (`SONAR_YTDLP_UV` pour yt-dlp) et jamais par un `pip install` global.
 
 ## Sécurité et limites
 

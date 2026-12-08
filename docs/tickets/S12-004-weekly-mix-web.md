@@ -2,7 +2,7 @@
 
 Dépend de [S12-003](S12-003-weekly-mix-server.md) et du [prototype A](../prototypes/p6-weekly-mix.md#L5) validé.
 
-Preuves : le [scénario Chromium](../../apps/web/e2e/weekly-mix.spec.ts) vérifie la lecture ordonnée, les états d'erreur et l'invalidation de la sélection, y compris après déconnexion dans un autre onglet. Le test isole les réponses du mix ; le classement est vérifié séparément par le serveur.
+Preuves : le [scénario E2E Effect UI](../../packages/web-e2e/test/weekly-mix.test.ts) vérifie la lecture ordonnée, les états d'erreur et l'invalidation de la sélection, y compris après déconnexion dans un autre onglet. Le test isole les réponses du mix ; le classement est vérifié séparément par le serveur.
 
 ## Objectif
 

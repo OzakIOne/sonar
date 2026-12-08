@@ -132,7 +132,7 @@ test("la carte charge à la demande sans lecture puis lance la file dans l’ord
     app
       .play()
       .root.all(upNextRows)
-      .map((row) => row.attrs["data-queue-title"]),
+      .map((row) => row.attrs?.["data-queue-title"]),
   ).toEqual(rest.map((track) => track.title));
 });
 
@@ -224,7 +224,7 @@ test("changer de compte écarte la sélection et une lecture en préparation", a
   );
   app.jar.intercept(
     (url, method) => method === "POST" && url.pathname === "/api/v1/auth/login",
-    async (_request, proceed) => {
+    async () => {
       const response = await backend.handler(
         new Request("http://sonar.test/api/v1/auth/login", {
           method: "POST",

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
@@ -9,7 +9,7 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const tracked = (pattern: string): ReadonlyArray<string> =>
   execFileSync("git", ["ls-files", pattern], { cwd: repoRoot, encoding: "utf8" })
     .split("\n")
-    .filter((file) => file.length > 0);
+    .filter((file) => file.length > 0 && existsSync(join(repoRoot, file)));
 
 const sourceOf = (file: string): string => readFileSync(join(repoRoot, file), "utf8");
 

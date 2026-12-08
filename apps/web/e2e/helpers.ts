@@ -21,17 +21,6 @@ export const signIn = async (
   await expect(page.getByRole("heading", { name: "Accueil" })).toBeVisible();
 };
 
-export const gate = () => {
-  let openGate: (() => void) | undefined;
-  const wait = new Promise<void>((resolve) => {
-    openGate = resolve;
-  });
-  return { wait, open: () => openGate?.() };
-};
-
-export const playbackState = (page: Page) =>
-  page.evaluate(() => navigator.mediaSession.playbackState);
-
 export const expectNoSeriousViolations = async (page: Page, label?: string): Promise<void> => {
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
   const serious = results.violations

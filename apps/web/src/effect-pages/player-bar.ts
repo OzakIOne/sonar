@@ -1,4 +1,4 @@
-import { Command, Component, Head, Subscription, UiSchema } from "effect/ui";
+import { Command, Component, Subscription, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { Drawer } from "effect/ui/kit";
 import { createTranslator } from "@sonar/i18n";
@@ -658,10 +658,6 @@ const PlayerBarDefinition = Html.component({
       roomId: audibleRoomOf(roomPlayback.current()),
     };
   },
-  head: ({ model }) =>
-    model.playing && model.track !== null
-      ? [Head.title(t("player.pageTitle", { title: model.track.title }))]
-      : [],
   update: ($, message) =>
     PlayerBarMessage.match(message, {
       ReadPlayer: (played) =>

@@ -47,9 +47,9 @@ const FocusShortcutEdit = Command.make(
   "FocusShortcutEdit",
   { args: { action: PlayerShortcutAction } },
   ({ action }) =>
-    Effect.sync(() => document.getElementById(editId(action))?.focus()).pipe(
-      Effect.as(Component.noop),
-    ),
+    Effect.sync(() => {
+      if (typeof document !== "undefined") document.getElementById(editId(action))?.focus();
+    }).pipe(Effect.as(Component.noop)),
 );
 
 const SaveShortcut = Command.make(

@@ -1,8 +1,8 @@
 # Spec — P10 : Machines d'état explicites (S17-001 … S17-004)
 
-Statut : **tranche close le 2026-12-08**. Socle `9db3c53e`, transfert d'écoute `7ab8f3c0`, acquisition `49106cc7`, bascule hors-ligne `2659cc81`, puis exécution en `LocalMachine` vivant `7a88bf08`. L'[ADR-0019](../../adr/0019-machines-etat-xstate-effect.md) a été amendé le 6 décembre 2026 : la tranche tourne sur `@typeonce/effect-machine@0.48.0`, pas sur XState v6 beta, donc le delta de bundle et le verdict `@xstate/effect/oxlint` annoncés par S17-001 sont tombés avec l'amendement. Les paragraphes ci-dessous sont mis à jour en conséquence.
+Statut : **tranche close le 2026-12-08**. Socle `9db3c53e`, transfert d'écoute `7ab8f3c0`, acquisition `49106cc7`, bascule hors-ligne `2659cc81`, puis exécution en `LocalMachine` vivant `7a88bf08`. L'[ADR-0019](../../adr/0019-machines-etat-effect-machine.md) a été amendé le 6 décembre 2026 : la tranche tourne sur `@typeonce/effect-machine@0.48.0`, pas sur XState v6 beta, donc le delta de bundle et le verdict `@xstate/effect/oxlint` annoncés par S17-001 sont tombés avec l'amendement. Les paragraphes ci-dessous sont mis à jour en conséquence.
 
-Le projet décrit aujourd'hui ses flux concurrents par des unions de chaînes et des écritures dispersées. Cette tranche rend le graphe visible là où il manque, avec `@typeonce/effect-machine` hébergé par Effect ([ADR-0019](../../adr/0019-machines-etat-xstate-effect.md)), et laisse le reste du code tel quel.
+Le projet décrit aujourd'hui ses flux concurrents par des unions de chaînes et des écritures dispersées. Cette tranche rend le graphe visible là où il manque, avec `@typeonce/effect-machine` hébergé par Effect ([ADR-0019](../../adr/0019-machines-etat-effect-machine.md)), et laisse le reste du code tel quel.
 
 ## User stories
 
@@ -45,7 +45,6 @@ Le projet décrit aujourd'hui ses flux concurrents par des unions de chaînes et
 - Tout changement de `openapi.yaml` et toute évolution de la conformité : les machines sont des détails internes, le contrat observable ne bouge pas.
 - Persistance de snapshots entre deux processus, restauration d'une machine après redémarrage.
 - Remplacement du runtime Effect UI, des requêtes, des commandes ou de la navigation.
-- Les règles oxlint amont d'un pont XState : sans objet depuis l'amendement de l'ADR-0019, aucun paquet XState n'est installé.
 
 ## Erreurs attendues
 

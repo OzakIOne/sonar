@@ -33,7 +33,6 @@ Le risque est nommé d'avance : `0.48.0` est une dépendance pré-1.0 maintenue 
 - Le client porte deux runtimes d'état. Le point 4 le borne, il ne le supprime pas : toute revue regarde si une machine a été posée là où un champ de `Model` suffisait.
 - Le bundle client grossit de `@typeonce/effect-machine`, qui ne déclare aucune dépendance runtime. Le delta n'a pas été mesuré : il reste à citer si la question revient.
 - Les délais deviennent déterministes. L'échéance d'une offre de transfert, le seuil de trois secondes sans octet et le réessai d'acquisition se testent au `TestClock`, sans attente réelle.
-- Les règles oxlint amont d'un pont XState ne s'appliquent plus, aucun paquet XState n'étant installé depuis l'amendement du 6 décembre 2026.
 - Le vocabulaire amont entre dans le code des modules machines. Le glossaire garde trois termes seulement : `state machine`, `actor`, `actor host`.
 - Aucun changement de contrat : `/api/v1/*` et `openapi.yaml` ne bougent pas, la conformité reste le juge du cycle d'acquisition observable.
 

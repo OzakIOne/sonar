@@ -73,7 +73,7 @@ Lecture d'une entité : `{tag, value, source, inherited: bool, via: {type, id} |
 
 ### AcquisitionRequest
 
-`id, requestedBy, provider (qobuz|deezer|youtube), providerId, query, title, artist, album, status (queued|resolving|downloading|importing|done|failed|canceled), progress, jobId, trackId (si done), errorCode, createdAt, updatedAt`
+`id, requestedBy, provider (qobuz|deezer|youtube|local|lidarr), providerId, query, title, artist, album, status (queued|resolving|downloading|importing|done|failed|canceled), progress, jobId, trackId (si done), errorCode, createdAt, updatedAt`
 
 ### Play
 
@@ -174,7 +174,7 @@ si mode = hybrid :
 - Le transcode est à la volée, jamais bloquant pour la première octet < 3 s ; cache disque borné et LRU.
 - `GET /download/{trackId}` : fichier original, `Content-Disposition: attachment`, pour l'offline.
 - Non-possédé : `GET /stream/remote/{provider}/{providerId}` — le serveur remplit le cache éphémère puis streame. 409 `not_acquired` si le provider refuse ; 504 `provider_timeout`.
-- Cache éphémère : LRU, plafond configurable (`SONAR_CACHE_MAX_BYTES`, défaut 5 Go), purge à la demande (`DELETE /cache`).
+- Cache éphémère : LRU, plafond configurable (`SONAR_TRANSCODE_CACHE_BYTES`), purge à la demande (`DELETE /cache`).
 
 ### Minuteur de sommeil (client web)
 
@@ -209,7 +209,7 @@ si mode = hybrid :
 
 ## 8. Jobs
 
-`GET /jobs?state=&kind=&limit=&offset=`, `GET /jobs/{id}`. SSE `GET /jobs/events` (optionnel v1, texte `text/event-stream` : `job.updated`). Polling accepté et testé.
+`GET /jobs?state=&kind=&limit=&offset=`, `GET /jobs/{id}`. Polling accepté et testé.
 
 ## 9. Scrobble
 
@@ -233,7 +233,7 @@ si mode = hybrid :
 
 ## 12. Hors périmètre v1 (documenté pour ne pas le réinventer)
 
-Partage public de playlists, federation, radio multi-utilisateurs temps réel, paroles, podcasts, EQ, gapless/crossfade, CarPlay, OAuth/OIDC/passkeys, Postgres obligatoire, multi-tenant.
+Partage public de playlists, federation, radio multi-utilisateurs temps réel, paroles, podcasts, CarPlay, OAuth/OIDC/passkeys, Postgres obligatoire, multi-tenant.
 
 ## 13. Amendements issus du contrat gelé (v1.0.0)
 

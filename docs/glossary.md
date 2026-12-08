@@ -13,7 +13,7 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Égaliseur | `equalizer` | Banque locale de 10 filtres biquad (32 Hz à 16 kHz, ±12 dB) activable dans les réglages de lecture. |
 | Enchaînement sans coupure | `gapless` | Préchargement de la piste suivante sur une seconde platine `<audio>` pour éviter le silence d'attente au changement de piste. |
 | Fondu enchaîné | `crossfade` | Transition progressive (0 à 12 s) mêlant la fin de la piste active et le début de la piste suivante. |
-| Normalisation EBU R128 | `loudnessLufs` / `loudnessPeakDb` | Intensité intégrée (LUFS) et pic vrai (dBTP) mesurés au scan via `ffmpeg` pour aligner le niveau perçu vers -14 LUFS sans écrêtage. |
+| Normalisation EBU R128 | `loudnessLufs` / `loudnessPeakDb` | Intensité intégrée (LUFS) et pic vrai (dBTP) mesurés par `ffmpeg` dans une tâche `backfill` après le scan ([ADR-0027](adr/0027-loudness-hors-du-scan.md)), pour aligner le niveau perçu vers -14 LUFS sans écrêtage. |
 | Favori de piste | `favorite` | Relation privée entre un compte et une piste. Ce n'est ni un tag ni un téléchargement. |
 | Salon privé | `room` | Session d'écoute sur invitation dans laquelle deux comptes modifient une même file à venir. Seul l'hôte joue l'audio. |
 | Invitation de salon | `room invitation` | Unique invitation d'un salon, liée au compte dont le nom correspond, sans tenir compte de la casse, à celui saisi par l'hôte. Elle expire une heure après sa création si personne ne l'accepte. Son identifiant ne donne aucun droit. |

@@ -14,8 +14,13 @@ const program = Effect.gen(function* () {
   yield* runMigrations;
   const summary = yield* scanLibrary();
   process.stdout.write(
-    `scanned=${summary.scanned} added=${summary.added} updated=${summary.updated} unchanged=${summary.unchanged} duplicates=${summary.duplicates} missing=${summary.missing} restored=${summary.restored}\n`,
+    `scanned=${summary.scanned} added=${summary.added} updated=${summary.updated} unchanged=${summary.unchanged} duplicates=${summary.duplicates} missing=${summary.missing} restored=${summary.restored} loudnessPending=${summary.loudnessPending} millis=${summary.timings.totalMillis}\n`,
   );
+  if (summary.loudnessPending > 0) {
+    process.stdout.write(
+      "run `pnpm --filter @sonar/server-effect library:loudness` to measure loudness for pending tracks\n",
+    );
+  }
 });
 
 Effect.runPromise(

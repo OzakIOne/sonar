@@ -1,0 +1,53 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync, readdirSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, test } from "vitest";
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+const tracked = (pattern: string): ReadonlyArray<string> =>
+  execFileSync("git", ["ls-files", pattern], { cwd: repoRoot, encoding: "utf8" })
+    .split("\n")
+    .filter((file) => file.length > 0);
+
+const sourceOf = (file: string): string => readFileSync(join(repoRoot, file), "utf8");
+
+const webSources = (): ReadonlyArray<string> =>
+  tracked("apps/web/src")
+    .filter((file) => /\.[jt]sx?$/u.test(file))
+    .filter((file) => !/\.test\.[jt]sx?$/u.test(file));
+
+const visibleTextLiteral = /\.(children|text)\(\s*"([^"]*[A-Za-z\u00C0-\u00FF]{2,}[^"]*)"\s*\)/gu;
+
+describe("conventions that no other check enforces", () => {
+  test("names every TypeScript file in kebab-case", () => {
+    const offenders = [...tracked("*.ts"), ...tracked("*.tsx")].filter((file) =>
+      /[A-Z]/.test(basename(file)),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  test("keeps one backend behind the contract", () => {
+    const apps = readdirSync(resolve(repoRoot, "apps"))
+      .filter((name) => !name.startsWith("."))
+      .sort();
+    expect(apps).toEqual(["mcp", "server-effect", "web"]);
+    const leaks = tracked("apps/web")
+      .filter((file) => /\.[jt]sx?$/u.test(file))
+      .filter((file) => /(?:from|import)\s*\(?\s*["'][^"']*server-effect/u.test(sourceOf(file)));
+    expect(leaks).toEqual([]);
+  });
+
+  test("routes visible text through the i18n catalog", () => {
+    const allowed = new Set(["sonar"]);
+    const offenders: Array<string> = [];
+    for (const file of webSources()) {
+      for (const match of sourceOf(file).matchAll(visibleTextLiteral)) {
+        const value = match[2] ?? "";
+        if (!allowed.has(value)) offenders.push(`${file}: ${value}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+});

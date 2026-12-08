@@ -15,6 +15,11 @@ data/
 *.db-shm
 .arena/
 
+__pycache__/
+*.pyc
+plugins/*/python/.venv/
+plugins/*/python/.pytest_cache/
+
 .output/
 .nitro/
 .vinxi/

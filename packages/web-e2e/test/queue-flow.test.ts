@@ -50,7 +50,7 @@ test("parcours complet sans souris sur la file et rÃ©organisation par glisser-dÃ
   });
 
   const titleAt = (index: number) =>
-    app.play().root.all(upNextRows)[index]?.attrs["data-queue-title"];
+    app.play().root.all(upNextRows)[index]?.attrs?.["data-queue-title"];
   const beforeFirst = titleAt(0);
   const beforeSecond = titleAt(1);
   expect(beforeFirst).toBeTruthy();

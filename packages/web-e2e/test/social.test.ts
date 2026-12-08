@@ -173,7 +173,7 @@ test(
         created,
         HtmlLocator.role("link", { name: "Ouvrir le salon" }),
       );
-      hostRoomPath = hostApp.play().root.get(openLink).attrs["href"] ?? "";
+      hostRoomPath = hostApp.play().root.get(openLink).attrs?.["href"] ?? "";
       hostRoomId = hostRoomPath.replace(/^\/rooms\//, "");
       await hostApp.goto(hostRoomPath);
       await hostApp.waitFor(() =>
@@ -613,7 +613,7 @@ test("une fusion de goûts exige deux consentements et disparaît à la révocat
     );
     const openBlend = HtmlLocator.role("link", { name: "Ouvrir la fusion" });
     await ownerApp.waitFor(() => Effect.runPromise(ownerApp.play().expect(openBlend).toExist()));
-    blendPath = ownerApp.play().root.get(openBlend).attrs["href"] ?? "";
+    blendPath = ownerApp.play().root.get(openBlend).attrs?.["href"] ?? "";
     await ownerApp.goto(blendPath);
     await ownerApp.waitFor(() =>
       Effect.runPromise(
@@ -638,7 +638,7 @@ test("une fusion de goûts exige deux consentements et disparaît à la révocat
     await peerApp.goto("/blends");
     const examine = HtmlLocator.role("link", { name: "Examiner" });
     await peerApp.waitFor(() => Effect.runPromise(peerApp.play().expect(examine).toExist()));
-    await peerApp.goto(peerApp.play().root.get(examine).attrs["href"] ?? "/blends");
+    await peerApp.goto(peerApp.play().root.get(examine).attrs?.["href"] ?? "/blends");
     await peerApp.waitFor(() =>
       Effect.runPromise(
         Effect.gen(function* () {

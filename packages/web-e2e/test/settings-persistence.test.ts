@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, test } from "vitest";
 import {
   HtmlLocator,
   Locator,

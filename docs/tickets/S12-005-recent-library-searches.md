@@ -11,7 +11,7 @@ Appliquer la [spec des recherches récentes](../spec/features/library-recent-sea
 
 ## Vérification
 
-Le [scénario Chromium](../../apps/web/e2e/recent-searches.spec.ts) couvre l'enregistrement explicite, le rechargement, la réapplication, l'effacement, les comptes séparés, le stockage refusé, la composition de texte et le chargement tardif de la session. `pnpm check` : 545 tests ; Chromium : 70 tests ; PWA : 4 tests. Pas de modification du contrat HTTP.
+Le [scénario E2E Effect UI](../../packages/web-e2e/test/recent-searches.test.ts) (plus la composition IME dans [`browser-smoke.spec.ts`](../../apps/web/e2e/browser-smoke.spec.ts)) couvre l'enregistrement explicite, le rechargement, la réapplication, l'effacement, les comptes séparés, le stockage refusé, la composition de texte et le chargement tardif de la session. `pnpm check` : 545 tests ; Chromium : 70 tests ; PWA : 4 tests. Pas de modification du contrat HTTP.
 
 ```sh
 pnpm check

@@ -127,7 +127,7 @@ test("album, playlists et réglages", async () => {
   );
   const firstAlbumLink = nth(Locator.inside(Locator.className("album-tile"), Locator.tag("a")), 0);
   await app.waitFor(() => Effect.runPromise(app.play().expect(firstAlbumLink).toExist()));
-  const href = app.play().root.get(firstAlbumLink).attrs["href"] ?? "";
+  const href = app.play().root.get(firstAlbumLink).attrs?.["href"] ?? "";
   expect(href).toMatch(/^\/albums\//);
   await app.goto(href);
   await app.waitFor(() =>
@@ -194,7 +194,7 @@ test("tags : création puis application à un album", async () => {
   await app.goto("/albums");
   const firstAlbumLink = nth(Locator.inside(Locator.className("album-tile"), Locator.tag("a")), 0);
   await app.waitFor(() => Effect.runPromise(app.play().expect(firstAlbumLink).toExist()));
-  await app.goto(app.play().root.get(firstAlbumLink).attrs["href"] ?? "/albums");
+  await app.goto(app.play().root.get(firstAlbumLink).attrs?.["href"] ?? "/albums");
   await app.waitFor(() =>
     Effect.runPromise(app.play().expect(Locator.text("Tags de l'album")).toExist()),
   );

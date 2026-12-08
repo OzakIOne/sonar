@@ -107,7 +107,7 @@ test("la barre de lecture pilote piste, modes, volume, position et panneaux", as
   expect(app.audio.mediaSession.playbackState).toBe("paused");
 
   const seek = Locator.inside(playerBar, HtmlLocator.label("Position de lecture"));
-  const seekMax = Number(app.play().root.get(seek).attrs["max"] ?? "0");
+  const seekMax = Number(app.play().root.get(seek).attrs?.["max"] ?? "0");
   expect(seekMax).toBeGreaterThan(1);
   await Effect.runPromise(app.play().change(seek, String(seekMax)));
   await app.waitFor(() => {

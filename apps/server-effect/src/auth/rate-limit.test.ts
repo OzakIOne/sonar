@@ -37,6 +37,7 @@ const failSprayed = (input: {
   Effect.forEach(
     Array.from({ length: input.count }, (_, index) => input.from + index),
     (index) => attempt({ username: `sprayed-${index}`, password: "Summer2026!", ip: input.ip }),
+    { concurrency: 4 },
   );
 
 describe("auth rate limiter (TestClock)", () => {

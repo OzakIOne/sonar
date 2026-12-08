@@ -213,15 +213,24 @@ describe("trackNotifications", () => {
   });
 
   test("handles dismissed permission prompt and unavailable localStorage without throwing", async () => {
+    const previousLocalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
     Object.defineProperty(globalThis, "localStorage", {
       configurable: true,
       get() {
         throw new DOMException("Storage denied", "SecurityError");
       },
     });
-    const mock = installNotificationMock({ permission: "default", nextPermission: "default" });
-    expect(await enableTrackNotifications()).toEqual({ enabled: false, permission: "default" });
-    expect(mock.requestPermission).toHaveBeenCalledTimes(1);
-    expect(notifyTrackChange(sampleTrack("a", "Aube"))).toBe(false);
+    try {
+      const mock = installNotificationMock({ permission: "default", nextPermission: "default" });
+      expect(await enableTrackNotifications()).toEqual({ enabled: false, permission: "default" });
+      expect(mock.requestPermission).toHaveBeenCalledTimes(1);
+      expect(notifyTrackChange(sampleTrack("a", "Aube"))).toBe(false);
+    } finally {
+      if (previousLocalStorage !== undefined) {
+        Object.defineProperty(globalThis, "localStorage", previousLocalStorage);
+      } else {
+        Reflect.deleteProperty(globalThis, "localStorage");
+      }
+    }
   });
 });

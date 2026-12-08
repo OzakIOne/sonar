@@ -1,9 +1,19 @@
-import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui";
+import {
+  Command,
+  Component,
+  Head,
+  type Query,
+  Router,
+  Subscription,
+  UiSchema,
+  type View,
+} from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Drawer } from "effect/ui/kit";
+import { Drawer, type Toaster } from "effect/ui/kit";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema, Stream } from "effect";
 import { AppRoute } from "./app-route.ts";
+import type { ShowToast, Toasts } from "./lib/toast.ts";
 import { AlbumDetailPage } from "./effect-pages/album-detail.ts";
 import { AlbumsPage } from "./effect-pages/albums.ts";
 import { ArtistDetailPage } from "./effect-pages/artist-detail.ts";
@@ -433,7 +443,11 @@ export const App = Html.component({
       h.p
         .class("muted")
         .children(result._tag === "Failure" ? t("nav.loadFailed") : t("nav.loading"));
-    const page = AppRoute.match(route, {
+    type PageView = View.Content<
+      typeof AppMessage.Type,
+      Router.Services | Query.Cache | Toasts | Toaster | ShowToast
+    >;
+    const page: PageView = AppRoute.match(route, {
       Home: () => HomePage(h, {}),
       Library: (value) =>
         LibraryPage(h, {

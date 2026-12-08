@@ -2,25 +2,12 @@ import { expect, test, type Page } from "@playwright/test";
 import { Me, TrackList, WeeklyMix } from "@sonar/api-client/schemas";
 import { Schema } from "effect";
 
+import { gate, ownerCredentials, signIn } from "./helpers.ts";
+
 const weekStart = "2026-11-30T00:00:00Z";
 const weeklyPath = "**/api/v1/mixes/weekly";
 const streamPath = /\/api\/v1\/stream\//;
 const selection = (page: Page) => page.getByRole("button", { name: "Voir la sélection" });
-
-const gate = () => {
-  let release: (() => void) | undefined;
-  const promise = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  return { promise, resolve: () => release?.() };
-};
-
-const signIn = async (page: Page, username = "owner") => {
-  await page.getByLabel("Identifiant").fill(username);
-  await page.getByLabel("Mot de passe").fill("correct horse");
-  await page.getByRole("button", { name: "Se connecter" }).click();
-  await expect(page.getByRole("heading", { name: "Accueil" })).toBeVisible();
-};
 
 const openDiscovery = async (page: Page) => {
   await page.getByRole("link", { name: "Découvrir", exact: true }).click();
@@ -62,7 +49,7 @@ test("la carte charge à la demande sans lecture puis lance la file dans l’ord
   });
   await page.route(weeklyPath, async (route) => {
     requests += 1;
-    await release.promise;
+    await release.wait;
     await route.fulfill({ json: mix });
   });
   await openDiscovery(page);
@@ -74,7 +61,7 @@ test("la carte charge à la demande sans lecture puis lance la file dans l’ord
   try {
     await expect(page.getByRole("progressbar", { name: "Chargement du mix…" })).toBeVisible();
   } finally {
-    release.resolve();
+    release.open();
   }
   await expect(page.locator(".weekly-mix-tracks li .title span")).toHaveText(
     mix.items.map((track) => track.title),
@@ -144,8 +131,8 @@ test("changer de compte écarte la sélection et une lecture en préparation", a
     }),
   );
   await page.route(/\/api\/v1\/tracks\/[^/?]+$/, async (route) => {
-    start.resolve();
-    await release.promise;
+    start.open();
+    await release.wait;
     await route.continue();
   });
   await page.route("**/api/v1/auth/login", async (route) => {
@@ -170,15 +157,15 @@ test("changer de compte écarte la sélection et une lecture en préparation", a
   await selection(page).click();
   await page.getByRole("button", { name: "Lire le mix" }).click();
   try {
-    await start.promise;
+    await start.wait;
     await page.getByRole("button", { name: "Se déconnecter" }).click();
     secondAccount = true;
-    await signIn(page, "member");
+    await signIn(page, { ...ownerCredentials, username: "member" });
     await expect(page.getByText("member", { exact: true })).toBeVisible();
     await openDiscovery(page);
     await expect(selection(page)).toHaveAttribute("aria-expanded", "false");
   } finally {
-    release.resolve();
+    release.open();
   }
   await selection(page).click();
   await expect(page.locator(".weekly-mix").getByRole("status")).toHaveText(

@@ -1,13 +1,12 @@
 import { expect, test } from "@playwright/test";
 
+import { signIn } from "./helpers.ts";
+
 const shots = "/tmp/sonar-e2e-shots";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/login");
-  await page.getByLabel("Identifiant").fill("owner");
-  await page.getByLabel("Mot de passe").fill("correct horse");
-  await page.getByRole("button", { name: "Se connecter" }).click();
-  await expect(page.getByRole("heading", { name: "Accueil" })).toBeVisible();
+  await signIn(page);
   await expect(page.getByText("Nouveautés")).toBeVisible();
   await page.screenshot({ path: `${shots}/home.png` });
 });

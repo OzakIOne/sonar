@@ -1,5 +1,6 @@
-import { AxeBuilder } from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+
+import { expectNoSeriousViolations, signIn } from "./helpers.ts";
 
 const member = {
   username: `lea-${Date.now().toString(36)}`,
@@ -8,17 +9,10 @@ const member = {
 };
 const ownerPlaylist = "Mix privé du propriétaire";
 
-const signIn = async (page: Page, credentials: { username: string; password: string }) => {
-  await page.goto("/login");
-  await page.getByLabel("Identifiant").fill(credentials.username);
-  await page.getByLabel("Mot de passe").fill(credentials.password);
-  await page.getByRole("button", { name: "Se connecter" }).click();
-  await expect(page.getByRole("heading", { name: "Accueil" })).toBeVisible();
-};
-
 test("le propriétaire gère un compte famille isolé de ses données", async ({ page, browser }) => {
   test.setTimeout(120_000);
-  await signIn(page, { username: "owner", password: "correct horse" });
+  await page.goto("/login");
+  await signIn(page);
 
   await page.goto("/playlists");
   await page.getByLabel("Nom de la nouvelle playlist").fill(ownerPlaylist);
@@ -37,12 +31,7 @@ test("le propriétaire gère un compte famille isolé de ses données", async ({
   const accounts = family.getByRole("list", { name: "Comptes" });
   await expect(accounts.getByText(`@${member.username}`, { exact: false })).toBeVisible();
 
-  const settingsAudit = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
-  expect(
-    settingsAudit.violations.filter(
-      (violation) => violation.impact === "critical" || violation.impact === "serious",
-    ),
-  ).toEqual([]);
+  await expectNoSeriousViolations(page, "réglages famille");
 
   const memberContext = await browser.newContext();
   try {
@@ -52,6 +41,7 @@ test("le propriétaire gère un compte famille isolé de ses données", async ({
       if (new URL(request.url()).pathname.includes("/api/v1/users"))
         accountRequests.push(request.url());
     });
+    await memberPage.goto("/login");
     await signIn(memberPage, member);
 
     await memberPage.goto("/library");

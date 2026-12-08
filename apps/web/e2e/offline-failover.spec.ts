@@ -1,18 +1,13 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
-const signInOwner = async (page: Page): Promise<void> => {
-  await page.goto("/login");
-  await page.getByLabel("Identifiant").fill("owner");
-  await page.getByLabel("Mot de passe").fill("correct horse");
-  await page.getByRole("button", { name: "Se connecter" }).click();
-  await expect(page.getByRole("heading", { name: "Accueil" })).toBeVisible();
-};
+import { signIn } from "./helpers.ts";
 
 test("bascule hors-ligne : boucle la piste courante avec bannière sans copie locale suivante, puis reprend au retour du réseau", async ({
   page,
   context,
 }) => {
-  await signInOwner(page);
+  await page.goto("/login");
+  await signIn(page);
 
   await page.getByRole("link", { name: "Réglages" }).first().click();
   const preloadPanel = page.getByRole("region", { name: "Précharger la suite" });

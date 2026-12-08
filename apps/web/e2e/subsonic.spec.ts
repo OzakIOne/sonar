@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
-import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { Schema } from "effect";
+
+import { expectNoSeriousViolations, signIn } from "./helpers.ts";
 
 const PingEnvelope = Schema.Struct({
   "subsonic-response": Schema.Struct({
@@ -10,14 +11,6 @@ const PingEnvelope = Schema.Struct({
   }),
 });
 const decodePing = Schema.decodeUnknownSync(PingEnvelope);
-
-const signIn = async (page: Page) => {
-  await page.goto("/login");
-  await page.getByLabel("Identifiant").fill("owner");
-  await page.getByLabel("Mot de passe").fill("correct horse");
-  await page.getByRole("button", { name: "Se connecter" }).click();
-  await expect(page.getByRole("heading", { name: "Accueil" })).toBeVisible();
-};
 
 const ping = async ({
   page,
@@ -44,17 +37,11 @@ const ping = async ({
   return decodePing(await response.json())["subsonic-response"];
 };
 
-const seriousViolations = async (page: Page) => {
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
-  return results.violations
-    .filter((violation) => violation.impact === "critical" || violation.impact === "serious")
-    .map((item) => ({ id: item.id, nodes: item.nodes.map((node) => node.target) }));
-};
-
 test("un mot de passe Subsonic généré dans les réglages ouvre /rest puis se révoque", async ({
   page,
   context,
 }) => {
+  await page.goto("/login");
   await signIn(page);
   await context.grantPermissions(["clipboard-read", "clipboard-write"], {
     origin: new URL(page.url()).origin,
@@ -72,7 +59,7 @@ test("un mot de passe Subsonic généré dans les réglages ouvre /rest puis se 
   await expect(panel.getByText("il ne sera plus affiché")).toBeVisible();
   await expect(panel.getByRole("status")).toHaveText(/^Généré le /);
   const password = (await secret.textContent()) ?? "";
-  expect(await seriousViolations(page)).toEqual([]);
+  await expectNoSeriousViolations(page, "clients Subsonic");
 
   await panel.getByRole("button", { name: "Copier" }).click();
   await expect(page.getByText("Mot de passe copié.")).toBeVisible();

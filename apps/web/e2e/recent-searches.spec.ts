@@ -2,6 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { Me } from "@sonar/api-client/schemas";
 import { Schema } from "effect";
 
+import { ownerCredentials, signIn } from "./helpers.ts";
+
 const recent = (page: Page) => page.getByRole("region", { name: "Recherches récentes" });
 const terms = (page: Page) => recent(page).getByRole("list").getByRole("button");
 const search = (page: Page) => page.getByRole("searchbox", { name: "Recherche" });
@@ -10,13 +12,6 @@ const submit = (page: Page) =>
 const signOut = async (page: Page) => {
   await page.getByRole("button", { name: "Se déconnecter" }).click();
   await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
-};
-
-const signIn = async (page: Page, username = "owner") => {
-  await page.getByLabel("Identifiant").fill(username);
-  await page.getByLabel("Mot de passe").fill("correct horse");
-  await page.getByRole("button", { name: "Se connecter" }).click();
-  await expect(page.getByRole("heading", { name: "Accueil" })).toBeVisible();
 };
 
 const openLibrary = async (page: Page) => {
@@ -105,7 +100,7 @@ test("la déconnexion masque l’historique et seul le même compte le retrouve"
       },
     });
   });
-  await signIn(page, "member");
+  await signIn(page, { ...ownerCredentials, username: "member" });
   await expect(page.getByText("member", { exact: true })).toBeVisible();
   await openLibrary(page);
   await expect(recent(page)).toHaveCount(0);

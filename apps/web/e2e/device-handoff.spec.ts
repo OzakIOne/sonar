@@ -1,18 +1,13 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
-const signIn = async (page: Page): Promise<void> => {
-  await page.goto("/login");
-  await page.getByLabel("Identifiant").fill("owner");
-  await page.getByLabel("Mot de passe").fill("correct horse");
-  await page.getByRole("button", { name: "Se connecter" }).click();
-  await expect(page.getByRole("heading", { name: "Accueil" })).toBeVisible();
-};
+import { signIn } from "./helpers.ts";
 
 test("transfert d'écoute confirmé entre deux navigateurs et télécommande SSE", async ({
   page,
   browser,
 }) => {
   test.setTimeout(120_000);
+  await page.goto("/login");
   await signIn(page);
 
   await page.getByRole("link", { name: "Morceaux" }).first().click();
@@ -37,6 +32,7 @@ test("transfert d'écoute confirmé entre deux navigateurs et télécommande SSE
   const destContext = await browser.newContext();
   try {
     const destPage = await destContext.newPage();
+    await destPage.goto("/login");
     await signIn(destPage);
 
     await destPage.getByRole("button", { name: "Appareils" }).click();

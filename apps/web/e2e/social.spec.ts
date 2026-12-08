@@ -2,15 +2,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { TrackList } from "@sonar/api-client/schemas";
 import { Schema } from "effect";
 
-const owner = { username: "owner", password: "correct horse" };
-
-const signIn = async (page: Page, credentials: { username: string; password: string }) => {
-  await page.goto("/login");
-  await page.getByLabel("Identifiant").fill(credentials.username);
-  await page.getByLabel("Mot de passe").fill(credentials.password);
-  await page.getByRole("button", { name: "Se connecter" }).click();
-  await expect(page.getByRole("heading", { name: "Accueil" })).toBeVisible();
-};
+import { gate, ownerCredentials, playbackState, signIn } from "./helpers.ts";
 
 const createMember = async (
   page: Page,
@@ -34,6 +26,7 @@ const withMember = async (
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
+    await page.goto("/login");
     await signIn(page, member);
     await run(page);
   } finally {
@@ -43,8 +36,6 @@ const withMember = async (
 
 const queueTitles = (page: Page) =>
   page.locator(".room-queue-row .room-queue-track strong").allInnerTexts();
-
-const playbackState = (page: Page) => page.evaluate(() => navigator.mediaSession.playbackState);
 
 const audioIsSilent = (page: Page) =>
   page.evaluate(() =>
@@ -63,14 +54,6 @@ const socialStorageKeys = (page: Page) =>
     Object.keys(localStorage).filter((key) => /room|salon|blend|fusion|invitation/i.test(key)),
   );
 
-const gate = () => {
-  let resume: (() => void) | undefined;
-  const wait = new Promise<void>((resolve) => {
-    resume = resolve;
-  });
-  return { wait, open: () => resume?.() };
-};
-
 test("deux comptes coéditent la file d'un salon, le son reste chez l'hôte", async ({
   page,
   browser,
@@ -81,7 +64,8 @@ test("deux comptes coéditent la file d'un salon, le son reste chez l'hôte", as
     displayName: "Sam",
     password: "mot de passe salon",
   };
-  await signIn(page, owner);
+  await page.goto("/login");
+  await signIn(page);
   await createMember(page, guest);
 
   await page.goto("/library");
@@ -247,7 +231,7 @@ test("deux comptes coéditent la file d'un salon, le son reste chez l'hôte", as
     await hostPlayer.getByRole("button", { name: "Appareils" }).click();
     await page.getByRole("button", { name: "Proposer cet appareil" }).click();
     await expect(page.getByRole("button", { name: "Offre en attente de reprise…" })).toBeVisible();
-    await withMember(browser, owner, async (ownerElsewhere) => {
+    await withMember(browser, ownerCredentials, async (ownerElsewhere) => {
       await ownerElsewhere.getByRole("button", { name: "Appareils" }).click();
       await expect(
         ownerElsewhere.getByRole("button", { name: "Reprendre ici" }).first(),
@@ -284,7 +268,8 @@ test("une fusion de goûts exige deux consentements et disparaît à la révocat
     displayName: "Noé",
     password: "mot de passe fusion",
   };
-  await signIn(page, owner);
+  await page.goto("/login");
+  await signIn(page);
   await createMember(page, peer);
   const tracks = Schema.decodeUnknownSync(TrackList)(
     await (await page.request.get("/sonar-api/api/v1/tracks?limit=20")).json(),

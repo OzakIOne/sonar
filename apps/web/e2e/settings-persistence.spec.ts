@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { signIn } from "./helpers.ts";
+
 const eqPanel = (page: Page) => page.getByRole("region", { name: "Égaliseur" });
 const normPanel = (page: Page) =>
   page.getByRole("region", { name: "Normalisation du volume (EBU R128)" });
@@ -8,17 +10,10 @@ const transitionsPanel = (page: Page) =>
 const boostPanel = (page: Page) => page.getByRole("region", { name: "Amplification du volume" });
 const volumeSlider = (page: Page) => page.locator(".player").getByLabel("Volume");
 
-const signIn = async (page: Page): Promise<void> => {
-  await page.goto("/login");
-  await page.getByLabel("Identifiant").fill("owner");
-  await page.getByLabel("Mot de passe").fill("correct horse");
-  await page.getByRole("button", { name: "Se connecter" }).click();
-  await expect(page.getByRole("heading", { name: "Accueil" })).toBeVisible();
-};
-
 test("les réglages audio survivent à un rechargement réel et mettent à jour le lecteur", async ({
   page,
 }) => {
+  await page.goto("/login");
   await signIn(page);
 
   await page.getByRole("link", { name: "Morceaux" }).first().click();
@@ -82,6 +77,7 @@ test("un refus de quota localStorage laisse les réglages fonctionnels sans erre
     };
   });
 
+  await page.goto("/login");
   await signIn(page);
   await page.getByRole("link", { name: "Réglages" }).first().click();
 

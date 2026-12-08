@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { signIn } from "./helpers.ts";
+
 const player = (page: Page) => page.locator(".player");
 const settings = (page: Page) => page.getByRole("region", { name: "Raccourcis du lecteur" });
 const capture = (page: Page) => settings(page).getByRole("textbox");
@@ -41,9 +43,7 @@ const expectMuted = async (page: Page, muted: boolean) =>
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/login");
-  await page.getByLabel("Identifiant").fill("owner");
-  await page.getByLabel("Mot de passe").fill("correct horse");
-  await page.getByRole("button", { name: "Se connecter" }).click();
+  await signIn(page);
   await page.getByRole("link", { name: "Morceaux" }).first().click();
   await page.getByRole("button", { name: /Lire / }).first().click();
   await expect(player(page)).toBeVisible();

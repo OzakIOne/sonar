@@ -1,25 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { gate, signIn } from "./helpers.ts";
+
 const openTracks = async (page: Page) => {
   await page.goto("/login");
-  await page.getByLabel("Identifiant").fill("owner");
-  await page.getByLabel("Mot de passe").fill("correct horse");
-  await page.getByRole("button", { name: "Se connecter" }).click();
-  await expect(page.getByRole("heading", { name: "Accueil" })).toBeVisible();
+  await signIn(page);
   await page.goto("/library");
   await page.getByRole("searchbox").fill("nuit");
   await expect(page.getByText(/^2 morceaux\b/)).toBeVisible();
 };
 
 const favoriteRoute = "**/api/v1/tracks/*/favorite";
-
-const gate = () => {
-  let resume: (() => void) | undefined;
-  const wait = new Promise<void>((resolve) => {
-    resume = resolve;
-  });
-  return { wait, open: () => resume?.() };
-};
 
 test("un favori au clavier reste en cours après un changement de piste et survit au rechargement", async ({
   page,

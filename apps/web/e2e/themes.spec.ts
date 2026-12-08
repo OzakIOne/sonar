@@ -1,12 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
-const signInOwner = async (page: Page): Promise<void> => {
-  await page.goto("/login");
-  await page.getByLabel("Identifiant").fill("owner");
-  await page.getByLabel("Mot de passe").fill("correct horse");
-  await page.getByRole("button", { name: "Se connecter" }).click();
-  await expect(page).toHaveURL("/");
-};
+import { signIn } from "./helpers.ts";
 
 test("bascule de thème intégré persistée après rechargement + thème et encart UI via plugin", async ({
   page,
@@ -58,7 +52,8 @@ test("bascule de thème intégré persistée après rechargement + thème et enc
     });
   });
 
-  await signInOwner(page);
+  await page.goto("/login");
+  await signIn(page);
 
   await expect(page.getByText("Synth Widget")).toBeVisible();
 

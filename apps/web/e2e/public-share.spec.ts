@@ -1,14 +1,13 @@
 import { expect, test } from "@playwright/test";
 
+import { signIn } from "./helpers.ts";
+
 test("un lien de partage public rend une page HTML avec métadonnées Open Graph sans connexion", async ({
   page,
   browser,
 }) => {
   await page.goto("/login");
-  await page.getByLabel("Identifiant").fill("owner");
-  await page.getByLabel("Mot de passe").fill("correct horse");
-  await page.getByRole("button", { name: "Se connecter" }).click();
-  await expect(page.getByRole("heading", { name: "Accueil" })).toBeVisible();
+  await signIn(page);
 
   await page.getByRole("link", { name: "Morceaux" }).first().click();
   const moreButton = page.getByRole("button", { name: /Plus d'actions pour / }).first();

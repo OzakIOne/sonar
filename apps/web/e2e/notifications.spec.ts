@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { signIn } from "./helpers.ts";
+
 const PERM_KEY = "__sonar_test_notif_perm__";
 const SENT_KEY = "__sonar_test_notif_sent__";
 const REQUESTS_KEY = "__sonar_test_notif_requests__";
@@ -10,14 +12,6 @@ const notificationsPanel = (page: Page) =>
 const openSettings = async (page: Page): Promise<void> => {
   await page.getByRole("link", { name: "Réglages" }).first().click();
   await expect(notificationsPanel(page)).toBeVisible();
-};
-
-const login = async (page: Page): Promise<void> => {
-  await page.goto("/login");
-  await page.getByLabel("Identifiant").fill("owner");
-  await page.getByLabel("Mot de passe").fill("correct horse");
-  await page.getByRole("button", { name: "Se connecter" }).click();
-  await expect(page.getByRole("heading", { name: "Accueil" })).toBeVisible();
 };
 
 const installFakeNotification = async (
@@ -71,7 +65,8 @@ test("les notifications s'activent, survivent au rechargement et notifient les c
   page,
 }) => {
   await installFakeNotification(page, { initial: "default", onRequest: "granted" });
-  await login(page);
+  await page.goto("/login");
+  await signIn(page);
   await openSettings(page);
 
   const panel = notificationsPanel(page);
@@ -116,7 +111,8 @@ test("les notifications s'activent, survivent au rechargement et notifient les c
 
 test("un refus navigateur garde les notifications désactivées", async ({ page }) => {
   await installFakeNotification(page, { initial: "default", onRequest: "denied" });
-  await login(page);
+  await page.goto("/login");
+  await signIn(page);
   await openSettings(page);
 
   const panel = notificationsPanel(page);

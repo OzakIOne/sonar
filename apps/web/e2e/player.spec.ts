@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { playbackState, signIn } from "./helpers.ts";
+
 const shots = "/tmp/sonar-e2e-shots";
 
 const positionSeconds = async (page: Page): Promise<number> => {
@@ -10,10 +12,7 @@ const positionSeconds = async (page: Page): Promise<number> => {
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/login");
-  await page.getByLabel("Identifiant").fill("owner");
-  await page.getByLabel("Mot de passe").fill("correct horse");
-  await page.getByRole("button", { name: "Se connecter" }).click();
-  await expect(page.getByRole("heading", { name: "Accueil" })).toBeVisible();
+  await signIn(page);
 });
 
 test("la barre de lecture pilote piste, modes, volume et position", async ({ page }) => {
@@ -24,9 +23,7 @@ test("la barre de lecture pilote piste, modes, volume et position", async ({ pag
   const player = page.locator(".player");
   await expect(player).toBeVisible();
   const first = await page.locator(".player-title").innerText();
-  await expect
-    .poll(() => page.evaluate(() => navigator.mediaSession.playbackState))
-    .toBe("playing");
+  await expect.poll(() => playbackState(page)).toBe("playing");
 
   await player.getByRole("button", { name: "Suivant" }).click();
   await expect(page.locator(".player-title")).not.toHaveText(first);
@@ -57,7 +54,7 @@ test("la barre de lecture pilote piste, modes, volume et position", async ({ pag
   );
 
   await player.getByRole("button", { name: "Pause" }).click();
-  await expect.poll(() => page.evaluate(() => navigator.mediaSession.playbackState)).toBe("paused");
+  await expect.poll(() => playbackState(page)).toBe("paused");
 
   const seek = player.getByLabel("Position de lecture");
   const seekMax = Number(await seek.getAttribute("max"));

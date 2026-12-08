@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { env } from "node:process";
 import { seedLibrary } from "./global-setup.ts";
+import { signIn } from "./helpers.ts";
 
 test("PWA : recharge le shell et ouvre une route inédite hors ligne", async ({ page, context }) => {
   await page.goto("/login");
@@ -20,19 +21,12 @@ test("PWA : recharge le shell et ouvre une route inédite hors ligne", async ({ 
   }
 });
 
-const signInOwner = async (page: Page): Promise<void> => {
-  await page.goto("/login");
-  await page.getByLabel("Identifiant").fill("owner");
-  await page.getByLabel("Mot de passe").fill("correct horse");
-  await page.getByRole("button", { name: "Se connecter" }).click();
-  await expect(page.getByRole("heading", { name: "Accueil" })).toBeVisible();
-};
-
 const downloadTrack = async ({ page, baseURL }: { page: Page; baseURL: string | undefined }) => {
   test.skip(env["PWA_BASE_URL"] !== undefined, "Nécessite le serveur de test et ses fixtures");
   if (baseURL === undefined) throw new Error("Missing PWA base URL");
   await seedLibrary(baseURL);
-  await signInOwner(page);
+  await page.goto("/login");
+  await signIn(page);
   await page.getByRole("link", { name: "Morceaux" }).first().click();
   const row = page.locator(".track-row").filter({
     has: page.getByRole("button", { name: "Lire Salle Commune", exact: true }),
@@ -102,7 +96,8 @@ test("PWA : la déconnexion verrouille les téléchargements sans les supprimer"
   } finally {
     await context.setOffline(false);
   }
-  await signInOwner(page);
+  await page.goto("/login");
+  await signIn(page);
   await context.setOffline(true);
   try {
     await page.goto("/offline");

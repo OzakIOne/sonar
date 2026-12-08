@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const playbackState = (page: Page) => page.evaluate(() => navigator.mediaSession.playbackState);
+import { playbackState, signIn } from "./helpers.ts";
+
 const player = (page: Page) => page.locator(".player");
 const trackTitle = (page: Page) => page.locator(".player-title");
 const timer = (page: Page) => page.getByRole("form", { name: "Minuteur de sommeil" });
@@ -25,10 +26,7 @@ const startTimed = async (page: Page, minutes: string): Promise<void> => {
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/login");
-  await page.getByLabel("Identifiant").fill("owner");
-  await page.getByLabel("Mot de passe").fill("correct horse");
-  await page.getByRole("button", { name: "Se connecter" }).click();
-  await expect(page.getByRole("heading", { name: "Accueil" })).toBeVisible();
+  await signIn(page);
 });
 
 test("la durée est validée au clavier et l'annulation survit au rechargement", async ({ page }) => {

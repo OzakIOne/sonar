@@ -1913,6 +1913,8 @@ const buildInitialState = (): PlayerState => {
   };
 };
 
+export const checkSleepTimer = (): boolean => expireSleepTimer();
+
 export const reloadPlayerFromStorage = (): void => {
   clearTimeout(queueSave);
   queueSave = undefined;

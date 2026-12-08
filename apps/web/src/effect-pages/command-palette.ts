@@ -15,11 +15,18 @@ import {
   type ShortcutOverrides,
 } from "../lib/player-shortcuts.ts";
 import { goShortcuts, hasOpenDialog, isApple } from "../lib/shortcuts.ts";
+import { makeState } from "../lib/state.ts";
 import { confirmNavigation } from "./navigation-guard.ts";
 import { ApiFailure, fetchFailure } from "./queries.ts";
 import { Track } from "./schemas.ts";
 
 const t = createTranslator("fr");
+
+const paletteOpenRequests = makeState(0);
+
+export const requestOpenCommandPalette = (): void => {
+  paletteOpenRequests.update((count) => count + 1);
+};
 
 const SearchResults = Schema.Struct({
   tracks: Schema.Array(Track),
@@ -446,6 +453,13 @@ export const CommandPalette = Html.component({
         "palette-shortcuts",
         playerShortcutPreferences.changes.pipe(
           Stream.map((shortcuts) => CommandPaletteMessage.ChangedShortcuts({ shortcuts })),
+        ),
+      ),
+      Subscription.make(
+        "palette-open-request",
+        paletteOpenRequests.changes().pipe(
+          Stream.drop(1),
+          Stream.map(() => CommandPaletteMessage.PressedPaletteToggle()),
         ),
       ),
       !model.open &&

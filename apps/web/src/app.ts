@@ -8,7 +8,7 @@ import { AlbumDetailPage } from "./effect-pages/album-detail.ts";
 import { AlbumsPage } from "./effect-pages/albums.ts";
 import { ArtistDetailPage } from "./effect-pages/artist-detail.ts";
 import { ArtistsPage } from "./effect-pages/artists.ts";
-import { CommandPalette } from "./effect-pages/command-palette.ts";
+import { CommandPalette, requestOpenCommandPalette } from "./effect-pages/command-palette.ts";
 import { ContextMenu } from "./effect-pages/context-menu.ts";
 import { HomePage } from "./effect-pages/home.ts";
 import { LibraryPage } from "./effect-pages/library.ts";
@@ -185,9 +185,7 @@ const SignOut = Command.make("SignOut", {}, () =>
 
 const OpenPalette = Command.make("OpenPalette", {}, () =>
   Effect.sync(() => {
-    document.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true, cancelable: true }),
-    );
+    requestOpenCommandPalette();
     return Component.noop;
   }),
 );

@@ -77,6 +77,7 @@ describe("rip cli", () => {
   it("prints usage", async () => {
     const { stdout } = await run(["--help"]);
     expect(stdout).toContain("rip [options] url <url...>");
+    expect(stdout).toContain("certificate checks stay on");
   });
 
   it("prints the config path", async () => {
@@ -269,7 +270,7 @@ describe("rip cli global options", () => {
     });
   });
 
-  it("passes --no-ssl-verify down to the config", async () => {
+  it("passes --no-ssl-verify down to the config and says it does nothing", async () => {
     await withDirectory(async (directory) => {
       const path = join(directory, "config.json");
       const captured: Array<unknown> = [];
@@ -281,13 +282,11 @@ describe("rip cli global options", () => {
         },
       };
 
-      await runCli(
-        ["--config", path, "--no-ssl-verify", "sources"],
-        actions,
-        makeStreams().streams,
-      );
+      const streams = makeStreams();
+      await runCli(["--config", path, "--no-ssl-verify", "sources"], actions, streams.streams);
       expect(captured).toHaveLength(1);
       expect(captured[0]).toMatchObject({ config: { verifySsl: false } });
+      expect(streams.stderr()).toContain("--no-ssl-verify is accepted for compatibility");
     });
   });
 

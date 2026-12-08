@@ -37,7 +37,7 @@ Options, before or after the command:
   -n, --num-results N    Maximum number of search results (default: 100)
   -o, --output-file PATH Write search results to a file
   -ndb, --no-db          Ignore the downloaded-tracks database
-  --no-ssl-verify        Skip TLS certificate verification
+  --no-ssl-verify        Accepted for compatibility; certificate checks stay on
 
 Login options (values fall back to STREAMRIP_* environment variables):
   --email, --password    Qobuz account, or --app-id and --secrets
@@ -414,6 +414,11 @@ export const runCli = async (
   const codec = stringValue(values.codec);
   const noDb = values["no-db"] === true;
   const noSslVerify = values["no-ssl-verify"] === true;
+  if (noSslVerify) {
+    streams.err(
+      "--no-ssl-verify is accepted for compatibility and does nothing: certificate checks cannot be disabled per request; point NODE_EXTRA_CA_CERTS at the private CA instead\n",
+    );
+  }
   const configured = withOverrides(stored, {
     ...(folder !== undefined ? { folder } : {}),
     ...(quality !== undefined ? { quality } : {}),

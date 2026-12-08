@@ -724,6 +724,31 @@ const compileQuery = (input: { readonly query: string; readonly userId: string }
 export const validateQuery = (input: { readonly query: string; readonly userId: string }) =>
   compileQuery(input).pipe(Effect.asVoid);
 
+export const runQueryTrackSummaries = (input: {
+  readonly query: string;
+  readonly limit: number;
+  readonly offset: number;
+  readonly userId: string;
+}) =>
+  Effect.gen(function* () {
+    const { parsed, clause, params } = yield* compileQuery(input);
+    const sort = parsed.sort ?? "-addedAt";
+    const sortSpec = sortSql(sort);
+    const effectiveLimit =
+      parsed.limit === null ? input.limit : Math.min(input.limit, parsed.limit);
+
+    const sql = yield* SqlClient.SqlClient;
+    const sortParams = sortSpec.needsUser ? [input.userId] : [];
+    const rows = yield* sql.unsafe<{ id: string; duration_ms: number }>(
+      `SELECT t.id, t.duration_ms FROM tracks t LEFT JOIN albums al ON al.id = t.album_id
+       WHERE ${clause}
+       ORDER BY ${withTieBreak(sortSpec.clause, "t.id")}
+       LIMIT ? OFFSET ?`,
+      [...params, ...sortParams, effectiveLimit, input.offset],
+    );
+    return rows;
+  });
+
 export const runQuery = (input: {
   readonly query: string;
   readonly limit: number;
@@ -746,10 +771,13 @@ export const runQuery = (input: {
        LIMIT ? OFFSET ?`,
       [...params, ...sortParams, effectiveLimit, input.offset],
     );
-    const countRows = yield* sql.unsafe<{ total: number }>(
-      `SELECT COUNT(*) AS total FROM tracks t LEFT JOIN albums al ON al.id = t.album_id WHERE ${clause}`,
-      [...params],
-    );
+    const total =
+      rows.length < effectiveLimit && input.offset === 0
+        ? rows.length
+        : ((yield* sql.unsafe<{ total: number }>(
+            `SELECT COUNT(*) AS total FROM tracks t LEFT JOIN albums al ON al.id = t.album_id WHERE ${clause}`,
+            [...params],
+          ))[0]?.total ?? 0);
     const items = yield* tracksByIds(
       rows.map((row) => row.id),
       input.userId,
@@ -760,7 +788,7 @@ export const runQuery = (input: {
       query: input.query,
       sort,
       items,
-      total: countRows[0]?.total ?? 0,
+      total,
       limit: effectiveLimit,
       offset: input.offset,
       special: [...specials],

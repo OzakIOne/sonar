@@ -2,7 +2,7 @@ import { Effect, Option } from "effect";
 import { SqlClient } from "effect/sql";
 import { HttpError, httpError } from "../http/problem.ts";
 import { nowIso, uuidv7 } from "../ids.ts";
-import { runQuery } from "../library/query.ts";
+import { runQuery, runQueryTrackSummaries } from "../library/query.ts";
 import { tracksByIds, type TrackDto } from "../library/read.ts";
 
 export type PlaylistMode = "manual" | "auto" | "hybrid";
@@ -148,19 +148,96 @@ const resolve = (row: PlaylistRow) =>
     return { ...base, items: [...pinDetails, ...autoDetails] };
   });
 
-const withCounts = (row: PlaylistRow) =>
+const manualCountsFor = (playlistIds: ReadonlyArray<string>) =>
   Effect.gen(function* () {
-    const resolved = yield* resolve(row);
-    const durationMs = resolved.items.reduce((sum, item) => sum + item.track.durationMs, 0);
+    const counts = new Map<string, { readonly itemCount: number; readonly durationMs: number }>();
+    if (playlistIds.length === 0) return counts;
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ playlist_id: string; item_count: number; duration_ms: number }>`
+      SELECT pi.playlist_id, COUNT(*) AS item_count, COALESCE(SUM(t.duration_ms), 0) AS duration_ms
+      FROM playlist_items pi
+      JOIN tracks t ON t.id = pi.track_id
+      WHERE pi.origin = 'manual'
+        AND pi.playlist_id IN (SELECT value FROM json_each(${JSON.stringify(playlistIds)}))
+      GROUP BY pi.playlist_id`;
+    for (const row of rows) {
+      counts.set(row.playlist_id, { itemCount: row.item_count, durationMs: row.duration_ms });
+    }
+    return counts;
+  });
+
+const withSmartCounts = (row: PlaylistRow) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rule = row.rule ?? "";
+    const query = row.sort_hint === "manual" ? rule : `${rule} sort:${row.sort_hint}`;
+    const autoRows = yield* runQueryTrackSummaries({
+      query,
+      limit: 500,
+      offset: 0,
+      userId: row.owner_id,
+    });
+    const stored = yield* sql<{ track_id: string; origin: ItemOrigin; duration_ms: number }>`
+      SELECT pi.track_id, pi.origin, t.duration_ms
+      FROM playlist_items pi
+      JOIN tracks t ON t.id = pi.track_id
+      WHERE pi.playlist_id = ${row.id}
+        AND pi.origin IN ('pin', 'exclusion')`;
+    const exclusions = new Set<string>();
+    const pinIds = new Set<string>();
+    let itemCount = 0;
+    let durationMs = 0;
+    for (const item of stored) {
+      if (item.origin === "exclusion") {
+        exclusions.add(item.track_id);
+      } else if (item.origin === "pin") {
+        pinIds.add(item.track_id);
+        itemCount += 1;
+        durationMs += item.duration_ms;
+      }
+    }
+    for (const track of autoRows) {
+      if (!exclusions.has(track.id) && !pinIds.has(track.id)) {
+        itemCount += 1;
+        durationMs += track.duration_ms;
+      }
+    }
     return {
       ...toBase(row),
-      itemCount: resolved.items.length,
+      itemCount,
       durationMs,
     };
   });
 
-const withMetadataCounts = (row: PlaylistRow) =>
-  withCounts(row).pipe(
+const withCounts = (
+  row: PlaylistRow,
+  manualCounts?: ReadonlyMap<string, { readonly itemCount: number; readonly durationMs: number }>,
+) =>
+  Effect.gen(function* () {
+    if (row.mode === "manual" || row.rule === null) {
+      const preloaded = manualCounts?.get(row.id);
+      if (preloaded !== undefined) {
+        return { ...toBase(row), itemCount: preloaded.itemCount, durationMs: preloaded.durationMs };
+      }
+      if (manualCounts !== undefined) {
+        return { ...toBase(row), itemCount: 0, durationMs: 0 };
+      }
+      const single = yield* manualCountsFor([row.id]);
+      const stats = single.get(row.id);
+      return {
+        ...toBase(row),
+        itemCount: stats?.itemCount ?? 0,
+        durationMs: stats?.durationMs ?? 0,
+      };
+    }
+    return yield* withSmartCounts(row);
+  });
+
+const withMetadataCounts = (
+  row: PlaylistRow,
+  manualCounts?: ReadonlyMap<string, { readonly itemCount: number; readonly durationMs: number }>,
+) =>
+  withCounts(row, manualCounts).pipe(
     Effect.catch((error) =>
       error instanceof HttpError && error.status === 422 && error.code === "invalid_query"
         ? Effect.succeed({ ...toBase(row), itemCount: 0, durationMs: 0 })
@@ -222,18 +299,41 @@ export const listPlaylists = (input: {
     if (clause === undefined) {
       return yield* Effect.fail(httpError(422, "invalid_sort", `Unknown sort value: ${sortKey}`));
     }
+    if (!countsFirst) {
+      const pageRows = yield* sql<PlaylistRow>`
+        ${sql.literal(playlistSelect)} WHERE owner_id = ${input.ownerId}
+        ORDER BY ${sql.unsafe(clause)}
+        LIMIT ${input.limit} OFFSET ${input.offset}`;
+      const total =
+        pageRows.length < input.limit && input.offset === 0
+          ? pageRows.length
+          : ((yield* sql<{ total: number }>`
+              SELECT COUNT(*) AS total FROM playlists WHERE owner_id = ${input.ownerId}`)[0]
+              ?.total ?? 0);
+      const manualIds = pageRows
+        .filter((row) => row.mode === "manual" || row.rule === null)
+        .map((row) => row.id);
+      const manualCounts = yield* manualCountsFor(manualIds);
+      const items = yield* Effect.forEach(pageRows, (row) => withMetadataCounts(row, manualCounts));
+      return {
+        items,
+        total,
+        limit: input.limit,
+        offset: input.offset,
+      };
+    }
+
     const rows = yield* sql<PlaylistRow>`
       ${sql.literal(playlistSelect)} WHERE owner_id = ${input.ownerId}
       ORDER BY ${sql.unsafe(clause)}`;
-    const counted = yield* Effect.forEach(rows, withMetadataCounts);
-    const sorted =
-      sortKey === "itemCount" || sortKey === "-itemCount"
-        ? [...counted].sort((left, right) =>
-            sortKey === "itemCount"
-              ? left.itemCount - right.itemCount
-              : right.itemCount - left.itemCount,
-          )
-        : counted;
+    const manualIds = rows
+      .filter((row) => row.mode === "manual" || row.rule === null)
+      .map((row) => row.id);
+    const manualCounts = yield* manualCountsFor(manualIds);
+    const counted = yield* Effect.forEach(rows, (row) => withMetadataCounts(row, manualCounts));
+    const sorted = [...counted].sort((left, right) =>
+      sortKey === "itemCount" ? left.itemCount - right.itemCount : right.itemCount - left.itemCount,
+    );
     return {
       items: sorted.slice(input.offset, input.offset + input.limit),
       total: sorted.length,

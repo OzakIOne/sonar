@@ -1,11 +1,26 @@
 import { Effect, Option } from "effect";
 import { SqlClient } from "effect/sql";
+import type { UserRow } from "./users.ts";
 
 export interface SessionRow {
   readonly session_id: string;
   readonly user_id: string;
   readonly token_hash: string;
   readonly expires_at: string;
+}
+
+export interface SessionWithUser {
+  readonly session: SessionRow;
+  readonly user: UserRow;
+}
+
+interface SessionJoinRow extends SessionRow {
+  readonly username: string;
+  readonly display_name: string;
+  readonly password_hash: string;
+  readonly role: "owner" | "member";
+  readonly created_at: string;
+  readonly last_seen_at: string | null;
 }
 
 export const insertSession = (input: {
@@ -32,6 +47,37 @@ export const findSession = (tokenHash: string, now: string) =>
       FROM sessions
       WHERE token_hash = ${tokenHash} AND expires_at > ${now}`;
     return Option.fromUndefinedOr(rows[0]);
+  });
+
+export const findSessionWithUser = (tokenHash: string, now: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<SessionJoinRow>`
+      SELECT s.id AS session_id, s.user_id, s.token_hash, s.expires_at,
+        u.username, u.display_name, u.password_hash, u.role, u.created_at, u.last_seen_at
+      FROM sessions s
+      JOIN users u ON u.id = s.user_id
+      WHERE s.token_hash = ${tokenHash} AND s.expires_at > ${now}
+      LIMIT 1`;
+    const row = rows[0];
+    if (row === undefined) return Option.none<SessionWithUser>();
+    return Option.some<SessionWithUser>({
+      session: {
+        session_id: row.session_id,
+        user_id: row.user_id,
+        token_hash: row.token_hash,
+        expires_at: row.expires_at,
+      },
+      user: {
+        id: row.user_id,
+        username: row.username,
+        display_name: row.display_name,
+        password_hash: row.password_hash,
+        role: row.role,
+        created_at: row.created_at,
+        last_seen_at: row.last_seen_at,
+      },
+    });
   });
 
 export const touchSession = (id: string, lastUsedAt: string) =>

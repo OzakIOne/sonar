@@ -30,17 +30,32 @@ const utcKey = (sql: SqlClient.SqlClient, column: TimestampColumn) => {
     END`;
 };
 
-const tagPairs = (sql: SqlClient.SqlClient, scope: "listened" | "candidates") => sql`
-  SELECT scope.track_id, track_tags.tag_id FROM ${sql(scope)} AS scope
+const listenedTagPairs = (sql: SqlClient.SqlClient) => sql`
+  SELECT scope.track_id, track_tags.tag_id FROM listened AS scope
   CROSS JOIN track_tags ON track_tags.track_id = scope.track_id
   UNION
-  SELECT scope.track_id, album_tags.tag_id FROM ${sql(scope)} AS scope
+  SELECT scope.track_id, album_tags.tag_id FROM listened AS scope
   CROSS JOIN tracks ON tracks.id = scope.track_id
   CROSS JOIN album_tags ON album_tags.album_id = tracks.album_id
   UNION
-  SELECT scope.track_id, artist_tags.tag_id FROM ${sql(scope)} AS scope
+  SELECT scope.track_id, artist_tags.tag_id FROM listened AS scope
   CROSS JOIN track_artists ON track_artists.track_id = scope.track_id
   CROSS JOIN artist_tags ON artist_tags.artist_id = track_artists.artist_id`;
+
+const candidateTagPairs = (sql: SqlClient.SqlClient) => sql`
+  SELECT scope.track_id, track_tags.tag_id FROM candidates AS scope
+  CROSS JOIN track_tags ON track_tags.track_id = scope.track_id
+  WHERE track_tags.tag_id IN (SELECT tag_id FROM profile)
+  UNION
+  SELECT scope.track_id, album_tags.tag_id FROM candidates AS scope
+  CROSS JOIN tracks ON tracks.id = scope.track_id
+  CROSS JOIN album_tags ON album_tags.album_id = tracks.album_id
+  WHERE album_tags.tag_id IN (SELECT tag_id FROM profile)
+  UNION
+  SELECT scope.track_id, artist_tags.tag_id FROM candidates AS scope
+  CROSS JOIN track_artists ON track_artists.track_id = scope.track_id
+  CROSS JOIN artist_tags ON artist_tags.artist_id = track_artists.artist_id
+  WHERE artist_tags.tag_id IN (SELECT tag_id FROM profile)`;
 
 export const readWeeklyMix = Effect.fn("WeeklyMixRepository.read")(function* (input: {
   readonly userId: string;
@@ -71,7 +86,7 @@ export const readWeeklyMix = Effect.fn("WeeklyMixRepository.read")(function* (in
       LIMIT 1000
     ),
     listened AS MATERIALIZED (SELECT DISTINCT track_id FROM sample),
-    listened_tags AS (${tagPairs(sql, "listened")}),
+    listened_tags AS (${listenedTagPairs(sql)}),
     profile AS MATERIALIZED (
       SELECT lt.tag_id, count(*) AS weight FROM listened_tags lt
       JOIN tags ON tags.id = lt.tag_id AND tags.hidden = 0
@@ -103,7 +118,7 @@ export const readWeeklyMix = Effect.fn("WeeklyMixRepository.read")(function* (in
     recent AS (
       SELECT DISTINCT track_id FROM account_plays WHERE instant >= ${input.exclusionFrom}
     ),
-    candidate_tags AS (${tagPairs(sql, "candidates")}),
+    candidate_tags AS (${candidateTagPairs(sql)}),
     ranked AS (
       SELECT ct.track_id, sum(profile.weight) AS score FROM candidate_tags ct
       JOIN profile ON profile.tag_id = ct.tag_id

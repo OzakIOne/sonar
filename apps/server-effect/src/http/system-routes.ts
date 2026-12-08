@@ -35,29 +35,58 @@ const readContractUncached = Effect.fn("System.readContract")(function* (path: s
   });
 });
 
+const ffmpegAvailabilityCache = new Map<
+  string,
+  { readonly available: boolean; readonly at: number }
+>();
+const FFMPEG_CACHE_TTL_MS = 5 * 60_000;
+
 const ffmpegAvailable = (ffmpegPath: string): Effect.Effect<boolean> =>
-  Effect.promise(
-    () =>
-      new Promise<boolean>((resolvePromise) => {
-        execFile(ffmpegPath, ["-version"], { timeout: 3000 }, (error) => {
-          resolvePromise(error === null);
-        });
-      }),
-  );
+  Effect.suspend(() => {
+    const now = Date.now();
+    const cached = ffmpegAvailabilityCache.get(ffmpegPath);
+    if (cached !== undefined && now - cached.at < FFMPEG_CACHE_TTL_MS) {
+      return Effect.succeed(cached.available);
+    }
+    return Effect.promise(
+      () =>
+        new Promise<boolean>((resolvePromise) => {
+          execFile(ffmpegPath, ["-version"], { timeout: 3000 }, (error) => {
+            const available = error === null;
+            ffmpegAvailabilityCache.set(ffmpegPath, { available, at: Date.now() });
+            resolvePromise(available);
+          });
+        }),
+    );
+  });
+
+const directoryBytesCache = new Map<string, { readonly bytes: number; readonly at: number }>();
+const DIR_BYTES_CACHE_TTL_MS = 30_000;
 
 const directoryBytes = Effect.fn("System.directoryBytes")(function* (directory: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const exists = yield* Effect.result(fs.exists(directory));
-  if (!Result.isSuccess(exists) || !exists.success) return 0;
-  const entries = yield* Effect.result(fs.readDirectoryEntries(directory));
-  if (!Result.isSuccess(entries)) return 0;
-  let total = 0;
-  for (const entry of entries.success) {
-    if (entry.type === "File") {
-      const info = yield* Effect.result(fs.stat(`${directory}/${entry.name}`));
-      if (Result.isSuccess(info)) total += Number(info.success.size);
-    }
+  const cached = directoryBytesCache.get(directory);
+  const now = Date.now();
+  if (cached !== undefined && now - cached.at < DIR_BYTES_CACHE_TTL_MS) {
+    return cached.bytes;
   }
+  const fs = yield* FileSystem.FileSystem;
+  const entries = yield* Effect.result(fs.readDirectoryEntries(directory));
+  if (!Result.isSuccess(entries)) {
+    directoryBytesCache.set(directory, { bytes: 0, at: now });
+    return 0;
+  }
+  const files = entries.success.filter((entry) => entry.type === "File");
+  const sizes = yield* Effect.forEach(
+    files,
+    (entry) =>
+      Effect.result(fs.stat(`${directory}/${entry.name}`)).pipe(
+        Effect.map((info) => (Result.isSuccess(info) ? Number(info.success.size) : 0)),
+      ),
+    { concurrency: 16 },
+  );
+  let total = 0;
+  for (const size of sizes) total += size;
+  directoryBytesCache.set(directory, { bytes: total, at: Date.now() });
   return total;
 });
 

@@ -14,8 +14,17 @@ import * as credentials from "../repositories/subsonic-credentials.ts";
 
 const SUBSONIC_REST_PATH = "/rest";
 
-const derivedKey = (input: { readonly secret: string; readonly purpose: string }): Buffer =>
-  Buffer.from(hkdfSync("sha256", input.secret, "sonar-subsonic", input.purpose, 32));
+const derivedKeyCache = new Map<string, Buffer>();
+
+const derivedKey = (input: { readonly secret: string; readonly purpose: string }): Buffer => {
+  const cacheKey = `${input.purpose}\u0000${input.secret}`;
+  const cached = derivedKeyCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+  const key = Buffer.from(hkdfSync("sha256", input.secret, "sonar-subsonic", input.purpose, 32));
+  if (derivedKeyCache.size >= 32) derivedKeyCache.clear();
+  derivedKeyCache.set(cacheKey, key);
+  return key;
+};
 
 const encryptionKey = (secret: string): Buffer =>
   derivedKey({ secret, purpose: "password-encryption" });

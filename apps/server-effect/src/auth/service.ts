@@ -95,15 +95,11 @@ export const getAuthStatus = Effect.fn("Auth.getAuthStatus")(function* (token: s
   if (token === undefined) {
     return { setupRequired: false, authenticated: false, user: null };
   }
-  const session = yield* sessions.findSession(hashToken(token), nowIso());
-  if (Option.isNone(session)) {
+  const found = yield* sessions.findSessionWithUser(hashToken(token), nowIso());
+  if (Option.isNone(found)) {
     return { setupRequired: false, authenticated: false, user: null };
   }
-  const record = yield* users.findUserById(session.value.user_id);
-  if (Option.isNone(record)) {
-    return { setupRequired: false, authenticated: false, user: null };
-  }
-  return { setupRequired: false, authenticated: true, user: toPublicUser(record.value) };
+  return { setupRequired: false, authenticated: true, user: toPublicUser(found.value.user) };
 });
 
 export const requireSession = Effect.fn("Auth.requireSession")(function* (
@@ -113,15 +109,11 @@ export const requireSession = Effect.fn("Auth.requireSession")(function* (
     return yield* Effect.fail(httpError(401, "unauthenticated", "Session cookie required"));
   }
   const tokenHash = hashToken(token);
-  const session = yield* sessions.findSession(tokenHash, nowIso());
-  if (Option.isNone(session)) {
+  const found = yield* sessions.findSessionWithUser(tokenHash, nowIso());
+  if (Option.isNone(found)) {
     return yield* Effect.fail(httpError(401, "unauthenticated", "Session expired or unknown"));
   }
-  const record = yield* users.findUserById(session.value.user_id);
-  if (Option.isNone(record)) {
-    return yield* Effect.fail(httpError(401, "unauthenticated", "Unknown user"));
-  }
-  return { user: record.value, session: session.value, token };
+  return { user: found.value.user, session: found.value.session, token };
 });
 
 export const setupAccount = Effect.fn("Auth.setupAccount")(function* (input: {

@@ -296,6 +296,75 @@ const artistsForTracks = (trackIds: ReadonlyArray<string>) =>
     return grouped;
   });
 
+const artistCountsFor = (artistIds: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const counts = new Map<string, { readonly trackCount: number; readonly albumCount: number }>();
+    if (artistIds.length === 0) return counts;
+    const sql = yield* SqlClient.SqlClient;
+    const json = JSON.stringify(artistIds);
+    const trackRows = yield* sql<{ artist_id: string; total: number }>`
+      SELECT artist_id, COUNT(DISTINCT track_id) AS total
+      FROM track_artists
+      WHERE artist_id IN (SELECT value FROM json_each(${json}))
+      GROUP BY artist_id`;
+    const albumRows = yield* sql<{ artist_id: string; total: number }>`
+      SELECT artist_id, COUNT(DISTINCT album_id) AS total
+      FROM album_artists
+      WHERE artist_id IN (SELECT value FROM json_each(${json}))
+      GROUP BY artist_id`;
+    for (const id of artistIds) counts.set(id, { trackCount: 0, albumCount: 0 });
+    for (const row of trackRows) {
+      const current = counts.get(row.artist_id);
+      if (current !== undefined) {
+        counts.set(row.artist_id, { trackCount: row.total, albumCount: current.albumCount });
+      }
+    }
+    for (const row of albumRows) {
+      const current = counts.get(row.artist_id);
+      if (current !== undefined) {
+        counts.set(row.artist_id, { trackCount: current.trackCount, albumCount: row.total });
+      }
+    }
+    return counts;
+  });
+
+const albumStatsFor = (albumIds: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const stats = new Map<string, { readonly trackCount: number; readonly durationMs: number }>();
+    if (albumIds.length === 0) return stats;
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ album_id: string; track_count: number; duration_ms: number }>`
+      SELECT album_id, COUNT(*) AS track_count, COALESCE(SUM(duration_ms), 0) AS duration_ms
+      FROM tracks
+      WHERE album_id IN (SELECT value FROM json_each(${JSON.stringify(albumIds)}))
+      GROUP BY album_id`;
+    for (const row of rows) {
+      stats.set(row.album_id, { trackCount: row.track_count, durationMs: row.duration_ms });
+    }
+    return stats;
+  });
+
+interface ArtistBaseRow {
+  readonly id: string;
+  readonly name: string;
+  readonly sort_name: string;
+  readonly mbid: string | null;
+  readonly image_id: string | null;
+  readonly added_at: string;
+}
+
+interface AlbumBaseRow {
+  readonly id: string;
+  readonly title: string;
+  readonly sort_title: string;
+  readonly year: number | null;
+  readonly release_date: string | null;
+  readonly release_type: string;
+  readonly mbid: string | null;
+  readonly cover_id: string | null;
+  readonly added_at: string;
+}
+
 export const listArtists = (input: {
   readonly q: string | undefined;
   readonly sort: string | undefined;
@@ -304,17 +373,76 @@ export const listArtists = (input: {
 }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const { clause } = yield* sortClause(ARTIST_SORTS, input.sort, "name", "a.id");
+    const { key, clause } = yield* sortClause(ARTIST_SORTS, input.sort, "name", "a.id");
+    const needsCountsForSort =
+      key === "trackCount" ||
+      key === "-trackCount" ||
+      key === "albumCount" ||
+      key === "-albumCount";
+
+    if (input.q === undefined && !needsCountsForSort) {
+      const page = yield* sql<ArtistBaseRow>`
+        SELECT a.id, a.name, a.sort_name, a.mbid, a.image_id, a.added_at
+        FROM artists a
+        ORDER BY ${sql.unsafe(clause)}
+        LIMIT ${input.limit} OFFSET ${input.offset}`;
+      const total =
+        page.length < input.limit && input.offset === 0
+          ? page.length
+          : ((yield* sql<{ total: number }>`SELECT COUNT(*) AS total FROM artists`)[0]?.total ?? 0);
+      const counts = yield* artistCountsFor(page.map((row) => row.id));
+      return {
+        items: page.map((row) => {
+          const stat = counts.get(row.id);
+          return toArtist({
+            ...row,
+            track_count: stat?.trackCount ?? 0,
+            album_count: stat?.albumCount ?? 0,
+          });
+        }),
+        total,
+        limit: input.limit,
+        offset: input.offset,
+      } satisfies ListResult<ArtistDto>;
+    }
+
+    if (!needsCountsForSort && input.q !== undefined) {
+      const needle = normalize(input.q);
+      const rows = yield* sql<ArtistBaseRow>`
+        SELECT a.id, a.name, a.sort_name, a.mbid, a.image_id, a.added_at
+        FROM artists a
+        ORDER BY ${sql.unsafe(clause)}`;
+      const filtered = rows.filter((row) => normalize(row.name).includes(needle));
+      const page = filtered.slice(input.offset, input.offset + input.limit);
+      const counts = yield* artistCountsFor(page.map((row) => row.id));
+      return {
+        items: page.map((row) => {
+          const stat = counts.get(row.id);
+          return toArtist({
+            ...row,
+            track_count: stat?.trackCount ?? 0,
+            album_count: stat?.albumCount ?? 0,
+          });
+        }),
+        total: filtered.length,
+        limit: input.limit,
+        offset: input.offset,
+      } satisfies ListResult<ArtistDto>;
+    }
+
     const rows = yield* sql<ArtistRow>`
       SELECT a.id, a.name, a.sort_name, a.mbid, a.image_id, a.added_at,
-        (SELECT COUNT(DISTINCT ta.track_id) FROM track_artists ta WHERE ta.artist_id = a.id) AS track_count,
-        (SELECT COUNT(DISTINCT aa.album_id) FROM album_artists aa WHERE aa.artist_id = a.id) AS album_count
+        COALESCE(tc.total, 0) AS track_count,
+        COALESCE(ac.total, 0) AS album_count
       FROM artists a
+      LEFT JOIN (SELECT artist_id, COUNT(DISTINCT track_id) AS total FROM track_artists GROUP BY artist_id) tc
+        ON tc.artist_id = a.id
+      LEFT JOIN (SELECT artist_id, COUNT(DISTINCT album_id) AS total FROM album_artists GROUP BY artist_id) ac
+        ON ac.artist_id = a.id
       ORDER BY ${sql.unsafe(clause)}`;
+    const needle = input.q === undefined ? null : normalize(input.q);
     const filtered =
-      input.q === undefined
-        ? rows
-        : rows.filter((row) => normalize(row.name).includes(normalize(input.q ?? "")));
+      needle === null ? rows : rows.filter((row) => normalize(row.name).includes(needle));
     return {
       items: filtered.slice(input.offset, input.offset + input.limit).map(toArtist),
       total: filtered.length,
@@ -349,22 +477,106 @@ export const listAlbums = (input: {
 }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const { clause } = yield* sortClause(ALBUM_SORTS, input.sort, "-addedAt", "al.id");
-    const rows = yield* sql<AlbumRow>`
-      SELECT al.id, al.title, al.sort_title, al.year, al.release_date, al.release_type,
+    const { key, clause } = yield* sortClause(ALBUM_SORTS, input.sort, "-addedAt", "al.id");
+    const needsDurationForSort = key === "durationMs" || key === "-durationMs";
+    const conditions: Array<string> = [];
+    const params: Array<unknown> = [];
+    if (input.artistId !== undefined) {
+      conditions.push(
+        "EXISTS (SELECT 1 FROM album_artists aa WHERE aa.album_id = al.id AND aa.artist_id = ?)",
+      );
+      params.push(input.artistId);
+    }
+    if (input.year !== undefined) {
+      conditions.push("al.year = ?");
+      params.push(input.year);
+    }
+    if (input.releaseType !== undefined) {
+      conditions.push("al.release_type = ?");
+      params.push(input.releaseType);
+    }
+    const whereSql = conditions.length === 0 ? "" : `WHERE ${conditions.join(" AND ")}`;
+
+    if (input.q === undefined && !needsDurationForSort) {
+      const page = yield* sql.unsafe<AlbumBaseRow>(
+        `SELECT al.id, al.title, al.sort_title, al.year, al.release_date, al.release_type,
+          al.mbid, al.cover_id, al.added_at
+         FROM albums al
+         ${whereSql}
+         ORDER BY ${clause}
+         LIMIT ? OFFSET ?`,
+        [...params, input.limit, input.offset],
+      );
+      const total =
+        page.length < input.limit && input.offset === 0
+          ? page.length
+          : ((yield* sql.unsafe<{ total: number }>(
+              `SELECT COUNT(*) AS total FROM albums al ${whereSql}`,
+              params,
+            ))[0]?.total ?? 0);
+      const pageIds = page.map((row) => row.id);
+      const stats = yield* albumStatsFor(pageIds);
+      const artists = yield* artistsForAlbums(pageIds);
+      return {
+        items: page.map((row) => {
+          const stat = stats.get(row.id);
+          return toAlbum(
+            { ...row, track_count: stat?.trackCount ?? 0, duration_ms: stat?.durationMs ?? 0 },
+            artists.get(row.id) ?? [],
+          );
+        }),
+        total,
+        limit: input.limit,
+        offset: input.offset,
+      } satisfies ListResult<AlbumDto>;
+    }
+
+    if (!needsDurationForSort && input.q !== undefined) {
+      const needle = normalize(input.q);
+      const rows = yield* sql.unsafe<AlbumBaseRow>(
+        `SELECT al.id, al.title, al.sort_title, al.year, al.release_date, al.release_type,
+          al.mbid, al.cover_id, al.added_at
+         FROM albums al
+         ${whereSql}
+         ORDER BY ${clause}`,
+        params,
+      );
+      const filtered = rows.filter((row) => normalize(row.title).includes(needle));
+      const page = filtered.slice(input.offset, input.offset + input.limit);
+      const pageIds = page.map((row) => row.id);
+      const stats = yield* albumStatsFor(pageIds);
+      const artists = yield* artistsForAlbums(pageIds);
+      return {
+        items: page.map((row) => {
+          const stat = stats.get(row.id);
+          return toAlbum(
+            { ...row, track_count: stat?.trackCount ?? 0, duration_ms: stat?.durationMs ?? 0 },
+            artists.get(row.id) ?? [],
+          );
+        }),
+        total: filtered.length,
+        limit: input.limit,
+        offset: input.offset,
+      } satisfies ListResult<AlbumDto>;
+    }
+
+    const rows = yield* sql.unsafe<AlbumRow>(
+      `SELECT al.id, al.title, al.sort_title, al.year, al.release_date, al.release_type,
         al.mbid, al.cover_id, al.added_at,
-        (SELECT COUNT(*) FROM tracks t WHERE t.album_id = al.id) AS track_count,
-        (SELECT COALESCE(SUM(t.duration_ms), 0) FROM tracks t WHERE t.album_id = al.id) AS duration_ms
-      FROM albums al
-      WHERE (${input.artistId ?? null} IS NULL OR EXISTS (
-          SELECT 1 FROM album_artists aa WHERE aa.album_id = al.id AND aa.artist_id = ${input.artistId ?? null}))
-        AND (${input.year ?? null} IS NULL OR al.year = ${input.year ?? null})
-        AND (${input.releaseType ?? null} IS NULL OR al.release_type = ${input.releaseType ?? null})
-      ORDER BY ${sql.unsafe(clause)}`;
+        COALESCE(ts.track_count, 0) AS track_count,
+        COALESCE(ts.duration_ms, 0) AS duration_ms
+       FROM albums al
+       LEFT JOIN (
+         SELECT album_id, COUNT(*) AS track_count, COALESCE(SUM(duration_ms), 0) AS duration_ms
+         FROM tracks GROUP BY album_id
+       ) ts ON ts.album_id = al.id
+       ${whereSql}
+       ORDER BY ${clause}`,
+      params,
+    );
+    const needle = input.q === undefined ? null : normalize(input.q);
     const filtered =
-      input.q === undefined
-        ? rows
-        : rows.filter((row) => normalize(row.title).includes(normalize(input.q ?? "")));
+      needle === null ? rows : rows.filter((row) => normalize(row.title).includes(needle));
     const page = filtered.slice(input.offset, input.offset + input.limit);
     const artists = yield* artistsForAlbums(page.map((row) => row.id));
     return {
@@ -431,54 +643,74 @@ const queryTracks = (input: {
     if (input.q !== undefined && fts === null) {
       return { items: [], total: 0, limit: input.limit, offset: input.offset };
     }
-    const rows = yield* sql<TrackRow>`
-      SELECT t.id, t.title, t.album_id, COALESCE(al.title, '') AS album_title, al.cover_id AS cover_id,
+    const conditions: Array<string> = [];
+    const whereParams: Array<unknown> = [];
+    if (input.trackId !== undefined) {
+      conditions.push("t.id = ?");
+      whereParams.push(input.trackId);
+    }
+    if (input.albumId !== undefined) {
+      conditions.push("t.album_id = ?");
+      whereParams.push(input.albumId);
+    }
+    if (input.artistId !== undefined) {
+      conditions.push(
+        "EXISTS (SELECT 1 FROM track_artists ta WHERE ta.track_id = t.id AND ta.artist_id = ?)",
+      );
+      whereParams.push(input.artistId);
+    }
+    if (input.tagId !== undefined) {
+      conditions.push(`t.id IN (
+        SELECT tt.track_id FROM track_tags tt WHERE tt.tag_id = ?
+        UNION SELECT tr.id FROM tracks tr JOIN album_tags at ON at.album_id = tr.album_id WHERE at.tag_id = ?
+        UNION SELECT tr.id FROM tracks tr JOIN track_artists ta ON ta.track_id = tr.id
+          JOIN artist_tags at2 ON at2.artist_id = ta.artist_id WHERE at2.tag_id = ?)`);
+      whereParams.push(input.tagId, input.tagId, input.tagId);
+    }
+    if (fts !== null) {
+      conditions.push("t.rowid IN (SELECT rowid FROM tracks_fts WHERE tracks_fts MATCH ?)");
+      whereParams.push(fts);
+    }
+    const whereSql = conditions.length === 0 ? "" : `WHERE ${conditions.join(" AND ")}`;
+
+    const rows = yield* sql.unsafe<TrackRow>(
+      `SELECT t.id, t.title, t.album_id, COALESCE(al.title, '') AS album_title, al.cover_id AS cover_id,
         t.track_no, t.disc_no, t.duration_ms, t.added_at, t.release_date, t.isrc, t.mbid,
         t.path, t.format, t.bit_rate, t.sample_rate, t.channels, t.loudness_lufs, t.loudness_peak_db, t.size_bytes, t.explicit,
         t.version,
-        EXISTS (SELECT 1 FROM track_favorites tf WHERE tf.track_id = t.id AND tf.user_id = ${input.userId}) AS favorite,
-        (SELECT COUNT(*) FROM plays p WHERE p.track_id = t.id AND p.user_id = ${input.userId}) AS play_count,
-        (SELECT MAX(p.played_at) FROM plays p WHERE p.track_id = t.id AND p.user_id = ${input.userId}) AS last_played_at
+        EXISTS (SELECT 1 FROM track_favorites tf WHERE tf.track_id = t.id AND tf.user_id = ?) AS favorite,
+        (SELECT COUNT(*) FROM plays p WHERE p.user_id = ? AND p.track_id = t.id) AS play_count,
+        (SELECT MAX(p.played_at) FROM plays p WHERE p.user_id = ? AND p.track_id = t.id) AS last_played_at
       FROM tracks t LEFT JOIN albums al ON al.id = t.album_id
-      WHERE (${input.trackId ?? null} IS NULL OR t.id = ${input.trackId ?? null})
-        AND (${input.albumId ?? null} IS NULL OR t.album_id = ${input.albumId ?? null})
-        AND (${input.artistId ?? null} IS NULL OR EXISTS (
-          SELECT 1 FROM track_artists ta WHERE ta.track_id = t.id AND ta.artist_id = ${input.artistId ?? null}))
-        AND (${input.tagId ?? null} IS NULL OR t.id IN (
-          SELECT tt.track_id FROM track_tags tt WHERE tt.tag_id = ${input.tagId ?? null}
-          UNION SELECT tr.id FROM tracks tr JOIN album_tags at ON at.album_id = tr.album_id WHERE at.tag_id = ${input.tagId ?? null}
-          UNION SELECT tr.id FROM tracks tr JOIN track_artists ta ON ta.track_id = tr.id
-            JOIN artist_tags at2 ON at2.artist_id = ta.artist_id WHERE at2.tag_id = ${input.tagId ?? null}))
-        AND (${fts ?? null} IS NULL OR t.rowid IN (
-          SELECT rowid FROM tracks_fts WHERE tracks_fts MATCH ${fts ?? ""}))
-      ORDER BY ${sql.unsafe(clause)}
-      LIMIT ${input.limit} OFFSET ${input.offset}`;
-    const total = yield* sql<{ total: number }>`
-      SELECT COUNT(*) AS total FROM tracks t
-      LEFT JOIN albums al ON al.id = t.album_id
-      WHERE (${input.trackId ?? null} IS NULL OR t.id = ${input.trackId ?? null})
-        AND (${input.albumId ?? null} IS NULL OR t.album_id = ${input.albumId ?? null})
-        AND (${input.artistId ?? null} IS NULL OR EXISTS (
-          SELECT 1 FROM track_artists ta WHERE ta.track_id = t.id AND ta.artist_id = ${input.artistId ?? null}))
-        AND (${input.tagId ?? null} IS NULL OR t.id IN (
-          SELECT tt.track_id FROM track_tags tt WHERE tt.tag_id = ${input.tagId ?? null}
-          UNION SELECT tr.id FROM tracks tr JOIN album_tags at ON at.album_id = tr.album_id WHERE at.tag_id = ${input.tagId ?? null}
-          UNION SELECT tr.id FROM tracks tr JOIN track_artists ta ON ta.track_id = tr.id
-            JOIN artist_tags at2 ON at2.artist_id = ta.artist_id WHERE at2.tag_id = ${input.tagId ?? null}))
-        AND (${fts ?? null} IS NULL OR t.rowid IN (
-          SELECT rowid FROM tracks_fts WHERE tracks_fts MATCH ${fts ?? ""}))`;
-    const artists = yield* artistsForTracks(rows.map((row) => row.id));
-    const effectiveTags = yield* effectiveAssertionsForTracks(rows.map((row) => row.id));
+      ${whereSql}
+      ORDER BY ${clause}
+      LIMIT ? OFFSET ?`,
+      [input.userId, input.userId, input.userId, ...whereParams, input.limit, input.offset],
+    );
+    const totalCount =
+      rows.length < input.limit && input.offset === 0
+        ? rows.length
+        : ((yield* sql.unsafe<{ total: number }>(
+            `SELECT COUNT(*) AS total FROM tracks t ${whereSql}`,
+            whereParams,
+          ))[0]?.total ?? 0);
+    if (rows.length === 0) {
+      return {
+        items: [],
+        total: totalCount,
+        limit: input.limit,
+        offset: input.offset,
+      } satisfies ListResult<TrackDto>;
+    }
+    const rowIds = rows.map((row) => row.id);
+    const artists = yield* artistsForTracks(rowIds);
+    const effectiveTags = yield* effectiveAssertionsForTracks(rowIds);
     return {
-      items: rows.map((row) =>
-        toTrack(
-          row,
-          artists.get(row.id) ?? [],
-          effectiveTags.get(row.id) ?? [],
-          effectiveVersionOf(effectiveTags.get(row.id) ?? []),
-        ),
-      ),
-      total: total[0]?.total ?? 0,
+      items: rows.map((row) => {
+        const trackTags = effectiveTags.get(row.id) ?? [];
+        return toTrack(row, artists.get(row.id) ?? [], trackTags, effectiveVersionOf(trackTags));
+      }),
+      total: totalCount,
       limit: input.limit,
       offset: input.offset,
     } satisfies ListResult<TrackDto>;
@@ -497,18 +729,8 @@ export const listTracks = (input: {
 
 export const getTrack = (trackId: string, userId: string) =>
   Effect.gen(function* () {
-    const result = yield* queryTracks({
-      trackId,
-      q: undefined,
-      albumId: undefined,
-      artistId: undefined,
-      tagId: undefined,
-      sort: undefined,
-      limit: 1,
-      offset: 0,
-      userId,
-    });
-    const found = result.items[0];
+    const items = yield* tracksByIds([trackId], userId);
+    const found = items[0];
     if (found === undefined) {
       return yield* Effect.fail(httpError(404, "track_not_found", "Unknown track"));
     }
@@ -575,26 +797,36 @@ export const existsTrack = (id: string) =>
 
 export const libraryStats = Effect.fn("Library.stats")(function* (userId: string) {
   const sql = yield* SqlClient.SqlClient;
-  const tracks = yield* sql<{ total: number; bytes: number; duration: number }>`
-    SELECT COUNT(*) AS total, COALESCE(SUM(size_bytes), 0) AS bytes,
-           COALESCE(SUM(duration_ms), 0) AS duration FROM tracks`;
-  const albums = yield* sql<{ total: number }>`SELECT COUNT(*) AS total FROM albums`;
-  const artists = yield* sql<{ total: number }>`SELECT COUNT(*) AS total FROM artists`;
-  const tags = yield* sql<{ total: number }>`SELECT COUNT(*) AS total FROM tags`;
-  const playlists = yield* sql<{ total: number }>`
-    SELECT COUNT(*) AS total FROM playlists WHERE owner_id = ${userId}`;
-  const scans = yield* sql<{ finished_at: string | null }>`
-    SELECT finished_at FROM jobs WHERE kind = 'scan' AND state = 'succeeded'
-    ORDER BY finished_at DESC LIMIT 1`;
+  const rows = yield* sql<{
+    tracks: number;
+    bytes: number;
+    duration: number;
+    albums: number;
+    artists: number;
+    tags: number;
+    playlists: number;
+    last_scan_at: string | null;
+  }>`
+    SELECT
+      (SELECT COUNT(*) FROM tracks) AS tracks,
+      (SELECT COALESCE(SUM(size_bytes), 0) FROM tracks) AS bytes,
+      (SELECT COALESCE(SUM(duration_ms), 0) FROM tracks) AS duration,
+      (SELECT COUNT(*) FROM albums) AS albums,
+      (SELECT COUNT(*) FROM artists) AS artists,
+      (SELECT COUNT(*) FROM tags) AS tags,
+      (SELECT COUNT(*) FROM playlists WHERE owner_id = ${userId}) AS playlists,
+      (SELECT finished_at FROM jobs WHERE kind = 'scan' AND state = 'succeeded'
+        ORDER BY finished_at DESC LIMIT 1) AS last_scan_at`;
+  const row = rows[0];
   return {
-    tracks: tracks[0]?.total ?? 0,
-    albums: albums[0]?.total ?? 0,
-    artists: artists[0]?.total ?? 0,
-    tags: tags[0]?.total ?? 0,
-    playlists: playlists[0]?.total ?? 0,
-    totalBytes: tracks[0]?.bytes ?? 0,
-    totalDurationMs: tracks[0]?.duration ?? 0,
-    lastScanAt: scans[0]?.finished_at ?? null,
+    tracks: row?.tracks ?? 0,
+    albums: row?.albums ?? 0,
+    artists: row?.artists ?? 0,
+    tags: row?.tags ?? 0,
+    playlists: row?.playlists ?? 0,
+    totalBytes: row?.bytes ?? 0,
+    totalDurationMs: row?.duration ?? 0,
+    lastScanAt: row?.last_scan_at ?? null,
   };
 });
 

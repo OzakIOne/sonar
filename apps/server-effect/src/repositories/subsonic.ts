@@ -15,19 +15,6 @@ export type AlbumListOrder =
   | "yearAscending"
   | "yearDescending";
 
-const ALBUM_ORDERS: Record<AlbumListOrder, string> = {
-  newest: "added_at DESC, id ASC",
-  random: "RANDOM()",
-  frequent: "play_count DESC, last_played DESC, id ASC",
-  recent: "last_played DESC, id ASC",
-  name: "sort_title COLLATE NOCASE ASC, id ASC",
-  artist: "artist_sort COLLATE NOCASE ASC, sort_title COLLATE NOCASE ASC, id ASC",
-  starred: "starred_at DESC, id ASC",
-  highest: "user_rating DESC, rated_at DESC, id ASC",
-  yearAscending: "year ASC, sort_title COLLATE NOCASE ASC, id ASC",
-  yearDescending: "year DESC, sort_title COLLATE NOCASE ASC, id ASC",
-};
-
 const IdRow = Schema.Struct({ id: Schema.String });
 
 const genreTracksFor = (sql: SqlClient.SqlClient, tagId: string | null) => sql`
@@ -52,36 +39,103 @@ export const albumIdsForList = Effect.fn("SubsonicRepository.albumIdsForList")(f
       : (yield* sql<{ album_id: string }>`
           SELECT DISTINCT album_id FROM tracks
           WHERE id IN (${genreTracksFor(sql, input.genreTagId)})`).map((row) => row.album_id);
-  const playedOnly = input.order === "frequent" || input.order === "recent" ? 1 : 0;
-  const starredOnly = input.order === "starred" ? 1 : 0;
-  const ratedOnly = input.order === "highest" ? 1 : 0;
-  const low = input.years === null ? null : Math.min(input.years.from, input.years.to);
-  const high = input.years === null ? null : Math.max(input.years.from, input.years.to);
-  const rows = yield* sql`
-    SELECT id FROM (
-      SELECT al.id, al.added_at, al.sort_title, al.year,
-        (SELECT MIN(a.sort_name) FROM album_artists aa JOIN artists a ON a.id = aa.artist_id
-          WHERE aa.album_id = al.id) AS artist_sort,
-        (SELECT COUNT(*) FROM plays p JOIN tracks t ON t.id = p.track_id
-          WHERE t.album_id = al.id AND p.user_id = ${input.userId}) AS play_count,
-        (SELECT MAX(p.played_at) FROM plays p JOIN tracks t ON t.id = p.track_id
-          WHERE t.album_id = al.id AND p.user_id = ${input.userId}) AS last_played,
-        (SELECT s.created_at FROM album_stars s
-          WHERE s.album_id = al.id AND s.user_id = ${input.userId}) AS starred_at,
-        (SELECT r.rating FROM album_ratings r
-          WHERE r.album_id = al.id AND r.user_id = ${input.userId}) AS user_rating,
-        (SELECT r.updated_at FROM album_ratings r
-          WHERE r.album_id = al.id AND r.user_id = ${input.userId}) AS rated_at
-      FROM albums al
-      WHERE (${low} IS NULL OR al.year BETWEEN ${low} AND ${high})
-        AND (${genreAlbumIds === null ? null : 1} IS NULL
-          OR al.id IN (SELECT value FROM json_each(${JSON.stringify(genreAlbumIds ?? [])})))
-    )
-    WHERE (${playedOnly} = 0 OR play_count > 0)
-      AND (${starredOnly} = 0 OR starred_at IS NOT NULL)
-      AND (${ratedOnly} = 0 OR user_rating IS NOT NULL)
-    ORDER BY ${sql.unsafe(ALBUM_ORDERS[input.order])}
-    LIMIT ${input.size} OFFSET ${input.offset}`;
+  if (genreAlbumIds !== null && genreAlbumIds.length === 0) return [];
+
+  const conditions: Array<string> = [];
+  const params: Array<unknown> = [];
+  if (input.years !== null) {
+    const low = Math.min(input.years.from, input.years.to);
+    const high = Math.max(input.years.from, input.years.to);
+    conditions.push("al.year BETWEEN ? AND ?");
+    params.push(low, high);
+  }
+  if (genreAlbumIds !== null) {
+    conditions.push("al.id IN (SELECT value FROM json_each(?))");
+    params.push(JSON.stringify(genreAlbumIds));
+  }
+  const whereSql = conditions.length === 0 ? "" : `WHERE ${conditions.join(" AND ")}`;
+
+  if (
+    input.order === "newest" ||
+    input.order === "random" ||
+    input.order === "name" ||
+    input.order === "yearAscending" ||
+    input.order === "yearDescending"
+  ) {
+    const orderSql =
+      input.order === "newest"
+        ? "al.added_at DESC, al.id ASC"
+        : input.order === "random"
+          ? "RANDOM()"
+          : input.order === "name"
+            ? "al.sort_title COLLATE NOCASE ASC, al.id ASC"
+            : input.order === "yearAscending"
+              ? "al.year ASC, al.sort_title COLLATE NOCASE ASC, al.id ASC"
+              : "al.year DESC, al.sort_title COLLATE NOCASE ASC, al.id ASC";
+    const rows = yield* sql.unsafe(
+      `SELECT al.id FROM albums al ${whereSql} ORDER BY ${orderSql} LIMIT ? OFFSET ?`,
+      [...params, input.size, input.offset],
+    );
+    return (yield* decodeRows(IdRow, rows)).map((row) => row.id);
+  }
+
+  if (input.order === "starred") {
+    const rows = yield* sql.unsafe(
+      `SELECT al.id FROM album_stars s
+       JOIN albums al ON al.id = s.album_id
+       WHERE s.user_id = ?${conditions.length === 0 ? "" : ` AND ${conditions.join(" AND ")}`}
+       ORDER BY s.created_at DESC, al.id ASC
+       LIMIT ? OFFSET ?`,
+      [input.userId, ...params, input.size, input.offset],
+    );
+    return (yield* decodeRows(IdRow, rows)).map((row) => row.id);
+  }
+
+  if (input.order === "highest") {
+    const rows = yield* sql.unsafe(
+      `SELECT al.id FROM album_ratings r
+       JOIN albums al ON al.id = r.album_id
+       WHERE r.user_id = ?${conditions.length === 0 ? "" : ` AND ${conditions.join(" AND ")}`}
+       ORDER BY r.rating DESC, r.updated_at DESC, al.id ASC
+       LIMIT ? OFFSET ?`,
+      [input.userId, ...params, input.size, input.offset],
+    );
+    return (yield* decodeRows(IdRow, rows)).map((row) => row.id);
+  }
+
+  if (input.order === "frequent" || input.order === "recent") {
+    const orderSql =
+      input.order === "frequent"
+        ? "ps.play_count DESC, ps.last_played DESC, al.id ASC"
+        : "ps.last_played DESC, al.id ASC";
+    const rows = yield* sql.unsafe(
+      `WITH play_stats AS (
+         SELECT t.album_id, COUNT(*) AS play_count, MAX(p.played_at) AS last_played
+         FROM plays p
+         JOIN tracks t ON t.id = p.track_id
+         WHERE p.user_id = ? AND t.album_id IS NOT NULL
+         GROUP BY t.album_id
+       )
+       SELECT al.id FROM play_stats ps
+       JOIN albums al ON al.id = ps.album_id
+       ${whereSql}
+       ORDER BY ${orderSql}
+       LIMIT ? OFFSET ?`,
+      [input.userId, ...params, input.size, input.offset],
+    );
+    return (yield* decodeRows(IdRow, rows)).map((row) => row.id);
+  }
+
+  const rows = yield* sql.unsafe(
+    `SELECT al.id FROM albums al
+     ${whereSql}
+     ORDER BY
+       (SELECT MIN(a.sort_name) FROM album_artists aa JOIN artists a ON a.id = aa.artist_id WHERE aa.album_id = al.id) COLLATE NOCASE ASC,
+       al.sort_title COLLATE NOCASE ASC,
+       al.id ASC
+     LIMIT ? OFFSET ?`,
+    [...params, input.size, input.offset],
+  );
   return (yield* decodeRows(IdRow, rows)).map((row) => row.id);
 });
 
@@ -263,40 +317,49 @@ export const genreTrackIds = Effect.fn("SubsonicRepository.genreTrackIds")(funct
   return (yield* decodeRows(IdRow, rows)).map((row) => row.id);
 });
 
-const GenreRowSchema = Schema.Struct({
-  id: Schema.String,
+const GenreSummaryRowSchema = Schema.Struct({
   name: Schema.String,
-});
-
-const GenreCountRowSchema = Schema.Struct({
   song_count: Schema.Number,
   album_count: Schema.Number,
 });
 
 export const listGenres = Effect.fn("SubsonicRepository.listGenres")(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const tags = yield* decodeRows(
-    GenreRowSchema,
+  const rows = yield* decodeRows(
+    GenreSummaryRowSchema,
     yield* sql`
-      SELECT t.id, t.name FROM tags t JOIN facets f ON f.id = t.facet_id
-      WHERE f.key = 'genre' AND t.hidden = 0
-      ORDER BY t.name COLLATE NOCASE ASC`,
+      WITH genre_tags AS MATERIALIZED (
+        SELECT t.id, t.name FROM tags t JOIN facets f ON f.id = t.facet_id
+        WHERE f.key = 'genre' AND t.hidden = 0
+      ),
+      genre_track_pairs AS (
+        SELECT gt.id AS tag_id, tt.track_id
+        FROM genre_tags gt JOIN track_tags tt ON tt.tag_id = gt.id
+        UNION
+        SELECT gt.id AS tag_id, tr.id AS track_id
+        FROM genre_tags gt
+        JOIN album_tags at ON at.tag_id = gt.id
+        JOIN tracks tr ON tr.album_id = at.album_id
+        UNION
+        SELECT gt.id AS tag_id, ta.track_id
+        FROM genre_tags gt
+        JOIN artist_tags at2 ON at2.tag_id = gt.id
+        JOIN track_artists ta ON ta.artist_id = at2.artist_id
+      )
+      SELECT gt.name,
+        COUNT(tr.id) AS song_count,
+        COUNT(DISTINCT tr.album_id) AS album_count
+      FROM genre_tags gt
+      LEFT JOIN genre_track_pairs gtp ON gtp.tag_id = gt.id
+      LEFT JOIN tracks tr ON tr.id = gtp.track_id
+      GROUP BY gt.id, gt.name
+      ORDER BY gt.name COLLATE NOCASE ASC`,
   );
-  return yield* Effect.forEach(tags, (tag) =>
-    Effect.gen(function* () {
-      const counts = yield* decodeRowOption(
-        GenreCountRowSchema,
-        (yield* sql`
-          SELECT COUNT(*) AS song_count, COUNT(DISTINCT album_id) AS album_count
-          FROM tracks WHERE id IN (${genreTracksFor(sql, tag.id)})`)[0],
-      );
-      return {
-        name: tag.name,
-        songCount: Option.isSome(counts) ? counts.value.song_count : 0,
-        albumCount: Option.isSome(counts) ? counts.value.album_count : 0,
-      };
-    }),
-  );
+  return rows.map((row) => ({
+    name: row.name,
+    songCount: row.song_count,
+    albumCount: row.album_count,
+  }));
 });
 
 export const findGenreTagId = Effect.fn("SubsonicRepository.findGenreTagId")(function* (
@@ -505,7 +568,7 @@ export const similarArtistIds = Effect.fn("SubsonicRepository.similarArtistIds")
   if (input.count <= 0) return [];
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql`
-    WITH seed_tags AS (
+    WITH seed_tags AS MATERIALIZED (
       SELECT tag_id FROM artist_tags WHERE artist_id = ${input.artistId}
       UNION
       SELECT at.tag_id FROM album_tags at
@@ -517,18 +580,21 @@ export const similarArtistIds = Effect.fn("SubsonicRepository.similarArtistIds")
       WHERE ta.artist_id = ${input.artistId}
     ),
     candidate_tags AS (
-      SELECT artist_id, tag_id FROM artist_tags WHERE artist_id <> ${input.artistId}
+      SELECT art.artist_id, art.tag_id FROM seed_tags st
+      JOIN artist_tags art ON art.tag_id = st.tag_id
+      WHERE art.artist_id <> ${input.artistId}
       UNION
-      SELECT aa.artist_id, at.tag_id FROM album_tags at
+      SELECT aa.artist_id, at.tag_id FROM seed_tags st
+      JOIN album_tags at ON at.tag_id = st.tag_id
       JOIN album_artists aa ON aa.album_id = at.album_id
       WHERE aa.artist_id <> ${input.artistId}
       UNION
-      SELECT ta.artist_id, tt.tag_id FROM track_tags tt
+      SELECT ta.artist_id, tt.tag_id FROM seed_tags st
+      JOIN track_tags tt ON tt.tag_id = st.tag_id
       JOIN track_artists ta ON ta.track_id = tt.track_id
       WHERE ta.artist_id <> ${input.artistId}
     )
     SELECT a.id FROM candidate_tags ct
-    JOIN seed_tags st ON st.tag_id = ct.tag_id
     JOIN artists a ON a.id = ct.artist_id
     GROUP BY a.id, a.name
     ORDER BY COUNT(DISTINCT ct.tag_id) DESC, a.name COLLATE NOCASE ASC, a.id ASC

@@ -1,6 +1,9 @@
+import { FileSystem } from "effect";
 import { HttpServerResponse } from "effect/http";
 import { Effect } from "effect";
 import { parseRange } from "./ranges.ts";
+
+const STREAM_CHUNK_SIZE = 256 * 1024;
 
 const etagMatches = (header: string | undefined, etag: string): boolean => {
   if (header === undefined) return false;
@@ -24,6 +27,7 @@ export interface ServeFileOptions {
 
 export const serveFile = (options: ServeFileOptions) =>
   Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
     const baseHeaders: Record<string, string> = {
       etag: options.etag,
       "accept-ranges": "bytes",
@@ -55,14 +59,19 @@ export const serveFile = (options: ServeFileOptions) =>
             headers: { ...headers, "content-type": options.contentType },
           });
         }
-        const partialResponse = yield* HttpServerResponse.file(options.path, {
-          offset: range.start,
-          bytesToRead: length,
-          contentType: options.contentType,
-          status: 206,
-          headers,
-        });
-        return HttpServerResponse.setHeader(partialResponse, "etag", options.etag);
+        return HttpServerResponse.stream(
+          fs.stream(options.path, {
+            offset: range.start,
+            bytesToRead: length,
+            chunkSize: STREAM_CHUNK_SIZE,
+          }),
+          {
+            status: 206,
+            contentType: options.contentType,
+            contentLength: length,
+            headers,
+          },
+        );
       }
       case "full": {
         const fullHeaders = { ...baseHeaders, "content-length": String(options.size) };
@@ -72,13 +81,19 @@ export const serveFile = (options: ServeFileOptions) =>
             headers: { ...fullHeaders, "content-type": options.contentType },
           });
         }
-        const fullResponse = yield* HttpServerResponse.file(options.path, {
-          offset: 0,
-          bytesToRead: options.size,
-          contentType: options.contentType,
-          headers: fullHeaders,
-        });
-        return HttpServerResponse.setHeader(fullResponse, "etag", options.etag);
+        return HttpServerResponse.stream(
+          fs.stream(options.path, {
+            offset: 0,
+            bytesToRead: options.size,
+            chunkSize: STREAM_CHUNK_SIZE,
+          }),
+          {
+            status: 200,
+            contentType: options.contentType,
+            contentLength: options.size,
+            headers: fullHeaders,
+          },
+        );
       }
       default: {
         const _exhaustive: never = range;

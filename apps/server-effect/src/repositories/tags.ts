@@ -513,29 +513,52 @@ export const replaceManualAssertions = (
 
 export const facetSummary = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const facets = yield* sql<{ key: string; value_type: string; multiple: number }>`
-    SELECT key, value_type, multiple FROM facets ORDER BY key`;
-  return yield* Effect.forEach(facets, (facet) =>
-    Effect.gen(function* () {
-      const counts = yield* sql<{ total: number }>`
-        SELECT COUNT(*) AS total FROM tags t JOIN facets f ON f.id = t.facet_id WHERE f.key = ${facet.key}`;
-      const values = yield* sql<{ id: string; name: string; total: number }>`
-        SELECT t.id, t.name, (
-          (SELECT COUNT(*) FROM track_tags tt WHERE tt.tag_id = t.id) +
-          (SELECT COUNT(*) FROM album_tags at2 WHERE at2.tag_id = t.id) +
-          (SELECT COUNT(*) FROM artist_tags at3 WHERE at3.tag_id = t.id)
-        ) AS total
-        FROM tags t JOIN facets f ON f.id = t.facet_id
-        WHERE f.key = ${facet.key} ORDER BY t.name COLLATE NOCASE LIMIT 200`;
-      return {
-        name: facet.key,
-        valueType: facet.value_type,
-        multiValued: facet.multiple === 1,
-        tagCount: counts[0]?.total ?? 0,
-        values: values.map((value) => ({ value: value.name, count: value.total, tagId: value.id })),
-      };
-    }),
-  );
+  const facets = yield* sql<{ id: string; key: string; value_type: string; multiple: number }>`
+    SELECT id, key, value_type, multiple FROM facets ORDER BY key`;
+  const tagRows = yield* sql<{
+    facet_id: string;
+    id: string;
+    name: string;
+    total: number;
+  }>`
+    WITH counts AS (
+      SELECT tag_id, COUNT(*) AS total FROM (
+        SELECT tag_id FROM track_tags
+        UNION ALL
+        SELECT tag_id FROM album_tags
+        UNION ALL
+        SELECT tag_id FROM artist_tags
+      )
+      GROUP BY tag_id
+    )
+    SELECT t.facet_id, t.id, t.name, COALESCE(c.total, 0) AS total
+    FROM tags t
+    LEFT JOIN counts c ON c.tag_id = t.id
+    ORDER BY t.facet_id, t.name COLLATE NOCASE`;
+  const byFacet = new Map<
+    string,
+    Array<{ readonly value: string; readonly count: number; readonly tagId: string }>
+  >();
+  const totalByFacet = new Map<string, number>();
+  for (const row of tagRows) {
+    const count = (totalByFacet.get(row.facet_id) ?? 0) + 1;
+    totalByFacet.set(row.facet_id, count);
+    let list = byFacet.get(row.facet_id);
+    if (list === undefined) {
+      list = [];
+      byFacet.set(row.facet_id, list);
+    }
+    if (list.length < 200) {
+      list.push({ value: row.name, count: row.total, tagId: row.id });
+    }
+  }
+  return facets.map((facet) => ({
+    name: facet.key,
+    valueType: facet.value_type,
+    multiValued: facet.multiple === 1,
+    tagCount: totalByFacet.get(facet.id) ?? 0,
+    values: byFacet.get(facet.id) ?? [],
+  }));
 });
 
 export const bulkTag = (input: {
@@ -606,42 +629,38 @@ export const effectiveAssertionsForTracks = (trackIds: ReadonlyArray<string>) =>
     const sql = yield* SqlClient.SqlClient;
     const json = JSON.stringify(trackIds);
 
-    const direct = yield* sql<BulkAssertionRow>`
-      SELECT track_id, tag_id, value_text, value_num, value_date, source FROM track_tags
-      WHERE track_id IN (SELECT value FROM json_each(${json}))`;
-    const albumInherited = yield* sql<BulkAssertionRow>`
+    const combined = yield* sql<
+      BulkAssertionRow & {
+        readonly origin: "track" | "album" | "artist";
+        readonly via_id: string | null;
+      }
+    >`
+      WITH ids(track_id) AS (SELECT value FROM json_each(${json}))
+      SELECT tt.track_id, tt.tag_id, tt.value_text, tt.value_num, tt.value_date, tt.source,
+             'track' AS origin, NULL AS via_id
+      FROM ids JOIN track_tags tt ON tt.track_id = ids.track_id
+      UNION ALL
       SELECT t.id AS track_id, at.tag_id, at.value_text, at.value_num, at.value_date, at.source,
-             t.album_id AS album_id
-      FROM tracks t JOIN album_tags at ON at.album_id = t.album_id
-      WHERE t.id IN (SELECT value FROM json_each(${json}))`;
-    const artistInherited = yield* sql<BulkAssertionRow>`
+             'album' AS origin, t.album_id AS via_id
+      FROM ids JOIN tracks t ON t.id = ids.track_id JOIN album_tags at ON at.album_id = t.album_id
+      UNION ALL
       SELECT ta.track_id, at2.tag_id, at2.value_text, at2.value_num, at2.value_date, at2.source,
-             at2.artist_id AS artist_id
-      FROM track_artists ta JOIN artist_tags at2 ON at2.artist_id = ta.artist_id
-      WHERE ta.track_id IN (SELECT value FROM json_each(${json}))`;
-
-    const tagIds = [
-      ...new Set([...direct, ...albumInherited, ...artistInherited].map((row) => row.tag_id)),
-    ];
-    const tags = yield* loadTags(tagIds);
+             'artist' AS origin, at2.artist_id AS via_id
+      FROM ids JOIN track_artists ta ON ta.track_id = ids.track_id JOIN artist_tags at2 ON at2.artist_id = ta.artist_id`;
 
     for (const trackId of trackIds) result.set(trackId, []);
-    for (const row of direct) {
-      const view = viewFrom(row, tags, null);
-      if (view !== null) result.get(row.track_id)?.push(view);
-    }
-    for (const row of albumInherited) {
-      const albumId = row.album_id ?? "";
-      const view = viewFrom(row, tags, { type: "album", id: albumId });
-      if (view !== null) result.get(row.track_id)?.push(view);
-    }
-    for (const row of artistInherited) {
-      const artistId = row.artist_id ?? "";
-      const view = viewFrom(row, tags, { type: "artist", id: artistId });
+    if (combined.length === 0) return result;
+
+    const tagIds = [...new Set(combined.map((row) => row.tag_id))];
+    const tags = yield* loadTags(tagIds);
+
+    for (const row of combined) {
+      const via = row.origin === "track" ? null : { type: row.origin, id: row.via_id ?? "" };
+      const view = viewFrom(row, tags, via);
       if (view !== null) result.get(row.track_id)?.push(view);
     }
     for (const [trackId, views] of result) {
-      result.set(trackId, [...applyPrecedence(views)]);
+      if (views.length > 1) result.set(trackId, [...applyPrecedence(views)]);
     }
     return result;
   });

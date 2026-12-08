@@ -67,6 +67,21 @@ const evict = (directory: string, maxBytes: number) =>
     }
   });
 
+const ensuredDirectories = new Set<string>();
+const lastUtimesAt = new Map<string, number>();
+const UTIMES_THROTTLE_MS = 60_000;
+const inFlightFfmpeg = new Map<string, Promise<void>>();
+
+const runFfmpegSingleflight = (key: string, run: () => Promise<void>): Promise<void> => {
+  const existing = inFlightFfmpeg.get(key);
+  if (existing !== undefined) return existing;
+  const promise = run().finally(() => {
+    inFlightFfmpeg.delete(key);
+  });
+  inFlightFfmpeg.set(key, promise);
+  return promise;
+};
+
 export const ensureTranscode = Effect.fn("Media.ensureTranscode")(function* (input: {
   readonly trackId: string;
   readonly sourcePath: string;
@@ -79,7 +94,10 @@ export const ensureTranscode = Effect.fn("Media.ensureTranscode")(function* (inp
 }) {
   const fs = yield* FileSystem.FileSystem;
   const directory = join(input.cacheDir, "transcode");
-  yield* fs.makeDirectory(directory, { recursive: true });
+  if (!ensuredDirectories.has(directory)) {
+    yield* fs.makeDirectory(directory, { recursive: true });
+    ensuredDirectories.add(directory);
+  }
   const target = join(
     directory,
     `${input.trackId}-${input.format}-${input.bitrate}.${EXTENSIONS[input.format]}`,
@@ -87,7 +105,12 @@ export const ensureTranscode = Effect.fn("Media.ensureTranscode")(function* (inp
   const exists = yield* fs.exists(target);
   if (exists) {
     const info = yield* fs.stat(target);
-    yield* Effect.result(fs.utimes(target, new Date(), new Date()));
+    const now = Date.now();
+    const prev = lastUtimesAt.get(target) ?? 0;
+    if (now - prev >= UTIMES_THROTTLE_MS) {
+      lastUtimesAt.set(target, now);
+      yield* Effect.result(fs.utimes(target, new Date(now), new Date(now)));
+    }
     return {
       path: target,
       size: Number(info.size),
@@ -102,18 +125,20 @@ export const ensureTranscode = Effect.fn("Media.ensureTranscode")(function* (inp
   const transcoded = yield* Effect.result(
     Effect.tryPromise({
       try: () =>
-        runFfmpeg(input.ffmpegPath, [
-          "-v",
-          "error",
-          "-y",
-          "-i",
-          input.sourcePath,
-          "-vn",
-          ...codec,
-          "-b:a",
-          `${input.bitrate}k`,
-          temporary,
-        ]),
+        runFfmpegSingleflight(`transcode:${target}`, () =>
+          runFfmpeg(input.ffmpegPath, [
+            "-v",
+            "error",
+            "-y",
+            "-i",
+            input.sourcePath,
+            "-vn",
+            ...codec,
+            "-b:a",
+            `${input.bitrate}k`,
+            temporary,
+          ]),
+        ),
       catch: () => httpError(500, "transcode_failed", "ffmpeg could not transcode the track"),
     }),
   );
@@ -121,8 +146,10 @@ export const ensureTranscode = Effect.fn("Media.ensureTranscode")(function* (inp
     yield* Effect.ignore(fs.remove(temporary));
     return yield* Effect.fail(transcoded.failure);
   }
-  yield* fs.rename(temporary, target);
-  yield* evict(directory, input.maxBytes);
+  if (yield* fs.exists(temporary)) {
+    yield* fs.rename(temporary, target);
+    yield* evict(directory, input.maxBytes);
+  }
   const info = yield* fs.stat(target);
   return {
     path: target,

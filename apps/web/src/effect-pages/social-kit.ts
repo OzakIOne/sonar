@@ -27,13 +27,15 @@ const InvitationShareMessage = UiSchema.TaggedEnum({
 const CopyInvitationLink = Command.make(
   "social/CopyInvitationLink",
   { args: { path: Schema.String } },
-  ({ path }) =>
-    Effect.tryPromise(() => navigator.clipboard.writeText(`${window.location.origin}${path}`)).pipe(
+  ({ path }) => {
+    const origin = typeof window === "undefined" ? "" : window.location.origin;
+    return Effect.tryPromise(() => navigator.clipboard.writeText(`${origin}${path}`)).pipe(
       Effect.match({
         onSuccess: () => InvitationShareMessage.CompletedCopy({ copied: true }),
         onFailure: () => InvitationShareMessage.CompletedCopy({ copied: false }),
       }),
-    ),
+    );
+  },
 );
 
 export const InvitationShare = Html.component({

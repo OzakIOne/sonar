@@ -149,6 +149,13 @@ export const slotsFor = (slot: PluginUiSlotName): ReadonlyArray<ResolvedPluginUi
     .entries.filter((entry) => entry.enabled)
     .flatMap((entry) => entry.slots.filter((item) => item.slot === slot));
 
+export const reloadPluginUiFromStorage = (): void => {
+  lastPlugins = [];
+  const disabledIds = readDisabledIds();
+  applyUiStylesToDom([]);
+  registry.set(uiAtom, { entries: [], disabledIds });
+};
+
 export const pluginUi = {
   state: read,
   syncFromPlugins: syncPluginUi,

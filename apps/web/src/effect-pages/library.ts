@@ -148,7 +148,7 @@ const UpdateRecentSearches = Command.make(
     Effect.sync(() => {
       if (!session.isCurrent(scope)) return Component.noop;
       const terms = updateRecentSearches({
-        storage: () => window.localStorage,
+        storage: () => globalThis.localStorage,
         userId: scope.userId,
         action,
       });

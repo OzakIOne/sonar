@@ -118,6 +118,14 @@ export const signUp = async (input: {
   publishAuthChange(me.user);
 };
 
+export const resetSession = (): void => {
+  bootstrap = null;
+  state.set({ user: null, ready: false, version: 0 });
+  syncPluginUi([]);
+};
+
+export const notifyAuthBroadcast = (): Promise<void> => refreshAfterAuthChange();
+
 export const signOut = async (): Promise<void> => {
   const user = state.get().user;
   await api.auth.logout();

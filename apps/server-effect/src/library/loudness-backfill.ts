@@ -23,16 +23,17 @@ const emptySummary = (pending: number): LoudnessBackfillSummary => ({
 });
 
 const measureOne = (candidate: library.LoudnessCandidate) =>
-  Effect.gen(function* () {
-    const measured = yield* measureLoudness(candidate.path);
-    if (measured.loudnessLufs === null) return false;
-    yield* library.setTrackLoudness({
-      trackId: candidate.id,
-      loudnessLufs: measured.loudnessLufs,
-      loudnessPeakDb: measured.loudnessPeakDb,
-    });
-    return true;
-  });
+  measureLoudness(candidate.path).pipe(
+    Effect.map((measured) =>
+      measured.loudnessLufs === null
+        ? null
+        : {
+            trackId: candidate.id,
+            loudnessLufs: measured.loudnessLufs,
+            loudnessPeakDb: measured.loudnessPeakDb,
+          },
+    ),
+  );
 
 export const backfillLoudness = Effect.fn("Library.backfillLoudness")(function* (
   options: { readonly jobId?: string } = {},
@@ -58,9 +59,21 @@ export const backfillLoudness = Effect.fn("Library.backfillLoudness")(function* 
       const results = yield* Effect.forEach(chunk, measureOne, {
         concurrency: MEASURE_CONCURRENCY,
       });
-      for (const success of results) {
-        if (success) measured += 1;
-        else unavailable += 1;
+      const updates: Array<{
+        readonly trackId: string;
+        readonly loudnessLufs: number;
+        readonly loudnessPeakDb: number | null;
+      }> = [];
+      for (const entry of results) {
+        if (entry !== null) {
+          updates.push(entry);
+          measured += 1;
+        } else {
+          unavailable += 1;
+        }
+      }
+      if (updates.length > 0) {
+        yield* library.setTrackLoudnessBatch(updates);
       }
       processed += chunk.length;
       cursor = chunk[chunk.length - 1]?.id ?? cursor;

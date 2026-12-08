@@ -283,6 +283,27 @@ const subsonicState = Effect.gen(function* () {
   }
 });
 
+const performanceIndexes = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`CREATE INDEX IF NOT EXISTS tracks_loudness_pending ON tracks (id) WHERE loudness_lufs IS NULL AND missing = 0`;
+  yield* sql`CREATE INDEX IF NOT EXISTS tracks_album_order ON tracks (album_id, disc_no, track_no)`;
+  yield* sql`CREATE INDEX IF NOT EXISTS tracks_title_nocase ON tracks (title COLLATE NOCASE, id)`;
+  yield* sql`CREATE INDEX IF NOT EXISTS tracks_missing_added ON tracks (missing, added_at DESC, id)`;
+  yield* sql`CREATE INDEX IF NOT EXISTS albums_added ON albums (added_at DESC, id)`;
+  yield* sql`CREATE INDEX IF NOT EXISTS albums_title_nocase ON albums (title COLLATE NOCASE)`;
+  yield* sql`CREATE INDEX IF NOT EXISTS albums_cover ON albums (cover_id) WHERE cover_id IS NOT NULL`;
+  yield* sql`CREATE INDEX IF NOT EXISTS artists_added ON artists (added_at DESC, id)`;
+  yield* sql`CREATE INDEX IF NOT EXISTS artists_image ON artists (image_id) WHERE image_id IS NOT NULL`;
+  yield* sql`CREATE INDEX IF NOT EXISTS playlists_cover ON playlists (cover_id) WHERE cover_id IS NOT NULL`;
+  yield* sql`CREATE INDEX IF NOT EXISTS plays_user_track_played ON plays (user_id, track_id, played_at DESC)`;
+  yield* sql`CREATE INDEX IF NOT EXISTS jobs_kind_state_finished ON jobs (kind, state, finished_at DESC)`;
+  yield* sql`CREATE INDEX IF NOT EXISTS track_artists_order ON track_artists (track_id, position, artist_id)`;
+  yield* sql`CREATE INDEX IF NOT EXISTS album_artists_order ON album_artists (album_id, position, artist_id)`;
+  yield* sql`CREATE INDEX IF NOT EXISTS album_stars_user_created ON album_stars (user_id, created_at DESC)`;
+  yield* sql`CREATE INDEX IF NOT EXISTS track_favorites_user_created ON track_favorites (user_id, created_at DESC)`;
+  yield* sql`CREATE INDEX IF NOT EXISTS album_ratings_user_rating ON album_ratings (user_id, rating DESC, updated_at DESC)`;
+});
+
 export const migrations = {
   "1_initial_schema": initialSchema,
   "2_lidarr_provider": lidarrProvider,
@@ -293,4 +314,5 @@ export const migrations = {
   "8_social_rooms": socialRooms,
   "9_subsonic_credentials": subsonicCredentials,
   "10_subsonic_state": subsonicState,
+  "11_performance_indexes": performanceIndexes,
 };

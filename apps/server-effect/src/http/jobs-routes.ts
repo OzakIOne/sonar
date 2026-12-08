@@ -1,8 +1,9 @@
-import { Effect, Layer, Option, Result, Schedule, Schema } from "effect";
+import { Effect, Layer, Option, Result, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig } from "../auth/server-config.ts";
 import { launchLibraryScan } from "../background/scan-jobs.ts";
 import * as jobs from "../repositories/jobs.ts";
+import { waitForJobSignal } from "../repositories/library.ts";
 import { requireOwner, requireOwnerMutation } from "./guards.ts";
 import { limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
@@ -60,17 +61,18 @@ const isTerminalJobState = (state: string): boolean =>
   state === "succeeded" || state === "failed" || state === "canceled";
 
 const waitForJob = Effect.fn("Jobs.waitForJob")(function* (jobId: string) {
-  const job = yield* jobs.getJob(jobId).pipe(
-    Effect.repeat({
-      schedule: Schedule.spaced("500 millis"),
-      times: 3600,
-      until: (current) => Option.isSome(current) && isTerminalJobState(current.value.state),
-    }),
-  );
-  if (Option.isSome(job) && isTerminalJobState(job.value.state)) {
-    return job.value;
+  const deadline = Date.now() + 3_600 * 500;
+  for (;;) {
+    const current = yield* jobs.getJob(jobId);
+    if (Option.isSome(current) && isTerminalJobState(current.value.state)) {
+      return current.value;
+    }
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      return yield* Effect.fail(httpError(504, "scan_timeout", "Scan did not finish in time"));
+    }
+    yield* waitForJobSignal(jobId, Math.min(250, remaining));
   }
-  return yield* Effect.fail(httpError(504, "scan_timeout", "Scan did not finish in time"));
 });
 
 export const scanRoute = HttpRouter.add(

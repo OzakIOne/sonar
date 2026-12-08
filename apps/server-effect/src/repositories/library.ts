@@ -2,6 +2,46 @@ import { Effect, Option } from "effect";
 import { SqlClient } from "effect/sql";
 import { nowIso, uuidv7 } from "../ids.ts";
 
+const jobFinishListeners = new Map<string, Set<() => void>>();
+
+export const notifyJobFinished = (jobId: string): void => {
+  const listeners = jobFinishListeners.get(jobId);
+  if (listeners === undefined) return;
+  jobFinishListeners.delete(jobId);
+  for (const listener of listeners) listener();
+};
+
+export const waitForJobSignal = (jobId: string, timeoutMs: number): Effect.Effect<void> =>
+  Effect.callback<void>((resume) => {
+    let settled = false;
+    const done = (): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      const set = jobFinishListeners.get(jobId);
+      if (set !== undefined) {
+        set.delete(done);
+        if (set.size === 0) jobFinishListeners.delete(jobId);
+      }
+      resume(Effect.void);
+    };
+    let set = jobFinishListeners.get(jobId);
+    if (set === undefined) {
+      set = new Set();
+      jobFinishListeners.set(jobId, set);
+    }
+    set.add(done);
+    const timer = setTimeout(done, timeoutMs);
+    return Effect.sync(() => {
+      clearTimeout(timer);
+      const current = jobFinishListeners.get(jobId);
+      if (current !== undefined) {
+        current.delete(done);
+        if (current.size === 0) jobFinishListeners.delete(jobId);
+      }
+    });
+  });
+
 export interface ExistingTrack {
   readonly id: string;
   readonly path: string;
@@ -18,6 +58,16 @@ export const listTracksBySource = Effect.gen(function* () {
     SELECT id, path, source_path, source_mtime, source_size, content_hash, missing
     FROM tracks WHERE source_path IS NOT NULL`;
   return rows;
+});
+
+export const listExistingArtistsAndAlbums = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const artists = yield* sql<{ id: string; name: string }>`SELECT id, name FROM artists`;
+  const albums = yield* sql<{ id: string; title: string; artist_id: string }>`
+    SELECT al.id, al.title, aa.artist_id
+    FROM albums al
+    JOIN album_artists aa ON aa.album_id = al.id`;
+  return { artists, albums };
 });
 
 export const findTrackByHash = (contentHash: string) =>
@@ -51,6 +101,18 @@ export const findOrCreateArtist = (name: string) =>
     return id;
   });
 
+export const insertArtist = (input: {
+  readonly id: string;
+  readonly name: string;
+  readonly timestamp: string;
+}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      INSERT INTO artists (id, name, sort_name, added_at, updated_at)
+      VALUES (${input.id}, ${input.name}, ${input.name}, ${input.timestamp}, ${input.timestamp})`;
+  });
+
 export const findOrCreateAlbum = (input: {
   readonly title: string;
   readonly year: number | null;
@@ -77,6 +139,24 @@ export const findOrCreateAlbum = (input: {
     return id;
   });
 
+export const insertAlbum = (input: {
+  readonly id: string;
+  readonly title: string;
+  readonly year: number | null;
+  readonly releaseDate: string | null;
+  readonly artistId: string;
+  readonly timestamp: string;
+}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      INSERT INTO albums (id, title, sort_title, year, release_date, release_type, added_at, updated_at)
+      VALUES (${input.id}, ${input.title}, ${input.title}, ${input.year}, ${input.releaseDate}, 'album', ${input.timestamp}, ${input.timestamp})`;
+    yield* sql`
+      INSERT INTO album_artists (album_id, artist_id, position, role)
+      VALUES (${input.id}, ${input.artistId}, 0, 'primary')`;
+  });
+
 export interface TrackWrite {
   readonly id: string;
   readonly title: string;
@@ -99,14 +179,61 @@ export interface TrackWrite {
   readonly releaseDate: string | null;
 }
 
+export interface TrackArtistWrite {
+  readonly trackId: string;
+  readonly artistId: string;
+  readonly position: number;
+}
+
 export const insertTrackArtists = (trackId: string, artistIds: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    for (const [position, artistId] of artistIds.entries()) {
-      yield* sql`
-        INSERT OR IGNORE INTO track_artists (track_id, artist_id, position, role)
-        VALUES (${trackId}, ${artistId}, ${position}, ${position === 0 ? "primary" : "featured"})`;
+    yield* Effect.forEach(
+      artistIds.map((artistId, position) => ({ artistId, position })),
+      ({ artistId, position }) =>
+        sql`
+          INSERT OR IGNORE INTO track_artists (track_id, artist_id, position, role)
+          VALUES (${trackId}, ${artistId}, ${position}, ${position === 0 ? "primary" : "featured"})`,
+      { discard: true },
+    );
+  });
+
+export const insertTrackArtistsBatch = (rows: ReadonlyArray<TrackArtistWrite>) =>
+  Effect.gen(function* () {
+    if (rows.length === 0) return;
+    const sql = yield* SqlClient.SqlClient;
+    const chunkSize = 200;
+    const chunks: Array<ReadonlyArray<TrackArtistWrite>> = [];
+    for (let index = 0; index < rows.length; index += chunkSize) {
+      chunks.push(rows.slice(index, index + chunkSize));
     }
+    yield* Effect.forEach(
+      chunks,
+      (chunk) => {
+        const first = chunk[0];
+        if (first === undefined) return Effect.void;
+        const mapped = chunk.map((entry) => ({
+          track_id: entry.trackId,
+          artist_id: entry.artistId,
+          position: entry.position,
+          role: entry.position === 0 ? "primary" : "featured",
+        }));
+        const nonEmpty: readonly [
+          (typeof mapped)[number],
+          ...ReadonlyArray<(typeof mapped)[number]>,
+        ] = [
+          mapped[0] ?? {
+            track_id: first.trackId,
+            artist_id: first.artistId,
+            position: first.position,
+            role: first.position === 0 ? "primary" : "featured",
+          },
+          ...mapped.slice(1),
+        ];
+        return sql`INSERT OR IGNORE INTO track_artists ${sql.insert(nonEmpty)}`.pipe(Effect.asVoid);
+      },
+      { discard: true },
+    );
   });
 
 export const insertTrack = (track: TrackWrite) =>
@@ -127,6 +254,53 @@ export const insertTrack = (track: TrackWrite) =>
         ${track.sizeBytes}, ${track.isrc}, ${track.mbid}, ${track.releaseDate},
         ${timestamp}, ${timestamp}
       )`;
+  });
+
+export const insertTracksBatch = (tracks: ReadonlyArray<TrackWrite>, timestamp: string) =>
+  Effect.gen(function* () {
+    if (tracks.length === 0) return;
+    const sql = yield* SqlClient.SqlClient;
+    const chunkSize = 40;
+    const chunks: Array<ReadonlyArray<TrackWrite>> = [];
+    for (let index = 0; index < tracks.length; index += chunkSize) {
+      chunks.push(tracks.slice(index, index + chunkSize));
+    }
+    yield* Effect.forEach(
+      chunks,
+      (chunk) => {
+        const first = chunk[0];
+        if (first === undefined) return Effect.void;
+        const toRow = (track: TrackWrite) => ({
+          id: track.id,
+          title: track.title,
+          album_id: track.albumId,
+          track_no: track.trackNo,
+          disc_no: track.discNo,
+          duration_ms: track.durationMs,
+          path: track.path,
+          source_path: track.sourcePath,
+          source_mtime: track.sourceMtime,
+          source_size: track.sourceSize,
+          content_hash: track.contentHash,
+          format: track.format,
+          bit_rate: track.bitRate,
+          sample_rate: track.sampleRate,
+          channels: track.channels,
+          size_bytes: track.sizeBytes,
+          isrc: track.isrc,
+          mbid: track.mbid,
+          release_date: track.releaseDate,
+          added_at: timestamp,
+          updated_at: timestamp,
+        });
+        const nonEmpty: readonly [
+          ReturnType<typeof toRow>,
+          ...ReadonlyArray<ReturnType<typeof toRow>>,
+        ] = [toRow(first), ...chunk.slice(1).map(toRow)];
+        return sql`INSERT INTO tracks ${sql.insert(nonEmpty)}`.pipe(Effect.asVoid);
+      },
+      { discard: true },
+    );
   });
 
 export const updateTrack = (track: TrackWrite) =>
@@ -194,6 +368,30 @@ export const setTrackLoudness = (input: {
       WHERE id = ${input.trackId}`;
   });
 
+export const setTrackLoudnessBatch = (
+  updates: ReadonlyArray<{
+    readonly trackId: string;
+    readonly loudnessLufs: number;
+    readonly loudnessPeakDb: number | null;
+  }>,
+) =>
+  Effect.gen(function* () {
+    if (updates.length === 0) return;
+    const sql = yield* SqlClient.SqlClient;
+    const timestamp = nowIso();
+    yield* sql.withTransaction(
+      Effect.forEach(
+        updates,
+        (entry) =>
+          sql`
+            UPDATE tracks SET loudness_lufs = ${entry.loudnessLufs},
+              loudness_peak_db = ${entry.loudnessPeakDb}, updated_at = ${timestamp}
+            WHERE id = ${entry.trackId}`,
+        { discard: true },
+      ),
+    );
+  });
+
 export const startJob = (kind: "scan" | "acquire" | "import" | "transcode" | "backfill") =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -222,6 +420,7 @@ export const finishJob = (
       UPDATE jobs SET state = ${state}, progress = ${state === "succeeded" ? 1 : 0},
         result = ${JSON.stringify(result)}, error_code = ${errorCode}, finished_at = ${nowIso()}
       WHERE id = ${id}`;
+    notifyJobFinished(id);
   });
 
 export const checkHealth = Effect.gen(function* () {

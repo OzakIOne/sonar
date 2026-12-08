@@ -38,6 +38,7 @@ describe("initial migration", () => {
       [8, "social_rooms"],
       [9, "subsonic_credentials"],
       [10, "subsonic_state"],
+      [11, "performance_indexes"],
     ]);
     expect(result.facets.map((facet) => facet.key)).toEqual([
       "bpm",
@@ -90,6 +91,7 @@ describe("initial migration", () => {
       [8, "social_rooms"],
       [9, "subsonic_credentials"],
       [10, "subsonic_state"],
+      [11, "performance_indexes"],
     ]);
     expect(result.views).toEqual([{ query: "special:downloaded" }]);
     expect(result.playlists).toEqual([{ rule: "-special:downloaded" }]);
@@ -101,6 +103,7 @@ describe("initial migration", () => {
       Effect.gen(function* () {
         yield* runMigrations;
         const sql = yield* SqlClient.SqlClient;
+        yield* sql.unsafe("DROP INDEX IF EXISTS tracks_loudness_pending");
         yield* sql.unsafe("ALTER TABLE tracks DROP COLUMN loudness_lufs");
         yield* sql.unsafe("ALTER TABLE tracks DROP COLUMN loudness_peak_db");
         yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 4`;
@@ -116,6 +119,7 @@ describe("initial migration", () => {
       [8, "social_rooms"],
       [9, "subsonic_credentials"],
       [10, "subsonic_state"],
+      [11, "performance_indexes"],
     ]);
     expect(result.columns).toEqual(expect.arrayContaining(["loudness_lufs", "loudness_peak_db"]));
   });
@@ -163,6 +167,7 @@ describe("initial migration", () => {
       [8, "social_rooms"],
       [9, "subsonic_credentials"],
       [10, "subsonic_state"],
+      [11, "performance_indexes"],
     ]);
     expect(result.again).toEqual([]);
     expect(result.after).toEqual(result.before);
@@ -227,7 +232,10 @@ describe("initial migration", () => {
         };
       }).pipe(Effect.provide(databaseLayer({ filename: ":memory:" }))),
     );
-    expect(result.applied).toEqual([[10, "subsonic_state"]]);
+    expect(result.applied).toEqual([
+      [10, "subsonic_state"],
+      [11, "performance_indexes"],
+    ]);
     expect(result.tables).toEqual(stateTables);
     expect(result.shareColumns).toContain("description");
     expect(result.shares).toEqual([{ id: "share", description: null }]);

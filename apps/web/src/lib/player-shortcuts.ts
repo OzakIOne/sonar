@@ -131,6 +131,11 @@ const save = (overrides: ShortcutOverrides): void => {
   writeFailed = !ok;
 };
 
+export const reloadPlayerShortcutsFromStorage = (): void => {
+  writeFailed = false;
+  state.set(readStored({}));
+};
+
 export const restorePlayerShortcuts = (): void => save({});
 export const disablePlayerShortcut = (action: PlayerShortcutAction): void =>
   save({ ...currentOverrides(), [action]: null });

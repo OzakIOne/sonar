@@ -126,7 +126,7 @@ const segment = (value: string): string => encodeURIComponent(value);
 
 export const createClient = (options: ClientOptions) => {
   const baseUrl = options.baseUrl.replace(/\/+$/, "");
-  const fetchImpl: FetchLike = options.fetch ?? fetch;
+  const fetchImpl: FetchLike = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const credentials = options.credentials ?? "include";
   const csrfCookie = options.csrfCookieName ?? "sonar_csrf";
   let csrfToken: string | undefined;
@@ -232,6 +232,9 @@ export const createClient = (options: ClientOptions) => {
       requestJson(ApiSchemas.Me, { method: "PATCH", path: "/api/v1/auth/me", body }),
     get csrf() {
       return csrfToken;
+    },
+    clearCsrf: () => {
+      csrfToken = undefined;
     },
   };
 

@@ -172,7 +172,7 @@ const scheduleQueueSave = (): void => {
   queueSave = setTimeout(saveQueue, QUEUE_SAVE_DELAY_MS);
 };
 
-const flushQueueSave = (): void => {
+export const flushQueueSave = (): void => {
   if (queueSave === undefined) return;
   clearTimeout(queueSave);
   saveQueue();
@@ -1883,6 +1883,67 @@ export const moveToNext = (from: number): void => {
   const cursor = read().cursor;
   if (from === cursor) return;
   move(from, from < cursor ? cursor : cursor + 1);
+};
+
+const buildInitialState = (): PlayerState => {
+  const nextRestored = storedQueue();
+  const nextBoost = storedVolumeBoost();
+  return {
+    ...nextRestored,
+    playing: false,
+    status: "idle",
+    offlineFailover: "none",
+    buffered: 0,
+    volume: storedVolume(nextBoost),
+    volumeBoost: nextBoost,
+    equalizer: storedEqualizer(),
+    gapless: storedGapless(),
+    crossfadeSeconds: storedCrossfadeSeconds(),
+    normalization: storedNormalization(),
+    muted: storedMuted(),
+    rate: storedRate(),
+    shuffle: storedShuffle(),
+    repeat: storedRepeat(),
+    autoplay: storedAutoplay(),
+    preloadAhead: storedPreloadAhead(),
+    scrobbled: (() => {
+      const track = nextRestored.queue[nextRestored.order[nextRestored.cursor] ?? -1];
+      return track !== undefined && nextRestored.position >= scrobbleThreshold(track);
+    })(),
+  };
+};
+
+export const reloadPlayerFromStorage = (): void => {
+  clearTimeout(queueSave);
+  queueSave = undefined;
+  clearTimeout(sleepWakeup);
+  sleepWakeup = undefined;
+  cancelCrossfade();
+  clearStandby();
+  if (activeDeck !== undefined) {
+    resetDeck(activeDeck);
+  }
+  activeDeck = undefined;
+  standbyDeck = undefined;
+  outgoingDeck = undefined;
+  roomPlayback = null;
+  generation += 1;
+  preloadGeneration += 1;
+  preloadingTrackId = null;
+  lastPreloadSignature = "";
+  autoplayAttempt = null;
+  autoplayInFlight = false;
+  pendingLoad = false;
+  soughtToEnd = false;
+  pausedAtDeadline = false;
+  offlinePlaybackId = null;
+  const fresh = buildInitialState();
+  loadedTrackId = currentOf(fresh)?.id ?? null;
+  lastNotifiedTrackId = loadedTrackId;
+  awaitingSource = loadedTrackId !== null;
+  playerRegistry.set(stateAtom, fresh);
+  playerRegistry.set(sleepTimerAtom, storedSleepTimer());
+  if (!expireSleepTimer()) scheduleSleepWakeup(player.sleepTimer());
 };
 
 if (!expireSleepTimer()) scheduleSleepWakeup(player.sleepTimer());

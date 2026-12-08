@@ -1,0 +1,19 @@
+{
+  "name": "@sonar/web-e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@sonar/api-client": "workspace:*",
+    "@sonar/server-effect": "workspace:*",
+    "@sonar/web": "workspace:*",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "vitest": "^5.1.2"
+  }
+}

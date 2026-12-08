@@ -349,6 +349,11 @@ export const initThemeMediaListener = (): (() => void) => {
   };
 };
 
+export const reloadThemeFromStorage = (): void => {
+  const next = createInitialState();
+  applyAndPublish(next.activeId, next.themes);
+};
+
 export const theme = {
   state: read,
   select: selectTheme,

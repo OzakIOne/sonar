@@ -19,6 +19,10 @@ export const unlockOfflinePlayback = (userId: string): void => {
   removeStoredKey(lockKey);
 };
 
+export const resetOfflineAccess = (): void => {
+  volatileOwner = null;
+};
+
 export const onOfflinePlaybackLocked = (stop: () => void): void => {
   if (typeof window === "undefined") return;
   window.addEventListener("storage", (event) => {

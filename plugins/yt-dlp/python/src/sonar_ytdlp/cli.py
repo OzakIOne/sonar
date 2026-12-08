@@ -6,6 +6,7 @@ from typing import Any, Callable, Mapping, Optional
 from .doctor import doctor
 from .download import run_job
 from .errors import PluginError
+from .files import read_json
 from .info import resolve
 from .search import search
 
@@ -32,6 +33,22 @@ def _fail(code: str, message: str, exit_code: int) -> int:
     return exit_code
 
 
+def outcome_of(job_dir: Path) -> dict:
+    try:
+        result = read_json(job_dir / "result.json")
+    except (OSError, ValueError):
+        return {"ok": False, "code": "internal", "message": "The job wrote no result"}
+    if not isinstance(result, Mapping):
+        return {"ok": False, "code": "internal", "message": "The job result is not an object"}
+    if result.get("ok") is True:
+        return {"ok": True}
+    return {
+        "ok": False,
+        "code": str(result.get("code") or "download_failed"),
+        "message": str(result.get("message") or ""),
+    }
+
+
 def _usage() -> PluginError:
     return PluginError(
         "usage",
@@ -56,8 +73,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         if command == "download":
             if not rest:
                 raise PluginError("usage", "download needs a job directory")
-            run_job(Path(rest[0]))
-            _emit({"event": "result", "value": {"ok": True}})
+            job_dir = Path(rest[0])
+            run_job(job_dir)
+            _emit({"event": "result", "value": outcome_of(job_dir)})
             return 0
         handler = COMMANDS.get(command)
         if handler is None:

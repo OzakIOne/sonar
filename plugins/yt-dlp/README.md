@@ -30,19 +30,23 @@ L'action construit l'environnement Python au premier appel et répond `{ python,
 | `download` | `{ url, audioFormat?, playlist?, embedMetadata?, embedThumbnail? }` | `{ jobId }`, le téléchargement continue en tâche de fond |
 | `jobs` | aucune | `{ jobs, running }` |
 | `cancel` | `{ jobId }` | `{ cancelled }` |
-| `config` | aucune, ou `{ patch }` | `{ config, defaults }` |
+| `config` | aucune, ou `{ patch }` | `{ config, defaults }` sans modification, `{ config }` après un patch |
 
 Les actions passent par `POST /api/v1/plugins/yt-dlp/actions/{action}` avec une session de propriétaire et un jeton CSRF. Un champ absent retombe sur la configuration persistée.
 
 ## Où arrivent les fichiers
 
-`SONAR_INBOX_DIR` (défaut `$SONAR_DATA_DIR/inbox`). yt-dlp écrit `<titre> [<id>].<ext>` ; `embedMetadata` écrit titre, artiste (repli sur l'uploadeur) et album (repli sur le titre de playlist), `embedThumbnail` ajoute la pochette convertie en JPEG. Le fichier n'apparaît dans l'inbox qu'une fois complet, donc un scan concurrent ne peut pas ingérer un fichier partiel.
+`SONAR_INBOX_DIR`, ou `./data/inbox` comme le serveur (voir `apps/server-effect/src/auth/server-config.ts`). yt-dlp écrit `<titre> [<id>].<ext>` ; `embedMetadata` écrit titre, artiste (repli sur l'uploadeur) et album (repli sur le titre de playlist), `embedThumbnail` ajoute la pochette convertie en JPEG.
+
+yt-dlp télécharge et post-traite dans `<jobDir>/staging`, puis déplace le fichier fini dans l'inbox : un scan concurrent ne voit jamais un téléchargement en cours. Le dossier de staging est supprimé à la fin de la tâche.
 
 Le plugin ne déclenche pas le scan : l'import se fait au prochain `POST /api/v1/library/scan`, manuel ou planifié.
 
-`audioFormat` vaut `best` par défaut et conserve le codec source, ce qui évite une ré-encodage. Les valeurs `flac`, `m4a`, `mp3`, `opus`, `ogg` et `wav` forcent une conversion.
+`audioFormat` vaut `best` par défaut et conserve le codec source, ce qui évite une ré-encodage. Les valeurs `flac`, `m4a`, `mp3`, `opus`, `ogg` et `wav` forcent une conversion. `ogg` demande à yt-dlp l'encodeur `vorbis`, seul nom que son post-traitement connaisse pour ce conteneur.
 
-`playlist` est faux par défaut : une URL de playlist ne télécharge que la vidéo pointée.
+`playlist` est faux par défaut : une URL de playlist ne télécharge que la vidéo pointée. Une playlist demandée continue après une entrée indisponible (`ignoreerrors: only_download`) et son résultat liste les fichiers réellement écrits, de sorte qu'une piste bloquée ne fait pas perdre les autres.
+
+Les connexions sont bornées par `socket_timeout` (60 s) et `retries` : un pair muet fait échouer la tâche au lieu de la laisser pendre.
 
 ## Tâches de fond
 
@@ -57,13 +61,13 @@ $SONAR_DATA_DIR/plugins/yt-dlp/jobs/<jobId>/
   log.txt         sorties du processus
 ```
 
-`jobs` recoupe ces fichiers avec le pid : résultat présent → `done` ou `failed`, pid vivant → `running`, pid mort sans résultat → `failed`, annulation demandée et pid mort → `cancelled`. Une tâche dont le pid vit encore mais qui n'a rien écrit depuis 30 minutes est déclarée `failed` : yt-dlp écrit son avancement toutes les demi-secondes, donc un silence de 30 minutes signale un processus bloqué.
+`jobs` recoupe ces fichiers dans cet ordre : `result.json` présent → `done` ou `failed`, annulation demandée → `cancelled`, pid vivant → `running`, pid mort sans résultat → `failed`. Une tâche vivante mais silencieuse depuis 30 minutes reste `running` avec `stalled: true` : elle ne compte plus dans `concurrency`, sinon un pair bloqué interdirait tout nouveau téléchargement, mais elle n'est pas déclarée morte pour autant. Les tâches terminées sont supprimées après 14 jours, et `jobs` rend les 50 plus récentes.
 
-`concurrency` (défaut 1) borne les téléchargements simultanés ; au-delà, `download` répond `busy` au lieu d'empiler un travail. `cancel` envoie `SIGTERM` au processus ; les fichiers `.part` restants ne sont jamais ingérés et peuvent être supprimés à la main.
+`concurrency` (défaut 1) borne les téléchargements simultanés ; au-delà, `download` répond `busy` au lieu d'empiler un travail. `cancel` envoie `SIGTERM` au groupe de processus, puis `SIGKILL` après une seconde. Il refuse avec `{ cancelled: false }` quand un résultat existe déjà, quand le pid ne répond plus, ou quand le worker est resté silencieux plus de 30 minutes : dans ces deux derniers cas le pid peut appartenir à un autre processus, et le signaler tuerait un innocent. Le dossier de staging d'une tâche annulée est supprimé.
 
 ## Configuration
 
-Persistée dans `$SONAR_DATA_DIR/plugins/yt-dlp/state.json` par le storage du plugin.
+Persistée par le storage du plugin dans le dossier de données du serveur : `$SONAR_DATA_DIR/plugins/yt-dlp/state.json`, soit `./data/plugins/yt-dlp/state.json` par défaut.
 
 | Clé | Défaut | Effet |
 | --- | --- | --- |
@@ -105,6 +109,8 @@ Le processus enfant ne reçoit qu'un environnement minimal : `PATH`, `HOME`, `LA
 
 ## Erreurs
 
+Une action qui refuse répond `{ "error": "…", "code": "…" }` : le message est lisible, le code est stable.
+
 | Code | Sens |
 | --- | --- |
 | `uv_missing` | `uv` introuvable ; installer uv ou définir `SONAR_YTDLP_UV` |
@@ -114,7 +120,10 @@ Le processus enfant ne reçoit qu'un environnement minimal : `PATH`, `HOME`, `LA
 | `busy` | `concurrency` téléchargements déjà en cours |
 | `not_found` | `jobId` inconnu |
 | `download_failed` | yt-dlp a échoué (URL, réseau, site non supporté) |
+| `spawn_failed` | le processus de téléchargement n'a pas démarré ; vérifier `SONAR_YTDLP_UV` et le dossier des tâches |
+| `protocol` | le worker a répondu une forme que les schémas ne connaissent pas |
+| `action_failed` | échec inattendu sans code propre (lecture de la configuration, système de fichiers) |
 
 ## Docker
 
-L'image serveur installe `uv` ; sans lui, `doctor` répond `uv_missing` et aucun téléchargement ne démarre. Les fichiers `python/` sont montés en lecture seule depuis le dépôt, et l'environnement Python vit dans le volume `/data`.
+L'image serveur installe `uv` ; sans lui, `doctor` répond `uv_missing` et aucun téléchargement ne démarre. `compose.yaml` monte `./plugins` en lecture seule : le code Python est lu depuis le dépôt, et l'environnement Python, l'interpréteur, les tâches et le cache uv vivent dans le volume `/data`.

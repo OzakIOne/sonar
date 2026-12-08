@@ -35,7 +35,9 @@ Pouvoir télécharger l'audio d'une URL gérée par [yt-dlp](https://github.com/
 - La détection d'état recoupe `result.json` et le pid ; le silence de 30 minutes sert de garde-fou contre un pid réutilisé par un autre processus.
 - uv reçoit `UV_PROJECT_ENVIRONMENT`, `UV_CACHE_DIR` et `UV_PYTHON_INSTALL_DIR` sous `SONAR_DATA_DIR`, sinon il écrirait dans le dossier du plugin, monté en lecture seule dans l'image.
 - La dépendance est `yt-dlp[default]` : sans les extras, l'écriture des métadonnées et de la pochette échoue faute de `mutagen`, ce que le premier test réel a montré.
-- L'audio par défaut est `best`, donc sans ré-encodage ; les autres codecs passent par `FFmpegExtractAudio`.
+- L'audio par défaut est `best`, donc sans ré-encodage ; les autres codecs passent par `FFmpegExtractAudio`, et `ogg` y est demandé sous le nom `vorbis`, seul nom que le post-traitement de yt-dlp connaisse pour ce conteneur.
+- Le téléchargement et le post-traitement se font dans `<jobDir>/staging`, déplacés dans l'inbox par yt-dlp à la fin : un scan concurrent ne voit qu'un fichier fini.
+- Une playlist demandée continue après une entrée indisponible ; son résultat liste les fichiers réellement écrits.
 
 ## Commande de vérification
 
@@ -47,7 +49,9 @@ cd plugins/yt-dlp/python && uv run pytest && cd ../../.. \
 
 ## Preuve
 
-Un `download` réel sur une URL YouTube, déclenché par l'action du plugin depuis Node, a produit dans l'inbox `<titre> [<id>].opus` avec titre et artiste écrits, puis `jobs` a rapporté `done` avec le fichier. La mesure a été prise avec `SONAR_INBOX_DIR` et `SONAR_DATA_DIR` pointés sur un dossier temporaire, ce qui ne prouvait pas le défaut corrigé depuis : le plugin retombait sur `~/.local/share/sonar` alors que le serveur lit `./data`. Le repli suit désormais les défauts de `server-config.ts`, et `config.test.ts` les couvre.
+Depuis un répertoire de travail vide, sans aucune variable `SONAR_*`, un `download` réel sur une URL YouTube déclenché par l'action du plugin a produit `./data/inbox/<titre> [<id>].opus` avec titre et artiste écrits, `jobs` a rapporté `done` avec ce fichier, le dossier `staging` de la tâche a disparu et `data/plugins/yt-dlp/` a porté l'environnement uv et les tâches. `doctor` a répondu `ready: true` avec `inboxDir` à `./data/inbox`, la valeur que `server-config.ts` donne aussi. Le premier essai, mesuré avec `SONAR_INBOX_DIR` et `SONAR_DATA_DIR`, ne prouvait rien de tel : le plugin retombait sur `~/.local/share/sonar` alors que le serveur lit `./data`.
+
+Suites au dernier passage : `uv run pytest` 31 tests, `vitest plugins/yt-dlp apps/server-effect/src/plugins/yt-dlp-plugin.test.ts` 35 tests, `pnpm check` vert sur ses six tâches.
 
 ## Hors périmètre
 

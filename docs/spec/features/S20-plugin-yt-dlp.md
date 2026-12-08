@@ -16,6 +16,8 @@ Télécharger l'audio d'une URL que [yt-dlp](https://github.com/yt-dlp/yt-dlp) s
 - Une tâche est lue depuis ses fichiers, pas depuis la mémoire du serveur : un redémarrage pendant un téléchargement ne perd ni l'état ni le résultat.
 - Une tâche dont le processus a disparu sans écrire de résultat est un échec explicite, jamais un `running` éternel.
 - Au-delà de `concurrency` téléchargements actifs, `download` refuse avec `busy` et ne met rien en file.
+- Une tâche vivante mais muette depuis longtemps reste `running` avec `stalled: true` : elle libère son créneau pour ne pas bloquer tout nouveau téléchargement, et `cancel` refuse de la signaler, car un pid silencieux peut déjà appartenir à un autre processus.
+- Une playlist demandée continue après une entrée indisponible et son résultat liste les fichiers réellement écrits.
 - `uv` absent, entrée invalide, codec inconnu et échec de yt-dlp remontent un message et un code stable ; le téléchargement et le post-traitement se font dans le dossier de la tâche, donc un échec ne laisse rien dans l'inbox.
 - Seul le fichier fini est déplacé dans l'inbox ; le plugin ne supprime jamais un fichier de la bibliothèque.
 

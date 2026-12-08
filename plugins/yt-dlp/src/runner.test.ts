@@ -42,14 +42,14 @@ describe("yt-dlp runner", () => {
 
   test("feeds the request on stdin and returns the result event", async () => {
     await fakeUv(
-      ["cat >/dev/null", 'printf \'%s\\n\' \'{"event":"result","value":{"ready":true}}\'', ""].join(
+      ["payload=$(cat)", 'printf \'{"event":"result","value":{"seen":%s}}\\n\' "$payload"'].join(
         "\n",
       ),
     );
     const value = await Effect.runPromise(
       runRequest({ command: "doctor", input: { ping: 1 }, timeoutMs: 10_000 }),
     );
-    expect(value).toEqual({ ready: true });
+    expect(value).toEqual({ seen: { ping: 1 } });
   });
 
   test("surfaces the worker error code and message", async () => {
@@ -69,6 +69,24 @@ describe("yt-dlp runner", () => {
       Effect.flip(runRequest({ command: "doctor", input: {}, timeoutMs: 10_000 })),
     );
     expect(failure.code).toBe("uv_missing");
+  });
+
+  test("survives a worker that exits before reading its request", async () => {
+    await fakeUv("exit 7\n");
+    const failure = await Effect.runPromise(
+      Effect.flip(
+        runRequest({ command: "info", input: { blob: "x".repeat(4_000_000) }, timeoutMs: 10_000 }),
+      ),
+    );
+    expect(failure.code).toBe("python_failed");
+  });
+
+  test("kills a worker that overruns its timeout", async () => {
+    await fakeUv("exec sleep 30\n");
+    const failure = await Effect.runPromise(
+      Effect.flip(runRequest({ command: "doctor", input: {}, timeoutMs: 300 })),
+    );
+    expect(failure.code).toBe("timeout");
   });
 
   test("reports the worker stderr when no result event arrives", async () => {

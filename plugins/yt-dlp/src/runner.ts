@@ -53,9 +53,11 @@ const invoke = (options: {
     const child = spawn(uvBinary(), commandArgs(options.command), {
       env: childEnvironment(),
       stdio: ["pipe", "pipe", "pipe"],
+      detached: true,
       timeout: options.timeoutMs,
       killSignal: "SIGKILL",
     });
+    child.stdin.on("error", () => undefined);
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk: Buffer) => {
@@ -76,6 +78,13 @@ const invoke = (options: {
       );
     });
     child.on("close", (code, signal) => {
+      if (signal === "SIGKILL" && child.pid !== undefined) {
+        try {
+          process.kill(-child.pid, "SIGKILL");
+        } catch {
+          // the group is already gone
+        }
+      }
       resolve({ stdout, stderr, code, signal });
     });
     child.stdin.end(options.input === undefined ? "" : JSON.stringify(options.input));
@@ -111,36 +120,35 @@ const readEvents = (stdout: string) => {
   return { value, failure, seenResult };
 };
 
-export const runRequest = (options: {
+export const runRequest = Effect.fn("yt-dlp.runRequest")(function* (options: {
   readonly command: string;
   readonly input: unknown;
   readonly timeoutMs: number;
-}): Effect.Effect<unknown, RunnerError> =>
-  Effect.gen(function* () {
-    const invocation = yield* Effect.tryPromise({
-      try: () => invoke(options),
-      catch: (error) =>
-        error instanceof RunnerError
-          ? error
-          : new RunnerError({ code: "uv_failed", message: String(error) }),
-    });
-    const events = readEvents(invocation.stdout);
-    if (events.failure !== null) {
-      return yield* Effect.fail(new RunnerError(events.failure));
-    }
-    if (!events.seenResult) {
-      const timedOut = invocation.signal === "SIGKILL";
-      return yield* Effect.fail(
-        new RunnerError({
-          code: timedOut ? "timeout" : "python_failed",
-          message: timedOut
-            ? "The yt-dlp worker did not answer in time"
-            : tail(invocation.stderr) || "The yt-dlp worker produced no result",
-        }),
-      );
-    }
-    return events.value;
+}) {
+  const invocation = yield* Effect.tryPromise({
+    try: () => invoke(options),
+    catch: (error) =>
+      error instanceof RunnerError
+        ? error
+        : new RunnerError({ code: "uv_failed", message: String(error) }),
   });
+  const events = readEvents(invocation.stdout);
+  if (events.failure !== null) {
+    return yield* Effect.fail(new RunnerError(events.failure));
+  }
+  if (!events.seenResult) {
+    const timedOut = invocation.signal === "SIGKILL";
+    return yield* Effect.fail(
+      new RunnerError({
+        code: timedOut ? "timeout" : "python_failed",
+        message: timedOut
+          ? "The yt-dlp worker did not answer in time"
+          : tail(invocation.stderr) || "The yt-dlp worker produced no result",
+      }),
+    );
+  }
+  return events.value;
+});
 
 export const invokeDetached = (options: {
   readonly jobDir: string;
@@ -154,8 +162,14 @@ export const invokeDetached = (options: {
       stdio: ["ignore", logHandle, logHandle],
     });
     child.on("error", () => undefined);
+    if (child.pid === undefined) {
+      throw new RunnerError({
+        code: "spawn_failed",
+        message: "Cannot start the yt-dlp worker; check SONAR_YTDLP_UV and the jobs folder",
+      });
+    }
     child.unref();
-    return child.pid ?? -1;
+    return child.pid;
   } finally {
     closeSync(logHandle);
   }

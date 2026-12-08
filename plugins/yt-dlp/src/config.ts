@@ -1,10 +1,11 @@
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Effect, Schema } from "effect";
 import type { PluginContext } from "../../../packages/contract/src/plugin.ts";
 
 export const AUDIO_FORMATS = ["best", "flac", "m4a", "mp3", "opus", "ogg", "wav"] as const;
+export const MAX_URL_LENGTH = 2048;
+export const MAX_QUERY_LENGTH = 256;
 
 export const Config = Schema.Struct({
   audioFormat: Schema.Literals(AUDIO_FORMATS),
@@ -52,17 +53,12 @@ const configured = (name: string): string | undefined => {
   return value === undefined || value.length === 0 ? undefined : value;
 };
 
-export const dataRoot = (): string => {
-  const sonarDataDir = configured("SONAR_DATA_DIR");
-  if (sonarDataDir !== undefined) return sonarDataDir;
-  const shared = configured("XDG_DATA_HOME") ?? join(homedir(), ".local", "share");
-  return join(shared, "sonar");
-};
-
-export const pluginDataFolder = (): string => join(dataRoot(), "plugins", "yt-dlp");
+export const dataRoot = (): string => resolve(configured("SONAR_DATA_DIR") ?? "./data");
 
 export const defaultInboxDir = (): string =>
-  configured("SONAR_INBOX_DIR") ?? join(dataRoot(), "inbox");
+  resolve(configured("SONAR_INBOX_DIR") ?? "./data/inbox");
+
+export const pluginDataFolder = (): string => join(dataRoot(), "plugins", "yt-dlp");
 
 export const pythonProjectDir = (): string => fileURLToPath(new URL("../python", import.meta.url));
 
@@ -71,6 +67,8 @@ export const venvDir = (): string => join(pluginDataFolder(), "venv");
 export const uvCacheDir = (): string => join(pluginDataFolder(), "uv-cache");
 
 export const pythonInstallDir = (): string => join(pluginDataFolder(), "python");
+
+export const jobsRoot = (): string => join(pluginDataFolder(), "jobs");
 
 export const uvBinary = (): string => configured("SONAR_YTDLP_UV") ?? "uv";
 
@@ -89,7 +87,6 @@ const PASS_THROUGH_VARIABLES = [
 
 export const childEnvironment = (): NodeJS.ProcessEnv => {
   const environment: NodeJS.ProcessEnv = {
-    HOME: process.env["HOME"] ?? homedir(),
     LANG: process.env["LANG"] ?? "C.UTF-8",
     UV_PROJECT_ENVIRONMENT: venvDir(),
     UV_CACHE_DIR: uvCacheDir(),
@@ -103,8 +100,6 @@ export const childEnvironment = (): NodeJS.ProcessEnv => {
   return environment;
 };
 
-export const jobsRoot = (): string => join(pluginDataFolder(), "jobs");
-
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -116,28 +111,26 @@ export const decodeConfig = (raw: unknown): YtdlpConfig | null => {
   return decoded._tag === "Some" ? decoded.value : null;
 };
 
-export const readConfig = (context: PluginContext): Effect.Effect<YtdlpConfig, ConfigError> =>
-  Effect.gen(function* () {
-    const stored = yield* Effect.tryPromise({
-      try: () => context.storage.read(),
-      catch: (error) =>
-        new ConfigError({ message: `Cannot read the plugin state: ${String(error)}` }),
-    });
-    return decodeConfig(stored) ?? DEFAULT_CONFIG;
+export const readConfig = Effect.fn("yt-dlp.readConfig")(function* (context: PluginContext) {
+  const stored = yield* Effect.tryPromise({
+    try: () => context.storage.read(),
+    catch: (error) =>
+      new ConfigError({ message: "Cannot read the plugin state: " + String(error) }),
   });
+  return decodeConfig(stored) ?? DEFAULT_CONFIG;
+});
 
-export const writeConfig = (
+export const writeConfig = Effect.fn("yt-dlp.writeConfig")(function* (
   context: PluginContext,
   config: YtdlpConfig,
-): Effect.Effect<YtdlpConfig, ConfigError> =>
-  Effect.gen(function* () {
-    yield* Effect.tryPromise({
-      try: () => context.storage.write({ config }),
-      catch: (error) =>
-        new ConfigError({ message: `Cannot write the plugin state: ${String(error)}` }),
-    });
-    return config;
+) {
+  yield* Effect.tryPromise({
+    try: () => context.storage.write({ config }),
+    catch: (error) =>
+      new ConfigError({ message: "Cannot write the plugin state: " + String(error) }),
   });
+  return config;
+});
 
 export const mergeConfig = (current: YtdlpConfig, patch: ConfigPatch): YtdlpConfig => {
   const merged: Record<string, unknown> = { ...current };

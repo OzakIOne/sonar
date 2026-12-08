@@ -1,10 +1,10 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import type { Dirent } from "node:fs";
+import { mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Effect, Option, Schema } from "effect";
 import { defaultInboxDir, jobsRoot, uvBinary } from "./config.ts";
-import type { Dirent } from "node:fs";
 import {
   JobRecord,
   JobResult,
@@ -14,7 +14,11 @@ import {
 } from "./protocol.ts";
 import { invokeDetached, RunnerError } from "./runner.ts";
 
-const STALE_AFTER_MS = 30 * 60 * 1000;
+const JOB_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const STALE_SILENCE_MS = 30 * 60 * 1000;
+const CANCEL_GRACE_MS = 1_000;
+const KEEP_FINISHED_JOBS_MS = 14 * 24 * 60 * 60 * 1000;
+const MAX_LISTED_JOBS = 50;
 
 export type JobState = "running" | "done" | "failed" | "cancelled";
 
@@ -23,6 +27,7 @@ export interface JobView {
   readonly url: string;
   readonly state: JobState;
   readonly startedAt: string;
+  readonly stalled: boolean;
   readonly progress: Progress | null;
   readonly item: DownloadedItem | null;
   readonly files: ReadonlyArray<string>;
@@ -42,8 +47,38 @@ const readJson = async (path: string): Promise<unknown> => {
   }
 };
 
-const writeJson = (path: string, value: unknown): Promise<void> =>
-  writeFile(path, JSON.stringify(value, null, 2), "utf8");
+const exists = async (path: string): Promise<boolean> => {
+  try {
+    await stat(path);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const mtimeOf = async (path: string): Promise<number | null> => {
+  try {
+    return (await stat(path)).mtimeMs;
+  } catch {
+    return null;
+  }
+};
+
+const writeJson = async (path: string, value: unknown): Promise<void> => {
+  const temporary = path + "." + randomUUID() + ".tmp";
+  try {
+    await writeFile(temporary, JSON.stringify(value, null, 2), "utf8");
+    await rename(temporary, path);
+  } catch (error) {
+    await unlink(temporary).catch(() => undefined);
+    throw error;
+  }
+};
+
+const sleep = (millis: number): Promise<void> =>
+  new Promise((resolvePromise) => {
+    setTimeout(resolvePromise, millis);
+  });
 
 const isAlive = (pid: number): boolean => {
   if (pid <= 0) return false;
@@ -55,16 +90,24 @@ const isAlive = (pid: number): boolean => {
   }
 };
 
+const signalGroup = (pid: number, signal: NodeJS.Signals): void => {
+  try {
+    process.kill(-pid, signal);
+  } catch {
+    return;
+  }
+};
+
+const silenceMillis = (progress: Progress | null, record: JobRecord): number => {
+  const lastSeen = progress === null ? record.startedAt : progress.updatedAt;
+  const timestamp = Date.parse(lastSeen);
+  return Number.isNaN(timestamp) ? Number.POSITIVE_INFINITY : Date.now() - timestamp;
+};
+
 const toError = (error: unknown): RunnerError =>
   error instanceof RunnerError
     ? error
     : new RunnerError({ code: "job_failed", message: String(error) });
-
-const isStale = (progress: Progress | null, record: JobRecord): boolean => {
-  const lastSeen = progress === null ? record.startedAt : progress.updatedAt;
-  const timestamp = Date.parse(lastSeen);
-  return Number.isNaN(timestamp) || Date.now() - timestamp > STALE_AFTER_MS;
-};
 
 const viewOf = async (id: string): Promise<JobView | null> => {
   const directory = join(jobsRoot(), id);
@@ -72,7 +115,8 @@ const viewOf = async (id: string): Promise<JobView | null> => {
   if (record === null) return null;
   const progress = decode(Progress, await readJson(join(directory, "progress.json")));
   const result = decode(JobResult, await readJson(join(directory, "result.json")));
-  const base = { id, url: record.url, startedAt: record.startedAt, progress };
+  const stalled = isAlive(record.pid) && silenceMillis(progress, record) > STALE_SILENCE_MS;
+  const base = { id, url: record.url, startedAt: record.startedAt, stalled, progress };
   if (result !== null && result.ok) {
     return { ...base, state: "done", item: result.item, files: result.item.files, error: null };
   }
@@ -85,10 +129,10 @@ const viewOf = async (id: string): Promise<JobView | null> => {
       error: result.code + ": " + result.message,
     };
   }
-  if (record.cancelledAt !== null && !isAlive(record.pid)) {
+  if (record.cancelledAt !== null) {
     return { ...base, state: "cancelled", item: null, files: [], error: null };
   }
-  if (isAlive(record.pid) && !isStale(progress, record)) {
+  if (isAlive(record.pid)) {
     return { ...base, state: "running", item: null, files: [], error: null };
   }
   return {
@@ -100,25 +144,43 @@ const viewOf = async (id: string): Promise<JobView | null> => {
   };
 };
 
-const listJobViews = async (): Promise<ReadonlyArray<JobView>> => {
-  let entries: ReadonlyArray<Dirent>;
+const jobDirectories = async (): Promise<ReadonlyArray<Dirent>> => {
   try {
-    entries = await readdir(jobsRoot(), { withFileTypes: true });
+    return await readdir(jobsRoot(), { withFileTypes: true });
   } catch {
     return [];
   }
-  const ids = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
-  const views = await Promise.all(ids.map((id) => viewOf(id)));
-  return views
-    .filter((view): view is JobView => view !== null)
-    .sort((left, right) => right.startedAt.localeCompare(left.startedAt));
 };
 
-const uvAvailable = (): Promise<boolean> =>
-  new Promise((resolve) => {
+const listJobViews = async (): Promise<ReadonlyArray<JobView>> => {
+  const directories = (await jobDirectories()).filter((entry) => entry.isDirectory());
+  const views = await Promise.all(directories.map((entry) => viewOf(entry.name)));
+  return views
+    .filter((view): view is JobView => view !== null)
+    .sort((left, right) => right.startedAt.localeCompare(left.startedAt))
+    .slice(0, MAX_LISTED_JOBS);
+};
+
+const pruneFinished = async (): Promise<void> => {
+  const directories = (await jobDirectories()).filter((entry) => entry.isDirectory());
+  await Promise.all(
+    directories.map(async (entry) => {
+      const directory = join(jobsRoot(), entry.name);
+      const view = await viewOf(entry.name);
+      if (view !== null && view.state === "running") return;
+      const startedAt = view === null ? await mtimeOf(directory) : Date.parse(view.startedAt);
+      if (startedAt === null || !Number.isFinite(startedAt)) return;
+      if (Date.now() - startedAt < KEEP_FINISHED_JOBS_MS) return;
+      await rm(directory, { recursive: true, force: true }).catch(() => undefined);
+    }),
+  );
+};
+
+const uvAvailable = async (): Promise<boolean> =>
+  new Promise((resolvePromise) => {
     const probe = spawn(uvBinary(), ["--version"], { stdio: "ignore", timeout: 10_000 });
-    probe.on("error", () => resolve(false));
-    probe.on("close", (code) => resolve(code === 0));
+    probe.on("error", () => resolvePromise(false));
+    probe.on("close", (code) => resolvePromise(code === 0));
   });
 
 const startJobImpl = async (input: {
@@ -131,8 +193,10 @@ const startJobImpl = async (input: {
       message: "uv is not runnable; install it or set SONAR_YTDLP_UV to its binary",
     });
   }
-  const views = await listJobViews();
-  const running = views.filter((view) => view.state === "running").length;
+  await pruneFinished();
+  const running = (await listJobViews()).filter(
+    (view) => view.state === "running" && !view.stalled,
+  ).length;
   if (running >= input.concurrency) {
     throw new RunnerError({
       code: "busy",
@@ -145,19 +209,19 @@ const startJobImpl = async (input: {
   await mkdir(directory, { recursive: true });
   await writeJson(join(directory, "request.json"), { input: input.request, inboxDir });
   const startedAt = new Date().toISOString();
-  const pid = invokeDetached({ jobDir: directory, logPath: join(directory, "log.txt") });
-  await writeJson(join(directory, "job.json"), {
+  const record = {
     id: jobId,
     url: input.request.url,
-    pid,
+    pid: 0,
     startedAt,
     inboxDir,
     cancelledAt: null,
-  });
+  };
+  await writeJson(join(directory, "job.json"), record);
+  const pid = invokeDetached({ jobDir: directory, logPath: join(directory, "log.txt") });
+  await writeJson(join(directory, "job.json"), { ...record, pid });
   return { jobId };
 };
-
-const JOB_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const cancelJobImpl = async (jobId: string): Promise<{ readonly cancelled: boolean }> => {
   if (!JOB_ID_PATTERN.test(jobId)) {
@@ -168,15 +232,16 @@ const cancelJobImpl = async (jobId: string): Promise<{ readonly cancelled: boole
   if (record === null) {
     throw new RunnerError({ code: "not_found", message: "Unknown job " + jobId });
   }
+  if (record.cancelledAt !== null) return { cancelled: false };
+  if (await exists(join(directory, "result.json"))) return { cancelled: false };
   if (!isAlive(record.pid)) return { cancelled: false };
-  try {
-    process.kill(record.pid, "SIGTERM");
-  } catch (error) {
-    throw new RunnerError({
-      code: "job_failed",
-      message: "Cannot stop the downloader: " + String(error),
-    });
-  }
+  const progress = decode(Progress, await readJson(join(directory, "progress.json")));
+  if (silenceMillis(progress, record) > STALE_SILENCE_MS) return { cancelled: false };
+
+  signalGroup(record.pid, "SIGTERM");
+  await sleep(CANCEL_GRACE_MS);
+  if (isAlive(record.pid)) signalGroup(record.pid, "SIGKILL");
+  await rm(join(directory, "staging"), { recursive: true, force: true }).catch(() => undefined);
   await writeJson(join(directory, "job.json"), {
     ...record,
     cancelledAt: new Date().toISOString(),
@@ -184,18 +249,17 @@ const cancelJobImpl = async (jobId: string): Promise<{ readonly cancelled: boole
   return { cancelled: true };
 };
 
-export const startJob = (input: {
+export const startJob = Effect.fn("yt-dlp.startJob")(function* (input: {
   readonly request: JobRequest;
   readonly concurrency: number;
-}): Effect.Effect<{ readonly jobId: string }, RunnerError> =>
-  Effect.tryPromise({ try: () => startJobImpl(input), catch: toError });
-
-export const listJobs: Effect.Effect<ReadonlyArray<JobView>, RunnerError> = Effect.tryPromise({
-  try: () => listJobViews(),
-  catch: toError,
+}) {
+  return yield* Effect.tryPromise({ try: () => startJobImpl(input), catch: toError });
 });
 
-export const cancelJob = (
-  jobId: string,
-): Effect.Effect<{ readonly cancelled: boolean }, RunnerError> =>
-  Effect.tryPromise({ try: () => cancelJobImpl(jobId), catch: toError });
+export const listJobs = Effect.fn("yt-dlp.listJobs")(function* () {
+  return yield* Effect.tryPromise({ try: () => listJobViews(), catch: toError });
+});
+
+export const cancelJob = Effect.fn("yt-dlp.cancelJob")(function* (jobId: string) {
+  return yield* Effect.tryPromise({ try: () => cancelJobImpl(jobId), catch: toError });
+});

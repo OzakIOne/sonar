@@ -1,4 +1,9 @@
 import { Schema } from "effect";
+import { AUDIO_FORMATS, MAX_QUERY_LENGTH, MAX_URL_LENGTH } from "./config.ts";
+
+const AudioFormat = Schema.Literals(AUDIO_FORMATS);
+const Url = Schema.String.check(Schema.isMaxLength(MAX_URL_LENGTH));
+const Query = Schema.String.check(Schema.isMaxLength(MAX_QUERY_LENGTH));
 
 export const NormalizedItem = Schema.Struct({
   id: Schema.String,
@@ -83,10 +88,8 @@ export const JobRecord = Schema.Struct({
 export type JobRecord = typeof JobRecord.Type;
 
 export const DownloadInput = Schema.Struct({
-  url: Schema.String,
-  audioFormat: Schema.optionalKey(
-    Schema.Literals(["best", "flac", "m4a", "mp3", "opus", "ogg", "wav"]),
-  ),
+  url: Url,
+  audioFormat: Schema.optionalKey(AudioFormat),
   playlist: Schema.optionalKey(Schema.Boolean),
   embedMetadata: Schema.optionalKey(Schema.Boolean),
   embedThumbnail: Schema.optionalKey(Schema.Boolean),
@@ -95,8 +98,8 @@ export const DownloadInput = Schema.Struct({
 export type DownloadInput = typeof DownloadInput.Type;
 
 export const JobRequest = Schema.Struct({
-  url: Schema.String,
-  audioFormat: Schema.Literals(["best", "flac", "m4a", "mp3", "opus", "ogg", "wav"]),
+  url: Url,
+  audioFormat: AudioFormat,
   playlist: Schema.Boolean,
   embedMetadata: Schema.Boolean,
   embedThumbnail: Schema.Boolean,
@@ -108,12 +111,12 @@ export const JobRequest = Schema.Struct({
 export type JobRequest = typeof JobRequest.Type;
 
 export const InfoInput = Schema.Struct({
-  url: Schema.String,
+  url: Url,
   playlist: Schema.optionalKey(Schema.Boolean),
 });
 
 export const SearchInput = Schema.Struct({
-  query: Schema.String,
+  query: Query,
   limit: Schema.optionalKey(Schema.Int),
 });
 

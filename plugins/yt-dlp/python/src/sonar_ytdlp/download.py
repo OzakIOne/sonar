@@ -1,3 +1,4 @@
+import shutil
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -76,7 +77,9 @@ def run_job(job_dir: Path) -> None:
         if not isinstance(inbox, str) or not inbox.strip():
             raise PluginError("invalid_input", "The job request needs an inboxDir")
         spec = parse_request(request.get("input"))
-        options = build_options(spec, Path(inbox), listener)
+        staging = job_dir / "staging"
+        staging.mkdir(parents=True, exist_ok=True)
+        options = build_options(spec, Path(inbox), staging, listener)
         with yt_dlp.YoutubeDL(options) as downloader:
             info = downloader.extract_info(spec.url, download=True)
         write_json_atomic(
@@ -92,3 +95,5 @@ def run_job(job_dir: Path) -> None:
         write_json_atomic(result_path, _failure(started_at, error.code, error.message))
     except Exception as error:
         write_json_atomic(result_path, _failure(started_at, "download_failed", str(error)))
+    finally:
+        shutil.rmtree(job_dir / "staging", ignore_errors=True)

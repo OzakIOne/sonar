@@ -52,9 +52,20 @@ const decodeOrFail = <S extends Schema.Decoder<unknown, never>>(
   return decoded === null ? Effect.fail(protocolFailure()) : Effect.succeed(decoded);
 };
 
+const CodedError = Schema.Struct({ code: Schema.String });
+
+const codeOf = (error: unknown): string => {
+  const decoded = parse(CodedError, error);
+  return decoded === null ? "action_failed" : decoded.code;
+};
+
 const runAction = (program: Effect.Effect<unknown, unknown>): Promise<unknown> =>
   Effect.runPromise(
-    program.pipe(Effect.catch((error: unknown) => Effect.succeed({ error: messageOf(error) }))),
+    program.pipe(
+      Effect.catch((error: unknown) =>
+        Effect.succeed({ error: messageOf(error), code: codeOf(error) }),
+      ),
+    ),
   );
 
 const doctorAction: PluginActionHandler = () =>
@@ -131,7 +142,7 @@ const downloadAction: PluginActionHandler = (input, context) => {
 const jobsAction: PluginActionHandler = () =>
   runAction(
     Effect.gen(function* () {
-      const jobs = yield* listJobs;
+      const jobs = yield* listJobs();
       return {
         jobs,
         running: jobs.filter((job) => job.state === "running").length,
@@ -172,8 +183,9 @@ const configAction: PluginActionHandler = (input, context) => {
         try: () => mergeConfig(current, patch),
         catch: (error) => new RunnerError({ code: "invalid_input", message: messageOf(error) }),
       });
+      const saved = yield* writeConfig(context, next);
       context.log("yt-dlp config updated");
-      return { config: yield* writeConfig(context, next) };
+      return { config: saved };
     }),
   );
 };

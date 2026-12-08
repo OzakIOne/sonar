@@ -83,6 +83,19 @@ describe("yt-dlp plugin as loaded by sonar", () => {
     expect(result).toMatchObject({ error: expect.stringContaining("concurrency (1 to 8)") });
   });
 
+  test("reports the error code of a refused action", async () => {
+    const { host } = await loadYtDlp();
+    const result = await Effect.runPromise(
+      host.run({
+        pluginId: "yt-dlp",
+        action: "cancel",
+        user: owner,
+        input: { jobId: "not-a-uuid" },
+      }),
+    );
+    expect(result).toMatchObject({ code: "not_found" });
+  });
+
   test("stores a configuration patch and reads it back", async () => {
     const { host } = await loadYtDlp();
     const patched = await Effect.runPromise(

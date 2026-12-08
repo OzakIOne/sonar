@@ -1,5 +1,17 @@
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { DEFAULT_CONFIG, dataRoot, decodeConfig, defaultInboxDir, mergeConfig } from "./config.ts";
+import {
+  DEFAULT_CONFIG,
+  childEnvironment,
+  dataRoot,
+  decodeConfig,
+  defaultInboxDir,
+  mergeConfig,
+  pluginDataFolder,
+  pythonInstallDir,
+  uvCacheDir,
+  venvDir,
+} from "./config.ts";
 
 const originalDataDir = process.env["SONAR_DATA_DIR"];
 const originalInbox = process.env["SONAR_INBOX_DIR"];
@@ -49,20 +61,33 @@ describe("yt-dlp config", () => {
     expect(mergeConfig(DEFAULT_CONFIG, {})).toEqual(DEFAULT_CONFIG);
   });
 
-  test("puts the data folder under SONAR_DATA_DIR when it is set", () => {
-    process.env["SONAR_DATA_DIR"] = "/srv/sonar";
-    expect(dataRoot()).toBe("/srv/sonar");
-    expect(defaultInboxDir()).toBe("/srv/sonar/inbox");
+  test("passes a minimal environment to the worker and no server secret", () => {
+    process.env["SONAR_SECRET"] = "server-secret";
+    process.env["SONAR_API_TOKEN"] = "server-token";
+    const environment = childEnvironment();
+    expect(environment["SONAR_SECRET"]).toBeUndefined();
+    expect(environment["SONAR_API_TOKEN"]).toBeUndefined();
+    expect(environment["UV_PROJECT_ENVIRONMENT"]).toBe(venvDir());
+    expect(environment["UV_CACHE_DIR"]).toBe(uvCacheDir());
+    expect(environment["UV_PYTHON_INSTALL_DIR"]).toBe(pythonInstallDir());
+    delete process.env["SONAR_SECRET"];
+    delete process.env["SONAR_API_TOKEN"];
   });
 
-  test("honours SONAR_INBOX_DIR over the data folder", () => {
+  test("uses SONAR_DATA_DIR and keeps the plugin state beside the server's", () => {
+    process.env["SONAR_DATA_DIR"] = "/srv/sonar";
+    expect(dataRoot()).toBe("/srv/sonar");
+    expect(pluginDataFolder()).toBe("/srv/sonar/plugins/yt-dlp");
+  });
+
+  test("falls back to the server's own defaults", () => {
+    expect(dataRoot()).toBe(resolve("./data"));
+    expect(defaultInboxDir()).toBe(resolve("./data/inbox"));
+  });
+
+  test("honours SONAR_INBOX_DIR over the default inbox", () => {
     process.env["SONAR_DATA_DIR"] = "/srv/sonar";
     process.env["SONAR_INBOX_DIR"] = "/music/incoming";
     expect(defaultInboxDir()).toBe("/music/incoming");
-  });
-
-  test("falls back to the shared XDG data folder", () => {
-    process.env["XDG_DATA_HOME"] = "/home/listener/.local/share";
-    expect(dataRoot()).toBe("/home/listener/.local/share/sonar");
   });
 });

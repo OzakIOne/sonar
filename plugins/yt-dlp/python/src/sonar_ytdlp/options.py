@@ -8,6 +8,7 @@ AUDIO_FORMATS = ("best", "flac", "m4a", "mp3", "opus", "ogg", "wav")
 DEFAULT_AUDIO_FORMAT = "best"
 DEFAULT_RETRIES = 3
 MAX_RETRIES = 10
+SOCKET_TIMEOUT_SECONDS = 60
 Listener = Callable[[Mapping[str, Any]], None]
 
 
@@ -66,15 +67,20 @@ def parse_request(payload: Any) -> DownloadRequest:
     )
 
 
-def output_template(inbox: Path) -> str:
-    return str(inbox / "%(title)s [%(id)s].%(ext)s")
+def output_template() -> str:
+    return "%(title)s [%(id)s].%(ext)s"
+
+
+def ytdlp_codec(audio_format: str) -> str:
+    # yt-dlp's FFmpegExtractAudio registers the vorbis encoder, not the ogg container.
+    return "vorbis" if audio_format == "ogg" else audio_format
 
 
 def postprocessors(request: DownloadRequest) -> list[dict]:
     steps: list[dict] = [
         {
             "key": "FFmpegExtractAudio",
-            "preferredcodec": request.audio_format,
+            "preferredcodec": ytdlp_codec(request.audio_format),
             "preferredquality": "0",
         }
     ]
@@ -106,13 +112,17 @@ class _QuietLogger:
 def build_options(
     request: DownloadRequest,
     inbox: Path,
+    staging: Path,
     listener: Optional[Listener] = None,
 ) -> dict:
     options: dict = {
         "format": "bestaudio/best",
-        "outtmpl": {"default": output_template(inbox)},
+        "outtmpl": {"default": output_template()},
+        "paths": {"home": str(inbox), "temp": str(staging)},
         "noplaylist": not request.playlist,
+        "ignoreerrors": "only_download" if request.playlist else False,
         "retries": request.retries,
+        "socket_timeout": SOCKET_TIMEOUT_SECONDS,
         "quiet": True,
         "no_warnings": True,
         "noprogress": True,

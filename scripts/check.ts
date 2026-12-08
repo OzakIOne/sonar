@@ -13,18 +13,6 @@ interface CheckTask {
 
 const fastTasks: ReadonlyArray<CheckTask> = [
   {
-    name: "lint:effect",
-    command: bin("oxlint"),
-    args: [
-      "--config",
-      "tools/oxlint/effect-antislop.json",
-      "--deny-warnings",
-      "apps",
-      "packages",
-      "plugins",
-    ],
-  },
-  {
     name: "lint:effect:ast",
     command: bin("ast-grep"),
     args: ["scan", "--config", "tools/ast-grep/sgconfig.yml", "apps", "packages", "plugins"],
@@ -40,25 +28,18 @@ const fastTasks: ReadonlyArray<CheckTask> = [
 
 const fullCoreTasks: ReadonlyArray<CheckTask> = [
   {
-    name: "lint",
-    command: bin("oxlint"),
-    args: ["--type-check", "--type-aware", "--deny-warnings", "."],
-  },
-  {
-    name: "lint:effect:tsgo",
+    name: "lint+typecheck",
     command: bin("effect-tsgo"),
     args: [
       "oxlint",
       "--config",
-      "tools/oxlint/effect-tsgo.json",
+      ".oxlintrc.check.json",
+      "--type-check",
       "--type-aware",
       "--deny-warnings",
-      "apps",
-      "packages",
-      "plugins",
+      ".",
     ],
   },
-  { name: "typecheck", command: process.execPath, args: ["scripts/typecheck.ts"] },
   { name: "test", command: bin("vitest"), args: ["run", "--silent"] },
 ];
 

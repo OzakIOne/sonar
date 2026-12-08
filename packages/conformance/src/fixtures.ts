@@ -159,71 +159,73 @@ const run = (args: ReadonlyArray<string>): Promise<void> =>
 
 const root = resolve(import.meta.dirname, "../fixtures/library");
 
-for (const fixture of tracks) {
-  const directory = join(root, fixture.albumArtist, `${fixture.year} - ${fixture.album}`);
-  await mkdir(directory, { recursive: true });
-  const target = join(
-    directory,
-    `${String(fixture.track).padStart(2, "0")} ${fixture.title}.${fixture.extension}`,
-  );
-  const metadata = [
-    "-metadata",
-    `title=${fixture.title}`,
-    "-metadata",
-    `artist=${fixture.artist}`,
-    "-metadata",
-    `album=${fixture.album}`,
-    "-metadata",
-    `album_artist=${fixture.albumArtist}`,
-    "-metadata",
-    `track=${fixture.track}`,
-    "-metadata",
-    `date=${fixture.year}-05-21`,
-    "-metadata",
-    `genre=${fixture.genre}`,
-  ];
-  const codec = fixture.extension === "flac" ? ["-c:a", "flac"] : ["-c:a", "aac", "-b:a", "128k"];
-  if (fixture.cover) {
-    await run([
-      "-v",
-      "error",
-      "-f",
-      "lavfi",
-      "-i",
-      "sine=frequency=440:duration=3",
-      "-f",
-      "lavfi",
-      "-i",
-      "color=c=red:s=64x64:d=1",
-      "-map",
-      "0:a",
-      "-map",
-      "1:v",
-      "-c:v",
-      "mjpeg",
-      "-disposition:v",
-      "attached_pic",
-      ...codec,
-      ...metadata,
-      "-y",
-      target,
-    ]);
-  } else {
-    await run([
-      "-v",
-      "error",
-      "-f",
-      "lavfi",
-      "-i",
-      "sine=frequency=440:duration=3",
-      ...codec,
-      ...metadata,
-      "-y",
-      target,
-    ]);
-  }
-  process.stdout.write(`fixture ${target}\n`);
-}
+await Promise.all(
+  tracks.map(async (fixture) => {
+    const directory = join(root, fixture.albumArtist, `${fixture.year} - ${fixture.album}`);
+    await mkdir(directory, { recursive: true });
+    const target = join(
+      directory,
+      `${String(fixture.track).padStart(2, "0")} ${fixture.title}.${fixture.extension}`,
+    );
+    const metadata = [
+      "-metadata",
+      `title=${fixture.title}`,
+      "-metadata",
+      `artist=${fixture.artist}`,
+      "-metadata",
+      `album=${fixture.album}`,
+      "-metadata",
+      `album_artist=${fixture.albumArtist}`,
+      "-metadata",
+      `track=${fixture.track}`,
+      "-metadata",
+      `date=${fixture.year}-05-21`,
+      "-metadata",
+      `genre=${fixture.genre}`,
+    ];
+    const codec = fixture.extension === "flac" ? ["-c:a", "flac"] : ["-c:a", "aac", "-b:a", "128k"];
+    if (fixture.cover) {
+      await run([
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=440:duration=3",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=red:s=64x64:d=1",
+        "-map",
+        "0:a",
+        "-map",
+        "1:v",
+        "-c:v",
+        "mjpeg",
+        "-disposition:v",
+        "attached_pic",
+        ...codec,
+        ...metadata,
+        "-y",
+        target,
+      ]);
+    } else {
+      await run([
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=440:duration=3",
+        ...codec,
+        ...metadata,
+        "-y",
+        target,
+      ]);
+    }
+    process.stdout.write(`fixture ${target}\n`);
+  }),
+);
 
 await writeFile(
   join(resolve(import.meta.dirname, "../fixtures"), "manifest.json"),

@@ -1,0 +1,7 @@
+{
+  "extends": [
+    "./.oxlintrc.json",
+    "./tools/oxlint/effect-antislop.json",
+    "./tools/oxlint/effect-tsgo.json"
+  ]
+}

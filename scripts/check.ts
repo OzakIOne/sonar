@@ -9,6 +9,7 @@ interface CheckTask {
   readonly name: string;
   readonly command: string;
   readonly args: ReadonlyArray<string>;
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 const fastTasks: ReadonlyArray<CheckTask> = [
@@ -31,6 +32,7 @@ const fullCoreTasks: ReadonlyArray<CheckTask> = [
     name: "lint+typecheck",
     command: bin("effect-tsgo"),
     args: [
+      "--tsrs-lint",
       "oxlint",
       "--config",
       ".oxlintrc.check.json",
@@ -39,6 +41,7 @@ const fullCoreTasks: ReadonlyArray<CheckTask> = [
       "--deny-warnings",
       ".",
     ],
+    env: { TSRS_FAST: "1" },
   },
   { name: "test", command: bin("vitest"), args: ["run", "--silent"] },
 ];
@@ -56,6 +59,7 @@ const runTask = (task: CheckTask): Promise<TaskResult> =>
     const started = performance.now();
     const child = spawn(task.command, [...task.args], {
       cwd: repoRoot,
+      env: task.env ? { ...process.env, ...task.env } : process.env,
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "";

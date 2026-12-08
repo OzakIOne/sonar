@@ -11,7 +11,7 @@
     "build": "vite build && node ../../scripts/build-sw.mjs",
     "start": "vite preview",
     "preview": "vite preview",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "effect-tsgo tsrs --noEmit -p tsconfig.json"
   },
   "dependencies": {
     "@effect/ui-devtools": "4.2.0",

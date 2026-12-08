@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node src/run.ts",
     "fixtures": "node src/fixtures.ts",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "effect-tsgo tsrs --noEmit -p tsconfig.json",
     "generate-library": "node src/generate-library.ts",
     "bench": "node src/bench.ts"
   },

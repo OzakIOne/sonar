@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node src/main.ts",
     "dev": "node --watch src/main.ts",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "effect-tsgo tsrs --noEmit -p tsconfig.json",
     "start:http": "node src/http.ts"
   },
   "dependencies": {

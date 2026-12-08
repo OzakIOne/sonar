@@ -8,7 +8,7 @@
     "./testing": "./src/testing.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "effect-tsgo tsrs --noEmit -p tsconfig.json",
     "db:migrate": "node src/cli/migrate.ts",
     "library:scan": "node src/cli/scan.ts",
     "library:loudness": "node src/cli/loudness.ts",

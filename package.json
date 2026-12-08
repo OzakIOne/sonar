@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "lint": "oxlint --type-check --type-aware --deny-warnings .",
+    "lint": "TSRS_FAST=1 effect-tsgo --tsrs-lint oxlint --type-check --type-aware --deny-warnings .",
     "typecheck": "node scripts/typecheck.ts",
     "test": "vitest run",
     "fmt": "oxfmt",
@@ -20,8 +20,8 @@
     "mcp:http": "pnpm --filter @sonar/mcp start:http",
     "lint:effect": "oxlint --config tools/oxlint/effect-antislop.json --deny-warnings apps packages plugins",
     "lint:effect:ast": "ast-grep scan --config tools/ast-grep/sgconfig.yml apps packages plugins",
-    "lint:effect:tsgo": "effect-tsgo oxlint --config tools/oxlint/effect-tsgo.json --type-aware --deny-warnings apps packages plugins",
-    "lint:effect:tsgo:style": "effect-tsgo oxlint --config node_modules/@effect/tsgo/oxlint-presets/effect-native.json --type-aware apps packages plugins",
+    "lint:effect:tsgo": "TSRS_FAST=1 effect-tsgo --tsrs-lint oxlint --config tools/oxlint/effect-tsgo.json --type-aware --deny-warnings apps packages plugins",
+    "lint:effect:tsgo:style": "TSRS_FAST=1 effect-tsgo --tsrs-lint oxlint --config node_modules/@effect/tsgo/oxlint-presets/effect-native.json --type-aware apps packages plugins",
     "test:effect:ast": "ast-grep test --config tools/ast-grep/sgconfig.yml --skip-snapshot-tests"
   },
   "devDependencies": {

@@ -8,7 +8,7 @@
     "./schemas": "./src/schemas.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "effect-tsgo tsrs --noEmit -p tsconfig.json",
     "generate": "pnpm dlx --package=typescript@5.9.3 --package=openapi-typescript@7.13.0 openapi-typescript ../../docs/spec/contract/openapi.yaml -o src/generated.ts"
   },
   "dependencies": {

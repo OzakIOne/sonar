@@ -3,9 +3,9 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const tscBin = resolve(repoRoot, "node_modules/.bin/tsc");
+const effectTsgoBin = resolve(repoRoot, "node_modules/.bin/effect-tsgo");
 
-const fastProjects = [
+const projects = [
   "apps/server-effect/tsconfig.json",
   "packages/api-client/tsconfig.json",
   "plugins/tsconfig.json",
@@ -14,9 +14,9 @@ const fastProjects = [
   "packages/i18n/tsconfig.json",
   "scripts/tsconfig.json",
   "packages/contract/tsconfig.json",
+  "apps/web/tsconfig.json",
+  "packages/web-e2e/tsconfig.json",
 ] as const;
-
-const largeProjects = ["apps/web/tsconfig.json", "packages/web-e2e/tsconfig.json"] as const;
 
 interface ProjectResult {
   readonly project: string;
@@ -28,7 +28,7 @@ interface ProjectResult {
 const runProject = (project: string): Promise<ProjectResult> =>
   new Promise((resolvePromise) => {
     const started = performance.now();
-    const child = spawn(tscBin, ["--noEmit", "-p", project], {
+    const child = spawn(effectTsgoBin, ["tsrs", "--noEmit", "-p", project], {
       cwd: repoRoot,
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -49,12 +49,7 @@ const runProject = (project: string): Promise<ProjectResult> =>
     });
   });
 
-const fastResults = await Promise.all(fastProjects.map(runProject));
-const largeResults: Array<ProjectResult> = [];
-for (const project of largeProjects) {
-  largeResults.push(await runProject(project));
-}
-const results = [...fastResults, ...largeResults];
+const results = await Promise.all(projects.map(runProject));
 let failed = false;
 for (const result of results) {
   if (result.code !== 0) {

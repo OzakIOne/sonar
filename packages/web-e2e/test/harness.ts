@@ -1003,6 +1003,7 @@ export const mountSonarApp = async (
   };
 
   const dispose = async (): Promise<void> => {
+    flushQueueSave();
     await unmount();
     await reloadWebRuntime();
     restoreGlobals();

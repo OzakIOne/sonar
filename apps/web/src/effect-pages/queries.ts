@@ -46,10 +46,13 @@ export const decodeFailure = (issue: unknown): ApiFailure =>
         status: 0,
       });
 
-export const decodeInto =
-  <Decoded extends Schema.Top>(schema: Decoded) =>
-  (value: unknown): Effect.Effect<Decoded["Type"], ApiFailure, Decoded["DecodingServices"]> =>
-    Schema.decodeUnknownEffect(schema)(value).pipe(Effect.mapError(decodeFailure));
+export const decodeInto = <Decoded extends Schema.Top>(schema: Decoded) => {
+  const decode = Schema.decodeUnknownEffect(schema);
+  return (
+    value: unknown,
+  ): Effect.Effect<Decoded["Type"], ApiFailure, Decoded["DecodingServices"]> =>
+    decode(value).pipe(Effect.mapError(decodeFailure));
+};
 
 const fetchDecoded =
   <Decoded extends Schema.Top>(load: () => Promise<unknown>, schema: Decoded) =>
@@ -178,9 +181,8 @@ export class ImportReports extends Query.Service<ImportReports>()("sonar/ImportR
   staleTime: "0 millis",
   refetchInterval: (result) =>
     result._tag === "Success" && result.value.items.some((item) => isRunningImport(item.status))
-      ? "300 millis"
+      ? "2 seconds"
       : undefined,
-  persist: true,
 }) {
   static readonly layer = this.toLayer(
     fetchDecoded(() => api.importApi.list({ limit: 20 }), contract.ImportList),

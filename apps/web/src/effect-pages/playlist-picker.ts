@@ -145,7 +145,7 @@ export const PlaylistPicker = Html.component({
   events: PlaylistPickerEvents,
   restore: () => ({ newPlaylistName: "", filter: "" }),
   queries: {
-    playlists: { query: PickerPlaylists, args: () => ({}) },
+    playlists: { query: PickerPlaylists, args: ({ props }) => (props.open ? {} : undefined) },
   },
 })
   .make({

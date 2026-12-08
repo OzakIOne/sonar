@@ -15,13 +15,24 @@ const walk = async (dir) => {
   return files;
 };
 
-const files = (await walk(root))
+const allFiles = (await walk(root))
   .map((path) => relative(root, path))
   .filter((path) => path !== "sw.js" && path !== "mobile-preview.html")
   .sort();
-const manifest = files.map((path) => `/${path}`);
+
+const indexHtml = await readFile(join(root, "index.html"), "utf8");
+const referencedAssets = new Set();
+for (const match of indexHtml.matchAll(/(?:src|href)=["']\/(assets\/[^"']+)["']/gu)) {
+  const asset = match[1];
+  if (asset !== undefined) referencedAssets.add(asset);
+}
+
+const shellFiles = allFiles.filter(
+  (path) => !path.startsWith("assets/") || referencedAssets.has(path),
+);
+const manifest = shellFiles.map((path) => `/${path}`);
 const hash = createHash("sha256");
-for (const path of files) {
+for (const path of allFiles) {
   hash.update(JSON.stringify(path));
   hash.update(
     createHash("sha256")
@@ -34,6 +45,7 @@ const version = hash.digest("hex").slice(0, 12);
 const source = `const CACHE_PREFIX = "sonar-shell-";
 const VERSION = CACHE_PREFIX + "${version}";
 const PRECACHE = ${JSON.stringify(manifest)};
+const PRECACHE_SET = new Set(PRECACHE);
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -79,13 +91,31 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (PRECACHE.includes(url.pathname)) {
+  if (PRECACHE_SET.has(url.pathname)) {
     event.respondWith(
       caches.match(url.pathname, { cacheName: VERSION, ignoreVary: true }).then((cached) => cached ?? fetch(request)),
+    );
+    return;
+  }
+
+  if (url.pathname.startsWith("/assets/")) {
+    event.respondWith(
+      caches.open(VERSION).then((cache) =>
+        cache.match(url.pathname, { ignoreVary: true }).then(
+          (cached) =>
+            cached ??
+            fetch(request).then((response) => {
+              if (response.ok) void cache.put(url.pathname, response.clone());
+              return response;
+            }),
+        ),
+      ),
     );
   }
 });
 `;
 
 await writeFile(join(root, "sw.js"), source);
-console.log(`service worker: ${manifest.length} entries, ${version}`);
+console.log(
+  `service worker: ${manifest.length} shell entries (${allFiles.length} total), ${version}`,
+);

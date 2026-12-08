@@ -59,13 +59,15 @@ class RetrySettings extends Command.Service<RetrySettings>()("sonar/web/RetrySet
   static readonly layer = this.toLayer(() => Effect.void);
 }
 
+const timestampFormat = new Intl.DateTimeFormat("fr-FR", {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
 const formatTimestamp = (iso: string): string => {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat("fr-FR", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
+  return timestampFormat.format(date);
 };
 
 export const ScrobblingValidation = Validation.make(

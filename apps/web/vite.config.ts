@@ -44,15 +44,31 @@ const backendProxy = (target: string): Plugin => ({
   },
 });
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   server: { port: 3000 },
   ...(previewBackend === undefined
     ? {}
     : { preview: { proxy: { "/api/": previewBackend, "/share/": previewBackend } } }),
   resolve: { tsconfigPaths: true },
-  build: { outDir: ".output/public" },
+  build: {
+    outDir: ".output/public",
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "vendor-effect",
+              test: /[\\/]node_modules[\\/](effect|@typeonce[\\/]effect-machine)[\\/]/,
+            },
+          ],
+        },
+      },
+    },
+  },
   plugins: [
     backendProxy(backend),
-    ...(devtoolsEnabled ? [DevToolsVite.plugin({ port: 4785, dispatch: true })] : []),
+    ...(command === "serve" && devtoolsEnabled
+      ? [DevToolsVite.plugin({ port: 4785, dispatch: true })]
+      : []),
   ],
-});
+}));

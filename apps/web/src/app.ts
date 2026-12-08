@@ -14,10 +14,6 @@ import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema, Stream } from "effect";
 import { AppRoute } from "./app-route.ts";
 import type { ShowToast, Toasts } from "./lib/toast.ts";
-import { AlbumDetailPage } from "./effect-pages/album-detail.ts";
-import { AlbumsPage } from "./effect-pages/albums.ts";
-import { ArtistDetailPage } from "./effect-pages/artist-detail.ts";
-import { ArtistsPage } from "./effect-pages/artists.ts";
 import { CommandPalette, requestOpenCommandPalette } from "./effect-pages/command-palette.ts";
 import { ContextMenu } from "./effect-pages/context-menu.ts";
 import { HomePage } from "./effect-pages/home.ts";
@@ -25,17 +21,34 @@ import { LibraryPage } from "./effect-pages/library.ts";
 import { LoginPage } from "./effect-pages/login.ts";
 import { NavigationGuard } from "./effect-pages/navigation-guard.ts";
 import { PlayerBar } from "./effect-pages/player-bar.ts";
-import { PluginSlot } from "./effect-pages/plugin-slots.ts";
-import { PlaylistDetailPage } from "./effect-pages/playlist-detail.ts";
 import { PlaylistsPage } from "./effect-pages/playlists.ts";
+import { PluginSlot } from "./effect-pages/plugin-slots.ts";
 import { ServerSwitcher } from "./effect-pages/server-switcher.ts";
 import { recapYearOf } from "./lib/recap.ts";
-import { TagsPage } from "./effect-pages/tags.ts";
 import { ToastRegion } from "./effect-pages/toast-region.ts";
 import { inspectorPanel, setInspectorCollapsed } from "./lib/inspector-panel.ts";
 import { player } from "./lib/player.ts";
 import { session, signOut } from "./lib/session.ts";
 import { isApple } from "./lib/shortcuts.ts";
+
+const AlbumsPage = Component.lazy("AlbumsPage", () =>
+  import("./effect-pages/albums.ts").then((module) => module.AlbumsPage),
+);
+const AlbumDetailPage = Component.lazy("AlbumDetailPage", () =>
+  import("./effect-pages/album-detail.ts").then((module) => module.AlbumDetailPage),
+);
+const ArtistsPage = Component.lazy("ArtistsPage", () =>
+  import("./effect-pages/artists.ts").then((module) => module.ArtistsPage),
+);
+const ArtistDetailPage = Component.lazy("ArtistDetailPage", () =>
+  import("./effect-pages/artist-detail.ts").then((module) => module.ArtistDetailPage),
+);
+const PlaylistDetailPage = Component.lazy("PlaylistDetailPage", () =>
+  import("./effect-pages/playlist-detail.ts").then((module) => module.PlaylistDetailPage),
+);
+const TagsPage = Component.lazy("TagsPage", () =>
+  import("./effect-pages/tags.ts").then((module) => module.TagsPage),
+);
 
 const DiscoverPage = Component.lazy("DiscoverPage", () =>
   import("./effect-pages/discover.ts").then((module) => module.DiscoverPage),
@@ -460,13 +473,16 @@ export const App = Html.component({
                 : { userId: model.userId, version: model.sessionVersion },
           },
         }),
-      Albums: (value) => AlbumsPage(h, { props: value.search }),
-      Album: ({ params }) => AlbumDetailPage(h, { key: params.albumId, props: params }),
-      Artists: (value) => ArtistsPage(h, { props: value.search }),
-      Artist: ({ params }) => ArtistDetailPage(h, { key: params.artistId, props: params }),
-      Tags: (value) => TagsPage(h, { props: value.search }),
+      Albums: (value) => AlbumsPage(h, { props: value.search, fallback: lazyFallback }),
+      Album: ({ params }) =>
+        AlbumDetailPage(h, { key: params.albumId, props: params, fallback: lazyFallback }),
+      Artists: (value) => ArtistsPage(h, { props: value.search, fallback: lazyFallback }),
+      Artist: ({ params }) =>
+        ArtistDetailPage(h, { key: params.artistId, props: params, fallback: lazyFallback }),
+      Tags: (value) => TagsPage(h, { props: value.search, fallback: lazyFallback }),
       Playlists: () => PlaylistsPage(h, {}),
-      Playlist: ({ params }) => PlaylistDetailPage(h, { key: params.playlistId, props: params }),
+      Playlist: ({ params }) =>
+        PlaylistDetailPage(h, { key: params.playlistId, props: params, fallback: lazyFallback }),
       Discover: () =>
         DiscoverPage(h, {
           props: {

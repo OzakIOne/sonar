@@ -7,7 +7,7 @@ import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
 import { countLabel } from "../lib/format.ts";
 import { hasInteractiveFocus, hasOpenDialog } from "../lib/shortcuts.ts";
-import { matchesSearchText } from "../lib/text-filter.ts";
+import { createTextMatcher } from "../lib/text-filter.ts";
 import { ShowToast } from "../lib/toast.ts";
 import { AlbumTile } from "./album-tile.ts";
 import {
@@ -108,6 +108,8 @@ const albumsTotalOf = (result: AlbumsResult): number =>
 const albumsMoreOf = (result: AlbumsResult): "End" | "Available" | "Loading" | "Failed" =>
   AsyncResult.isSuccess(result) ? result.value.more._tag : "End";
 
+const frCollator = new Intl.Collator("fr", { sensitivity: "base" });
+
 const albumArtistText = (album: Album): string =>
   album.artists.map((artist) => artist.name).join(" ");
 
@@ -116,32 +118,35 @@ const visibleAlbumsOf = (
   filter: string,
   sort: AlbumSort,
 ): ReadonlyArray<Album> => {
-  const filtered = albums.filter((album) =>
-    matchesSearchText(
-      `${album.title} ${albumArtistText(album)} ${album.year === null ? "" : String(album.year)}`,
-      filter,
-    ),
-  );
+  const matches = createTextMatcher(filter);
+  const filtered =
+    filter.trim().length === 0
+      ? albums
+      : albums.filter((album) =>
+          matches(
+            `${album.title} ${albumArtistText(album)} ${album.year === null ? "" : String(album.year)}`,
+          ),
+        );
+  if (sort === "artist") {
+    return filtered
+      .map((album) => ({ album, artist: albumArtistText(album) }))
+      .sort(
+        (left, right) =>
+          frCollator.compare(left.artist, right.artist) ||
+          frCollator.compare(left.album.title, right.album.title),
+      )
+      .map((entry) => entry.album);
+  }
   return [...filtered].sort((left, right) => {
     switch (sort) {
-      case "artist":
-        return (
-          albumArtistText(left).localeCompare(albumArtistText(right), "fr", {
-            sensitivity: "base",
-          }) || left.title.localeCompare(right.title, "fr", { sensitivity: "base" })
-        );
       case "yearDesc":
         return (
-          (right.year ?? -1) - (left.year ?? -1) ||
-          left.title.localeCompare(right.title, "fr", { sensitivity: "base" })
+          (right.year ?? -1) - (left.year ?? -1) || frCollator.compare(left.title, right.title)
         );
       case "tracksDesc":
-        return (
-          right.trackCount - left.trackCount ||
-          left.title.localeCompare(right.title, "fr", { sensitivity: "base" })
-        );
+        return right.trackCount - left.trackCount || frCollator.compare(left.title, right.title);
       case "title":
-        return left.title.localeCompare(right.title, "fr", { sensitivity: "base" });
+        return frCollator.compare(left.title, right.title);
     }
   });
 };

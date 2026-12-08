@@ -64,9 +64,8 @@ class ListAcquisitions extends Query.Service<ListAcquisitions>()("catalogue/List
   refetchInterval: (result) =>
     result._tag === "Success" &&
     result.value.items.some((item) => !isSettledAcquisition(item.status))
-      ? "500 millis"
+      ? "2 seconds"
       : undefined,
-  persist: true,
 }) {
   static readonly layer = this.toLayer(() =>
     fetchFailure(() => api.acquisition.list({ limit: 20 })).pipe(

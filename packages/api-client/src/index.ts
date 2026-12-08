@@ -180,6 +180,19 @@ export const createClient = (options: ClientOptions) => {
     if (!response.ok) return failFromResponse(response);
   };
 
+  const decoderCache = new WeakMap<object, (value: unknown) => unknown>();
+
+  const decodeWith = <S extends Schema.Decoder<unknown, never>>(
+    schema: S,
+    value: unknown,
+  ): S["Type"] => {
+    const existing = decoderCache.get(schema);
+    if (existing !== undefined) return existing(value);
+    const compiled = Schema.decodeUnknownSync(schema);
+    decoderCache.set(schema, compiled);
+    return compiled(value);
+  };
+
   const requestJson = async <S extends Schema.Decoder<unknown, never>>(
     schema: S,
     input: {
@@ -193,9 +206,10 @@ export const createClient = (options: ClientOptions) => {
   ): Promise<S["Type"]> => {
     const response = await send(input);
     if (!response.ok) return failFromResponse(response);
-    const text = await response.text();
-    const parsed = text.length > 0 ? decodeJson(text) : Option.none();
-    if (Option.isNone(parsed)) {
+    let parsed: unknown;
+    try {
+      parsed = await response.json();
+    } catch {
       throw new SonarApiError({
         status: response.status,
         code: "invalid_json",
@@ -203,15 +217,15 @@ export const createClient = (options: ClientOptions) => {
         problem: null,
       });
     }
-    captureCsrf(parsed.value);
+    if (input.path.startsWith("/api/v1/auth/")) captureCsrf(parsed);
     try {
-      return Schema.decodeUnknownSync(schema)(parsed.value);
+      return decodeWith(schema, parsed);
     } catch (error) {
       throw new SonarApiError({
         status: response.status,
         code: "invalid_response",
         detail: error instanceof Error ? error.message : "Response does not match contract",
-        problem: parsed.value,
+        problem: parsed,
       });
     }
   };

@@ -386,14 +386,16 @@ export const TrackList = Html.component({
       }),
     ClickedClearSelection: ($) => $.evolve({ checkedIds: [], anchorIndex: -1 }),
     ClickedBulkPlay: ($) => {
-      const checked = $.props.tracks.filter((track) => $.model.checkedIds.includes(track.id));
+      const checkedSet = new Set($.model.checkedIds);
+      const checked = $.props.tracks.filter((track) => checkedSet.has(track.id));
       if (checked.length === 0) return $.model;
       return $.evolve({ checkedIds: [], anchorIndex: -1 }).run(
         PlayTracks.make({ tracks: checked, start: 0, shuffle: false }),
       );
     },
     ClickedBulkEnqueue: ($) => {
-      const checked = $.props.tracks.filter((track) => $.model.checkedIds.includes(track.id));
+      const checkedSet = new Set($.model.checkedIds);
+      const checked = $.props.tracks.filter((track) => checkedSet.has(track.id));
       if (checked.length === 0) return $.model;
       return $.evolve({ checkedIds: [], anchorIndex: -1 }).run(
         EnqueueTracks.make({ tracks: checked }),
@@ -471,9 +473,11 @@ export const TrackList = Html.component({
         RequestedClose: () => TrackListMessage.RequestedCloseMenu(),
       },
       view: (menu) => {
-        const checkedTrackIds = tracks
-          .filter((track) => model.checkedIds.includes(track.id))
-          .map((track) => track.id);
+        const checkedSet = new Set(model.checkedIds);
+        const checkedTrackIds =
+          checkedSet.size === 0
+            ? []
+            : tracks.filter((track) => checkedSet.has(track.id)).map((track) => track.id);
         const bulkTitle = plural({
           count: checkedTrackIds.length,
           one: "track.bulk.count.one",
@@ -532,7 +536,7 @@ export const TrackList = Html.component({
                     : track.version;
                 const hasArtists = track.artists.length > 0;
                 const hasAlbum = h.props.showAlbum && track.albumTitle.length > 0;
-                const checked = model.checkedIds.includes(track.id);
+                const checked = checkedSet.has(track.id);
                 const rowBase = h.div
                   .key(track.id)
                   .class("track-row", checked && "track-row--checked")

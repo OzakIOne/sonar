@@ -531,6 +531,8 @@ button.chip:active:not(:disabled) {
   min-width: 0;
   border-radius: var(--radius-md);
   color: var(--fg);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
 }
 .card:focus-visible,
 .tile:focus-visible {

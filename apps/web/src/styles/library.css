@@ -150,6 +150,8 @@
   padding: var(--space-1-5) var(--space-2);
   border-bottom: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
 }
 .track-row--checked {
   background: color-mix(in oklab, var(--accent) 10%, transparent);

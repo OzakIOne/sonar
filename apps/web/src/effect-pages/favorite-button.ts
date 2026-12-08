@@ -15,7 +15,7 @@ export class TrackFavorite extends Query.Service<TrackFavorite>()("player/TrackF
   args: FavoriteKey,
   success: Schema.Boolean,
   error: ApiFailure,
-  staleTime: "0 millis",
+  staleTime: "5 minutes",
 }) {
   static readonly layer = this.toLayer((key) =>
     fetchFailure(() => api.library.track(key.trackId)).pipe(

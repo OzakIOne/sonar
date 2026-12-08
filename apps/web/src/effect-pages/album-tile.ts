@@ -94,7 +94,6 @@ export const AlbumTile = <Msg>(
       h.a
         .class("tile-cover-link")
         .attrs({ href, tabindex: "-1", "aria-hidden": "true" })
-        .style({ viewTransitionName: albumCoverTransitionName(options.album.id) })
         .children(
           CoverArt(h, {
             kind: "album",

@@ -7,7 +7,7 @@ import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
 import { countLabel } from "../lib/format.ts";
 import { hasInteractiveFocus, hasOpenDialog } from "../lib/shortcuts.ts";
-import { matchesSearchText } from "../lib/text-filter.ts";
+import { createTextMatcher } from "../lib/text-filter.ts";
 import { ArtistTile } from "./album-tile.ts";
 import {
   EmptyState,
@@ -107,26 +107,24 @@ const artistsTotalOf = (result: ArtistsResult): number =>
 const artistsMoreOf = (result: ArtistsResult): "End" | "Available" | "Loading" | "Failed" =>
   AsyncResult.isSuccess(result) ? result.value.more._tag : "End";
 
+const frCollator = new Intl.Collator("fr", { sensitivity: "base" });
+
 const visibleArtistsOf = (
   artists: ReadonlyArray<Artist>,
   filter: string,
   sort: ArtistSort,
 ): ReadonlyArray<Artist> => {
-  const filtered = artists.filter((artist) => matchesSearchText(artist.name, filter));
+  const matches = createTextMatcher(filter);
+  const filtered =
+    filter.trim().length === 0 ? artists : artists.filter((artist) => matches(artist.name));
   return [...filtered].sort((left, right) => {
     switch (sort) {
       case "albumsDesc":
-        return (
-          right.albumCount - left.albumCount ||
-          left.name.localeCompare(right.name, "fr", { sensitivity: "base" })
-        );
+        return right.albumCount - left.albumCount || frCollator.compare(left.name, right.name);
       case "tracksDesc":
-        return (
-          right.trackCount - left.trackCount ||
-          left.name.localeCompare(right.name, "fr", { sensitivity: "base" })
-        );
+        return right.trackCount - left.trackCount || frCollator.compare(left.name, right.name);
       case "name":
-        return left.name.localeCompare(right.name, "fr", { sensitivity: "base" });
+        return frCollator.compare(left.name, right.name);
     }
   });
 };

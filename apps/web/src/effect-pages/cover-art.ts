@@ -27,18 +27,27 @@ export const coverHue = (seed: string): number => {
 const initialOf = (title: string): string =>
   Array.from(title.trim())[0]?.toLocaleUpperCase("fr") ?? "♪";
 
+const COVER_DIMENSIONS: Record<CoverArtOptions["size"], string> = {
+  sm: "40",
+  md: "180",
+  lg: "240",
+};
+
 export const CoverArt = <Msg>(h: Html.H<Msg>, options: CoverArtOptions) => {
   const size = `cover--${options.size}`;
   const round = options.shape === "round" && "cover--circle";
   const hue = String(coverHue(`${options.kind}:${options.id}`));
   if (options.coverId !== null) {
     const priority = options.priority ?? "lazy";
+    const dimension = COVER_DIMENSIONS[options.size];
     return h.img
       .class("cover", size, round)
       .style({ "--cover-hue": hue })
       .attrs({
         src: api.urls.cover(options.kind, options.coverId),
         alt: options.alt ?? "",
+        width: dimension,
+        height: dimension,
         loading: priority === "lazy" ? "lazy" : undefined,
         fetchpriority: priority === "high" ? "high" : undefined,
         decoding: "async",

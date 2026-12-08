@@ -180,6 +180,14 @@ export const flushQueueSave = (): void => {
 
 if (typeof window !== "undefined") window.addEventListener("pagehide", flushQueueSave);
 
+const writeTransient = (
+  update: (state: PlayerState) => PlayerState,
+  persistPosition = false,
+): void => {
+  playerRegistry.update(stateAtom, update);
+  if (persistPosition) scheduleQueueSave();
+};
+
 const write = (update: (state: PlayerState) => PlayerState, offlineUrl?: string): void => {
   const before = read();
   playerRegistry.update(stateAtom, update);
@@ -478,14 +486,24 @@ const completeScrobble = (track: CompactTrack, value: number): void => {
     .catch(() => undefined);
 };
 
+let lastMediaPositionUpdateAt = 0;
+const MEDIA_POSITION_THROTTLE_MS = 5000;
+
 const recordPosition = (value: number): void => {
   const state = read();
   if (state.position === value) return;
   const track = currentOf(state);
   const crossed = track !== null && !state.scrobbled && value >= scrobbleThreshold(track);
-  write((current) => ({ ...current, position: value, scrobbled: current.scrobbled || crossed }));
+  writeTransient(
+    (current) => ({ ...current, position: value, scrobbled: current.scrobbled || crossed }),
+    true,
+  );
   if (crossed && track !== null) completeScrobble(track, value);
-  updateMediaPosition(value);
+  const now = Date.now();
+  if (now - lastMediaPositionUpdateAt >= MEDIA_POSITION_THROTTLE_MS) {
+    lastMediaPositionUpdateAt = now;
+    updateMediaPosition(value);
+  }
 };
 
 const bufferedEnd = (element: HTMLAudioElement): number => {
@@ -501,7 +519,7 @@ const bufferedEnd = (element: HTMLAudioElement): number => {
 const recordBuffered = (element: HTMLAudioElement): void => {
   const end = bufferedEnd(element);
   if (read().buffered === end) return;
-  write((current) => ({ ...current, buffered: end }));
+  writeTransient((current) => ({ ...current, buffered: end }));
 };
 
 const setStatus = (status: PlaybackStatus): void => {

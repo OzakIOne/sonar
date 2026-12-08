@@ -1,5 +1,7 @@
 # Ticket S17-001 — Socle : versions épinglées, machine de démonstration, verdict oxlint
 
+Statut : fait, sur la base amendée le 6 décembre 2026. Correctif `9db3c53e`. L'[ADR-0019](../adr/0019-machines-etat-xstate-effect.md) a retenu `@typeonce/effect-machine@0.48.0` face à XState v6 beta : le paquet est épinglé sans caret dans `apps/web` et `apps/server-effect`, et `machine-socle.test.ts` prouve la transition admise, la transition refusée sans changement d'état, l'échéance au `TestClock` et l'arrêt du scope. Les deux critères qui visaient XState, le delta de bundle de la beta et le verdict `@xstate/effect/oxlint`, sont tombés avec l'amendement : aucun des deux paquets n'est installé, donc le critère de socle porte sur `@typeonce/effect-machine` et le garde-fou `createActor` n'a plus d'objet.
+
 ## Objectif
 
 Installer les deux paquets une seule fois, prouver sur une machine jetable que l'hôte Effect fonctionne (minuteurs au `TestClock`, scope qui arrête l'acteur, transition refusée), mesurer le coût, et rendre un go/no-go écrit.

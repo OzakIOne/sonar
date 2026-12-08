@@ -1,6 +1,6 @@
 # P4. Reprendre l'écoute sur un autre appareil
 
-Statut : comportement de transfert validé, contrat à préparer. Voir l'[epic #1](https://github.com/OzakIOne/sonar/issues/1) et l'[ADR-0015](../../adr/0015-confirm-device-handoff.md).
+Statut : livré sur `main`. Contrat gelé par `12163be0` (porté à 1.2.0 depuis), backend et panneau Appareils par `4e753a5f`, durcissement par `0ae17709`, machine de transfert par `7ab8f3c0` ; l'e2e `device-handoff.spec.ts` passe. La revue humaine du contrat reste due, comme le rappelle le ticket [S8-001](../../tickets/S8-001-handoff-contract.md). Voir l'[epic #1](https://github.com/OzakIOne/sonar/issues/1) et l'[ADR-0015](../../adr/0015-confirm-device-handoff.md).
 
 ## Point de départ
 

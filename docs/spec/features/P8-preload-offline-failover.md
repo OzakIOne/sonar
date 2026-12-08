@@ -1,5 +1,7 @@
 # Spec — P8 : Préchargement à l'avance et bascule hors-ligne (S16-001, S16-002)
 
+Statut : **tranche close le 2026-12-08**. S16-001 `d64be8ce` (cache `sonar-preload-v1`, fenêtre, réglage) et S16-002 `9ba73bad` (bascule locale, bannière, boucle temporaire) sont livrés sur `main`, puis S17-004 `2659cc81` a porté la bascule dans une machine explicite. `pnpm check` vert (152 fichiers, 1150 tests) et e2e `preload.spec.ts` et `offline-failover.spec.ts` verts le même jour.
+
 Le lecteur ne prépare aujourd'hui qu'une seule piste (double platine, spec P3) et s'arrête net quand le réseau tombe : une piste absente du Hors-ligne n'a aucun octet local. Cette tranche garde `N` pistes (ou `N` minutes) d'avance et fait continuer la lecture avec les octets déjà là.
 
 ## User stories

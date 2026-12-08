@@ -1,6 +1,6 @@
 # S8-001. Geler le contrat du transfert d'écoute
 
-Statut : proposition OpenAPI 1.1.0 prête à relire. Le backend ne sert pas encore ces opérations.
+Statut : fait. Contrat gelé par `12163be0` en 1.1.0, porté à 1.2.0 par les tranches suivantes ; le backend Effect sert les opérations, les scénarios de [conformité P4](../spec/contract/p4-conformance.md) tournent contre lui, et `GET /openapi.json` reste identique au fichier gelé. L'implémentation web est arrivée en `4e753a5f` puis `0ae17709`, la machine de transfert est l'objet du ticket [S17-002](S17-002-machine-handoff.md), et l'e2e `device-handoff.spec.ts` passe. La revue humaine du contrat reste due.
 
 ## Objectif
 

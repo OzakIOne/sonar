@@ -1,5 +1,7 @@
 # Ticket S17-002 — Machine du transfert d'écoute
 
+Statut : fait. Correctif `7ab8f3c0`, exécution en `LocalMachine` vivant par `7a88bf08`. `lib/handoff-machine.ts` déclare `idle`, `offering`, `confirming`, `claiming`, `remote` et leurs transitions ; `handoff.ts` garde ses exports et délègue. `handoff-machine.test.ts` couvre le refus d'une transition interdite sans effet de bord, l'expiration au `TestClock`, le poll de 1,5 s, le backoff SSE de 3 s, la sortie d'une demande terminale et l'arrêt propre du scope au milieu d'un `claiming`. L'attribution unique d'une double confirmation n'est pas arbitrée par le client : le serveur et la conformité P4 la tiennent. L'e2e `device-handoff.spec.ts` passe et `player.test.ts` reste vert.
+
 ## Objectif
 
 Remplacer les quatorze écritures de `phase:` dispersées dans `apps/web/src/lib/handoff.ts` par une machine qui possède le graphe, sans changer une seule fonction exportée du module.

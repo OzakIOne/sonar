@@ -1,5 +1,7 @@
 # Ticket S17-004 — Machine de bascule hors-ligne et de préchargement
 
+Statut : fait. Correctif `2659cc81`, machine exécutée en `LocalMachine` vivant par le même changement que [S17-002](S17-002-machine-handoff.md). `lib/connectivity-machine.ts` modélise coupure, local disponible ou absent, boucle et reprise ; `connectivity-machine.test.ts` couvre la topologie `MachineTest.check`, le délai de trois secondes au `TestClock`, le portail captif qui laisse `navigator.onLine` à `true`, les trois transitions de la spec P8, une seule déclaration d'écoute par époque sur trois itérations, l'index de file immobile et l'absence d'écriture de `sonar.player.repeat`. Les e2e `offline-failover.spec.ts` et `preload.spec.ts` passent, `player.test.ts` reste vert.
+
 ## Objectif
 
 Donner à la spec P8 un graphe explicite : époques de connectivité, piste jouable ou non, piste suivante locale ou non, boucle de la piste courante, retour du réseau. Aujourd'hui ces décisions vivent dans des conditions dispersées de `player.ts` et de la détection de connectivité.

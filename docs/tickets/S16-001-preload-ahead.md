@@ -1,5 +1,7 @@
 # Ticket S16-001 — Précharger une fenêtre de pistes à l'avance
 
+Statut : fait. Correctif `d64be8ce`. `lib/preload.ts` tient le cache `sonar-preload-v1` (`ensure`, `url`, `clear`, concurrence 1, éviction au delà de la fenêtre plus deux entrées), `lib/preload-window.ts` calcule la fenêtre en pistes ou en minutes, et **Précharger la suite** persiste dans `sonar.player.preload` avec repli sur trois pistes. `preload.test.ts` couvre la sérialisation, l'abandon sur nouvelle génération, `QuotaExceededError` silencieux, la purge à la déconnexion et l'absence de `caches` ; `preload-window.test.ts`, `player.test.ts`, `settings-panels.test.ts` et l'e2e `preload.spec.ts` passent. `pnpm check` vert le 8 décembre 2026 : 152 fichiers, 1150 tests, contrat 1.2.0 valide.
+
 ## Objectif
 
 Réglage **Précharger la suite** dans **Réglages → Lecture** et fenêtre glissante de pistes dont les octets audio sont gardés localement avant la lecture.

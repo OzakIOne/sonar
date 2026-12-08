@@ -1,5 +1,7 @@
 # Ticket S17-003 — Machine du cycle d'acquisition (serveur)
 
+Statut : fait. Correctif `49106cc7`. `acquisition/lifecycle.ts` déclare les états et leurs terminaux absorbants ; `repositories/acquisitions.ts` n'écrit plus un statut que par `transitionRequest`, qui refuse un passage illégal avec une erreur typée et n'exécute aucun `UPDATE`, et les `COALESCE` sur `status` ont disparu. `lifecycle.test.ts` couvre la monotonie de `progress`, l'annulation état par état, la ligne déjà `done` laissée intacte et la contrainte `CHECK` de `schema.sql` conservée comme seconde barrière. `pnpm check` vert le 8 décembre 2026 (152 fichiers, 1150 tests, contrat 1.2.0 valide).
+
 ## Objectif
 
 Donner au cycle `queued → resolving → downloading → importing → done | failed | canceled` une garde réelle : remplacer le `UPDATE ... COALESCE` de `repositories/acquisitions.ts`, qui laisse une demande terminée repartir en téléchargement, par une transition vérifiée.

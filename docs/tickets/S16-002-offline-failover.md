@@ -1,5 +1,7 @@
 # Ticket S16-002 — Basculer sur le local quand le réseau tombe
 
+Statut : fait. Correctif `9ba73bad`. `lib/connectivity.ts` combine `navigator.onLine`, les événements `online` et `offline`, l'échec audio et le délai de trois secondes sans octet. La lecture garde sa position sur une piste entièrement tamponnée, bascule en `blob:` sur une copie locale, met en pause avec la bannière **Hors ligne** sinon, et boucle la piste courante sans écrire `sonar.player.repeat` ni avancer l'index de file. `connectivity.test.ts`, `player.test.ts` et l'e2e `offline-failover.spec.ts` passent ; `pnpm check` vert le 8 décembre 2026 (152 fichiers, 1150 tests).
+
 ## Objectif
 
 Détecter la perte de réseau pendant la lecture, continuer avec les octets locaux sans requête serveur, boucler la piste courante si aucune piste suivante n'est locale, et revenir au cours normal au retour du réseau.

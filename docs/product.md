@@ -90,6 +90,8 @@ La page d'accueil rassemble la bibliothèque en rayons horizontaux : « Réécou
 ![Hors-ligne](screens/offline.png)
 
 - **Garder hors-ligne** télécharge la piste dans le cache du navigateur. Sur un album ou une playlist, l'action du menu télécharge les morceaux manquants un par un (**Téléchargement…** pendant la série), puis devient **Retirer du hors-ligne** quand tout est gardé.
+- **Précharger la suite** (Réglages → Lecture) garde de l'avance dans un cache séparé, trois pistes par défaut, réglable de 0 à 10 pistes ou de 0 à 60 minutes. La piste suivante démarre sans requête réseau. Ce cache n'apparaît ni dans la page **Hors-ligne** ni dans l'espace utilisé, et il est purgé à la déconnexion.
+- Quand le réseau tombe, la piste en cours continue sur les octets déjà présents. Une piste suivante locale enchaîne sans serveur ; sinon le lecteur boucle la piste courante et affiche la bannière **Hors ligne** avec **Réessayer**. Au retour du réseau, la lecture reprend son cours sans action.
 - La page **Hors-ligne** montre l'espace utilisé et le quota. Elle permet de lire ou de retirer une piste. La lecture depuis cette page utilise le cache local, sans repli sur le réseau.
 - La déconnexion explicite verrouille la lecture des téléchargements sans effacer le cache. Pour la déverrouiller, reconnectez le même compte. Le stockage reste partagé dans le profil du navigateur.
 - Le navigateur peut purger le cache, y compris sur iOS. Si les octets ont disparu, retéléchargez la piste.

@@ -967,4 +967,10 @@ export const mountSonarApp = async (
   };
 };
 
+export const nth = (locator: Locator.Locator, index: number): Locator.Locator =>
+  Locator.make(`${locator.description}[${index}]`, (root) => {
+    const match = locator.all(root)[index];
+    return match === undefined ? [] : [match];
+  });
+
 export { HtmlLocator, Locator };

@@ -37,7 +37,9 @@ class CurrentSleepTimer extends Query.StreamService<CurrentSleepTimer>()(
   },
 ) {}
 
-const focusSleepMinutes = Effect.sync(() => document.getElementById(minutesId)?.focus());
+const focusSleepMinutes = Effect.sync(() => {
+  if (typeof document !== "undefined") document.getElementById(minutesId)?.focus();
+});
 const FocusSleepMinutes = Command.make("FocusSleepMinutes", {}, () =>
   focusSleepMinutes.pipe(Effect.as(Component.noop)),
 );

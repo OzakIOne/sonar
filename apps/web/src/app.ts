@@ -23,6 +23,7 @@ import { recapYearOf } from "./lib/recap.ts";
 import { TagsPage } from "./effect-pages/tags.ts";
 import { ToastRegion } from "./effect-pages/toast-region.ts";
 import { inspectorPanel, setInspectorCollapsed } from "./lib/inspector-panel.ts";
+import { player } from "./lib/player.ts";
 import { session, signOut } from "./lib/session.ts";
 import { isApple } from "./lib/shortcuts.ts";
 
@@ -163,6 +164,7 @@ const AppMessage = UiSchema.TaggedEnum({
     sessionVersion: Schema.Number,
   },
   ChangedInspector: { collapsed: Schema.Boolean },
+  ChangedPlayingTitle: { title: Schema.NullOr(Schema.String) },
   ClickedSearch: {},
   ClickedToggleInspector: {},
   RequestedOpenMore: {},
@@ -244,6 +246,7 @@ export const App = Html.component({
     signOutFailed: Schema.Boolean,
     inspectorCollapsed: Schema.Boolean,
     moreOpen: Schema.Boolean,
+    playingTitle: Schema.NullOr(Schema.String),
   }),
   message: AppMessage,
   restore: false,
@@ -256,12 +259,14 @@ export const App = Html.component({
     signOutFailed: false,
     inspectorCollapsed: inspectorPanel.collapsed(),
     moreOpen: false,
+    playingTitle: null,
   }),
   update: {
     ChangedRoute: ($, { route }) => $.evolve({ route, moreOpen: false }),
     ChangedSession: ($, { username, userId, sessionVersion }) =>
       $.evolve({ username, userId, sessionVersion, signOutFailed: false }),
     ChangedInspector: ($, { collapsed }) => $.evolve({ inspectorCollapsed: collapsed }),
+    ChangedPlayingTitle: ($, { title }) => $.evolve({ playingTitle: title }),
     ClickedSearch: ($) => $.evolve({ moreOpen: false }).run(OpenPalette.make()),
     ClickedToggleInspector: ($) =>
       $.run(ToggleInspector.make({ collapsed: !$.model.inspectorCollapsed })),
@@ -274,7 +279,16 @@ export const App = Html.component({
       ),
     FailedSignOut: ($) => $.evolve({ signOutFailed: true }),
   },
-  head: ({ model }) => [Head.title(`${titleOf(model.route)} · sonar`)],
+  head: ({ model }) =>
+    model.playingTitle !== null
+      ? [
+          Head.title(`${titleOf(model.route)} · sonar`),
+          Head.reduce((below) => ({
+            ...below,
+            title: t("player.pageTitle", { title: model.playingTitle ?? "" }),
+          })),
+        ]
+      : [Head.title(`${titleOf(model.route)} · sonar`)],
   subscriptions: ({ model }) => [
     Router.subscription(AppRoute, model.route, (route) => AppMessage.ChangedRoute({ route })),
     Subscription.make(
@@ -293,6 +307,18 @@ export const App = Html.component({
       "inspector-panel",
       inspectorPanel.changes.pipe(
         Stream.map((collapsed) => AppMessage.ChangedInspector({ collapsed })),
+      ),
+    ),
+    Subscription.make(
+      "playing-title",
+      player.changes().pipe(
+        Stream.map((state) => {
+          if (!state.playing) return null;
+          const track = state.queue[state.order[state.cursor] ?? -1];
+          return track?.title ?? null;
+        }),
+        Stream.changes,
+        Stream.map((title) => AppMessage.ChangedPlayingTitle({ title })),
       ),
     ),
   ],

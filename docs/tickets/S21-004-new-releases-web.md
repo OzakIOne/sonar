@@ -24,3 +24,5 @@ pnpm check
 ## Preuve
 
 `pnpm check` vert le 14 décembre 2026 (lint:effect:ast, test:effect:ast, fmt:check, check:contract, lint+typecheck, test) et `pnpm conformance` : 57/57 checks passed, dont « artists: overview aggregates the local library » et « artists: follow, list, unfollow and releases without Lidarr ».
+
+Correctifs de revue (`b0e6630e`) : un `403` sur **Demander** affiche « Seul le propriétaire du serveur peut demander une sortie. », testé dans `releases.test.ts`. `pnpm check` vert après la revue indépendante (lint:effect:ast, test:effect:ast, fmt:check, check:contract, lint+typecheck, test : 183 fichiers, 1281 tests) et `pnpm conformance` : 59/59 checks passed, le 14 décembre 2026.

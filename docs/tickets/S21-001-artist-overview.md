@@ -26,3 +26,5 @@ pnpm conformance
 ## Preuve
 
 `pnpm check` vert le 14 décembre 2026 (lint:effect:ast, test:effect:ast, fmt:check, check:contract, lint+typecheck, test) et `pnpm conformance` : 57/57 checks passed, dont « artists: overview aggregates the local library » et « artists: follow, list, unfollow and releases without Lidarr ».
+
+Correctifs de revue (`8aab46b7`) : les artistes proches partent des 10 tags visibles les plus spécifiques et des co-écoutes des 365 derniers jours, limitées aux jours où l'artiste a été écouté ; les statistiques d'en-tête excluent les pistes manquantes. `artist-overview.test.ts` prouve qu'un tag large et une co-écoute de plus d'un an n'entrent pas, et échoue sur l'ancienne requête. `pnpm check` vert après la revue indépendante (lint:effect:ast, test:effect:ast, fmt:check, check:contract, lint+typecheck, test : 183 fichiers, 1281 tests) et `pnpm conformance` : 59/59 checks passed, le 14 décembre 2026.

@@ -24,3 +24,5 @@ pnpm check
 ## Preuve
 
 `pnpm check` vert le 14 décembre 2026 (lint:effect:ast, test:effect:ast, fmt:check, check:contract, lint+typecheck, test) et `pnpm conformance` : 57/57 checks passed, dont « artists: overview aggregates the local library » et « artists: follow, list, unfollow and releases without Lidarr ».
+
+Correctifs de revue (`b0e6630e`) : bouton **Suivre** à libellé fixe avec `aria-pressed`, message traduit pour `ambiguous`, et suivre invalide aussi les requêtes de la page Nouvelles sorties. `artist-detail.test.ts` vérifie `aria-pressed` et le message. `pnpm check` vert après la revue indépendante (lint:effect:ast, test:effect:ast, fmt:check, check:contract, lint+typecheck, test : 183 fichiers, 1281 tests) et `pnpm conformance` : 59/59 checks passed, le 14 décembre 2026.

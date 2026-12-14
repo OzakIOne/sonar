@@ -26,3 +26,5 @@ pnpm conformance
 ## Preuve
 
 `pnpm check` vert le 14 décembre 2026 (lint:effect:ast, test:effect:ast, fmt:check, check:contract, lint+typecheck, test) et `pnpm conformance` : 57/57 checks passed, dont « artists: overview aggregates the local library » et « artists: follow, list, unfollow and releases without Lidarr ».
+
+Correctifs de revue (`5584ea69`, `57977578`) : homonymes Lidarr → `lidarr: "ambiguous"` sans ajout, et sorties ignorées ; une sortie par artiste local correspondant ; contrat 1.3.0 et `@sonar/api-client` régénéré. `artist-follow.test.ts` couvre le terme `lidarr:<mbid>`, deux artistes de même nom, une réponse indécodable (`unavailable`) et `pastDays`/`futureDays` non entiers ou hors bornes (`422`). `migrate.test.ts` annule 13 puis 12 avec `db:rollback` et les rejoue. `pnpm check` vert après la revue indépendante (lint:effect:ast, test:effect:ast, fmt:check, check:contract, lint+typecheck, test : 183 fichiers, 1281 tests) et `pnpm conformance` : 59/59 checks passed, le 14 décembre 2026.

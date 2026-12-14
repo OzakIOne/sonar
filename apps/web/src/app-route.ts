@@ -32,6 +32,7 @@ export const AppRoute = Route.union({
   Playlists: Route.make("/playlists"),
   Playlist: Route.make("/playlists/:playlistId", { params: { playlistId: Schema.String } }),
   Discover: Route.make("/discover"),
+  Releases: Route.make("/releases"),
   Query: Route.make("/query", {
     search: { query: Schema.optional(Schema.String) },
   }),

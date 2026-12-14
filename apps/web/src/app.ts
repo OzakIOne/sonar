@@ -53,6 +53,9 @@ const TagsPage = Component.lazy("TagsPage", () =>
 const DiscoverPage = Component.lazy("DiscoverPage", () =>
   import("./effect-pages/discover.ts").then((module) => module.DiscoverPage),
 );
+const ReleasesPage = Component.lazy("ReleasesPage", () =>
+  import("./effect-pages/releases.ts").then((module) => module.ReleasesPage),
+);
 const HistoryPage = Component.lazy("HistoryPage", () =>
   import("./effect-pages/history.ts").then((module) => module.HistoryPage),
 );
@@ -117,6 +120,7 @@ const destinations = {
   rooms: { path: "/rooms", label: t("nav.rooms") },
   blends: { path: "/blends", label: t("nav.blends") },
   discover: { path: "/discover", label: t("nav.discover") },
+  releases: { path: "/releases", label: t("nav.releases") },
   offline: { path: "/offline", label: t("nav.offline") },
   settings: { path: "/settings", label: t("nav.settings") },
 } satisfies Record<string, NavItem>;
@@ -142,6 +146,7 @@ const railGroups: ReadonlyArray<{
 
 const railFooter: ReadonlyArray<NavItem> = [
   destinations.discover,
+  destinations.releases,
   destinations.offline,
   destinations.settings,
 ];
@@ -156,6 +161,7 @@ const moreItems: ReadonlyArray<NavItem> = [
   destinations.rooms,
   destinations.blends,
   destinations.discover,
+  destinations.releases,
   destinations.offline,
   destinations.settings,
 ];
@@ -235,6 +241,7 @@ const titleOf = (route: (typeof AppRoute)["Type"]): string =>
     Playlists: () => t("nav.playlists"),
     Playlist: () => t("nav.playlists"),
     Discover: () => t("nav.discover"),
+    Releases: () => t("nav.releases"),
     Query: () => t("nav.query"),
     Queue: () => t("nav.queue"),
     History: () => t("nav.history"),
@@ -499,6 +506,7 @@ export const App = Html.component({
           props: value.search,
           fallback: lazyFallback,
         }),
+      Releases: () => ReleasesPage(h, { fallback: lazyFallback }),
       Queue: () => QueuePage(h, { fallback: lazyFallback }),
       History: () => HistoryPage(h, { fallback: lazyFallback }),
       Rooms: () => RoomsPage(h, { props: { viewerId: model.userId }, fallback: lazyFallback }),

@@ -52,6 +52,7 @@ export const goShortcuts: ReadonlyArray<GoShortcut> = [
     keywords: ["nav.queries"],
   },
   { key: "d", place: "nav.discover", route: () => AppRoute.Discover(), paletteGoTo: true },
+  { key: "n", place: "nav.releases", route: () => AppRoute.Releases(), paletteGoTo: true },
   { key: "o", place: "nav.offline", route: () => AppRoute.Offline(), paletteGoTo: true },
   { key: "f", place: "nav.queue", route: () => AppRoute.Queue(), paletteGoTo: false },
   { key: "e", place: "nav.history", route: () => AppRoute.History(), paletteGoTo: true },

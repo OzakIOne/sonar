@@ -17,6 +17,8 @@ const TOO_MANY_REDIRECTS_MESSAGE = "too many redirects";
 const REDACTED_VALUE = "REDACTED";
 const SENSITIVE_QUERY_NAME = /pass|secret|token|key|sig|email|user_?id|app_?id|client_?id|session/i;
 
+const decodeJsonText = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json));
+
 const PROVIDER_HOSTS_ALLOW_LIST: ReadonlyArray<string> = Object.values(PROVIDER_HOSTS).flat();
 
 export type QueryValue = string | number | boolean | undefined;
@@ -59,7 +61,7 @@ const redactUrl = (url: string): string => {
 
 export interface PostInput {
   readonly url: string;
-  readonly body: unknown;
+  readonly body: Schema.Json;
   readonly options?: HttpRequestOptions;
 }
 
@@ -90,14 +92,14 @@ export interface HttpClientShape {
   readonly getJsonValue: (
     url: string,
     options?: HttpRequestOptions,
-  ) => Effect.Effect<unknown, HttpClientError>;
+  ) => Effect.Effect<Schema.Json, HttpClientError>;
   readonly getText: (
     url: string,
     options?: HttpRequestOptions,
   ) => Effect.Effect<string, HttpClientError>;
   readonly post: (input: PostInput) => Effect.Effect<Response, HttpClientError>;
   readonly postForm: (input: PostFormInput) => Effect.Effect<Response, HttpClientError>;
-  readonly postJsonValue: (input: PostInput) => Effect.Effect<unknown, HttpClientError>;
+  readonly postJsonValue: (input: PostInput) => Effect.Effect<Schema.Json, HttpClientError>;
   readonly downloadToFile: (input: DownloadToFileInput) => Effect.Effect<number, HttpClientError>;
   readonly head: (
     url: string,
@@ -140,12 +142,11 @@ const requestError = (input: RequestErrorInput): HttpClientError =>
     retryAfterMs: input.retryAfterMs,
   });
 
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
+const messageOf = <E>(error: E): string => (error instanceof Error ? error.message : String(error));
 
 const requestErrorAt =
   (url: string, status: number) =>
-  (cause: unknown): HttpClientError =>
+  <E>(cause: E): HttpClientError =>
     requestError({ url, status, message: messageOf(cause) });
 
 const isRedirectStatus = (status: number): boolean => status >= 300 && status <= 399;
@@ -199,7 +200,7 @@ const slotDecision = (input: {
   return { waitMillis: oldest + RATE_LIMIT_WINDOW_MILLIS - now, grants: active };
 };
 
-type FailureOf = (cause: unknown) => HttpClientError;
+type FailureOf = <E>(cause: E) => HttpClientError;
 
 interface BodyDownload {
   readonly path: string;
@@ -430,10 +431,11 @@ export class HttpClient extends Context.Service<HttpClient, HttpClientShape>()(
               catch: (error) =>
                 requestError({ url, status: response.status, message: messageOf(error) }),
             });
-            return yield* Effect.try({
-              try: (): unknown => JSON.parse(text),
-              catch: () => requestError({ url, status: response.status, message: "invalid JSON" }),
-            });
+            return yield* decodeJsonText(text).pipe(
+              Effect.mapError(() =>
+                requestError({ url, status: response.status, message: "invalid JSON" }),
+              ),
+            );
           });
 
         const getJsonValue = (url: string, options?: HttpRequestOptions) =>

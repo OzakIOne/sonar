@@ -4,6 +4,7 @@ import { Effect, Option, Result, Schema } from "effect";
 import type {
   PluginActionHandler,
   PluginContext,
+  PluginJson,
   PluginModule,
 } from "../../packages/contract/src/plugin.ts";
 import { ClientRegistry, makeClient } from "./src/clients.ts";
@@ -23,6 +24,7 @@ import {
   parseUrl,
   type ParsedUrl,
 } from "./src/parse-url.ts";
+import { toPluginJson } from "./src/plugin-json.ts";
 import { withRuntime } from "./src/runtime.ts";
 import {
   Codec,
@@ -253,21 +255,25 @@ const writeConfig = Effect.fn("streamrip.writeConfig")(function* (input: {
   readonly context: PluginContext;
   readonly value: unknown;
 }) {
+  const value = yield* toPluginJson(input.value);
   yield* Effect.tryPromise({
-    try: () => input.context.storage.write(input.value),
+    try: () => input.context.storage.write(value),
     catch: (error) => new StorageError({ operation: "writeConfig", message: messageOf(error) }),
   });
 });
 
-const runAction = <Value, Failure>(program: Effect.Effect<Value, Failure>): Promise<unknown> =>
+const runAction = <Value, Failure>(program: Effect.Effect<Value, Failure>): Promise<PluginJson> =>
   Effect.runPromise(
-    program.pipe(Effect.catch((error) => Effect.succeed({ error: messageOf(error) }))),
+    program.pipe(
+      Effect.flatMap(toPluginJson),
+      Effect.catch((error) => Effect.succeed({ error: messageOf(error) })),
+    ),
   );
 
 const withConfig = <Value, Failure>(input: {
   readonly context: PluginContext;
   readonly build: (config: StreamripConfig) => Effect.Effect<Value, Failure>;
-}): Promise<unknown> =>
+}): Promise<PluginJson> =>
   runAction(
     Effect.gen(function* () {
       const config = yield* readConfig(input.context);
@@ -281,7 +287,7 @@ const dbPathFor = (config: StreamripConfig): string =>
 const withServices = <Value, Failure>(input: {
   readonly context: PluginContext;
   readonly build: (config: StreamripConfig) => Effect.Effect<Value, Failure, Services>;
-}): Promise<unknown> =>
+}): Promise<PluginJson> =>
   runAction(
     Effect.gen(function* () {
       const config = yield* readConfig(input.context);

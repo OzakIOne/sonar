@@ -314,7 +314,7 @@ describe("extractQobuzInterpreterId", () => {
 
 describe("albumFromQobuz", () => {
   it("parses Qobuz album response with booklets", async () => {
-    const resp = {
+    const resp: Schema.Json = {
       id: "0603497941032",
       title: "Rumours",
       artist: { name: "Fleetwood Mac" },

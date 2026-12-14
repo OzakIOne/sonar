@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { Predicate } from "effect";
+import { Predicate, Schema } from "effect";
 import { spawnSync } from "node:child_process";
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
@@ -8,10 +8,13 @@ import { dirname, join } from "node:path";
 import type {
   PluginActionHandler,
   PluginContext,
+  PluginJson,
   PluginStorage,
 } from "../../../packages/contract/src/plugin.ts";
 import plugin from "../plugin.ts";
 import { decodeConfigResult, maxQuality, type ConfigDecodeResult } from "./config.ts";
+import { asJsonArray, asJsonObject } from "./json.ts";
+import { pluginJsonOf } from "./plugin-json.ts";
 import { defaultConfig, defaultSearchLimit, type StreamripConfig } from "./types.ts";
 
 const USAGE = `rip - streamrip port for sonar
@@ -64,8 +67,7 @@ export interface CliActions {
   readonly login: PluginActionHandler;
 }
 
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
+const messageOf = <E>(error: E): string => (error instanceof Error ? error.message : String(error));
 
 const configPath = (override?: string): string => {
   if (override !== undefined && override.length > 0) return override;
@@ -82,8 +84,22 @@ const writeConfigFile = async (path: string, config: StreamripConfig): Promise<v
   await writeFile(path, `${JSON.stringify({ config }, null, 2)}\n`);
 };
 
-const isMissingFile = (error: unknown): boolean =>
+const isMissingFile = <E>(error: E): boolean =>
   Predicate.isObject(error) && error["code"] === "ENOENT";
+
+type JsonParse =
+  | { readonly ok: true; readonly value: Schema.Json }
+  | { readonly ok: false; readonly message: string };
+
+const decodeJson = Schema.decodeUnknownSync(Schema.Json);
+
+const parseJson = (text: string): JsonParse => {
+  try {
+    return { ok: true, value: decodeJson(JSON.parse(text)) };
+  } catch (error) {
+    return { ok: false, message: messageOf(error) };
+  }
+};
 
 const readConfigText = async (path: string): Promise<string | null> => {
   try {
@@ -101,16 +117,9 @@ const readConfigFile = async (path: string): Promise<ConfigDecodeResult> => {
     await writeConfigFile(path, config);
     return { ok: true, config };
   }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch (error) {
-    return { ok: false, message: `invalid JSON (${messageOf(error)})` };
-  }
-  return decodeConfigResult(
-    Predicate.isObject(parsed) ? parsed["config"] : undefined,
-    downloadsFolderDefault(),
-  );
+  const parsed = parseJson(text);
+  if (!parsed.ok) return { ok: false, message: `invalid JSON (${parsed.message})` };
+  return decodeConfigResult(asJsonObject(parsed.value)?.["config"], downloadsFolderDefault());
 };
 
 const withOverrides = (
@@ -122,7 +131,7 @@ const withOverrides = (
     readonly noSslVerify?: boolean;
   },
 ): ConfigDecodeResult => {
-  const patch: Record<string, unknown> = { ...config };
+  const patch: Record<string, StreamripConfig[keyof StreamripConfig]> = { ...config };
   if (overrides.folder !== undefined) patch["downloadsFolder"] = overrides.folder;
   if (overrides.noSslVerify === true) patch["verifySsl"] = false;
   if (overrides.quality !== undefined) {
@@ -148,10 +157,10 @@ const makeStorage = (input: {
   readonly readConfig: StreamripConfig;
   readonly persist: boolean;
 }): PluginStorage => ({
-  read: async () => ({ config: input.readConfig }),
+  read: async () => pluginJsonOf({ config: input.readConfig }),
   write: async (value) => {
     if (!input.persist) return;
-    const stored = Predicate.isObject(value) ? value["config"] : value;
+    const stored = asJsonObject(value)?.["config"] ?? value;
     const decoded = decodeConfigResult(stored, input.readConfig.downloadsFolder);
     if (!decoded.ok) {
       throw new Error(`Refusing to write an invalid config to ${input.path}: ${decoded.message}`);
@@ -168,16 +177,19 @@ const makeContext = (storage: PluginStorage, streams: CliStreams): PluginContext
   role: "owner",
 });
 
-const isFailure = (value: unknown): boolean =>
-  Predicate.isObject(value) &&
-  (Predicate.isString(value["error"]) ||
-    value["status"] === "failed" ||
-    (Array.isArray(value["results"]) &&
-      value["results"].some((item) => Predicate.isObject(item) && item["status"] === "failed")));
+const isFailure = (value: PluginJson): boolean => {
+  const record = asJsonObject(value);
+  return (
+    record !== undefined &&
+    (Predicate.isString(record["error"]) ||
+      record["status"] === "failed" ||
+      asJsonArray(record["results"]).some((item) => asJsonObject(item)?.["status"] === "failed"))
+  );
+};
 
-const databaseOutput = (op: string, result: unknown): unknown => {
+const databaseOutput = (op: string, result: PluginJson): PluginJson => {
   if (Predicate.isNumber(result)) return { removed: result };
-  if (result !== undefined && result !== null) return result;
+  if (result !== null) return result;
   if (op === "clear-downloads" || op === "clear-failed") return { cleared: true };
   if (op === "remove-failed") return { removed: 0 };
   return [];
@@ -275,7 +287,7 @@ const listValue = (raw: string | undefined): ReadonlyArray<string> =>
         .filter((entry) => entry.length > 0);
 
 type LoginCredentials =
-  | { readonly ok: true; readonly credentials: Record<string, unknown> }
+  | { readonly ok: true; readonly credentials: Readonly<Record<string, object>> }
   | { readonly ok: false; readonly error: string };
 
 const loginCredentials = (input: {
@@ -374,7 +386,7 @@ export const runCli = async (input: {
     streams.err(`${message}\n`);
     return 1;
   };
-  const print = (value: unknown): void => streams.out(`${JSON.stringify(value, null, 2)}\n`);
+  const print = (value: PluginJson): void => streams.out(`${JSON.stringify(value, null, 2)}\n`);
 
   const split = splitConfigFlag(expandAliases(input.argv));
   if (!split.ok) return fail(split.error);
@@ -497,8 +509,7 @@ export const runCli = async (input: {
         context,
       );
       if (first) {
-        const item = Array.isArray(result) ? result[0] : undefined;
-        const hitId = Predicate.isObject(item) ? item["id"] : undefined;
+        const hitId = asJsonObject(asJsonArray(result)[0])?.["id"];
         if (!Predicate.isString(hitId)) return fail("no search result to download");
         const downloaded = await actions.id(
           {
@@ -541,11 +552,8 @@ export const runCli = async (input: {
       const result = await actions.repair({}, context);
       print(result);
       if (isFailure(result)) return 1;
-      return Predicate.isObject(result) &&
-        Predicate.isNumber(result["remaining"]) &&
-        result["remaining"] > 0
-        ? 1
-        : 0;
+      const remaining = asJsonObject(result)?.["remaining"];
+      return Predicate.isNumber(remaining) && remaining > 0 ? 1 : 0;
     }
     case "database": {
       const [requested, ...rest] = positionals;
@@ -578,7 +586,7 @@ export const runCli = async (input: {
     case "config": {
       const [action, payload, ...extra] = positionals;
       if (action === undefined || action === "show") {
-        const result = await actions.config(undefined, context);
+        const result = await actions.config(null, context);
         print(result);
         return isFailure(result) ? 1 : 0;
       }
@@ -607,13 +615,10 @@ export const runCli = async (input: {
       if (action === "set") {
         if (payload === undefined || extra.length > 0)
           return fail("rip config set needs a JSON object");
-        let patch: unknown;
-        try {
-          patch = JSON.parse(payload);
-        } catch {
-          return fail("rip config set expects valid JSON");
-        }
-        if (!Predicate.isObject(patch)) return fail("rip config set expects a JSON object");
+        const parsedPatch = parseJson(payload);
+        if (!parsedPatch.ok) return fail("rip config set expects valid JSON");
+        const patch = asJsonObject(parsedPatch.value);
+        if (patch === undefined) return fail("rip config set expects a JSON object");
         const result = await actions.config({ patch }, context);
         print(result);
         return isFailure(result) ? 1 : 0;
@@ -627,9 +632,10 @@ export const runCli = async (input: {
       }
       const built = loginCredentials({ source, values, config });
       if (!built.ok) return fail(built.error);
-      const result = await actions.login({ source, credentials: built.credentials }, context);
+      const credentials = pluginJsonOf(built.credentials);
+      const result = await actions.login({ source, credentials }, context);
       print(result);
-      return Predicate.isObject(result) && result["loggedIn"] === true ? 0 : 1;
+      return asJsonObject(result)?.["loggedIn"] === true ? 0 : 1;
     }
     case "sources": {
       const result = await actions.sources({}, context);
@@ -652,7 +658,7 @@ const main = async (): Promise<number> =>
   });
 
 if (import.meta.main) {
-  process.exitCode = await main().catch((error: unknown) => {
+  process.exitCode = await main().catch(<E>(error: E) => {
     process.stderr.write(`${messageOf(error)}\n`);
     return 1;
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import { readFileSync } from "node:fs";
 import {
   HttpClient,
@@ -56,7 +56,9 @@ const makeHttpStub = (
     get: (url) => Effect.fail(notFound(url)),
     getJsonValue: (url, options) =>
       Effect.suspend(() =>
-        json === undefined ? Effect.fail(notFound(url)) : Effect.succeed(json(url, options)),
+        json === undefined
+          ? Effect.fail(notFound(url))
+          : Effect.succeed(Schema.decodeUnknownSync(Schema.Json)(json(url, options))),
       ),
     getText: (url: string, _options?: HttpRequestOptions) =>
       Effect.suspend(() => {

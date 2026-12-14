@@ -18,8 +18,7 @@ type Container = "vorbis" | "id3" | "mp4";
 
 export type TagPair = readonly [key: string, value: string];
 
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
+const messageOf = <E>(error: E): string => (error instanceof Error ? error.message : String(error));
 
 const attempt = <A>(label: string, run: () => Promise<A>): Effect.Effect<A, TagError> =>
   Effect.tryPromise({

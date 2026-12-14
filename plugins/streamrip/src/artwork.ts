@@ -19,8 +19,7 @@ export class ArtworkError extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
+const messageOf = <E>(error: E): string => (error instanceof Error ? error.message : String(error));
 
 const attempt = <A>(label: string, run: () => Promise<A>): Effect.Effect<A, ArtworkError> =>
   Effect.tryPromise({

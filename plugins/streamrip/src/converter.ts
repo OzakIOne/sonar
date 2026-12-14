@@ -40,8 +40,7 @@ const LOSSY_BITRATE: Partial<Record<Codec, number>> = { opus: 128, aac: 256 };
 
 const SAMPLING_RATES: ReadonlyArray<number> = [44100, 48000, 88200, 96000, 176400, 192000];
 
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
+const messageOf = <E>(error: E): string => (error instanceof Error ? error.message : String(error));
 
 const attempt = <A>(label: string, run: () => Promise<A>): Effect.Effect<A, ConversionError> =>
   Effect.tryPromise({

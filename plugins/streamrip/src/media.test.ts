@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Effect, Fiber, Layer } from "effect";
+import { Effect, Fiber, Layer, type Schema } from "effect";
 import { execFile } from "node:child_process";
 import { access, copyFile, mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -78,7 +78,7 @@ const qobuzAlbum = {
 interface StubInput {
   readonly audio: string;
   readonly size: number;
-  readonly album?: unknown;
+  readonly album?: Schema.Json;
   readonly body?: Buffer;
   readonly downloadError?: HttpClientError;
   readonly onDownload?: (path: string) => Promise<void>;

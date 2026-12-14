@@ -1,5 +1,5 @@
 import { Clock, Effect, Schema } from "effect";
-import { HttpClient, HttpClientError } from "./http-client.ts";
+import { HttpClient } from "./http-client.ts";
 
 export class SpooferError extends Schema.TaggedError<
   SpooferError,
@@ -140,11 +140,7 @@ export const testSecret = (probe: SecretProbe, now: number) =>
       })
       .pipe(
         Effect.flatMap(discardBody),
-        Effect.catch((err: unknown) =>
-          err instanceof HttpClientError
-            ? Effect.succeed({ status: err.status })
-            : Effect.fail(err instanceof Error ? err : new Error(String(err))),
-        ),
+        Effect.catch((err) => Effect.succeed({ status: err.status })),
       );
     if (result.status === 400) return null;
     if (result.status === 200 || result.status === 401) return probe.secret;

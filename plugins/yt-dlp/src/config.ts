@@ -1,6 +1,6 @@
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Effect, Predicate, Schema } from "effect";
+import { Effect, Schema } from "effect";
 import type { PluginContext } from "../../../packages/contract/src/plugin.ts";
 
 export const AUDIO_FORMATS = ["best", "flac", "m4a", "mp3", "opus", "ogg", "wav"] as const;
@@ -103,12 +103,11 @@ export const childEnvironment = (): NodeJS.ProcessEnv => {
   return environment;
 };
 
+const StoredState = Schema.Struct({ config: Config });
+
 export const decodeConfig = (raw: unknown): YtdlpConfig | null => {
-  if (!Predicate.isObject(raw)) return null;
-  const inner = raw["config"];
-  if (!Predicate.isObject(inner)) return null;
-  const decoded = Schema.decodeUnknownOption(Config)(inner);
-  return decoded._tag === "Some" ? decoded.value : null;
+  const decoded = Schema.decodeUnknownOption(StoredState)(raw);
+  return decoded._tag === "Some" ? decoded.value.config : null;
 };
 
 export const readConfig = Effect.fn("yt-dlp.readConfig")(function* (context: PluginContext) {
@@ -133,7 +132,7 @@ export const writeConfig = Effect.fn("yt-dlp.writeConfig")(function* (
 });
 
 export const mergeConfig = (current: YtdlpConfig, patch: ConfigPatch): YtdlpConfig => {
-  const merged: Record<string, unknown> = { ...current };
+  const merged: Record<string, YtdlpConfig[keyof YtdlpConfig]> = { ...current };
   for (const [key, value] of Object.entries(patch)) {
     if (value !== undefined) merged[key] = value;
   }

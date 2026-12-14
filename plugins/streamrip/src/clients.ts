@@ -1,5 +1,6 @@
-import { Clock, Context, Effect, Layer, Predicate, Result, Schema } from "effect";
+import { Clock, Context, Effect, Layer, Option, Predicate, Result, Schema } from "effect";
 import { HttpClient, HttpClientError, type QueryValue } from "./http-client.ts";
+import { asJsonArray, asJsonObject, type JsonInput, type JsonRecord } from "./json.ts";
 import {
   albumFromDeezer,
   albumFromQobuz,
@@ -59,7 +60,7 @@ export interface SourceClient {
   readonly getMetadata: (
     id: string,
     mediaType: MediaType,
-  ) => Effect.Effect<unknown, ClientError, HttpClient>;
+  ) => Effect.Effect<Schema.Json, ClientError, HttpClient>;
   readonly getAlbumMetadata: (id: string) => Effect.Effect<AlbumMetadata, ClientError, HttpClient>;
   readonly getTrackMetadata: (
     id: string,
@@ -108,6 +109,10 @@ const SOUNDCLOUD_MAX_QUALITY = 0;
 const MAX_PAGES = 40;
 const SOURCES: ReadonlyArray<Source> = ["qobuz", "tidal", "deezer", "soundcloud"];
 
+const decodeJson = Schema.decodeUnknownEffect(Schema.Json);
+
+const decodeJsonText = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json));
+
 const tidalQualityName = (quality: number): string | null => {
   switch (quality) {
     case 0:
@@ -128,28 +133,26 @@ const TIDAL_CLIENT_SECRET = Buffer.from(
   "base64",
 ).toString("latin1");
 
-const asRecord = (value: unknown): Record<string, unknown> =>
-  Predicate.isObject(value) ? value : {};
+const asRecord = (value: JsonInput): JsonRecord => asJsonObject(value) ?? {};
 
-const asArray = (value: unknown): ReadonlyArray<unknown> => (Array.isArray(value) ? value : []);
+const asArray = asJsonArray;
 
-const text = (value: unknown): string =>
+const text = (value: JsonInput): string =>
   Predicate.isString(value) ? value : Predicate.isNumber(value) ? String(value) : "";
 
-const itemsOf = (value: unknown): ReadonlyArray<Record<string, unknown>> =>
+const itemsOf = (value: JsonInput): ReadonlyArray<JsonRecord> =>
   asArray(asRecord(value)["items"] ?? value).map((entry) => {
     const record = asRecord(entry);
     const item = record["item"];
     return item === undefined ? record : asRecord(item);
   });
 
-const idsOf = (items: ReadonlyArray<Record<string, unknown>>): ReadonlyArray<string> =>
+const idsOf = (items: ReadonlyArray<JsonRecord>): ReadonlyArray<string> =>
   items.map((item) => text(item["id"])).filter((id) => id.length > 0);
 
-const dataOf = (body: Record<string, unknown>): ReadonlyArray<Record<string, unknown>> =>
-  asArray(body["data"]).map(asRecord);
+const dataOf = (body: JsonRecord): ReadonlyArray<JsonRecord> => asArray(body["data"]).map(asRecord);
 
-const nextLinkOf = (body: Record<string, unknown>, field: "next" | "next_href"): string | null => {
+const nextLinkOf = (body: JsonRecord, field: "next" | "next_href"): string | null => {
   const link = body[field];
   return Predicate.isString(link) && link.length > 0 ? link : null;
 };
@@ -197,10 +200,7 @@ const bestAvailable = <A>(input: {
     return yield* Effect.fail(last);
   });
 
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
-
-const readJsonBody = (response: Response): Promise<unknown> => response.json();
+const messageOf = <E>(error: E): string => (error instanceof Error ? error.message : String(error));
 
 interface QobuzSession {
   appId: string;
@@ -224,7 +224,7 @@ const makeQobuzClient = (config: StreamripConfig): SourceClient => {
   const request = (
     path: string,
     query?: Record<string, QueryValue>,
-  ): Effect.Effect<Record<string, unknown>, ClientError, HttpClient> =>
+  ): Effect.Effect<JsonRecord, ClientError, HttpClient> =>
     Effect.gen(function* () {
       if (config.qobuz === undefined) {
         return yield* Effect.fail(fail("No Qobuz credentials configured"));
@@ -271,7 +271,7 @@ const makeQobuzClient = (config: StreamripConfig): SourceClient => {
 
   const userLogin = (
     body: Record<string, string>,
-  ): Effect.Effect<Record<string, unknown>, ClientError, HttpClient> =>
+  ): Effect.Effect<JsonRecord, ClientError, HttpClient> =>
     Effect.gen(function* () {
       const client = yield* HttpClient;
       const response = yield* client
@@ -372,9 +372,7 @@ const makeQobuzClient = (config: StreamripConfig): SourceClient => {
       return idsOf(items);
     });
 
-  const albumWithAllTracks = (
-    id: string,
-  ): Effect.Effect<Record<string, unknown>, ClientError, HttpClient> =>
+  const albumWithAllTracks = (id: string): Effect.Effect<JsonRecord, ClientError, HttpClient> =>
     Effect.gen(function* () {
       const first = yield* request("album/get", { album_id: id, limit: QOBUZ_PAGE, offset: 0 });
       const tracks = asRecord(first["tracks"]);
@@ -561,9 +559,14 @@ const makeTidalClient = (config: StreamripConfig): SourceClient => {
       })
       .pipe(Effect.mapError((error) => fail(`Token refresh failed: ${error.message}`)));
     const body = yield* Effect.tryPromise({
-      try: () => readJsonBody(response),
+      try: () => response.json(),
       catch: (error) => fail(`Token refresh failed: ${messageOf(error)}`),
-    });
+    }).pipe(
+      Effect.flatMap(decodeJson),
+      Effect.mapError((error) =>
+        error instanceof ClientError ? error : fail(`Token refresh failed: ${error.message}`),
+      ),
+    );
     const record = asRecord(body);
     const accessToken = record["access_token"];
     if (!Predicate.isString(accessToken)) {
@@ -622,7 +625,7 @@ const makeTidalClient = (config: StreamripConfig): SourceClient => {
   const request = (
     path: string,
     query?: Record<string, QueryValue>,
-  ): Effect.Effect<Record<string, unknown>, ClientError, HttpClient> =>
+  ): Effect.Effect<JsonRecord, ClientError, HttpClient> =>
     Effect.gen(function* () {
       if (config.tidal === undefined) {
         return yield* Effect.fail(fail("No Tidal credentials"));
@@ -641,7 +644,7 @@ const makeTidalClient = (config: StreamripConfig): SourceClient => {
   const collectItems = (
     path: string,
     query?: Record<string, QueryValue>,
-  ): Effect.Effect<ReadonlyArray<Record<string, unknown>>, ClientError, HttpClient> =>
+  ): Effect.Effect<ReadonlyArray<JsonRecord>, ClientError, HttpClient> =>
     Effect.gen(function* () {
       const first = yield* request(path, { ...query, limit: TIDAL_PAGE, offset: 0 });
       const items = [...itemsOf(first)];
@@ -691,13 +694,11 @@ const makeTidalClient = (config: StreamripConfig): SourceClient => {
       return chosenLyrics(text(response["lyrics"]), text(response["subtitles"]));
     });
 
-  const parseManifest = (encoded: string): Record<string, unknown> | null => {
-    try {
-      return asRecord(JSON.parse(Buffer.from(encoded, "base64").toString("utf-8")));
-    } catch {
-      return null;
-    }
-  };
+  const parseManifest = (encoded: string): JsonRecord | null =>
+    Option.match(decodeJsonText(Buffer.from(encoded, "base64").toString("utf-8")), {
+      onNone: () => null,
+      onSome: asRecord,
+    });
 
   const attemptDownloadable = (
     id: string,
@@ -745,10 +746,10 @@ const makeTidalClient = (config: StreamripConfig): SourceClient => {
       Effect.gen(function* () {
         const response = yield* request(`${mediaType}s/${id}`);
         if (mediaType === "album" || mediaType === "playlist") {
-          response["tracks"] = yield* collectItems(`${mediaType}s/${id}/items`);
+          return { ...response, tracks: yield* collectItems(`${mediaType}s/${id}/items`) };
         }
         if (mediaType === "artist") {
-          response["albums"] = yield* collectItems(`artists/${id}/albums`);
+          return { ...response, albums: yield* collectItems(`artists/${id}/albums`) };
         }
         return response;
       }),
@@ -773,8 +774,8 @@ const makeTidalClient = (config: StreamripConfig): SourceClient => {
     getPlaylistMetadata: (id) =>
       Effect.gen(function* () {
         const response = yield* request(`playlists/${id}`);
-        response["tracks"] = yield* collectItems(`playlists/${id}/items`);
-        return playlistFromResp({ source: "tidal", id, resp: response });
+        const tracks = yield* collectItems(`playlists/${id}/items`);
+        return playlistFromResp({ source: "tidal", id, resp: { ...response, tracks } });
       }),
     getAlbumTrackIds: (id) => collectItems(`albums/${id}/items`).pipe(Effect.map(idsOf)),
     getArtistAlbumIds: (id) =>
@@ -869,7 +870,7 @@ const makeDeezerClient = (config: StreamripConfig): SourceClient => {
   const requestUrl = (
     url: string,
     query?: Record<string, QueryValue>,
-  ): Effect.Effect<Record<string, unknown>, ClientError, HttpClient> =>
+  ): Effect.Effect<JsonRecord, ClientError, HttpClient> =>
     Effect.gen(function* () {
       const headers = yield* authenticated();
       const client = yield* HttpClient;
@@ -885,7 +886,7 @@ const makeDeezerClient = (config: StreamripConfig): SourceClient => {
   const request = (
     path: string,
     query?: Record<string, QueryValue>,
-  ): Effect.Effect<Record<string, unknown>, ClientError, HttpClient> =>
+  ): Effect.Effect<JsonRecord, ClientError, HttpClient> =>
     requestUrl(`${DEEZER_API}/${path}`, query);
 
   const pinnedPageUrl = (next: string): Effect.Effect<string, ClientError> => {
@@ -900,7 +901,7 @@ const makeDeezerClient = (config: StreamripConfig): SourceClient => {
 
   const collect = (
     path: string,
-  ): Effect.Effect<ReadonlyArray<Record<string, unknown>>, ClientError, HttpClient> =>
+  ): Effect.Effect<ReadonlyArray<JsonRecord>, ClientError, HttpClient> =>
     Effect.gen(function* () {
       const first = yield* request(path, { limit: DEEZER_PAGE });
       const items = [...dataOf(first)];
@@ -1012,7 +1013,7 @@ const makeDeezerClient = (config: StreamripConfig): SourceClient => {
     });
 
   const albumMetadataForTrack = (
-    trackResponse: Record<string, unknown>,
+    trackResponse: JsonRecord,
   ): Effect.Effect<AlbumMetadata, ClientError, HttpClient> =>
     Effect.gen(function* () {
       const albumId = text(asRecord(trackResponse["album"])["id"]);
@@ -1101,7 +1102,7 @@ const makeDeezerClient = (config: StreamripConfig): SourceClient => {
 const SOUNDCLOUD_NON_STREAMABLE = "_non_streamable";
 const SOUNDCLOUD_ORIGINAL_DOWNLOAD = "_original_download";
 
-const getCustomSoundcloudId = (response: Record<string, unknown>): string => {
+const getCustomSoundcloudId = (response: JsonRecord): string => {
   const itemId = text(response["id"]);
   if (response["streamable"] !== true || response["policy"] === "BLOCK") {
     return `${itemId}|${SOUNDCLOUD_NON_STREAMABLE}`;
@@ -1111,7 +1112,7 @@ const getCustomSoundcloudId = (response: Record<string, unknown>): string => {
   }
   const media = asRecord(response["media"]);
   const transcodings = asArray(media["transcodings"]).map(asRecord);
-  const format = (entry: Record<string, unknown>) => asRecord(entry["format"]);
+  const format = (entry: JsonRecord) => asRecord(entry["format"]);
   const chosen =
     transcodings.find((entry) => {
       const info = format(entry);
@@ -1164,7 +1165,7 @@ const makeSoundcloudClient = (config: StreamripConfig): SourceClient => {
   const fetchRaw = (
     path: string,
     query: Record<string, string>,
-  ): Effect.Effect<unknown, ClientError | HttpClientError, HttpClient> =>
+  ): Effect.Effect<Schema.Json, ClientError | HttpClientError, HttpClient> =>
     Effect.gen(function* () {
       yield* authenticate;
       const client = yield* HttpClient;
@@ -1182,7 +1183,7 @@ const makeSoundcloudClient = (config: StreamripConfig): SourceClient => {
   const fetchWithAuth = (
     path: string,
     query: Record<string, string>,
-  ): Effect.Effect<unknown, ClientError, HttpClient> =>
+  ): Effect.Effect<Schema.Json, ClientError, HttpClient> =>
     Effect.gen(function* () {
       const body = yield* fetchRaw(path, query).pipe(
         Effect.catch((error) =>
@@ -1204,21 +1205,22 @@ const makeSoundcloudClient = (config: StreamripConfig): SourceClient => {
   const request = (
     path: string,
     query: Record<string, string> = {},
-  ): Effect.Effect<Record<string, unknown>, ClientError, HttpClient> =>
+  ): Effect.Effect<JsonRecord, ClientError, HttpClient> =>
     fetchWithAuth(path, query).pipe(Effect.map((body) => asRecord(body)));
 
   const requestList = (
     path: string,
     query: Record<string, string> = {},
-  ): Effect.Effect<ReadonlyArray<Record<string, unknown>>, ClientError, HttpClient> =>
+  ): Effect.Effect<ReadonlyArray<JsonRecord>, ClientError, HttpClient> =>
     fetchWithAuth(path, query).pipe(Effect.map((body) => asArray(body).map(asRecord)));
 
   const hydratePlaylist = (
-    response: Record<string, unknown>,
-  ): Effect.Effect<void, ClientError, HttpClient> =>
+    response: JsonRecord,
+  ): Effect.Effect<JsonRecord, ClientError, HttpClient> =>
     Effect.gen(function* () {
-      const tracks = asArray(response["tracks"]).map(asRecord);
-      if (tracks.length === 0) return;
+      const entries = asArray(response["tracks"]);
+      const tracks = entries.map(asRecord);
+      if (tracks.length === 0) return response;
       const pending = tracks
         .filter((track) => track["media"] === undefined)
         .map((track) => text(track["id"]))
@@ -1232,17 +1234,19 @@ const makeSoundcloudClient = (config: StreamripConfig): SourceClient => {
         (ids) => requestList("tracks", { ids: ids.join(",") }),
         { concurrency: 2 },
       );
-      const byId = new Map<string, Record<string, unknown>>();
+      const byId = new Map<string, JsonRecord>();
       for (const page of fetched) {
         for (const entry of page) {
           byId.set(text(entry["id"]), entry);
         }
       }
-      for (const track of tracks) {
-        const replacement = byId.get(text(track["id"]));
-        if (replacement !== undefined) Object.assign(track, replacement);
-        track["id"] = getCustomSoundcloudId(track);
-      }
+      const hydrated = entries.map((entry) => {
+        const track = asJsonObject(entry);
+        if (track === undefined) return entry;
+        const merged = { ...track, ...byId.get(text(track["id"])) };
+        return { ...merged, id: getCustomSoundcloudId(merged) };
+      });
+      return { ...response, tracks: hydrated };
     });
 
   const originalDownloadable = (
@@ -1258,13 +1262,13 @@ const makeSoundcloudClient = (config: StreamripConfig): SourceClient => {
     });
 
   const transcodingDownloadable = (
-    track: Record<string, unknown>,
+    track: JsonRecord,
   ): Effect.Effect<Downloadable, ClientError, HttpClient> =>
     Effect.gen(function* () {
       const chosen = (() => {
         const media = asRecord(track["media"]);
         const transcodings = asArray(media["transcodings"]).map(asRecord);
-        const format = (entry: Record<string, unknown>) => asRecord(entry["format"]);
+        const format = (entry: JsonRecord) => asRecord(entry["format"]);
         return (
           transcodings.find((entry) => {
             const info = format(entry);
@@ -1288,10 +1292,7 @@ const makeSoundcloudClient = (config: StreamripConfig): SourceClient => {
         : createBasicDownloadable({ url, extension: "mp3", source: "soundcloud" });
     });
 
-  const searchCollection = (
-    mediaType: MediaType,
-    body: Record<string, unknown>,
-  ): ReadonlyArray<Record<string, unknown>> =>
+  const searchCollection = (mediaType: MediaType, body: JsonRecord): ReadonlyArray<JsonRecord> =>
     asArray(body["collection"])
       .map(asRecord)
       .map((item) => (mediaType === "track" ? { ...item, id: getCustomSoundcloudId(item) } : item));
@@ -1309,9 +1310,7 @@ const makeSoundcloudClient = (config: StreamripConfig): SourceClient => {
         limit: String(limit),
         linked_partitioning: "1",
       });
-      const pages: Array<ReadonlyArray<Record<string, unknown>>> = [
-        searchCollection(mediaType, first),
-      ];
+      const pages: Array<ReadonlyArray<JsonRecord>> = [searchCollection(mediaType, first)];
       let next = nextLinkOf(first, "next_href");
       let fetched = 1;
       while (next !== null) {
@@ -1340,8 +1339,9 @@ const makeSoundcloudClient = (config: StreamripConfig): SourceClient => {
       Effect.gen(function* () {
         const itemId = text(id.split("|")[0]);
         const response = yield* request(`${mediaType}s/${itemId}`);
-        if (mediaType === "track") response["id"] = getCustomSoundcloudId(response);
-        return response;
+        return mediaType === "track"
+          ? { ...response, id: getCustomSoundcloudId(response) }
+          : response;
       }),
     getAlbumMetadata: (id) =>
       Effect.gen(function* () {
@@ -1361,8 +1361,7 @@ const makeSoundcloudClient = (config: StreamripConfig): SourceClient => {
       }),
     getPlaylistMetadata: (id) =>
       Effect.gen(function* () {
-        const response = yield* request(`playlists/${id}`);
-        yield* hydratePlaylist(response);
+        const response = yield* hydratePlaylist(yield* request(`playlists/${id}`));
         return playlistFromResp({ source: "soundcloud", id, resp: response });
       }),
     getAlbumTrackIds: () => Effect.fail(fail("SoundCloud has no albums")),

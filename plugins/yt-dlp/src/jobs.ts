@@ -39,9 +39,11 @@ const decode = <S extends Schema.Decoder<unknown, never>>(
   raw: unknown,
 ): S["Type"] | null => Option.getOrNull(Schema.decodeUnknownOption(schema)(raw));
 
-const readJson = async (path: string): Promise<unknown> => {
+const decodeJsonText = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json));
+
+const readJson = async (path: string): Promise<Schema.Json> => {
   try {
-    return JSON.parse(await readFile(path, "utf8"));
+    return Option.getOrNull(decodeJsonText(await readFile(path, "utf8")));
   } catch {
     return null;
   }
@@ -64,7 +66,7 @@ const mtimeOf = async (path: string): Promise<number | null> => {
   }
 };
 
-const writeJson = async (path: string, value: unknown): Promise<void> => {
+const writeJson = async (path: string, value: Schema.Json): Promise<void> => {
   const temporary = path + "." + randomUUID() + ".tmp";
   try {
     await writeFile(temporary, JSON.stringify(value, null, 2), "utf8");
@@ -104,7 +106,7 @@ const silenceMillis = (progress: Progress | null, record: JobRecord): number => 
   return Number.isNaN(timestamp) ? Number.POSITIVE_INFINITY : Date.now() - timestamp;
 };
 
-const toError = (error: unknown): RunnerError =>
+const toError = <E>(error: E): RunnerError =>
   error instanceof RunnerError
     ? error
     : new RunnerError({ code: "job_failed", message: String(error) });

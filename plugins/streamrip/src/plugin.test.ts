@@ -8,7 +8,11 @@ import { join } from "node:path";
 import plugin, { parseFileEntries, searchResultWithSource } from "../plugin.ts";
 import { searchResultsFromPages } from "./metadata.ts";
 import { StreamripConfig } from "./types.ts";
-import type { PluginContext, PluginStorage } from "../../../packages/contract/src/plugin.ts";
+import type {
+  PluginContext,
+  PluginJson,
+  PluginStorage,
+} from "../../../packages/contract/src/plugin.ts";
 
 const previousDataDir = process.env["SONAR_DATA_DIR"];
 let dataDir = "";
@@ -60,8 +64,8 @@ const seedLegacyDb = (dbPath: string): Promise<void> =>
     }),
   );
 
-const makeContext = (initial: unknown = null) => {
-  let stored: unknown = initial;
+const makeContext = (initial: PluginJson = null) => {
+  let stored: PluginJson = initial;
   const storage: PluginStorage = {
     read: async () => stored,
     write: async (value) => {
@@ -419,7 +423,7 @@ describe("streamrip credentials never leave the plugin in clear", () => {
       context,
     );
 
-    const shown = await plugin.actions.config(undefined, context);
+    const shown = await plugin.actions.config(null, context);
     expect(JSON.stringify(shown)).not.toContain(secret);
     expect(shown).toMatchObject({
       config: {
@@ -463,7 +467,7 @@ describe("streamrip credentials never leave the plugin in clear", () => {
     const deezer = sectionOf(effective.deezer);
     const soundcloud = sectionOf(effective.soundcloud);
 
-    const shown = await plugin.actions.config(undefined, context);
+    const shown = await plugin.actions.config(null, context);
 
     expect(shown).toEqual({
       config: {
@@ -503,7 +507,7 @@ describe("streamrip credentials never leave the plugin in clear", () => {
       context,
     );
 
-    const shown = await plugin.actions.config(undefined, context);
+    const shown = await plugin.actions.config(null, context);
     expect(JSON.stringify(shown)).not.toContain(secret);
     expect(shown).toMatchObject({
       config: {

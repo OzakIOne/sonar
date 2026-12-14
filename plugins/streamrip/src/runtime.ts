@@ -26,8 +26,7 @@ export interface WithRuntimeInput<A, E> {
 const dbEnabled = (config: StreamripConfig): boolean =>
   config.database.downloadsEnabled || config.database.failedDownloadsEnabled;
 
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
+const messageOf = <E>(error: E): string => (error instanceof Error ? error.message : String(error));
 
 const httpLayer = (config: StreamripConfig) =>
   Layer.merge(

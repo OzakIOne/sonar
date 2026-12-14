@@ -46,12 +46,16 @@ const objectSections: ReadonlyArray<string> = [
   "soundcloud",
 ];
 
-const mistypedSections = (raw: Record<string, unknown>): ReadonlyArray<string> =>
+const RawConfig = Schema.Record(Schema.String, Schema.Unknown);
+
+type RawConfig = typeof RawConfig.Type;
+
+const mistypedSections = (raw: RawConfig): ReadonlyArray<string> =>
   objectSections
     .filter((name) => raw[name] !== undefined && !Predicate.isObject(raw[name]))
     .map((name) => `config.${name} must be an object`);
 
-const mergeSection = <A extends object>(fallback: A, raw: unknown): A =>
+const mergeSection = <A extends object, Raw>(fallback: A, raw: Raw): A =>
   Predicate.isObject(raw) ? { ...fallback, ...raw } : fallback;
 
 const credentialSkeletons = {
@@ -65,17 +69,14 @@ export type ConfigDecodeResult =
   | { readonly ok: true; readonly config: StreamripConfig }
   | { readonly ok: false; readonly message: string };
 
-const summarize = (error: unknown): string =>
+const summarize = <E>(error: E): string =>
   (error instanceof Error ? error.message : String(error))
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line.length > 0)
     .join(" ");
 
-export const decodeConfigResult = (raw: unknown, downloadsFolder: string): ConfigDecodeResult => {
-  if (!Predicate.isObject(raw)) {
-    return { ok: false, message: "the file has no `config` object" };
-  }
+const mergeConfig = (raw: RawConfig, downloadsFolder: string): ConfigDecodeResult => {
   const mistyped = mistypedSections(raw);
   if (mistyped.length > 0) {
     return { ok: false, message: mistyped.join("; ") };
@@ -102,6 +103,13 @@ export const decodeConfigResult = (raw: unknown, downloadsFolder: string): Confi
   } catch (error) {
     return { ok: false, message: summarize(error) };
   }
+};
+
+export const decodeConfigResult = (raw: unknown, downloadsFolder: string): ConfigDecodeResult => {
+  if (!Predicate.isObject(raw)) {
+    return { ok: false, message: "the file has no `config` object" };
+  }
+  return mergeConfig(Schema.decodeUnknownSync(RawConfig)(raw), downloadsFolder);
 };
 
 export const effectiveQuality = (input: {

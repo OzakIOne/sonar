@@ -3,6 +3,7 @@ import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { makeClient, type SourceClient } from "./clients.ts";
 import { effectiveQuality } from "./config.ts";
+import { asJsonObject } from "./json.ts";
 import type { DownloadDbError, DownloadDbShape, DownloadKey } from "./database.ts";
 import { downloadArtwork, removeArtworkTempDir } from "./artwork.ts";
 import { convertFile } from "./converter.ts";
@@ -19,6 +20,7 @@ import type {
   AlbumMetadata,
   DownloadResult,
   MediaType,
+  PlaylistMetadata,
   Source,
   StreamripConfig,
   TrackMetadata,
@@ -41,12 +43,12 @@ const trackKey = (source: Source, id: string): DownloadKey => ({
   id,
 });
 
-const failedDownloadResult = (input: {
+const failedDownloadResult = <E>(input: {
   readonly url: string;
   readonly source: Source;
   readonly mediaType: MediaType;
   readonly id: string;
-  readonly error: unknown;
+  readonly error: E;
 }): DownloadResult => ({
   url: input.url,
   source: input.source,
@@ -67,8 +69,10 @@ const REMASTER_RE = /(re)?master(ed)?/i;
 const ESSENCE_RE = /^([^\u0028\u0029\u005B\u005D]+)/;
 const RESOLVE_CHUNK_SIZE = 10;
 
-const readArtistName = (response: unknown): string | null =>
-  Predicate.isObject(response) && Predicate.isString(response["name"]) ? response["name"] : null;
+const readArtistName = (response: Schema.Json): string | null => {
+  const name = asJsonObject(response)?.["name"];
+  return Predicate.isString(name) ? name : null;
+};
 
 const extensionOf = (path: string): string => extname(path).slice(1);
 
@@ -77,8 +81,7 @@ const partialPath = (path: string): string => {
   return `${path.slice(0, path.length - extension.length)}.part${extension}`;
 };
 
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
+const messageOf = <E>(error: E): string => (error instanceof Error ? error.message : String(error));
 
 const PARTIAL_FILE_RE = /\.part\.[^/]+$/;
 const NO_STALE_FILES: ReadonlyArray<string> = [];
@@ -138,12 +141,12 @@ export const sweepStalePartials = (folder: string): Effect.Effect<void> =>
     );
   });
 
-const failedResult = (input: {
+const failedResult = <E>(input: {
   readonly url: string;
   readonly source: Source;
   readonly mediaType: MediaType;
   readonly id: string;
-  readonly error: unknown;
+  readonly error: E;
 }): DownloadResult => ({
   url: input.url,
   source: input.source,
@@ -879,7 +882,11 @@ export const resolveMedia = (input: {
   readonly mediaType: MediaType;
   readonly itemId: string;
   readonly config: StreamripConfig;
-}): Effect.Effect<unknown, Error, Ctx> => {
+}): Effect.Effect<
+  TrackMetadata | AlbumMetadata | PlaylistMetadata | ReadonlyArray<string>,
+  Error,
+  Ctx
+> => {
   const client = makeClient(input.source, input.config);
   switch (input.mediaType) {
     case "track":

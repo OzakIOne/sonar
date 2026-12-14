@@ -74,7 +74,7 @@ const decodeManifestJson = Schema.decodeUnknownSync(RawManifestSchema);
 const decodeActionInfo = Schema.decodeUnknownOption(PluginActionInfoSchema);
 const decodeThemeManifest = Schema.decodeUnknownOption(PluginThemeManifestSchema);
 const decodeUiManifest = Schema.decodeUnknownOption(PluginUiManifestSchema);
-const decodeStorageJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
+const decodeStorageJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json));
 
 const sanitizeTokens = (raw: Readonly<Record<string, string>>): Record<string, string> => {
   const safe: Record<string, string> = {};
@@ -237,7 +237,7 @@ const createStorage = (dataDir: string, pluginId: string): PluginStorage => {
   };
 };
 
-const normalizeModule = (imported: unknown): PluginModule => {
+const normalizeModule = <Imported>(imported: Imported): PluginModule => {
   const candidate =
     Predicate.isObject(imported) && "default" in imported ? imported["default"] : imported;
   if (!Predicate.isObject(candidate)) throw new Error("plugin module must export an object");

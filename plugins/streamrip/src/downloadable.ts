@@ -1,8 +1,9 @@
-import { Clock, Effect, Predicate, Schema } from "effect";
+import { Clock, Effect, Option, Predicate, Schema } from "effect";
 import { createHash, createDecipheriv, createCipheriv, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { makeBlowfishCipher } from "./blowfish.ts";
+import { asJsonObject } from "./json.ts";
 import { HttpClient, type HttpClientShape } from "./http-client.ts";
 import type { Source } from "./types.ts";
 
@@ -49,11 +50,9 @@ export class DownloadError extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-const asRecord = (value: unknown): Record<string, unknown> =>
-  Predicate.isObject(value) ? { ...value } : {};
+const decodeJsonText = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json));
 
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
+const messageOf = <E>(error: E): string => (error instanceof Error ? error.message : String(error));
 
 const attempt = <A>(source: Source, run: () => Promise<A>): Effect.Effect<A, DownloadError> =>
   Effect.tryPromise({
@@ -173,20 +172,19 @@ export const createDeezerDownloadable = (
           }),
         );
         if (buf.length < 20000 && !url.endsWith(".jpg")) {
-          try {
-            const info2 = asRecord(JSON.parse(buf.toString("utf-8")));
-            const errMsg = info2["error"];
-            if (errMsg !== undefined) {
-              return yield* Effect.fail(
-                new DownloadError({
-                  source: "deezer",
-                  message: Predicate.isString(errMsg) ? errMsg : JSON.stringify(errMsg),
-                }),
-              );
-            }
-          } catch {
+          const info2 = decodeJsonText(buf.toString("utf-8"));
+          if (Option.isNone(info2)) {
             return yield* Effect.fail(
               new DownloadError({ source: "deezer", message: "File not found" }),
+            );
+          }
+          const errMsg = asJsonObject(info2.value)?.["error"];
+          if (errMsg !== undefined) {
+            return yield* Effect.fail(
+              new DownloadError({
+                source: "deezer",
+                message: Predicate.isString(errMsg) ? errMsg : JSON.stringify(errMsg),
+              }),
             );
           }
         }

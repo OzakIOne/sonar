@@ -1,5 +1,5 @@
 import { Context, Effect, Schema } from "effect";
-import { httpError } from "../http/problem.ts";
+import { httpError, type HttpError } from "../http/problem.ts";
 import type {
   PluginActionHandler,
   PluginActionInfo,
@@ -7,6 +7,7 @@ import type {
   PluginEventName,
   PluginHookHandler,
   PluginInfoDto,
+  PluginJson,
   PluginManifest,
   PluginStorage,
   PluginThemeDto,
@@ -43,9 +44,9 @@ export interface PluginHostShape {
       readonly username: string;
       readonly role: "owner" | "member";
     };
-    readonly input: unknown;
-  }) => Effect.Effect<unknown, import("../http/problem.ts").HttpError>;
-  readonly emit: (event: PluginEventName, payload: unknown) => Effect.Effect<void>;
+    readonly input: PluginJson;
+  }) => Effect.Effect<PluginJson, HttpError>;
+  readonly emit: (event: PluginEventName, payload: PluginJson) => Effect.Effect<void>;
 }
 
 export class PluginHost extends Context.Service<PluginHost, PluginHostShape>()(

@@ -80,10 +80,10 @@ const withOperation = <A>(
 ): Effect.Effect<A, DownloadDbError> =>
   Effect.mapError(effect, (error) => sqlError(operation, error));
 
-const decodeValue = <S extends Schema.Decoder<unknown, never>>(input: {
+const decodeValue = <S extends Schema.Decoder<unknown, never>, V>(input: {
   readonly operation: string;
   readonly schema: S;
-  readonly value: unknown;
+  readonly value: V;
 }): Effect.Effect<S["Type"], DownloadDbError> =>
   Schema.decodeUnknownEffect(input.schema)(input.value).pipe(
     Effect.mapError(
@@ -95,19 +95,19 @@ const decodeValue = <S extends Schema.Decoder<unknown, never>>(input: {
     ),
   );
 
-interface DecodeRows<S> {
+interface DecodeRows<S, R> {
   readonly operation: string;
   readonly schema: S;
-  readonly rows: ReadonlyArray<unknown>;
+  readonly rows: ReadonlyArray<R>;
 }
 
-const decodeFirst = <S extends Schema.Decoder<unknown, never>>(
-  input: DecodeRows<S>,
+const decodeFirst = <S extends Schema.Decoder<unknown, never>, R>(
+  input: DecodeRows<S, R>,
 ): Effect.Effect<S["Type"], DownloadDbError> =>
   decodeValue({ operation: input.operation, schema: input.schema, value: input.rows[0] });
 
-const decodeAll = <S extends Schema.Decoder<unknown, never>>(
-  input: DecodeRows<S>,
+const decodeAll = <S extends Schema.Decoder<unknown, never>, R>(
+  input: DecodeRows<S, R>,
 ): Effect.Effect<ReadonlyArray<S["Type"]>, DownloadDbError> =>
   Schema.decodeUnknownEffect(Schema.Array(input.schema))(input.rows).pipe(
     Effect.mapError(
@@ -119,9 +119,9 @@ const decodeAll = <S extends Schema.Decoder<unknown, never>>(
     ),
   );
 
-const affectedRows = Effect.fn("DownloadDb.affectedRows")(function* (
+const affectedRows = Effect.fn("DownloadDb.affectedRows")(function* <A>(
   operation: string,
-  raw: Effect.Effect<unknown, SqlError>,
+  raw: Effect.Effect<A, SqlError>,
 ) {
   const result = yield* withOperation(operation, raw);
   const decoded = yield* decodeValue({ operation, schema: ChangesRow, value: result });

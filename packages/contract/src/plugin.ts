@@ -76,9 +76,17 @@ export interface PluginInfoDto {
   readonly ui?: PluginUiDto;
 }
 
+export type PluginJson = null | number | boolean | string | PluginJsonArray | PluginJsonObject;
+
+export interface PluginJsonArray extends ReadonlyArray<PluginJson> {}
+
+export interface PluginJsonObject {
+  readonly [key: string]: PluginJson;
+}
+
 export interface PluginStorage {
-  readonly read: () => Promise<unknown>;
-  readonly write: (value: unknown) => Promise<void>;
+  readonly read: () => Promise<PluginJson>;
+  readonly write: (value: PluginJson) => Promise<void>;
 }
 
 export interface PluginHookContext {
@@ -92,10 +100,13 @@ export interface PluginContext extends PluginHookContext {
   readonly role: UserRole;
 }
 
-export type PluginActionHandler = (input: unknown, context: PluginContext) => unknown;
+export type PluginActionHandler = (
+  input: PluginJson,
+  context: PluginContext,
+) => PluginJson | Promise<PluginJson>;
 
 export type PluginHookHandler = (
-  payload: unknown,
+  payload: PluginJson,
   context: PluginHookContext,
 ) => void | Promise<void>;
 

@@ -2,6 +2,7 @@ import { Effect, Option, Schema } from "effect";
 import type {
   PluginActionHandler,
   PluginContext,
+  PluginJson,
   PluginModule,
 } from "../../packages/contract/src/plugin.ts";
 import {
@@ -28,6 +29,7 @@ import {
   SearchInput,
   SearchResponse,
 } from "./src/protocol.ts";
+import { toPluginJson } from "./src/plugin-json.ts";
 import { RunnerError, runRequest } from "./src/runner.ts";
 
 const parse = <S extends Schema.Decoder<unknown, never>>(
@@ -59,9 +61,10 @@ const codeOf = (error: unknown): string => {
   return decoded === null ? "action_failed" : decoded.code;
 };
 
-const runAction = <Value, Failure>(program: Effect.Effect<Value, Failure>): Promise<unknown> =>
+const runAction = <Value, Failure>(program: Effect.Effect<Value, Failure>): Promise<PluginJson> =>
   Effect.runPromise(
     program.pipe(
+      Effect.flatMap(toPluginJson),
       Effect.catch((error) => Effect.succeed({ error: messageOf(error), code: codeOf(error) })),
     ),
   );
@@ -154,7 +157,7 @@ const cancelAction: PluginActionHandler = (input) => {
   return runAction(cancelJob(parsed.jobId));
 };
 
-const readOnlyConfig = (context: PluginContext): Promise<unknown> =>
+const readOnlyConfig = (context: PluginContext): Promise<PluginJson> =>
   runAction(
     Effect.gen(function* () {
       const config = yield* readConfig(context);

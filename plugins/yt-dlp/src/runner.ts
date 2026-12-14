@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { childEnvironment, pythonProjectDir, uvBinary } from "./config.ts";
 
 export class RunnerError extends Schema.TaggedError<
@@ -28,7 +28,7 @@ export const commandArgs = (
   ...rest,
 ];
 
-const ResultEvent = Schema.Struct({ event: Schema.Literal("result"), value: Schema.Unknown });
+const ResultEvent = Schema.Struct({ event: Schema.Literal("result"), value: Schema.Json });
 const ErrorEvent = Schema.Struct({
   event: Schema.Literal("error"),
   code: Schema.String,
@@ -49,7 +49,7 @@ const tail = (text: string): string => {
 
 const invoke = (options: {
   readonly command: string;
-  readonly input: unknown;
+  readonly input: Schema.Json;
   readonly timeoutMs: number;
 }): Promise<Invocation> =>
   new Promise((resolve, reject) => {
@@ -90,20 +90,16 @@ const invoke = (options: {
       }
       resolve({ stdout, stderr, code, signal });
     });
-    child.stdin.end(options.input === undefined ? "" : JSON.stringify(options.input));
+    child.stdin.end(JSON.stringify(options.input));
   });
 
-const parseLine = (line: string): unknown => {
-  if (line.length === 0) return null;
-  try {
-    return JSON.parse(line);
-  } catch {
-    return null;
-  }
-};
+const decodeJsonText = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json));
+
+const parseLine = (line: string): Schema.Json =>
+  line.length === 0 ? null : Option.getOrNull(decodeJsonText(line));
 
 const readEvents = (stdout: string) => {
-  let value: unknown = null;
+  let value: Schema.Json = null;
   let failure: { readonly code: string; readonly message: string } | null = null;
   let seenResult = false;
   for (const line of stdout.split("\n")) {
@@ -125,7 +121,7 @@ const readEvents = (stdout: string) => {
 
 export const runRequest = Effect.fn("yt-dlp.runRequest")(function* (options: {
   readonly command: string;
-  readonly input: unknown;
+  readonly input: Schema.Json;
   readonly timeoutMs: number;
 }) {
   const invocation = yield* Effect.tryPromise({

@@ -1,15 +1,16 @@
 import type {
   PluginContext,
   PluginHookHandler,
+  PluginJson,
   PluginModule,
   PluginStorage,
 } from "../../packages/contract/src/plugin.ts";
 
-interface State {
+type State = {
   readonly plays: number;
   readonly lastTitle: string | null;
   readonly updatedAt: string | null;
-}
+};
 
 const EMPTY: State = { plays: 0, lastTitle: null, updatedAt: null };
 
@@ -44,8 +45,8 @@ const plugin = {
     "play.recorded": onPlay,
   },
   actions: {
-    summary: async (_input: unknown, context: PluginContext) => readState(context.storage),
-    reset: async (_input: unknown, context: PluginContext) => {
+    summary: async (_input: PluginJson, context: PluginContext) => readState(context.storage),
+    reset: async (_input: PluginJson, context: PluginContext) => {
       await context.storage.write(EMPTY);
       return { reset: true };
     },

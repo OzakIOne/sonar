@@ -1,5 +1,6 @@
-import { Effect, Predicate } from "effect";
+import { Effect, Predicate, type Schema } from "effect";
 import { ClientError } from "./clients.ts";
+import { asJsonArray, asJsonObject, type JsonInput, type JsonRecord } from "./json.ts";
 import type {
   AlbumInfo,
   AlbumMetadata,
@@ -15,28 +16,26 @@ import type {
 
 const TIDAL_COVER_URL = "https://resources.tidal.com/images/{uuid}/{width}x{height}.jpg";
 
-const unknownArray = (value: unknown): ReadonlyArray<unknown> =>
-  Array.isArray(value) ? value : [];
-
-const safeGet = (obj: unknown, ...keys: ReadonlyArray<string>): unknown => {
-  let current: unknown = obj;
+const safeGet = (obj: JsonInput, ...keys: ReadonlyArray<string>): JsonInput => {
+  let current = obj;
   for (const key of keys) {
-    if (!Predicate.isObject(current)) return undefined;
-    current = current[key];
+    const record = asJsonObject(current);
+    if (record === undefined) return undefined;
+    current = record[key];
   }
   return current;
 };
 
-const asString = (value: unknown, fallback = ""): string =>
+const asString = (value: JsonInput, fallback = ""): string =>
   Predicate.isString(value) ? value : fallback;
 
-const asId = (value: unknown): string | null => {
+const asId = (value: JsonInput): string | null => {
   if (Predicate.isString(value)) return value.length > 0 ? value : null;
   if (Predicate.isNumber(value)) return Number.isSafeInteger(value) ? String(value) : null;
   return null;
 };
 
-const firstId = (...candidates: ReadonlyArray<unknown>): string | null => {
+const firstId = (...candidates: ReadonlyArray<JsonInput>): string | null => {
   for (const candidate of candidates) {
     const id = asId(candidate);
     if (id !== null) return id;
@@ -58,22 +57,22 @@ const requiredId = (input: {
       )
     : Effect.succeed(input.id);
 
-const idsFrom = (items: ReadonlyArray<unknown>): ReadonlyArray<string> =>
+const idsFrom = (items: ReadonlyArray<JsonInput>): ReadonlyArray<string> =>
   items.flatMap((item) => {
     const id = asId(safeGet(item, "id"));
     return id === null ? [] : [id];
   });
 
-const asNumber = (value: unknown, fallback = 0): number =>
+const asNumber = (value: JsonInput, fallback = 0): number =>
   Predicate.isNumber(value) ? value : fallback;
 
-const asBool = (value: unknown, fallback = false): boolean =>
+const asBool = (value: JsonInput, fallback = false): boolean =>
   Predicate.isBoolean(value) ? value : fallback;
 
-const asStringOrNull = (value: unknown): string | null =>
+const asStringOrNull = (value: JsonInput): string | null =>
   Predicate.isString(value) ? value : null;
 
-const asNumberOrNull = (value: unknown): number | null =>
+const asNumberOrNull = (value: JsonInput): number | null =>
   Predicate.isNumber(value) ? value : null;
 
 const getQualityId = (bitDepth: number | null, samplingRate: number | null): number => {
@@ -92,12 +91,12 @@ interface TidalQuality {
   readonly bitDepth: number | null;
 }
 
-const tidalQuality = (resp: unknown): TidalQuality => {
+const tidalQuality = (resp: Schema.Json): TidalQuality => {
   const quality = TIDAL_QUALITY[asString(safeGet(resp, "audioQuality"))] ?? 0;
   return { quality, bitDepth: TIDAL_BIT_DEPTH_BY_QUALITY[quality] ?? null };
 };
 
-const tidalSamplingRate = (resp: unknown): number | null => {
+const tidalSamplingRate = (resp: Schema.Json): number | null => {
   const samplingRate = asNumberOrNull(safeGet(resp, "samplingRate"));
   return samplingRate !== null && samplingRate > 0 ? samplingRate : null;
 };
@@ -114,20 +113,17 @@ const splitGenres = (...sources: ReadonlyArray<string>): ReadonlyArray<string> =
   ),
 ];
 
-const isBooklet = (value: unknown): value is Record<string, unknown> =>
-  Predicate.isObject(value) && value["type"] === "booklet" && Predicate.isString(value["url"]);
+const parseQobuzBooklets = (resp: Schema.Json): ReadonlyArray<{ url: string; name: string }> =>
+  asJsonArray(safeGet(resp, "goodies")).flatMap((entry) => {
+    const goody = asJsonObject(entry);
+    return goody !== undefined && goody["type"] === "booklet" && Predicate.isString(goody["url"])
+      ? [{ url: goody["url"], name: asString(goody["name"] ?? goody["title"], "booklet.pdf") }]
+      : [];
+  });
 
-const parseQobuzBooklets = (resp: unknown): ReadonlyArray<{ url: string; name: string }> =>
-  unknownArray(safeGet(resp, "goodies"))
-    .filter(isBooklet)
-    .map((goody) => ({
-      url: asString(goody["url"]),
-      name: asString(goody["name"] ?? goody["title"], "booklet.pdf"),
-    }));
-
-export const coversFromQobuz = (resp: unknown): ReadonlyArray<CoverEntry> => {
-  const img = safeGet(resp, "image");
-  if (!Predicate.isObject(img)) return [];
+export const coversFromQobuz = (resp: Schema.Json): ReadonlyArray<CoverEntry> => {
+  const img = asJsonObject(safeGet(resp, "image"));
+  if (img === undefined) return [];
   const large = asString(img["large"]);
   const index = large.lastIndexOf("600");
   const original = index === -1 ? large : `${large.slice(0, index)}org${large.slice(index + 3)}`;
@@ -139,15 +135,17 @@ export const coversFromQobuz = (resp: unknown): ReadonlyArray<CoverEntry> => {
   ];
 };
 
-export const coversFromDeezer = (resp: unknown): ReadonlyArray<CoverEntry> => [
+export const coversFromDeezer = (resp: Schema.Json): ReadonlyArray<CoverEntry> => [
   { size: "original", url: asString(safeGet(resp, "cover_xl")) || null, path: null },
   { size: "large", url: asString(safeGet(resp, "cover_big")) || null, path: null },
   { size: "small", url: asString(safeGet(resp, "cover_medium")) || null, path: null },
   { size: "thumbnail", url: asString(safeGet(resp, "cover_small")) || null, path: null },
 ];
 
-const labelName = (value: unknown): string | null =>
-  Predicate.isObject(value) ? asStringOrNull(value["name"]) : asStringOrNull(value);
+const labelName = (value: JsonInput): string | null => {
+  const record = asJsonObject(value);
+  return record !== undefined ? asStringOrNull(record["name"]) : asStringOrNull(value);
+};
 
 const TIDAL_COVERS: ReadonlyArray<{ readonly size: CoverSize; readonly width: number }> = [
   { size: "thumbnail", width: 160 },
@@ -156,7 +154,7 @@ const TIDAL_COVERS: ReadonlyArray<{ readonly size: CoverSize; readonly width: nu
   { size: "original", width: 1280 },
 ];
 
-export const coversFromTidal = (resp: unknown): ReadonlyArray<CoverEntry> => {
+export const coversFromTidal = (resp: Schema.Json): ReadonlyArray<CoverEntry> => {
   const uuid = asId(safeGet(resp, "cover"));
   if (uuid === null) return [];
   const cleanUuid = uuid.replaceAll("-", "/");
@@ -169,16 +167,16 @@ export const coversFromTidal = (resp: unknown): ReadonlyArray<CoverEntry> => {
   }));
 };
 
-export const coversFromSoundcloud = (resp: unknown): ReadonlyArray<CoverEntry> => {
+export const coversFromSoundcloud = (resp: Schema.Json): ReadonlyArray<CoverEntry> => {
   const artworkUrl =
     asString(safeGet(resp, "artwork_url")) || asString(safeGet(resp, "user", "avatar_url"));
   const url = artworkUrl ? artworkUrl.replace("large", "t500x500") : null;
   return url ? [{ size: "large", url, path: null }] : [];
 };
 
-export const albumFromQobuz = (resp: unknown): Effect.Effect<AlbumMetadata, ClientError> =>
+export const albumFromQobuz = (resp: Schema.Json): Effect.Effect<AlbumMetadata, ClientError> =>
   Effect.gen(function* () {
-    const tracks = unknownArray(safeGet(resp, "tracks", "items"));
+    const tracks = asJsonArray(safeGet(resp, "tracks", "items"));
     const disctotal =
       tracks.length > 0
         ? Math.max(...tracks.map((t) => asNumber(safeGet(t, "media_number"), 1)))
@@ -188,7 +186,7 @@ export const albumFromQobuz = (resp: unknown): Effect.Effect<AlbumMetadata, Clie
       asStringOrNull(safeGet(resp, "release_date"));
     const bitDepth = asNumberOrNull(safeGet(resp, "maximum_bit_depth"));
     const samplingRate = asNumberOrNull(safeGet(resp, "maximum_sampling_rate"));
-    const artists = unknownArray(safeGet(resp, "artists"));
+    const artists = asJsonArray(safeGet(resp, "artists"));
     const albumartist =
       artists.length > 0
         ? artists.map((a) => asString(safeGet(a, "name"))).join(", ")
@@ -225,7 +223,7 @@ export const albumFromQobuz = (resp: unknown): Effect.Effect<AlbumMetadata, Clie
     };
   });
 
-export const albumFromDeezer = (resp: unknown): Effect.Effect<AlbumMetadata, ClientError> =>
+export const albumFromDeezer = (resp: Schema.Json): Effect.Effect<AlbumMetadata, ClientError> =>
   Effect.gen(function* () {
     const info: AlbumInfo = {
       id: yield* requiredId({ source: "deezer", field: "album.id", id: asId(safeGet(resp, "id")) }),
@@ -242,13 +240,13 @@ export const albumFromDeezer = (resp: unknown): Effect.Effect<AlbumMetadata, Cli
       album: asString(safeGet(resp, "title"), "Unknown Album"),
       albumartist: asString(safeGet(resp, "artist", "name"), "Unknown Artist"),
       year: asString(safeGet(resp, "release_date")).slice(0, 4) || "Unknown",
-      genre: unknownArray(safeGet(resp, "genres", "data"))
+      genre: asJsonArray(safeGet(resp, "genres", "data"))
         .map((genre) => asString(safeGet(genre, "name")))
         .filter((genre) => genre.length > 0),
       covers: coversFromDeezer(resp),
       tracktotal: asNumber(safeGet(resp, "track_total")) || asNumber(safeGet(resp, "nb_tracks"), 1),
       disctotal: Math.max(
-        ...unknownArray(safeGet(resp, "tracks", "data")).map((t) =>
+        ...asJsonArray(safeGet(resp, "tracks", "data")).map((t) =>
           asNumber(safeGet(t, "disk_number"), 1),
         ),
         1,
@@ -261,10 +259,12 @@ export const albumFromDeezer = (resp: unknown): Effect.Effect<AlbumMetadata, Cli
     };
   });
 
-export const albumFromTidal = (resp: unknown): Effect.Effect<AlbumMetadata | null, ClientError> => {
+export const albumFromTidal = (
+  resp: Schema.Json,
+): Effect.Effect<AlbumMetadata | null, ClientError> => {
   if (!asBool(safeGet(resp, "allowStreaming"), false)) return Effect.succeed(null);
   const { quality, bitDepth } = tidalQuality(resp);
-  const artists = unknownArray(safeGet(resp, "artists"));
+  const artists = asJsonArray(safeGet(resp, "artists"));
   return Effect.gen(function* () {
     const info: AlbumInfo = {
       id: yield* requiredId({ source: "tidal", field: "album.id", id: asId(safeGet(resp, "id")) }),
@@ -295,7 +295,7 @@ export const albumFromTidal = (resp: unknown): Effect.Effect<AlbumMetadata | nul
   });
 };
 
-export const albumFromSoundcloud = (resp: unknown): Effect.Effect<AlbumMetadata, ClientError> =>
+export const albumFromSoundcloud = (resp: Schema.Json): Effect.Effect<AlbumMetadata, ClientError> =>
   Effect.gen(function* () {
     const info: AlbumInfo = {
       id: yield* requiredId({
@@ -331,19 +331,19 @@ export const albumFromSoundcloud = (resp: unknown): Effect.Effect<AlbumMetadata,
 
 const requireAlbum = (
   source: Source,
-  resp: unknown,
-): Effect.Effect<Record<string, unknown>, ClientError> => {
-  const album = safeGet(resp, "album");
-  return Predicate.isObject(album)
+  resp: Schema.Json,
+): Effect.Effect<JsonRecord, ClientError> => {
+  const album = asJsonObject(safeGet(resp, "album"));
+  return album !== undefined
     ? Effect.succeed(album)
     : Effect.fail(new ClientError({ source, message: "missing album object in track response" }));
 };
 
-const albumFromTidalTrack = (resp: unknown): Effect.Effect<AlbumMetadata, ClientError> =>
+const albumFromTidalTrack = (resp: Schema.Json): Effect.Effect<AlbumMetadata, ClientError> =>
   Effect.gen(function* () {
     const albumResp = yield* requireAlbum("tidal", resp);
     const { quality, bitDepth } = tidalQuality(resp);
-    const artists = unknownArray(safeGet(resp, "artists"));
+    const artists = asJsonArray(safeGet(resp, "artists"));
     const date = asStringOrNull(safeGet(resp, "streamStartDate"));
     const info: AlbumInfo = {
       id: yield* requiredId({
@@ -378,7 +378,7 @@ const albumFromTidalTrack = (resp: unknown): Effect.Effect<AlbumMetadata, Client
   });
 
 export const albumFromTrackResp = (
-  resp: unknown,
+  resp: Schema.Json,
   source: Source,
 ): Effect.Effect<AlbumMetadata, ClientError> => {
   switch (source) {
@@ -393,7 +393,7 @@ export const albumFromTrackResp = (
   }
 };
 
-export const trackFromQobuz = (album: AlbumMetadata, resp: unknown): TrackMetadata | null => {
+export const trackFromQobuz = (album: AlbumMetadata, resp: Schema.Json): TrackMetadata | null => {
   const id = asId(safeGet(resp, "id"));
   if (id === null) return null;
   const streamable = asBool(safeGet(resp, "streamable"), false);
@@ -425,7 +425,7 @@ export const trackFromQobuz = (album: AlbumMetadata, resp: unknown): TrackMetada
   };
 };
 
-export const trackFromDeezer = (album: AlbumMetadata, resp: unknown): TrackMetadata | null => {
+export const trackFromDeezer = (album: AlbumMetadata, resp: Schema.Json): TrackMetadata | null => {
   const id = asId(safeGet(resp, "id"));
   if (id === null) return null;
   const info: TrackInfo = {
@@ -449,14 +449,14 @@ export const trackFromDeezer = (album: AlbumMetadata, resp: unknown): TrackMetad
   };
 };
 
-export const trackFromTidal = (album: AlbumMetadata, resp: unknown): TrackMetadata | null => {
+export const trackFromTidal = (album: AlbumMetadata, resp: Schema.Json): TrackMetadata | null => {
   if (!asBool(safeGet(resp, "allowStreaming"), false)) return null;
   const id = asId(safeGet(resp, "id"));
   if (id === null) return null;
   const { quality, bitDepth } = tidalQuality(resp);
   const version = asStringOrNull(safeGet(resp, "version"));
   const baseTitle = asString(safeGet(resp, "title")).trim();
-  const artists = unknownArray(safeGet(resp, "artists"));
+  const artists = asJsonArray(safeGet(resp, "artists"));
   const info: TrackInfo = {
     id,
     quality,
@@ -481,7 +481,10 @@ export const trackFromTidal = (album: AlbumMetadata, resp: unknown): TrackMetada
   };
 };
 
-export const trackFromSoundcloud = (album: AlbumMetadata, resp: unknown): TrackMetadata | null => {
+export const trackFromSoundcloud = (
+  album: AlbumMetadata,
+  resp: Schema.Json,
+): TrackMetadata | null => {
   const id = asId(safeGet(resp, "id"));
   if (id === null) return null;
   const info: TrackInfo = {
@@ -508,7 +511,7 @@ export const trackFromSoundcloud = (album: AlbumMetadata, resp: unknown): TrackM
 export const trackFromResp = (input: {
   readonly album: AlbumMetadata;
   readonly source: Source;
-  readonly resp: unknown;
+  readonly resp: Schema.Json;
 }): TrackMetadata | null => {
   const album = input.album;
   const resp = input.resp;
@@ -524,7 +527,7 @@ export const trackFromResp = (input: {
   }
 };
 
-export const albumTrackIds = (source: Source, resp: unknown): ReadonlyArray<string> => {
+export const albumTrackIds = (source: Source, resp: Schema.Json): ReadonlyArray<string> => {
   const tracks =
     source === "qobuz"
       ? safeGet(resp, "tracks", "items")
@@ -540,7 +543,7 @@ export const albumTrackIds = (source: Source, resp: unknown): ReadonlyArray<stri
 export const playlistFromResp = (input: {
   readonly source: Source;
   readonly id: string;
-  readonly resp: unknown;
+  readonly resp: Schema.Json;
 }): PlaylistMetadata => {
   const source = input.source;
   const resp = input.resp;
@@ -573,7 +576,7 @@ export const playlistFromResp = (input: {
 export const searchResultsFromPages = (input: {
   readonly source: Source;
   readonly mediaType: MediaType;
-  readonly pages: ReadonlyArray<unknown>;
+  readonly pages: ReadonlyArray<JsonInput>;
 }): ReadonlyArray<SearchResultItem> => {
   const source = input.source;
   const mediaType = input.mediaType;
@@ -581,8 +584,8 @@ export const searchResultsFromPages = (input: {
     const direct = safeGet(page, "items") ?? safeGet(page, "results") ?? safeGet(page, "data");
     if (Array.isArray(direct)) return direct;
     const nestedKey = `${mediaType}s`;
-    const nested = safeGet(page, nestedKey);
-    if (Predicate.isObject(nested)) {
+    const nested = asJsonObject(safeGet(page, nestedKey));
+    if (nested !== undefined) {
       const nestedItems = nested["items"];
       if (Array.isArray(nestedItems)) return nestedItems;
     }

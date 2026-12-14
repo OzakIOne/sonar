@@ -415,7 +415,7 @@ describe("rip cli global options", () => {
       const cleared = makeStreams();
       const clearCode = await runCli({
         argv: ["--config", path, "database", "clear-downloads"],
-        actions: { ...makeActions([]), database: async () => undefined },
+        actions: { ...makeActions([]), database: async () => null },
         streams: cleared.streams,
       });
       expect(clearCode).toBe(0);

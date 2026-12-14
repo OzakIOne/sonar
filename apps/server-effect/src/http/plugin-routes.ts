@@ -16,7 +16,7 @@ const readJson = (request: HttpServerRequest.HttpServerRequest) =>
   });
 
 const ActionRequest = Schema.Struct({
-  input: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+  input: Schema.optional(Schema.JsonObject),
 });
 
 export const listPluginsRoute = HttpRouter.add(

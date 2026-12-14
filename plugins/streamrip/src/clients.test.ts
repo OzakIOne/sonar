@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import { TestClock } from "effect/testing";
 import {
   HttpClient,
@@ -19,6 +19,8 @@ interface Call {
   readonly options?: HttpRequestOptions;
   readonly body?: unknown;
 }
+
+const decodeJson = Schema.decodeUnknownSync(Schema.Json);
 
 const notFound = (url: string): HttpClientError =>
   new HttpClientError({ url, status: 404, message: "not stubbed" });
@@ -41,7 +43,7 @@ const makeHttpStub = (
       const result = getHandler(url, options);
       return result instanceof HttpClientError ? Effect.fail(result) : Effect.succeed(result);
     },
-    getJsonValue: (url, options) => Effect.succeed(record(url, options)),
+    getJsonValue: (url, options) => Effect.succeed(decodeJson(record(url, options))),
     getText: (url) => {
       if (textHandler === undefined) return Effect.fail(notFound(url));
       const result = textHandler(url);
@@ -59,7 +61,9 @@ const makeHttpStub = (
       const options = input.options;
       calls.push(options === undefined ? { url, body } : { url, options, body });
       const result = postHandler === undefined ? handler(url, options) : postHandler(url, body);
-      return result instanceof HttpClientError ? Effect.fail(result) : Effect.succeed(result);
+      return result instanceof HttpClientError
+        ? Effect.fail(result)
+        : Effect.succeed(decodeJson(result));
     },
     downloadToFile: () => Effect.succeed(0),
     head: () => Effect.succeed(0),

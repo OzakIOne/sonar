@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Effect } from "effect";
+import { Effect, type Schema } from "effect";
 import {
   albumFromDeezer,
   albumFromQobuz,
@@ -201,7 +201,7 @@ describe("identifiers per source", () => {
   it("reads numeric ids from every source search page", () => {
     const ids = (
       source: "qobuz" | "tidal" | "deezer" | "soundcloud",
-      page: unknown,
+      page: Schema.Json,
     ): Array<string> =>
       searchResultsFromPages({ source, mediaType: "track", pages: [page] }).map((item) => item.id);
 

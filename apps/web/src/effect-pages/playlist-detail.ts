@@ -210,7 +210,7 @@ export class MovePlaylistToFolder extends Command.Service<MovePlaylistToFolder>(
   },
 ) {
   static readonly layer = this.toLayer(({ playlistId, folderId }) =>
-    tryApi(() => api.playlists.update(playlistId, { folderId })).pipe(
+    fetchFailure(() => api.playlists.update(playlistId, { folderId })).pipe(
       toMessage(PlaylistDetailMessage.SucceededMoveToFolder()),
     ),
   );
@@ -221,13 +221,13 @@ export class LoadFolderChoices extends Command.Service<LoadFolderChoices>()(
   { args: {}, success: PlaylistDetailMessage, mode: "switch" },
 ) {
   static readonly layer = this.toLayer(() =>
-    tryApi(() => api.playlistFolders.list({ limit: 200 })).pipe(
+    fetchFailure(() => api.playlistFolders.list({ limit: 200 })).pipe(
       Effect.match({
         onSuccess: (page) =>
           PlaylistDetailMessage.LoadedFolderChoices({
             folders: page.items.map((folder) => ({ id: folder.id, name: folder.name })),
           }),
-        onFailure: (error) => PlaylistDetailMessage.FailedAction({ code: codeOf(error) }),
+        onFailure: (error) => PlaylistDetailMessage.FailedAction({ code: error.code }),
       }),
     ),
   );

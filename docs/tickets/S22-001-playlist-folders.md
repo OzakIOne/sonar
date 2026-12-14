@@ -1,6 +1,6 @@
 # Ticket S22-001 — Ranger ses playlists dans des dossiers
 
-Statut : fait. Contrat `aaaf4b97`, serveur `bd75e455`, web `45a85b68`. `pnpm check` vert le 14 décembre 2026 (179 fichiers, 1258 tests, contrat 1.3.0 valide) et `pnpm conformance` 57/57, dont les deux contrôles des dossiers (voir « Preuve »).
+Statut : fait. Contrat `05873975`, serveur `277de5f9`, web `ee8cdbc3`. `pnpm check` vert le 14 décembre 2026 (179 fichiers, 1258 tests, contrat 1.3.0 valide) et `pnpm conformance` 57/57, dont les deux contrôles des dossiers (voir « Preuve »).
 
 ## Objectif
 

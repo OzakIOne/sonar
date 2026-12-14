@@ -1,4 +1,3 @@
-import * as SqliteMigrator from "@effect/sql-sqlite-node/SqliteMigrator";
 import { describe, expect, test } from "vitest";
 import { Effect } from "effect";
 import { SqlClient } from "effect/sql";

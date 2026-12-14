@@ -59,12 +59,10 @@ const codeOf = (error: unknown): string => {
   return decoded === null ? "action_failed" : decoded.code;
 };
 
-const runAction = (program: Effect.Effect<unknown, unknown>): Promise<unknown> =>
+const runAction = <Value, Failure>(program: Effect.Effect<Value, Failure>): Promise<unknown> =>
   Effect.runPromise(
     program.pipe(
-      Effect.catch((error: unknown) =>
-        Effect.succeed({ error: messageOf(error), code: codeOf(error) }),
-      ),
+      Effect.catch((error) => Effect.succeed({ error: messageOf(error), code: codeOf(error) })),
     ),
   );
 

@@ -13,6 +13,9 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
+const failureOf = (request: Parameters<typeof runRequest>[0]) =>
+  Effect.runPromise(runRequest(request).pipe(Effect.asVoid, Effect.flip));
+
 const fakeUv = async (body: string): Promise<string> => {
   const root = await mkdtemp(join(tmpdir(), "sonar-ytdlp-uv-"));
   roots.push(root);
@@ -56,44 +59,36 @@ describe("yt-dlp runner", () => {
     await fakeUv(
       'printf \'%s\\n\' \'{"event":"error","code":"invalid_input","message":"needs a url"}\'\n',
     );
-    const failure = await Effect.runPromise(
-      Effect.flip(runRequest({ command: "info", input: {}, timeoutMs: 10_000 })),
-    );
+    const failure = await failureOf({ command: "info", input: {}, timeoutMs: 10_000 });
     expect(failure.code).toBe("invalid_input");
     expect(failure.message).toBe("needs a url");
   });
 
   test("reports a missing uv binary instead of crashing", async () => {
     process.env["SONAR_YTDLP_UV"] = join(tmpdir(), "definitely-not-uv");
-    const failure = await Effect.runPromise(
-      Effect.flip(runRequest({ command: "doctor", input: {}, timeoutMs: 10_000 })),
-    );
+    const failure = await failureOf({ command: "doctor", input: {}, timeoutMs: 10_000 });
     expect(failure.code).toBe("uv_missing");
   });
 
   test("survives a worker that exits before reading its request", async () => {
     await fakeUv("exit 7\n");
-    const failure = await Effect.runPromise(
-      Effect.flip(
-        runRequest({ command: "info", input: { blob: "x".repeat(4_000_000) }, timeoutMs: 10_000 }),
-      ),
-    );
+    const failure = await failureOf({
+      command: "info",
+      input: { blob: "x".repeat(4_000_000) },
+      timeoutMs: 10_000,
+    });
     expect(failure.code).toBe("python_failed");
   });
 
   test("kills a worker that overruns its timeout", async () => {
     await fakeUv("exec sleep 30\n");
-    const failure = await Effect.runPromise(
-      Effect.flip(runRequest({ command: "doctor", input: {}, timeoutMs: 300 })),
-    );
+    const failure = await failureOf({ command: "doctor", input: {}, timeoutMs: 300 });
     expect(failure.code).toBe("timeout");
   });
 
   test("reports the worker stderr when no result event arrives", async () => {
     await fakeUv("echo boom >&2\nexit 1\n");
-    const failure = await Effect.runPromise(
-      Effect.flip(runRequest({ command: "doctor", input: {}, timeoutMs: 10_000 })),
-    );
+    const failure = await failureOf({ command: "doctor", input: {}, timeoutMs: 10_000 });
     expect(failure.code).toBe("python_failed");
     expect(failure.message).toContain("boom");
   });

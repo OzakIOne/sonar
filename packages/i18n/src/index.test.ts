@@ -6,8 +6,10 @@ test("fr and en expose exactly the same keys", () => {
 });
 
 test("interpolates parameters and keeps unknown placeholders visible", () => {
-  expect(translate("fr", "search.empty", { query: "nuit" })).toBe("Aucun résultat pour « nuit ».");
-  expect(translate("fr", "error.generic")).toBe("Échec : {code}");
+  expect(translate({ locale: "fr", key: "search.empty", params: { query: "nuit" } })).toBe(
+    "Aucun résultat pour « nuit ».",
+  );
+  expect(translate({ locale: "fr", key: "error.generic" })).toBe("Échec : {code}");
 });
 
 test("translator is bound to a locale", () => {

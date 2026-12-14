@@ -17,13 +17,13 @@ export const formatDuration = (seconds: number): string => {
 
 export const formatTotalDuration = (seconds: number, locale: Locale = "fr"): string => {
   const total = wholeSeconds(seconds);
-  if (total > 0 && total < 60) return translate(locale, "count.duration.underMinute");
+  if (total > 0 && total < 60) return translate({ locale, key: "count.duration.underMinute" });
   const totalMinutes = Math.round(total / 60);
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
-  if (hours === 0) return translate(locale, "count.duration.minutes", { minutes });
-  if (minutes === 0) return translate(locale, "count.duration.hours", { hours });
-  return translate(locale, "count.duration.hoursMinutes", { hours, minutes });
+  if (hours === 0) return translate({ locale, key: "count.duration.minutes", params: { minutes } });
+  if (minutes === 0) return translate({ locale, key: "count.duration.hours", params: { hours } });
+  return translate({ locale, key: "count.duration.hoursMinutes", params: { hours, minutes } });
 };
 
 const pluralRules: Record<Locale, Intl.PluralRules> = {
@@ -44,7 +44,7 @@ export const plural = (options: {
 }): string => {
   const locale = options.locale ?? "fr";
   const key = pluralRules[locale].select(options.count) === "one" ? options.one : options.other;
-  return translate(locale, key, { count: numberFormats[locale].format(options.count) });
+  return translate({ locale, key, params: { count: numberFormats[locale].format(options.count) } });
 };
 
 type CountNoun = MessageKey extends infer Key
@@ -81,7 +81,7 @@ const isFacetName = (value: string): value is typeof FacetName.Type =>
   Object.hasOwn(facetKeys, value);
 
 export const facetLabel = (facet: string, locale: Locale = "fr"): string =>
-  isFacetName(facet) ? translate(locale, facetKeys[facet]) : facet;
+  isFacetName(facet) ? translate({ locale, key: facetKeys[facet] }) : facet;
 
 const versionKeys: Readonly<Record<typeof VersionFacet.Type, MessageKey>> = {
   original: "track.version.original",
@@ -99,4 +99,4 @@ const isVersionFacet = (value: string): value is typeof VersionFacet.Type =>
   Object.hasOwn(versionKeys, value);
 
 export const versionLabel = (version: string, locale: Locale = "fr"): string =>
-  isVersionFacet(version) ? translate(locale, versionKeys[version]) : version;
+  isVersionFacet(version) ? translate({ locale, key: versionKeys[version] }) : version;

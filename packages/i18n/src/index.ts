@@ -103,12 +103,12 @@ const interpolate = (template: string, params: Readonly<Record<string, string | 
     return value === undefined ? match : String(value);
   });
 
-export const translate = (
-  locale: Locale,
-  key: MessageKey,
-  params: Readonly<Record<string, string | number>> = {},
-): string => interpolate(catalogs[locale][key], params);
+export const translate = (input: {
+  readonly locale: Locale;
+  readonly key: MessageKey;
+  readonly params?: Readonly<Record<string, string | number>> | undefined;
+}): string => interpolate(catalogs[input.locale][input.key], input.params ?? {});
 
 export const createTranslator =
   (locale: Locale) => (key: MessageKey, params?: Readonly<Record<string, string | number>>) =>
-    translate(locale, key, params);
+    translate({ locale, key, params });

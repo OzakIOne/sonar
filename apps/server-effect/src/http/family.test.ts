@@ -36,7 +36,7 @@ const otherTrackId = "00000000-0000-7000-8000-000000000101";
 const at = "2026-01-01T00:00:00Z";
 const apiToken = "family-api-token-0123456789abcdef";
 
-const runSql = <A>(filename: string, effect: Effect.Effect<A, unknown, SqlClient.SqlClient>) =>
+const runSql = <A, E>(filename: string, effect: Effect.Effect<A, E, SqlClient.SqlClient>) =>
   Effect.runPromise(Effect.provide(effect, databaseLayer({ filename })));
 
 const sessionOf = async (response: Response): Promise<Session> => ({

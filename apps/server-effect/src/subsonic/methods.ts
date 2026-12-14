@@ -1,7 +1,10 @@
-import { Effect, type FileSystem } from "effect";
+import { Effect, type FileSystem, type PlatformError } from "effect";
 import type { HttpPlatform, HttpServerRequest, HttpServerResponse } from "effect/http";
 import type { SqlClient } from "effect/sql";
+import type { SqlError } from "effect/sql/SqlError";
 import type { ServerConfigShape } from "../auth/server-config.ts";
+import type { RowDecodeError } from "../db/decode.ts";
+import type { HttpError } from "../http/problem.ts";
 import type { BackgroundRuntime } from "../background/runtime.ts";
 import type { PluginHost } from "../plugins/host.ts";
 import type { UserRow } from "../repositories/users.ts";
@@ -34,11 +37,18 @@ type SubsonicRequirements =
   | BackgroundRuntime
   | SubsonicNowPlaying;
 
+export type SubsonicMethodError =
+  | SubsonicError
+  | HttpError
+  | RowDecodeError
+  | SqlError
+  | PlatformError.PlatformError;
+
 type SubsonicMethod = (
   context: SubsonicMethodContext,
 ) => Effect.Effect<
   SubsonicObject | HttpServerResponse.HttpServerResponse,
-  unknown,
+  SubsonicMethodError,
   SubsonicRequirements
 >;
 
@@ -107,7 +117,7 @@ const withUser =
     method: (input: {
       readonly params: SubsonicParams;
       readonly userId: string;
-    }) => Effect.Effect<SubsonicObject, unknown, SqlClient.SqlClient>,
+    }) => Effect.Effect<SubsonicObject, SubsonicMethodError, SqlClient.SqlClient>,
   ): SubsonicMethod =>
   (context) =>
     method({ params: context.params, userId: context.user.id });

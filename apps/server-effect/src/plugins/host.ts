@@ -1,4 +1,4 @@
-import { Context, Effect } from "effect";
+import { Context, Effect, Schema } from "effect";
 import { httpError } from "../http/problem.ts";
 import type {
   PluginActionHandler,
@@ -12,6 +12,15 @@ import type {
   PluginThemeDto,
   PluginUiDto,
 } from "./types.ts";
+
+class PluginHookFailed extends Schema.TaggedError<
+  PluginHookFailed,
+  { readonly brand: unique symbol }
+>()("PluginHookFailed", {
+  pluginId: Schema.String,
+  event: Schema.String,
+  cause: Schema.Defect(),
+}) {}
 
 export interface LoadedPlugin {
   readonly manifest: PluginManifest;
@@ -129,7 +138,7 @@ export const makePluginHost = (
                 logger(
                   `[plugin ${plugin.manifest.id}] hook ${event} failed: ${error instanceof Error ? error.message : "unknown error"}`,
                 );
-                return error;
+                return new PluginHookFailed({ pluginId: plugin.manifest.id, event, cause: error });
               },
             }),
           );

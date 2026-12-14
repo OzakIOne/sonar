@@ -1385,7 +1385,7 @@ export class ClientRegistry extends Context.Service<
     readonly allSources: ReadonlyArray<Source>;
     readonly loginStatus: Effect.Effect<
       ReadonlyArray<{ source: Source; loggedIn: boolean }>,
-      unknown,
+      never,
       HttpClient
     >;
   }

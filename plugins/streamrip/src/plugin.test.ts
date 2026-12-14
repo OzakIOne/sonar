@@ -31,9 +31,9 @@ type Row = {
   readonly id: string;
 };
 
-const withSql = <A>(
+const withSql = <A, E>(
   dbPath: string,
-  body: (sql: SqlClient.SqlClient) => Effect.Effect<A, unknown>,
+  body: (sql: SqlClient.SqlClient) => Effect.Effect<A, E>,
 ): Promise<A> =>
   Effect.runPromise(
     Effect.flatMap(SqlClient.SqlClient, body).pipe(

@@ -151,7 +151,7 @@ type ParsedUrlResolution =
 
 type Services = DownloadDb | HttpClient | ClientRegistry;
 
-type Program<A> = Effect.Effect<A, unknown, Services>;
+type Program<A> = Effect.Effect<A, never, Services>;
 
 const parse = <S extends Schema.Decoder<unknown, never>>(
   schema: S,
@@ -259,14 +259,14 @@ const writeConfig = Effect.fn("streamrip.writeConfig")(function* (input: {
   });
 });
 
-const runAction = (program: Effect.Effect<unknown, unknown>): Promise<unknown> =>
+const runAction = <Value, Failure>(program: Effect.Effect<Value, Failure>): Promise<unknown> =>
   Effect.runPromise(
-    program.pipe(Effect.catch((error: unknown) => Effect.succeed({ error: messageOf(error) }))),
+    program.pipe(Effect.catch((error) => Effect.succeed({ error: messageOf(error) }))),
   );
 
-const withConfig = (input: {
+const withConfig = <Value, Failure>(input: {
   readonly context: PluginContext;
-  readonly build: (config: StreamripConfig) => Effect.Effect<unknown, unknown>;
+  readonly build: (config: StreamripConfig) => Effect.Effect<Value, Failure>;
 }): Promise<unknown> =>
   runAction(
     Effect.gen(function* () {
@@ -278,9 +278,9 @@ const withConfig = (input: {
 const dbPathFor = (config: StreamripConfig): string =>
   config.database.path === "" ? defaultDbPath() : config.database.path;
 
-const withServices = (input: {
+const withServices = <Value, Failure>(input: {
   readonly context: PluginContext;
-  readonly build: (config: StreamripConfig) => Program<unknown>;
+  readonly build: (config: StreamripConfig) => Effect.Effect<Value, Failure, Services>;
 }): Promise<unknown> =>
   runAction(
     Effect.gen(function* () {

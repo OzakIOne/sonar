@@ -21,8 +21,8 @@ import type { AlbumMetadata } from "./types.ts";
 
 const run = <A>(effect: Effect.Effect<A, ClientError>): Promise<A> => Effect.runPromise(effect);
 
-const failureOf = (effect: Effect.Effect<unknown, ClientError>): Promise<ClientError> =>
-  Effect.runPromise(Effect.flip(effect));
+const failureOf = <A>(effect: Effect.Effect<A, ClientError>): Promise<ClientError> =>
+  Effect.runPromise(effect.pipe(Effect.asVoid, Effect.flip));
 
 const tidalAlbum = async (resp: Record<string, unknown>): Promise<AlbumMetadata> => {
   const album = await run(albumFromTidal({ allowStreaming: true, ...resp }));

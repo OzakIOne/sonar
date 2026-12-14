@@ -3,7 +3,7 @@ import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { makeClient, type SourceClient } from "./clients.ts";
 import { effectiveQuality } from "./config.ts";
-import type { DownloadDbShape, DownloadKey } from "./database.ts";
+import type { DownloadDbError, DownloadDbShape, DownloadKey } from "./database.ts";
 import { downloadArtwork, removeArtworkTempDir } from "./artwork.ts";
 import { convertFile } from "./converter.ts";
 import { tagFile } from "./tagger.ts";
@@ -33,7 +33,7 @@ export class MediaError extends Schema.TaggedError<MediaError, { readonly brand:
 
 type Db = DownloadDbShape;
 type Ctx = HttpClient;
-type RipEffect<A> = Effect.Effect<A, unknown, Ctx>;
+type RipEffect<A> = Effect.Effect<A, MediaError | DownloadDbError, Ctx>;
 
 const trackKey = (source: Source, id: string): DownloadKey => ({
   source,

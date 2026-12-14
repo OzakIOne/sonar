@@ -216,9 +216,9 @@ const runRip = (input: {
     ),
   );
 
-const withDb = <A>(
+const withDb = <A, E>(
   dbPath: string,
-  run: (db: DownloadDbShape) => Effect.Effect<A, unknown>,
+  run: (db: DownloadDbShape) => Effect.Effect<A, E>,
 ): Promise<A> =>
   Effect.runPromise(Effect.provide(Effect.flatMap(DownloadDb, run), DownloadDb.Live(dbPath)));
 

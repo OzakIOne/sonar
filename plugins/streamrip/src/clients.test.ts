@@ -81,13 +81,10 @@ const withFrozenClock = <A, E>(
     Layer.merge(layer, TestClock.layer()),
   );
 
-const run = <A>(effect: Effect.Effect<A, unknown, HttpClient>, layer: Layer.Layer<HttpClient>) =>
+const run = <A, E>(effect: Effect.Effect<A, E, HttpClient>, layer: Layer.Layer<HttpClient>) =>
   Effect.runPromise(withFrozenClock(effect, layer));
 
-const failureOf = (
-  effect: Effect.Effect<unknown, unknown, HttpClient>,
-  layer: Layer.Layer<HttpClient>,
-) =>
+const failureOf = <A, E>(effect: Effect.Effect<A, E, HttpClient>, layer: Layer.Layer<HttpClient>) =>
   run(effect, layer).then(
     () => null,
     (error: { message: string }) => error,

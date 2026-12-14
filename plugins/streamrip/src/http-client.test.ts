@@ -68,8 +68,8 @@ const waitForRequests = async (captured: Array<Captured>, count: number): Promis
 
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
 
-const request = <A>(
-  effect: Effect.Effect<A, unknown, HttpClient>,
+const request = <A, E>(
+  effect: Effect.Effect<A, E, HttpClient>,
   options: HttpClientOptions = {},
 ): Promise<A> =>
   Effect.runPromise(Effect.provide(effect, HttpClient.Live({ requestsPerMinute: -1, ...options })));

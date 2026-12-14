@@ -519,7 +519,7 @@ const compileNode = (
         }
         if (node.op === ":" && node.values.length === 2) {
           if (!numeric) {
-            yield* Effect.fail(
+            return yield* Effect.fail(
               new QueryError({
                 message: "Intervalle réservé aux facettes numériques",
                 position: node.position,
@@ -529,7 +529,7 @@ const compileNode = (
           const start = Number(node.values[0]);
           const end = Number(node.values[1]);
           if (Number.isNaN(start) || Number.isNaN(end)) {
-            yield* Effect.fail(
+            return yield* Effect.fail(
               new QueryError({
                 message: "Intervalle numérique invalide",
                 position: node.position,
@@ -542,7 +542,7 @@ const compileNode = (
           };
         }
         if (!numeric) {
-          yield* Effect.fail(
+          return yield* Effect.fail(
             new QueryError({
               message: "Comparateur réservé aux facettes numériques",
               position: node.position,
@@ -551,7 +551,7 @@ const compileNode = (
         }
         const value = Number(node.values[0]);
         if (Number.isNaN(value)) {
-          yield* Effect.fail(
+          return yield* Effect.fail(
             new QueryError({ message: "Valeur numérique invalide", position: node.position }),
           );
         }
@@ -628,7 +628,7 @@ const compileNode = (
       case "playcount": {
         const value = Number(node.value);
         if (Number.isNaN(value)) {
-          yield* Effect.fail(
+          return yield* Effect.fail(
             new QueryError({ message: "playcount invalide", position: node.position }),
           );
         }

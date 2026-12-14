@@ -23,7 +23,7 @@ import {
 } from "../lib/room-queue.ts";
 import { ConfirmDialog } from "./confirm-dialog.ts";
 import { LoadError, PageHead, SkeletonRows } from "./page-kit.ts";
-import { fetchFailure } from "./queries.ts";
+import { type ApiFailure, fetchFailure } from "./queries.ts";
 import { RoomQueueEdit, Track } from "./schemas.ts";
 import { InvitationShare } from "./social-kit.ts";
 import {
@@ -401,7 +401,7 @@ const RoomBody = (
     readonly editing: boolean;
     readonly invitationId: string | null;
     readonly playback: RoomPlaybackState | null;
-    readonly search: AsyncResult.AsyncResult<ReadonlyArray<typeof Track.Type>, unknown>;
+    readonly search: AsyncResult.AsyncResult<ReadonlyArray<typeof Track.Type>, ApiFailure>;
   },
 ) => {
   const { model, value, viewerId, editing, invitationId } = options;

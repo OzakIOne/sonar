@@ -121,7 +121,7 @@ const replaceForTarget = ({
   }
 };
 
-const decodeAssertions = (items: ReadonlyArray<unknown>) =>
+const decodeAssertions = (items: unknown) =>
   Schema.decodeUnknownEffect(Schema.Array(AssertionSchema))(items);
 
 export const trackTagsInvalidation = Query.Tag("sonar/track-tags");

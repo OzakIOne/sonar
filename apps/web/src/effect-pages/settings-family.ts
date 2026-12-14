@@ -92,7 +92,7 @@ const errorList = <Msg>({
     .attr("id", id)
     .children(errors.map((message, index) => h.li.key(String(index)).children(message)));
 
-const invalidAttrs = (field: Validation.Field<unknown>, errorId: string) => ({
+const invalidAttrs = <Value>(field: Validation.Field<Value>, errorId: string) => ({
   "aria-invalid": field._tag === "Invalid" ? ("true" as const) : undefined,
   "aria-describedby": field._tag === "Invalid" ? errorId : undefined,
 });

@@ -486,7 +486,7 @@ const PlaylistDetailDef = Html.component({
 });
 
 const visibleItems = (
-  result: AsyncResult.AsyncResult<{ readonly items: ReadonlyArray<PlaylistItem> }, unknown>,
+  result: AsyncResult.AsyncResult<{ readonly items: ReadonlyArray<PlaylistItem> }, ApiFailure>,
 ): ReadonlyArray<PlaylistItem> =>
   Option.match(AsyncResult.value(result), {
     onNone: () => [],

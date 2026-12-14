@@ -129,7 +129,9 @@ export class AcquireTrack extends Command.Service<AcquireTrack>()("catalogue/Acq
   );
 }
 
-const failureOf = (result: AsyncResult.AsyncResult<unknown, ApiFailure>): ApiFailure | undefined =>
+const failureOf = <Value>(
+  result: AsyncResult.AsyncResult<Value, ApiFailure>,
+): ApiFailure | undefined =>
   AsyncResult.isFailure(result) ? Option.getOrUndefined(AsyncResult.error(result)) : undefined;
 
 const DiscoverPageNoDeps = Html.component({

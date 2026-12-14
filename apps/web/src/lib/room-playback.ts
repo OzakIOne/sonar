@@ -40,17 +40,33 @@ const maxSameKeyRetries = 2;
 let generation = 0;
 let claiming = false;
 
-const failureKindOf = (error: unknown): RoomFailureKind => roomFailureKind(apiFailure(error));
-
 type RoomRead =
   | { readonly ok: true; readonly room: typeof Room.Type }
   | { readonly ok: false; readonly kind: RoomFailureKind };
 
-const readRoom = (roomId: string): Promise<RoomRead> =>
-  api.social.rooms.get(roomId).then(
-    (room): RoomRead => ({ ok: true, room }),
-    (error: unknown): RoomRead => ({ ok: false, kind: failureKindOf(error) }),
-  );
+const readRoom = async (roomId: string): Promise<RoomRead> => {
+  try {
+    return { ok: true, room: await api.social.rooms.get(roomId) };
+  } catch (error) {
+    return { ok: false, kind: roomFailureKind(apiFailure(error)) };
+  }
+};
+
+const mutateRoomQueue = async (input: {
+  readonly roomId: string;
+  readonly intention: RoomIntention;
+}): Promise<RoomFailureKind | null> => {
+  try {
+    await api.social.rooms.mutateQueue({
+      roomId: input.roomId,
+      idempotencyKey: input.intention.key,
+      body: { expectedVersion: input.intention.expectedVersion, edit: input.intention.edit },
+    });
+    return null;
+  } catch (error) {
+    return roomFailureKind(apiFailure(error));
+  }
+};
 
 const settle = (token: number, next: RoomPlaybackState): void => {
   if (token === generation) state.set(next);
@@ -61,16 +77,7 @@ const sendClaim = async (input: {
   readonly intention: RoomIntention;
 }): Promise<RoomFailureKind | null> => {
   for (let attempt = 0; ; attempt += 1) {
-    const kind = await api.social.rooms
-      .mutateQueue({
-        roomId: input.roomId,
-        idempotencyKey: input.intention.key,
-        body: { expectedVersion: input.intention.expectedVersion, edit: input.intention.edit },
-      })
-      .then(
-        () => null,
-        (error: unknown) => failureKindOf(error),
-      );
+    const kind = await mutateRoomQueue(input);
     if (kind === null) return null;
     const retry = intentionToRetry({ intention: input.intention, kind });
     if (retry === null || attempt >= maxSameKeyRetries) return kind;

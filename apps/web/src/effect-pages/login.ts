@@ -13,7 +13,7 @@ const t = createTranslator("fr");
 const setupRequired = (
   status: AsyncResult.AsyncResult<
     Schema.Schema.Type<typeof AuthStatusQuery.success> | null,
-    unknown
+    ApiFailure
   >,
 ): boolean =>
   AsyncResult.isSuccess(status) &&

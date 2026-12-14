@@ -1,3 +1,4 @@
+import { Schema } from "effect";
 import { api } from "./client.ts";
 import { offlinePlaybackLocked } from "./offline-access.ts";
 
@@ -44,7 +45,7 @@ const defaultDeps = (): PreloadCacheDeps => ({
 });
 
 const isQuotaError = (error: unknown): boolean =>
-  error instanceof Error &&
+  Schema.is(Schema.instanceOf(Error))(error) &&
   (error.name === "QuotaExceededError" || error.message.includes("QuotaExceeded"));
 
 export const createPreloadCache = (overrides?: Partial<PreloadCacheDeps>): PreloadCache => {

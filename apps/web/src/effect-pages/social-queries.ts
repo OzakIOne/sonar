@@ -18,8 +18,8 @@ const hydrationConcurrency = 6;
 const trackCacheCapacity = 500;
 const socialPollInterval = "3 seconds";
 
-export const pollWhileReachable = (
-  result: AsyncResult.AsyncResult<unknown, ApiFailure>,
+export const pollWhileReachable = <Value>(
+  result: AsyncResult.AsyncResult<Value, ApiFailure>,
 ): typeof socialPollInterval | undefined =>
   result._tag === "Success"
     ? socialPollInterval

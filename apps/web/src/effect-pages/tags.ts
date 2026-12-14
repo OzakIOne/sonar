@@ -56,10 +56,9 @@ const TagPage = Schema.Struct({
 const listTags = (client: SonarClient, offset: number) =>
   client.tags.list({ limit: tagsPageSize, offset, sort: "facet" });
 
-const decodeTags = (items: ReadonlyArray<unknown>) =>
-  Schema.decodeUnknownEffect(Schema.Array(TagSchema))(items);
+const decodeTags = (items: unknown) => Schema.decodeUnknownEffect(Schema.Array(TagSchema))(items);
 
-const decodeFacets = (items: ReadonlyArray<unknown>) =>
+const decodeFacets = (items: unknown) =>
   Schema.decodeUnknownEffect(Schema.Array(FacetSchema))(items);
 
 class ListTags extends Query.InfiniteService<ListTags>()("tags/ListTags", {

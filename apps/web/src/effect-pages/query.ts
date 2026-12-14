@@ -71,7 +71,7 @@ const patchQuery = (query: string) => {
   ).pipe(Command.asNoop);
 };
 
-const unauthorized = (result: AsyncResult.AsyncResult<unknown, ApiFailure>): boolean => {
+const unauthorized = <Value>(result: AsyncResult.AsyncResult<Value, ApiFailure>): boolean => {
   const error = Option.getOrNull(AsyncResult.error(result));
   return error !== null && error.status === 401;
 };
@@ -206,8 +206,8 @@ const subtitleOf = (track: {
     .filter((part) => part.length > 0)
     .join(" — ");
 
-const queryFailureOf = (
-  result: AsyncResult.AsyncResult<unknown, QueryFailure>,
+const queryFailureOf = <Value>(
+  result: AsyncResult.AsyncResult<Value, QueryFailure>,
 ): QueryFailure | null =>
   AsyncResult.isFailure(result) ? Option.getOrNull(AsyncResult.error(result)) : null;
 

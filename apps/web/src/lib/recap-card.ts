@@ -269,7 +269,7 @@ export const canShareRecapImage = (): boolean =>
   });
 
 const shareErrorName = (error: unknown): string | undefined =>
-  error instanceof DOMException ? error.name : undefined;
+  Schema.is(Schema.instanceOf(DOMException))(error) ? error.name : undefined;
 
 export const shareRecapCard = Effect.fn("RecapCard.share")(function* (recap: Recap) {
   const blob = yield* renderRecapCard(recap);

@@ -25,8 +25,10 @@ export const trackOrMissing = (trackId: string) =>
     ),
   );
 
+export const SonarApiErrorInstance = Schema.instanceOf(SonarApiError);
+
 export const apiFailure = (error: unknown): ApiFailure =>
-  error instanceof SonarApiError
+  Schema.is(SonarApiErrorInstance)(error)
     ? new ApiFailure({ code: error.code, detail: error.detail, status: error.status })
     : new ApiFailure({
         code: "unexpected",
@@ -41,19 +43,22 @@ export const decodeFailure = (issue: ApiFailure | Schema.SchemaError): ApiFailur
 
 export const decodeInto = <Decoded extends Schema.Top>(schema: Decoded) => {
   const decode = Schema.decodeUnknownEffect(schema);
-  return (
-    value: unknown,
+  return <Input>(
+    value: Input,
   ): Effect.Effect<Decoded["Type"], ApiFailure, Decoded["DecodingServices"]> =>
     decode(value).pipe(Effect.mapError(decodeFailure));
 };
 
 const fetchDecoded =
-  <Decoded extends Schema.Top>(load: () => Promise<unknown>, schema: Decoded) =>
+  <Value, Decoded extends Schema.Top>(load: () => Promise<Value>, schema: Decoded) =>
   (): Effect.Effect<Decoded["Type"], ApiFailure, Decoded["DecodingServices"]> =>
     fetchFailure(load).pipe(Effect.flatMap(decodeInto(schema)));
 
 const fetchDecodedAt =
-  <Args, Decoded extends Schema.Top>(load: (args: Args) => Promise<unknown>, schema: Decoded) =>
+  <Args, Value, Decoded extends Schema.Top>(
+    load: (args: Args) => Promise<Value>,
+    schema: Decoded,
+  ) =>
   (args: Args): Effect.Effect<Decoded["Type"], ApiFailure, Decoded["DecodingServices"]> =>
     fetchFailure(() => load(args)).pipe(Effect.flatMap(decodeInto(schema)));
 

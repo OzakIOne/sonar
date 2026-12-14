@@ -1,9 +1,9 @@
 import { Query } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { SonarApiError } from "@sonar/api-client";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Option, Schema } from "effect";
 import { api } from "../lib/client.ts";
+import { SonarApiErrorInstance } from "./queries.ts";
 import { QueryResult } from "./schemas.ts";
 
 const t = createTranslator("fr");
@@ -37,7 +37,7 @@ const positionOf = (problem: unknown, detail: string): number | null => {
 export const queryFailure = (error: unknown): QueryFailure =>
   error instanceof QueryFailure
     ? error
-    : error instanceof SonarApiError
+    : Schema.is(SonarApiErrorInstance)(error)
       ? new QueryFailure({
           code: error.code,
           detail: error.detail,

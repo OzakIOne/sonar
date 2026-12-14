@@ -24,8 +24,13 @@ export class OfflineDownloadError extends Schema.TaggedError<
 
 export type OfflineError = OfflineLockedError | OfflineDownloadError;
 
+const OfflineErrorInstance = Schema.Union([
+  Schema.instanceOf(OfflineLockedError),
+  Schema.instanceOf(OfflineDownloadError),
+]);
+
 export const toOfflineError = (error: unknown): OfflineError => {
-  if (error instanceof OfflineLockedError || error instanceof OfflineDownloadError) return error;
+  if (Schema.is(OfflineErrorInstance)(error)) return error;
   return new OfflineDownloadError({
     status: 0,
     detail: error instanceof Error ? error.message : String(error),

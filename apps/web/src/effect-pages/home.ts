@@ -121,12 +121,14 @@ const HomePageDef = Html.component({
   },
 });
 
-const failureOf = (result: AsyncResult.AsyncResult<unknown, ApiFailure>): ApiFailure | undefined =>
+const failureOf = <Value>(
+  result: AsyncResult.AsyncResult<Value, ApiFailure>,
+): ApiFailure | undefined =>
   AsyncResult.isFailure(result) ? Option.getOrUndefined(AsyncResult.error(result)) : undefined;
 
 const featuredOf = (
-  played: AsyncResult.AsyncResult<typeof contract.TrackList.Type, unknown>,
-  latest: AsyncResult.AsyncResult<typeof contract.TrackList.Type, unknown>,
+  played: AsyncResult.AsyncResult<typeof contract.TrackList.Type, ApiFailure>,
+  latest: AsyncResult.AsyncResult<typeof contract.TrackList.Type, ApiFailure>,
 ): ReadonlyArray<TrackData> => {
   if (AsyncResult.isSuccess(played) && played.value.items.length > 0) {
     return played.value.items.slice(0, FEATURED_LIMIT);
@@ -306,7 +308,10 @@ const PlaylistTile = (h: Html.H<HomeMessage>, playlist: PlaylistData) =>
 
 const PlaylistShelf = (
   h: Html.H<HomeMessage>,
-  playlists: AsyncResult.AsyncResult<Schema.Schema.Type<typeof RecentPlaylists.success>, unknown>,
+  playlists: AsyncResult.AsyncResult<
+    Schema.Schema.Type<typeof RecentPlaylists.success>,
+    ApiFailure
+  >,
 ) =>
   AsyncResult.isSuccess(playlists) && playlists.value.items.length > 0
     ? h.div

@@ -305,9 +305,8 @@ const checkDestinationClaim = async (offerId: string): Promise<void> => {
 
 const handleSseFrame = (frame: SseFrame): void => {
   try {
-    const json: unknown = JSON.parse(frame.data);
     if (frame.event === "offer.updated") {
-      const parsed = Schema.decodeUnknownSync(OfferUpdatedEvent)(json);
+      const parsed = Schema.decodeUnknownSync(Schema.fromJsonString(OfferUpdatedEvent))(frame.data);
       const state = read();
       const claimingOfferId = claimingOfferIdOfSnapshot(machineHost.state());
       if (
@@ -321,7 +320,9 @@ const handleSseFrame = (frame: SseFrame): void => {
       }
       void refreshOffers();
     } else if (frame.event === "remote.command") {
-      const parsed = Schema.decodeUnknownSync(RemoteCommandEvent)(json);
+      const parsed = Schema.decodeUnknownSync(Schema.fromJsonString(RemoteCommandEvent))(
+        frame.data,
+      );
       executeRemoteCommand(parsed.action, parsed.positionMs);
     }
   } catch {

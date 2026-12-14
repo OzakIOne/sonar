@@ -1,7 +1,7 @@
 import { Effect, Layer } from "effect";
 import { KeyValueStore } from "effect/persistence";
 
-const storageFailure = (method: string, cause: unknown): KeyValueStore.KeyValueStoreError =>
+const storageFailure = <Cause>(method: string, cause: Cause): KeyValueStore.KeyValueStoreError =>
   new KeyValueStore.KeyValueStoreError({
     method,
     message: `${method} failed`,

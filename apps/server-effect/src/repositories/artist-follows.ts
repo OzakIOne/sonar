@@ -17,7 +17,9 @@ export const followArtist = Effect.fn("ArtistFollows.follow")(function* (input: 
   const sql = yield* SqlClient.SqlClient;
   return yield* sql.withTransaction(
     Effect.gen(function* () {
-      const artists = yield* sql<{ id: string }>`SELECT id FROM artists WHERE id = ${input.artistId}`;
+      const artists = yield* sql<{
+        id: string;
+      }>`SELECT id FROM artists WHERE id = ${input.artistId}`;
       if (artists.length === 0) return Option.none<string>();
       const now = secondPrecision(yield* Clock.currentTimeMillis);
       yield* sql`
@@ -94,4 +96,15 @@ export const ownedAlbumsOf = Effect.fn("ArtistFollows.ownedAlbums")(function* (
     FROM album_artists aa JOIN albums al ON al.id = aa.album_id
     WHERE aa.artist_id IN (SELECT value FROM json_each(${JSON.stringify(artistIds)}))
     ORDER BY al.added_at, al.id`;
+});
+
+export const albumIdsByMbid = Effect.fn("ArtistFollows.albumIdsByMbid")(function* (
+  mbids: ReadonlyArray<string>,
+) {
+  if (mbids.length === 0) return new Map<string, string>();
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql<{ id: string; mbid: string }>`
+    SELECT id, mbid FROM albums
+    WHERE mbid IN (SELECT value FROM json_each(${JSON.stringify(mbids)}))`;
+  return new Map(rows.map((row) => [row.mbid, row.id]));
 });

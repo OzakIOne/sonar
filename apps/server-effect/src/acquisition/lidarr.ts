@@ -59,6 +59,7 @@ export interface LidarrAlbum {
   readonly foreignArtistId: string;
   readonly albumType: string;
   readonly year: number | null;
+  readonly releaseDate: string | null;
   readonly durationMs: number;
   readonly monitored: boolean;
   readonly trackCount: number;
@@ -139,6 +140,7 @@ const toAlbum = (resource: Schema.Schema.Type<typeof AlbumResource>): LidarrAlbu
     foreignArtistId,
     albumType: resource.albumType ?? "album",
     year,
+    releaseDate: resource.releaseDate === undefined ? null : resource.releaseDate.slice(0, 10),
     durationMs: resource.duration ?? 0,
     monitored: resource.monitored === true,
     trackCount: resource.statistics?.trackCount ?? 0,
@@ -269,13 +271,46 @@ const resolveRootFolder = (config: ServerConfigShape) =>
     return path;
   });
 
-const listArtists = (config: ServerConfigShape) =>
+export type LidarrArtist = Schema.Schema.Type<typeof ArtistResource>;
+
+export const listLidarrArtists = (config: ServerConfigShape) =>
   Effect.gen(function* () {
     const payload = yield* call(config, "/api/v1/artist");
     return yield* decodeArtists(payload);
   });
 
-const addArtist = (input: { readonly config: ServerConfigShape; readonly album: LidarrAlbum }) =>
+const comparableName = (value: string): string =>
+  value
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .trim()
+    .toLowerCase();
+
+export const matchesLidarrArtist = (
+  resource: LidarrArtist,
+  artist: { readonly mbid: string | null; readonly name: string },
+): boolean => {
+  if (artist.mbid !== null) return resource.foreignArtistId === artist.mbid;
+  return (
+    resource.artistName !== undefined &&
+    comparableName(resource.artistName) === comparableName(artist.name)
+  );
+};
+
+type AddArtistOptions =
+  | {
+      readonly monitor: "specificAlbum";
+      readonly albumsToMonitor: ReadonlyArray<string>;
+      readonly searchForMissingAlbums: true;
+    }
+  | { readonly monitor: "none"; readonly searchForMissingAlbums: false };
+
+const postArtist = (input: {
+  readonly config: ServerConfigShape;
+  readonly foreignArtistId: string;
+  readonly artistName: string;
+  readonly addOptions: AddArtistOptions;
+}) =>
   Effect.gen(function* () {
     const qualityProfileId = yield* resolveQualityProfile(input.config);
     const metadataProfileId = yield* resolveMetadataProfile(input.config);
@@ -283,21 +318,72 @@ const addArtist = (input: { readonly config: ServerConfigShape; readonly album: 
     return yield* call(input.config, "/api/v1/artist", {
       method: "POST",
       body: JSON.stringify({
-        foreignArtistId: input.album.foreignArtistId,
-        artistName: input.album.artist,
+        foreignArtistId: input.foreignArtistId,
+        artistName: input.artistName,
         qualityProfileId,
         metadataProfileId,
         rootFolderPath,
         monitored: true,
         monitorNewItems: "none",
-        addOptions: {
-          monitor: "specificAlbum",
-          albumsToMonitor: [input.album.foreignAlbumId],
-          searchForMissingAlbums: true,
-        },
+        addOptions: input.addOptions,
       }),
     });
   });
+
+const addArtist = (input: { readonly config: ServerConfigShape; readonly album: LidarrAlbum }) =>
+  postArtist({
+    config: input.config,
+    foreignArtistId: input.album.foreignArtistId,
+    artistName: input.album.artist,
+    addOptions: {
+      monitor: "specificAlbum",
+      albumsToMonitor: [input.album.foreignAlbumId],
+      searchForMissingAlbums: true,
+    },
+  });
+
+export const trackLidarrArtist = Effect.fn("Lidarr.trackArtist")(function* (input: {
+  readonly config: ServerConfigShape;
+  readonly mbid: string | null;
+  readonly name: string;
+}) {
+  const known = yield* listLidarrArtists(input.config);
+  if (known.some((resource) => matchesLidarrArtist(resource, input))) return "tracked" as const;
+  const term = input.mbid === null ? input.name : `lidarr:${input.mbid}`;
+  const payload = yield* call(
+    input.config,
+    `/api/v1/artist/lookup?term=${encodeURIComponent(term)}`,
+  );
+  const candidates = yield* decodeArtists(payload);
+  const match = candidates.find((resource) => matchesLidarrArtist(resource, input));
+  if (match?.foreignArtistId === undefined) return "not_found" as const;
+  yield* postArtist({
+    config: input.config,
+    foreignArtistId: match.foreignArtistId,
+    artistName: match.artistName ?? input.name,
+    addOptions: { monitor: "none", searchForMissingAlbums: false },
+  });
+  return "tracked" as const;
+});
+
+export const listCalendarAlbums = Effect.fn("Lidarr.calendar")(function* (input: {
+  readonly config: ServerConfigShape;
+  readonly start: string;
+  readonly end: string;
+}) {
+  const query = new URLSearchParams({
+    start: input.start,
+    end: input.end,
+    unmonitored: "true",
+    includeArtist: "true",
+  });
+  const payload = yield* call(input.config, `/api/v1/calendar?${query.toString()}`);
+  const resources = yield* decodeAlbums(payload);
+  return resources.flatMap((resource): ReadonlyArray<LidarrAlbum> => {
+    const album = toAlbum(resource);
+    return album === null ? [] : [album];
+  });
+});
 
 const albumFromArtist = (input: {
   readonly config: ServerConfigShape;
@@ -338,7 +424,7 @@ export const startAlbumAcquisition = (input: {
 }) =>
   Effect.gen(function* () {
     const album = yield* findAlbum(input);
-    const artists = yield* listArtists(input.config);
+    const artists = yield* listLidarrArtists(input.config);
     const artist = artists.find((candidate) => candidate.foreignArtistId === album.foreignArtistId);
     if (artist === undefined) {
       yield* addArtist({ config: input.config, album });

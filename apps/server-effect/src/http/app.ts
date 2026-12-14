@@ -11,6 +11,7 @@ import { tagRoutes } from "./tag-routes.ts";
 import { queryRoutes } from "./query-routes.ts";
 import { playlistRoutes } from "./playlist-routes.ts";
 import { acquisitionRoutes } from "./acquisition-routes.ts";
+import { followRoutes } from "./follow-routes.ts";
 import { scrobbleRoutes } from "./scrobble-routes.ts";
 import { importRoutes } from "./import-routes.ts";
 import { pluginRoutes } from "./plugin-routes.ts";
@@ -67,7 +68,7 @@ export interface AppOptions {
 export const makeAppLayer = (_options: AppOptions) =>
   Layer.merge(
     Layer.merge(
-      Layer.merge(authRoutes, libraryRoutes),
+      Layer.merge(authRoutes, Layer.merge(libraryRoutes, followRoutes)),
       Layer.merge(
         Layer.merge(mediaRoutes, tagRoutes),
         Layer.merge(

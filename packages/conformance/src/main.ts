@@ -237,6 +237,49 @@ await check("search: accent insensitive across types", async () => {
   assert(Number(artists["total"]) >= 1, "accent-insensitive artist search failed");
 });
 
+await check("artists: overview aggregates the local library", async () => {
+  const artists = await call("GET", "/api/v1/artists?sort=-trackCount&limit=1");
+  const artistId = asString(asRecord(asArray(asRecord(artists.json)["items"])[0])["id"]);
+  assert(artistId.length > 0, "no artist in the fixtures");
+  const response = await call("GET", `/api/v1/artists/${artistId}/overview`);
+  assert(response.status === 200, `overview answered ${response.status}`);
+  expectSchema("getArtistOverview", 200, response.json);
+  const body = asRecord(response.json);
+  assert(body["followed"] === false, "fresh account already follows the artist");
+  const stats = asRecord(body["stats"]);
+  assert(Number(stats["trackCount"]) >= 1, "overview has no track");
+  assert(Number(stats["playCount"]) === 0, "fresh account has listens");
+  const missing = await call(
+    "GET",
+    "/api/v1/artists/00000000-0000-7000-8000-000000000999/overview",
+  );
+  assert(missing.status === 404, `missing artist overview answered ${missing.status}`);
+  expectSchema("getArtistOverview", 404, missing.json, "application/problem+json");
+});
+
+await check("artists: follow, list, unfollow and releases without Lidarr", async () => {
+  const artists = await call("GET", "/api/v1/artists?limit=1");
+  const artistId = asString(asRecord(asArray(asRecord(artists.json)["items"])[0])["id"]);
+  const noCsrf = await call("PUT", `/api/v1/artists/${artistId}/follow`);
+  assert(noCsrf.status === 403, `follow without csrf answered ${noCsrf.status}`);
+  const followed = await call("PUT", `/api/v1/artists/${artistId}/follow`, { mutate: true });
+  assert(followed.status === 200, `follow answered ${followed.status}`);
+  expectSchema("followArtist", 200, followed.json);
+  assert(asRecord(followed.json)["lidarr"] === "not_configured", "test backend has Lidarr");
+  const list = await call("GET", "/api/v1/artist-follows");
+  assert(list.status === 200, `follow list answered ${list.status}`);
+  expectSchema("listArtistFollows", 200, list.json);
+  assert(asRecord(list.json)["total"] === 1, "followed artist is not listed");
+  const releases = await call("GET", "/api/v1/artist-follows/releases");
+  assert(releases.status === 503, `releases answered ${releases.status}`);
+  expectSchema("listFollowedReleases", 503, releases.json, "application/problem+json");
+  assert(asRecord(releases.json)["code"] === "provider_unavailable", "unexpected releases code");
+  const removed = await call("DELETE", `/api/v1/artists/${artistId}/follow`, { mutate: true });
+  assert(removed.status === 204, `unfollow answered ${removed.status}`);
+  const after = await call("GET", "/api/v1/artist-follows");
+  assert(asRecord(after.json)["total"] === 0, "unfollowed artist is still listed");
+});
+
 let trackId = "";
 
 await check("stream: range, HEAD, 304 and 416", async () => {

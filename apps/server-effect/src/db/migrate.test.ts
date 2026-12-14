@@ -4,6 +4,7 @@ import { SqlClient } from "effect/sql";
 import { databaseLayer } from "./database.ts";
 import { runMigrations } from "./migrate.ts";
 import { migrations } from "./migrations.ts";
+import { rollbackLatestMigration } from "./rollback.ts";
 
 const program = Effect.gen(function* () {
   const applied = yield* runMigrations;
@@ -303,6 +304,74 @@ describe("initial migration", () => {
       { id: "manual", folder_id: null, updated_at: "2026-01-01T00:00:00Z" },
     ]);
     expect(result.folders).toEqual([]);
+    expect(result.violations).toEqual([]);
+  });
+
+  test("rolls migrations 13 then 12 back without losing playlists, then reapplies them", async () => {
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* runMigrations;
+        const sql = yield* SqlClient.SqlClient;
+        const at = "2026-01-01T00:00:00Z";
+        yield* sql`INSERT INTO users (id, username, display_name, password_hash, role, created_at)
+          VALUES ('owner', 'owner', 'Owner', 'hash', 'owner', ${at})`;
+        yield* sql`INSERT INTO artists (id, name, sort_name, added_at, updated_at)
+          VALUES ('artist', 'Artist', 'artist', ${at}, ${at})`;
+        yield* sql`INSERT INTO artist_follows (user_id, artist_id, created_at) VALUES ('owner', 'artist', ${at})`;
+        yield* sql`INSERT INTO playlist_folders (id, owner_id, name, position, created_at, updated_at)
+          VALUES ('folder', 'owner', 'Soirées', 1, ${at}, ${at})`;
+        yield* sql`INSERT INTO playlists (id, owner_id, name, mode, folder_id, created_at, updated_at)
+          VALUES ('playlist', 'owner', 'Mine', 'manual', 'folder', ${at}, ${at})`;
+        const schemaObjects = sql<{ name: string }>`
+          SELECT name FROM sqlite_master
+          WHERE name IN ('playlist_folders', 'playlist_folders_owner_order', 'playlists_folder',
+            'artist_follows', 'artist_follows_artist', 'artist_follows_user_created')
+          ORDER BY name`;
+        const playlistColumns = sql<{
+          name: string;
+        }>`SELECT name FROM pragma_table_info('playlists')`;
+        const first = yield* rollbackLatestMigration();
+        const afterFirst = yield* schemaObjects;
+        const columnsAfterFirst = yield* playlistColumns;
+        const second = yield* rollbackLatestMigration();
+        const afterSecond = yield* schemaObjects;
+        const refused = yield* Effect.flip(rollbackLatestMigration());
+        const playlists = yield* sql`SELECT id, name FROM playlists`;
+        const reapplied = yield* runMigrations;
+        const violations = yield* sql`PRAGMA foreign_key_check`;
+        return {
+          first,
+          afterFirst: afterFirst.map((row) => row.name),
+          columnsAfterFirst: columnsAfterFirst.map((row) => row.name),
+          second,
+          afterSecond: afterSecond.map((row) => row.name),
+          refused,
+          playlists,
+          reapplied,
+          restored: (yield* schemaObjects).map((row) => row.name),
+          violations,
+        };
+      }).pipe(Effect.provide(databaseLayer({ filename: ":memory:" }))),
+    );
+    expect(result.first).toBe("13_playlist_folders");
+    expect(result.afterFirst).toEqual([
+      "artist_follows",
+      "artist_follows_artist",
+      "artist_follows_user_created",
+    ]);
+    expect(result.columnsAfterFirst).not.toContain("folder_id");
+    expect(result.second).toBe("12_artist_follows");
+    expect(result.afterSecond).toEqual([]);
+    expect(result.refused).toMatchObject({
+      _tag: "RollbackUnavailable",
+      migration: "11_performance_indexes",
+    });
+    expect(result.playlists).toEqual([{ id: "playlist", name: "Mine" }]);
+    expect(result.reapplied).toEqual([
+      [12, "artist_follows"],
+      [13, "playlist_folders"],
+    ]);
+    expect(result.restored).toHaveLength(6);
     expect(result.violations).toEqual([]);
   });
 });

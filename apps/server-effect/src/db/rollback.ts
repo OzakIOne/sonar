@@ -1,0 +1,47 @@
+import { Effect, Schema } from "effect";
+import { SqlClient } from "effect/sql";
+
+export class RollbackUnavailable extends Schema.TaggedError<
+  RollbackUnavailable,
+  { readonly brand: unique symbol }
+>()("RollbackUnavailable", {
+  migration: Schema.String,
+}) {}
+
+const dropArtistFollows = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`DROP INDEX IF EXISTS artist_follows_user_created`;
+  yield* sql`DROP INDEX IF EXISTS artist_follows_artist`;
+  yield* sql`DROP TABLE IF EXISTS artist_follows`;
+});
+
+const dropPlaylistFolders = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`DROP INDEX IF EXISTS playlists_folder`;
+  yield* sql.unsafe("ALTER TABLE playlists DROP COLUMN folder_id");
+  yield* sql`DROP INDEX IF EXISTS playlist_folders_owner_order`;
+  yield* sql`DROP TABLE IF EXISTS playlist_folders`;
+});
+
+const rollbacks = new Map([
+  ["12_artist_follows", dropArtistFollows],
+  ["13_playlist_folders", dropPlaylistFolders],
+]);
+
+export const rollbackLatestMigration = Effect.fn("Migrations.rollbackLatest")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql<{ migration_id: number; name: string }>`
+    SELECT migration_id, name FROM effect_sql_migrations ORDER BY migration_id DESC LIMIT 1`;
+  const latest = rows[0];
+  if (latest === undefined) return yield* new RollbackUnavailable({ migration: "none" });
+  const migration = `${latest.migration_id}_${latest.name}`;
+  const down = rollbacks.get(migration);
+  if (down === undefined) return yield* new RollbackUnavailable({ migration });
+  yield* sql.withTransaction(
+    Effect.gen(function* () {
+      yield* down;
+      yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id = ${latest.migration_id}`;
+    }),
+  );
+  return migration;
+});

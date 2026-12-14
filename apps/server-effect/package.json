@@ -10,6 +10,7 @@
   "scripts": {
     "typecheck": "effect-tsgo tsrs --noEmit -p tsconfig.json",
     "db:migrate": "node src/cli/migrate.ts",
+    "db:rollback": "node src/cli/rollback.ts",
     "library:scan": "node src/cli/scan.ts",
     "library:loudness": "node src/cli/loudness.ts",
     "server": "node src/main.ts",

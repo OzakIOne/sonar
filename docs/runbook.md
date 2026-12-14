@@ -121,6 +121,21 @@ SQL
 
 Le [lot favoris](spec/features/P0-track-favorites.md) décrit le comportement des anciennes expressions après activation. Le [relevé de restauration](favorites-upgrade-check.md) contient les résultats de l'essai sur une copie de la base locale. Le journal de migration est `effect_sql_migrations`.
 
+## Revenir sur une migration
+
+Seules les migrations `12_artist_follows` et `13_playlist_folders` ont un retour arrière scripté. Il annule la **dernière** migration appliquée et refuse toute autre. Il supprime des données : les suivis d'artistes pour 12, les dossiers de playlists et le rangement des playlists pour 13 ; les playlists elles-mêmes restent.
+
+1. Arrêtez le serveur, puis faites une [sauvegarde](#sauvegarde) et gardez-la intacte.
+2. Répétez d'abord sur une copie, comme dans [Tester la restauration sur une copie](#tester-la-restauration-sur-une-copie), en remplaçant `db:migrate` par `db:rollback`.
+3. Sur la base réelle, lancez la commande une fois par migration à annuler, 13 avant 12. Chaque appel affiche `rolled back <migration>`.
+
+```bash
+pnpm --filter @sonar/server-effect db:rollback
+sqlite3 -readonly "${SONAR_DB_PATH:?chemin de la base requis}" 'PRAGMA integrity_check; PRAGMA foreign_key_check;'
+```
+
+Redémarrer une version qui contient ces migrations les rejoue sur une base vide de suivis et de dossiers ; seule la sauvegarde les ramène.
+
 ## Comptes famille
 
 Le propriétaire gère les membres dans Réglages → Famille, ou par `POST`, `PATCH` et `DELETE /api/v1/users` avec sa session et le CSRF ([ADR-0017](adr/0017-family-accounts.md)). Il n'existe pas d'inscription publique.

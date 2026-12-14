@@ -34,20 +34,10 @@ export const apiFailure = (error: unknown): ApiFailure =>
         status: 0,
       });
 
-export const decodeFailure = (issue: unknown): ApiFailure =>
+export const decodeFailure = (issue: ApiFailure | Schema.SchemaError): ApiFailure =>
   issue instanceof ApiFailure
     ? issue
-    : new ApiFailure({
-        code: "invalid_response",
-        detail:
-          typeof issue === "object" &&
-          issue !== null &&
-          "message" in issue &&
-          typeof issue.message === "string"
-            ? issue.message
-            : "",
-        status: 0,
-      });
+    : new ApiFailure({ code: "invalid_response", detail: issue.message, status: 0 });
 
 export const decodeInto = <Decoded extends Schema.Top>(schema: Decoded) => {
   const decode = Schema.decodeUnknownEffect(schema);

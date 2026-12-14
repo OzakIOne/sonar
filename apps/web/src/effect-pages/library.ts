@@ -2,7 +2,7 @@ import { Command, Component, Mount, Query, Router, Subscription, UiSchema } from
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { Combobox } from "effect/ui/kit";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Layer, Option, Schema, Stream } from "effect";
+import { Effect, Layer, Option, Predicate, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
@@ -506,7 +506,7 @@ const LibraryPageNoDeps = Html.component({
                   LibraryPageMessage.UpdatedTagFilterQuery({ query: inputValue }),
                 Picked: ({ value }) =>
                   LibraryPageMessage.SelectedTagFilter({
-                    tagId: typeof value === "string" ? value : "",
+                    tagId: Predicate.isString(value) ? value : "",
                   }),
                 Highlighted: () => undefined,
                 Settled: () => undefined,

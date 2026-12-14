@@ -1088,10 +1088,10 @@ const promoteStandby = (
       dsp.setMasterGain(state.muted ? 0 : state.volume);
       const now = audioContext.currentTime;
       if (
-        typeof previous.deckGain.gain.setValueAtTime === "function" &&
-        typeof previous.deckGain.gain.linearRampToValueAtTime === "function" &&
-        typeof incoming.deckGain.gain.setValueAtTime === "function" &&
-        typeof incoming.deckGain.gain.linearRampToValueAtTime === "function"
+        "setValueAtTime" in previous.deckGain.gain &&
+        "linearRampToValueAtTime" in previous.deckGain.gain &&
+        "setValueAtTime" in incoming.deckGain.gain &&
+        "linearRampToValueAtTime" in incoming.deckGain.gain
       ) {
         previous.deckGain.gain.cancelScheduledValues?.(now);
         previous.deckGain.gain.setValueAtTime(outgoingGain, now);

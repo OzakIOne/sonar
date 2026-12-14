@@ -78,7 +78,7 @@ const makeServerId = (url: string): string => {
     .replace(/^-|-$/gu, "")
     .toLowerCase();
   const suffix =
-    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    typeof crypto !== "undefined" && "randomUUID" in crypto
       ? crypto.randomUUID().slice(0, 8)
       : String(Date.now());
   return `${slug.slice(0, 24) || "server"}-${suffix}`;

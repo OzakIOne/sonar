@@ -1,6 +1,7 @@
 import type { PluginInfo, PluginTheme } from "@sonar/api-client";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type * as Stream from "effect/Stream";
 import { readStoredString, removeStoredKey, writeStoredString } from "./kvs.ts";
@@ -137,7 +138,7 @@ export const pluginThemeId = (pluginId: string, themeId: string): string =>
 
 const prefersLight = (): boolean =>
   typeof window !== "undefined" &&
-  typeof window.matchMedia === "function" &&
+  Predicate.isFunction(window.matchMedia) &&
   window.matchMedia("(prefers-color-scheme: light)").matches;
 
 const readStoredThemeId = (): string => {
@@ -333,7 +334,7 @@ export const syncPluginThemes = (plugins: ReadonlyArray<PluginInfo>): void => {
 };
 
 export const initThemeMediaListener = (): (() => void) => {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+  if (typeof window === "undefined" || !Predicate.isFunction(window.matchMedia)) {
     return () => undefined;
   }
   const media = window.matchMedia("(prefers-color-scheme: light)");

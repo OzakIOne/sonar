@@ -34,7 +34,7 @@ export const createPlayerDspGraph = (): PlayerDspGraph => {
       const masterGain = context.createGain();
       let input: AudioNode = masterGain;
       const filters: Array<BiquadFilterNode> = [];
-      if (typeof context.createBiquadFilter === "function") {
+      if ("createBiquadFilter" in context) {
         for (const frequency of EQUALIZER_FREQUENCIES) {
           const filter = context.createBiquadFilter();
           filter.type = "peaking";
@@ -109,7 +109,7 @@ export const createPlayerDspGraph = (): PlayerDspGraph => {
     setDeckGain: (deck, value) => {
       const param = deck.deckGain?.gain;
       if (param === undefined) return;
-      if (typeof param.cancelScheduledValues === "function" && audioContext !== undefined) {
+      if ("cancelScheduledValues" in param && audioContext !== undefined) {
         param.cancelScheduledValues(audioContext.currentTime);
       }
       param.value = value;

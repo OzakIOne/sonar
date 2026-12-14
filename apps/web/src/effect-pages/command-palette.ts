@@ -2,7 +2,7 @@ import { Command, Component, Mount, Query, Router, Subscription, UiSchema } from
 import { Html, HtmlKeyboard, HtmlSubscription } from "effect/ui/html";
 import { Dialog } from "effect/ui/kit";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Schema, Stream } from "effect";
+import { Effect, Predicate, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { AppRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
@@ -237,7 +237,7 @@ export const FocusLibraryInput = Command.make("FocusLibraryInput", {}, () =>
       const input = document.querySelector(".library-search");
       if (input instanceof HTMLInputElement) input.focus();
     };
-    if (typeof requestAnimationFrame === "function") requestAnimationFrame(focus);
+    if (Predicate.isFunction(globalThis.requestAnimationFrame)) requestAnimationFrame(focus);
     else focus();
     return Component.noop;
   }),

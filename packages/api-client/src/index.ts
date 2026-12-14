@@ -59,9 +59,9 @@ export class SonarApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly detail: string;
-  readonly problem: unknown;
+  readonly problem: Schema.Json;
 
-  constructor(input: { status: number; code: string; detail: string; problem: unknown }) {
+  constructor(input: { status: number; code: string; detail: string; problem: Schema.Json }) {
     super(input.detail);
     this.name = "SonarApiError";
     this.status = input.status;
@@ -103,7 +103,8 @@ const GlobalWithDocumentCookie = Schema.Struct({
 const decodeGlobalCookie = Schema.decodeUnknownOption(GlobalWithDocumentCookie);
 const decodeProblem = Schema.decodeUnknownOption(ApiSchemas.ProblemSnippet);
 const decodeCsrf = Schema.decodeUnknownOption(ApiSchemas.CsrfEnvelope);
-const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
+const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json));
+const decodeJsonSync = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json));
 
 const readCookie = (name: string): string | undefined => {
   const parsed = decodeGlobalCookie(globalThis);
@@ -116,7 +117,7 @@ const readCookie = (name: string): string | undefined => {
   return undefined;
 };
 
-const asProblem = (value: unknown): { readonly code: string; readonly detail: string } => {
+const asProblem = (value: Schema.Json): { readonly code: string; readonly detail: string } => {
   const parsed = decodeProblem(value);
   if (Option.isSome(parsed)) {
     return {
@@ -136,7 +137,7 @@ export const createClient = (options: ClientOptions) => {
   const csrfCookie = options.csrfCookieName ?? "sonar_csrf";
   let csrfToken: string | undefined;
 
-  const captureCsrf = (payload: unknown): void => {
+  const captureCsrf = (payload: Schema.Json): void => {
     const parsed = decodeCsrf(payload);
     if (Option.isSome(parsed)) csrfToken = parsed.value.csrfToken;
   };
@@ -145,7 +146,7 @@ export const createClient = (options: ClientOptions) => {
     readonly method: string;
     readonly path: string;
     readonly query?: Query | undefined;
-    readonly body?: unknown;
+    readonly body?: object | undefined;
     readonly headers?: Readonly<Record<string, string>> | undefined;
     readonly signal?: AbortSignal | undefined;
   }): Promise<Response> => {
@@ -178,18 +179,21 @@ export const createClient = (options: ClientOptions) => {
     readonly method: string;
     readonly path: string;
     readonly query?: Query | undefined;
-    readonly body?: unknown;
+    readonly body?: object | undefined;
     readonly headers?: Readonly<Record<string, string>> | undefined;
   }): Promise<void> => {
     const response = await send(input);
     if (!response.ok) return failFromResponse(response);
   };
 
-  const decoderCache = new WeakMap<object, (value: unknown) => unknown>();
+  const decoderCache = new WeakMap<
+    Schema.Decoder<unknown, never>,
+    ReturnType<typeof Schema.decodeUnknownSync<Schema.Decoder<unknown, never>>>
+  >();
 
   const decodeWith = <S extends Schema.Decoder<unknown, never>>(
     schema: S,
-    value: unknown,
+    value: Schema.Json,
   ): S["Type"] => {
     const existing = decoderCache.get(schema);
     if (existing !== undefined) return existing(value);
@@ -204,16 +208,16 @@ export const createClient = (options: ClientOptions) => {
       readonly method: string;
       readonly path: string;
       readonly query?: Query | undefined;
-      readonly body?: unknown;
+      readonly body?: object | undefined;
       readonly headers?: Readonly<Record<string, string>> | undefined;
       readonly signal?: AbortSignal | undefined;
     },
   ): Promise<S["Type"]> => {
     const response = await send(input);
     if (!response.ok) return failFromResponse(response);
-    let parsed: unknown;
+    let parsed: Schema.Json;
     try {
-      parsed = await response.json();
+      parsed = decodeJsonSync(await response.text());
     } catch {
       throw new SonarApiError({
         status: response.status,
@@ -753,7 +757,7 @@ export const createClient = (options: ClientOptions) => {
     action: (request: {
       readonly pluginId: string;
       readonly action: string;
-      readonly input?: unknown;
+      readonly input?: Schema.Json | undefined;
     }) =>
       requestJson(ApiSchemas.PluginActionResult, {
         method: "POST",

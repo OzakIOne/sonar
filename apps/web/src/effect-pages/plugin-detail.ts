@@ -22,7 +22,7 @@ const PluginDetailPageMessage = UiSchema.TaggedEnum({
   FailedRunAction: { message: Schema.String },
 });
 
-const JsonUnknown = Schema.fromJsonString(Schema.Unknown);
+const JsonInput = Schema.fromJsonString(Schema.Json);
 
 class RunPluginAction extends Command.Service<RunPluginAction>()("sonar/web/RunPluginAction", {
   args: { pluginId: Schema.String, action: Schema.String, input: Schema.String },
@@ -33,7 +33,7 @@ class RunPluginAction extends Command.Service<RunPluginAction>()("sonar/web/RunP
       const parsed =
         args.input.trim().length === 0
           ? undefined
-          : yield* Schema.decodeUnknownEffect(JsonUnknown)(args.input).pipe(
+          : yield* Schema.decodeUnknownEffect(JsonInput)(args.input).pipe(
               Effect.mapError(
                 () => new ApiFailure({ code: "invalid_json", detail: "", status: 0 }),
               ),
@@ -96,7 +96,7 @@ const selectedAction = (plugin: Schema.Schema.Type<typeof PluginInfo>, action: s
 };
 
 const findPlugin = (
-  plugins: AsyncResult.AsyncResult<Schema.Schema.Type<typeof PluginListQuery.success>, unknown>,
+  plugins: AsyncResult.AsyncResult<Schema.Schema.Type<typeof PluginListQuery.success>, ApiFailure>,
   pluginId: string,
 ): Schema.Schema.Type<typeof PluginInfo> | undefined =>
   AsyncResult.isSuccess(plugins)

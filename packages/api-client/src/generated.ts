@@ -2329,10 +2329,10 @@ export interface components {
             relatedArtists: components["schemas"]["RelatedArtist"][];
         };
         /**
-         * @description Lidarr outcome of a follow. `tracked`: the artist is in Lidarr. `not_configured`: Lidarr is not configured. `not_found`: Lidarr knows no matching artist. `unavailable`: Lidarr failed or did not answer. `owner_required`: only the owner changes Lidarr.
+         * @description Lidarr outcome of a follow. `tracked`: the artist is in Lidarr. `not_configured`: Lidarr is not configured. `not_found`: Lidarr knows no matching artist. `unavailable`: Lidarr failed or did not answer. `owner_required`: only the owner changes Lidarr. `ambiguous`: several Lidarr artists carry the artist's name, so none is added or tracked.
          * @enum {string}
          */
-        LidarrFollowSync: "tracked" | "not_configured" | "not_found" | "unavailable" | "owner_required";
+        LidarrFollowSync: "tracked" | "not_configured" | "not_found" | "unavailable" | "owner_required" | "ambiguous";
         ArtistFollow: {
             artistId: components["schemas"]["Uuid"];
             followedAt: components["schemas"]["Timestamp"];

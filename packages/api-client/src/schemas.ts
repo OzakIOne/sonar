@@ -865,6 +865,7 @@ export const LIDARR_FOLLOW_SYNCS = [
   "not_found",
   "unavailable",
   "owner_required",
+  "ambiguous",
 ] as const;
 export const LidarrFollowSync = Schema.Literals(LIDARR_FOLLOW_SYNCS);
 

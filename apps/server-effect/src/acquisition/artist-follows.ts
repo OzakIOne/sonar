@@ -14,7 +14,7 @@ import {
   lidarrConfigured,
   listCalendarAlbums,
   listLidarrArtists,
-  matchesLidarrArtist,
+  resolveLidarrArtist,
   trackLidarrArtist,
   type LidarrAlbum,
 } from "./lidarr.ts";
@@ -26,7 +26,8 @@ type LidarrFollowSync =
   | "not_configured"
   | "not_found"
   | "unavailable"
-  | "owner_required";
+  | "owner_required"
+  | "ambiguous";
 
 const outcome = (value: LidarrFollowSync): LidarrFollowSync => value;
 
@@ -132,13 +133,15 @@ export const listFollowedReleases = Effect.fn("ArtistFollows.releases")(function
   };
   const follows = yield* followedArtists(input.userId);
   const known = yield* listLidarrArtists(input.config);
-  const foreignToLocal = new Map<string, { readonly id: string; readonly name: string }>();
+  const foreignToLocal = new Map<string, Array<{ readonly id: string; readonly name: string }>>();
   const artists = follows.map((follow) => {
-    const match = known.find((resource) => matchesLidarrArtist(resource, follow));
-    if (match?.foreignArtistId !== undefined) {
-      foreignToLocal.set(match.foreignArtistId, { id: follow.id, name: follow.name });
+    const match = resolveLidarrArtist(known, follow);
+    if (match._tag === "unique") {
+      const locals = foreignToLocal.get(match.foreignArtistId) ?? [];
+      locals.push({ id: follow.id, name: follow.name });
+      foreignToLocal.set(match.foreignArtistId, locals);
     }
-    return { artistId: follow.id, name: follow.name, tracked: match !== undefined };
+    return { artistId: follow.id, name: follow.name, tracked: match._tag === "unique" };
   });
   if (foreignToLocal.size === 0) return { ...window, items: [], artists };
   const albums = yield* listCalendarAlbums({
@@ -146,10 +149,11 @@ export const listFollowedReleases = Effect.fn("ArtistFollows.releases")(function
     start: `${window.from}T00:00:00Z`,
     end: `${window.to}T23:59:59Z`,
   });
-  const releases = albums.flatMap((album) => {
-    const artist = foreignToLocal.get(album.foreignArtistId);
-    return artist === undefined || !inWindow(album, window) ? [] : [{ album, artist }];
-  });
+  const releases = albums.flatMap((album) =>
+    inWindow(album, window)
+      ? (foreignToLocal.get(album.foreignArtistId) ?? []).map((artist) => ({ album, artist }))
+      : [],
+  );
   const owned = yield* ownedAlbumsOf([...new Set(releases.map((release) => release.artist.id))]);
   const byMbid = yield* albumIdsByMbid(releases.map((release) => release.album.foreignAlbumId));
   const items = releases.map(({ album, artist }) => {

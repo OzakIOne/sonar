@@ -286,7 +286,7 @@ const comparableName = (value: string): string =>
     .trim()
     .toLowerCase();
 
-export const matchesLidarrArtist = (
+const matchesLidarrArtist = (
   resource: LidarrArtist,
   artist: { readonly mbid: string | null; readonly name: string },
 ): boolean => {
@@ -295,6 +295,26 @@ export const matchesLidarrArtist = (
     resource.artistName !== undefined &&
     comparableName(resource.artistName) === comparableName(artist.name)
   );
+};
+
+export type LidarrArtistMatch =
+  | { readonly _tag: "none" }
+  | { readonly _tag: "ambiguous" }
+  | { readonly _tag: "unique"; readonly foreignArtistId: string; readonly artistName: string };
+
+export const resolveLidarrArtist = (
+  resources: ReadonlyArray<LidarrArtist>,
+  artist: { readonly mbid: string | null; readonly name: string },
+): LidarrArtistMatch => {
+  const candidates = new Map<string, string>();
+  for (const resource of resources) {
+    if (resource.foreignArtistId === undefined || !matchesLidarrArtist(resource, artist)) continue;
+    candidates.set(resource.foreignArtistId, resource.artistName ?? artist.name);
+  }
+  if (candidates.size > 1) return { _tag: "ambiguous" };
+  const match = [...candidates][0];
+  if (match === undefined) return { _tag: "none" };
+  return { _tag: "unique", foreignArtistId: match[0], artistName: match[1] };
 };
 
 type AddArtistOptions =
@@ -347,20 +367,21 @@ export const trackLidarrArtist = Effect.fn("Lidarr.trackArtist")(function* (inpu
   readonly mbid: string | null;
   readonly name: string;
 }) {
-  const known = yield* listLidarrArtists(input.config);
-  if (known.some((resource) => matchesLidarrArtist(resource, input))) return "tracked" as const;
+  const inLibrary = resolveLidarrArtist(yield* listLidarrArtists(input.config), input);
+  if (inLibrary._tag === "ambiguous") return "ambiguous" as const;
+  if (inLibrary._tag === "unique") return "tracked" as const;
   const term = input.mbid === null ? input.name : `lidarr:${input.mbid}`;
   const payload = yield* call(
     input.config,
     `/api/v1/artist/lookup?term=${encodeURIComponent(term)}`,
   );
-  const candidates = yield* decodeArtists(payload);
-  const match = candidates.find((resource) => matchesLidarrArtist(resource, input));
-  if (match?.foreignArtistId === undefined) return "not_found" as const;
+  const match = resolveLidarrArtist(yield* decodeArtists(payload), input);
+  if (match._tag === "ambiguous") return "ambiguous" as const;
+  if (match._tag === "none") return "not_found" as const;
   yield* postArtist({
     config: input.config,
     foreignArtistId: match.foreignArtistId,
-    artistName: match.artistName ?? input.name,
+    artistName: match.artistName,
     addOptions: { monitor: "none", searchForMissingAlbums: false },
   });
   return "tracked" as const;

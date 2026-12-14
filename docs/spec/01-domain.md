@@ -33,6 +33,10 @@ Ce document est **normatif**. `openapi.yaml`, le schéma SQL et la suite de conf
 
 `id, name, sortName, mbid, imageId, trackCount, albumCount, addedAt`
 
+### ArtistFollow
+
+`artistId, followedAt, lidarr` : par compte, indépendant de Lidarr ([P9](features/P9-artist-follow.md)).
+
 ### Album
 
 `id, title, sortTitle, year, releaseDate, releaseType (album|single|ep|compilation|soundtrack|live), mbid, coverId, trackCount, durationMs, addedAt, artists[]`
@@ -41,7 +45,7 @@ Ce document est **normatif**. `openapi.yaml`, le schéma SQL et la suite de conf
 
 `id, title, albumId, albumTitle, artists[] (id, name, role), trackNo, discNo, durationMs, addedAt, releaseDate, isrc, mbid, path (absolu serveur), format (flac|m4a|mp3|opus|ogg|wav), bitRate, sampleRate, channels, sizeBytes, explicit, favorite, playCount, lastPlayedAt, tags[]`
 
-`favorite` indique si le compte qui lit la piste l'a ajoutée à ses favoris. `PUT /api/v1/tracks/{trackId}/favorite` ajoute la relation, `DELETE` la retire. Ces mutations idempotentes exigent une session et un jeton CSRF. Elles répondent `204` si la piste existe, `404 track_not_found` sinon. Voir la [spec P0](features/P0-track-favorites.md).
+`favorite` indique si le compte qui lit la piste l'a ajoutée à ses favoris. `PUT /api/v1/tracks/{trackId}/favorite` ajoute la relation, `DELETE` la retire (idempotents) : `204` ou `404 track_not_found`. Voir [P0](features/P0-track-favorites.md).
 
 ### Tag
 

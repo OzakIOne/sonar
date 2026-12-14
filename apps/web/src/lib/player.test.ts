@@ -56,7 +56,7 @@ test("plays a queue and moves through it", () => {
   const a = track("a", "A");
   const b = track("b", "B");
   const c = track("c", "C");
-  playQueue([a, b, c], 0);
+  playQueue({ tracks: [a, b, c], start: 0 });
   expect(player.current()?.id).toBe("a");
   expect(next()).toBe(true);
   expect(player.current()?.id).toBe("b");
@@ -69,7 +69,7 @@ test("plays a queue and moves through it", () => {
 test("removes the current item without pointing outside the queue", () => {
   const a = track("a", "A");
   const b = track("b", "B");
-  playQueue([a, b], 0);
+  playQueue({ tracks: [a, b], start: 0 });
   removeAt(0);
   expect(player.queue().map((item) => item.id)).toEqual(["b"]);
   expect(player.current()?.id).toBe("b");
@@ -79,7 +79,7 @@ test("removes the current item without pointing outside the queue", () => {
 
 test("enqueue appends and clear empties", () => {
   const a = track("a", "A");
-  playQueue([a], 0);
+  playQueue({ tracks: [a], start: 0 });
   enqueue(track("b", "B"));
   expect(player.queue().map((item) => item.id)).toEqual(["a", "b"]);
   clearQueue();
@@ -98,7 +98,7 @@ test("shuffle keeps the current track and visits the queue once", () => {
   const a = track("a", "A");
   const b = track("b", "B");
   const c = track("c", "C");
-  playQueue([a, b, c], 1);
+  playQueue({ tracks: [a, b, c], start: 1 });
   toggleShuffle();
   expect(player.shuffle()).toBe(true);
   expect(player.current()?.id).toBe("b");
@@ -113,7 +113,11 @@ test("shuffle keeps the current track and visits the queue once", () => {
 test("an ordered launch plays every track in supplied order even with shuffle enabled", () => {
   reset();
   toggleShuffle();
-  playQueue([track("c", "C"), track("a", "A"), track("b", "B")], 0, { preserveOrder: true });
+  playQueue({
+    tracks: [track("c", "C"), track("a", "A"), track("b", "B")],
+    start: 0,
+    preserveOrder: true,
+  });
   expect(player.shuffle()).toBe(false);
   expect(player.current()?.id).toBe("c");
   expect(next()).toBe(true);
@@ -128,7 +132,7 @@ test("shuffle off restores queue order from the current track", () => {
   const a = track("a", "A");
   const b = track("b", "B");
   const c = track("c", "C");
-  playQueue([a, b, c], 0);
+  playQueue({ tracks: [a, b, c], start: 0 });
   toggleShuffle();
   toggleShuffle();
   expect(player.index()).toBe(0);
@@ -140,7 +144,7 @@ test("repeat all wraps the queue and repeat one restarts the track", () => {
   reset();
   const a = track("a", "A");
   const b = track("b", "B");
-  playQueue([a, b], 1);
+  playQueue({ tracks: [a, b], start: 1 });
   expect(next()).toBe(false);
   cycleRepeat();
   expect(player.repeat()).toBe("all");
@@ -157,7 +161,7 @@ test("repeat all wraps the queue and repeat one restarts the track", () => {
 
 test("advance stops at the end of the queue without repeat", () => {
   reset();
-  playQueue([track("a", "A")], 0);
+  playQueue({ tracks: [track("a", "A")], start: 0 });
   expect(advance()).toBe("stopped");
   expect(player.playing()).toBe(false);
 });
@@ -166,7 +170,7 @@ test("enqueueNext inserts before the upcoming track", () => {
   reset();
   const a = track("a", "A");
   const c = track("c", "C");
-  playQueue([a, c], 0);
+  playQueue({ tracks: [a, c], start: 0 });
   enqueueNext(track("b", "B"));
   expect(player.queue().map((item) => item.id)).toEqual(["a", "c", "b"]);
   expect(next()).toBe(true);
@@ -180,7 +184,7 @@ test("jumpTo plays a queue position directly", () => {
   const a = track("a", "A");
   const b = track("b", "B");
   const c = track("c", "C");
-  playQueue([a, b, c], 0);
+  playQueue({ tracks: [a, b, c], start: 0 });
   jumpTo(2);
   expect(player.index()).toBe(2);
   expect(player.current()?.id).toBe("c");
@@ -193,7 +197,7 @@ test("removing the current track keeps a valid position", () => {
   const a = track("a", "A");
   const b = track("b", "B");
   const c = track("c", "C");
-  playQueue([a, b, c], 1);
+  playQueue({ tracks: [a, b, c], start: 1 });
   removeAt(1);
   expect(player.queue().map((item) => item.id)).toEqual(["a", "c"]);
   expect(player.current()?.id).toBe("c");
@@ -224,7 +228,10 @@ const ids = (tracks: ReadonlyArray<{ readonly id: string }>): ReadonlyArray<stri
 
 test("move reorders the upcoming tracks and keeps the current one", () => {
   reset();
-  playQueue([track("a", "A"), track("b", "B"), track("c", "C"), track("d", "D")], 0);
+  playQueue({
+    tracks: [track("a", "A"), track("b", "B"), track("c", "C"), track("d", "D")],
+    start: 0,
+  });
   move(3, 1);
   expect(ids(player.queue())).toEqual(["a", "d", "b", "c"]);
   expect(player.current()?.id).toBe("a");
@@ -234,7 +241,10 @@ test("move reorders the upcoming tracks and keeps the current one", () => {
 
 test("moving the current track keeps it playing at its new place", () => {
   reset();
-  playQueue([track("a", "A"), track("b", "B"), track("c", "C"), track("d", "D")], 1);
+  playQueue({
+    tracks: [track("a", "A"), track("b", "B"), track("c", "C"), track("d", "D")],
+    start: 1,
+  });
   move(1, 3);
   expect(ids(player.queue())).toEqual(["a", "c", "d", "b"]);
   expect(player.current()?.id).toBe("b");
@@ -244,7 +254,7 @@ test("moving the current track keeps it playing at its new place", () => {
 
 test("move ignores positions outside the queue", () => {
   reset();
-  playQueue([track("a", "A"), track("b", "B")], 0);
+  playQueue({ tracks: [track("a", "A"), track("b", "B")], start: 0 });
   move(0, 5);
   move(-1, 0);
   expect(ids(player.queue())).toEqual(["a", "b"]);
@@ -252,7 +262,10 @@ test("move ignores positions outside the queue", () => {
 
 test("move in shuffle reorders the play order without losing the current track", () => {
   reset();
-  playQueue([track("a", "A"), track("b", "B"), track("c", "C"), track("d", "D")], 0);
+  playQueue({
+    tracks: [track("a", "A"), track("b", "B"), track("c", "C"), track("d", "D")],
+    start: 0,
+  });
   toggleShuffle();
   const upcoming = player.state().order[3];
   move(3, 1);
@@ -265,7 +278,10 @@ test("move in shuffle reorders the play order without losing the current track",
 
 test("moveToNext puts a played or later track right after the current one", () => {
   reset();
-  playQueue([track("a", "A"), track("b", "B"), track("c", "C"), track("d", "D")], 2);
+  playQueue({
+    tracks: [track("a", "A"), track("b", "B"), track("c", "C"), track("d", "D")],
+    start: 2,
+  });
   moveToNext(0);
   expect(ids(player.queue())).toEqual(["b", "c", "a", "d"]);
   expect(player.current()?.id).toBe("c");
@@ -337,7 +353,7 @@ test("the queue survives a reload, paused at the saved position", async () => {
   vi.useFakeTimers();
   const storage = memoryStorage();
   const before = await reload(storage);
-  before.playQueue([storedTrack("a"), storedTrack("b"), storedTrack("c")], 1);
+  before.playQueue({ tracks: [storedTrack("a"), storedTrack("b"), storedTrack("c")], start: 1 });
   before.seekTo(42);
   expect(storage.getItem(QueueKey)).toBeNull();
   vi.advanceTimersByTime(1000);
@@ -355,7 +371,7 @@ test("a reload keeps a reordered queue", async () => {
   vi.useFakeTimers();
   const storage = memoryStorage();
   const before = await reload(storage);
-  before.playQueue([storedTrack("a"), storedTrack("b"), storedTrack("c")], 0);
+  before.playQueue({ tracks: [storedTrack("a"), storedTrack("b"), storedTrack("c")], start: 0 });
   before.move(2, 1);
   vi.advanceTimersByTime(1000);
 
@@ -368,7 +384,7 @@ test("clearing the queue forgets the saved queue", async () => {
   vi.useFakeTimers();
   const storage = memoryStorage();
   const before = await reload(storage);
-  before.playQueue([storedTrack("a")], 0);
+  before.playQueue({ tracks: [storedTrack("a")], start: 0 });
   vi.advanceTimersByTime(1000);
   before.clearQueue();
   vi.advanceTimersByTime(1000);
@@ -549,7 +565,7 @@ test("replaying the same track after reload via playQueue or jumpTo loads audio 
   );
 
   const afterPlayQueue = await reload(storage);
-  afterPlayQueue.playQueue([track("a", "A"), track("b", "B")], 0);
+  afterPlayQueue.playQueue({ tracks: [track("a", "A"), track("b", "B")], start: 0 });
   await flushMicrotasks();
 
   expect(created).toHaveLength(1);
@@ -586,7 +602,7 @@ test("offline play replaces an already-loaded network source for the same track"
   vi.stubGlobal("caches", { open: async () => ({ match: async () => cached }) });
   const reloaded = await reload(memoryStorage());
   const current = track("a", "A");
-  reloaded.playQueue([current, track("b", "B")], 0);
+  reloaded.playQueue({ tracks: [current, track("b", "B")], start: 0 });
   await vi.waitFor(() => expect(created[0]?.src).toContain("/stream/a"));
 
   cached = new Response("audio", { headers: { "content-type": "audio/flac" } });
@@ -638,7 +654,7 @@ test("mediaSession position state forwards the active playbackRate", async () =>
   );
 
   const reloaded = await reload(memoryStorage());
-  reloaded.playQueue([track("a", "A")], 0);
+  reloaded.playQueue({ tracks: [track("a", "A")], start: 0 });
   reloaded.setRate(1.5);
   reloaded.seekTo(0.4);
 
@@ -649,7 +665,7 @@ test("persisted queue drops heavy fields like tags and path", async () => {
   vi.useFakeTimers();
   const storage = memoryStorage();
   const before = await reload(storage);
-  before.playQueue([track("a", "A")], 0);
+  before.playQueue({ tracks: [track("a", "A")], start: 0 });
   vi.advanceTimersByTime(1000);
 
   const saved = storage.getItem(QueueKey);
@@ -665,7 +681,7 @@ test("persisted queue drops heavy fields like tags and path", async () => {
 
 test("snapshotQueue and restoreQueue undo a cleared queue", async () => {
   const reloaded = await reload(memoryStorage());
-  reloaded.playQueue([track("a", "A"), track("b", "B")], 1);
+  reloaded.playQueue({ tracks: [track("a", "A"), track("b", "B")], start: 1 });
   reloaded.seekTo(12);
   const snapshot = reloaded.snapshotQueue();
 
@@ -683,7 +699,7 @@ const oneMinute = Schema.decodeUnknownSync(SleepMinutes)(1);
 test("the deadline pauses the current queue once, without resetting its position", async () => {
   vi.useFakeTimers();
   const { player, playQueue, seekTo, armTimedSleepTimer, next } = await reload(memoryStorage());
-  playQueue([track("a", "A"), track("b", "B")], 0);
+  playQueue({ tracks: [track("a", "A"), track("b", "B")], start: 0 });
   seekTo(0.25);
   armTimedSleepTimer(oneMinute);
 
@@ -728,7 +744,7 @@ test.each(["off", "one"])(
     const before = await reload(storage);
     before.armTrackEndSleepTimer();
     const after = await reload(storage);
-    after.playQueue([track("a", "A"), track("b", "B"), track("c", "C")], 0);
+    after.playQueue({ tracks: [track("a", "A"), track("b", "B"), track("c", "C")], start: 0 });
     if (repeat === "one") {
       after.cycleRepeat();
       after.cycleRepeat();
@@ -749,7 +765,7 @@ test("cancelling or replacing the deadline prevents the old wakeup from pausing 
   vi.useFakeTimers();
   const storage = memoryStorage();
   const playerModule = await reload(storage);
-  playerModule.playQueue([track("a", "A"), track("b", "B")], 0);
+  playerModule.playQueue({ tracks: [track("a", "A"), track("b", "B")], start: 0 });
   playerModule.armTimedSleepTimer(oneMinute);
   playerModule.armTrackEndSleepTimer();
   vi.advanceTimersByTime(60_000);
@@ -774,7 +790,7 @@ test("a seek-induced ended event does not consume the next natural end", async (
     },
   );
   const controller = await reload(memoryStorage());
-  controller.playQueue([track("a", "A"), track("b", "B")], 0);
+  controller.playQueue({ tracks: [track("a", "A"), track("b", "B")], start: 0 });
   await flushMicrotasks();
   const audio = elements[0];
   if (audio === undefined) throw new Error("Expected player audio");
@@ -806,7 +822,7 @@ test("the timer still pauses playback when access to local storage is denied", a
   });
   vi.resetModules();
   const controller = await import("./player.ts");
-  controller.playQueue([track("a", "A"), track("b", "B")], 0);
+  controller.playQueue({ tracks: [track("a", "A"), track("b", "B")], start: 0 });
   controller.armTimedSleepTimer(oneMinute);
   vi.advanceTimersByTime(60_000);
   expect(controller.player.sleepTimer().mode).toBe("off");
@@ -819,7 +835,7 @@ test("expiry during source loading leaves the player paused and able to resume e
   vi.stubGlobal("Audio", FakeAudio);
   const controller = await reload(memoryStorage());
   controller.armTimedSleepTimer(oneMinute);
-  controller.playQueue([track("a", "A"), track("b", "B")], 0);
+  controller.playQueue({ tracks: [track("a", "A"), track("b", "B")], start: 0 });
   expect(controller.player.status()).toBe("loading");
 
   vi.advanceTimersByTime(60_000);
@@ -882,7 +898,7 @@ test("volume boost extends range to 200%, drives a GainNode, and clamps when dis
   expect(controller.player.volume()).toBe(1);
   expect(contexts).toHaveLength(0);
 
-  controller.playQueue([track("a", "A")], 0);
+  controller.playQueue({ tracks: [track("a", "A")], start: 0 });
   await flushMicrotasks();
   const audio = elements.at(-1);
   expect(audio?.volume).toBe(1);
@@ -951,7 +967,7 @@ test("volume boost degrades cleanly when AudioContext is missing or fails", asyn
   vi.stubGlobal("AudioContext", BrokenAudioContext);
   const storage = memoryStorage();
   const controller = await reload(storage);
-  controller.playQueue([track("a", "A")], 0);
+  controller.playQueue({ tracks: [track("a", "A")], start: 0 });
   await flushMicrotasks();
   controller.setVolumeBoost(true);
   controller.setVolume(1.6);
@@ -960,7 +976,7 @@ test("volume boost degrades cleanly when AudioContext is missing or fails", asyn
 
   vi.stubGlobal("AudioContext", undefined);
   const withoutWebAudio = await reload(storage);
-  withoutWebAudio.playQueue([track("a", "A")], 0);
+  withoutWebAudio.playQueue({ tracks: [track("a", "A")], start: 0 });
   await flushMicrotasks();
   expect(elements.at(-1)?.volume).toBe(1);
 });
@@ -1005,7 +1021,7 @@ test("equalizer drives 10 biquad filters, bypasses to 0 dB when off, and persist
   const storage = memoryStorage();
   const controller = await reload(storage);
 
-  controller.playQueue([track("a", "A")], 0);
+  controller.playQueue({ tracks: [track("a", "A")], start: 0 });
   await flushMicrotasks();
   expect(contexts).toHaveLength(0);
 
@@ -1056,7 +1072,7 @@ test("gapless preloads the next track on a standby deck and hands off synchronou
 
   const a = { ...track("a", "A"), durationMs: 30_000 };
   const b = { ...track("b", "B"), durationMs: 30_000 };
-  controller.playQueue([a, b], 0);
+  controller.playQueue({ tracks: [a, b], start: 0 });
   await flushMicrotasks();
   expect(elements).toHaveLength(1);
   const firstDeck = elements[0];
@@ -1141,7 +1157,7 @@ test("crossfade ramps outgoing and incoming deck gains bounded by remaining/rate
     const a = { ...track("a", "A"), durationMs: 30_000 };
     const b = { ...track("b", "B"), durationMs: 30_000 };
     const c = { ...track("c", "C"), durationMs: 30_000 };
-    controller.playQueue([a, b, c], 0);
+    controller.playQueue({ tracks: [a, b, c], start: 0 });
     await flushMicrotasks();
 
     const firstDeck = elements[0];
@@ -1215,7 +1231,7 @@ test("preload is skipped on repeat-one and track-end sleep timer, and fallback c
     };
     controller.setNormalization(true);
     controller.setCrossfadeSeconds(2);
-    controller.playQueue([a, b], 0);
+    controller.playQueue({ tracks: [a, b], start: 0 });
     await flushMicrotasks();
 
     const firstDeck = elements[0];
@@ -1282,7 +1298,7 @@ test("loudness normalization applies EBU R128 deck gain toward -14 LUFS and pers
     expect(controller.player.normalization()).toBe(false);
 
     const loudTrack: Track = { ...track("loud", "Loud"), loudnessLufs: -8, loudnessPeakDb: -0.5 };
-    controller.playQueue([loudTrack], 0);
+    controller.playQueue({ tracks: [loudTrack], start: 0 });
     await flushMicrotasks();
     expect(gains).toHaveLength(0);
 
@@ -1321,7 +1337,7 @@ test("autoplay appends fresh similar tracks once the last track plays", async ()
   vi.stubGlobal("fetch", similar.fetchStub);
   vi.stubGlobal("Audio", FakeAudio);
   const reloaded = await reload(memoryStorage());
-  reloaded.playQueue([track("a", "A")], 0);
+  reloaded.playQueue({ tracks: [track("a", "A")], start: 0 });
   await vi.waitFor(() => expect(ids(reloaded.player.queue())).toEqual(["a", "s1", "s2"]));
   expect(similar.requested.filter((url) => url.includes("/similar"))).toHaveLength(1);
   expect(reloaded.player.current()?.id).toBe("a");
@@ -1335,10 +1351,10 @@ test("autoplay stays silent when disabled or repeating", async () => {
   const reloaded = await reload(storage);
   reloaded.setAutoplay(false);
   expect(storage.getItem("sonar.player.autoplay")).toBe("false");
-  reloaded.playQueue([track("a", "A")], 0);
+  reloaded.playQueue({ tracks: [track("a", "A")], start: 0 });
   reloaded.cycleRepeat();
   reloaded.setAutoplay(true);
-  reloaded.playQueue([track("b", "B")], 0);
+  reloaded.playQueue({ tracks: [track("b", "B")], start: 0 });
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(similar.requested.filter((url) => url.includes("/similar"))).toHaveLength(0);
   expect(ids(reloaded.player.queue())).toEqual(["b"]);
@@ -1360,7 +1376,7 @@ test("autoplay walks back through earlier seeds when the current one brings noth
   });
   vi.stubGlobal("Audio", FakeAudio);
   const reloaded = await reload(memoryStorage());
-  reloaded.playQueue([track("a", "A"), track("b", "B")], 1);
+  reloaded.playQueue({ tracks: [track("a", "A"), track("b", "B")], start: 1 });
   await vi.waitFor(() => expect(ids(reloaded.player.queue())).toEqual(["a", "b", "s1"]));
   expect(similarRequests(requested)).toEqual(["b/similar?limit=20", "a/similar?limit=20"]);
 });
@@ -1373,7 +1389,7 @@ test("autoplay does not retry after a network failure until the queue changes", 
   });
   vi.stubGlobal("Audio", FakeAudio);
   const reloaded = await reload(memoryStorage());
-  reloaded.playQueue([track("a", "A")], 0);
+  reloaded.playQueue({ tracks: [track("a", "A")], start: 0 });
   await vi.waitFor(() => expect(similarRequests(requested)).toHaveLength(1));
   reloaded.seekTo(1);
   reloaded.setVolume(0.4);
@@ -1399,7 +1415,7 @@ test("autoplay drops a late answer once repeat was turned on", async () => {
   );
   vi.stubGlobal("Audio", FakeAudio);
   const reloaded = await reload(memoryStorage());
-  reloaded.playQueue([track("a", "A")], 0);
+  reloaded.playQueue({ tracks: [track("a", "A")], start: 0 });
   await vi.waitFor(() => expect(asked).toBe(true));
   reloaded.cycleRepeat();
   answer(
@@ -1466,7 +1482,7 @@ test("preload populates sonar-preload-v1, resolves preload before offline before
   const storage = memoryStorage();
   const reloaded = await reload(storage);
   reloaded.setPreloadAhead({ unit: "tracks", value: 2 });
-  reloaded.playQueue([track("a", "A"), track("b", "B"), track("c", "C")], 0);
+  reloaded.playQueue({ tracks: [track("a", "A"), track("b", "B"), track("c", "C")], start: 0 });
 
   await vi.waitFor(() => {
     const preloadBucket = buckets.get("sonar-preload-v1");
@@ -1547,7 +1563,7 @@ test("offline failover switches to local blob preserving position, pauses when a
   const storage = memoryStorage();
   const reloaded = await reload(storage);
   reloaded.setPreloadAhead({ unit: "tracks", value: 0 });
-  reloaded.playQueue([track("a", "A"), track("b", "B")], 0);
+  reloaded.playQueue({ tracks: [track("a", "A"), track("b", "B")], start: 0 });
   await vi.waitFor(() => expect(created[0]?.src).toContain("/stream/a"));
 
   const audio = created[0];
@@ -1654,7 +1670,7 @@ test("fully buffered track stays on source on offline, partial waiting fails ove
   const storage = memoryStorage();
   const reloaded = await reload(storage);
   reloaded.setPreloadAhead({ unit: "tracks", value: 0 });
-  reloaded.playQueue([track("a", "A"), track("b", "B")], 0);
+  reloaded.playQueue({ tracks: [track("a", "A"), track("b", "B")], start: 0 });
   await vi.waitFor(() => expect(created[0]?.src).toContain("/stream/a"));
 
   const audio = created[0];
@@ -1665,7 +1681,7 @@ test("fully buffered track stays on source on offline, partial waiting fails ove
   audio.emit("timeupdate");
   await vi.waitFor(() => expect(scrobbles).toHaveLength(1));
 
-  reloaded.playQueue([track("a", "A"), track("b", "B")], 0);
+  reloaded.playQueue({ tracks: [track("a", "A"), track("b", "B")], start: 0 });
   await vi.waitFor(() => expect(audio.src).toContain("/stream/a"));
   audio.duration = 100;
   audio.currentTime = 60;

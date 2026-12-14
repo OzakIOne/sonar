@@ -77,7 +77,15 @@ const formatSeen = (iso: string): string => {
   return new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" }).format(date);
 };
 
-const errorList = <Msg>(h: Html.H<Msg>, id: string, errors: ReadonlyArray<string>) =>
+const errorList = <Msg>({
+  h,
+  id,
+  errors,
+}: {
+  readonly h: Html.H<Msg>;
+  readonly id: string;
+  readonly errors: ReadonlyArray<string>;
+}) =>
   errors.length > 0 &&
   h.ul
     .class("field-error")
@@ -348,7 +356,7 @@ const FamilyAccountRowNoDeps = Html.component({
             .class("btn btn-ghost btn-sm")
             .on("click", FamilyAccountMessage.ClickedCancel())
             .children(t("family.cancel")),
-          errorList(h, ids.renameError, renameErrors),
+          errorList({ h, id: ids.renameError, errors: renameErrors }),
         );
 
     const resetField = ResetPasswordValidation.validate(model.reset).fields.password;
@@ -392,7 +400,7 @@ const FamilyAccountRowNoDeps = Html.component({
             .on("click", FamilyAccountMessage.ClickedCancel())
             .children(t("family.cancel")),
           h.small.class("muted").attr("id", ids.resetHint).children(t("family.reset.hint")),
-          errorList(h, ids.resetError, resetErrors),
+          errorList({ h, id: ids.resetError, errors: resetErrors }),
         );
 
     return h.li.class("family-item").children(
@@ -540,7 +548,7 @@ const SettingsFamilyNoDeps = Html.component({
           .disabled(creating)
           .on("input", ({ value }) => SettingsFamilyMessage.UpdatedField({ name, value }))
           .on("blur", () => SettingsFamilyMessage.BlurredField({ name })),
-        errorList(h, createIds[name].error, errors),
+        errorList({ h, id: createIds[name].error, errors }),
       );
     };
     const passwordField = fields.password;
@@ -605,7 +613,7 @@ const SettingsFamilyNoDeps = Html.component({
                 SettingsFamilyMessage.UpdatedPassword({ value: Redacted.make(value) }),
               )
               .on("blur", () => SettingsFamilyMessage.BlurredField({ name: "password" })),
-            errorList(h, createIds.password.error, passwordErrors),
+            errorList({ h, id: createIds.password.error, errors: passwordErrors }),
           ),
           h.div.class("actions").children(
             h.button

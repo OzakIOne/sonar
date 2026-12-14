@@ -39,7 +39,8 @@ class RunPluginAction extends Command.Service<RunPluginAction>()("sonar/web/RunP
               ),
             );
       const response = yield* Effect.tryPromise({
-        try: () => api.plugins.action(args.pluginId, args.action, parsed),
+        try: () =>
+          api.plugins.action({ pluginId: args.pluginId, action: args.action, input: parsed }),
         catch: apiFailure,
       });
       return PluginDetailPageMessage.SucceededRunAction({

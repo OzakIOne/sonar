@@ -30,21 +30,21 @@ describe("rule-autocomplete", () => {
   });
 
   it("suggests matching facets and tags by facet, name, or alias", () => {
-    const facetSuggestions = suggestRuleCompletions("gen", sampleTags);
+    const facetSuggestions = suggestRuleCompletions({ rule: "gen", tags: sampleTags });
     expect(facetSuggestions.some((item) => item.label === "genre:")).toBe(true);
 
-    const genreTags = suggestRuleCompletions("genre:", sampleTags);
+    const genreTags = suggestRuleCompletions({ rule: "genre:", tags: sampleTags });
     expect(genreTags.map((item) => item.detail)).toEqual(["genre:rap-fr", "genre:r-b"]);
 
-    const aliasMatch = suggestRuleCompletions("genre:rnb", sampleTags);
+    const aliasMatch = suggestRuleCompletions({ rule: "genre:rnb", tags: sampleTags });
     expect(aliasMatch.map((item) => item.label)).toEqual(["R&B"]);
 
-    const negated = suggestRuleCompletions("-mood:noc", sampleTags);
+    const negated = suggestRuleCompletions({ rule: "-mood:noc", tags: sampleTags });
     expect(negated[0]?.insert).toBe("-mood:nocturne ");
   });
 
   it("applies completion cleanly replacing only the active token", () => {
-    const [suggestion] = suggestRuleCompletions("energie>=4 genre:ra", sampleTags);
+    const [suggestion] = suggestRuleCompletions({ rule: "energie>=4 genre:ra", tags: sampleTags });
     expect(suggestion).toBeDefined();
     if (suggestion !== undefined) {
       expect(applyRuleCompletion("energie>=4 genre:ra", suggestion)).toBe(

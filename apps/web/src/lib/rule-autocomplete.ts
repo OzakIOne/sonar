@@ -186,11 +186,15 @@ const activeTokenOf = (rule: string): { readonly prefix: string; readonly token:
   return { prefix: rule.slice(0, lastSpace + 1), token: rule.slice(lastSpace + 1) };
 };
 
-export const suggestRuleCompletions = (
-  rule: string,
-  tags: ReadonlyArray<AutocompleteTag>,
+export const suggestRuleCompletions = ({
+  rule,
+  tags,
   limit = 8,
-): ReadonlyArray<RuleSuggestion> => {
+}: {
+  readonly rule: string;
+  readonly tags: ReadonlyArray<AutocompleteTag>;
+  readonly limit?: number | undefined;
+}): ReadonlyArray<RuleSuggestion> => {
   const { token } = activeTokenOf(rule);
   const negated = token.startsWith("-");
   const body = negated ? token.slice(1) : token;

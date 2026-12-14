@@ -23,7 +23,11 @@ describe("sse parser", () => {
     });
     const frames: Array<SseFrame> = [];
     const controller = new AbortController();
-    await consumeSseStream(stream, controller.signal, (frame) => frames.push(frame));
+    await consumeSseStream({
+      body: stream,
+      signal: controller.signal,
+      onFrame: (frame) => frames.push(frame),
+    });
     expect(frames).toEqual([
       { event: "ping", data: '{"n":1}' },
       { event: "pong", data: "ok" },

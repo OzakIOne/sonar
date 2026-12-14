@@ -105,7 +105,15 @@ const fieldIds = {
   password: { input: "login-password", error: "login-password-error" },
 } as const;
 
-const errorList = <Msg>(h: Html.H<Msg>, id: string, errors: ReadonlyArray<string>) =>
+const errorList = <Msg>({
+  h,
+  id,
+  errors,
+}: {
+  readonly h: Html.H<Msg>;
+  readonly id: string;
+  readonly errors: ReadonlyArray<string>;
+}) =>
   h.ul
     .class("field-error")
     .attr("id", id)
@@ -214,7 +222,7 @@ const LoginPageNoDeps = LoginPageDef.make({
                       )
                       .on("blur", () => LoginPageMessage.BlurredField({ field: "username" })),
                     usernameErrors.length > 0 &&
-                      errorList(h, fieldIds.username.error, usernameErrors),
+                      errorList({ h, id: fieldIds.username.error, errors: usernameErrors }),
                   ),
                   h.div.class("login-field").children(
                     h.label.attr("for", fieldIds.password.input).children(t("auth.password")),
@@ -236,7 +244,7 @@ const LoginPageNoDeps = LoginPageDef.make({
                       )
                       .on("blur", () => LoginPageMessage.BlurredField({ field: "password" })),
                     passwordErrors.length > 0 &&
-                      errorList(h, fieldIds.password.error, passwordErrors),
+                      errorList({ h, id: fieldIds.password.error, errors: passwordErrors }),
                   ),
                   serverErrorShown &&
                     h.p

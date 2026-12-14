@@ -252,9 +252,9 @@ test("omits the plugin action input when there is nothing to send", async () => 
   const client = createClient({ baseUrl: "http://server", fetch: fake.fetch });
   await client.auth.login({ username: "owner", password: "pw" });
 
-  await client.plugins.action("echo", "echo");
+  await client.plugins.action({ pluginId: "echo", action: "echo" });
   expect(fake.calls[1]?.body).toBe("{}");
 
-  await client.plugins.action("echo", "echo", { hello: "world" });
+  await client.plugins.action({ pluginId: "echo", action: "echo", input: { hello: "world" } });
   expect(fake.calls[2]?.body).toBe(JSON.stringify({ input: { hello: "world" } }));
 });

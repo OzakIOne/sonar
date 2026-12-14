@@ -194,15 +194,19 @@ const searchOf = (filters: TrackFilters) => ({
   tagId: filters.tagId,
 });
 
-const patchFilters = (
-  props: typeof LibraryPageProps.Type,
-  patch: {
+const patchFilters = ({
+  props,
+  patch,
+  history,
+}: {
+  readonly props: typeof LibraryPageProps.Type;
+  readonly patch: {
     readonly q?: string | undefined;
     readonly sort?: string | undefined;
     readonly tagId?: string | undefined;
-  },
-  history: "push" | "replace",
-) =>
+  };
+  readonly history: "push" | "replace";
+}) =>
   Router.patchSearch(
     AppRoute,
     AppRoute.Library({ search: { ...searchOf(filtersOf(props)), ...patch } }),
@@ -263,13 +267,13 @@ const LibraryPageNoDeps = Html.component({
   update: {
     UpdatedQuery: ($, { query, composing }) =>
       $.evolve({ query, composing, lastPropQuery: trimmed($.props.q) ?? "" }).run(
-        patchFilters($.props, { q: trimmed(query) }, "replace"),
+        patchFilters({ props: $.props, patch: { q: trimmed(query) }, history: "replace" }),
       ),
     CompletedSearchComposition: ($, { query }) =>
       query === effectiveQuery($.model, $.props)
         ? $.evolve({ composing: false })
         : $.evolve({ query, composing: false, lastPropQuery: trimmed($.props.q) ?? "" }).run(
-            patchFilters($.props, { q: trimmed(query) }, "replace"),
+            patchFilters({ props: $.props, patch: { q: trimmed(query) }, history: "replace" }),
           ),
     PressedSearchEnter: ($, { composing }) => $.evolve({ composingEnter: composing }),
     ReleasedSearchEnter: ($) => $.evolve({ composingEnter: false }),
@@ -281,7 +285,7 @@ const LibraryPageNoDeps = Html.component({
         query === effectiveQuery($.model, $.props)
           ? $.set($.model)
           : $.evolve({ query, lastPropQuery: trimmed($.props.q) ?? "" }).run(
-              patchFilters($.props, { q: trimmed(query) }, "replace"),
+              patchFilters({ props: $.props, patch: { q: trimmed(query) }, history: "replace" }),
             );
       return scope === undefined || trimmed(query) === undefined
         ? step
@@ -296,7 +300,7 @@ const LibraryPageNoDeps = Html.component({
       )
         return $.model;
       return $.evolve({ query, lastPropQuery: trimmed($.props.q) ?? "" })
-        .run(patchFilters($.props, { q: trimmed(query) }, "push"))
+        .run(patchFilters({ props: $.props, patch: { q: trimmed(query) }, history: "push" }))
         .run(UpdateRecentSearches.make({ scope, action: { _tag: "Record", term: query } }));
     },
     ClickedClearRecentSearches: ($) => {
@@ -322,14 +326,15 @@ const LibraryPageNoDeps = Html.component({
           }),
     FailedClearRecentSearches: ($, { version }) =>
       $.props.scope?.version !== version ? $.model : $.evolve({ clearRecentSearchesFailed: true }),
-    SelectedSort: ($, { sort }) => $.run(patchFilters($.props, { sort }, "push")),
+    SelectedSort: ($, { sort }) =>
+      $.run(patchFilters({ props: $.props, patch: { sort }, history: "push" })),
     UpdatedTagFilterQuery: ($, { query }) =>
       $.evolve({ tagFilterQuery: query, tagFilterOpen: true }),
     FocusedTagFilter: ($) => $.evolve({ tagFilterOpen: true }),
     BlurredTagFilter: ($) => $.evolve({ tagFilterOpen: false }),
     SelectedTagFilter: ($, { tagId }) =>
       $.evolve({ tagFilterQuery: "", tagFilterOpen: false }).run(
-        patchFilters($.props, { tagId: trimmed(tagId) }, "push"),
+        patchFilters({ props: $.props, patch: { tagId: trimmed(tagId) }, history: "push" }),
       ),
     ClickedClearFilters: ($) =>
       $.evolve({
@@ -337,7 +342,13 @@ const LibraryPageNoDeps = Html.component({
         lastPropQuery: trimmed($.props.q) ?? "",
         tagFilterQuery: "",
         tagFilterOpen: false,
-      }).run(patchFilters($.props, { q: undefined, tagId: undefined }, "push")),
+      }).run(
+        patchFilters({
+          props: $.props,
+          patch: { q: undefined, tagId: undefined },
+          history: "push",
+        }),
+      ),
     SyncedPropQuery: ($) => $.evolve({ lastPropQuery: trimmed($.props.q) ?? "" }),
     ClickedLoadMore: ($) =>
       moreTag($.queries.tracks) === "Available" ? $.loadMore("tracks") : $.reset("tracks"),

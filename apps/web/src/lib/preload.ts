@@ -107,11 +107,15 @@ export const createPreloadCache = (overrides?: Partial<PreloadCacheDeps>): Prelo
     }
   };
 
-  const evictToBudget = async (
-    cache: PreloadCacheBucket,
-    protectedKeys: ReadonlySet<string>,
-    maxEntries: number,
-  ): Promise<void> => {
+  const evictToBudget = async ({
+    cache,
+    protectedKeys,
+    maxEntries,
+  }: {
+    readonly cache: PreloadCacheBucket;
+    readonly protectedKeys: ReadonlySet<string>;
+    readonly maxEntries: number;
+  }): Promise<void> => {
     await syncKeysFromCache(cache);
     while (insertionOrder.length > maxEntries) {
       const victimIndex = insertionOrder.findIndex((key) => !protectedKeys.has(key));
@@ -142,7 +146,7 @@ export const createPreloadCache = (overrides?: Partial<PreloadCacheDeps>): Prelo
 
     const desiredKeys = new Set(tracks.map((track) => trackUrl(track.id)));
     const budget = tracks.length + EXTRA_BUDGET_ENTRIES;
-    await evictToBudget(cache, desiredKeys, budget);
+    await evictToBudget({ cache, protectedKeys: desiredKeys, maxEntries: budget });
     if (token !== generation || deps.isLocked()) return;
 
     for (const track of tracks) {
@@ -187,7 +191,7 @@ export const createPreloadCache = (overrides?: Partial<PreloadCacheDeps>): Prelo
       try {
         await cache.put(key, stored);
         recordKey(key);
-        await evictToBudget(cache, desiredKeys, budget);
+        await evictToBudget({ cache, protectedKeys: desiredKeys, maxEntries: budget });
       } catch (error) {
         if (isQuotaError(error)) {
           const oldest = insertionOrder.find((entry) => !desiredKeys.has(entry));

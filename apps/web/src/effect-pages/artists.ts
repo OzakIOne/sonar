@@ -109,11 +109,15 @@ const artistsMoreOf = (result: ArtistsResult): "End" | "Available" | "Loading" |
 
 const frCollator = new Intl.Collator("fr", { sensitivity: "base" });
 
-const visibleArtistsOf = (
-  artists: ReadonlyArray<Artist>,
-  filter: string,
-  sort: ArtistSort,
-): ReadonlyArray<Artist> => {
+const visibleArtistsOf = ({
+  artists,
+  filter,
+  sort,
+}: {
+  readonly artists: ReadonlyArray<Artist>;
+  readonly filter: string;
+  readonly sort: ArtistSort;
+}): ReadonlyArray<Artist> => {
   const matches = createTextMatcher(filter);
   const filtered =
     filter.trim().length === 0 ? artists : artists.filter((artist) => matches(artist.name));
@@ -163,21 +167,21 @@ const ArtistsPageNoDeps = Html.component({
   }),
   update: {
     PressedNext: ($) => {
-      const total = visibleArtistsOf(
-        artistsOf($.queries.artists),
-        $.model.filter,
-        $.model.sort,
-      ).length;
+      const total = visibleArtistsOf({
+        artists: artistsOf($.queries.artists),
+        filter: $.model.filter,
+        sort: $.model.sort,
+      }).length;
       if (total === 0) return $.model;
       const selected = $.model.selected < 0 ? 0 : Math.min(total - 1, $.model.selected + 1);
       return $.evolve({ selected, focusRequested: true });
     },
     PressedPrevious: ($) => {
-      const total = visibleArtistsOf(
-        artistsOf($.queries.artists),
-        $.model.filter,
-        $.model.sort,
-      ).length;
+      const total = visibleArtistsOf({
+        artists: artistsOf($.queries.artists),
+        filter: $.model.filter,
+        sort: $.model.sort,
+      }).length;
       if (total === 0) return $.model;
       const selected = $.model.selected < 0 ? total - 1 : Math.max(0, $.model.selected - 1);
       return $.evolve({ selected, focusRequested: true });
@@ -185,7 +189,11 @@ const ArtistsPageNoDeps = Html.component({
     FocusedTile: ($, { index }) => $.evolve({ selected: index }),
     CompletedFocusTile: ($) => $.evolve({ focusRequested: false }),
     PressedOpenSelected: ($) => {
-      const visible = visibleArtistsOf(artistsOf($.queries.artists), $.model.filter, $.model.sort);
+      const visible = visibleArtistsOf({
+        artists: artistsOf($.queries.artists),
+        filter: $.model.filter,
+        sort: $.model.sort,
+      });
       const artist = visible[$.model.selected];
       if (artist === undefined) return $.model;
       return $.run(
@@ -226,7 +234,7 @@ const ArtistsPageNoDeps = Html.component({
   view: (h, model) => {
     const result = h.queries.artists;
     const artists = artistsOf(result);
-    const visible = visibleArtistsOf(artists, model.filter, model.sort);
+    const visible = visibleArtistsOf({ artists, filter: model.filter, sort: model.sort });
     return h.section(
       PageHead(h, {
         title: t("artists.title"),

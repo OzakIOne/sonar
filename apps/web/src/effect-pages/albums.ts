@@ -113,11 +113,15 @@ const frCollator = new Intl.Collator("fr", { sensitivity: "base" });
 const albumArtistText = (album: Album): string =>
   album.artists.map((artist) => artist.name).join(" ");
 
-const visibleAlbumsOf = (
-  albums: ReadonlyArray<Album>,
-  filter: string,
-  sort: AlbumSort,
-): ReadonlyArray<Album> => {
+const visibleAlbumsOf = ({
+  albums,
+  filter,
+  sort,
+}: {
+  readonly albums: ReadonlyArray<Album>;
+  readonly filter: string;
+  readonly sort: AlbumSort;
+}): ReadonlyArray<Album> => {
   const matches = createTextMatcher(filter);
   const filtered =
     filter.trim().length === 0
@@ -185,21 +189,21 @@ const AlbumsPageNoDeps = Html.component({
   }),
   update: {
     PressedNext: ($) => {
-      const total = visibleAlbumsOf(
-        albumsOf($.queries.albums),
-        $.model.filter,
-        $.model.sort,
-      ).length;
+      const total = visibleAlbumsOf({
+        albums: albumsOf($.queries.albums),
+        filter: $.model.filter,
+        sort: $.model.sort,
+      }).length;
       if (total === 0) return $.model;
       const selected = $.model.selected < 0 ? 0 : Math.min(total - 1, $.model.selected + 1);
       return $.evolve({ selected, focusRequested: true });
     },
     PressedPrevious: ($) => {
-      const total = visibleAlbumsOf(
-        albumsOf($.queries.albums),
-        $.model.filter,
-        $.model.sort,
-      ).length;
+      const total = visibleAlbumsOf({
+        albums: albumsOf($.queries.albums),
+        filter: $.model.filter,
+        sort: $.model.sort,
+      }).length;
       if (total === 0) return $.model;
       const selected = $.model.selected < 0 ? total - 1 : Math.max(0, $.model.selected - 1);
       return $.evolve({ selected, focusRequested: true });
@@ -207,7 +211,11 @@ const AlbumsPageNoDeps = Html.component({
     FocusedTile: ($, { index }) => $.evolve({ selected: index }),
     CompletedFocusTile: ($) => $.evolve({ focusRequested: false }),
     PressedOpenSelected: ($) => {
-      const visible = visibleAlbumsOf(albumsOf($.queries.albums), $.model.filter, $.model.sort);
+      const visible = visibleAlbumsOf({
+        albums: albumsOf($.queries.albums),
+        filter: $.model.filter,
+        sort: $.model.sort,
+      });
       const album = visible[$.model.selected];
       if (album === undefined) return $.model;
       return $.run(
@@ -259,7 +267,7 @@ const AlbumsPageNoDeps = Html.component({
   view: (h, model) => {
     const result = h.queries.albums;
     const albums = albumsOf(result);
-    const visible = visibleAlbumsOf(albums, model.filter, model.sort);
+    const visible = visibleAlbumsOf({ albums, filter: model.filter, sort: model.sort });
     return h.section(
       PageHead(h, {
         title: t("albums.title"),

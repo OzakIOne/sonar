@@ -147,7 +147,10 @@ describe("trackNotifications", () => {
     expect(store.get("sonar.player.track-notifications")).toBe("true");
     expect(trackNotifications.state()).toEqual({ enabled: true, permission: "granted" });
 
-    playQueue([sampleTrack("a", "Aube", "cov-1"), sampleTrack("b", "Brume", null)], 0);
+    playQueue({
+      tracks: [sampleTrack("a", "Aube", "cov-1"), sampleTrack("b", "Brume", null)],
+      start: 0,
+    });
     expect(mock.sent).toHaveLength(1);
     expect(mock.sent[0]?.title).toBe("Aube");
     expect(mock.sent[0]?.options).toMatchObject({
@@ -164,7 +167,7 @@ describe("trackNotifications", () => {
 
     disableTrackNotifications();
     expect(store.get("sonar.player.track-notifications")).toBeUndefined();
-    playQueue([sampleTrack("c", "Crépuscule")], 0);
+    playQueue({ tracks: [sampleTrack("c", "Crépuscule")], start: 0 });
     expect(mock.sent).toHaveLength(2);
   });
 
@@ -195,7 +198,7 @@ describe("trackNotifications", () => {
     const mock = installNotificationMock({ permission: "granted" });
     await enableTrackNotifications();
     const a = sampleTrack("a", "Aube");
-    playQueue([a], 0);
+    playQueue({ tracks: [a], start: 0 });
     expect(mock.sent).toHaveLength(1);
 
     while (player.repeat() !== "one") cycleRepeat();

@@ -524,7 +524,7 @@ export const RuleEditor = RuleEditorDef.make({
       : [];
     const suggestions =
       model.mode !== "manual" && model.rule.trim().length > 0
-        ? suggestRuleCompletions(model.rule, availableTags)
+        ? suggestRuleCompletions({ rule: model.rule, tags: availableTags })
         : [];
     const missingTags =
       model.mode !== "manual" && AsyncResult.isSuccess(h.queries.tags)

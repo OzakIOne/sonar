@@ -35,7 +35,7 @@ class ResetListeningStats extends Command.Service<ResetListeningStats>()(
   },
 ) {
   static readonly layer = this.toLayer(() =>
-    fetchFailure(() => api.plugins.action("listening-stats", "reset")).pipe(
+    fetchFailure(() => api.plugins.action({ pluginId: "listening-stats", action: "reset" })).pipe(
       Effect.match({
         onSuccess: () => ListeningStatsMessage.CompletedReset(),
         onFailure: () => ListeningStatsMessage.FailedReset(),

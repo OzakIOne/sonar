@@ -306,7 +306,15 @@ const queueIndexOf = (state: PlayerState): number => state.order[state.cursor] ?
 const currentOf = (state: PlayerState): CompactTrack | null =>
   state.queue[queueIndexOf(state)] ?? null;
 
-const at = (state: PlayerState, order: ReadonlyArray<number>, cursor: number): PlayerState => ({
+const at = ({
+  state,
+  order,
+  cursor,
+}: {
+  readonly state: PlayerState;
+  readonly order: ReadonlyArray<number>;
+  readonly cursor: number;
+}): PlayerState => ({
   ...state,
   order,
   cursor,
@@ -546,7 +554,7 @@ const playElement = (): void => {
   dsp.resume();
   const track = currentOf(read());
   if (awaitingSource && track !== null) {
-    load(track, read().position);
+    load({ track, startAt: read().position });
     return;
   }
   if (pendingLoad) return;
@@ -561,7 +569,7 @@ const restart = (): void => {
   if (current === null) return;
   recordPosition(0);
   if (awaitingSource || activeDeck === undefined) {
-    load(current, 0);
+    load({ track: current, startAt: 0 });
     return;
   }
   if (pendingLoad) return;
@@ -666,10 +674,10 @@ export const advance = (): AdvanceResult => {
       standbyDeck.ready &&
       outgoingDeck === undefined
     ) {
-      promoteStandby(target, cursor, 0);
+      promoteStandby({ nextTrack: target, nextCursor: cursor, fadeDuration: 0 });
       return "changed";
     }
-    write((current) => at(current, current.order, cursor));
+    write((current) => at({ state: current, order: current.order, cursor }));
     if ((currentOf(read())?.id ?? null) === before) {
       restart();
       return "restart";
@@ -766,7 +774,7 @@ const restartOfflineLoop = (): void => {
     playElement();
     return;
   }
-  load(current, 0);
+  load({ track: current, startAt: 0 });
 };
 
 let failoverInFlight = false;
@@ -1040,11 +1048,15 @@ const preloadNext = (track: CompactTrack): void => {
     });
 };
 
-const promoteStandby = (
-  nextTrack: CompactTrack,
-  nextCursor: number,
-  fadeDuration: number,
-): void => {
+const promoteStandby = ({
+  nextTrack,
+  nextCursor,
+  fadeDuration,
+}: {
+  readonly nextTrack: CompactTrack;
+  readonly nextCursor: number;
+  readonly fadeDuration: number;
+}): void => {
   const incoming = standbyDeck;
   const previous = activeDeck;
   if (incoming === undefined || incoming.trackId !== nextTrack.id) return;
@@ -1059,7 +1071,10 @@ const promoteStandby = (
   if (fadeDuration > 0 && previous !== undefined) {
     outgoingDeck = previous;
   }
-  write((current) => ({ ...at(current, current.order, nextCursor), status: "ready" }));
+  write((current) => ({
+    ...at({ state: current, order: current.order, cursor: nextCursor }),
+    status: "ready",
+  }));
   announceTrackChange(nextTrack);
   const mediaSession = mediaSessionOf();
   if (mediaSession !== undefined) mediaSession.metadata = metadata(nextTrack);
@@ -1163,7 +1178,7 @@ const maybeHandleTransition = (deck: AudioDeck): void => {
     const maxFade = Math.min(state.crossfadeSeconds, duration / 2 / Math.max(0.25, state.rate));
     if (maxFade > 0 && realRemaining <= maxFade) {
       const fadeDuration = Math.min(maxFade, realRemaining);
-      promoteStandby(nextTrack, nextCursor, fadeDuration);
+      promoteStandby({ nextTrack, nextCursor, fadeDuration });
     }
   }
 };
@@ -1184,7 +1199,15 @@ const silence = (): void => {
   if (mediaSession !== undefined) mediaSession.metadata = null;
 };
 
-const load = (track: CompactTrack, startAt = 0, offlineUrl?: string): void => {
+const load = ({
+  track,
+  startAt = 0,
+  offlineUrl,
+}: {
+  readonly track: CompactTrack;
+  readonly startAt?: number | undefined;
+  readonly offlineUrl?: string | undefined;
+}): void => {
   connectivity.cancelAudioStall();
   lastNetworkBufferedEnd = 0;
   cancelCrossfade();
@@ -1270,12 +1293,12 @@ const syncAudio = (offlineUrl?: string): void => {
   if (track !== null && offlineUrl !== undefined) {
     loadedTrackId = track.id;
     announceTrackChange(track);
-    load(track, 0, offlineUrl);
+    load({ track, startAt: 0, offlineUrl });
     return;
   }
   if (id === loadedTrackId) {
     if (track !== null && state.playing && (awaitingSource || activeDeck === undefined)) {
-      load(track, state.position);
+      load({ track, startAt: state.position });
     } else {
       const expectedNextId = nextNaturalTrack(state)?.id ?? null;
       const stalePreload = preloadingTrackId !== null && preloadingTrackId !== expectedNextId;
@@ -1296,7 +1319,7 @@ const syncAudio = (offlineUrl?: string): void => {
     return;
   }
   announceTrackChange(track);
-  load(track);
+  load({ track });
 };
 
 const fold = (state: PlayerState): CompactTrack | null => currentOf(state);
@@ -1397,7 +1420,9 @@ export const playRoomTrack = (input: {
   cancelCrossfade();
   clearStandby();
   const previousId = currentOf(read())?.id ?? null;
-  write((state) => at({ ...state, queue: [compactTrack(input.track)] }, [0], 0));
+  write((state) =>
+    at({ state: { ...state, queue: [compactTrack(input.track)] }, order: [0], cursor: 0 }),
+  );
   if (previousId === input.track.id) restart();
 };
 
@@ -1453,12 +1478,17 @@ export const stopForHandoff = (): HandoffPlaybackSnapshot | null => {
   };
 };
 
-export const applyHandoffSnapshot = (
-  tracks: ReadonlyArray<PlayableTrack>,
-  currentIndex: number,
-  positionMs: number,
-  wasPlaying: boolean,
-): void => {
+export const applyHandoffSnapshot = ({
+  tracks,
+  currentIndex,
+  positionMs,
+  wasPlaying,
+}: {
+  readonly tracks: ReadonlyArray<PlayableTrack>;
+  readonly currentIndex: number;
+  readonly positionMs: number;
+  readonly wasPlaying: boolean;
+}): void => {
   if (tracks.length === 0) return;
   dropRoomPlayback();
   offlinePlaybackId = null;
@@ -1497,7 +1527,7 @@ export const retry = (): void => {
     buffered: 0,
     offlineFailover: "none",
   }));
-  load(track, state.position);
+  load({ track, startAt: state.position });
 };
 
 export const playOfflineTrack = async (track: PlayableTrack): Promise<boolean> => {
@@ -1510,15 +1540,22 @@ export const playOfflineTrack = async (track: PlayableTrack): Promise<boolean> =
   }
   dropRoomPlayback();
   offlinePlaybackId = track.id;
-  write((state) => at({ ...state, queue: [compactTrack(track)] }, [0], 0), url);
+  write(
+    (state) => at({ state: { ...state, queue: [compactTrack(track)] }, order: [0], cursor: 0 }),
+    url,
+  );
   return true;
 };
 
-export const playQueue = (
-  tracks: ReadonlyArray<PlayableTrack>,
-  start: number,
-  options?: { readonly preserveOrder: boolean },
-): void => {
+export const playQueue = ({
+  tracks,
+  start,
+  preserveOrder,
+}: {
+  readonly tracks: ReadonlyArray<PlayableTrack>;
+  readonly start: number;
+  readonly preserveOrder?: boolean | undefined;
+}): void => {
   dropRoomPlayback();
   offlinePlaybackId = null;
   const previousId = currentOf(read())?.id ?? null;
@@ -1526,13 +1563,17 @@ export const playQueue = (
   write((state) => {
     const last = Math.max(normalized.length - 1, 0);
     const first = Math.min(Math.max(start, 0), last);
-    const shuffle = state.shuffle && options?.preserveOrder !== true;
+    const shuffle = state.shuffle && preserveOrder !== true;
     const order = shuffle
       ? shuffledOrder(normalized.length, first)
       : identityOrder(normalized.length);
-    return at({ ...state, shuffle, queue: normalized }, order, shuffle ? 0 : first);
+    return at({
+      state: { ...state, shuffle, queue: normalized },
+      order,
+      cursor: shuffle ? 0 : first,
+    });
   });
-  if (options?.preserveOrder === true) persist(SHUFFLE_KEY, "false");
+  if (preserveOrder === true) persist(SHUFFLE_KEY, "false");
   if (previousId !== null && currentOf(read())?.id === previousId) restart();
 };
 
@@ -1550,7 +1591,7 @@ export const enqueue = (track: PlayableTrack): void => {
   if (queuedAside) return;
   write((state) => {
     const queue = [...state.queue, normalized];
-    if (state.order.length === 0) return at({ ...state, queue }, [0], 0);
+    if (state.order.length === 0) return at({ state: { ...state, queue }, order: [0], cursor: 0 });
     return { ...state, queue, order: [...state.order, queue.length - 1] };
   });
 };
@@ -1579,7 +1620,8 @@ export const enqueueNext = (track: PlayableTrack): void => {
       appended,
       ...state.order.slice(state.cursor + 1),
     ];
-    if (state.order.length === 0) return at({ ...state, queue }, [appended], 0);
+    if (state.order.length === 0)
+      return at({ state: { ...state, queue }, order: [appended], cursor: 0 });
     return { ...state, queue, order };
   });
 };
@@ -1610,7 +1652,11 @@ export const removeAt = (position: number): void => {
       const current = queueIndexOf(state) - (position < queueIndexOf(state) ? 1 : 0);
       return { ...state, queue, order, cursor: Math.max(order.indexOf(current), 0) };
     }
-    return at({ ...state, queue }, order, Math.min(state.cursor, order.length - 1));
+    return at({
+      state: { ...state, queue },
+      order,
+      cursor: Math.min(state.cursor, order.length - 1),
+    });
   });
 };
 
@@ -1668,7 +1714,7 @@ export const jumpTo = (position: number): void => {
   write((state) => {
     const cursor = state.order.indexOf(position);
     if (cursor < 0) return state;
-    return at(state, state.order, cursor);
+    return at({ state, order: state.order, cursor });
   });
   if (previousId !== null && currentOf(read())?.id === previousId) restart();
 };
@@ -1682,11 +1728,11 @@ export const next = (): boolean => {
   const state = read();
   if (state.order.length === 0) return false;
   if (state.cursor + 1 < state.order.length) {
-    write((current) => at(current, current.order, current.cursor + 1));
+    write((current) => at({ state: current, order: current.order, cursor: current.cursor + 1 }));
     return true;
   }
   if (state.repeat === "all") {
-    write((current) => at(current, current.order, 0));
+    write((current) => at({ state: current, order: current.order, cursor: 0 }));
     return true;
   }
   return false;
@@ -1696,11 +1742,13 @@ export const previous = (): boolean => {
   const state = read();
   if (state.order.length === 0) return false;
   if (state.cursor > 0) {
-    write((current) => at(current, current.order, current.cursor - 1));
+    write((current) => at({ state: current, order: current.order, cursor: current.cursor - 1 }));
     return true;
   }
   if (state.repeat === "all") {
-    write((current) => at(current, current.order, current.order.length - 1));
+    write((current) =>
+      at({ state: current, order: current.order, cursor: current.order.length - 1 }),
+    );
     return true;
   }
   return false;
@@ -1873,7 +1921,15 @@ export const seekBy = (delta: number): void => {
   seekTo(element.currentTime + delta);
 };
 
-const reordered = <A>(items: ReadonlyArray<A>, from: number, to: number): ReadonlyArray<A> => {
+const reordered = <A>({
+  items,
+  from,
+  to,
+}: {
+  readonly items: ReadonlyArray<A>;
+  readonly from: number;
+  readonly to: number;
+}): ReadonlyArray<A> => {
   const next = [...items];
   const [moved] = next.splice(from, 1);
   if (moved === undefined) return items;
@@ -1886,7 +1942,7 @@ export const move = (from: number, to: number): void => {
   write((state) => {
     const last = state.order.length - 1;
     if (from === to || from < 0 || to < 0 || from > last || to > last) return state;
-    const playOrder = reordered(state.order, from, to);
+    const playOrder = reordered({ items: state.order, from, to });
     const cursor = playOrder.indexOf(queueIndexOf(state));
     if (state.shuffle) return { ...state, order: playOrder, cursor };
     const queue = playOrder.flatMap((index) => {

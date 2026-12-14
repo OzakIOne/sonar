@@ -432,10 +432,10 @@ export class PlayPlaylist extends Command.Service<PlayPlaylist>()("playlistDetai
 }) {
   static readonly layer = this.toLayer(({ tracks, start, shuffle }) =>
     Effect.gen(function* () {
-      if (!shuffle) return playQueue(tracks, start);
+      if (!shuffle) return playQueue({ tracks, start });
       if (!player.shuffle()) toggleShuffle();
       const first = yield* Random.nextIntBetween(0, tracks.length, { halfOpen: true });
-      return playQueue(tracks, first);
+      return playQueue({ tracks, start: first });
     }),
   );
 }
@@ -982,11 +982,15 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
       h.isRunning(RemovePlaylistItem) ||
       model.orderState !== "ready";
 
-    const moveButton = (
-      item: PlaylistItem,
-      direction: typeof MoveDirection.Type,
-      atEdge: boolean,
-    ) =>
+    const moveButton = ({
+      item,
+      direction,
+      atEdge,
+    }: {
+      readonly item: PlaylistItem;
+      readonly direction: typeof MoveDirection.Type;
+      readonly atEdge: boolean;
+    }) =>
       h.button
         .key(direction)
         .attrs({
@@ -1017,8 +1021,9 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
           .children(options.label);
       if (!ruleDriven)
         return [
-          items.length > 1 && moveButton(item, "up", index === 0),
-          items.length > 1 && moveButton(item, "down", index === items.length - 1),
+          items.length > 1 && moveButton({ item, direction: "up", atEdge: index === 0 }),
+          items.length > 1 &&
+            moveButton({ item, direction: "down", atEdge: index === items.length - 1 }),
           action({
             label: t("playlist.row.remove"),
             aria: t("playlist.row.removeLabel", { title }),

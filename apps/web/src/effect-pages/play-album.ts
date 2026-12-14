@@ -14,7 +14,7 @@ export class PlayAlbum extends Command.Service<PlayAlbum>()("sonar/web/PlayAlbum
       Effect.flatMap((album) =>
         album.tracks.length === 0
           ? Effect.fail(new ApiFailure({ code: "empty_album", detail: "", status: 0 }))
-          : Effect.sync(() => playQueue(album.tracks, 0)),
+          : Effect.sync(() => playQueue({ tracks: album.tracks, start: 0 })),
       ),
     ),
   );

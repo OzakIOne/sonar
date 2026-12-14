@@ -201,7 +201,7 @@ export class ListeningSummaryQuery extends Query.Service<ListeningSummaryQuery>(
   },
 ) {
   static readonly layer = this.toLayer(() =>
-    fetchFailure(() => api.plugins.action("listening-stats", "summary")).pipe(
+    fetchFailure(() => api.plugins.action({ pluginId: "listening-stats", action: "summary" })).pipe(
       Effect.flatMap((response) => decodeInto(contract.ListeningSummary)(response.result)),
     ),
   );

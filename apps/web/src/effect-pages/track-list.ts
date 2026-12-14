@@ -70,8 +70,8 @@ export const PlayTracks = Command.make(
   { args: { tracks: Tracks, start: Schema.Number, shuffle: Schema.Boolean } },
   ({ tracks, start, shuffle }) =>
     Effect.sync(() => {
-      if (shuffle) playQueue(shuffled(tracks), 0);
-      else playQueue(tracks, start);
+      if (shuffle) playQueue({ tracks: shuffled(tracks), start: 0 });
+      else playQueue({ tracks, start });
       return Component.noop;
     }),
 );
@@ -159,10 +159,10 @@ export const StartRadio = Command.make(
       Effect.match({
         onSuccess: (list) => {
           if (list.items.length === 0) {
-            playQueue([track], 0);
+            playQueue({ tracks: [track], start: 0 });
             return done(t("track.toast.radioEmpty"));
           }
-          playQueue([track, ...list.items], 0);
+          playQueue({ tracks: [track, ...list.items], start: 0 });
           return done(t("track.toast.radioStarted", { count: list.items.length }), "success");
         },
         onFailure: () => done(t("track.toast.radioFailed"), "danger"),

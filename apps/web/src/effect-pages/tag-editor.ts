@@ -98,11 +98,15 @@ const listForTarget = (client: SonarClient, target: TagTarget) => {
   }
 };
 
-const replaceForTarget = (
-  client: SonarClient,
-  target: TagTarget,
-  assertions: ReadonlyArray<ManualAssertion>,
-) => {
+const replaceForTarget = ({
+  client,
+  target,
+  assertions,
+}: {
+  readonly client: SonarClient;
+  readonly target: TagTarget;
+  readonly assertions: ReadonlyArray<ManualAssertion>;
+}) => {
   switch (target.type) {
     case "album":
       return client.tags.replaceForAlbum(target.id, assertions);
@@ -153,7 +157,7 @@ export class ReplaceTags extends Command.Service<ReplaceTags>()("tagEditor/Repla
   invalidates: (args) => [ListAssertions.entry({ target: args.target }), trackTagsInvalidation],
 }) {
   static readonly layer = this.toLayer(({ target, assertions }) =>
-    fetchFailure(() => replaceForTarget(api, target, assertions)).pipe(
+    fetchFailure(() => replaceForTarget({ client: api, target, assertions })).pipe(
       Effect.flatMap((page) => decodeAssertions(page.items)),
       Effect.match({
         onSuccess: (views) => TagEditorMessage.SucceededSaveTags({ assertions: views }),

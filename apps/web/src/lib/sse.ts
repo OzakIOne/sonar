@@ -19,11 +19,15 @@ export const parseSseBlock = (block: string): SseFrame | null => {
   return { event, data: dataLines.join("\n") };
 };
 
-export const consumeSseStream = async (
-  body: ReadableStream<Uint8Array>,
-  signal: AbortSignal,
-  onFrame: (frame: SseFrame) => void,
-): Promise<void> => {
+export const consumeSseStream = async ({
+  body,
+  signal,
+  onFrame,
+}: {
+  readonly body: ReadableStream<Uint8Array>;
+  readonly signal: AbortSignal;
+  readonly onFrame: (frame: SseFrame) => void;
+}): Promise<void> => {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";

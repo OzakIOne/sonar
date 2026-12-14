@@ -81,8 +81,12 @@ test("transfert d'écoute confirmé côté source (SSE grant + télécommande) e
     const activeOffer = offers.items[0];
     expect(activeOffer).toBeDefined();
     if (activeOffer === undefined) throw new Error("Missing handoff offer");
-    await peerApi.library.playback.requestHandoff(destPlayer.proof, activeOffer.offerId, {
-      controlVersion: activeOffer.controlVersion,
+    await peerApi.library.playback.requestHandoff({
+      proof: destPlayer.proof,
+      offerId: activeOffer.offerId,
+      body: {
+        controlVersion: activeOffer.controlVersion,
+      },
     });
 
     await sourceApp.waitFor(() =>
@@ -130,14 +134,18 @@ test("transfert d'écoute confirmé côté source (SSE grant + télécommande) e
       expect(pendingOffer.state).toBe("pending");
     });
     if (pendingOffer.state !== "pending") throw new Error("Expected pending offer");
-    await peerApi.library.playback.confirmHandoff(remoteSource.proof, offer.offerId, {
-      requestId: pendingOffer.requestId,
-      controlVersion: pendingOffer.controlVersion,
-      snapshot: {
-        trackIds: [...initialTrackIds],
-        currentIndex: 0,
-        positionMs: 0,
-        wasPlaying: false,
+    await peerApi.library.playback.confirmHandoff({
+      proof: remoteSource.proof,
+      offerId: offer.offerId,
+      body: {
+        requestId: pendingOffer.requestId,
+        controlVersion: pendingOffer.controlVersion,
+        snapshot: {
+          trackIds: [...initialTrackIds],
+          currentIndex: 0,
+          positionMs: 0,
+          wasPlaying: false,
+        },
       },
     });
 
@@ -149,8 +157,12 @@ test("transfert d'écoute confirmé côté source (SSE grant + télécommande) e
       Effect.runPromise(destApp.play().expect(destTitle).toHaveText(initialTrackTitle)),
     );
 
-    await peerApi.library.playback.sendCommand(remoteSource.proof, offer.offerId, {
-      action: "next",
+    await peerApi.library.playback.sendCommand({
+      proof: remoteSource.proof,
+      offerId: offer.offerId,
+      body: {
+        action: "next",
+      },
     });
     await destApp.waitFor(() => {
       expect(Locator.textOf(destApp.play().root.get(destTitle))).not.toBe(initialTrackTitle);

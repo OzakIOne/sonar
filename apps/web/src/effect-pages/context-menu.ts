@@ -62,7 +62,7 @@ export class PlayTrackNow extends Command.Service<PlayTrackNow>()("contextMenu/P
 }) {
   static readonly layer = this.toLayer(({ track }) =>
     Effect.sync(() => {
-      playQueue([track], 0);
+      playQueue({ tracks: [track], start: 0 });
     }),
   );
 }

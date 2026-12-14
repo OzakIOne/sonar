@@ -486,7 +486,15 @@ const statusLabel = (status: PlaybackStatus, playing: boolean): string => {
 const albumHref = (track: NowPlayingTrack): string | null =>
   track.albumId === null ? null : `/albums/${encodeURIComponent(track.albumId)}`;
 
-const coverOf = <Msg>(h: Html.H<Msg>, track: NowPlayingTrack, size: "sm" | "lg") =>
+const coverOf = <Msg>({
+  h,
+  track,
+  size,
+}: {
+  readonly h: Html.H<Msg>;
+  readonly track: NowPlayingTrack;
+  readonly size: "sm" | "lg";
+}) =>
   CoverArt(h, {
     kind: "album",
     id: track.albumId ?? track.trackId,
@@ -1138,12 +1146,12 @@ const PlayerBarDefinition = Html.component({
 
     const now = h.div.class("player-now").children(
       album === null
-        ? h.span.class("player-cover").children(coverOf(h, track, "sm"))
+        ? h.span.class("player-cover").children(coverOf({ h, track, size: "sm" }))
         : h.a
             .class("player-cover")
             .attr("href", album)
             .attr("aria-label", t("player.openAlbum", { title: track.albumTitle ?? track.title }))
-            .children(coverOf(h, track, "sm")),
+            .children(coverOf({ h, track, size: "sm" })),
       h.div.class("player-meta").children(
         album === null
           ? h.span.class("player-title").attr("title", track.title).children(track.title)
@@ -1235,7 +1243,7 @@ const PlayerBarDefinition = Html.component({
                 .attr("aria-label", t("player.openNowPlaying", { title: track.title })),
             )
             .children(
-              coverOf(h, track, "sm"),
+              coverOf({ h, track, size: "sm" }),
               h.span
                 .class("player-mini-meta")
                 .children(
@@ -1269,7 +1277,7 @@ const PlayerBarDefinition = Html.component({
                       .on("click", PlayerBarMessage.RequestedCloseSheet())
                       .children(icon(h, queueIcon)),
                   ),
-                h.div.class("player-sheet-cover").children(coverOf(h, track, "lg")),
+                h.div.class("player-sheet-cover").children(coverOf({ h, track, size: "lg" })),
                 h.div.class("player-sheet-meta").children(
                   album === null
                     ? h.p.class("player-sheet-track").children(track.title)

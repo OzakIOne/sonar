@@ -65,7 +65,7 @@ export const startCollectionRadio = Effect.fn("CollectionRadio.start")(function*
     const failed: CollectionOutcome = { message: t("track.toast.radioFailed"), tone: "danger" };
     return failed;
   }
-  playQueue(radio.queue, 0);
+  playQueue({ tracks: radio.queue, start: 0 });
   if (radio.kind === "unrelated") {
     const unrelated: CollectionOutcome = {
       message: t("track.toast.collectionRadioEmpty"),

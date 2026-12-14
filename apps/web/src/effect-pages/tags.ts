@@ -344,11 +344,15 @@ const TagsPageDef = Html.component({
   },
 });
 
-const write = (
-  model: Model,
-  action: TagAction,
-  overrides: Partial<Parameters<typeof UpdateTag.make>[0]>,
-) =>
+const write = ({
+  model,
+  action,
+  overrides,
+}: {
+  readonly model: Model;
+  readonly action: TagAction;
+  readonly overrides: Partial<Parameters<typeof UpdateTag.make>[0]>;
+}) =>
   model.selected === null
     ? null
     : UpdateTag.make({
@@ -428,20 +432,24 @@ const TagsPageNoDeps = TagsPageDef.make({
       if (name.length === 0) {
         return $.evolve({ editError: t("taxonomy.new.nameRequired") });
       }
-      const command = write($.model, "updateName", {
-        name,
-        color: $.model.color.trim().length > 0 ? $.model.color.trim() : null,
+      const command = write({
+        model: $.model,
+        action: "updateName",
+        overrides: {
+          name,
+          color: $.model.color.trim().length > 0 ? $.model.color.trim() : null,
+        },
       });
       return command === null ? $.model : $.evolve({ message: "", editError: "" }).run(command);
     },
     ClickedAddAlias: ($) => {
       const alias = $.model.alias.trim();
       if (alias.length === 0) return $.model;
-      const command = write($.model, "addAlias", { alias });
+      const command = write({ model: $.model, action: "addAlias", overrides: { alias } });
       return command === null ? $.model : $.evolve({ message: "" }).run(command);
     },
     ClickedRemoveAlias: ($, { value }) => {
-      const command = write($.model, "removeAlias", { alias: value });
+      const command = write({ model: $.model, action: "removeAlias", overrides: { alias: value } });
       return command === null ? $.model : $.evolve({ message: "" }).run(command);
     },
     ClickedAddParent: ($) => {
@@ -450,14 +458,18 @@ const TagsPageNoDeps = TagsPageDef.make({
         return $.model;
       }
       const parents = Array.from(new Set([...tag.parents, $.model.parentId]));
-      const command = write($.model, "addParent", { parents });
+      const command = write({ model: $.model, action: "addParent", overrides: { parents } });
       return command === null ? $.model : $.evolve({ message: "" }).run(command);
     },
     ClickedRemoveParent: ($, { tagId }) => {
       const tag = $.model.selected;
       if (tag === null) return $.model;
-      const command = write($.model, "removeParent", {
-        parents: tag.parents.filter((parent) => parent !== tagId),
+      const command = write({
+        model: $.model,
+        action: "removeParent",
+        overrides: {
+          parents: tag.parents.filter((parent) => parent !== tagId),
+        },
       });
       return command === null ? $.model : $.evolve({ message: "" }).run(command);
     },
@@ -465,7 +477,7 @@ const TagsPageNoDeps = TagsPageDef.make({
       $.model.selected === null ? $.model : $.evolve({ confirmDelete: true }),
     CancelledRemoveTag: ($) => $.evolve({ confirmDelete: false }),
     ConfirmedRemoveTag: ($) => {
-      const command = write($.model, "remove", {});
+      const command = write({ model: $.model, action: "remove", overrides: {} });
       return command === null
         ? $.evolve({ confirmDelete: false })
         : $.evolve({ confirmDelete: false, message: "" }).run(command);

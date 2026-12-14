@@ -170,12 +170,12 @@ const applyGrantedOnce = async (granted: PlaybackGranted): Promise<void> => {
     .map((trackId) => resolved.get(trackId))
     .filter((track): track is Track => track !== undefined);
   if (tracks.length === 0) return;
-  applyHandoffSnapshot(
+  applyHandoffSnapshot({
     tracks,
-    granted.snapshot.currentIndex,
-    granted.snapshot.positionMs,
-    granted.snapshot.wasPlaying,
-  );
+    currentIndex: granted.snapshot.currentIndex,
+    positionMs: granted.snapshot.positionMs,
+    wasPlaying: granted.snapshot.wasPlaying,
+  });
   dispatchPhase(HandoffEvents.ClaimGranted(), () => ({
     remoteOfferId: null,
     remoteDestinationName: null,
@@ -230,14 +230,18 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
       return;
     }
     sessionData.capturedForRequest = { key: requestKey, snapshot };
-    const granted = await api.library.playback.confirmHandoff(currentProof, offerId, {
-      requestId: status.requestId,
-      controlVersion: status.controlVersion,
-      snapshot: {
-        trackIds: [...snapshot.trackIds],
-        currentIndex: snapshot.currentIndex,
-        positionMs: snapshot.positionMs,
-        wasPlaying: snapshot.wasPlaying,
+    const granted = await api.library.playback.confirmHandoff({
+      proof: currentProof,
+      offerId: offerId,
+      body: {
+        requestId: status.requestId,
+        controlVersion: status.controlVersion,
+        snapshot: {
+          trackIds: [...snapshot.trackIds],
+          currentIndex: snapshot.currentIndex,
+          positionMs: snapshot.positionMs,
+          wasPlaying: snapshot.wasPlaying,
+        },
       },
     });
     sessionData.capturedForRequest = null;
@@ -336,7 +340,7 @@ const runSseSession = (proof: string): Effect.Effect<void, HandoffStreamError> =
         const fatal = response.status === 401 || response.status === 403;
         throw new HandoffStreamError({ fatal });
       }
-      await consumeSseStream(response.body, signal, handleSseFrame);
+      await consumeSseStream({ body: response.body, signal, onFrame: handleSseFrame });
     },
     catch: (error) =>
       error instanceof HandoffStreamError ? error : new HandoffStreamError({ fatal: false }),
@@ -475,8 +479,12 @@ export const claimOffer = async (offer: PlaybackOffered): Promise<void> => {
     ) {
       return;
     }
-    const result = await api.library.playback.requestHandoff(currentProof, offer.offerId, {
-      controlVersion: offer.controlVersion,
+    const result = await api.library.playback.requestHandoff({
+      proof: currentProof,
+      offerId: offer.offerId,
+      body: {
+        controlVersion: offer.controlVersion,
+      },
     });
     if (result.state === "granted") {
       await applyGrantedOnce(result);
@@ -502,9 +510,13 @@ export const sendRemoteCommand = async (
   const offerId = read().remoteOfferId;
   if (currentProof === null || offerId === null) return false;
   try {
-    await api.library.playback.sendCommand(currentProof, offerId, {
-      action,
-      ...(positionMs === undefined ? {} : { positionMs }),
+    await api.library.playback.sendCommand({
+      proof: currentProof,
+      offerId: offerId,
+      body: {
+        action,
+        ...(positionMs === undefined ? {} : { positionMs }),
+      },
     });
     return true;
   } catch (err) {

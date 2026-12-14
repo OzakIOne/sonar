@@ -59,7 +59,7 @@ const PlayTrack = Command.make(
   ({ tracks, trackId }) =>
     Effect.sync(() => {
       const start = tracks.findIndex((track) => track.id === trackId);
-      if (start >= 0) playQueue(tracks, start);
+      if (start >= 0) playQueue({ tracks, start });
       return Component.noop;
     }),
 );

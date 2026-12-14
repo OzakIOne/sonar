@@ -244,7 +244,7 @@ export const FocusLibraryInput = Command.make("FocusLibraryInput", {}, () =>
 );
 
 const PlayTrack = Command.make("PlayPaletteTrack", { args: { track: Track } }, ({ track }) =>
-  Effect.sync(() => playQueue([track], 0)).pipe(Effect.as(Component.noop)),
+  Effect.sync(() => playQueue({ tracks: [track], start: 0 })).pipe(Effect.as(Component.noop)),
 );
 
 export const RunPlayerAction = Command.make(
@@ -277,11 +277,15 @@ export const ConfirmBlockedNavigation = Command.make(
   ({ href }) => confirmNavigation(href).pipe(Effect.as(Component.noop)),
 );
 
-const sectionsOf = (
-  query: string,
-  result: AsyncResult.AsyncResult<typeof SearchResults.Type, ApiFailure>,
-  playingAlbumId: string | null,
-): ReadonlyArray<PaletteSection> => {
+const sectionsOf = ({
+  query,
+  result,
+  playingAlbumId,
+}: {
+  readonly query: string;
+  readonly result: AsyncResult.AsyncResult<typeof SearchResults.Type, ApiFailure>;
+  readonly playingAlbumId: string | null;
+}): ReadonlyArray<PaletteSection> => {
   const matched = AsyncResult.isSuccess(result) ? result.value : noResults;
   const needle = query.trim().toLowerCase();
 
@@ -410,7 +414,11 @@ export const CommandPalette = Html.component({
       RequestedClosePalette: ($) => $.evolve(closed()),
       MovedSelection: ($, { delta }) => {
         const rows = flatRowsOf(
-          sectionsOf($.model.query, $.queries.results, $.model.playingAlbumId),
+          sectionsOf({
+            query: $.model.query,
+            result: $.queries.results,
+            playingAlbumId: $.model.playingAlbumId,
+          }),
         );
         const lastIndex = Math.max(0, rows.length - 1);
         return $.evolve({ selected: Math.max(0, Math.min(lastIndex, $.model.selected + delta)) });
@@ -419,7 +427,11 @@ export const CommandPalette = Html.component({
       HoveredRow: ($, { index }) => $.evolve({ selected: index }),
       PickedRow: ($, { index }) => {
         const row = flatRowsOf(
-          sectionsOf($.model.query, $.queries.results, $.model.playingAlbumId),
+          sectionsOf({
+            query: $.model.query,
+            result: $.queries.results,
+            playingAlbumId: $.model.playingAlbumId,
+          }),
         )[index];
         if (row === undefined) return $.model;
         const finish = $.evolve(closed());
@@ -496,7 +508,11 @@ export const CommandPalette = Html.component({
       ),
     ],
     view: (h, model) => {
-      const sections = sectionsOf(model.query, h.queries.results, model.playingAlbumId);
+      const sections = sectionsOf({
+        query: model.query,
+        result: h.queries.results,
+        playingAlbumId: model.playingAlbumId,
+      });
       let cursor = 0;
 
       const dialog = Dialog(h, {

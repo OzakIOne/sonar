@@ -74,7 +74,7 @@ class PlayWeeklyMix extends Command.Service<PlayWeeklyMix>()("discover/PlayWeekl
         { concurrency: 4 },
       );
       yield* Effect.sync(() => {
-        if (session.isCurrent(scope)) playQueue(tracks, 0, { preserveOrder: true });
+        if (session.isCurrent(scope)) playQueue({ tracks, start: 0, preserveOrder: true });
       });
     }),
   );

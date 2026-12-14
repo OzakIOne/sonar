@@ -160,7 +160,7 @@ class PlayQueryResult extends Command.Service<PlayQueryResult>()("query/PlayQuer
 }) {
   static readonly layer = this.toLayer(({ tracks, start }) =>
     Effect.sync(() => {
-      playQueue(tracks, start);
+      playQueue({ tracks, start });
     }),
   );
 }

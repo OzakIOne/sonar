@@ -333,17 +333,21 @@ export const createClient = (options: ClientOptions) => {
           path: `/api/v1/playback/offers/${segment(offerId)}`,
           headers: { "x-sonar-playback-player": proof },
         }),
-      requestHandoff: (proof: string, offerId: string, body: { readonly controlVersion: number }) =>
+      requestHandoff: (input: {
+        readonly proof: string;
+        readonly offerId: string;
+        readonly body: { readonly controlVersion: number };
+      }) =>
         requestJson(ApiSchemas.RequestedPlaybackHandoff, {
           method: "POST",
-          path: `/api/v1/playback/offers/${segment(offerId)}/request`,
-          body,
-          headers: { "x-sonar-playback-player": proof },
+          path: `/api/v1/playback/offers/${segment(input.offerId)}/request`,
+          body: input.body,
+          headers: { "x-sonar-playback-player": input.proof },
         }),
-      confirmHandoff: (
-        proof: string,
-        offerId: string,
-        body: {
+      confirmHandoff: (input: {
+        readonly proof: string;
+        readonly offerId: string;
+        readonly body: {
           readonly requestId: string;
           readonly controlVersion: number;
           readonly snapshot: {
@@ -352,27 +356,27 @@ export const createClient = (options: ClientOptions) => {
             readonly positionMs: number;
             readonly wasPlaying: boolean;
           };
-        },
-      ) =>
+        };
+      }) =>
         requestJson(ApiSchemas.PlaybackGranted, {
           method: "PUT",
-          path: `/api/v1/playback/offers/${segment(offerId)}/confirmation`,
-          body,
-          headers: { "x-sonar-playback-player": proof },
+          path: `/api/v1/playback/offers/${segment(input.offerId)}/confirmation`,
+          body: input.body,
+          headers: { "x-sonar-playback-player": input.proof },
         }),
-      sendCommand: (
-        proof: string,
-        offerId: string,
-        body: {
+      sendCommand: (input: {
+        readonly proof: string;
+        readonly offerId: string;
+        readonly body: {
           readonly action: "play" | "pause" | "next" | "previous" | "seek";
           readonly positionMs?: number | null;
-        },
-      ) =>
+        };
+      }) =>
         requestJson(ApiSchemas.PlaybackRemoteCommandAck, {
           method: "POST",
-          path: `/api/v1/playback/offers/${segment(offerId)}/command`,
-          body,
-          headers: { "x-sonar-playback-player": proof },
+          path: `/api/v1/playback/offers/${segment(input.offerId)}/command`,
+          body: input.body,
+          headers: { "x-sonar-playback-player": input.proof },
         }),
       openEvents: (proof: string, signal?: AbortSignal): Promise<Response> =>
         fetchImpl(`${baseUrl}/api/v1/playback/events`, {
@@ -746,11 +750,15 @@ export const createClient = (options: ClientOptions) => {
 
   const plugins = {
     list: () => requestJson(ApiSchemas.PluginList, { method: "GET", path: "/api/v1/plugins" }),
-    action: (pluginId: string, action: string, input?: unknown) =>
+    action: (request: {
+      readonly pluginId: string;
+      readonly action: string;
+      readonly input?: unknown;
+    }) =>
       requestJson(ApiSchemas.PluginActionResult, {
         method: "POST",
-        path: `/api/v1/plugins/${segment(pluginId)}/actions/${segment(action)}`,
-        body: input === undefined ? {} : { input },
+        path: `/api/v1/plugins/${segment(request.pluginId)}/actions/${segment(request.action)}`,
+        body: request.input === undefined ? {} : { input: request.input },
       }),
   };
 

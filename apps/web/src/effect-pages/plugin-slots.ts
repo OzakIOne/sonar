@@ -25,7 +25,7 @@ const RunSlotAction = Command.make(
   "RunPluginSlotAction",
   { args: { pluginId: Schema.String, action: Schema.String } },
   ({ pluginId, action }) =>
-    Effect.tryPromise(() => api.plugins.action(pluginId, action, {})).pipe(
+    Effect.tryPromise(() => api.plugins.action({ pluginId, action, input: {} })).pipe(
       Effect.match({
         onSuccess: () => Message.SucceededAction(),
         onFailure: () => Message.FailedAction(),

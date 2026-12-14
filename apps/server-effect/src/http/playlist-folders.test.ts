@@ -227,11 +227,27 @@ describe("playlist folders", () => {
     const listed = await send("GET", "/api/v1/playlist-folders", { session: lea });
     expect(listed.body).toMatchObject({ items: [], total: 0 });
     const ownerPath = `/api/v1/playlist-folders/${ownerFolderId}`;
+    const ownerPlaylist = await createPlaylist({ name: "Rangée", folderId: ownerFolderId });
+    const before = (await send("GET", ownerPath)).body;
+    expect(before).toMatchObject({ name: "Privé", playlistCount: 1 });
     expect((await send("GET", ownerPath, { session: lea })).status).toBe(404);
-    expect((await send("PATCH", ownerPath, { session: lea, body: { name: "x" } })).status).toBe(
-      404,
-    );
-    expect((await send("DELETE", ownerPath, { session: lea })).status).toBe(404);
+    const renameAttempt = await send("PATCH", ownerPath, {
+      session: lea,
+      body: { name: "x", position: 9 },
+    });
+    expect(renameAttempt).toMatchObject({
+      status: 404,
+      body: { code: "playlist_folder_not_found" },
+    });
+    const deleteAttempt = await send("DELETE", ownerPath, { session: lea });
+    expect(deleteAttempt).toMatchObject({
+      status: 404,
+      body: { code: "playlist_folder_not_found" },
+    });
+    expect((await send("GET", ownerPath)).body).toEqual(before);
+    expect(
+      (await send("GET", `/api/v1/playlists/${String(ownerPlaylist.body["id"])}`)).body,
+    ).toMatchObject({ folderId: ownerFolderId });
 
     const leaPlaylist = await createPlaylist({ name: "Léa" }, lea);
     const leaPath = `/api/v1/playlists/${String(leaPlaylist.body["id"])}`;
@@ -241,7 +257,7 @@ describe("playlist folders", () => {
     });
     expect(intrusion.body).toMatchObject({ code: "playlist_folder_not_found" });
     expect((await send("GET", leaPath, { session: lea })).body).toMatchObject({ folderId: null });
-    expect((await send("GET", ownerPath)).body).toMatchObject({ name: "Privé", playlistCount: 0 });
+    expect((await send("GET", ownerPath)).body).toMatchObject({ name: "Privé", playlistCount: 1 });
 
     const leaFolder = await createFolder({ name: "À moi" }, lea);
     expect(leaFolder.status).toBe(201);

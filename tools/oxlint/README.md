@@ -77,7 +77,27 @@ apply only outside tests or layer modules declare that scope in their options.
 | Constructing a service | `anti-slop/no-service-constructor` |
 | `any`, `!`, non-typed errors | `typescript/no-explicit-any`, `typescript/no-non-null-assertion`, `effect-antislop/no-handrolled-error-class` |
 | Value widening | Not enforced, no failing pattern agreed yet |
-| `unknown` annotations, runtime `typeof`, positional object parameters | Not enforced: 241, 81, and 91 sites today. See [S9-005](../../docs/tickets/S9-005-antislop-regles-restantes.md) |
+| Runtime `typeof` | `anti-slop/no-runtime-typeof` |
+| `unknown` types | `anti-slop/no-unknown-annotation` |
+| Three or more positional parameters | `anti-slop/no-object-parameters` |
+
+The three rules [S9-005](../../docs/tickets/S9-005-antislop-regles-restantes.md) added skip
+`*.test.ts`, `test-helpers.ts` and `/test/` files, where probing raw responses is the point. Each
+has a narrow allowance, and nothing else is excluded:
+
+- `no-runtime-typeof` bans `typeof x === "..."` and its `!==`, `==`, `!=` forms. Comparing to
+  `"undefined"` stays allowed: it probes a global that may not exist, such as `window`. Decode the
+  value with a Schema at its boundary, fix the type inside trusted code, or use a `Predicate` guard
+  from `effect`.
+- `no-unknown-annotation` bans the `unknown` keyword anywhere in a type, error channels included.
+  Two forms stay allowed because they are the boundary: a direct type argument of a `Schema.*`
+  type (`<S extends Schema.Decoder<unknown, never>>`), and a parameter typed `unknown` that the
+  same function passes to a `Schema.*` call. JSON that code walks loosely is typed `Schema.Json`,
+  decoded by the `Schema.Json` codec. `packages/api-client/src/generated.ts` is generated and
+  stays under `ignorePatterns`.
+- `no-object-parameters` bans a function, function type or method signature that declares three
+  or more parameters. A callback passed straight to a call is allowed, because the callee owns its
+  shape (`items.reduce((sum, item, index) => ...)`). Take one object instead.
 
 ## Scope
 

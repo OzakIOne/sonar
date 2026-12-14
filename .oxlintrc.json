@@ -77,24 +77,6 @@
       "rules": {
         "typescript/no-unsafe-type-assertion": "off"
       }
-    },
-    {
-      "files": [
-        "apps/mcp/src/**",
-        "apps/server-effect/src/**",
-        "apps/web/src/**",
-        "packages/api-client/src/**",
-        "packages/conformance/src/**",
-        "packages/contract/src/**",
-        "packages/i18n/src/**",
-        "plugins/streamrip/src/**",
-        "plugins/yt-dlp/src/**"
-      ],
-      "rules": {
-        "anti-slop/no-runtime-typeof": "off",
-        "anti-slop/no-unknown-annotation": "off",
-        "anti-slop/no-object-parameters": "off"
-      }
     }
   ]
 }

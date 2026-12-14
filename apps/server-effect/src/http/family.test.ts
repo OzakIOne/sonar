@@ -124,6 +124,7 @@ const userColumns = [
   { table: "artist_ratings", column: "user_id" },
   { table: "play_queues", column: "user_id" },
   { table: "bookmarks", column: "user_id" },
+  { table: "artist_follows", column: "user_id" },
 ];
 
 const seedPrivateRows = (input: { readonly userId: string; readonly label: string }) =>
@@ -168,6 +169,8 @@ const seedPrivateRows = (input: { readonly userId: string; readonly label: strin
     yield* sql`INSERT INTO album_stars (user_id, album_id, created_at)
       VALUES (${input.userId}, ${albumId}, ${at})`;
     yield* sql`INSERT INTO artist_stars (user_id, artist_id, created_at)
+      VALUES (${input.userId}, ${artistId}, ${at})`;
+    yield* sql`INSERT INTO artist_follows (user_id, artist_id, created_at)
       VALUES (${input.userId}, ${artistId}, ${at})`;
     yield* sql`INSERT INTO track_ratings (user_id, track_id, rating, updated_at)
       VALUES (${input.userId}, ${trackId}, 4, ${at})`;

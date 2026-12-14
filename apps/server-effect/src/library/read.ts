@@ -880,3 +880,60 @@ export const listTracksForTag = (input: {
     offset: input.offset,
     userId: input.userId,
   });
+
+export const albumsByIds = Effect.fn("Library.albumsByIds")(function* (ids: ReadonlyArray<string>) {
+  if (ids.length === 0) return [];
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql<AlbumBaseRow>`
+    SELECT al.id, al.title, al.sort_title, al.year, al.release_date, al.release_type,
+      al.mbid, al.cover_id, al.added_at
+    FROM albums al
+    WHERE al.id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`;
+  const stats = yield* albumStatsFor(ids);
+  const artists = yield* artistsForAlbums(ids);
+  const byId = new Map(
+    rows.map((row) => {
+      const stat = stats.get(row.id);
+      return [
+        row.id,
+        toAlbum(
+          { ...row, track_count: stat?.trackCount ?? 0, duration_ms: stat?.durationMs ?? 0 },
+          artists.get(row.id) ?? [],
+        ),
+      ];
+    }),
+  );
+  return ids.flatMap((id) => {
+    const album = byId.get(id);
+    return album === undefined ? [] : [album];
+  });
+});
+
+export const artistsByIds = Effect.fn("Library.artistsByIds")(function* (
+  ids: ReadonlyArray<string>,
+) {
+  if (ids.length === 0) return [];
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql<ArtistBaseRow>`
+    SELECT a.id, a.name, a.sort_name, a.mbid, a.image_id, a.added_at
+    FROM artists a
+    WHERE a.id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`;
+  const counts = yield* artistCountsFor(ids);
+  const byId = new Map(
+    rows.map((row) => {
+      const stat = counts.get(row.id);
+      return [
+        row.id,
+        toArtist({
+          ...row,
+          track_count: stat?.trackCount ?? 0,
+          album_count: stat?.albumCount ?? 0,
+        }),
+      ];
+    }),
+  );
+  return ids.flatMap((id) => {
+    const artist = byId.get(id);
+    return artist === undefined ? [] : [artist];
+  });
+});

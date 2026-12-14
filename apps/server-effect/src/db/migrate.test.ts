@@ -39,6 +39,7 @@ describe("initial migration", () => {
       [9, "subsonic_credentials"],
       [10, "subsonic_state"],
       [11, "performance_indexes"],
+      [12, "artist_follows"],
     ]);
     expect(result.facets.map((facet) => facet.key)).toEqual([
       "bpm",
@@ -59,6 +60,7 @@ describe("initial migration", () => {
         "tag_parents",
         "effect_sql_migrations",
         "track_favorites",
+        "artist_follows",
       ]),
     );
   });
@@ -92,6 +94,7 @@ describe("initial migration", () => {
       [9, "subsonic_credentials"],
       [10, "subsonic_state"],
       [11, "performance_indexes"],
+      [12, "artist_follows"],
     ]);
     expect(result.views).toEqual([{ query: "special:downloaded" }]);
     expect(result.playlists).toEqual([{ rule: "-special:downloaded" }]);
@@ -120,6 +123,7 @@ describe("initial migration", () => {
       [9, "subsonic_credentials"],
       [10, "subsonic_state"],
       [11, "performance_indexes"],
+      [12, "artist_follows"],
     ]);
     expect(result.columns).toEqual(expect.arrayContaining(["loudness_lufs", "loudness_peak_db"]));
   });
@@ -168,6 +172,7 @@ describe("initial migration", () => {
       [9, "subsonic_credentials"],
       [10, "subsonic_state"],
       [11, "performance_indexes"],
+      [12, "artist_follows"],
     ]);
     expect(result.again).toEqual([]);
     expect(result.after).toEqual(result.before);
@@ -235,6 +240,7 @@ describe("initial migration", () => {
     expect(result.applied).toEqual([
       [10, "subsonic_state"],
       [11, "performance_indexes"],
+      [12, "artist_follows"],
     ]);
     expect(result.tables).toEqual(stateTables);
     expect(result.shareColumns).toContain("description");

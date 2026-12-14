@@ -304,6 +304,19 @@ const performanceIndexes = Effect.gen(function* () {
   yield* sql`CREATE INDEX IF NOT EXISTS album_ratings_user_rating ON album_ratings (user_id, rating DESC, updated_at DESC)`;
 });
 
+const artistFollows = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS artist_follows (
+      user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      artist_id TEXT NOT NULL REFERENCES artists (id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, artist_id)
+    )`;
+  yield* sql`CREATE INDEX IF NOT EXISTS artist_follows_artist ON artist_follows (artist_id)`;
+  yield* sql`CREATE INDEX IF NOT EXISTS artist_follows_user_created ON artist_follows (user_id, created_at DESC)`;
+});
+
 export const migrations = {
   "1_initial_schema": initialSchema,
   "2_lidarr_provider": lidarrProvider,
@@ -315,4 +328,5 @@ export const migrations = {
   "9_subsonic_credentials": subsonicCredentials,
   "10_subsonic_state": subsonicState,
   "11_performance_indexes": performanceIndexes,
+  "12_artist_follows": artistFollows,
 };

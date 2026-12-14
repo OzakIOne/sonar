@@ -2,6 +2,7 @@ import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig } from "../auth/server-config.ts";
 import * as read from "../library/read.ts";
+import { getArtistOverview } from "../library/artist-overview.ts";
 import { exportLibrary } from "../library/export.ts";
 import { getTrackLyrics } from "../library/lyrics.ts";
 import { listSimilarTracks } from "../library/similar.ts";
@@ -73,6 +74,26 @@ export const getArtistRoute = HttpRouter.add(
       yield* requireUser(request, config);
       const artist = yield* read.getArtist(pathParam(urlOf(request)));
       return yield* HttpServerResponse.json(artist);
+    }),
+  ),
+);
+
+const artistPath = HttpRouter.schemaPathParams(Schema.Struct({ artistId: Schema.String }));
+
+const artistOverviewRoute = HttpRouter.add(
+  "GET",
+  "/api/v1/artists/:artistId/overview",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const config = yield* ServerConfig;
+      const session = yield* requireUser(request, config);
+      const path = yield* artistPath;
+      const overview = yield* getArtistOverview({
+        artistId: path.artistId,
+        userId: session.user.id,
+      });
+      return yield* HttpServerResponse.json(overview);
     }),
   ),
 );
@@ -270,6 +291,7 @@ export const libraryRoutes = Layer.mergeAll(
   libraryStatsRoute,
   listArtistsRoute,
   getArtistRoute,
+  artistOverviewRoute,
   listAlbumsRoute,
   getAlbumRoute,
   listTracksRoute,

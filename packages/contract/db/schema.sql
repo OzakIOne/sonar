@@ -629,3 +629,12 @@ CREATE INDEX IF NOT EXISTS track_favorites_user_created
   ON track_favorites (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS album_ratings_user_rating
   ON album_ratings (user_id, rating DESC, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS artist_follows (
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  artist_id TEXT NOT NULL REFERENCES artists (id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, artist_id)
+);
+CREATE INDEX IF NOT EXISTS artist_follows_artist ON artist_follows (artist_id);
+CREATE INDEX IF NOT EXISTS artist_follows_user_created ON artist_follows (user_id, created_at DESC);

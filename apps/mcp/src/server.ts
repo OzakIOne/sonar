@@ -23,7 +23,7 @@ const ErrorShape = z.object({
   detail: z.string().optional(),
 });
 
-const messageOf = (error: unknown): string => {
+const messageOf = <Failure>(error: Failure): string => {
   if (error instanceof Error) return error.message;
   const parsed = ErrorShape.safeParse(error);
   if (parsed.success) {
@@ -39,11 +39,19 @@ export const createSonarMcpServer = (options: SonarMcpOptions) => {
   const { client } = options;
   const readOnly = options.readOnly === true;
 
-  const text = (value: unknown) => ({
+  const text = <Value>(value: Value) => ({
     content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }],
   });
 
-  const run = async (fn: () => Promise<unknown>) => {
+  const healthOrError = async () => {
+    try {
+      return await client.system.health();
+    } catch (error) {
+      return { error: messageOf(error) };
+    }
+  };
+
+  const run = async <Value>(fn: () => Promise<Value>) => {
     try {
       return text(await fn());
     } catch (error) {
@@ -65,7 +73,7 @@ export const createSonarMcpServer = (options: SonarMcpOptions) => {
     async () => {
       return run(async () => {
         const [health, stats, version] = await Promise.all([
-          client.system.health().catch((error: unknown) => ({ error: messageOf(error) })),
+          healthOrError(),
           client.library.stats(),
           client.system.version(),
         ]);

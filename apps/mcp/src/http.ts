@@ -38,11 +38,19 @@ const config = {
   readOnly: parsedEnv.data.SONAR_MCP_READ_ONLY === "1",
 };
 
-const client = await createSonarSession({
-  baseUrl: config.baseUrl,
-  username: config.username,
-  password: config.password,
-}).catch((error: unknown) => fail(error instanceof Error ? error.message : String(error)));
+const connect = async () => {
+  try {
+    return await createSonarSession({
+      baseUrl: config.baseUrl,
+      username: config.username,
+      password: config.password,
+    });
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : String(error));
+  }
+};
+
+const client = await connect();
 
 const server = createMcpHttpServer({
   token: config.token,

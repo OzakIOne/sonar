@@ -26,14 +26,20 @@ const config = {
   readOnly: parsedEnv.data.SONAR_MCP_READ_ONLY === "1",
 };
 
-const client = await createSonarSession({
-  baseUrl: config.baseUrl,
-  username: config.username,
-  password: config.password,
-}).catch((error: unknown) => {
-  process.stderr.write(`sonar MCP: ${error instanceof Error ? error.message : String(error)}\n`);
-  process.exit(1);
-});
+const connect = async () => {
+  try {
+    return await createSonarSession({
+      baseUrl: config.baseUrl,
+      username: config.username,
+      password: config.password,
+    });
+  } catch (error) {
+    process.stderr.write(`sonar MCP: ${error instanceof Error ? error.message : String(error)}\n`);
+    return process.exit(1);
+  }
+};
+
+const client = await connect();
 
 const server = createSonarMcpServer({ client, readOnly: config.readOnly });
 await server.connect(new StdioServerTransport());

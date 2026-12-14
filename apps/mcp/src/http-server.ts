@@ -2,10 +2,13 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { z } from "zod";
 
 export const SESSION_IDLE_TTL_MS = 30 * 60 * 1000;
 export const MAX_SESSIONS = 32;
 export const MAX_BODY_BYTES = 1_000_000;
+
+const JsonBody = z.json();
 
 export interface McpHttpOptions {
   readonly token: string;
@@ -127,10 +130,10 @@ export const createMcpHttpServer = (options: McpHttpOptions): Server => {
           tooLarge(outgoing);
           return;
         }
-        let parsed: unknown = undefined;
+        let parsed: z.infer<typeof JsonBody> | undefined = undefined;
         if (raw.length > 0) {
           try {
-            parsed = JSON.parse(raw);
+            parsed = JsonBody.parse(JSON.parse(raw));
           } catch (parseError) {
             outgoing.writeHead(400, { "content-type": "application/json" });
             outgoing.end(

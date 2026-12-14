@@ -2,6 +2,7 @@ import { Effect, Option } from "effect";
 import { SqlClient } from "effect/sql";
 import { HttpError, httpError } from "../http/problem.ts";
 import { nowIso, uuidv7 } from "../ids.ts";
+import { requireOwnedFolder } from "./playlist-folders.ts";
 import { runQuery, runQueryTrackSummaries } from "../library/query.ts";
 import { tracksByIds, type TrackDto } from "../library/read.ts";
 
@@ -22,6 +23,7 @@ export interface Playlist {
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly sortHint: string;
+  readonly folderId: string | null;
 }
 
 export interface PlaylistItemDetail {
@@ -45,6 +47,7 @@ interface PlaylistRow {
   readonly sort_hint: string;
   readonly created_at: string;
   readonly updated_at: string;
+  readonly folder_id: string | null;
 }
 
 interface StoredItemRow {
@@ -56,7 +59,7 @@ interface StoredItemRow {
 }
 
 const playlistSelect = `
-  SELECT id, owner_id, name, description, mode, rule, frozen, cover_id, sort_hint, created_at, updated_at
+  SELECT id, owner_id, name, description, mode, rule, frozen, cover_id, sort_hint, created_at, updated_at, folder_id
   FROM playlists`;
 
 const toBase = (row: PlaylistRow) => ({
@@ -71,6 +74,7 @@ const toBase = (row: PlaylistRow) => ({
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   sortHint: row.sort_hint,
+  folderId: row.folder_id,
 });
 
 const storedItems = (playlistId: string) =>
@@ -367,6 +371,7 @@ export const createPlaylist = (input: {
   readonly rule: string | null;
   readonly coverId: string | null;
   readonly sortHint: string | null;
+  readonly folderId?: string | null;
   readonly items: ReadonlyArray<{
     readonly trackId: string;
     readonly position: number | null;
@@ -384,15 +389,17 @@ export const createPlaylist = (input: {
         }
       }
     }
+    const folderId = input.folderId ?? null;
+    yield* requireOwnedFolder({ ownerId: input.ownerId, folderId });
     const sql = yield* SqlClient.SqlClient;
     return yield* sql.withTransaction(
       Effect.gen(function* () {
         const id = uuidv7();
         const timestamp = nowIso();
         yield* sql`
-          INSERT INTO playlists (id, owner_id, name, description, mode, rule, frozen, cover_id, sort_hint, created_at, updated_at)
+          INSERT INTO playlists (id, owner_id, name, description, mode, rule, frozen, cover_id, sort_hint, created_at, updated_at, folder_id)
           VALUES (${id}, ${input.ownerId}, ${input.name}, ${input.description}, ${input.mode},
-            ${input.rule}, 0, ${input.coverId}, ${input.sortHint ?? "manual"}, ${timestamp}, ${timestamp})`;
+            ${input.rule}, 0, ${input.coverId}, ${input.sortHint ?? "manual"}, ${timestamp}, ${timestamp}, ${folderId})`;
         let position = 0;
         for (const item of input.items) {
           yield* sql`
@@ -416,6 +423,7 @@ export const updatePlaylist = (input: {
   readonly rule: string | null | undefined;
   readonly coverId: string | null | undefined;
   readonly sortHint: string | undefined;
+  readonly folderId?: string | null;
   readonly ifUnmodifiedSinceMs?: number;
 }) =>
   Effect.gen(function* () {
@@ -442,6 +450,10 @@ export const updatePlaylist = (input: {
         const resolutionChanged =
           mode !== current.mode || rule !== current.rule || sortHint !== current.sort_hint;
         if (resolutionChanged) yield* assertRule(mode, rule);
+        const folderId = input.folderId === undefined ? current.folder_id : input.folderId;
+        if (folderId !== current.folder_id) {
+          yield* requireOwnedFolder({ ownerId: input.ownerId, folderId });
+        }
         yield* sql`
           UPDATE playlists SET
             name = ${input.name ?? current.name},
@@ -450,6 +462,7 @@ export const updatePlaylist = (input: {
             rule = ${rule},
             cover_id = ${input.coverId === undefined ? current.cover_id : input.coverId},
             sort_hint = ${sortHint},
+            folder_id = ${folderId},
             updated_at = ${nowIso()}
           WHERE id = ${input.playlistId} AND owner_id = ${input.ownerId}`;
         const updated = yield* playlistById(input.ownerId, input.playlistId);

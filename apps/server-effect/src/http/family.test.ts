@@ -100,6 +100,7 @@ const createApp = async (): Promise<TestApp> => {
 const userColumns = [
   { table: "sessions", column: "user_id" },
   { table: "user_settings", column: "user_id" },
+  { table: "playlist_folders", column: "owner_id" },
   { table: "playlists", column: "owner_id" },
   { table: "playlist_items", column: "added_by" },
   { table: "saved_views", column: "owner_id" },
@@ -133,8 +134,10 @@ const seedPrivateRows = (input: { readonly userId: string; readonly label: strin
     const id = (suffix: string) => `${input.label}-${suffix}`;
     yield* sql`INSERT INTO user_settings (user_id, scrobble_listenbrainz, listenbrainz_token_enc, updated_at)
       VALUES (${input.userId}, 1, ${"enc"}, ${at})`;
-    yield* sql`INSERT INTO playlists (id, owner_id, name, created_at, updated_at)
-      VALUES (${id("playlist")}, ${input.userId}, ${id("playlist")}, ${at}, ${at})`;
+    yield* sql`INSERT INTO playlist_folders (id, owner_id, name, position, created_at, updated_at)
+      VALUES (${id("folder")}, ${input.userId}, ${id("folder")}, 0, ${at}, ${at})`;
+    yield* sql`INSERT INTO playlists (id, owner_id, name, created_at, updated_at, folder_id)
+      VALUES (${id("playlist")}, ${input.userId}, ${id("playlist")}, ${at}, ${at}, ${id("folder")})`;
     yield* sql`INSERT INTO playlist_items (playlist_id, track_id, position, added_by, added_at)
       VALUES (${id("playlist")}, ${trackId}, 0, ${input.userId}, ${at})`;
     yield* sql`INSERT INTO saved_views (id, owner_id, name, query, created_at, updated_at)

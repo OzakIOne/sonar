@@ -210,6 +210,16 @@ CREATE TABLE artist_tags (
 );
 CREATE INDEX artist_tags_tag ON artist_tags (tag_id, artist_id);
 
+CREATE TABLE playlist_folders (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  position REAL NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX playlist_folders_owner_order ON playlist_folders (owner_id, position, created_at, id);
+
 CREATE TABLE playlists (
   id TEXT PRIMARY KEY,
   owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
@@ -222,9 +232,11 @@ CREATE TABLE playlists (
   sort_hint TEXT NOT NULL DEFAULT 'manual',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
+  folder_id TEXT REFERENCES playlist_folders (id) ON DELETE SET NULL,
   CHECK (mode = 'manual' OR rule IS NOT NULL)
 );
 CREATE INDEX playlists_owner ON playlists (owner_id);
+CREATE INDEX playlists_folder ON playlists (folder_id) WHERE folder_id IS NOT NULL;
 
 CREATE TABLE playlist_items (
   playlist_id TEXT NOT NULL REFERENCES playlists (id) ON DELETE CASCADE,

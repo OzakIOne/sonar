@@ -34,6 +34,7 @@ const CreatePlaylistRequest = Schema.Struct({
   coverId: Schema.optional(Schema.NullOr(Schema.String)),
   sortHint: Schema.optional(Schema.String),
   items: Schema.optional(Schema.Array(ItemInput)),
+  folderId: Schema.optional(Schema.NullOr(Schema.String)),
 });
 const UpdatePlaylistRequest = Schema.Struct({
   name: Schema.optional(Schema.String),
@@ -42,6 +43,7 @@ const UpdatePlaylistRequest = Schema.Struct({
   rule: Schema.optional(Schema.NullOr(Schema.String)),
   coverId: Schema.optional(Schema.NullOr(Schema.String)),
   sortHint: Schema.optional(Schema.String),
+  folderId: Schema.optional(Schema.NullOr(Schema.String)),
 });
 const UpdateItemRequest = Schema.Struct({
   position: Schema.optional(Schema.Number),
@@ -109,6 +111,7 @@ export const createPlaylistRoute = HttpRouter.add(
         rule: body.rule ?? null,
         coverId: body.coverId ?? null,
         sortHint: body.sortHint ?? null,
+        folderId: body.folderId ?? null,
         items: (body.items ?? []).map((item) => ({
           trackId: item.trackId,
           position: item.position ?? null,
@@ -161,6 +164,7 @@ export const updatePlaylistRoute = HttpRouter.add(
         rule: body.rule,
         coverId: body.coverId,
         sortHint: body.sortHint,
+        ...(body.folderId === undefined ? {} : { folderId: body.folderId }),
         ...(Number.isFinite(parsedPrecondition) ? { ifUnmodifiedSinceMs: parsedPrecondition } : {}),
       });
       if (Option.isNone(updated)) return yield* Effect.fail(notFound);

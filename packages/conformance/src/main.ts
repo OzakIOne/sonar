@@ -779,6 +779,93 @@ await check("playlists: exclusion is accepted and removed from resolution", asyn
   assert(!ids.includes(trackId), "excluded track is still resolved");
 });
 
+await check("playlist folders: lifecycle, move and delete back to the root", async () => {
+  const created = await call("POST", "/api/v1/playlist-folders", {
+    mutate: true,
+    body: { name: "  Conformance folder  " },
+  });
+  assert(created.status === 201, `folder creation answered ${created.status}`);
+  expectSchema("createPlaylistFolder", 201, created.json);
+  const folder = asRecord(created.json);
+  assert(folder["name"] === "Conformance folder", "folder name was not trimmed");
+  const folderId = asString(folder["id"]);
+  const folderPath = `/api/v1/playlist-folders/${folderId}`;
+
+  const first = await call("POST", "/api/v1/playlist-folders", {
+    mutate: true,
+    body: { name: "First folder", position: Number(folder["position"]) - 1 },
+  });
+  expectSchema("createPlaylistFolder", 201, first.json);
+  const listed = await call("GET", "/api/v1/playlist-folders");
+  assert(listed.status === 200, `folder list answered ${listed.status}`);
+  expectSchema("listPlaylistFolders", 200, listed.json);
+  const names = asArray(asRecord(listed.json)["items"]).map((item) =>
+    asString(asRecord(item)["name"]),
+  );
+  assert(deepEqual(names, ["First folder", "Conformance folder"]), `folder order ${names.join()}`);
+
+  const renamed = await call("PATCH", folderPath, { mutate: true, body: { name: "Renamed" } });
+  assert(renamed.status === 200, `folder rename answered ${renamed.status}`);
+  expectSchema("updatePlaylistFolder", 200, renamed.json);
+  const blank = await call("PATCH", folderPath, { mutate: true, body: { name: "   " } });
+  assert(blank.status === 422, `blank folder name answered ${blank.status}`);
+  expectSchema("updatePlaylistFolder", 422, blank.json, "application/problem+json");
+
+  const manual = await call("POST", "/api/v1/playlists", {
+    mutate: true,
+    body: { name: "Folder manual", folderId, items: [{ trackId }] },
+  });
+  assert(manual.status === 201, `filed playlist answered ${manual.status}`);
+  expectSchema("createPlaylist", 201, manual.json);
+  assert(asRecord(manual.json)["folderId"] === folderId, "playlist was not filed");
+  const auto = await call("POST", "/api/v1/playlists", {
+    mutate: true,
+    body: { name: "Folder auto", mode: "auto", rule: "sort:title" },
+  });
+  const autoPath = `/api/v1/playlists/${asString(asRecord(auto.json)["id"])}`;
+  const moved = await call("PATCH", autoPath, { mutate: true, body: { folderId } });
+  assert(moved.status === 200, `playlist move answered ${moved.status}`);
+  expectSchema("updatePlaylist", 200, moved.json);
+  const unknown = await call("PATCH", autoPath, {
+    mutate: true,
+    body: { folderId: "01900000-0000-7000-8000-000000000000" },
+  });
+  assert(unknown.status === 404, `unknown folder answered ${unknown.status}`);
+  expectSchema("updatePlaylist", 404, unknown.json, "application/problem+json");
+  assert(asRecord(unknown.json)["code"] === "playlist_folder_not_found", "wrong folder code");
+
+  const counted = await call("GET", folderPath);
+  expectSchema("getPlaylistFolder", 200, counted.json);
+  assert(asRecord(counted.json)["playlistCount"] === 2, "folder playlist count");
+
+  const removed = await call("DELETE", folderPath, { mutate: true });
+  assert(removed.status === 204, `folder deletion answered ${removed.status}`);
+  const gone = await call("GET", folderPath);
+  assert(gone.status === 404, `deleted folder answered ${gone.status}`);
+  expectSchema("getPlaylistFolder", 404, gone.json, "application/problem+json");
+  const manualPath = `/api/v1/playlists/${asString(asRecord(manual.json)["id"])}`;
+  for (const path of [manualPath, autoPath]) {
+    const playlist = await call("GET", path);
+    assert(playlist.status === 200, `playlist ${path} did not survive its folder`);
+    expectSchema("getPlaylist", 200, playlist.json);
+    assert(asRecord(playlist.json)["folderId"] === null, "playlist was not moved to the root");
+  }
+  const items = await call("GET", `${manualPath}/items`);
+  const itemIds = asArray(asRecord(items.json)["items"]).map((item) =>
+    asString(asRecord(item)["trackId"]),
+  );
+  assert(deepEqual(itemIds, [trackId]), "playlist content changed with its folder");
+
+  for (const path of [
+    manualPath,
+    autoPath,
+    `/api/v1/playlist-folders/${asString(asRecord(first.json)["id"])}`,
+  ]) {
+    const cleanup = await call("DELETE", path, { mutate: true });
+    assert(cleanup.status === 204, `cleanup of ${path} answered ${cleanup.status}`);
+  }
+});
+
 await check("query and sorting reject hostile input with 422", async () => {
   const numeric = await call("POST", "/api/v1/query", {
     mutate: true,
@@ -1143,6 +1230,32 @@ await check("family: a member is refused admin reads and keeps its own data", as
     const anonymous = await call("GET", "/api/v1/jobs");
     assert(anonymous.status === 401, `anonymous jobs answered ${anonymous.status}`);
   });
+});
+
+await check("family: a member cannot read or use the owner's playlist folders", async () => {
+  const ownerFolder = await call("POST", "/api/v1/playlist-folders", {
+    mutate: true,
+    body: { name: "Owner only" },
+  });
+  assert(ownerFolder.status === 201, `owner folder answered ${ownerFolder.status}`);
+  const folderPath = `/api/v1/playlist-folders/${asString(asRecord(ownerFolder.json)["id"])}`;
+  const member = await signIn(memberCredentials.username, memberCredentials.password);
+  await withSession(member, async () => {
+    const listed = await call("GET", "/api/v1/playlist-folders");
+    expectSchema("listPlaylistFolders", 200, listed.json);
+    assert(Number(asRecord(listed.json)["total"]) === 0, "member sees owner folders");
+    const read = await call("GET", folderPath);
+    assert(read.status === 404, `owner folder answered ${read.status} to a member`);
+    expectSchema("getPlaylistFolder", 404, read.json, "application/problem+json");
+    const playlist = await call("POST", "/api/v1/playlists", {
+      mutate: true,
+      body: { name: "Member playlist", folderId: asString(asRecord(ownerFolder.json)["id"]) },
+    });
+    assert(playlist.status === 404, `filing into owner folder answered ${playlist.status}`);
+    expectSchema("createPlaylist", 404, playlist.json, "application/problem+json");
+  });
+  const removed = await call("DELETE", folderPath, { mutate: true });
+  assert(removed.status === 204, `owner folder cleanup answered ${removed.status}`);
 });
 
 await check("family: a password reset revokes the member session", async () => {

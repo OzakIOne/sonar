@@ -317,6 +317,27 @@ const artistFollows = Effect.gen(function* () {
   yield* sql`CREATE INDEX IF NOT EXISTS artist_follows_user_created ON artist_follows (user_id, created_at DESC)`;
 });
 
+const playlistFolders = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS playlist_folders (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      position REAL NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`;
+  yield* sql`CREATE INDEX IF NOT EXISTS playlist_folders_owner_order ON playlist_folders (owner_id, position, created_at, id)`;
+  const columns = yield* sql<{ name: string }>`SELECT name FROM pragma_table_info('playlists')`;
+  if (!columns.some((column) => column.name === "folder_id")) {
+    yield* sql.unsafe(
+      "ALTER TABLE playlists ADD COLUMN folder_id TEXT REFERENCES playlist_folders (id) ON DELETE SET NULL",
+    );
+  }
+  yield* sql`CREATE INDEX IF NOT EXISTS playlists_folder ON playlists (folder_id) WHERE folder_id IS NOT NULL`;
+});
+
 export const migrations = {
   "1_initial_schema": initialSchema,
   "2_lidarr_provider": lidarrProvider,
@@ -329,4 +350,5 @@ export const migrations = {
   "10_subsonic_state": subsonicState,
   "11_performance_indexes": performanceIndexes,
   "12_artist_follows": artistFollows,
+  "13_playlist_folders": playlistFolders,
 };

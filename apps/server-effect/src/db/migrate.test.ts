@@ -1,3 +1,4 @@
+import * as SqliteMigrator from "@effect/sql-sqlite-node/SqliteMigrator";
 import { describe, expect, test } from "vitest";
 import { Effect } from "effect";
 import { SqlClient } from "effect/sql";
@@ -40,6 +41,7 @@ describe("initial migration", () => {
       [10, "subsonic_state"],
       [11, "performance_indexes"],
       [12, "artist_follows"],
+      [13, "playlist_folders"],
     ]);
     expect(result.facets.map((facet) => facet.key)).toEqual([
       "bpm",
@@ -95,6 +97,7 @@ describe("initial migration", () => {
       [10, "subsonic_state"],
       [11, "performance_indexes"],
       [12, "artist_follows"],
+      [13, "playlist_folders"],
     ]);
     expect(result.views).toEqual([{ query: "special:downloaded" }]);
     expect(result.playlists).toEqual([{ rule: "-special:downloaded" }]);
@@ -124,6 +127,7 @@ describe("initial migration", () => {
       [10, "subsonic_state"],
       [11, "performance_indexes"],
       [12, "artist_follows"],
+      [13, "playlist_folders"],
     ]);
     expect(result.columns).toEqual(expect.arrayContaining(["loudness_lufs", "loudness_peak_db"]));
   });
@@ -173,6 +177,7 @@ describe("initial migration", () => {
       [10, "subsonic_state"],
       [11, "performance_indexes"],
       [12, "artist_follows"],
+      [13, "playlist_folders"],
     ]);
     expect(result.again).toEqual([]);
     expect(result.after).toEqual(result.before);
@@ -241,9 +246,64 @@ describe("initial migration", () => {
       [10, "subsonic_state"],
       [11, "performance_indexes"],
       [12, "artist_follows"],
+      [13, "playlist_folders"],
     ]);
     expect(result.tables).toEqual(stateTables);
     expect(result.shareColumns).toContain("description");
     expect(result.shares).toEqual([{ id: "share", description: null }]);
+  });
+
+  test("adds playlist folders to a populated database without rewriting playlists", async () => {
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* runMigrations;
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql.unsafe("PRAGMA foreign_keys = OFF");
+        yield* sql.unsafe("DROP INDEX playlists_folder");
+        yield* sql.unsafe("DROP INDEX playlists_owner");
+        yield* sql.unsafe("DROP INDEX playlists_cover");
+        yield* sql.unsafe(`
+          CREATE TABLE playlists_legacy (
+            id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            description TEXT,
+            mode TEXT NOT NULL DEFAULT 'manual' CHECK (mode IN ('manual', 'auto', 'hybrid')),
+            rule TEXT,
+            frozen INTEGER NOT NULL DEFAULT 0,
+            cover_id TEXT REFERENCES blobs (id) ON DELETE SET NULL,
+            sort_hint TEXT NOT NULL DEFAULT 'manual',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            CHECK (mode = 'manual' OR rule IS NOT NULL)
+          )`);
+        yield* sql.unsafe("DROP TABLE playlists");
+        yield* sql.unsafe("ALTER TABLE playlists_legacy RENAME TO playlists");
+        yield* sql.unsafe("CREATE INDEX playlists_owner ON playlists (owner_id)");
+        yield* sql.unsafe("DROP TABLE playlist_folders");
+        yield* sql.unsafe("PRAGMA foreign_keys = ON");
+        yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 13`;
+        const at = "2026-01-01T00:00:00Z";
+        yield* sql`INSERT INTO users (id, username, display_name, password_hash, role, created_at)
+          VALUES ('owner', 'owner', 'Owner', 'hash', 'owner', ${at})`;
+        yield* sql`INSERT INTO playlists (id, owner_id, name, mode, rule, created_at, updated_at)
+          VALUES ('manual', 'owner', 'Manuelle', 'manual', NULL, ${at}, ${at}),
+            ('auto', 'owner', 'Auto', 'auto', 'genre:rap', ${at}, ${at})`;
+        const applied = yield* runMigrations;
+        yield* migrations["13_playlist_folders"];
+        const playlists = yield* sql<{ id: string; folder_id: string | null; updated_at: string }>`
+          SELECT id, folder_id, updated_at FROM playlists ORDER BY id`;
+        const folders = yield* sql`SELECT * FROM playlist_folders`;
+        const violations = yield* sql`PRAGMA foreign_key_check`;
+        return { applied, playlists, folders, violations };
+      }).pipe(Effect.provide(databaseLayer({ filename: ":memory:" }))),
+    );
+    expect(result.applied).toEqual([[13, "playlist_folders"]]);
+    expect(result.playlists).toEqual([
+      { id: "auto", folder_id: null, updated_at: "2026-01-01T00:00:00Z" },
+      { id: "manual", folder_id: null, updated_at: "2026-01-01T00:00:00Z" },
+    ]);
+    expect(result.folders).toEqual([]);
+    expect(result.violations).toEqual([]);
   });
 });

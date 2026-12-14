@@ -117,8 +117,8 @@ export class CreatePlaylist extends Command.Service<CreatePlaylist>()("playlists
   );
 }
 
-const folderAction = (input: {
-  readonly task: () => Promise<unknown>;
+const folderAction = <Value>(input: {
+  readonly task: () => Promise<Value>;
   readonly outcome: typeof FolderOutcome.Type;
   readonly announcement: string;
 }) =>
@@ -222,8 +222,8 @@ const PlaylistsPageDef = Html.component({
 type PlaylistItem = typeof PlaylistRecord.Type;
 type FolderItem = typeof PlaylistFolder.Type;
 
-const foldersOf = (
-  result: AsyncResult.AsyncResult<{ readonly items: ReadonlyArray<FolderItem> }, unknown>,
+const foldersOf = <Failure>(
+  result: AsyncResult.AsyncResult<{ readonly items: ReadonlyArray<FolderItem> }, Failure>,
 ): ReadonlyArray<FolderItem> => (AsyncResult.isSuccess(result) ? result.value.items : []);
 
 const metaOf = (playlist: PlaylistItem): string =>

@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { databaseLayer } from "../db/database.ts";
 import { rollbackLatestMigration } from "../db/rollback.ts";
 import { resolveCliPaths } from "./paths.ts";
+import { runCli } from "./run-cli.ts";
 
 const { dbPath: filename } = resolveCliPaths();
 
@@ -10,9 +11,4 @@ const program = Effect.gen(function* () {
   process.stdout.write(`rolled back ${migration}\n`);
 });
 
-Effect.runPromise(program.pipe(Effect.provide(databaseLayer({ filename })))).catch(
-  (error: unknown) => {
-    process.stderr.write(`${String(error)}\n`);
-    process.exitCode = 1;
-  },
-);
+runCli(program.pipe(Effect.provide(databaseLayer({ filename }))));

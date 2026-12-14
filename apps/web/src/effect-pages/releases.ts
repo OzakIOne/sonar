@@ -95,7 +95,9 @@ const releaseDateLabel = (releaseDate: string | null): string =>
     ? t("releases.noDate")
     : dateFormat.format(new Date(`${releaseDate}T00:00:00Z`));
 
-const failureOf = (result: AsyncResult.AsyncResult<unknown, ApiFailure>): ApiFailure | undefined =>
+const failureOf = <Value>(
+  result: AsyncResult.AsyncResult<Value, ApiFailure>,
+): ApiFailure | undefined =>
   AsyncResult.isFailure(result) ? Option.getOrUndefined(AsyncResult.error(result)) : undefined;
 
 const ReleasesPageNoDeps = Html.component({

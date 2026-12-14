@@ -32,6 +32,10 @@ environment:
 3. Le pipeline : `resolving` (lookup) → `downloading` (ajout de l'artiste/album dans Lidarr + commande `AlbumSearch`) → attente des fichiers → `importing` (scan Sonar) → `done` avec `trackId`.
 4. Annuler une demande (`POST /api/v1/acquisition/requests/{id}/cancel`) arrête le suivi et le job. Rien n'est supprimé dans Lidarr.
 
+## Artistes suivis
+
+Suivre un artiste ([P9](spec/features/P9-artist-follow.md)) passe par le même client : le propriétaire ajoute un artiste absent avec `monitored: true`, `monitorNewItems: "none"` et `addOptions.monitor: "none"`, sans recherche. Les nouvelles sorties viennent de `GET /api/v1/calendar?unmonitored=true&includeArtist=true`, filtrées sur les artistes suivis du compte. Lidarr absent ou injoignable : `503 provider_unavailable` sur `GET /api/v1/artist-follows/releases`, le suivi local reste enregistré.
+
 ## Limites assumées
 
 - **Granularité album** : Lidarr raisonne en artiste/album, Sonar en piste. Un morceau isolé d'un album non possédé déclenche l'album entier.

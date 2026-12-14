@@ -1,6 +1,6 @@
 # Ticket S21-001 — Agréger la page artiste côté serveur
 
-Statut : à faire.
+Statut : fait. Révisions jj `wqzvkuxp` (contrat 1.3.0, client) et `qkotpysv` (agrégat, table de suivi) ; prouvé par `artist-overview.test.ts` (statistiques, isolation entre comptes, groupes, artistes proches, 404) et la conformité.
 
 ## Objectif
 
@@ -22,3 +22,7 @@ pnpm exec vitest --run apps/server-effect/src/http/artist-overview.test.ts
 pnpm check
 pnpm conformance
 ```
+
+## Preuve
+
+`pnpm check` vert le 14 décembre 2026 (lint:effect:ast, test:effect:ast, fmt:check, check:contract, lint+typecheck, test) et `pnpm conformance` : 57/57 checks passed, dont « artists: overview aggregates the local library » et « artists: follow, list, unfollow and releases without Lidarr ».

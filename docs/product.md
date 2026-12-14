@@ -42,6 +42,12 @@ La page d'accueil rassemble la bibliothèque en rayons horizontaux : « Réécou
 - Le [transfert d'écoute confirmé entre appareils](spec/features/P4-device-handoff.md) (voir [ADR-0015](adr/0015-confirm-device-handoff.md)) permet de proposer sa lecture depuis le panneau **Appareils**, de la reprendre sur un autre appareil après arrêt effectif de la source, puis de piloter la destination en mode télécommande via SSE (`/api/v1/playback/events`).
 - Les [raccourcis du lecteur](spec/features/P1-player-shortcuts.md) peuvent être modifiés ou désactivés dans ces mêmes réglages. L'aide et la palette affichent les touches actives. Les choix restent dans le navigateur.
 
+## Page artiste et nouvelles sorties
+
+- La [page d'un artiste](spec/features/P9-artist-page.md) montre ses albums, morceaux, durée totale et les écoutes du compte, ses morceaux les plus écoutés par ce compte, sa discographie par type (albums, singles et EP, compilations, « apparaît sur ») et des artistes proches tirés des tags partagés et des jours d'écoute communs. Rien ne vient d'un service externe.
+- **Suivre** un artiste est propre au compte. Avec Lidarr configuré, le suivi du propriétaire ajoute l'artiste à Lidarr sans surveiller ni chercher aucun album ; un membre ne modifie pas Lidarr ([P9](spec/features/P9-artist-follow.md)).
+- La page **Nouvelles sorties** (`/releases`, raccourci `g n`) liste les sorties récentes et à venir des artistes suivis, d'après le calendrier Lidarr. Une sortie possédée mène à l'album, une autre propose **Demander** (acquisition existante, propriétaire seulement). Sans Lidarr, la page le dit et liste les artistes suivis.
+
 ## Historique
 
 - La page **Historique** (`/history`, raccourci `g e`) liste les écoutes du compte, groupées par jour local (« Aujourd'hui », « Hier », puis la date), un morceau par jour, par pages de 50.

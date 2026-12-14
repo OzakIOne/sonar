@@ -1,6 +1,6 @@
 # Ticket S21-003 — Afficher la page artiste enrichie
 
-Statut : à faire.
+Statut : fait. Révision jj `lqxnkpsz` ; prouvé par `artist-detail.test.ts` (en-tête, plus écoutés, groupes, artistes proches, introuvable, réessai).
 
 ## Objectif
 
@@ -20,3 +20,7 @@ Rendre l'agrégat de [S21-001](S21-001-artist-overview.md) dans `apps/web/src/ef
 pnpm exec vitest --run apps/web/src/effect-pages/artist-detail.test.ts
 pnpm check
 ```
+
+## Preuve
+
+`pnpm check` vert le 14 décembre 2026 (lint:effect:ast, test:effect:ast, fmt:check, check:contract, lint+typecheck, test) et `pnpm conformance` : 57/57 checks passed, dont « artists: overview aggregates the local library » et « artists: follow, list, unfollow and releases without Lidarr ».

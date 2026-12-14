@@ -1,6 +1,6 @@
 # Ticket S21-004 — Bouton Suivre et page Nouvelles sorties
 
-Statut : à faire.
+Statut : fait. Révisions jj `lqxnkpsz` (bouton Suivre) et `txwpzvqq` (page `/releases`, navigation, raccourci `g n`) ; prouvé par `releases.test.ts` (sections, lien possédé, Demander, état sans Lidarr, aucun suivi).
 
 ## Objectif
 
@@ -20,3 +20,7 @@ Ajouter le bouton **Suivre** sur la page artiste et la page `/releases` décrite
 pnpm exec vitest --run apps/web/src/effect-pages/releases.test.ts
 pnpm check
 ```
+
+## Preuve
+
+`pnpm check` vert le 14 décembre 2026 (lint:effect:ast, test:effect:ast, fmt:check, check:contract, lint+typecheck, test) et `pnpm conformance` : 57/57 checks passed, dont « artists: overview aggregates the local library » et « artists: follow, list, unfollow and releases without Lidarr ».

@@ -1,6 +1,6 @@
 # Ticket S21-002 — Suivre un artiste et lire ses sorties par Lidarr
 
-Statut : à faire.
+Statut : fait. Révision jj `vqolwsrt` ; prouvé par `artist-follow.test.ts` contre un faux Lidarr HTTP (ajout sans surveillance d'album, membre sans écriture, Lidarr injoignable, sorties filtrées et possédées, 503 sans configuration), `migrate.test.ts` et `family.test.ts` (suppression d'un membre).
 
 ## Objectif
 
@@ -22,3 +22,7 @@ pnpm exec vitest --run apps/server-effect/src/http/artist-follow.test.ts apps/se
 pnpm check
 pnpm conformance
 ```
+
+## Preuve
+
+`pnpm check` vert le 14 décembre 2026 (lint:effect:ast, test:effect:ast, fmt:check, check:contract, lint+typecheck, test) et `pnpm conformance` : 57/57 checks passed, dont « artists: overview aggregates the local library » et « artists: follow, list, unfollow and releases without Lidarr ».

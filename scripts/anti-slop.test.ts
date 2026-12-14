@@ -71,16 +71,16 @@ const allResults = lintBatch([
   ["apps/server-effect/src/lib/dict.ts", "export type Rows = Record<string, any>;\n"],
   ["apps/server-effect/src/lib/record.ts", "export type Rows = Record<string, any>;\n"],
   ["apps/server-effect/src/lib/index-signature.ts", "export type Rows = { [key: string]: any };\n"],
-  ["apps/server-effect/src/lib/safe-record.ts", "export type Rows = { [key: string]: unknown };\n"],
+  ["apps/server-effect/src/lib/safe-record.ts", "export type Rows = { [key: string]: string };\n"],
   [
     "apps/server-effect/src/lib/through-any.ts",
-    "declare const value: unknown;\nexport const out = value as any;\n",
+    "declare const value: string;\nexport const out = value as any;\n",
   ],
   [
     "apps/server-effect/src/lib/chained.ts",
-    "declare const value: unknown;\nexport const out = value as unknown as string;\n",
+    "declare const value: string;\nexport const out = value as object as string;\n",
   ],
-  ["apps/server-effect/src/lib/erased.ts", 'export const out = JSON.parse("{}") as unknown;\n'],
+  ["apps/server-effect/src/lib/erased.ts", 'export const out = JSON.parse("{}") as object;\n'],
   ["apps/server-effect/src/lib/reflect.ts", "export const keys = Reflect.ownKeys({ a: 1 });\n"],
   [
     "apps/server-effect/src/lib/reflect.test.ts",
@@ -104,6 +104,47 @@ const allResults = lintBatch([
     "apps/server-effect/src/tags/error.ts",
     "class TagRepositoryError extends Error {}\nexport const failure = new TagRepositoryError();\n",
   ],
+  [
+    "apps/server-effect/src/repositories/value-columns.ts",
+    'export const numeric = (value: string | number) => typeof value === "number";\n',
+  ],
+  ["apps/web/src/lib/feature-probe.ts", 'export const server = typeof window === "undefined";\n'],
+  [
+    "apps/web/src/lib/predicate.ts",
+    'import { Predicate } from "effect";\nexport const text = (value: string | number) => Predicate.isString(value);\n',
+  ],
+  [
+    "apps/server-effect/src/lib/typeof.test.ts",
+    'export const numeric = (value: string | number) => typeof value === "number";\n',
+  ],
+  [
+    "packages/conformance/src/as-record.ts",
+    "export const asRecord = (value: unknown): object => (value === null ? {} : {});\n",
+  ],
+  [
+    "apps/server-effect/src/subsonic/error-channel.ts",
+    'import type { Effect } from "effect";\nexport type Method = () => Effect.Effect<string, unknown>;\n',
+  ],
+  [
+    "apps/server-effect/src/acquisition/decode.ts",
+    'import { Schema } from "effect";\nexport const decodeAlbums = (payload: unknown) => Schema.decodeUnknownSync(Schema.String)(payload);\nexport const decodeWith = <S extends Schema.Decoder<unknown, never>>(schema: S, payload: unknown) =>\n  Schema.decodeUnknownSync(schema)(payload);\n',
+  ],
+  [
+    "apps/server-effect/src/acquisition/forward.ts",
+    "export const forward = (payload: unknown) => [payload];\n",
+  ],
+  [
+    "apps/server-effect/src/http/problem.ts",
+    "export const httpError = (status: number, code: string, detail: string) => ({ status, code, detail });\n",
+  ],
+  [
+    "plugins/streamrip/src/client.ts",
+    "export interface Client {\n  readonly search: (mediaType: string, query: string, limit: number) => void;\n}\n",
+  ],
+  [
+    "apps/web/src/lib/callbacks.ts",
+    "export const total = [1, 2].reduce((sum, value, index) => sum + value + index, 0);\nexport const pair = (left: number, right: number) => left + right;\nexport const single = (input: { readonly status: number; readonly code: string; readonly detail: string }) => input;\n",
+  ],
 ]);
 
 const diagnosticsFor = (relativePath: string): ReadonlyArray<LintDiagnostic> =>
@@ -116,7 +157,7 @@ describe("anti-slop oxlint rules", () => {
     ]);
   });
 
-  it("bans any dictionary types but leaves unknown ones alone", () => {
+  it("bans any dictionary types but leaves typed ones alone", () => {
     expect(diagnosticsFor("apps/server-effect/src/lib/record.ts")).toEqual([
       error("no-any-dictionary"),
     ]);
@@ -155,5 +196,36 @@ describe("anti-slop oxlint rules", () => {
     expect(diagnosticsFor("apps/server-effect/src/tags/repo.test.ts")).toEqual([]);
     expect(diagnosticsFor("apps/server-effect/src/layers/tags.ts")).toEqual([]);
     expect(diagnosticsFor("apps/server-effect/src/tags/error.ts")).toEqual([]);
+  });
+  it("bans runtime typeof comparisons outside tests but allows existence probes", () => {
+    expect(diagnosticsFor("apps/server-effect/src/repositories/value-columns.ts")).toEqual([
+      error("no-runtime-typeof"),
+    ]);
+    expect(diagnosticsFor("apps/web/src/lib/feature-probe.ts")).toEqual([]);
+    expect(diagnosticsFor("apps/web/src/lib/predicate.ts")).toEqual([]);
+    expect(diagnosticsFor("apps/server-effect/src/lib/typeof.test.ts")).toEqual([]);
+  });
+
+  it("bans unknown annotations except parameters decoded by Schema and Schema type arguments", () => {
+    expect(diagnosticsFor("packages/conformance/src/as-record.ts")).toEqual([
+      error("no-unknown-annotation"),
+    ]);
+    expect(diagnosticsFor("apps/server-effect/src/subsonic/error-channel.ts")).toEqual([
+      error("no-unknown-annotation"),
+    ]);
+    expect(diagnosticsFor("apps/server-effect/src/acquisition/forward.ts")).toEqual([
+      error("no-unknown-annotation"),
+    ]);
+    expect(diagnosticsFor("apps/server-effect/src/acquisition/decode.ts")).toEqual([]);
+  });
+
+  it("bans three or more positional parameters except callbacks handed to a call", () => {
+    expect(diagnosticsFor("apps/server-effect/src/http/problem.ts")).toEqual([
+      error("no-object-parameters"),
+    ]);
+    expect(diagnosticsFor("plugins/streamrip/src/client.ts")).toEqual([
+      error("no-object-parameters"),
+    ]);
+    expect(diagnosticsFor("apps/web/src/lib/callbacks.ts")).toEqual([]);
   });
 });

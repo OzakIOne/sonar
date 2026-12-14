@@ -7,7 +7,13 @@
     "no-console": "error",
     "no-var": "error",
     "prefer-const": "error",
-    "eqeqeq": ["error", "always", { "null": "ignore" }],
+    "eqeqeq": [
+      "error",
+      "always",
+      {
+        "null": "ignore"
+      }
+    ],
     "no-eval": "error",
     "no-debugger": "error",
     "typescript/no-explicit-any": "error",
@@ -21,11 +27,36 @@
     "unicorn/prefer-node-protocol": "error",
     "anti-slop/no-any-dictionary": "error",
     "anti-slop/no-double-assertion": "error",
-    "anti-slop/no-reflection": ["error", { "excludePaths": [".test.ts"] }],
+    "anti-slop/no-reflection": [
+      "error",
+      {
+        "excludePaths": [".test.ts"]
+      }
+    ],
     "anti-slop/no-module-mock": "error",
     "anti-slop/no-service-constructor": [
       "error",
-      { "excludePaths": [".test.ts", "/layers/", "/layer/", ".layer.ts"] }
+      {
+        "excludePaths": [".test.ts", "/layers/", "/layer/", ".layer.ts"]
+      }
+    ],
+    "anti-slop/no-runtime-typeof": [
+      "error",
+      {
+        "excludePaths": [".test.ts", "test-helpers.ts", "/test/"]
+      }
+    ],
+    "anti-slop/no-unknown-annotation": [
+      "error",
+      {
+        "excludePaths": [".test.ts", "test-helpers.ts", "/test/"]
+      }
+    ],
+    "anti-slop/no-object-parameters": [
+      "error",
+      {
+        "excludePaths": [".test.ts", "test-helpers.ts", "/test/"]
+      }
     ]
   },
   "overrides": [
@@ -45,6 +76,24 @@
       "files": ["**/*.test.ts"],
       "rules": {
         "typescript/no-unsafe-type-assertion": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/mcp/src/**",
+        "apps/server-effect/src/**",
+        "apps/web/src/**",
+        "packages/api-client/src/**",
+        "packages/conformance/src/**",
+        "packages/contract/src/**",
+        "packages/i18n/src/**",
+        "plugins/streamrip/src/**",
+        "plugins/yt-dlp/src/**"
+      ],
+      "rules": {
+        "anti-slop/no-runtime-typeof": "off",
+        "anti-slop/no-unknown-annotation": "off",
+        "anti-slop/no-object-parameters": "off"
       }
     }
   ]

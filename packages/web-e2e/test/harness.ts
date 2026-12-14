@@ -880,7 +880,7 @@ export const mountSonarApp = async (
   let currentRouter: Router.Router | null = null;
   let currentGlobalEvents: TestGlobalEvents.TestGlobalEvents | null = null;
   let currentMediaQueries: TestMediaQueries.TestMediaQueries | null = null;
-  let currentSettle: Effect.Effect<void, unknown> = Effect.void;
+  let currentSettle: Effect.Effect<void, Effect.Error<typeof TestHost.settle>> = Effect.void;
 
   const mountAt = async (url: string): Promise<void> => {
     await reloadWebRuntime();

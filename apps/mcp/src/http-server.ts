@@ -107,7 +107,7 @@ export const createMcpHttpServer = (options: McpHttpOptions): Server => {
     }
 
     const sessionHeader = incoming.headers["mcp-session-id"];
-    const sessionId = typeof sessionHeader === "string" ? sessionHeader : undefined;
+    const sessionId = Array.isArray(sessionHeader) ? undefined : sessionHeader;
     const existing = sessionId === undefined ? undefined : lookup(sessionId);
     if (sessionId !== undefined && existing === undefined) {
       outgoing.writeHead(404, { "content-type": "application/json" });

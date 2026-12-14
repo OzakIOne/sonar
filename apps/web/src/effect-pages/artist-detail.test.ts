@@ -1,8 +1,10 @@
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Locator } from "effect/ui/testing";
+import { Locator, Story } from "effect/ui/testing";
+import { Component } from "effect/ui";
 import { Effect } from "effect";
-import { test } from "vitest";
-import { ArtistDetailPage } from "./artist-detail.ts";
+import { expect, test } from "vitest";
+import { ShowToast } from "../lib/toast.ts";
+import { ArtistDetailPage, ArtistDetailPageMessage, ToggleFollow } from "./artist-detail.ts";
 import { ApiFailure } from "./queries.ts";
 import { Track } from "./schemas.ts";
 
@@ -106,7 +108,7 @@ test("artist detail: header stats, most played, grouped discography and related 
           .expect(Locator.text("2 tags en commun · écoutés le même jour une fois"))
           .toExist()
           .expect(HtmlLocator.role("button", { name: "Suivre" }))
-          .toExist();
+          .toHaveAttribute("aria-pressed", "false");
       }),
     ),
   );
@@ -121,8 +123,8 @@ test("artist detail: a followed artist without history shows its tracks", async 
           .loaded("tracks", { items: [track] })
           .expect(HtmlLocator.role("heading", { name: "Morceaux" }))
           .toExist()
-          .expect(HtmlLocator.role("button", { name: "Suivi" }))
-          .toExist();
+          .expect(HtmlLocator.role("button", { name: "Suivre" }))
+          .toHaveAttribute("aria-pressed", "true");
       }),
     ),
   );
@@ -156,6 +158,33 @@ test("artist detail: a network failure offers a retry", async () => {
           .toExist()
           .expect(HtmlLocator.role("button", { name: "Réessayer" }))
           .toExist();
+      }),
+    ),
+  );
+});
+
+test("artist detail: an ambiguous Lidarr follow explains that nothing was added", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* Story.make(ArtistDetailPage, { artistId: "ar1" });
+        s.loaded("overview", overview({ followed: false, topTracks: true })).loaded("tracks", {
+          items: [track],
+        });
+        s.send(ArtistDetailPageMessage.ClickedFollow({ follow: true, name: "QB9" })).expectExact(
+          ToggleFollow,
+        );
+        s.resolve(
+          ToggleFollow,
+          ArtistDetailPageMessage.SettledFollow({ name: "QB9", notice: "lidarrAmbiguous" }),
+        );
+        s.expectExact(ShowToast);
+        expect(s.pending[0]?.command.args).toMatchObject({
+          message:
+            "Tu suis QB9, mais plusieurs artistes Lidarr portent ce nom : aucun n'a été ajouté.",
+        });
+        s.resolve(ShowToast, Component.noop);
+        expect(s.model.followBusy).toBe(false);
       }),
     ),
   );

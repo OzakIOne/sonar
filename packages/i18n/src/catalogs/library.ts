@@ -56,10 +56,11 @@ export const libraryCatalog = defineCatalog({
     "library.artist.relatedDays.one": "écoutés le même jour une fois",
     "library.artist.relatedDays.other": "écoutés le même jour {count} fois",
     "library.artist.follow": "Suivre",
-    "library.artist.following": "Suivi",
     "library.artist.followFailed": "Impossible de modifier le suivi de {name}.",
     "library.artist.followedLidarrPending":
       "Tu suis {name}, mais Lidarr n'a pas pu être mis à jour.",
+    "library.artist.followedLidarrAmbiguous":
+      "Tu suis {name}, mais plusieurs artistes Lidarr portent ce nom : aucun n'a été ajouté.",
   },
   en: {
     "library.title": "Tracks",
@@ -116,8 +117,9 @@ export const libraryCatalog = defineCatalog({
     "library.artist.relatedDays.one": "played on the same day once",
     "library.artist.relatedDays.other": "played on the same day {count} times",
     "library.artist.follow": "Follow",
-    "library.artist.following": "Following",
     "library.artist.followFailed": "Could not change the follow of {name}.",
     "library.artist.followedLidarrPending": "You follow {name}, but Lidarr could not be updated.",
+    "library.artist.followedLidarrAmbiguous":
+      "You follow {name}, but several Lidarr artists share this name: none was added.",
   },
 });

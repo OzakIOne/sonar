@@ -10,8 +10,9 @@ import { AlbumTile, artistHref } from "./album-tile.ts";
 import { CoverArt } from "./cover-art.ts";
 import { LoadError } from "./page-kit.ts";
 import { PlayAlbum } from "./play-album.ts";
+import { artistFollowsInvalidation } from "./releases.ts";
 import { ApiFailure, decodeInto, fetchFailure } from "./queries.ts";
-import { Album, ArtistOverview, RelatedArtist, Track } from "./schemas.ts";
+import { Album, ArtistOverview, LidarrFollowSync, RelatedArtist, Track } from "./schemas.ts";
 import { TagEditor, trackTagsInvalidation } from "./tag-editor.ts";
 import { CollectionActions, TrackList } from "./track-list.ts";
 
@@ -58,31 +59,42 @@ class RetryArtist extends Command.Service<RetryArtist>()("catalogue/RetryArtist"
   static readonly layer = this.toLayer(() => Effect.void);
 }
 
-const ArtistDetailPageMessage = UiSchema.TaggedEnum({
+export const ArtistDetailPageMessage = UiSchema.TaggedEnum({
   ClickedRetry: {},
   ClickedPlayAlbum: { albumId: Schema.String, title: Schema.String },
   FailedPlayAlbum: { title: Schema.String },
   ClickedFollow: { follow: Schema.Boolean, name: Schema.String },
-  SettledFollow: { name: Schema.String, lidarrPending: Schema.Boolean },
+  SettledFollow: {
+    name: Schema.String,
+    notice: Schema.Literals(["none", "lidarrPending", "lidarrAmbiguous"]),
+  },
   FailedFollow: { name: Schema.String },
 });
 
-class ToggleFollow extends Command.Service<ToggleFollow>()("catalogue/ToggleFollow", {
+const followNotice = (lidarr: typeof LidarrFollowSync.Type) => {
+  if (lidarr === "unavailable" || lidarr === "not_found") return "lidarrPending" as const;
+  if (lidarr === "ambiguous") return "lidarrAmbiguous" as const;
+  return "none" as const;
+};
+
+export class ToggleFollow extends Command.Service<ToggleFollow>()("catalogue/ToggleFollow", {
   args: { artistId: Schema.String, follow: Schema.Boolean, name: Schema.String },
   success: ArtistDetailPageMessage,
   mode: "switch",
-  invalidates: ({ artistId }) => [GetArtistOverview.entry({ id: artistId })],
+  invalidates: ({ artistId }) => [
+    GetArtistOverview.entry({ id: artistId }),
+    artistFollowsInvalidation,
+  ],
 }) {
   static readonly layer = this.toLayer(({ artistId, follow, name }) => {
     const request = follow
       ? fetchFailure(() => api.library.follow(artistId)).pipe(
-          Effect.map((result) => result.lidarr === "unavailable" || result.lidarr === "not_found"),
+          Effect.map((result) => followNotice(result.lidarr)),
         )
-      : fetchFailure(() => api.library.unfollow(artistId)).pipe(Effect.as(false));
+      : fetchFailure(() => api.library.unfollow(artistId)).pipe(Effect.as(followNotice("tracked")));
     return request.pipe(
       Effect.match({
-        onSuccess: (lidarrPending) =>
-          ArtistDetailPageMessage.SettledFollow({ name, lidarrPending }),
+        onSuccess: (notice) => ArtistDetailPageMessage.SettledFollow({ name, notice }),
         onFailure: () => ArtistDetailPageMessage.FailedFollow({ name }),
       }),
     );
@@ -169,15 +181,18 @@ const ArtistDetailPageNoDeps = Html.component({
         : $.evolve({ followBusy: true }).run(
             ToggleFollow.make({ artistId: $.props.artistId, follow, name }),
           ),
-    SettledFollow: ($, { name, lidarrPending }) =>
-      lidarrPending
-        ? $.evolve({ followBusy: false }).run(
+    SettledFollow: ($, { name, notice }) =>
+      notice === "none"
+        ? $.evolve({ followBusy: false })
+        : $.evolve({ followBusy: false }).run(
             ShowToast.make({
-              message: t("library.artist.followedLidarrPending", { name }),
+              message:
+                notice === "lidarrAmbiguous"
+                  ? t("library.artist.followedLidarrAmbiguous", { name })
+                  : t("library.artist.followedLidarrPending", { name }),
               tone: "neutral",
             }),
-          )
-        : $.evolve({ followBusy: false }),
+          ),
     FailedFollow: ($, { name }) =>
       $.evolve({ followBusy: false }).run(
         ShowToast.make({ message: t("library.artist.followFailed", { name }), tone: "danger" }),
@@ -315,9 +330,7 @@ const ArtistDetailPageNoDeps = Html.component({
                   name: artist.name,
                 }),
               )
-              .children(
-                detail.followed ? t("library.artist.following") : t("library.artist.follow"),
-              ),
+              .children(t("library.artist.follow")),
           ),
         ),
       ),

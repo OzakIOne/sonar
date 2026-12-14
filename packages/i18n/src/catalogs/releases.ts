@@ -11,7 +11,7 @@ export const releasesCatalog = defineCatalog({
     "releases.noProvider":
       "Lidarr n'est pas configuré ou ne répond pas : les nouvelles sorties sont indisponibles. Tes suivis restent enregistrés.",
     "releases.followed": "Artistes suivis",
-    "releases.untracked": "Inconnus de Lidarr : {names}",
+    "releases.untracked": "Introuvables ou homonymes dans Lidarr : {names}",
     "releases.owned": "Dans la bibliothèque",
     "releases.request": "Demander",
     "releases.requesting": "Demande…",
@@ -19,6 +19,7 @@ export const releasesCatalog = defineCatalog({
     "releases.requestSent": "Demande envoyée à Lidarr.",
     "releases.requestDuplicate": "Cette sortie est déjà dans la bibliothèque.",
     "releases.requestFailed": "La demande a échoué.",
+    "releases.requestOwnerOnly": "Seul le propriétaire du serveur peut demander une sortie.",
     "releases.noDate": "Date inconnue",
   },
   en: {
@@ -30,7 +31,7 @@ export const releasesCatalog = defineCatalog({
     "releases.noProvider":
       "Lidarr is not configured or does not answer: new releases are unavailable. Your follows are kept.",
     "releases.followed": "Followed artists",
-    "releases.untracked": "Unknown to Lidarr: {names}",
+    "releases.untracked": "Not found or ambiguous in Lidarr: {names}",
     "releases.owned": "In the library",
     "releases.request": "Request",
     "releases.requesting": "Requesting…",
@@ -38,6 +39,7 @@ export const releasesCatalog = defineCatalog({
     "releases.requestSent": "Request sent to Lidarr.",
     "releases.requestDuplicate": "This release is already in the library.",
     "releases.requestFailed": "The request failed.",
+    "releases.requestOwnerOnly": "Only the server owner can request a release.",
     "releases.noDate": "Unknown date",
   },
 });

@@ -12,6 +12,8 @@ import { ArtistFollowList, FollowedRelease, FollowedReleases } from "./schemas.t
 
 const t = createTranslator("fr");
 
+export const artistFollowsInvalidation = Query.Tag("sonar/artist-follows");
+
 class ListFollowedReleases extends Query.Service<ListFollowedReleases>()(
   "releases/ListFollowedReleases",
   {
@@ -19,6 +21,7 @@ class ListFollowedReleases extends Query.Service<ListFollowedReleases>()(
     success: FollowedReleases,
     error: ApiFailure,
     staleTime: "5 minutes",
+    tags: [artistFollowsInvalidation],
   },
 ) {
   static readonly layer = this.toLayer(() =>
@@ -33,6 +36,7 @@ class ListFollows extends Query.Service<ListFollows>()("releases/ListFollows", {
   success: ArtistFollowList,
   error: ApiFailure,
   staleTime: "30 seconds",
+  tags: [artistFollowsInvalidation],
 }) {
   static readonly layer = this.toLayer(() =>
     fetchFailure(() => api.library.follows({ limit: 200 })).pipe(
@@ -48,14 +52,19 @@ class RetryReleases extends Command.Service<RetryReleases>()("releases/RetryRele
   static readonly layer = this.toLayer(() => Effect.void);
 }
 
-const ReleasesPageMessage = UiSchema.TaggedEnum({
+export const ReleasesPageMessage = UiSchema.TaggedEnum({
   ClickedRetry: {},
   ClickedRequest: { providerId: Schema.String },
   SettledRequest: { duplicate: Schema.Boolean },
-  FailedRequest: {},
+  FailedRequest: { ownerOnly: Schema.Boolean },
 });
 
-class RequestRelease extends Command.Service<RequestRelease>()("releases/RequestRelease", {
+export const requestFailure = (failure: ApiFailure) =>
+  ReleasesPageMessage.FailedRequest({
+    ownerOnly: failure.status === 403 || failure.code === "forbidden",
+  });
+
+export class RequestRelease extends Command.Service<RequestRelease>()("releases/RequestRelease", {
   args: { providerId: Schema.String },
   success: ReleasesPageMessage,
   mode: "switch",
@@ -66,9 +75,9 @@ class RequestRelease extends Command.Service<RequestRelease>()("releases/Request
       Effect.match({
         onSuccess: (outcome) =>
           "errorCode" in outcome && outcome.errorCode !== "duplicate"
-            ? ReleasesPageMessage.FailedRequest()
+            ? ReleasesPageMessage.FailedRequest({ ownerOnly: false })
             : ReleasesPageMessage.SettledRequest({ duplicate: "errorCode" in outcome }),
-        onFailure: () => ReleasesPageMessage.FailedRequest(),
+        onFailure: requestFailure,
       }),
     ),
   );
@@ -113,9 +122,12 @@ const ReleasesPageNoDeps = Html.component({
           tone: duplicate ? "neutral" : "success",
         }),
       ),
-    FailedRequest: ($) =>
+    FailedRequest: ($, { ownerOnly }) =>
       $.evolve({ busy: "" }).run(
-        ShowToast.make({ message: t("releases.requestFailed"), tone: "danger" }),
+        ShowToast.make({
+          message: ownerOnly ? t("releases.requestOwnerOnly") : t("releases.requestFailed"),
+          tone: "danger",
+        }),
       ),
   },
   view: (h, model) => {

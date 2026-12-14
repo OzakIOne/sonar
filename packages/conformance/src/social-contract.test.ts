@@ -67,26 +67,22 @@ test("room snapshot permits repeat tracks, limits queue size, and contains no pl
     entryId: id(10 + index),
     trackId: id(4),
   }));
-  expect(
-    validateResponse({ operationId: "getRoom", status: 200, body: { ...room, queue } }).kind,
-  ).toBe("valid");
+  expect(validateResponse({ operationId: "getRoom", status: 200 }, { ...room, queue }).kind).toBe(
+    "valid",
+  );
   const guest = { id: id(6), displayName: "Guest" };
+  expect(validateResponse({ operationId: "getRoom", status: 200 }, { ...room, guest }).kind).toBe(
+    "valid",
+  );
   expect(
-    validateResponse({ operationId: "getRoom", status: 200, body: { ...room, guest } }).kind,
-  ).toBe("valid");
-  expect(
-    validateResponse({
-      operationId: "getRoom",
-      status: 200,
-      body: { ...room, queue: [...queue, ...room.queue] },
-    }).kind,
+    validateResponse(
+      { operationId: "getRoom", status: 200 },
+      { ...room, queue: [...queue, ...room.queue] },
+    ).kind,
   ).toBe("invalid");
   expect(
-    validateResponse({
-      operationId: "getRoom",
-      status: 200,
-      body: { ...room, playback: "playing" },
-    }).kind,
+    validateResponse({ operationId: "getRoom", status: 200 }, { ...room, playback: "playing" })
+      .kind,
   ).toBe("invalid");
 });
 
@@ -95,14 +91,12 @@ test.each<["getRoomInvitation" | "getTasteBlendInvitation"]>([
   ["getTasteBlendInvitation"],
 ])("%s discloses only the inviter and acceptance deadline", (operationId) => {
   const invitation = { inviter: room.host, expiresAt: "2026-12-04T11:00:00Z" };
-  expect(validateResponse({ operationId, status: 200, body: invitation }).kind).toBe("valid");
+  expect(validateResponse({ operationId, status: 200 }, invitation).kind).toBe("valid");
   expect(
-    validateResponse({ operationId, status: 200, body: { ...invitation, recipientId: id(5) } })
-      .kind,
+    validateResponse({ operationId, status: 200 }, { ...invitation, recipientId: id(5) }).kind,
   ).toBe("invalid");
   expect(
-    validateResponse({ operationId, status: 200, body: { ...invitation, roomId: room.roomId } })
-      .kind,
+    validateResponse({ operationId, status: 200 }, { ...invitation, roomId: room.roomId }).kind,
   ).toBe("invalid");
 });
 
@@ -116,19 +110,14 @@ test("room recovery returns only relevant IDs and never includes a pending recip
     expiresAt: "2026-12-04T11:00:00Z",
   };
   const page = { items: [hosted, guest, pending], total: 3, limit: 50, offset: 0 };
-  expect(validateResponse({ operationId: "listMyRooms", status: 200, body: page }).kind).toBe(
-    "valid",
-  );
+  expect(validateResponse({ operationId: "listMyRooms", status: 200 }, page).kind).toBe("valid");
   for (const record of [
     { ...pending, roomId: id(1) },
     { ...hosted, queue: room.queue },
   ]) {
     expect(
-      validateResponse({
-        operationId: "listMyRooms",
-        status: 200,
-        body: { ...page, items: [record] },
-      }).kind,
+      validateResponse({ operationId: "listMyRooms", status: 200 }, { ...page, items: [record] })
+        .kind,
     ).toBe("invalid");
   }
 });
@@ -139,7 +128,7 @@ test("taste recovery separates own sent, received and active records without exp
   const received = { kind: "pending_received", blendId: id(8), expiresAt, inviter: room.host };
   const active = { kind: "active", blendId: id(9), peer: room.host };
   const page = { items: [sent, received, active], total: 3, limit: 50, offset: 0 };
-  expect(validateResponse({ operationId: "listMyTasteBlends", status: 200, body: page }).kind).toBe(
+  expect(validateResponse({ operationId: "listMyTasteBlends", status: 200 }, page).kind).toBe(
     "valid",
   );
   for (const record of [
@@ -147,11 +136,10 @@ test("taste recovery separates own sent, received and active records without exp
     { ...active, trackIds: ready.trackIds },
   ]) {
     expect(
-      validateResponse({
-        operationId: "listMyTasteBlends",
-        status: 200,
-        body: { ...page, items: [record] },
-      }).kind,
+      validateResponse(
+        { operationId: "listMyTasteBlends", status: 200 },
+        { ...page, items: [record] },
+      ).kind,
     ).toBe("invalid");
   }
 });
@@ -160,34 +148,32 @@ test("creation responses do not reveal whether an invitation has a bound recipie
   const expiresAt = "2026-12-04T11:00:00Z";
   const createdRoom = { roomId: id(1), invitationId: id(7), expiresAt };
   const createdBlend = { blendId: id(8), expiresAt };
-  expect(validateResponse({ operationId: "createRoom", status: 201, body: createdRoom }).kind).toBe(
+  expect(validateResponse({ operationId: "createRoom", status: 201 }, createdRoom).kind).toBe(
     "valid",
   );
   expect(
-    validateResponse({ operationId: "inviteTasteBlend", status: 201, body: createdBlend }).kind,
+    validateResponse({ operationId: "inviteTasteBlend", status: 201 }, createdBlend).kind,
   ).toBe("valid");
   expect(
-    validateResponse({
-      operationId: "createRoom",
-      status: 201,
-      body: { ...createdRoom, recipientId: id(6) },
-    }).kind,
+    validateResponse(
+      { operationId: "createRoom", status: 201 },
+      { ...createdRoom, recipientId: id(6) },
+    ).kind,
   ).toBe("invalid");
   expect(
-    validateResponse({
-      operationId: "inviteTasteBlend",
-      status: 201,
-      body: { ...createdBlend, bound: false },
-    }).kind,
+    validateResponse(
+      { operationId: "inviteTasteBlend", status: 201 },
+      { ...createdBlend, bound: false },
+    ).kind,
   ).toBe("invalid");
 });
 
 test("taste result bounds a deduplicated selection and rejects raw or attributed favorites", () => {
+  expect(validateResponse({ operationId: "getTasteBlendResult", status: 200 }, ready).kind).toBe(
+    "valid",
+  );
   expect(
-    validateResponse({ operationId: "getTasteBlendResult", status: 200, body: ready }).kind,
-  ).toBe("valid");
-  expect(
-    validateResponse({ operationId: "getTasteBlendResult", status: 200, body: insufficient }).kind,
+    validateResponse({ operationId: "getTasteBlendResult", status: 200 }, insufficient).kind,
   ).toBe("valid");
   for (const result of [
     { ...insufficient, scorePercent: 0 },
@@ -198,9 +184,9 @@ test("taste result bounds a deduplicated selection and rejects raw or attributed
     { ...ready, trackIds: Array.from({ length: 7 }, (_, index) => id(index)) },
     { ...ready, favoritesByAccount: [ready.trackIds] },
   ]) {
-    expect(
-      validateResponse({ operationId: "getTasteBlendResult", status: 200, body: result }).kind,
-    ).toBe("invalid");
+    expect(validateResponse({ operationId: "getTasteBlendResult", status: 200 }, result).kind).toBe(
+      "invalid",
+    );
   }
 });
 
@@ -213,21 +199,17 @@ test("room queue conflict distinguishes stale writes from key reuse without a pr
     instance: "/api/v1/rooms",
   };
   const check = (code: string) =>
-    validateResponse({
-      operationId: "mutateRoomQueue",
-      status: 409,
-      body: { ...problem, code },
-      contentType: "application/problem+json",
-    }).kind;
+    validateResponse(
+      { operationId: "mutateRoomQueue", status: 409, contentType: "application/problem+json" },
+      { ...problem, code },
+    ).kind;
   expect(check("room_queue_stale")).toBe("valid");
   expect(check("idempotency_key_reused")).toBe("valid");
   expect(check("not_found")).toBe("invalid");
   expect(
-    validateResponse({
-      operationId: "mutateRoomQueue",
-      status: 409,
-      body: { ...problem, code: "room_queue_stale", room },
-      contentType: "application/problem+json",
-    }).kind,
+    validateResponse(
+      { operationId: "mutateRoomQueue", status: 409, contentType: "application/problem+json" },
+      { ...problem, code: "room_queue_stale", room },
+    ).kind,
   ).toBe("invalid");
 });

@@ -1,6 +1,7 @@
-import { Predicate } from "effect";
+import type { Schema } from "effect";
 import { randomUUID } from "node:crypto";
 import { validateResponse } from "./contract.ts";
+import { asArray, asRecord, assert, decodeJson, jsonText, parseJsonText } from "./json.ts";
 
 interface Actor {
   readonly cookie: string;
@@ -11,7 +12,7 @@ interface Actor {
 interface Reply {
   readonly status: number;
   readonly headers: Headers;
-  readonly json: unknown;
+  readonly json: Schema.Json;
   readonly text: string;
 }
 
@@ -27,15 +28,6 @@ const MEMBERS = [
   { username: "p5-third", password: MEMBER_PASSWORD, displayName: "P5 Third" },
 ];
 
-const asRecord = (value: unknown): Record<string, unknown> =>
-  Predicate.isObject(value) ? Object.fromEntries(Object.entries(value)) : {};
-
-const asArray = (value: unknown): ReadonlyArray<unknown> => (Array.isArray(value) ? value : []);
-
-const assert: (condition: unknown, message: string) => asserts condition = (condition, message) => {
-  if (!condition) throw new Error(message);
-};
-
 const lexical = (left: string, right: string): number => {
   if (left < right) return -1;
   if (left > right) return 1;
@@ -47,7 +39,7 @@ export const runSocialChecks = async (input: SocialSuiteInput): Promise<void> =>
     readonly method: string;
     readonly path: string;
     readonly actor?: Actor;
-    readonly body?: unknown;
+    readonly body?: object;
     readonly csrf?: boolean;
     readonly key?: string;
   }): Promise<Reply> => {
@@ -64,12 +56,7 @@ export const runSocialChecks = async (input: SocialSuiteInput): Promise<void> =>
     }
     const response = await fetch(`${input.baseUrl}${options.path}`, init);
     const text = await response.text();
-    let json: unknown = null;
-    try {
-      json = JSON.parse(text);
-    } catch {
-      json = null;
-    }
+    const json = parseJsonText(text);
     return { status: response.status, headers: response.headers, json, text };
   };
 
@@ -82,12 +69,10 @@ export const runSocialChecks = async (input: SocialSuiteInput): Promise<void> =>
     readonly reply: Reply;
     readonly contentType?: string;
   }) => {
-    const validation = validateResponse({
-      operationId,
-      status: reply.status,
-      body: reply.json,
-      contentType,
-    });
+    const validation = validateResponse(
+      { operationId, status: reply.status, contentType },
+      reply.json,
+    );
     if (validation.kind === "missing_schema") throw new Error(validation.message);
     if (validation.kind === "invalid") {
       throw new Error(`${operationId} ${reply.status} schema: ${validation.errors.join("; ")}`);
@@ -116,7 +101,7 @@ export const runSocialChecks = async (input: SocialSuiteInput): Promise<void> =>
     assert(reply.status === status, `${label} answered ${reply.status}`);
     if (code !== undefined) {
       const actual = asRecord(reply.json)["code"];
-      assert(actual === code, `${label} code=${String(actual)}`);
+      assert(actual === code, `${label} code=${jsonText(actual)}`);
     }
   };
 
@@ -140,14 +125,14 @@ export const runSocialChecks = async (input: SocialSuiteInput): Promise<void> =>
       body: JSON.stringify({ username, password }),
     });
     assert(response.status === 200, `login ${username} answered ${response.status}`);
-    const body = asRecord(await response.json());
+    const body = asRecord(decodeJson(await response.json()));
     const session = response.headers
       .getSetCookie()
       .find((value) => value.startsWith("sonar_session="));
     return {
       cookie: session?.split(";")[0] ?? "",
-      csrf: String(body["csrfToken"]),
-      userId: String(asRecord(body["user"])["id"]),
+      csrf: jsonText(body["csrfToken"]),
+      userId: jsonText(asRecord(body["user"])["id"]),
     };
   };
 
@@ -178,7 +163,7 @@ export const runSocialChecks = async (input: SocialSuiteInput): Promise<void> =>
       actor: actors.host,
     });
     for (const item of asArray(asRecord(tracks.json)["items"])) {
-      trackIds.push(String(asRecord(item)["id"]));
+      trackIds.push(jsonText(asRecord(item)["id"]));
     }
     trackIds.sort(lexical);
     assert(trackIds.length >= 10, `need 10 tracks, found ${trackIds.length}`);
@@ -194,7 +179,7 @@ export const runSocialChecks = async (input: SocialSuiteInput): Promise<void> =>
     expectStatus({ reply, status: 201, label: "create room" });
     expectSchema({ operationId: "createRoom", reply });
     const body = asRecord(reply.json);
-    return { roomId: String(body["roomId"]), invitationId: String(body["invitationId"]) };
+    return { roomId: jsonText(body["roomId"]), invitationId: jsonText(body["invitationId"]) };
   };
 
   const readRoom = async (roomId: string, actor: Actor) => {
@@ -206,8 +191,8 @@ export const runSocialChecks = async (input: SocialSuiteInput): Promise<void> =>
       body,
       version: Number(body["queueVersion"]),
       queue: asArray(body["queue"]).map((entry) => ({
-        entryId: String(asRecord(entry)["entryId"]),
-        trackId: String(asRecord(entry)["trackId"]),
+        entryId: jsonText(asRecord(entry)["entryId"]),
+        trackId: jsonText(asRecord(entry)["trackId"]),
       })),
     };
   };
@@ -220,7 +205,7 @@ export const runSocialChecks = async (input: SocialSuiteInput): Promise<void> =>
   }: {
     readonly roomId: string;
     readonly actor: Actor;
-    readonly body: unknown;
+    readonly body: object;
     readonly key?: string;
   }) => call({ method: "PATCH", path: `/api/v1/rooms/${roomId}`, actor, body, key });
 
@@ -362,7 +347,7 @@ export const runSocialChecks = async (input: SocialSuiteInput): Promise<void> =>
         path: `/api/v1/room-invitations/${room.invitationId}`,
         actor: required(actors.host),
       });
-      previews.add(JSON.stringify({ ...asRecord(preview.json), expiresAt: "-" }));
+      previews.add(JSON.stringify(Object.assign({}, asRecord(preview.json), { expiresAt: "-" })));
     }
     assert(shapes.size === 1 && previews.size === 1, "creation discloses the recipient lookup");
   });
@@ -544,7 +529,7 @@ export const runSocialChecks = async (input: SocialSuiteInput): Promise<void> =>
       });
     }
     const full = await readRoom(room.roomId, host);
-    const refusals: ReadonlyArray<readonly [unknown, number, string]> = [
+    const refusals: ReadonlyArray<readonly [object, number, string]> = [
       [{ kind: "append", trackId: track(0) }, 409, "room_queue_full"],
       [
         { kind: "remove", entryId: "00000000-0000-7000-8000-00000000dead" },
@@ -757,7 +742,7 @@ export const runSocialChecks = async (input: SocialSuiteInput): Promise<void> =>
     });
     expectStatus({ reply, status: 201, label: "invite blend" });
     expectSchema({ operationId: "inviteTasteBlend", reply });
-    return String(asRecord(reply.json)["blendId"]);
+    return jsonText(asRecord(reply.json)["blendId"]);
   };
 
   const accept = (actor: Actor, blendId: string) =>
@@ -847,7 +832,7 @@ export const runSocialChecks = async (input: SocialSuiteInput): Promise<void> =>
           );
           continue;
         }
-        assert(body["scorePercent"] === vector.score, `score=${String(body["scorePercent"])}`);
+        assert(body["scorePercent"] === vector.score, `score=${jsonText(body["scorePercent"])}`);
         assert(
           JSON.stringify(body["trackIds"]) === JSON.stringify(vector.selection.map(track)),
           `selection=${JSON.stringify(body["trackIds"])}`,

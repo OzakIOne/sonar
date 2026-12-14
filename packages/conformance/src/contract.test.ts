@@ -17,14 +17,13 @@ describe("contract format validation", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       expect(
-        validateResponse({
-          operationId: "createPlaybackOffer",
-          status: 201,
-          body: {
+        validateResponse(
+          { operationId: "createPlaybackOffer", status: 201 },
+          {
             ...offeredBase,
             expiresAt: "2026-12-03T20:15:30Z",
           },
-        }),
+        ),
       ).toEqual({ kind: "valid" });
       expect(warn).not.toHaveBeenCalled();
     } finally {
@@ -39,36 +38,37 @@ describe("contract format validation", () => {
       "2026-02-30T10:00:00Z",
       "2026-12-03T25:00:00Z",
     ]) {
-      const result = validateResponse({
-        operationId: "createPlaybackOffer",
-        status: 201,
-        body: {
+      const result = validateResponse(
+        { operationId: "createPlaybackOffer", status: 201 },
+        {
           ...offeredBase,
           expiresAt: invalid,
         },
-      });
+      );
       expect(result.kind).toBe("invalid");
     }
   });
 
   test("rejects malformed uuid values", () => {
-    const result = validateResponse({
-      operationId: "createPlaybackOffer",
-      status: 201,
-      body: {
+    const result = validateResponse(
+      { operationId: "createPlaybackOffer", status: 201 },
+      {
         ...offeredBase,
         offerId: "not-a-uuid",
       },
-    });
+    );
     expect(result.kind).toBe("invalid");
   });
 
   test("validates uri-reference on problem+json responses", () => {
     expect(
-      validateResponse({
-        operationId: "createPlaybackOffer",
-        status: 401,
-        body: {
+      validateResponse(
+        {
+          operationId: "createPlaybackOffer",
+          status: 401,
+          contentType: "application/problem+json",
+        },
+        {
           type: "https://sonar.local/problems/unauthenticated",
           title: "Unauthenticated",
           status: 401,
@@ -76,15 +76,17 @@ describe("contract format validation", () => {
           instance: "",
           code: "unauthenticated",
         },
-        contentType: "application/problem+json",
-      }),
+      ),
     ).toEqual({ kind: "valid" });
 
     expect(
-      validateResponse({
-        operationId: "createPlaybackOffer",
-        status: 401,
-        body: {
+      validateResponse(
+        {
+          operationId: "createPlaybackOffer",
+          status: 401,
+          contentType: "application/problem+json",
+        },
+        {
           type: "not a valid uri reference",
           title: "Unauthenticated",
           status: 401,
@@ -92,8 +94,7 @@ describe("contract format validation", () => {
           instance: "/api/v1/playback/offers",
           code: "unauthenticated",
         },
-        contentType: "application/problem+json",
-      }).kind,
+      ).kind,
     ).toBe("invalid");
   });
 });

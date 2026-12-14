@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { validateResponse } from "./contract.ts";
 
 const validateMix = (body: unknown): string =>
-  validateResponse({ operationId: "getWeeklyMix", status: 200, body }).kind;
+  validateResponse({ operationId: "getWeeklyMix", status: 200 }, body).kind;
 
 const weekStart = "2026-11-30T00:00:00Z";
 const track = {

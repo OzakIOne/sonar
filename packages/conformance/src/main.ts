@@ -1,8 +1,17 @@
-import { Predicate } from "effect";
+import { Predicate, type Schema } from "effect";
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { loadContract, type ResponseValidation, validateResponse } from "./contract.ts";
+import { loadContract, type ResponseExpectation, validateResponse } from "./contract.ts";
+import {
+  asArray,
+  asRecord,
+  asString,
+  assert,
+  decodeJson,
+  jsonText,
+  parseJsonText,
+} from "./json.ts";
 import { runSocialChecks } from "./social.ts";
 
 const baseUrl = process.env["SONAR_BASE_URL"];
@@ -24,23 +33,13 @@ const results: Result[] = [];
 let cookie = "";
 let csrf = "";
 
-const asArray = (value: unknown): ReadonlyArray<unknown> => (Array.isArray(value) ? value : []);
-const asString = (value: unknown): string => (Predicate.isString(value) ? value : "");
-
-const asRecord = (value: unknown): Record<string, unknown> =>
-  Predicate.isObject(value) ? Object.fromEntries(Object.entries(value)) : {};
-
-const assert: (condition: unknown, message: string) => asserts condition = (condition, message) => {
-  if (!condition) throw new Error(message);
-};
-
-const deepEqual = (left: unknown, right: unknown): boolean =>
+const deepEqual = (left: Schema.Json, right: Schema.Json): boolean =>
   JSON.stringify(left) === JSON.stringify(right);
 
 interface CallOptions {
   readonly method: string;
   readonly path: string;
-  readonly body?: unknown;
+  readonly body?: Schema.Json;
   readonly mutate?: boolean;
   readonly headers?: Readonly<Record<string, string>>;
 }
@@ -48,7 +47,7 @@ interface CallOptions {
 interface CallResult {
   readonly status: number;
   readonly headers: Headers;
-  readonly json: unknown;
+  readonly json: Schema.Json;
   readonly text: string;
 }
 
@@ -62,12 +61,7 @@ const call = async (options: CallOptions): Promise<CallResult> => {
   if (options.body !== undefined) init.body = JSON.stringify(options.body);
   const response = await fetch(`${baseUrl}${options.path}`, init);
   const text = await response.text();
-  let json: unknown = null;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    json = null;
-  }
+  const json = parseJsonText(text);
   if (options.path === "/api/v1/auth/setup" || options.path === "/api/v1/auth/login") {
     const cookies = response.headers.getSetCookie();
     const session = cookies.find((value) => value.startsWith("sonar_session="));
@@ -78,8 +72,12 @@ const call = async (options: CallOptions): Promise<CallResult> => {
   return { status: response.status, headers: response.headers, json, text };
 };
 
-const expectSchema = (expected: ResponseValidation): void => {
-  const validation = validateResponse(expected);
+interface ExpectedResponse extends ResponseExpectation {
+  readonly body: Schema.Json;
+}
+
+const expectSchema = (expected: ExpectedResponse): void => {
+  const validation = validateResponse(expected, expected.body);
   switch (validation.kind) {
     case "valid":
       return;
@@ -183,9 +181,9 @@ await check("library: stats match the fixtures", async () => {
   assert(response.status === 200, `stats answered ${response.status}`);
   expectSchema({ operationId: "getLibraryStats", status: 200, body: response.json });
   const stats = asRecord(response.json);
-  assert(stats["tracks"] === 12, `tracks=${String(stats["tracks"])}`);
-  assert(stats["albums"] === 3, `albums=${String(stats["albums"])}`);
-  assert(stats["artists"] === 4, `artists=${String(stats["artists"])}`);
+  assert(stats["tracks"] === 12, `tracks=${jsonText(stats["tracks"])}`);
+  assert(stats["albums"] === 3, `albums=${jsonText(stats["albums"])}`);
+  assert(stats["artists"] === 4, `artists=${jsonText(stats["artists"])}`);
 });
 
 await check("library: export carries rich metadata", async () => {
@@ -206,7 +204,7 @@ await check("library: pagination is stable", async () => {
   assert(response.status === 200, `tracks answered ${response.status}`);
   expectSchema({ operationId: "listTracks", status: 200, body: response.json });
   const body = asRecord(response.json);
-  assert(body["total"] === 12, `total=${String(body["total"])}`);
+  assert(body["total"] === 12, `total=${jsonText(body["total"])}`);
   assert(Array.isArray(body["items"]) && body["items"].length === 5, "expected 5 items");
 });
 
@@ -214,7 +212,7 @@ await check("library: invalid sort is 422", async () => {
   const response = await call({ method: "GET", path: "/api/v1/tracks?sort=bogus" });
   assert(response.status === 422, `sort answered ${response.status}`);
   const body = asRecord(response.json);
-  assert(body["code"] === "invalid_sort", `code=${String(body["code"])}`);
+  assert(body["code"] === "invalid_sort", `code=${jsonText(body["code"])}`);
 });
 
 await check("library: limit above 200 is 422", async () => {
@@ -313,7 +311,7 @@ await check("stream: range, HEAD, 304 and 416", async () => {
   const items = asArray(asRecord(list.json)["items"]);
   assert(items.length === 1, "no track to stream");
   const first = asRecord(items[0]);
-  trackId = String(first["id"]);
+  trackId = jsonText(first["id"]);
   expectSchema({ operationId: "getTrack", status: 200, body: first });
 
   const full = await call({ method: "GET", path: `/api/v1/stream/${trackId}` });
@@ -393,7 +391,7 @@ await check("tags: create, alias and parent substitution", async () => {
   });
   assert(rap.status === 201, `create rap answered ${rap.status}`);
   expectSchema({ operationId: "createTag", status: 201, body: rap.json });
-  const rapId = String(asRecord(rap.json)["id"]);
+  const rapId = jsonText(asRecord(rap.json)["id"]);
 
   const rapFr = await call({
     method: "POST",
@@ -408,7 +406,7 @@ await check("tags: create, alias and parent substitution", async () => {
     },
   });
   assert(rapFr.status === 201, `create rap-fr answered ${rapFr.status}`);
-  const rapFrId = String(asRecord(rapFr.json)["id"]);
+  const rapFrId = jsonText(asRecord(rapFr.json)["id"]);
 
   const byAlias = await call({ method: "GET", path: "/api/v1/tags?q=rapfrancais" });
   assert(Number(asRecord(byAlias.json)["total"]) === 1, "alias lookup failed");
@@ -445,8 +443,8 @@ await check("tags: precedence between track and album assertions", async () => {
     mutate: true,
     body: { facet: "energie", slug: "energie-5", name: "5" },
   });
-  const lowId = String(asRecord(energyLow.json)["id"]);
-  const highId = String(asRecord(energyHigh.json)["id"]);
+  const lowId = jsonText(asRecord(energyLow.json)["id"]);
+  const highId = jsonText(asRecord(energyHigh.json)["id"]);
 
   const albumTags = await call({
     method: "PUT",
@@ -510,7 +508,7 @@ await check("query: DSL applies precedence and parents", async () => {
   expectSchema({ operationId: "runQuery", status: 200, body: high.json });
   const highItems = asArray(asRecord(high.json)["items"]).map(asRecord);
   assert(
-    !highItems.some((item) => String(item["id"]) === trackId),
+    !highItems.some((item) => jsonText(item["id"]) === trackId),
     "track precedence ignored by query",
   );
 
@@ -712,7 +710,7 @@ await check("playlists: manual, auto, hybrid, conflict and freeze", async () => 
     body: { name: "Conformance auto", mode: "auto", rule: "genre:rap-fr" },
   });
   assert(auto.status === 201, `auto playlist answered ${auto.status}`);
-  const autoId = String(asRecord(auto.json)["id"]);
+  const autoId = jsonText(asRecord(auto.json)["id"]);
   const resolvedAuto = await call({
     method: "POST",
     path: `/api/v1/playlists/${autoId}/resolve`,
@@ -728,7 +726,7 @@ await check("playlists: manual, auto, hybrid, conflict and freeze", async () => 
     mutate: true,
     body: { name: "Conformance hybride", mode: "hybrid", rule: "genre:rap" },
   });
-  const hybridId = String(asRecord(hybrid.json)["id"]);
+  const hybridId = jsonText(asRecord(hybrid.json)["id"]);
   const pinned = await call({
     method: "POST",
     path: `/api/v1/playlists/${hybridId}/items`,
@@ -869,7 +867,7 @@ await check("playlists: a fractional position moves only the selected manual ite
   assert(removed.status === 204, `playlist deletion answered ${removed.status}`);
 });
 
-const waitForAcquisition = async (requestId: string): Promise<Record<string, unknown>> => {
+const waitForAcquisition = async (requestId: string): Promise<Schema.JsonObject> => {
   for (let attempt = 0; attempt < 100; attempt += 1) {
     const response = await call({
       method: "GET",
@@ -1080,7 +1078,7 @@ await check("acquisition: local discovery and explicit request", async () => {
   assert(requestId.length > 0, "missing request id");
 
   const finished = await waitForAcquisition(requestId);
-  assert(finished["status"] === "done", `acquisition ended as ${String(finished["status"])}`);
+  assert(finished["status"] === "done", `acquisition ended as ${jsonText(finished["status"])}`);
   const acquiredTrack = asString(finished["trackId"]);
   assert(acquiredTrack.length > 0, "acquisition did not produce a track");
 
@@ -1122,7 +1120,7 @@ await check("acquisition: idempotency and ephemeral cache", async () => {
   });
   assert(replay.status === 202, `idempotent replay answered ${replay.status}`);
   assert(
-    String(asRecord(replay.json)["requestId"]) === requestId,
+    jsonText(asRecord(replay.json)["requestId"]) === requestId,
     "idempotent replay changed request",
   );
   const afterList = await call({ method: "GET", path: "/api/v1/acquisition/requests" });
@@ -1167,7 +1165,7 @@ await check("weekly mix: private response and empty history", async () => {
   expectSchema({
     operationId: "getWeeklyMix",
     status: 401,
-    body: await anonymous.json(),
+    body: decodeJson(await anonymous.json()),
     contentType: "application/problem+json",
   });
 
@@ -1267,7 +1265,7 @@ await check("import: YouTube Music export resolves and reports", async () => {
   expectSchema({ operationId: "importYtmusic", status: 202, body: started.json });
   const importId = asString(asRecord(started.json)["importId"]);
 
-  let report: Record<string, unknown> = {};
+  let report: Schema.JsonObject = {};
   for (let attempt = 0; attempt < 100; attempt += 1) {
     const response = await call({ method: "GET", path: `/api/v1/imports/${importId}` });
     report = asRecord(response.json);
@@ -1276,10 +1274,10 @@ await check("import: YouTube Music export resolves and reports", async () => {
     await new Promise((resolvePromise) => setTimeout(resolvePromise, 100));
   }
   expectSchema({ operationId: "getImport", status: 200, body: report });
-  assert(report["status"] === "succeeded", `import ended as ${String(report["status"])}`);
+  assert(report["status"] === "succeeded", `import ended as ${jsonText(report["status"])}`);
   const stats = asRecord(report["stats"]);
-  assert(Number(stats["resolved"]) >= 2, `resolved=${String(stats["resolved"])}`);
-  assert(Number(stats["skipped"]) >= 1, `skipped=${String(stats["skipped"])}`);
+  assert(Number(stats["resolved"]) >= 2, `resolved=${jsonText(stats["resolved"])}`);
+  assert(Number(stats["skipped"]) >= 1, `skipped=${jsonText(stats["skipped"])}`);
   const unresolved = asArray(report["unresolved"]).map(asRecord);
   assert(unresolved.length >= 1, "unresolved list is empty");
   assert(asString(asRecord(unresolved[0])["reason"]).length > 0, "missing unresolved reason");
@@ -1306,7 +1304,7 @@ await check("jobs: scan job is queryable", async () => {
   assert(Number(body["total"]) >= 1, "no job recorded");
   const items = asArray(body["items"]);
   const jobId = asRecord(items[0])["id"];
-  const one = await call({ method: "GET", path: `/api/v1/jobs/${String(jobId)}` });
+  const one = await call({ method: "GET", path: `/api/v1/jobs/${jsonText(jobId)}` });
   assert(one.status === 200, `job answered ${one.status}`);
   const missing = await call({
     method: "GET",
@@ -1346,10 +1344,10 @@ const signIn = async (username: string, password: string): Promise<SavedSession>
   return session;
 };
 
-const subsonicEnvelope = async (query: string): Promise<Record<string, unknown>> => {
+const subsonicEnvelope = async (query: string): Promise<Schema.JsonObject> => {
   const response = await fetch(`${baseUrl}/rest/${query}`);
   assert(response.status === 200, `/rest/${query} answered ${response.status}`);
-  return asRecord(asRecord(await response.json())["subsonic-response"]);
+  return asRecord(asRecord(decodeJson(await response.json()))["subsonic-response"]);
 };
 
 const memberCredentials = { username: "conformance-member", password: "member-password" };
@@ -1601,7 +1599,10 @@ await check("subsonic: password, authentication modes, browse and stream", async
     const ping = await subsonicEnvelope(`ping.view?f=json&${auth}`);
     assert(ping["status"] === "ok", `ping failed with ${auth.split("=")[0] ?? ""}`);
     assert(ping["openSubsonic"] === true, "ping is not flagged openSubsonic");
-    assert(ping["version"] === "1.16.1", `unexpected subsonic version ${String(ping["version"])}`);
+    assert(
+      ping["version"] === "1.16.1",
+      `unexpected subsonic version ${jsonText(ping["version"])}`,
+    );
   }
   const wrong = await subsonicEnvelope(
     `ping.view?f=json&u=${encodeURIComponent(username)}&p=wrong`,

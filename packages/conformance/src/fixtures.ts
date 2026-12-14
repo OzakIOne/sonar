@@ -234,7 +234,16 @@ await writeFile(
 
 const acquisitionRoot = resolve(import.meta.dirname, "../fixtures/acquisition");
 await mkdir(acquisitionRoot, { recursive: true });
-const providerEntries: Array<Record<string, unknown>> = [];
+interface ProviderEntry {
+  readonly providerId: string;
+  readonly title: string;
+  readonly artist: string;
+  readonly album: string;
+  readonly durationMs: number;
+  readonly file: string;
+}
+
+const providerEntries: Array<ProviderEntry> = [];
 for (const [index, entry] of [
   { providerId: "conformance-acq-1", title: "Conformance Acquired", artist: "QB9" },
   { providerId: "conformance-acq-2", title: "Conformance Second", artist: "QB9" },

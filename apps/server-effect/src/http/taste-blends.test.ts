@@ -44,7 +44,7 @@ const invite = async (from: Actor, recipientUsername: string) => {
   );
   expect(response.status).toBe(201);
   const body = await readJsonObject(response);
-  expect(validateResponse({ operationId: "inviteTasteBlend", status: 201, body }).kind).toBe(
+  expect(validateResponse({ operationId: "inviteTasteBlend", status: 201 }, body).kind).toBe(
     "valid",
   );
   return String(body["blendId"]);
@@ -60,7 +60,7 @@ const readResult = async (actor: Actor, blendId: string) => {
   const response = await result(actor, blendId);
   expect(response.status).toBe(200);
   const body = await readJsonObject(response);
-  expect(validateResponse({ operationId: "getTasteBlendResult", status: 200, body }).kind).toBe(
+  expect(validateResponse({ operationId: "getTasteBlendResult", status: 200 }, body).kind).toBe(
     "valid",
   );
   return body;
@@ -71,12 +71,10 @@ const expectNotFound = async (response: Response) => {
   const problem = await readJsonObject(response);
   expect(problem).toMatchObject({ code: "not_found" });
   expect(
-    validateResponse({
-      operationId: "getTasteBlendResult",
-      status: 404,
-      body: problem,
-      contentType: "application/problem+json",
-    }).kind,
+    validateResponse(
+      { operationId: "getTasteBlendResult", status: 404, contentType: "application/problem+json" },
+      problem,
+    ).kind,
   ).toBe("valid");
 };
 
@@ -90,7 +88,7 @@ const listBlends = async (actor: Actor) => {
   const response = await send(request("GET", "/api/v1/taste-blends", { actor }));
   expect(response.status).toBe(200);
   const body = await readJsonObject(response);
-  expect(validateResponse({ operationId: "listMyTasteBlends", status: 200, body }).kind).toBe(
+  expect(validateResponse({ operationId: "listMyTasteBlends", status: 200 }, body).kind).toBe(
     "valid",
   );
   return asStrictRecordArray(body["items"]);
@@ -129,8 +127,7 @@ describe("P5 taste blend HTTP contract", () => {
     );
     const previewBody = await readJsonObject(preview);
     expect(
-      validateResponse({ operationId: "getTasteBlendInvitation", status: 200, body: previewBody })
-        .kind,
+      validateResponse({ operationId: "getTasteBlendInvitation", status: 200 }, previewBody).kind,
     ).toBe("valid");
     expect(previewBody["inviter"]).toEqual({ id: harness.host.userId, displayName: "Hôte" });
     await expectNotFound(

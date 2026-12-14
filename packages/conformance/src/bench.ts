@@ -1,7 +1,8 @@
-import { Predicate } from "effect";
+import { Predicate, type Schema } from "effect";
 import { execFile } from "node:child_process";
 import { stat, mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { asRecord, parseJsonText } from "./json.ts";
 
 const baseUrl = process.env["SONAR_BASE_URL"];
 if (baseUrl === undefined) {
@@ -26,9 +27,6 @@ const percentile = (values: ReadonlyArray<number>, ratio: number): number => {
   return Math.round((sorted[index] ?? 0) * 10) / 10;
 };
 
-const asRecord = (value: unknown): Record<string, unknown> =>
-  Predicate.isObject(value) ? Object.fromEntries(Object.entries(value)) : {};
-
 const api = async ({
   method,
   path,
@@ -36,8 +34,8 @@ const api = async ({
 }: {
   readonly method: string;
   readonly path: string;
-  readonly body?: unknown;
-}): Promise<{ status: number; json: unknown }> => {
+  readonly body?: Schema.Json;
+}): Promise<{ status: number; json: Schema.Json }> => {
   const headers: Record<string, string> = {};
   if (cookie.length > 0) headers["cookie"] = cookie;
   if (method !== "GET" && csrf.length > 0) headers["x-sonar-csrf"] = csrf;
@@ -46,12 +44,7 @@ const api = async ({
   if (body !== undefined) init.body = JSON.stringify(body);
   const response = await fetch(`${baseUrl}${path}`, init);
   const text = await response.text();
-  let json: unknown = null;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    json = null;
-  }
+  const json = parseJsonText(text);
   if (path.includes("/auth/setup") || path.includes("/auth/login")) {
     const session = response.headers
       .getSetCookie()
@@ -84,7 +77,7 @@ const authenticate = async (): Promise<boolean> => {
 
 interface ScanMeasurement {
   readonly millis: number;
-  readonly timings: unknown;
+  readonly timings: Schema.Json;
 }
 
 const scan = async (): Promise<ScanMeasurement> => {

@@ -54,47 +54,44 @@ const candidates: ReadonlyArray<Schemas["PlaybackHandoff"]> = [offered, pending,
 describe("P4 handoff response contract", () => {
   test.each(candidates)("accepts $state as a handoff read result", (expected) => {
     expect(
-      validateResponse({ operationId: "getPlaybackHandoff", status: 200, body: expected }).kind,
+      validateResponse({ operationId: "getPlaybackHandoff", status: 200 }, expected).kind,
     ).toBe("valid");
   });
 
   test("discovery does not list pending offers or emit a proof", () => {
     const page = { items: [offered], total: 1, limit: 50, offset: 0 };
+    expect(validateResponse({ operationId: "listPlaybackOffers", status: 200 }, page).kind).toBe(
+      "valid",
+    );
     expect(
-      validateResponse({ operationId: "listPlaybackOffers", status: 200, body: page }).kind,
-    ).toBe("valid");
-    expect(
-      validateResponse({
-        operationId: "listPlaybackOffers",
-        status: 200,
-        body: { ...page, items: [pending] },
-      }).kind,
+      validateResponse(
+        { operationId: "listPlaybackOffers", status: 200 },
+        { ...page, items: [pending] },
+      ).kind,
     ).toBe("invalid");
     expect(
-      validateResponse({
-        operationId: "getPlaybackHandoff",
-        status: 200,
-        body: { ...pending, proof: "secret" },
-      }).kind,
+      validateResponse(
+        { operationId: "getPlaybackHandoff", status: 200 },
+        { ...pending, proof: "secret" },
+      ).kind,
     ).toBe("invalid");
   });
 
   test("only a granted response includes playable data and confirmation accepts only a grant", () => {
     expect(
-      validateResponse({ operationId: "confirmPlaybackHandoff", status: 200, body: granted }).kind,
+      validateResponse({ operationId: "confirmPlaybackHandoff", status: 200 }, granted).kind,
     ).toBe("valid");
     expect(
-      validateResponse({ operationId: "confirmPlaybackHandoff", status: 200, body: pending }).kind,
+      validateResponse({ operationId: "confirmPlaybackHandoff", status: 200 }, pending).kind,
     ).toBe("invalid");
     expect(
-      validateResponse({
-        operationId: "getPlaybackHandoff",
-        status: 200,
-        body: { ...expired, snapshot: granted.snapshot },
-      }).kind,
+      validateResponse(
+        { operationId: "getPlaybackHandoff", status: 200 },
+        { ...expired, snapshot: granted.snapshot },
+      ).kind,
     ).toBe("invalid");
     expect(
-      validateResponse({ operationId: "requestPlaybackHandoff", status: 200, body: offered }).kind,
+      validateResponse({ operationId: "requestPlaybackHandoff", status: 200 }, offered).kind,
     ).toBe("invalid");
   });
 
@@ -107,11 +104,10 @@ describe("P4 handoff response contract", () => {
     { ...granted.snapshot, url: "/stream/track" },
   ])("rejects snapshots outside the wire shape %#", (snapshot) => {
     expect(
-      validateResponse({
-        operationId: "confirmPlaybackHandoff",
-        status: 200,
-        body: { ...granted, snapshot },
-      }).kind,
+      validateResponse(
+        { operationId: "confirmPlaybackHandoff", status: 200 },
+        { ...granted, snapshot },
+      ).kind,
     ).toBe("invalid");
   });
 });

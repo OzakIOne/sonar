@@ -1,20 +1,21 @@
-import { Predicate } from "effect";
+import { Option, Predicate, Schema } from "effect";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { parse } from "yaml";
-
-type JsonObject = Record<string, unknown>;
+import { isJsonObject } from "./json.ts";
 
 export const contractPath = (): string =>
   process.env["SONAR_CONTRACT_PATH"] ??
   resolve(import.meta.dirname, "../../../docs/spec/contract/openapi.yaml");
 
-export const loadContract = (): JsonObject => {
-  const parsed: unknown = parse(readFileSync(contractPath(), "utf8"));
-  if (!Predicate.isObject(parsed)) throw new Error("contract is not an object");
-  return parsed;
-};
+const decodeContract = Schema.decodeUnknownOption(Schema.JsonObject);
+
+export const loadContract = (): Schema.JsonObject =>
+  Option.getOrThrowWith(
+    decodeContract(parse(readFileSync(contractPath(), "utf8"))),
+    () => new Error("contract is not an object"),
+  );
 
 const isCalendarDate = ({
   year,
@@ -93,12 +94,12 @@ const operations = (): ReadonlyArray<{
   readonly method: string;
 }> => {
   const paths = contract["paths"];
-  if (!Predicate.isObject(paths)) return [];
+  if (!isJsonObject(paths)) return [];
   const found: Array<{ operationId: string; path: string; method: string }> = [];
   for (const [path, item] of Object.entries(paths)) {
-    if (!Predicate.isObject(item)) continue;
+    if (!isJsonObject(item)) continue;
     for (const [method, operation] of Object.entries(item)) {
-      if (!Predicate.isObject(operation)) continue;
+      if (!isJsonObject(operation)) continue;
       const operationId = operation["operationId"];
       if (Predicate.isString(operationId)) found.push({ operationId, path, method });
     }
@@ -111,15 +112,15 @@ const unescapePointer = (segment: string): string =>
 
 const resolveRef = (
   ref: string,
-): { readonly target: JsonObject; readonly pointer: string } | undefined => {
+): { readonly target: Schema.JsonObject; readonly pointer: string } | undefined => {
   if (!ref.startsWith("#/")) return undefined;
   const pointer = ref.slice(1);
-  let current: unknown = contract;
+  let current: Schema.Json | undefined = contract;
   for (const part of pointer.slice(1).split("/")) {
-    if (!Predicate.isObject(current)) return undefined;
+    if (!isJsonObject(current)) return undefined;
     current = current[unescapePointer(part)];
   }
-  return Predicate.isObject(current) ? { target: current, pointer } : undefined;
+  return isJsonObject(current) ? { target: current, pointer } : undefined;
 };
 
 const pointerOf = ({
@@ -134,17 +135,17 @@ const pointerOf = ({
   const operation = operations().find((candidate) => candidate.operationId === operationId);
   if (operation === undefined) return undefined;
   const paths = contract["paths"];
-  if (!Predicate.isObject(paths)) return undefined;
+  if (!isJsonObject(paths)) return undefined;
   const pathItem = paths[operation.path];
-  if (!Predicate.isObject(pathItem)) return undefined;
+  if (!isJsonObject(pathItem)) return undefined;
   const responses = pathItem[operation.method];
-  if (!Predicate.isObject(responses)) return undefined;
+  if (!isJsonObject(responses)) return undefined;
   const response = responses["responses"];
-  if (!Predicate.isObject(response)) return undefined;
+  if (!isJsonObject(response)) return undefined;
   const rawEntry = response[String(status)];
-  if (!Predicate.isObject(rawEntry)) return undefined;
+  if (!isJsonObject(rawEntry)) return undefined;
   const escape = (value: string): string => value.replace(/~/g, "~0").replace(/\//g, "~1");
-  let entry: JsonObject = rawEntry;
+  let entry: Schema.JsonObject = rawEntry;
   let basePointer = `/paths/${escape(operation.path)}/${operation.method}/responses/${status}`;
   if (Predicate.isString(rawEntry["$ref"])) {
     const resolved = resolveRef(rawEntry["$ref"]);
@@ -153,11 +154,11 @@ const pointerOf = ({
     basePointer = resolved.pointer;
   }
   const content = entry["content"];
-  if (!Predicate.isObject(content)) return undefined;
+  if (!isJsonObject(content)) return undefined;
   const json = content[contentType];
-  if (!Predicate.isObject(json)) return undefined;
+  if (!isJsonObject(json)) return undefined;
   const schema = json["schema"];
-  if (!Predicate.isObject(schema)) return undefined;
+  if (!isJsonObject(schema)) return undefined;
   return `${basePointer}/content/${escape(contentType)}/schema`;
 };
 
@@ -166,19 +167,16 @@ export type ValidationResult =
   | { readonly kind: "valid" }
   | { readonly kind: "invalid"; readonly errors: ReadonlyArray<string> };
 
-export interface ResponseValidation {
+export interface ResponseExpectation {
   readonly operationId: string;
   readonly status: number;
-  readonly body: unknown;
   readonly contentType?: string | undefined;
 }
 
-export const validateResponse = ({
-  operationId,
-  status,
-  body,
-  contentType = "application/json",
-}: ResponseValidation): ValidationResult => {
+export const validateResponse = (
+  { operationId, status, contentType = "application/json" }: ResponseExpectation,
+  body: unknown,
+): ValidationResult => {
   const pointer = pointerOf({ operationId, status, contentType });
   if (pointer === undefined) {
     return {
@@ -186,8 +184,10 @@ export const validateResponse = ({
       message: `No schema defined in OpenAPI for ${operationId} ${status} (${contentType})`,
     };
   }
+  const decoded = Schema.decodeUnknownOption(Schema.Json)(body);
+  if (Option.isNone(decoded)) return { kind: "invalid", errors: ["(root) is not JSON"] };
   const validate = ajv.compile({ $ref: `contract#${pointer}` });
-  const valid = validate(body);
+  const valid = validate(decoded.value);
   if (valid) return { kind: "valid" };
   const issues: ReadonlyArray<{ instancePath?: string; message?: string }> = validate.errors ?? [];
   const errors = issues.map(

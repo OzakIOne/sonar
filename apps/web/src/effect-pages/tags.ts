@@ -1,7 +1,6 @@
 import { Command, Component, Mount, Query, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import type { SonarClient } from "@sonar/api-client";
-import { SonarApiError } from "@sonar/api-client";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -27,13 +26,11 @@ const facetOf = (value: string): FacetNameValue =>
 
 const slugify = slugifyTag;
 
-const errorText = (error: unknown): string => {
-  if (error instanceof SonarApiError) {
-    if (error.code === "slug_conflict" || error.code === "alias_conflict") {
-      return t("taxonomy.error.conflict");
-    }
-    if (error.code === "parent_cycle") return t("taxonomy.error.cycle");
+const errorText = (error: ApiFailure): string => {
+  if (error.code === "slug_conflict" || error.code === "alias_conflict") {
+    return t("taxonomy.error.conflict");
   }
+  if (error.code === "parent_cycle") return t("taxonomy.error.cycle");
   return t("taxonomy.error.generic");
 };
 
@@ -42,7 +39,7 @@ export const runTagRequest = <Value, Success, Failure>(options: {
   readonly onSuccess: (value: Value) => Success;
   readonly onFailure: (message: string) => Failure;
 }): Effect.Effect<Success | Failure> =>
-  Effect.tryPromise({ try: options.run, catch: (cause) => cause }).pipe(
+  fetchFailure(options.run).pipe(
     Effect.match({
       onSuccess: options.onSuccess,
       onFailure: (error) => options.onFailure(errorText(error)),

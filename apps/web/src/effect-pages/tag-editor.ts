@@ -153,10 +153,7 @@ export class ReplaceTags extends Command.Service<ReplaceTags>()("tagEditor/Repla
   invalidates: (args) => [ListAssertions.entry({ target: args.target }), trackTagsInvalidation],
 }) {
   static readonly layer = this.toLayer(({ target, assertions }) =>
-    Effect.tryPromise({
-      try: () => replaceForTarget(api, target, assertions),
-      catch: (cause) => cause,
-    }).pipe(
+    fetchFailure(() => replaceForTarget(api, target, assertions)).pipe(
       Effect.flatMap((page) => decodeAssertions(page.items)),
       Effect.match({
         onSuccess: (views) => TagEditorMessage.SucceededSaveTags({ assertions: views }),

@@ -28,14 +28,7 @@ import {
   positionBetween,
 } from "./playlist-order.ts";
 import { ListPlaylists } from "./playlists.ts";
-import {
-  ApiFailure,
-  apiFailure,
-  decodeFailure,
-  decodeInto,
-  fetchFailure,
-  RecentPlaylists,
-} from "./queries.ts";
+import { ApiFailure, decodeFailure, decodeInto, fetchFailure, RecentPlaylists } from "./queries.ts";
 import { Playlist, PlaylistItemDetail as playlistItemSchema, Track } from "./schemas.ts";
 
 const t = createTranslator("fr");
@@ -46,8 +39,6 @@ type PlaylistRecord = typeof Playlist.Type;
 const PlaylistDetailProps = Schema.Struct({ playlistId: Schema.String });
 
 const renameFieldId = "playlist-rename-input";
-
-const codeOf = (error: unknown): string => apiFailure(error).code;
 
 const failureMessage = (code: string): string => {
   if (code === "conflicting_item") return t("playlist.error.conflict");
@@ -169,16 +160,13 @@ const playlistEntries = (playlistId: string) => [
   RecentPlaylists.entry({}),
 ];
 
-const tryApi = <Value>(task: () => Promise<Value>) =>
-  Effect.tryPromise({ try: task, catch: (cause) => cause });
-
 const toMessage =
   (success: typeof PlaylistDetailMessage.Type) =>
-  <Value, Failure>(effect: Effect.Effect<Value, Failure>) =>
+  <Value>(effect: Effect.Effect<Value, ApiFailure>) =>
     effect.pipe(
       Effect.match({
         onSuccess: () => success,
-        onFailure: (error) => PlaylistDetailMessage.FailedAction({ code: codeOf(error) }),
+        onFailure: (error) => PlaylistDetailMessage.FailedAction({ code: error.code }),
       }),
     );
 
@@ -192,7 +180,7 @@ export class RenamePlaylist extends Command.Service<RenamePlaylist>()(
   },
 ) {
   static readonly layer = this.toLayer(({ playlistId, name }) =>
-    tryApi(() => api.playlists.update(playlistId, { name })).pipe(
+    fetchFailure(() => api.playlists.update(playlistId, { name })).pipe(
       toMessage(PlaylistDetailMessage.SucceededRename()),
     ),
   );
@@ -208,7 +196,7 @@ export class FreezePlaylist extends Command.Service<FreezePlaylist>()(
   },
 ) {
   static readonly layer = this.toLayer(({ playlistId }) =>
-    tryApi(() => api.playlists.freeze(playlistId)).pipe(
+    fetchFailure(() => api.playlists.freeze(playlistId)).pipe(
       toMessage(PlaylistDetailMessage.SucceededFreeze()),
     ),
   );
@@ -224,7 +212,7 @@ export class DeletePlaylist extends Command.Service<DeletePlaylist>()(
   },
 ) {
   static readonly layer = this.toLayer(({ playlistId }) =>
-    tryApi(() => api.playlists.remove(playlistId)).pipe(
+    fetchFailure(() => api.playlists.remove(playlistId)).pipe(
       toMessage(PlaylistDetailMessage.SucceededDelete()),
     ),
   );
@@ -244,7 +232,7 @@ export class MarkPlaylistItem extends Command.Service<MarkPlaylistItem>()(
   },
 ) {
   static readonly layer = this.toLayer(({ playlistId, trackId, origin }) =>
-    tryApi(() => api.playlists.addItem(playlistId, { trackId, origin })).pipe(
+    fetchFailure(() => api.playlists.addItem(playlistId, { trackId, origin })).pipe(
       toMessage(PlaylistDetailMessage.SucceededWriteItems({ action: origin })),
     ),
   );
@@ -299,7 +287,7 @@ export class RemovePlaylistItem extends Command.Service<RemovePlaylistItem>()(
   },
 ) {
   static readonly layer = this.toLayer(({ playlistId, trackId }) =>
-    tryApi(() => api.playlists.removeItem(playlistId, trackId)).pipe(
+    fetchFailure(() => api.playlists.removeItem(playlistId, trackId)).pipe(
       toMessage(PlaylistDetailMessage.SucceededWriteItems({ action: "remove" })),
     ),
   );

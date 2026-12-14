@@ -10,6 +10,7 @@ import {
   downloadSeries,
   isCollectionOffline,
 } from "./collection-commands.ts";
+import { ApiFailure } from "./queries.ts";
 import { Track } from "./schemas.ts";
 import { CollectionActions } from "./track-list.ts";
 
@@ -160,7 +161,11 @@ test("collection radio falls back to the shuffled collection, and fails when eve
   );
   expect(unrelated.kind).toBe("unrelated");
   const failed = await Effect.runPromise(
-    buildCollectionRadio({ tracks: collection, similarTo: () => Effect.fail("offline") }),
+    buildCollectionRadio({
+      tracks: collection,
+      similarTo: () =>
+        Effect.fail(new ApiFailure({ code: "offline", detail: "offline", status: 0 })),
+    }),
   );
   expect(failed.kind).toBe("failed");
   const empty = await Effect.runPromise(

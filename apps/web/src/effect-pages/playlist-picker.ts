@@ -73,11 +73,7 @@ export class AddToPlaylist extends Command.Service<AddToPlaylist>()(
     const ids = trackIds !== undefined && trackIds.length > 0 ? trackIds : [trackId];
     return Effect.forEach(
       ids,
-      (id) =>
-        Effect.tryPromise({
-          try: () => api.playlists.addItem(playlistId, { trackId: id, origin }),
-          catch: (cause) => cause,
-        }),
+      (id) => fetchFailure(() => api.playlists.addItem(playlistId, { trackId: id, origin })),
       { discard: true },
     ).pipe(
       Effect.match({
@@ -110,15 +106,13 @@ export class CreatePlaylistWith extends Command.Service<CreatePlaylistWith>()(
 ) {
   static readonly layer = this.toLayer(({ name, trackId, trackIds }) => {
     const ids = trackIds !== undefined && trackIds.length > 0 ? trackIds : [trackId];
-    return Effect.tryPromise({
-      try: () =>
-        api.playlists.create({
-          name,
-          mode: "manual",
-          items: ids.map((id) => ({ trackId: id, origin: "manual" })),
-        }),
-      catch: (cause) => cause,
-    }).pipe(
+    return fetchFailure(() =>
+      api.playlists.create({
+        name,
+        mode: "manual",
+        items: ids.map((id) => ({ trackId: id, origin: "manual" })),
+      }),
+    ).pipe(
       Effect.match({
         onSuccess: (playlist) =>
           PlaylistPickerMessage.CreatedPlaylist({ playlistId: playlist.id, name: playlist.name }),

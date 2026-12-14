@@ -19,6 +19,13 @@ const colors = {
   warm: "rgb(232 180 92 / 30%)",
 };
 
+class RecapShareFailed extends Schema.TaggedError<
+  RecapShareFailed,
+  { readonly brand: unique symbol }
+>()("sonar/web/RecapShareFailed", {
+  cause: Schema.Defect(),
+}) {}
+
 class RecapCardError extends Schema.TaggedError<
   RecapCardError,
   { readonly brand: unique symbol }
@@ -272,13 +279,13 @@ export const shareRecapCard = Effect.fn("RecapCard.share")(function* (recap: Rec
         files: [recapFile({ blob, year: recap.year })],
         title: t("recap.shareTitle", { year: recap.year }),
       }),
-    catch: (error) => error,
+    catch: (cause) => new RecapShareFailed({ cause }),
   }).pipe(
-    Effect.catch((error) => {
-      const name = shareErrorName(error);
+    Effect.catch((failure) => {
+      const name = shareErrorName(failure.cause);
       if (name === "AbortError") return Effect.void;
       if (name === "NotAllowedError") return saveBlob({ blob, year: recap.year });
-      return Effect.fail(new RecapCardError({ reason: String(error) }));
+      return Effect.fail(new RecapCardError({ reason: String(failure.cause) }));
     }),
   );
 });

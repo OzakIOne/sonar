@@ -13,6 +13,7 @@ import {
 } from "../lib/radio.ts";
 import type { ToastTone } from "../lib/toast.ts";
 import { toggleOffline } from "./download-button.ts";
+import { type ApiFailure, fetchFailure } from "./queries.ts";
 
 const t = createTranslator("fr");
 
@@ -28,7 +29,9 @@ type CollectionRadio =
 
 export const buildCollectionRadio = Effect.fn("CollectionRadio.build")(function* (options: {
   readonly tracks: ReadonlyArray<PlayableTrack>;
-  readonly similarTo: (seed: PlayableTrack) => Effect.Effect<ReadonlyArray<PlayableTrack>, unknown>;
+  readonly similarTo: (
+    seed: PlayableTrack,
+  ) => Effect.Effect<ReadonlyArray<PlayableTrack>, ApiFailure>;
 }) {
   const failed: CollectionRadio = { kind: "failed" };
   if (options.tracks.length === 0) return failed;
@@ -50,7 +53,7 @@ export const buildCollectionRadio = Effect.fn("CollectionRadio.build")(function*
 });
 
 const similarFromServer = (seed: PlayableTrack) =>
-  Effect.tryPromise(() => api.library.similarTracks(seed.id, { limit: RADIO_SIMILAR_LIMIT })).pipe(
+  fetchFailure(() => api.library.similarTracks(seed.id, { limit: RADIO_SIMILAR_LIMIT })).pipe(
     Effect.map((list): ReadonlyArray<PlayableTrack> => list.items),
   );
 

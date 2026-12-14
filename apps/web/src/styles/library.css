@@ -81,6 +81,32 @@
 .detail-head-body .page-actions {
   margin-top: var(--space-2);
 }
+.detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.related-artist-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.related-artist-list a {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--fg);
+}
+.release-date {
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
 .detail-cover-skeleton {
   width: 200px;
   min-width: 200px;

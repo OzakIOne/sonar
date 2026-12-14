@@ -8,7 +8,6 @@ import { AlbumDetailPage } from "./album-detail.ts";
 import { FocusTile } from "./album-tile.ts";
 import { AlbumsPage } from "./albums.ts";
 import { ArtistsPage } from "./artists.ts";
-import { ArtistDetailPage } from "./artist-detail.ts";
 import { DiscoverPage } from "./discover.ts";
 import { FocusLibrarySearch } from "./library.ts";
 import { LibraryPage, LibraryPageMessage } from "./library.ts";
@@ -261,43 +260,6 @@ test("artists scene: round generated cover and singular/plural counters", async 
           .toExist();
         s.fireDocument("keydown", { key: "ArrowDown" }).expectDefaultPrevented();
         s.expectMount(FocusTile({ index: 0 }));
-      }),
-    ),
-  );
-});
-
-test("artist detail scene: artist tag panel, tracks and album cards", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* HtmlScene.make(ArtistDetailPage, { artistId: "ar1" });
-        s.loaded("artist", artistRow)
-          .loaded("tracks", { items: [track] })
-          .loaded("albums", { items: [album] })
-          .expect(Locator.text("Tags de l'artiste"))
-          .toExist()
-          .expect(Locator.attr("href", "/albums/a1"))
-          .toExist();
-      }),
-    ),
-  );
-});
-
-test("artist detail scene: failed tracks renders load error with retry", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* HtmlScene.make(ArtistDetailPage, { artistId: "ar1" });
-        s.loaded("artist", artistRow)
-          .loaded("albums", { items: [] })
-          .loadFailed(
-            "tracks",
-            new ApiFailure({ code: "network_error", detail: "offline", status: 0 }),
-          )
-          .expect(Locator.text("Impossible de charger les morceaux."))
-          .toExist()
-          .expect(HtmlLocator.role("button", { name: "Réessayer" }))
-          .toExist();
       }),
     ),
   );

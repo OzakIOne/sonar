@@ -195,8 +195,20 @@ test("artist detail shows round header, tracks, AlbumTile with play button, tags
         const s = yield* HtmlScene.make(ArtistDetailPage, { artistId: "ar1" });
         s.expect(Locator.attr("aria-busy", "true")).toExist();
 
-        s.loaded("artist", artist)
-          .loaded("albums", { items: [album] })
+        s.loaded("overview", {
+          artist,
+          followed: false,
+          stats: {
+            albumCount: 1,
+            trackCount: 1,
+            durationMs: track.durationMs,
+            playCount: 0,
+            lastPlayedAt: null,
+          },
+          topTracks: [],
+          discography: { albums: [album], singlesAndEps: [], compilations: [], appearsOn: [] },
+          relatedArtists: [],
+        })
           .loaded("tracks", { items: [track] })
           .expect(HtmlLocator.role("heading", { name: "The Midnight" }))
           .toExist()

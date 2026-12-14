@@ -9,6 +9,8 @@ EXPECTED = %w[
   /api/v1/auth/status /api/v1/auth/setup /api/v1/auth/login /api/v1/auth/logout
   /api/v1/auth/me /api/v1/users /api/v1/users/{userId} /api/v1/library/stats /api/v1/library/scan /api/v1/library/export
   /api/v1/artists /api/v1/artists/{artistId} /api/v1/albums /api/v1/albums/{albumId}
+  /api/v1/artists/{artistId}/overview /api/v1/artists/{artistId}/follow
+  /api/v1/artist-follows /api/v1/artist-follows/releases
   /api/v1/tracks /api/v1/tracks/{trackId} /api/v1/tracks/{trackId}/favorite /api/v1/tracks/{trackId}/similar /api/v1/tracks/{trackId}/lyrics
   /api/v1/search /api/v1/facets /api/v1/tags
   /api/v1/tags/{tagId} /api/v1/tags/{tagId}/aliases /api/v1/tags/{tagId}/aliases/{alias}

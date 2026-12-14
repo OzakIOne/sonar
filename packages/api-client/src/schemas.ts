@@ -815,12 +815,95 @@ export const WeeklyMix = Schema.Union([
   }),
 ]);
 
+export const ArtistStats = Schema.Struct({
+  albumCount: Schema.Number,
+  trackCount: Schema.Number,
+  durationMs: Schema.Number,
+  playCount: Schema.Number,
+  lastPlayedAt: Schema.NullOr(Timestamp),
+});
+
+export const ArtistDiscography = Schema.Struct({
+  albums: Schema.mutable(Schema.Array(Album)),
+  singlesAndEps: Schema.mutable(Schema.Array(Album)),
+  compilations: Schema.mutable(Schema.Array(Album)),
+  appearsOn: Schema.mutable(Schema.Array(Album)),
+});
+
+export const RelatedArtist = Schema.Struct({
+  id: Uuid,
+  name: Schema.String,
+  imageId: Schema.NullOr(Uuid),
+  sharedTagCount: Schema.Number,
+  coListenDays: Schema.Number,
+});
+
+export const ArtistOverview = Schema.Struct({
+  artist: Artist,
+  followed: Schema.Boolean,
+  stats: ArtistStats,
+  topTracks: Schema.mutable(Schema.Array(Track)),
+  discography: ArtistDiscography,
+  relatedArtists: Schema.mutable(Schema.Array(RelatedArtist)),
+});
+
+export const LIDARR_FOLLOW_SYNCS = [
+  "tracked",
+  "not_configured",
+  "not_found",
+  "unavailable",
+  "owner_required",
+] as const;
+export const LidarrFollowSync = Schema.Literals(LIDARR_FOLLOW_SYNCS);
+
+export const ArtistFollow = Schema.Struct({
+  artistId: Uuid,
+  followedAt: Timestamp,
+  lidarr: LidarrFollowSync,
+});
+
+export const ArtistFollowItem = Schema.Struct({
+  artist: Artist,
+  followedAt: Timestamp,
+});
+
+export const ArtistFollowList = ListOf(ArtistFollowItem);
+
+export const FollowedRelease = Schema.Struct({
+  provider: AcquisitionProvider,
+  providerId: Schema.String,
+  title: Schema.String,
+  releaseType: Schema.String,
+  releaseDate: Schema.NullOr(ReleaseDate),
+  upcoming: Schema.Boolean,
+  artist: ArtistRef,
+  owned: Schema.Boolean,
+  albumId: Schema.NullOr(Uuid),
+});
+
+export const FollowedArtistStatus = Schema.Struct({
+  artistId: Uuid,
+  name: Schema.String,
+  tracked: Schema.Boolean,
+});
+
+export const FollowedReleases = Schema.Struct({
+  from: ReleaseDate,
+  to: ReleaseDate,
+  items: Schema.mutable(Schema.Array(FollowedRelease)),
+  artists: Schema.mutable(Schema.Array(FollowedArtistStatus)),
+});
+
 type _OpenApiChecks = RequireAllTrue<
   [
     AssertCompatible<typeof User.Type, OpenApiSchemas["User"]>,
     AssertCompatible<typeof ScrobblingStatus.Type, OpenApiSchemas["ScrobblingStatus"]>,
     AssertCompatible<typeof ArtistRef.Type, OpenApiSchemas["ArtistRef"]>,
     AssertCompatible<typeof Artist.Type, OpenApiSchemas["Artist"]>,
+    AssertCompatible<typeof ArtistOverview.Type, OpenApiSchemas["ArtistOverview"]>,
+    AssertCompatible<typeof ArtistFollow.Type, OpenApiSchemas["ArtistFollow"]>,
+    AssertCompatible<typeof ArtistFollowList.Type, OpenApiSchemas["ArtistFollowList"]>,
+    AssertCompatible<typeof FollowedReleases.Type, OpenApiSchemas["FollowedReleases"]>,
     AssertCompatible<typeof Album.Type, OpenApiSchemas["Album"]>,
     AssertCompatible<typeof AlbumDetail.Type, OpenApiSchemas["AlbumDetail"]>,
     AssertCompatible<typeof WeeklyMix.Type, OpenApiSchemas["WeeklyMix"]>,

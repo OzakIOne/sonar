@@ -28,6 +28,9 @@ export type Job = Schemas["Job"];
 export type TrackList = Schemas["TrackList"];
 export type AlbumList = Schemas["AlbumList"];
 export type ArtistList = Schemas["ArtistList"];
+export type ArtistOverview = Schemas["ArtistOverview"];
+export type ArtistFollow = Schemas["ArtistFollow"];
+export type FollowedReleases = Schemas["FollowedReleases"];
 export type PlaylistList = Schemas["PlaylistList"];
 export type TagList = Schemas["TagList"];
 export type Me = Schemas["Me"];
@@ -398,6 +401,30 @@ export const createClient = (options: ClientOptions) => {
       requestJson(ApiSchemas.Artist, {
         method: "GET",
         path: `/api/v1/artists/${segment(artistId)}`,
+      }),
+    artistOverview: (artistId: string) =>
+      requestJson(ApiSchemas.ArtistOverview, {
+        method: "GET",
+        path: `/api/v1/artists/${segment(artistId)}/overview`,
+      }),
+    follow: (artistId: string) =>
+      requestJson(ApiSchemas.ArtistFollow, {
+        method: "PUT",
+        path: `/api/v1/artists/${segment(artistId)}/follow`,
+      }),
+    unfollow: (artistId: string) =>
+      requestVoid({ method: "DELETE", path: `/api/v1/artists/${segment(artistId)}/follow` }),
+    follows: (query?: { readonly limit?: number; readonly offset?: number }) =>
+      requestJson(ApiSchemas.ArtistFollowList, {
+        method: "GET",
+        path: "/api/v1/artist-follows",
+        query,
+      }),
+    followedReleases: (query?: { readonly pastDays?: number; readonly futureDays?: number }) =>
+      requestJson(ApiSchemas.FollowedReleases, {
+        method: "GET",
+        path: "/api/v1/artist-follows/releases",
+        query,
       }),
     search: (query: {
       q: string;

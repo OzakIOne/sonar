@@ -253,6 +253,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/artists/{artistId}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the artist page aggregate for the current account.
+         * @description Local data only. `stats.playCount`, `stats.lastPlayedAt`, `topTracks` and `relatedArtists[].coListenDays` use the current account's plays and never another account's. `discography` groups the albums credited to the artist by release type; `appearsOn` lists albums where only a track credits the artist. Unknown artists answer 404 `artist_not_found`.
+         */
+        get: operations["getArtistOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/artists/{artistId}/follow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Follow an artist for the current account.
+         * @description Idempotent. The follow is stored before any Lidarr call and survives a Lidarr failure. When Lidarr is configured and the caller is the owner, an artist missing from Lidarr is added with no monitored album, no monitored new items and no search, so nothing is downloaded. An artist already in Lidarr is left unchanged. `lidarr` reports the outcome.
+         */
+        put: operations["followArtist"];
+        post?: never;
+        /**
+         * Stop following an artist.
+         * @description Idempotent. Never changes Lidarr.
+         */
+        delete: operations["unfollowArtist"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/artist-follows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the artists followed by the current account.
+         * @description Most recent follow first.
+         */
+        get: operations["listArtistFollows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/artist-follows/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List recent and upcoming releases of followed artists.
+         * @description Reads the Lidarr calendar between `today - pastDays` and `today + futureDays` (UTC), unmonitored albums included, and keeps the albums of artists followed by the current account. Upcoming releases come first by ascending date, then past releases by descending date. `owned` marks a release already in the library. Answers 503 `provider_unavailable` when Lidarr is not configured or unreachable.
+         */
+        get: operations["listFollowedReleases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/albums": {
         parameters: {
             query?: never;
@@ -2162,6 +2246,85 @@ export interface components {
             albumCount: number;
             addedAt: components["schemas"]["Timestamp"];
         };
+        /** @description Library totals for one artist; `playCount` and `lastPlayedAt` are the current account's. */
+        ArtistStats: {
+            albumCount: number;
+            trackCount: number;
+            durationMs: number;
+            playCount: number;
+            lastPlayedAt: components["schemas"]["Timestamp"] | null;
+        };
+        /** @description `albums` holds release types album, live and soundtrack; `singlesAndEps` single and ep; `compilations` compilation. `appearsOn` holds albums that credit the artist on a track only. Each group is ordered by year, release date, title and id, newest first. */
+        ArtistDiscography: {
+            albums: components["schemas"]["Album"][];
+            singlesAndEps: components["schemas"]["Album"][];
+            compilations: components["schemas"]["Album"][];
+            appearsOn: components["schemas"]["Album"][];
+        };
+        /** @description Artist close to another one in the local library. `sharedTagCount` counts distinct visible tags shared by both artists, their credited albums and tracks. `coListenDays` counts UTC days on which the current account played both artists. */
+        RelatedArtist: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            imageId: components["schemas"]["Uuid"] | null;
+            sharedTagCount: number;
+            coListenDays: number;
+        };
+        ArtistOverview: {
+            artist: components["schemas"]["Artist"];
+            /** @description Whether the current account follows the artist. */
+            followed: boolean;
+            stats: components["schemas"]["ArtistStats"];
+            /** @description Up to 10 available tracks most played by the current account; empty without plays. */
+            topTracks: components["schemas"]["Track"][];
+            discography: components["schemas"]["ArtistDiscography"];
+            relatedArtists: components["schemas"]["RelatedArtist"][];
+        };
+        /**
+         * @description Lidarr outcome of a follow. `tracked`: the artist is in Lidarr. `not_configured`: Lidarr is not configured. `not_found`: Lidarr knows no matching artist. `unavailable`: Lidarr failed or did not answer. `owner_required`: only the owner changes Lidarr.
+         * @enum {string}
+         */
+        LidarrFollowSync: "tracked" | "not_configured" | "not_found" | "unavailable" | "owner_required";
+        ArtistFollow: {
+            artistId: components["schemas"]["Uuid"];
+            followedAt: components["schemas"]["Timestamp"];
+            lidarr: components["schemas"]["LidarrFollowSync"];
+        };
+        ArtistFollowItem: {
+            artist: components["schemas"]["Artist"];
+            followedAt: components["schemas"]["Timestamp"];
+        };
+        ArtistFollowList: {
+            items: components["schemas"]["ArtistFollowItem"][];
+            total: number;
+            limit: number;
+            offset: number;
+        };
+        /** @description One Lidarr album of a followed artist. `providerId` is the Lidarr foreign album id accepted by `POST /acquisition/requests`. `owned` is true when a library album has this MBID, or the same title and credits the followed artist; `albumId` then names it. */
+        FollowedRelease: {
+            provider: components["schemas"]["AcquisitionProvider"];
+            providerId: string;
+            title: string;
+            /** @description Lidarr album type in lower case, such as `album`, `single` or `ep`. */
+            releaseType: string;
+            releaseDate: components["schemas"]["ReleaseDate"] | null;
+            /** @description True when the release date is after today (UTC). */
+            upcoming: boolean;
+            artist: components["schemas"]["ArtistRef"];
+            owned: boolean;
+            albumId: components["schemas"]["Uuid"] | null;
+        };
+        FollowedArtistStatus: {
+            artistId: components["schemas"]["Uuid"];
+            name: string;
+            /** @description Whether Lidarr knows this followed artist; untracked artists have no release. */
+            tracked: boolean;
+        };
+        FollowedReleases: {
+            from: components["schemas"]["ReleaseDate"];
+            to: components["schemas"]["ReleaseDate"];
+            items: components["schemas"]["FollowedRelease"][];
+            artists: components["schemas"]["FollowedArtistStatus"][];
+        };
         Album: {
             id: components["schemas"]["Uuid"];
             title: string;
@@ -2998,6 +3161,15 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description The required provider is not configured or did not answer. `code=provider_unavailable`. */
+        ProviderUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description The supplied `If-None-Match` matches the current strong ETag; no body. */
         NotModified: {
             headers: {
@@ -3643,6 +3815,149 @@ export interface operations {
             404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
+        };
+    };
+    getArtistOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artistId: components["parameters"]["ArtistIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Artist page aggregate. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistOverview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    followArtist: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                artistId: components["parameters"]["ArtistIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The artist is followed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistFollow"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    unfollowArtist: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                artistId: components["parameters"]["ArtistIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The artist is no longer followed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listArtistFollows: {
+        parameters: {
+            query?: {
+                /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Zero-based offset into the filtered result. */
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Followed artists. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistFollowList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listFollowedReleases: {
+        parameters: {
+            query?: {
+                /** @description Days before today to include. Defaults to 90. */
+                pastDays?: number;
+                /** @description Days after today to include. Defaults to 90. */
+                futureDays?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Releases of followed artists. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowedReleases"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+            503: components["responses"]["ProviderUnavailable"];
         };
     };
     listAlbums: {

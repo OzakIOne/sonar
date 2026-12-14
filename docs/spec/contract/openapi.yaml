@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Sonar API
-  version: 1.2.0
+  version: 1.3.0
   summary: Frozen HTTP contract for the Sonar self-hosted music server.
   description: >
     Frozen contract for sonar, the self-hosted music application. Every
@@ -429,6 +429,123 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/artists/{artistId}/overview:
+    get:
+      tags: [Library]
+      operationId: getArtistOverview
+      summary: Read the artist page aggregate for the current account.
+      description: >
+        Local data only. `stats.playCount`, `stats.lastPlayedAt`, `topTracks`
+        and `relatedArtists[].coListenDays` use the current account's plays and
+        never another account's. `discography` groups the albums credited to
+        the artist by release type; `appearsOn` lists albums where only a
+        track credits the artist. Unknown artists answer 404 `artist_not_found`.
+      parameters:
+        - $ref: "#/components/parameters/ArtistIdParam"
+      responses:
+        "200":
+          description: Artist page aggregate.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArtistOverview" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/artists/{artistId}/follow:
+    put:
+      tags: [Library]
+      operationId: followArtist
+      summary: Follow an artist for the current account.
+      description: >
+        Idempotent. The follow is stored before any Lidarr call and survives a
+        Lidarr failure. When Lidarr is configured and the caller is the owner,
+        an artist missing from Lidarr is added with no monitored album, no
+        monitored new items and no search, so nothing is downloaded. An artist
+        already in Lidarr is left unchanged. `lidarr` reports the outcome.
+      parameters:
+        - $ref: "#/components/parameters/ArtistIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: The artist is followed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArtistFollow" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    delete:
+      tags: [Library]
+      operationId: unfollowArtist
+      summary: Stop following an artist.
+      description: Idempotent. Never changes Lidarr.
+      parameters:
+        - $ref: "#/components/parameters/ArtistIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "204":
+          description: The artist is no longer followed.
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/artist-follows:
+    get:
+      tags: [Library]
+      operationId: listArtistFollows
+      summary: List the artists followed by the current account.
+      description: Most recent follow first.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Followed artists.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArtistFollowList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/artist-follows/releases:
+    get:
+      tags: [Discovery]
+      operationId: listFollowedReleases
+      summary: List recent and upcoming releases of followed artists.
+      description: >
+        Reads the Lidarr calendar between `today - pastDays` and
+        `today + futureDays` (UTC), unmonitored albums included, and keeps the
+        albums of artists followed by the current account. Upcoming releases
+        come first by ascending date, then past releases by descending date.
+        `owned` marks a release already in the library. Answers 503
+        `provider_unavailable` when Lidarr is not configured or unreachable.
+      parameters:
+        - name: pastDays
+          in: query
+          required: false
+          description: Days before today to include. Defaults to 90.
+          schema: { type: integer, minimum: 0, maximum: 365 }
+        - name: futureDays
+          in: query
+          required: false
+          description: Days after today to include. Defaults to 90.
+          schema: { type: integer, minimum: 0, maximum: 365 }
+      responses:
+        "200":
+          description: Releases of followed artists.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FollowedReleases" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+        "503": { $ref: "#/components/responses/ProviderUnavailable" }
   /api/v1/albums:
     get:
       tags: [Library]
@@ -3271,6 +3388,11 @@ components:
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
+    ProviderUnavailable:
+      description: The required provider is not configured or did not answer. `code=provider_unavailable`.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
     NotModified:
       description: The supplied `If-None-Match` matches the current strong ETag; no body.
       headers:
@@ -3990,6 +4112,156 @@ components:
         trackCount: { type: integer, minimum: 0 }
         albumCount: { type: integer, minimum: 0 }
         addedAt: { $ref: "#/components/schemas/Timestamp" }
+    ArtistStats:
+      type: object
+      description: Library totals for one artist; `playCount` and `lastPlayedAt` are the current account's.
+      required: [albumCount, trackCount, durationMs, playCount, lastPlayedAt]
+      properties:
+        albumCount: { type: integer, minimum: 0 }
+        trackCount: { type: integer, minimum: 0 }
+        durationMs: { type: integer, minimum: 0 }
+        playCount: { type: integer, minimum: 0 }
+        lastPlayedAt:
+          oneOf:
+            - { $ref: "#/components/schemas/Timestamp" }
+            - { type: "null" }
+    ArtistDiscography:
+      type: object
+      description: >
+        `albums` holds release types album, live and soundtrack; `singlesAndEps`
+        single and ep; `compilations` compilation. `appearsOn` holds albums
+        that credit the artist on a track only. Each group is ordered by year,
+        release date, title and id, newest first.
+      required: [albums, singlesAndEps, compilations, appearsOn]
+      properties:
+        albums:
+          type: array
+          items: { $ref: "#/components/schemas/Album" }
+        singlesAndEps:
+          type: array
+          items: { $ref: "#/components/schemas/Album" }
+        compilations:
+          type: array
+          items: { $ref: "#/components/schemas/Album" }
+        appearsOn:
+          type: array
+          items: { $ref: "#/components/schemas/Album" }
+    RelatedArtist:
+      type: object
+      description: >
+        Artist close to another one in the local library. `sharedTagCount`
+        counts distinct visible tags shared by both artists, their credited
+        albums and tracks. `coListenDays` counts UTC days on which the current
+        account played both artists.
+      required: [id, name, imageId, sharedTagCount, coListenDays]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        name: { type: string }
+        imageId:
+          oneOf:
+            - { $ref: "#/components/schemas/Uuid" }
+            - { type: "null" }
+        sharedTagCount: { type: integer, minimum: 0 }
+        coListenDays: { type: integer, minimum: 0 }
+    ArtistOverview:
+      type: object
+      required: [artist, followed, stats, topTracks, discography, relatedArtists]
+      properties:
+        artist: { $ref: "#/components/schemas/Artist" }
+        followed:
+          type: boolean
+          description: Whether the current account follows the artist.
+        stats: { $ref: "#/components/schemas/ArtistStats" }
+        topTracks:
+          type: array
+          description: Up to 10 available tracks most played by the current account; empty without plays.
+          maxItems: 10
+          items: { $ref: "#/components/schemas/Track" }
+        discography: { $ref: "#/components/schemas/ArtistDiscography" }
+        relatedArtists:
+          type: array
+          maxItems: 8
+          items: { $ref: "#/components/schemas/RelatedArtist" }
+    LidarrFollowSync:
+      type: string
+      description: >
+        Lidarr outcome of a follow. `tracked`: the artist is in Lidarr.
+        `not_configured`: Lidarr is not configured. `not_found`: Lidarr knows
+        no matching artist. `unavailable`: Lidarr failed or did not answer.
+        `owner_required`: only the owner changes Lidarr.
+      enum: ["tracked", "not_configured", "not_found", "unavailable", "owner_required"]
+    ArtistFollow:
+      type: object
+      required: [artistId, followedAt, lidarr]
+      properties:
+        artistId: { $ref: "#/components/schemas/Uuid" }
+        followedAt: { $ref: "#/components/schemas/Timestamp" }
+        lidarr: { $ref: "#/components/schemas/LidarrFollowSync" }
+    ArtistFollowItem:
+      type: object
+      required: [artist, followedAt]
+      properties:
+        artist: { $ref: "#/components/schemas/Artist" }
+        followedAt: { $ref: "#/components/schemas/Timestamp" }
+    ArtistFollowList:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ArtistFollowItem" }
+        total: { type: integer, minimum: 0 }
+        limit: { type: integer, minimum: 1, maximum: 200 }
+        offset: { type: integer, minimum: 0 }
+    FollowedRelease:
+      type: object
+      description: >
+        One Lidarr album of a followed artist. `providerId` is the Lidarr
+        foreign album id accepted by `POST /acquisition/requests`. `owned` is
+        true when a library album has this MBID, or the same title and credits
+        the followed artist; `albumId` then names it.
+      required: [provider, providerId, title, releaseType, releaseDate, upcoming, artist, owned, albumId]
+      properties:
+        provider: { $ref: "#/components/schemas/AcquisitionProvider" }
+        providerId: { type: string, minLength: 1 }
+        title: { type: string }
+        releaseType:
+          type: string
+          description: Lidarr album type in lower case, such as `album`, `single` or `ep`.
+        releaseDate:
+          oneOf:
+            - { $ref: "#/components/schemas/ReleaseDate" }
+            - { type: "null" }
+        upcoming:
+          type: boolean
+          description: True when the release date is after today (UTC).
+        artist: { $ref: "#/components/schemas/ArtistRef" }
+        owned: { type: boolean }
+        albumId:
+          oneOf:
+            - { $ref: "#/components/schemas/Uuid" }
+            - { type: "null" }
+    FollowedArtistStatus:
+      type: object
+      required: [artistId, name, tracked]
+      properties:
+        artistId: { $ref: "#/components/schemas/Uuid" }
+        name: { type: string }
+        tracked:
+          type: boolean
+          description: Whether Lidarr knows this followed artist; untracked artists have no release.
+    FollowedReleases:
+      type: object
+      required: [from, to, items, artists]
+      properties:
+        from: { $ref: "#/components/schemas/ReleaseDate" }
+        to: { $ref: "#/components/schemas/ReleaseDate" }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/FollowedRelease" }
+        artists:
+          type: array
+          items: { $ref: "#/components/schemas/FollowedArtistStatus" }
     Album:
       type: object
       required: [id, title, sortTitle, year, releaseDate, releaseType, mbid, coverId, trackCount, durationMs, addedAt, artists]

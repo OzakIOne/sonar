@@ -27,6 +27,7 @@ import {
   planPlaylistMove,
   positionBetween,
 } from "./playlist-order.ts";
+import { ListPlaylistFolders } from "./playlist-folders.ts";
 import { ListPlaylists } from "./playlists.ts";
 import { ApiFailure, decodeFailure, decodeInto, fetchFailure, RecentPlaylists } from "./queries.ts";
 import { Playlist, PlaylistItemDetail as playlistItemSchema, Track } from "./schemas.ts";
@@ -37,8 +38,10 @@ type PlaylistItem = typeof playlistItemSchema.Type;
 type PlaylistRecord = typeof Playlist.Type;
 
 const PlaylistDetailProps = Schema.Struct({ playlistId: Schema.String });
+const FolderChoice = Schema.Struct({ id: Schema.String, name: Schema.String });
 
 const renameFieldId = "playlist-rename-input";
+const folderFieldId = "playlist-folder-select";
 
 const failureMessage = (code: string): string => {
   if (code === "conflicting_item") return t("playlist.error.conflict");
@@ -97,6 +100,11 @@ export const PlaylistDetailMessage = UiSchema.TaggedEnum({
   PickedMenu: { value: Schema.String },
   UpdatedRenameDraft: { name: Schema.String },
   SubmittedRename: {},
+  UpdatedFolderDraft: { folderId: Schema.String },
+  LoadedFolderChoices: { folders: Schema.Array(FolderChoice) },
+  SubmittedMoveToFolder: {},
+  CancelledMoveToFolder: {},
+  SucceededMoveToFolder: {},
   CancelledRename: {},
   CancelledConfirm: {},
   ConfirmedFreeze: {},
@@ -149,6 +157,9 @@ const PlaylistDetailModel = Schema.Struct({
   retryOrderFocused: Schema.Boolean,
   renaming: Schema.Boolean,
   renameDraft: Schema.String,
+  movingToFolder: Schema.Boolean,
+  folderDraft: Schema.String,
+  folderChoices: Schema.Array(FolderChoice),
   offlineIds: Schema.Array(Schema.String),
   collectionBusy: Schema.Boolean,
 });
@@ -182,6 +193,42 @@ export class RenamePlaylist extends Command.Service<RenamePlaylist>()(
   static readonly layer = this.toLayer(({ playlistId, name }) =>
     fetchFailure(() => api.playlists.update(playlistId, { name })).pipe(
       toMessage(PlaylistDetailMessage.SucceededRename()),
+    ),
+  );
+}
+
+export class MovePlaylistToFolder extends Command.Service<MovePlaylistToFolder>()(
+  "playlistDetail/MovePlaylistToFolder",
+  {
+    args: { playlistId: Schema.String, folderId: Schema.NullOr(Schema.String) },
+    success: PlaylistDetailMessage,
+    mode: "switch",
+    invalidates: ({ playlistId }) => [
+      ...playlistEntries(playlistId),
+      ListPlaylistFolders.entry({}),
+    ],
+  },
+) {
+  static readonly layer = this.toLayer(({ playlistId, folderId }) =>
+    tryApi(() => api.playlists.update(playlistId, { folderId })).pipe(
+      toMessage(PlaylistDetailMessage.SucceededMoveToFolder()),
+    ),
+  );
+}
+
+export class LoadFolderChoices extends Command.Service<LoadFolderChoices>()(
+  "playlistDetail/LoadFolderChoices",
+  { args: {}, success: PlaylistDetailMessage, mode: "switch" },
+) {
+  static readonly layer = this.toLayer(() =>
+    tryApi(() => api.playlistFolders.list({ limit: 200 })).pipe(
+      Effect.match({
+        onSuccess: (page) =>
+          PlaylistDetailMessage.LoadedFolderChoices({
+            folders: page.items.map((folder) => ({ id: folder.id, name: folder.name })),
+          }),
+        onFailure: (error) => PlaylistDetailMessage.FailedAction({ code: codeOf(error) }),
+      }),
     ),
   );
 }
@@ -417,6 +464,9 @@ const PlaylistDetailDef = Html.component({
     retryOrderFocused: false,
     renaming: false,
     renameDraft: "",
+    movingToFolder: false,
+    folderDraft: "",
+    folderChoices: [],
     collectionBusy: false,
   }),
   props: PlaylistDetailProps,
@@ -494,6 +544,9 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
     retryOrderFocused: false,
     renaming: false,
     renameDraft: "",
+    movingToFolder: false,
+    folderDraft: "",
+    folderChoices: [],
     offlineIds: [],
     collectionBusy: false,
   }),
@@ -519,6 +572,13 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
           renaming: true,
           renameDraft: playlist?.name ?? "",
         });
+      }
+      if (value === "folder") {
+        return $.evolve({
+          menuOpen: false,
+          movingToFolder: true,
+          folderDraft: playlistFromQueries($)?.folderId ?? "",
+        }).run(LoadFolderChoices.make({}));
       }
       if ((value === "radio" || value === "offline") && $.model.collectionBusy)
         return $.evolve({ menuOpen: false });
@@ -554,6 +614,24 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
         RenamePlaylist.make({ playlistId: $.props.playlistId, name }),
       );
     },
+    LoadedFolderChoices: ($, { folders }) => $.evolve({ folderChoices: folders }),
+    UpdatedFolderDraft: ($, { folderId }) => $.evolve({ folderDraft: folderId }),
+    CancelledMoveToFolder: ($) =>
+      $.model.busy ? $.model : $.evolve({ movingToFolder: false, folderDraft: "" }),
+    SubmittedMoveToFolder: ($) => {
+      if ($.model.busy) return $.model;
+      const folderId = $.model.folderDraft === "" ? null : $.model.folderDraft;
+      if ((playlistFromQueries($)?.folderId ?? null) === folderId) {
+        return $.evolve({ movingToFolder: false, folderDraft: "" });
+      }
+      return $.evolve({ busy: true }).run(
+        MovePlaylistToFolder.make({ playlistId: $.props.playlistId, folderId }),
+      );
+    },
+    SucceededMoveToFolder: ($) =>
+      $.evolve({ busy: false, movingToFolder: false, folderDraft: "" }).run(
+        ShowToast.make({ message: t("playlist.folder.movedPlaylist"), tone: "success" }),
+      ),
     CancelledConfirm: ($) => ($.model.busy ? $.model : $.evolve({ confirm: null })),
     ConfirmedFreeze: ($) =>
       $.model.busy
@@ -750,6 +828,7 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
           ]
         : []),
       { value: "rename", label: t("playlist.detail.rename") },
+      { value: "folder", label: t("playlist.folder.move") },
       ...(ruleDriven && !playlist.frozen
         ? [{ value: "freeze", label: t("playlist.detail.freeze") }]
         : []),
@@ -786,6 +865,40 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
           ),
         ),
     });
+
+    const folderForm = h.form
+      .class("inline-form", "playlist-folder-move")
+      .on("submit", PlaylistDetailMessage.SubmittedMoveToFolder())
+      .children(
+        h.label.attr("for", folderFieldId).children(t("playlist.folder.moveLabel")),
+        h.select
+          .class("select")
+          .attr("id", folderFieldId)
+          .value(model.folderDraft)
+          .on("change", ({ value }) =>
+            PlaylistDetailMessage.UpdatedFolderDraft({ folderId: value }),
+          )
+          .on("keydown", ({ key }) =>
+            key === "Escape" ? PlaylistDetailMessage.CancelledMoveToFolder() : undefined,
+          )
+          .children(
+            h.option.attr("value", "").children(t("playlist.folder.none")),
+            model.folderChoices.map((folder) =>
+              h.option.key(folder.id).attr("value", folder.id).children(folder.name),
+            ),
+          ),
+        h.button
+          .attr("type", "submit")
+          .class("btn btn-primary btn-sm")
+          .disabled(model.busy)
+          .children(t("playlist.folder.moveSave")),
+        h.button
+          .attr("type", "button")
+          .class("btn btn-ghost btn-sm")
+          .disabled(model.busy)
+          .on("click", PlaylistDetailMessage.CancelledMoveToFolder())
+          .children(t("ui.confirm.cancel")),
+      );
 
     const titleBlock = model.renaming
       ? h.form
@@ -839,6 +952,7 @@ const PlaylistDetailPageNoDeps = PlaylistDetailDef.make({
           .children(t(`playlist.eyebrow.${playlist.mode}`)),
         titleBlock,
         h.p.children(metaLine(playlist)),
+        model.movingToFolder && folderForm,
         playlist.rule !== null && h.p.class("mono", "playlist-rule").children(playlist.rule),
         h.div.class("page-actions").children(
           h.button
@@ -1064,6 +1178,8 @@ export const PlaylistDetailPage = PlaylistDetailPageNoDeps.pipe(
       GetPlaylist.layer,
       ListPlaylistItems.layer,
       RenamePlaylist.layer,
+      MovePlaylistToFolder.layer,
+      LoadFolderChoices.layer,
       FreezePlaylist.layer,
       DeletePlaylist.layer,
       MarkPlaylistItem.layer,

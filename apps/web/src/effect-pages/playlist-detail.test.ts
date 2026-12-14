@@ -19,6 +19,8 @@ import {
   PlaylistDetailPage,
   PlayPlaylist,
   RemovePlaylistItem,
+  LoadFolderChoices,
+  MovePlaylistToFolder,
   RenamePlaylist,
   ShowUndoRemoveItem,
 } from "./playlist-detail.ts";
@@ -569,6 +571,46 @@ test("scene: failed playlist items renders load error with retry action", async 
           .toExist()
           .expect(HtmlLocator.role("button", { name: "Réessayer" }))
           .toExist();
+      }),
+    ),
+  );
+});
+
+test("move to a folder loads the choices and patches folderId, root included", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* Story.make(PlaylistDetailPage, { playlistId: "p1" });
+        s.loaded("playlist", { ...autoPlaylist, folderId: null });
+        s.resolve(FocusPlaylist, Component.noop);
+        s.loaded("items", { items: [], total: 0 });
+
+        s.send(PlaylistDetailMessage.PickedMenu({ value: "folder" })).expectExact(
+          LoadFolderChoices,
+        );
+        s.resolve(
+          LoadFolderChoices,
+          PlaylistDetailMessage.LoadedFolderChoices({ folders: [{ id: "f1", name: "Fêtes" }] }),
+        );
+        expect(s.model).toMatchObject({ movingToFolder: true, folderDraft: "" });
+
+        s.send(PlaylistDetailMessage.SubmittedMoveToFolder());
+        expect(s.pending).toHaveLength(0);
+        expect(s.model.movingToFolder).toBe(false);
+
+        s.send(PlaylistDetailMessage.PickedMenu({ value: "folder" }));
+        s.resolve(LoadFolderChoices, PlaylistDetailMessage.LoadedFolderChoices({ folders: [] }));
+        s.send(PlaylistDetailMessage.UpdatedFolderDraft({ folderId: "f1" }));
+        s.send(PlaylistDetailMessage.SubmittedMoveToFolder()).expectExact(MovePlaylistToFolder);
+        expect(s.pending[0]?.command.args).toEqual({ playlistId: "p1", folderId: "f1" });
+        s.resolve(MovePlaylistToFolder, PlaylistDetailMessage.SucceededMoveToFolder());
+        s.expectExact(ShowToast);
+        expect(s.pending[0]?.command.args).toEqual({
+          message: "Playlist déplacée",
+          tone: "success",
+        });
+        s.resolve(ShowToast, Component.noop);
+        expect(s.model).toMatchObject({ busy: false, movingToFolder: false });
       }),
     ),
   );

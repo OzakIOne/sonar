@@ -104,13 +104,13 @@ export const decodeConfigResult = (raw: unknown, downloadsFolder: string): Confi
   }
 };
 
-export const effectiveQuality = (
-  config: StreamripConfig,
-  source: Source,
-  override?: number,
-): number => {
-  if (override !== undefined) return override;
-  const credentials = config[source];
+export const effectiveQuality = (input: {
+  readonly config: StreamripConfig;
+  readonly source: Source;
+  readonly override?: number;
+}): number => {
+  if (input.override !== undefined) return input.override;
+  const credentials = input.config[input.source];
   if (credentials?.quality !== undefined) return credentials.quality;
-  return config.defaultQuality;
+  return input.config.defaultQuality;
 };

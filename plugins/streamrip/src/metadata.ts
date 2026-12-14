@@ -44,14 +44,19 @@ const firstId = (...candidates: ReadonlyArray<unknown>): string | null => {
   return null;
 };
 
-const requiredId = (
-  source: Source,
-  field: string,
-  id: string | null,
-): Effect.Effect<string, ClientError> =>
-  id === null
-    ? Effect.fail(new ClientError({ source, message: `missing or invalid identifier: ${field}` }))
-    : Effect.succeed(id);
+const requiredId = (input: {
+  readonly source: Source;
+  readonly field: string;
+  readonly id: string | null;
+}): Effect.Effect<string, ClientError> =>
+  input.id === null
+    ? Effect.fail(
+        new ClientError({
+          source: input.source,
+          message: `missing or invalid identifier: ${input.field}`,
+        }),
+      )
+    : Effect.succeed(input.id);
 
 const idsFrom = (items: ReadonlyArray<unknown>): ReadonlyArray<string> =>
   items.flatMap((item) => {
@@ -190,11 +195,11 @@ export const albumFromQobuz = (resp: unknown): Effect.Effect<AlbumMetadata, Clie
         : asString(safeGet(resp, "artist", "name"));
 
     const info: AlbumInfo = {
-      id: yield* requiredId(
-        "qobuz",
-        "album.id",
-        firstId(safeGet(resp, "qobuz_id"), safeGet(resp, "id")),
-      ),
+      id: yield* requiredId({
+        source: "qobuz",
+        field: "album.id",
+        id: firstId(safeGet(resp, "qobuz_id"), safeGet(resp, "id")),
+      }),
       quality: getQualityId(bitDepth, samplingRate),
       container: samplingRate !== null && bitDepth !== null ? "FLAC" : "MP3",
       label: labelName(safeGet(resp, "label")),
@@ -223,7 +228,7 @@ export const albumFromQobuz = (resp: unknown): Effect.Effect<AlbumMetadata, Clie
 export const albumFromDeezer = (resp: unknown): Effect.Effect<AlbumMetadata, ClientError> =>
   Effect.gen(function* () {
     const info: AlbumInfo = {
-      id: yield* requiredId("deezer", "album.id", asId(safeGet(resp, "id"))),
+      id: yield* requiredId({ source: "deezer", field: "album.id", id: asId(safeGet(resp, "id")) }),
       quality: 2,
       container: "FLAC",
       label: asStringOrNull(safeGet(resp, "label")),
@@ -262,7 +267,7 @@ export const albumFromTidal = (resp: unknown): Effect.Effect<AlbumMetadata | nul
   const artists = unknownArray(safeGet(resp, "artists"));
   return Effect.gen(function* () {
     const info: AlbumInfo = {
-      id: yield* requiredId("tidal", "album.id", asId(safeGet(resp, "id"))),
+      id: yield* requiredId({ source: "tidal", field: "album.id", id: asId(safeGet(resp, "id")) }),
       quality,
       container: "MP4",
       label: null,
@@ -293,7 +298,11 @@ export const albumFromTidal = (resp: unknown): Effect.Effect<AlbumMetadata | nul
 export const albumFromSoundcloud = (resp: unknown): Effect.Effect<AlbumMetadata, ClientError> =>
   Effect.gen(function* () {
     const info: AlbumInfo = {
-      id: yield* requiredId("soundcloud", "album.id", asId(safeGet(resp, "id"))),
+      id: yield* requiredId({
+        source: "soundcloud",
+        field: "album.id",
+        id: asId(safeGet(resp, "id")),
+      }),
       quality: 0,
       container: "MP3",
       label: asStringOrNull(safeGet(resp, "label_name")),
@@ -337,7 +346,11 @@ const albumFromTidalTrack = (resp: unknown): Effect.Effect<AlbumMetadata, Client
     const artists = unknownArray(safeGet(resp, "artists"));
     const date = asStringOrNull(safeGet(resp, "streamStartDate"));
     const info: AlbumInfo = {
-      id: yield* requiredId("tidal", "album.id", asId(safeGet(albumResp, "id"))),
+      id: yield* requiredId({
+        source: "tidal",
+        field: "album.id",
+        id: asId(safeGet(albumResp, "id")),
+      }),
       quality,
       container: "MP4",
       label: null,
@@ -492,12 +505,14 @@ export const trackFromSoundcloud = (album: AlbumMetadata, resp: unknown): TrackM
   };
 };
 
-export const trackFromResp = (
-  album: AlbumMetadata,
-  source: Source,
-  resp: unknown,
-): TrackMetadata | null => {
-  switch (source) {
+export const trackFromResp = (input: {
+  readonly album: AlbumMetadata;
+  readonly source: Source;
+  readonly resp: unknown;
+}): TrackMetadata | null => {
+  const album = input.album;
+  const resp = input.resp;
+  switch (input.source) {
     case "qobuz":
       return trackFromQobuz(album, resp);
     case "deezer":
@@ -522,7 +537,13 @@ export const albumTrackIds = (source: Source, resp: unknown): ReadonlyArray<stri
   return idsFrom(tracks);
 };
 
-export const playlistFromResp = (source: Source, id: string, resp: unknown): PlaylistMetadata => {
+export const playlistFromResp = (input: {
+  readonly source: Source;
+  readonly id: string;
+  readonly resp: unknown;
+}): PlaylistMetadata => {
+  const source = input.source;
+  const resp = input.resp;
   const rawTracks =
     source === "deezer"
       ? safeGet(resp, "tracks", "data")
@@ -534,7 +555,7 @@ export const playlistFromResp = (source: Source, id: string, resp: unknown): Pla
       : tracks;
   const trackIds = idsFrom(playable);
   return {
-    id,
+    id: input.id,
     name: asString(safeGet(resp, "title") ?? safeGet(resp, "name"), "Unknown Playlist"),
     description: asStringOrNull(safeGet(resp, "description")),
     trackIds,
@@ -549,12 +570,14 @@ export const playlistFromResp = (source: Source, id: string, resp: unknown): Pla
   };
 };
 
-export const searchResultsFromPages = (
-  source: Source,
-  mediaType: MediaType,
-  pages: ReadonlyArray<unknown>,
-): ReadonlyArray<SearchResultItem> => {
-  const items = pages.flatMap((page) => {
+export const searchResultsFromPages = (input: {
+  readonly source: Source;
+  readonly mediaType: MediaType;
+  readonly pages: ReadonlyArray<unknown>;
+}): ReadonlyArray<SearchResultItem> => {
+  const source = input.source;
+  const mediaType = input.mediaType;
+  const items = input.pages.flatMap((page) => {
     const direct = safeGet(page, "items") ?? safeGet(page, "results") ?? safeGet(page, "data");
     if (Array.isArray(direct)) return direct;
     const nestedKey = `${mediaType}s`;

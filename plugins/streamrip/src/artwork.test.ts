@@ -48,15 +48,15 @@ const stubClient = (writes: Array<string>): Layer.Layer<HttpClient> => {
   const shape: HttpClientShape = {
     get: (url) => Effect.fail(notStubbed(url)),
     getText: (url) => Effect.fail(notStubbed(url)),
-    post: (url) => Effect.fail(notStubbed(url)),
-    postForm: (url) => Effect.fail(notStubbed(url)),
-    postJsonValue: (url) => Effect.fail(notStubbed(url)),
+    post: (input) => Effect.fail(notStubbed(input.url)),
+    postForm: (input) => Effect.fail(notStubbed(input.url)),
+    postJsonValue: (input) => Effect.fail(notStubbed(input.url)),
     getJsonValue: (url) => Effect.fail(notStubbed(url)),
     head: () => Effect.succeed(0),
-    downloadToFile: (url, path) =>
+    downloadToFile: (input) =>
       Effect.promise(async () => {
-        writes.push(url);
-        await writeFile(path, JPEG);
+        writes.push(input.url);
+        await writeFile(input.path, JPEG);
         return JPEG.byteLength;
       }),
   };
@@ -67,9 +67,9 @@ const failingClient = (error: HttpClientError): Layer.Layer<HttpClient> => {
   const shape: HttpClientShape = {
     get: (url) => Effect.fail(notStubbed(url)),
     getText: (url) => Effect.fail(notStubbed(url)),
-    post: (url) => Effect.fail(notStubbed(url)),
-    postForm: (url) => Effect.fail(notStubbed(url)),
-    postJsonValue: (url) => Effect.fail(notStubbed(url)),
+    post: (input) => Effect.fail(notStubbed(input.url)),
+    postForm: (input) => Effect.fail(notStubbed(input.url)),
+    postJsonValue: (input) => Effect.fail(notStubbed(input.url)),
     getJsonValue: (url) => Effect.fail(notStubbed(url)),
     head: () => Effect.succeed(0),
     downloadToFile: () => Effect.fail(error),

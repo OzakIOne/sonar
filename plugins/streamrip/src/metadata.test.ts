@@ -52,11 +52,15 @@ describe("identifiers per source", () => {
   });
 
   it("reads numeric Deezer playlist track ids", () => {
-    const playlist = playlistFromResp("deezer", "908622995", {
-      title: "Daft Punk essentials",
-      description: "The robots",
-      picture_xl: "https://e-cdns-images.dzcdn.net/images/playlist/xl.jpg",
-      tracks: { data: [{ id: 3135556 }, { id: 3135557 }] },
+    const playlist = playlistFromResp({
+      source: "deezer",
+      id: "908622995",
+      resp: {
+        title: "Daft Punk essentials",
+        description: "The robots",
+        picture_xl: "https://e-cdns-images.dzcdn.net/images/playlist/xl.jpg",
+        tracks: { data: [{ id: 3135556 }, { id: 3135557 }] },
+      },
     });
 
     expect(playlist.trackIds).toEqual(["3135556", "3135557"]);
@@ -87,15 +91,19 @@ describe("identifiers per source", () => {
   });
 
   it("keeps only streamable Qobuz playlist tracks and accepts numeric ids", () => {
-    const playlist = playlistFromResp("qobuz", "pl-1", {
-      name: "French touch",
-      tracks: {
-        items: [
-          { id: "101", streamable: true },
-          { id: "102", streamable: false },
-          { id: 103, streamable: true },
-          { id: "104" },
-        ],
+    const playlist = playlistFromResp({
+      source: "qobuz",
+      id: "pl-1",
+      resp: {
+        name: "French touch",
+        tracks: {
+          items: [
+            { id: "101", streamable: true },
+            { id: "102", streamable: false },
+            { id: 103, streamable: true },
+            { id: "104" },
+          ],
+        },
       },
     });
 
@@ -132,9 +140,13 @@ describe("identifiers per source", () => {
   });
 
   it("reads numeric Tidal playlist track ids", () => {
-    const playlist = playlistFromResp("tidal", "0e0b0b5c-1111-2222-3333-444455556666", {
-      title: "French touch",
-      tracks: [{ id: 3135556 }, { id: 3135557 }],
+    const playlist = playlistFromResp({
+      source: "tidal",
+      id: "0e0b0b5c-1111-2222-3333-444455556666",
+      resp: {
+        title: "French touch",
+        tracks: [{ id: 3135556 }, { id: 3135557 }],
+      },
     });
 
     expect(playlist.trackIds).toEqual(["3135556", "3135557"]);
@@ -190,7 +202,8 @@ describe("identifiers per source", () => {
     const ids = (
       source: "qobuz" | "tidal" | "deezer" | "soundcloud",
       page: unknown,
-    ): Array<string> => searchResultsFromPages(source, "track", [page]).map((item) => item.id);
+    ): Array<string> =>
+      searchResultsFromPages({ source, mediaType: "track", pages: [page] }).map((item) => item.id);
 
     expect(ids("qobuz", { tracks: { items: [{ id: "993" }] } })).toEqual(["993"]);
     expect(ids("tidal", { items: [{ id: 3135556 }] })).toEqual(["3135556"]);
@@ -213,11 +226,19 @@ describe("absent identifiers", () => {
 
     expect(trackFromDeezer(album, { title: "One More Time" })).toBeNull();
     expect(
-      trackFromResp(album, "tidal", { title: "One More Time", allowStreaming: true }),
+      trackFromResp({
+        album,
+        source: "tidal",
+        resp: { title: "One More Time", allowStreaming: true },
+      }),
     ).toBeNull();
     expect(
-      trackFromResp(await run(albumFromSoundcloud({ id: 1 })), "soundcloud", {
-        title: "One More Time",
+      trackFromResp({
+        album: await run(albumFromSoundcloud({ id: 1 })),
+        source: "soundcloud",
+        resp: {
+          title: "One More Time",
+        },
       }),
     ).toBeNull();
   });
@@ -251,9 +272,11 @@ describe("absent identifiers", () => {
   });
 
   it("drops search results without a readable id", () => {
-    const results = searchResultsFromPages("deezer", "album", [
-      { data: [{ title: "no id" }, { id: 302127, title: "Discovery" }, { id: null }] },
-    ]);
+    const results = searchResultsFromPages({
+      source: "deezer",
+      mediaType: "album",
+      pages: [{ data: [{ title: "no id" }, { id: 302127, title: "Discovery" }, { id: null }] }],
+    });
 
     expect(results.map((item) => item.id)).toEqual(["302127"]);
   });
@@ -339,9 +362,10 @@ describe("payload shape", () => {
 
   it("stops at scalars instead of inventing nested fields", () => {
     expect(albumTrackIds("qobuz", { tracks: "not-an-array" })).toEqual([]);
-    expect(playlistFromResp("tidal", "pl", { tracks: { items: "not-an-array" } }).trackIds).toEqual(
-      [],
-    );
+    expect(
+      playlistFromResp({ source: "tidal", id: "pl", resp: { tracks: { items: "not-an-array" } } })
+        .trackIds,
+    ).toEqual([]);
   });
 
   it("reads frozen nested payloads without copying or losing fields", async () => {

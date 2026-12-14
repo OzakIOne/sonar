@@ -124,7 +124,12 @@ export const testSecret = (probe: SecretProbe, now: number) =>
     const client = yield* HttpClient;
     const formatId = getQobuzFormatId(probe.quality);
     const ts = Math.floor(now / 1000);
-    const sig = makeRequestSig(probe.trackId, formatId, ts, probe.secret);
+    const sig = makeRequestSig({
+      trackId: probe.trackId,
+      formatId,
+      timestamp: ts,
+      secret: probe.secret,
+    });
     const url = `https://www.qobuz.com/api.json/0.2/track/getFileUrl?track_id=${probe.trackId}&format_id=${formatId}&intent=stream&request_ts=${ts}&request_sig=${sig}`;
     const result = yield* client
       .get(url, {
@@ -188,13 +193,13 @@ const QOBUZ_QUALITY_FORMAT_MAP: Record<number, string> = {
 export const getQobuzFormatId = (quality: number): string =>
   QOBUZ_QUALITY_FORMAT_MAP[quality] ?? "6";
 
-export const makeRequestSig = (
-  trackId: string,
-  formatId: string,
-  timestamp: number,
-  secret: string,
-): string => {
-  const raw = `trackgetFileUrlformat_id${formatId}intentstreamtrack_id${trackId}${timestamp}${secret}`;
+export const makeRequestSig = (input: {
+  readonly trackId: string;
+  readonly formatId: string;
+  readonly timestamp: number;
+  readonly secret: string;
+}): string => {
+  const raw = `trackgetFileUrlformat_id${input.formatId}intentstreamtrack_id${input.trackId}${input.timestamp}${input.secret}`;
   return md5Hex(raw);
 };
 

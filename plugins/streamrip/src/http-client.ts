@@ -57,6 +57,25 @@ const redactUrl = (url: string): string => {
   return `${url.slice(0, queryStart + 1)}${query}${url.slice(queryEnd)}`;
 };
 
+export interface PostInput {
+  readonly url: string;
+  readonly body: unknown;
+  readonly options?: HttpRequestOptions;
+}
+
+export interface PostFormInput {
+  readonly url: string;
+  readonly params: Record<string, string>;
+  readonly headers?: Record<string, string>;
+}
+
+export interface DownloadToFileInput {
+  readonly url: string;
+  readonly path: string;
+  readonly onProgress?: (bytes: number) => void;
+  readonly headers?: Record<string, string>;
+}
+
 interface FetchInit {
   readonly method: string;
   readonly headers?: Record<string, string>;
@@ -76,27 +95,10 @@ export interface HttpClientShape {
     url: string,
     options?: HttpRequestOptions,
   ) => Effect.Effect<string, HttpClientError>;
-  readonly post: (
-    url: string,
-    body: unknown,
-    options?: HttpRequestOptions,
-  ) => Effect.Effect<Response, HttpClientError>;
-  readonly postForm: (
-    url: string,
-    params: Record<string, string>,
-    headers?: Record<string, string>,
-  ) => Effect.Effect<Response, HttpClientError>;
-  readonly postJsonValue: (
-    url: string,
-    body: unknown,
-    options?: HttpRequestOptions,
-  ) => Effect.Effect<unknown, HttpClientError>;
-  readonly downloadToFile: (
-    url: string,
-    path: string,
-    onProgress?: (bytes: number) => void,
-    headers?: Record<string, string>,
-  ) => Effect.Effect<number, HttpClientError>;
+  readonly post: (input: PostInput) => Effect.Effect<Response, HttpClientError>;
+  readonly postForm: (input: PostFormInput) => Effect.Effect<Response, HttpClientError>;
+  readonly postJsonValue: (input: PostInput) => Effect.Effect<unknown, HttpClientError>;
+  readonly downloadToFile: (input: DownloadToFileInput) => Effect.Effect<number, HttpClientError>;
   readonly head: (
     url: string,
     headers?: Record<string, string>,
@@ -185,40 +187,51 @@ interface SlotDecision {
   readonly grants: ReadonlyArray<number>;
 }
 
-const slotDecision = (
-  grants: ReadonlyArray<number>,
-  now: number,
-  requestsPerMinute: number,
-): SlotDecision => {
-  const active = grants.filter((grant) => now - grant < RATE_LIMIT_WINDOW_MILLIS);
-  if (active.length < requestsPerMinute) return { waitMillis: 0, grants: [...active, now] };
+const slotDecision = (input: {
+  readonly grants: ReadonlyArray<number>;
+  readonly now: number;
+  readonly requestsPerMinute: number;
+}): SlotDecision => {
+  const now = input.now;
+  const active = input.grants.filter((grant) => now - grant < RATE_LIMIT_WINDOW_MILLIS);
+  if (active.length < input.requestsPerMinute) return { waitMillis: 0, grants: [...active, now] };
   const oldest = active[0] ?? now;
   return { waitMillis: oldest + RATE_LIMIT_WINDOW_MILLIS - now, grants: active };
 };
 
 type FailureOf = (cause: unknown) => HttpClientError;
 
+interface BodyDownload {
+  readonly path: string;
+  readonly onProgress: ((bytes: number) => void) | undefined;
+  readonly fail: FailureOf;
+}
+
 const downloadWholeBody = (
-  response: Response,
-  path: string,
-  onProgress: ((bytes: number) => void) | undefined,
-  fail: FailureOf,
+  input: BodyDownload & { readonly response: Response },
 ): Effect.Effect<number, HttpClientError> =>
   Effect.gen(function* () {
-    const buffer = yield* Effect.tryPromise({ try: () => response.arrayBuffer(), catch: fail });
-    yield* Effect.tryPromise({ try: () => writeFile(path, Buffer.from(buffer)), catch: fail });
-    onProgress?.(buffer.byteLength);
+    const fail = input.fail;
+    const buffer = yield* Effect.tryPromise({
+      try: () => input.response.arrayBuffer(),
+      catch: fail,
+    });
+    yield* Effect.tryPromise({
+      try: () => writeFile(input.path, Buffer.from(buffer)),
+      catch: fail,
+    });
+    input.onProgress?.(buffer.byteLength);
     return buffer.byteLength;
   });
 
 const downloadStream = (
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-  path: string,
-  onProgress: ((bytes: number) => void) | undefined,
-  fail: FailureOf,
+  input: BodyDownload & { readonly reader: ReadableStreamDefaultReader<Uint8Array> },
 ): Effect.Effect<number, HttpClientError> =>
   Effect.gen(function* () {
-    const handle = yield* Effect.tryPromise({ try: () => open(path, "w"), catch: fail });
+    const fail = input.fail;
+    const reader = input.reader;
+    const onProgress = input.onProgress;
+    const handle = yield* Effect.tryPromise({ try: () => open(input.path, "w"), catch: fail });
     const close = Effect.tryPromise({ try: () => handle.close(), catch: fail }).pipe(
       Effect.catch(() => Effect.void),
     );
@@ -259,7 +272,7 @@ export class HttpClient extends Context.Service<HttpClient, HttpClientShape>()(
             const decision = yield* Ref.modify(
               rateLimitRef,
               (grants): readonly [SlotDecision, ReadonlyArray<number>] => {
-                const outcome = slotDecision(grants, now, requestsPerMinute);
+                const outcome = slotDecision({ grants, now, requestsPerMinute });
                 return [outcome, outcome.grants];
               },
             );
@@ -384,25 +397,21 @@ export class HttpClient extends Context.Service<HttpClient, HttpClientShape>()(
         const getFile = (url: string, headers?: Record<string, string>) =>
           doFetch(buildUrl(url, undefined), { method: "GET", headers });
 
-        const post = (url: string, body: unknown, options?: HttpRequestOptions) =>
-          doFetch(buildUrl(url, options?.query), {
+        const post = (input: PostInput) =>
+          doFetch(buildUrl(input.url, input.options?.query), {
             method: "POST",
-            headers: { "Content-Type": "application/json", ...options?.headers },
-            body: JSON.stringify(body),
+            headers: { "Content-Type": "application/json", ...input.options?.headers },
+            body: JSON.stringify(input.body),
           });
 
-        const postForm = (
-          url: string,
-          params: Record<string, string>,
-          headers?: Record<string, string>,
-        ) =>
-          doFetch(url, {
+        const postForm = (input: PostFormInput) =>
+          doFetch(input.url, {
             method: "POST",
             headers: {
               "Content-Type": "application/x-www-form-urlencoded",
-              ...headers,
+              ...input.headers,
             },
-            body: new URLSearchParams(params).toString(),
+            body: new URLSearchParams(input.params).toString(),
           });
 
         const getText = (url: string, options?: HttpRequestOptions) =>
@@ -430,24 +439,23 @@ export class HttpClient extends Context.Service<HttpClient, HttpClientShape>()(
         const getJsonValue = (url: string, options?: HttpRequestOptions) =>
           Effect.flatMap(get(url, options), (response) => readJson(url, response));
 
-        const postJsonValue = (url: string, body: unknown, options?: HttpRequestOptions) =>
-          Effect.flatMap(post(url, body, options), (response) => readJson(url, response));
+        const postJsonValue = (input: PostInput) =>
+          Effect.flatMap(post(input), (response) => readJson(input.url, response));
 
         const downloadToFile = (
-          url: string,
-          path: string,
-          onProgress?: (bytes: number) => void,
-          headers?: Record<string, string>,
+          input: DownloadToFileInput,
         ): Effect.Effect<number, HttpClientError> =>
           Effect.gen(function* () {
-            const response = yield* getFile(url, headers);
+            const url = input.url;
+            const response = yield* getFile(url, input.headers);
             const fail = requestErrorAt(url, response.status);
             const declared = Number(response.headers.get("content-length") ?? 0);
             const reader = response.body?.getReader();
+            const target = { path: input.path, onProgress: input.onProgress, fail };
             const body =
               reader === undefined
-                ? downloadWholeBody(response, path, onProgress, fail)
-                : downloadStream(reader, path, onProgress, fail);
+                ? downloadWholeBody({ ...target, response })
+                : downloadStream({ ...target, reader });
             const received = yield* body.pipe(
               Effect.timeoutOrElse({
                 duration: timeout,

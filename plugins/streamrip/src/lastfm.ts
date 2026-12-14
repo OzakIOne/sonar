@@ -111,12 +111,18 @@ const nestedTitle = (inner: string): string | null => {
   return null;
 };
 
-const cellValueOf = (html: string, lower: string, tag: RegExpExecArray): string | null => {
+const cellValueOf = (input: {
+  readonly html: string;
+  readonly lower: string;
+  readonly tag: RegExpExecArray;
+}): string | null => {
+  const html = input.html;
+  const tag = input.tag;
   const ownTitle = attributeOf(attributesOf(tag[2] ?? ""), "title");
   if (ownTitle !== null) return textOf(ownTitle);
 
   const openEnd = tag.index + tag[0].length;
-  const closeAt = lower.indexOf(`</${(tag[1] ?? "").toLowerCase()}>`, openEnd);
+  const closeAt = input.lower.indexOf(`</${(tag[1] ?? "").toLowerCase()}>`, openEnd);
   const inner = html.slice(openEnd, closeAt === -1 ? html.length : closeAt);
   const nested = nestedTitle(inner);
   return textOf(nested ?? inner.replace(TAG_RE, " "));
@@ -136,7 +142,7 @@ const pairTracks = (html: string): PageTracks => {
   for (const tag of html.matchAll(TAG_RE)) {
     const field = fieldOf(attributesOf(tag[2] ?? ""));
     if (field === null) continue;
-    const value = cellValueOf(html, lower, tag);
+    const value = cellValueOf({ html, lower, tag });
     if (value === null) {
       unpaired.push(`<${field}> without a title attribute or text`);
       continue;
@@ -300,7 +306,7 @@ const searchTracks = (
   candidate: LastfmCandidate,
   query: string,
 ): Effect.Effect<ReadonlyArray<SearchResultItem>, LastfmError, HttpClient> =>
-  candidate.client.search("track", query, SEARCH_LIMIT).pipe(
+  candidate.client.search({ mediaType: "track", query, limit: SEARCH_LIMIT }).pipe(
     Effect.retry(RETRY_POLICY),
     Effect.mapError(
       (error) =>
@@ -312,27 +318,30 @@ const searchTracks = (
 
 type SearchAttempt = Result.Result<ReadonlyArray<SearchResultItem>, LastfmError>;
 
-const failureOf = (
-  track: LastfmTrack,
-  query: string,
-  candidate: LastfmCandidate,
-  attempt: SearchAttempt,
-): LastfmFailure => ({
-  query,
-  title: track.title,
-  artist: track.artist,
-  source: candidate.source,
-  message: Result.isFailure(attempt)
-    ? attempt.failure.message
-    : `${candidate.source} returned no match for "${query}"`,
+const failureOf = (input: {
+  readonly track: LastfmTrack;
+  readonly query: string;
+  readonly candidate: LastfmCandidate;
+  readonly attempt: SearchAttempt;
+}): LastfmFailure => ({
+  query: input.query,
+  title: input.track.title,
+  artist: input.track.artist,
+  source: input.candidate.source,
+  message: Result.isFailure(input.attempt)
+    ? input.attempt.failure.message
+    : `${input.candidate.source} returned no match for "${input.query}"`,
 });
 
-const resolveTrack = (
-  track: LastfmTrack,
-  primary: LastfmCandidate,
-  fallback: LastfmCandidate | null,
-): Effect.Effect<TrackResolution, never, HttpClient> =>
+const resolveTrack = (input: {
+  readonly track: LastfmTrack;
+  readonly primary: LastfmCandidate;
+  readonly fallback: LastfmCandidate | null;
+}): Effect.Effect<TrackResolution, never, HttpClient> =>
   Effect.gen(function* () {
+    const track = input.track;
+    const primary = input.primary;
+    const fallback = input.fallback;
     const query = `${track.title} ${track.artist}`;
 
     const primaryAttempt = yield* Effect.result(searchTracks(primary, query));
@@ -349,7 +358,7 @@ const resolveTrack = (
       return {
         ok: false,
         entry: { query, source: primary.source, result: null },
-        failure: failureOf(track, query, primary, primaryAttempt),
+        failure: failureOf({ track, query, candidate: primary, attempt: primaryAttempt }),
       };
     }
 
@@ -366,7 +375,7 @@ const resolveTrack = (
     return {
       ok: false,
       entry: { query, source: fallback.source, result: null },
-      failure: failureOf(track, query, fallback, fallbackAttempt),
+      failure: failureOf({ track, query, candidate: fallback, attempt: fallbackAttempt }),
     };
   });
 
@@ -399,7 +408,7 @@ export const searchLastfmTracks = (input: {
 
     const resolutions = yield* Effect.forEach(
       playlist.tracks,
-      (track) => resolveTrack(track, primary, fallback),
+      (track) => resolveTrack({ track, primary, fallback }),
       { concurrency: 5 },
     );
     const resolved = resolutions.map((resolution) => resolution.entry);
@@ -418,24 +427,25 @@ export const searchLastfmTracks = (input: {
     return { name: playlist.name, resolved, failures };
   });
 
-export const lastfmToDownloadIds = (
-  playlistUrl: string,
-  config: StreamripConfig,
-  searchSource?: Source,
-  fallbackSource?: Source,
-): Effect.Effect<
+export const lastfmToDownloadIds = (input: {
+  readonly playlistUrl: string;
+  readonly config: StreamripConfig;
+  readonly searchSource?: Source;
+  readonly fallbackSource?: Source;
+}): Effect.Effect<
   { name: string; tracks: ReadonlyArray<{ id: string; source: Source }>; failed: number },
   LastfmError,
   HttpClient
 > =>
   Effect.gen(function* () {
+    const config = input.config;
     const primary: Source =
-      searchSource ?? (config.lastfm.source === "" ? "qobuz" : config.lastfm.source);
+      input.searchSource ?? (config.lastfm.source === "" ? "qobuz" : config.lastfm.source);
     const fallback: Source | undefined =
-      fallbackSource ??
+      input.fallbackSource ??
       (config.lastfm.fallbackSource === "" ? undefined : config.lastfm.fallbackSource);
     const result = yield* searchLastfmTracks({
-      playlistUrl,
+      playlistUrl: input.playlistUrl,
       config,
       searchSource: primary,
       ...(fallback !== undefined ? { fallbackSource: fallback } : {}),

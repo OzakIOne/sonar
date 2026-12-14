@@ -47,13 +47,16 @@ const makeHttpStub = (
       const result = textHandler(url);
       return result instanceof HttpClientError ? Effect.fail(result) : Effect.succeed(result);
     },
-    post: (url) => Effect.fail(notFound(url)),
-    postForm: (url, params) => {
-      if (postFormHandler === undefined) return Effect.fail(notFound(url));
-      const result = postFormHandler(url, params);
+    post: (input) => Effect.fail(notFound(input.url)),
+    postForm: (input) => {
+      if (postFormHandler === undefined) return Effect.fail(notFound(input.url));
+      const result = postFormHandler(input.url, input.params);
       return result instanceof HttpClientError ? Effect.fail(result) : Effect.succeed(result);
     },
-    postJsonValue: (url, body, options) => {
+    postJsonValue: (input) => {
+      const url = input.url;
+      const body = input.body;
+      const options = input.options;
       calls.push(options === undefined ? { url, body } : { url, options, body });
       const result = postHandler === undefined ? handler(url, options) : postHandler(url, body);
       return result instanceof HttpClientError ? Effect.fail(result) : Effect.succeed(result);
@@ -313,7 +316,10 @@ describe("qobuz client", () => {
       qobuzLoginPayload,
     );
 
-    await run(makeClient("qobuz", config).search("album", "blue", 5_000), stub.layer);
+    await run(
+      makeClient("qobuz", config).search({ mediaType: "album", query: "blue", limit: 5_000 }),
+      stub.layer,
+    );
 
     expect(qobuzCalls(stub.calls, "album/search")[0]?.options?.query).toMatchObject({
       query: "blue",
@@ -374,7 +380,12 @@ describe("qobuz client", () => {
     expect(fileCall?.options?.query).toMatchObject({
       format_id: getQobuzFormatId(2),
       request_ts: timestamp,
-      request_sig: makeRequestSig("7", getQobuzFormatId(2), timestamp, "secret"),
+      request_sig: makeRequestSig({
+        trackId: "7",
+        formatId: getQobuzFormatId(2),
+        timestamp,
+        secret: "secret",
+      }),
     });
   });
 
@@ -585,7 +596,10 @@ describe("deezer client", () => {
     const config = configOf({ deezer: { arl: "arl" } });
     const stub = makeHttpStub(() => ({ data: [], total: 0 }));
 
-    await run(makeClient("deezer", config).search("track", "blue", 5_000), stub.layer);
+    await run(
+      makeClient("deezer", config).search({ mediaType: "track", query: "blue", limit: 5_000 }),
+      stub.layer,
+    );
 
     expect(stub.calls[0]?.options?.query).toMatchObject({ q: "blue", limit: 300 });
   });
@@ -916,7 +930,7 @@ describe("soundcloud client", () => {
     );
 
     const results = await run(
-      makeClient("soundcloud", config).search("track", "blue", 50),
+      makeClient("soundcloud", config).search({ mediaType: "track", query: "blue", limit: 50 }),
       stub.layer,
     );
 

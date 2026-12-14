@@ -171,11 +171,11 @@ describe("rip cli options", () => {
       const { streams } = makeStreams();
       const actions = makeActions(calls);
 
-      await runCli(
-        ["--config", path, "url", "https://tidal.com/browse/track/1", "--codec", "alac"],
+      await runCli({
+        argv: ["--config", path, "url", "https://tidal.com/browse/track/1", "--codec", "alac"],
         actions,
         streams,
-      );
+      });
       expect(calls).toEqual([
         {
           name: "download",
@@ -184,11 +184,11 @@ describe("rip cli options", () => {
       ]);
 
       calls.length = 0;
-      await runCli(
-        ["--config", path, "id", "qobuz", "track", "123", "--codec", "mp3", "--quality", "4"],
+      await runCli({
+        argv: ["--config", path, "id", "qobuz", "track", "123", "--codec", "mp3", "--quality", "4"],
         actions,
         streams,
-      );
+      });
       expect(calls).toEqual([
         {
           name: "id",
@@ -205,18 +205,22 @@ describe("rip cli options", () => {
       const { streams } = makeStreams();
       const actions = makeActions(calls);
 
-      await runCli(["--config", path, "search", "qobuz", "album", "rumours"], actions, streams);
+      await runCli({
+        argv: ["--config", path, "search", "qobuz", "album", "rumours"],
+        actions,
+        streams,
+      });
       expect(calls[0]).toMatchObject({
         name: "search",
         input: { source: "qobuz", mediaType: "album", query: "rumours", limit: 100 },
       });
 
       calls.length = 0;
-      await runCli(
-        ["--config", path, "search", "qobuz", "album", "rumours", "--num-results", "5"],
+      await runCli({
+        argv: ["--config", path, "search", "qobuz", "album", "rumours", "--num-results", "5"],
         actions,
         streams,
-      );
+      });
       expect(calls[0]).toMatchObject({ name: "search", input: { limit: 5 } });
     });
   });
@@ -229,11 +233,11 @@ describe("rip cli options", () => {
 
       for (const invalid of ["5", "9", "-1", "loud", "3.5"]) {
         const { streams, stderr } = makeStreams();
-        const code = await runCli(
-          ["--config", path, "id", "qobuz", "track", "1", "--quality", invalid],
+        const code = await runCli({
+          argv: ["--config", path, "id", "qobuz", "track", "1", "--quality", invalid],
           actions,
           streams,
-        );
+        });
         expect(code).toBe(1);
         expect(stderr()).toContain("from 0 to 4");
       }
@@ -249,21 +253,21 @@ describe("rip cli global options", () => {
       const calls: Call[] = [];
       const { streams } = makeStreams();
 
-      await runCli(
-        ["--config", path, "-q", "4", "id", "qobuz", "track", "123"],
-        makeActions(calls),
+      await runCli({
+        argv: ["--config", path, "-q", "4", "id", "qobuz", "track", "123"],
+        actions: makeActions(calls),
         streams,
-      );
+      });
       expect(calls).toEqual([
         { name: "id", input: { source: "qobuz", mediaType: "track", id: "123", quality: 4 } },
       ]);
 
       calls.length = 0;
-      await runCli(
-        ["--config", path, "url", "https://tidal.com/browse/track/1", "-ndb"],
-        makeActions(calls),
+      await runCli({
+        argv: ["--config", path, "url", "https://tidal.com/browse/track/1", "-ndb"],
+        actions: makeActions(calls),
         streams,
-      );
+      });
       expect(calls).toEqual([
         { name: "download", input: { urls: ["https://tidal.com/browse/track/1"] } },
       ]);
@@ -283,7 +287,11 @@ describe("rip cli global options", () => {
       };
 
       const streams = makeStreams();
-      await runCli(["--config", path, "--no-ssl-verify", "sources"], actions, streams.streams);
+      await runCli({
+        argv: ["--config", path, "--no-ssl-verify", "sources"],
+        actions,
+        streams: streams.streams,
+      });
       expect(captured).toHaveLength(1);
       expect(captured[0]).toMatchObject({ config: { verifySsl: false } });
       expect(streams.stderr()).toContain("--no-ssl-verify is accepted for compatibility");
@@ -302,11 +310,11 @@ describe("rip cli global options", () => {
         },
       };
 
-      const code = await runCli(
-        ["--config", path, "search", "qobuz", "album", "rumours", "--first"],
+      const code = await runCli({
+        argv: ["--config", path, "search", "qobuz", "album", "rumours", "--first"],
         actions,
-        makeStreams().streams,
-      );
+        streams: makeStreams().streams,
+      });
       expect(code).toBe(0);
       expect(calls).toEqual([
         {
@@ -317,11 +325,21 @@ describe("rip cli global options", () => {
       ]);
 
       const refusal = makeStreams();
-      const refused = await runCli(
-        ["--config", path, "search", "qobuz", "album", "rumours", "--first", "-o", "/tmp/x.json"],
+      const refused = await runCli({
+        argv: [
+          "--config",
+          path,
+          "search",
+          "qobuz",
+          "album",
+          "rumours",
+          "--first",
+          "-o",
+          "/tmp/x.json",
+        ],
         actions,
-        refusal.streams,
-      );
+        streams: refusal.streams,
+      });
       expect(refused).toBe(1);
       expect(refusal.stderr()).toContain("cannot be combined");
     });
@@ -339,11 +357,11 @@ describe("rip cli global options", () => {
         },
       };
 
-      const code = await runCli(
-        ["--config", path, "login", "deezer", "--arl", "cookie"],
+      const code = await runCli({
+        argv: ["--config", path, "login", "deezer", "--arl", "cookie"],
         actions,
-        makeStreams().streams,
-      );
+        streams: makeStreams().streams,
+      });
       expect(code).toBe(0);
       expect(calls).toMatchObject([
         { name: "login", input: { source: "deezer", credentials: { deezer: { arl: "cookie" } } } },
@@ -356,23 +374,23 @@ describe("rip cli global options", () => {
       const path = join(directory, "config.json");
       const calls: Call[] = [];
       const missing = makeStreams();
-      const refused = await runCli(
-        ["--config", path, "login", "qobuz"],
-        makeActions(calls),
-        missing.streams,
-      );
+      const refused = await runCli({
+        argv: ["--config", path, "login", "qobuz"],
+        actions: makeActions(calls),
+        streams: missing.streams,
+      });
       expect(refused).toBe(1);
       expect(missing.stderr()).toContain("needs --email and --password");
 
       const rejected = makeStreams();
-      const code = await runCli(
-        ["--config", path, "login", "soundcloud", "--client-id", "c", "--app-version", "v"],
-        {
+      const code = await runCli({
+        argv: ["--config", path, "login", "soundcloud", "--client-id", "c", "--app-version", "v"],
+        actions: {
           ...makeActions(calls),
           login: async () => ({ source: "soundcloud", loggedIn: false }),
         },
-        rejected.streams,
-      );
+        streams: rejected.streams,
+      });
       expect(code).toBe(1);
       expect(calls).toHaveLength(0);
     });
@@ -382,11 +400,11 @@ describe("rip cli global options", () => {
     await withDirectory(async (directory) => {
       const path = join(directory, "config.json");
       const calls: Call[] = [];
-      await runCli(
-        ["--config", path, "database", "browse"],
-        makeActions(calls),
-        makeStreams().streams,
-      );
+      await runCli({
+        argv: ["--config", path, "database", "browse"],
+        actions: makeActions(calls),
+        streams: makeStreams().streams,
+      });
       expect(calls).toEqual([{ name: "database", input: { op: "list" } }]);
     });
   });
@@ -395,29 +413,29 @@ describe("rip cli global options", () => {
     await withDirectory(async (directory) => {
       const path = join(directory, "config.json");
       const cleared = makeStreams();
-      const clearCode = await runCli(
-        ["--config", path, "database", "clear-downloads"],
-        { ...makeActions([]), database: async () => undefined },
-        cleared.streams,
-      );
+      const clearCode = await runCli({
+        argv: ["--config", path, "database", "clear-downloads"],
+        actions: { ...makeActions([]), database: async () => undefined },
+        streams: cleared.streams,
+      });
       expect(clearCode).toBe(0);
       expect(parseJson(cleared.stdout())).toEqual({ cleared: true });
 
       const counted = makeStreams();
-      const countCode = await runCli(
-        ["--config", path, "database", "remove-failed", "qobuz", "track", "7"],
-        { ...makeActions([]), database: async () => 2 },
-        counted.streams,
-      );
+      const countCode = await runCli({
+        argv: ["--config", path, "database", "remove-failed", "qobuz", "track", "7"],
+        actions: { ...makeActions([]), database: async () => 2 },
+        streams: counted.streams,
+      });
       expect(countCode).toBe(0);
       expect(parseJson(counted.stdout())).toEqual({ removed: 2 });
 
       const reported = makeStreams();
-      await runCli(
-        ["--config", path, "database", "remove-failed", "qobuz", "track", "7"],
-        { ...makeActions([]), database: async () => ({ removed: 1 }) },
-        reported.streams,
-      );
+      await runCli({
+        argv: ["--config", path, "database", "remove-failed", "qobuz", "track", "7"],
+        actions: { ...makeActions([]), database: async () => ({ removed: 1 }) },
+        streams: reported.streams,
+      });
       expect(parseJson(reported.stdout())).toEqual({ removed: 1 });
     });
   });
@@ -426,11 +444,11 @@ describe("rip cli global options", () => {
     await withDirectory(async (directory) => {
       const path = join(directory, "config.json");
       const calls: Call[] = [];
-      const code = await runCli(
-        ["--config", path, "database", "remove-failed", "qobuz", "track", "7"],
-        makeActions(calls),
-        makeStreams().streams,
-      );
+      const code = await runCli({
+        argv: ["--config", path, "database", "remove-failed", "qobuz", "track", "7"],
+        actions: makeActions(calls),
+        streams: makeStreams().streams,
+      });
       expect(code).toBe(0);
       expect(calls).toEqual([
         {
@@ -442,11 +460,11 @@ describe("rip cli global options", () => {
       calls.length = 0;
       for (const partial of [["qobuz"], ["qobuz", "track"], ["qobuz", "track", "7", "8"]]) {
         const { streams, stderr } = makeStreams();
-        const refused = await runCli(
-          ["--config", path, "database", "remove-failed", ...partial],
-          makeActions(calls),
+        const refused = await runCli({
+          argv: ["--config", path, "database", "remove-failed", ...partial],
+          actions: makeActions(calls),
           streams,
-        );
+        });
         expect(refused).toBe(1);
         expect(stderr()).toContain("remove-failed needs <source> <mediaType> <id>");
       }
@@ -471,11 +489,11 @@ describe("rip cli persistence and exit codes", () => {
         },
       };
 
-      const code = await runCli(
-        ["--config", path, "login", "qobuz", "--email", "a@b.c", "--password", "hash"],
+      const code = await runCli({
+        argv: ["--config", path, "login", "qobuz", "--email", "a@b.c", "--password", "hash"],
         actions,
-        makeStreams().streams,
-      );
+        streams: makeStreams().streams,
+      });
 
       expect(code).toBe(0);
       const written = await readConfigFile(path);
@@ -497,26 +515,38 @@ describe("rip cli persistence and exit codes", () => {
       };
 
       const shown = makeStreams();
-      expect(await runCli(["--config", path, "config", "show"], failing, shown.streams)).toBe(1);
+      expect(
+        await runCli({
+          argv: ["--config", path, "config", "show"],
+          actions: failing,
+          streams: shown.streams,
+        }),
+      ).toBe(1);
       expect(shown.stdout()).toContain("Invalid stored config");
 
       const rejectedSet = makeStreams();
-      const setCode = await runCli(
-        ["--config", path, "config", "set", '{"filepaths":{"truncateTo":80}}'],
-        failing,
-        rejectedSet.streams,
-      );
+      const setCode = await runCli({
+        argv: ["--config", path, "config", "set", '{"filepaths":{"truncateTo":80}}'],
+        actions: failing,
+        streams: rejectedSet.streams,
+      });
       expect(setCode).toBe(1);
 
       const listed = makeStreams();
-      expect(await runCli(["--config", path, "sources"], failing, listed.streams)).toBe(1);
+      expect(
+        await runCli({
+          argv: ["--config", path, "sources"],
+          actions: failing,
+          streams: listed.streams,
+        }),
+      ).toBe(1);
     });
   });
 
   it("refuses --config without a path", async () => {
     await withDirectory(async () => {
       const { streams, stderr } = makeStreams();
-      const code = await runCli(["--config"], makeActions([]), streams);
+      const code = await runCli({ argv: ["--config"], actions: makeActions([]), streams });
       expect(code).toBe(1);
       expect(stderr()).toContain("--config needs a path");
     });

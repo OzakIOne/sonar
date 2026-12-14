@@ -65,9 +65,9 @@ const makeHttpStub = (
         if (body === undefined) return Effect.fail(notFound(url));
         return typeof body === "string" ? Effect.succeed(body) : Effect.fail(body);
       }),
-    post: (url) => Effect.fail(notFound(url)),
-    postForm: (url) => Effect.fail(notFound(url)),
-    postJsonValue: (url) => Effect.fail(notFound(url)),
+    post: (input) => Effect.fail(notFound(input.url)),
+    postForm: (input) => Effect.fail(notFound(input.url)),
+    postJsonValue: (input) => Effect.fail(notFound(input.url)),
     downloadToFile: () => Effect.succeed(0),
     head: () => Effect.succeed(0),
   };
@@ -319,7 +319,7 @@ describe("lastfmToDownloadIds", () => {
     const db = makeDbStub();
     const result = await Effect.runPromise(
       Effect.provide(
-        lastfmToDownloadIds(base, deezerConfig(), "deezer"),
+        lastfmToDownloadIds({ playlistUrl: base, config: deezerConfig(), searchSource: "deezer" }),
         Layer.merge(stub.layer, db.layer),
       ),
     );

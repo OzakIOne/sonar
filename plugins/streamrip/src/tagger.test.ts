@@ -47,7 +47,7 @@ const hasAttachedPicture = async (path: string): Promise<boolean> => {
 
 describe("buildTagPairs", () => {
   it("uses Vorbis comment keys with padded numbers for flac", () => {
-    const tags = intoMap(buildTagPairs("flac", sampleTrack()));
+    const tags = intoMap(buildTagPairs({ extension: "flac", meta: sampleTrack() }));
     expect(tags.get("TITLE")).toBe("Dreams");
     expect(tags.get("ALBUMARTIST")).toBe("Fleetwood Mac");
     expect(tags.get("TRACKNUMBER")).toBe("03");
@@ -59,48 +59,55 @@ describe("buildTagPairs", () => {
 
   it("préfère la date de sortie complète au millésime", () => {
     const tags = intoMap(
-      buildTagPairs("flac", sampleTrack({ album: sampleAlbum({ date: "1977-02-04" }) })),
+      buildTagPairs({
+        extension: "flac",
+        meta: sampleTrack({ album: sampleAlbum({ date: "1977-02-04" }) }),
+      }),
     );
     expect(tags.get("DATE")).toBe("1977-02-04");
   });
 
   it("substitue les symboles copyright", () => {
     const tags = intoMap(
-      buildTagPairs(
-        "flac",
-        sampleTrack({ album: sampleAlbum({ copyright: "(P) 1977 Warner Records (C) 1977" }) }),
-      ),
+      buildTagPairs({
+        extension: "flac",
+        meta: sampleTrack({
+          album: sampleAlbum({ copyright: "(P) 1977 Warner Records (C) 1977" }),
+        }),
+      }),
     );
     expect(tags.get("COPYRIGHT")).toBe("℗ 1977 Warner Records © 1977");
   });
 
   it("écrit l'ISRC dans un conteneur mp4", () => {
-    const tags = intoMap(buildTagPairs("m4a", sampleTrack()));
+    const tags = intoMap(buildTagPairs({ extension: "m4a", meta: sampleTrack() }));
     expect(tags.get("isrc")).toBe("USWB10100001");
   });
 
   it("uses combined track and disc numbers for ID3", () => {
-    const tags = intoMap(buildTagPairs("mp3", sampleTrack()));
+    const tags = intoMap(buildTagPairs({ extension: "mp3", meta: sampleTrack() }));
     expect(tags.get("track")).toBe("3/12");
     expect(tags.get("disc")).toBe("1/1");
     expect(tags.get("album_artist")).toBe("Fleetwood Mac");
   });
 
   it("uses combined track and disc numbers for MP4", () => {
-    const tags = intoMap(buildTagPairs("m4a", sampleTrack()));
+    const tags = intoMap(buildTagPairs({ extension: "m4a", meta: sampleTrack() }));
     expect(tags.get("track")).toBe("3/12");
     expect(tags.get("disc")).toBe("1/1");
   });
 
   it("drops excluded tags", () => {
-    const tags = intoMap(buildTagPairs("flac", sampleTrack(), ["title", "tracknumber"]));
+    const tags = intoMap(
+      buildTagPairs({ extension: "flac", meta: sampleTrack(), exclude: ["title", "tracknumber"] }),
+    );
     expect(tags.has("TITLE")).toBe(false);
     expect(tags.has("TRACKNUMBER")).toBe(false);
     expect(tags.get("ARTIST")).toBe("Fleetwood Mac");
   });
 
   it("returns no pairs for unsupported containers", () => {
-    expect(buildTagPairs("wav", sampleTrack())).toHaveLength(0);
+    expect(buildTagPairs({ extension: "wav", meta: sampleTrack() })).toHaveLength(0);
   });
 });
 

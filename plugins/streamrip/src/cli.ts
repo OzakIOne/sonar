@@ -278,11 +278,14 @@ type LoginCredentials =
   | { readonly ok: true; readonly credentials: Record<string, unknown> }
   | { readonly ok: false; readonly error: string };
 
-const loginCredentials = (
-  source: string,
-  values: Record<string, string | boolean | undefined>,
-  config: StreamripConfig,
-): LoginCredentials => {
+const loginCredentials = (input: {
+  readonly source: string;
+  readonly values: Record<string, string | boolean | undefined>;
+  readonly config: StreamripConfig;
+}): LoginCredentials => {
+  const source = input.source;
+  const values = input.values;
+  const config = input.config;
   if (source === "qobuz") {
     const email = stringValue(values["email"]) ?? envValue("STREAMRIP_QOBUZ_EMAIL");
     const password = stringValue(values["password"]) ?? envValue("STREAMRIP_QOBUZ_PASSWORD");
@@ -360,18 +363,20 @@ const loginCredentials = (
   return { ok: false, error: `unknown source: ${source}` };
 };
 
-export const runCli = async (
-  argv: ReadonlyArray<string>,
-  actions: CliActions,
-  streams: CliStreams,
-): Promise<number> => {
+export const runCli = async (input: {
+  readonly argv: ReadonlyArray<string>;
+  readonly actions: CliActions;
+  readonly streams: CliStreams;
+}): Promise<number> => {
+  const actions = input.actions;
+  const streams = input.streams;
   const fail = (message: string): number => {
     streams.err(`${message}\n`);
     return 1;
   };
   const print = (value: unknown): void => streams.out(`${JSON.stringify(value, null, 2)}\n`);
 
-  const split = splitConfigFlag(expandAliases(argv));
+  const split = splitConfigFlag(expandAliases(input.argv));
   if (!split.ok) return fail(split.error);
   const args = split.args;
   if (args[0] === "version" || args.includes("--version")) {
@@ -620,7 +625,7 @@ export const runCli = async (
       if (source === undefined || extra.length > 0) {
         return fail("rip login needs <qobuz|tidal|deezer|soundcloud>");
       }
-      const built = loginCredentials(source, values, config);
+      const built = loginCredentials({ source, values, config });
       if (!built.ok) return fail(built.error);
       const result = await actions.login({ source, credentials: built.credentials }, context);
       print(result);
@@ -637,9 +642,13 @@ export const runCli = async (
 };
 
 const main = async (): Promise<number> =>
-  runCli(process.argv.slice(2), plugin.actions, {
-    out: (text) => process.stdout.write(text),
-    err: (text) => process.stderr.write(text),
+  runCli({
+    argv: process.argv.slice(2),
+    actions: plugin.actions,
+    streams: {
+      out: (text) => process.stdout.write(text),
+      err: (text) => process.stderr.write(text),
+    },
   });
 
 if (import.meta.main) {

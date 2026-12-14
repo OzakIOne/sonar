@@ -173,7 +173,7 @@ const downloadToFinalPath = (input: {
   const stagedPath = partialPath(input.path);
   return Effect.gen(function* () {
     const client = yield* HttpClient;
-    yield* client.downloadToFile(input.url, stagedPath).pipe(
+    yield* client.downloadToFile({ url: input.url, path: stagedPath }).pipe(
       Effect.mapError(
         (error) =>
           new MediaError({ message: `Download failed for ${input.url}: ${error.message}` }),
@@ -190,7 +190,14 @@ const downloadToFinalPath = (input: {
   }).pipe(Effect.ensuring(discardStagedFile(stagedPath)));
 };
 
-const buildFolderPath = (config: StreamripConfig, source: Source, album: AlbumMetadata): string => {
+const buildFolderPath = (input: {
+  readonly config: StreamripConfig;
+  readonly source: Source;
+  readonly album: AlbumMetadata;
+}): string => {
+  const config = input.config;
+  const source = input.source;
+  const album = input.album;
   let parent = config.downloadsFolder;
   if (config.sourceSubdirectories) {
     parent = join(parent, source.charAt(0).toUpperCase() + source.slice(1));
@@ -208,12 +215,14 @@ const buildFolderPath = (config: StreamripConfig, source: Source, album: AlbumMe
   return join(parent, cleanFilepath(formatted, config.filepaths.restrictCharacters));
 };
 
-const buildTrackPath = (
-  folder: string,
-  config: StreamripConfig,
-  track: TrackMetadata,
-  extension: string,
-): string => {
+const buildTrackPath = (input: {
+  readonly folder: string;
+  readonly config: StreamripConfig;
+  readonly track: TrackMetadata;
+  readonly extension: string;
+}): string => {
+  const config = input.config;
+  const track = input.track;
   const formatted = formatTrackPath(config.filepaths.trackFormat, {
     id: track.info.id,
     tracknumber: track.tracknumber,
@@ -226,7 +235,7 @@ const buildTrackPath = (
   });
   let name = cleanFilename(formatted, config.filepaths.restrictCharacters);
   name = truncatePath(name, config.filepaths.truncateTo);
-  return join(folder, `${name}.${extension}`);
+  return join(input.folder, `${name}.${input.extension}`);
 };
 
 const downloadSingleTrack = (input: {
@@ -281,7 +290,7 @@ const downloadSingleTrack = (input: {
     const folder =
       input.folderOverride ??
       (config.filepaths.addSinglesToFolder
-        ? buildFolderPath(config, client.source, trackMeta.album)
+        ? buildFolderPath({ config, source: client.source, album: trackMeta.album })
         : config.downloadsFolder);
 
     yield* ensureFolder(folder);
@@ -312,7 +321,12 @@ const downloadSingleTrack = (input: {
     yield* ensureFolder(discFolder);
 
     const downloadPath = partialPath(
-      buildTrackPath(discFolder, config, trackMeta, downloadable.extension),
+      buildTrackPath({
+        folder: discFolder,
+        config,
+        track: trackMeta,
+        extension: downloadable.extension,
+      }),
     );
     const stagedPaths = yield* Ref.make<ReadonlyArray<string>>([downloadPath]);
 
@@ -362,7 +376,12 @@ const downloadSingleTrack = (input: {
           )
         : downloadPath;
 
-      const destination = buildTrackPath(discFolder, config, trackMeta, extensionOf(stagedPath));
+      const destination = buildTrackPath({
+        folder: discFolder,
+        config,
+        track: trackMeta,
+        extension: extensionOf(stagedPath),
+      });
 
       yield* tagFile({
         path: stagedPath,
@@ -425,7 +444,7 @@ const downloadAlbum = (input: {
         ),
       );
 
-    const folder = buildFolderPath(config, client.source, albumMeta);
+    const folder = buildFolderPath({ config, source: client.source, album: albumMeta });
     yield* ensureFolder(folder);
 
     const artwork = yield* downloadArtwork({
@@ -571,8 +590,8 @@ const downloadPlaylist = (input: {
     };
   });
 
-const filterAlbums = (
-  albums: ReadonlyArray<{
+const filterAlbums = (input: {
+  readonly albums: ReadonlyArray<{
     id: string;
     title: string;
     albumartist: string;
@@ -580,17 +599,17 @@ const filterAlbums = (
     samplingRate: number | null;
     bitDepth: number | null;
     trackCount: number;
-  }>,
-  filters: {
+  }>;
+  readonly filters: {
     extras: boolean;
     repeats: boolean;
     nonAlbums: boolean;
     features: boolean;
     nonStudioAlbums: boolean;
     nonRemaster: boolean;
-  },
-  artistName: string,
-): ReadonlyArray<{
+  };
+  readonly artistName: string;
+}): ReadonlyArray<{
   id: string;
   title: string;
   albumartist: string;
@@ -599,7 +618,9 @@ const filterAlbums = (
   bitDepth: number | null;
   trackCount: number;
 }> => {
-  let result = [...albums];
+  const filters = input.filters;
+  const artistName = input.artistName;
+  let result = [...input.albums];
 
   if (filters.repeats) {
     const groups = new Map<string, typeof result>();
@@ -708,7 +729,7 @@ const downloadDiscography = (input: {
             : Effect.succeed(name);
         }),
       );
-      const filtered = filterAlbums(albumDetails, config.filters, artistName);
+      const filtered = filterAlbums({ albums: albumDetails, filters: config.filters, artistName });
       filteredIds = filtered.map((a) => a.id);
     }
 
@@ -767,7 +788,11 @@ export const ripMedia = (input: {
 }): RipEffect<DownloadResult> =>
   Effect.gen(function* () {
     const client = makeClient(input.source, input.config);
-    const quality = effectiveQuality(input.config, input.source, input.quality);
+    const quality = effectiveQuality({
+      config: input.config,
+      source: input.source,
+      override: input.quality,
+    });
     yield* sweepStalePartials(input.config.downloadsFolder);
     const state: RipState = {
       tempDirs: [],

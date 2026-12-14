@@ -133,7 +133,7 @@ describe("HttpClient request building", () => {
     await withServer(async (port, captured) => {
       await request(
         Effect.flatMap(HttpClient, (client) =>
-          client.post(`http://127.0.0.1:${port}/media`, { track_tokens: ["t"] }),
+          client.post({ url: `http://127.0.0.1:${port}/media`, body: { track_tokens: ["t"] } }),
         ),
       );
       expect(captured[0]?.method).toBe("POST");
@@ -416,7 +416,7 @@ describe("HttpClient failures", () => {
       const error = await request(
         Effect.flip(
           Effect.flatMap(HttpClient, (client) =>
-            client.downloadToFile(`http://127.0.0.1:${port}/file`, path),
+            client.downloadToFile({ url: `http://127.0.0.1:${port}/file`, path }),
           ),
         ),
         { timeout: "100 millis" },

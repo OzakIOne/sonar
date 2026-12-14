@@ -553,7 +553,12 @@ const downloadUrl = (input: {
     if (isLastfmUrl(url)) {
       input.context.log(`Resolving last.fm playlist: ${url}`);
       const resolution = yield* Effect.result(
-        lastfmToDownloadIds(url, config, input.source, input.fallbackSource),
+        lastfmToDownloadIds({
+          playlistUrl: url,
+          config,
+          searchSource: input.source,
+          fallbackSource: input.fallbackSource,
+        }),
       );
       if (Result.isFailure(resolution)) return failure(url, resolution.failure);
       const resolved = resolution.success;
@@ -720,7 +725,11 @@ const searchAction: PluginActionHandler = (input, context) => {
       Effect.gen(function* () {
         const client = makeClient(parsed.source, config);
         const searched = yield* Effect.result(
-          client.search(parsed.mediaType, parsed.query, parsed.limit ?? defaultSearchLimit),
+          client.search({
+            mediaType: parsed.mediaType,
+            query: parsed.query,
+            limit: parsed.limit ?? defaultSearchLimit,
+          }),
         );
         if (Result.isFailure(searched)) {
           return { error: messageOf(searched.failure), results: [] };
@@ -771,7 +780,12 @@ const lastfmAction: PluginActionHandler = (input, context) => {
     build: (config) =>
       Effect.gen(function* () {
         const resolved = yield* Effect.result(
-          lastfmToDownloadIds(parsed.url, config, parsed.source, parsed.fallbackSource),
+          lastfmToDownloadIds({
+            playlistUrl: parsed.url,
+            config,
+            searchSource: parsed.source,
+            fallbackSource: parsed.fallbackSource,
+          }),
         );
         if (Result.isFailure(resolved)) {
           return { error: messageOf(resolved.failure), url: parsed.url };

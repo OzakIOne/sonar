@@ -85,11 +85,14 @@ const makeHttpStub = (routes: HttpStubRoutes): HttpStub => {
       return text === undefined ? Effect.fail(notStubbed(url)) : Effect.succeed(text);
     },
     getJsonValue: (url) => Effect.fail(notStubbed(url)),
-    post: (url) => Effect.fail(notStubbed(url)),
-    postForm: (url) => Effect.fail(notStubbed(url)),
-    postJsonValue: (url) => Effect.fail(notStubbed(url)),
+    post: (input) => Effect.fail(notStubbed(input.url)),
+    postForm: (input) => Effect.fail(notStubbed(input.url)),
+    postJsonValue: (input) => Effect.fail(notStubbed(input.url)),
     head: (url) => Effect.fail(notStubbed(url)),
-    downloadToFile: (url, path, onProgress) => {
+    downloadToFile: (input) => {
+      const url = input.url;
+      const path = input.path;
+      const onProgress = input.onProgress;
       calls.push(url);
       const body = routes.bodies?.[url];
       if (body === undefined) {
@@ -282,7 +285,7 @@ describe("tidal download", () => {
       texts: { [MANIFEST_URL]: manifest },
       bodies: { [SEGMENT_ONE]: segmentOne, [SEGMENT_TWO]: segmentTwo },
     });
-    const downloadable = createTidalDownloadable(MANIFEST_URL, "flac");
+    const downloadable = createTidalDownloadable({ m3u8OrUrl: MANIFEST_URL, extension: "flac" });
     const path = join(workDir, "track.flac");
 
     await run(downloadable.download(path), stub.layer);
@@ -301,7 +304,10 @@ describe("tidal download", () => {
     });
     const path = join(workDir, "inline.flac");
 
-    await run(createTidalDownloadable(manifest, "flac").download(path), stub.layer);
+    await run(
+      createTidalDownloadable({ m3u8OrUrl: manifest, extension: "flac" }).download(path),
+      stub.layer,
+    );
 
     expect((await readFile(path)).equals(Buffer.concat([segmentOne, segmentTwo]))).toBe(true);
     expect(stub.calls).toEqual([SEGMENT_ONE, SEGMENT_TWO]);
@@ -312,7 +318,10 @@ describe("tidal download", () => {
     const stub = makeHttpStub({ bodies: { [url]: segmentOne } });
     const path = join(workDir, "single.flac");
 
-    await run(createTidalDownloadable(url, "flac").download(path), stub.layer);
+    await run(
+      createTidalDownloadable({ m3u8OrUrl: url, extension: "flac" }).download(path),
+      stub.layer,
+    );
 
     expect((await readFile(path)).equals(segmentOne)).toBe(true);
     expect(stub.calls).toEqual([url]);
@@ -327,7 +336,7 @@ describe("tidal download", () => {
     const path = join(workDir, "broken.flac");
 
     const failure = await run(
-      createTidalDownloadable(MANIFEST_URL, "flac").download(path),
+      createTidalDownloadable({ m3u8OrUrl: MANIFEST_URL, extension: "flac" }).download(path),
       stub.layer,
     ).then(
       () => null,
@@ -343,7 +352,9 @@ describe("tidal download", () => {
   it("fails when the manifest has no segments", async () => {
     const stub = makeHttpStub({ texts: { [MANIFEST_URL]: "#EXTM3U\n#EXT-X-ENDLIST" } });
     const failure = await run(
-      createTidalDownloadable(MANIFEST_URL, "flac").download(join(workDir, "empty.flac")),
+      createTidalDownloadable({ m3u8OrUrl: MANIFEST_URL, extension: "flac" }).download(
+        join(workDir, "empty.flac"),
+      ),
       stub.layer,
     ).then(
       () => null,
@@ -368,7 +379,10 @@ describe("tidal download", () => {
     });
     const path = join(workDir, "master.flac");
 
-    await run(createTidalDownloadable(MASTER_URL, "flac").download(path), stub.layer);
+    await run(
+      createTidalDownloadable({ m3u8OrUrl: MASTER_URL, extension: "flac" }).download(path),
+      stub.layer,
+    );
 
     const written = await readFile(path);
     expect(written.equals(Buffer.concat([segmentOne, segmentTwo]))).toBe(true);
@@ -399,7 +413,10 @@ describe("tidal download", () => {
     });
     const path = join(workDir, "variant.flac");
 
-    await run(createTidalDownloadable(MASTER_URL, "flac").download(path), stub.layer);
+    await run(
+      createTidalDownloadable({ m3u8OrUrl: MASTER_URL, extension: "flac" }).download(path),
+      stub.layer,
+    );
 
     expect((await readFile(path)).equals(Buffer.concat([segmentOne, segmentTwo]))).toBe(true);
     expect(stub.calls).toEqual([MASTER_URL, highVariant, SEGMENT_ONE, SEGMENT_TWO]);
@@ -426,7 +443,10 @@ describe("tidal download", () => {
     });
     const path = join(workDir, "fallback.flac");
 
-    await run(createTidalDownloadable(MASTER_URL, "flac").download(path), stub.layer);
+    await run(
+      createTidalDownloadable({ m3u8OrUrl: MASTER_URL, extension: "flac" }).download(path),
+      stub.layer,
+    );
 
     expect(stub.calls).toEqual([MASTER_URL, firstVariant, SEGMENT_ONE, SEGMENT_TWO]);
   });
@@ -448,7 +468,10 @@ describe("tidal download", () => {
     });
     const path = join(workDir, "relative.flac");
 
-    await run(createTidalDownloadable(MANIFEST_URL, "flac").download(path), stub.layer);
+    await run(
+      createTidalDownloadable({ m3u8OrUrl: MANIFEST_URL, extension: "flac" }).download(path),
+      stub.layer,
+    );
 
     expect((await readFile(path)).equals(Buffer.concat([segmentOne, segmentTwo]))).toBe(true);
     expect(stub.calls).toEqual([MANIFEST_URL, first, second]);
@@ -471,7 +494,10 @@ describe("tidal download", () => {
     });
     const path = join(workDir, "fmp4.flac");
 
-    await run(createTidalDownloadable(MANIFEST_URL, "flac").download(path), stub.layer);
+    await run(
+      createTidalDownloadable({ m3u8OrUrl: MANIFEST_URL, extension: "flac" }).download(path),
+      stub.layer,
+    );
 
     expect((await readFile(path)).equals(Buffer.concat([init, segmentOne]))).toBe(true);
     expect(stub.calls).toEqual([MANIFEST_URL, initUrl, SEGMENT_ONE]);
@@ -482,7 +508,10 @@ describe("tidal download", () => {
     const stub = makeHttpStub({ bodies: { [url]: segmentOne } });
     const path = join(workDir, "playlisted.flac");
 
-    await run(createTidalDownloadable(url, "flac").download(path), stub.layer);
+    await run(
+      createTidalDownloadable({ m3u8OrUrl: url, extension: "flac" }).download(path),
+      stub.layer,
+    );
 
     expect((await readFile(path)).equals(segmentOne)).toBe(true);
     expect(stub.calls).toEqual([url]);
@@ -496,7 +525,10 @@ describe("tidal download", () => {
     });
     const path = join(workDir, "m3u.flac");
 
-    await run(createTidalDownloadable(url, "flac").download(path), stub.layer);
+    await run(
+      createTidalDownloadable({ m3u8OrUrl: url, extension: "flac" }).download(path),
+      stub.layer,
+    );
 
     expect((await readFile(path)).equals(Buffer.concat([segmentOne, segmentTwo]))).toBe(true);
     expect(stub.calls).toEqual([url, SEGMENT_ONE, SEGMENT_TWO]);
@@ -521,12 +553,12 @@ describe("tidal download", () => {
     const path = join(workDir, "encrypted.flac");
 
     await run(
-      createTidalDownloadable(
-        MANIFEST_URL,
-        "flac",
-        tidalSecurityToken(contentKey, nonce),
-        "1234",
-      ).download(path),
+      createTidalDownloadable({
+        m3u8OrUrl: MANIFEST_URL,
+        extension: "flac",
+        encryptionKey: tidalSecurityToken(contentKey, nonce),
+        trackId: "1234",
+      }).download(path),
       stub.layer,
     );
 
@@ -541,7 +573,7 @@ describe("tidal download", () => {
 
     const failure = await Effect.runPromise(
       Effect.provide(
-        createTidalDownloadable(url, "flac")
+        createTidalDownloadable({ m3u8OrUrl: url, extension: "flac" })
           .download(join(blocker, "track.flac"))
           .pipe(Effect.catchTag("DownloadError", (error) => Effect.succeed(error))),
         stub.layer,

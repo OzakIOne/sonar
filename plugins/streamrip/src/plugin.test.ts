@@ -267,9 +267,11 @@ describe("rip file json input", () => {
   it("accepts the json written by search --output-file", () => {
     const items = searchResultWithSource(
       "qobuz",
-      searchResultsFromPages("qobuz", "album", [
-        { albums: { items: [{ id: "9", title: "Rumours" }] } },
-      ]),
+      searchResultsFromPages({
+        source: "qobuz",
+        mediaType: "album",
+        pages: [{ albums: { items: [{ id: "9", title: "Rumours" }] } }],
+      }),
     );
     expect(items[0]).toMatchObject({ source: "qobuz" });
     expect(parseFileEntries(JSON.stringify(items, null, 2))).toEqual([

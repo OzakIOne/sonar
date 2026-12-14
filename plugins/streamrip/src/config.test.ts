@@ -194,11 +194,11 @@ describe("effectiveQuality", () => {
   });
 
   it("prefers the explicit override", () => {
-    expect(effectiveQuality(config, "qobuz", 0)).toBe(0);
+    expect(effectiveQuality({ config, source: "qobuz", override: 0 })).toBe(0);
   });
 
   it("prefers the per-source quality", () => {
-    expect(effectiveQuality(config, "qobuz")).toBe(1);
+    expect(effectiveQuality({ config, source: "qobuz" })).toBe(1);
   });
 
   it("falls back to the default quality when a source carries none", () => {
@@ -207,14 +207,16 @@ describe("effectiveQuality", () => {
       ...base,
       tidal: { ...defaultTidalCredentials, quality: undefined },
     };
-    expect(effectiveQuality(withoutSourceQuality, "tidal")).toBe(base.defaultQuality);
+    expect(effectiveQuality({ config: withoutSourceQuality, source: "tidal" })).toBe(
+      base.defaultQuality,
+    );
   });
 
   it("resolves 3/3/2/0 when the file configures no source", () => {
     const empty = decoded({});
-    expect(effectiveQuality(empty, "qobuz")).toBe(3);
-    expect(effectiveQuality(empty, "tidal")).toBe(3);
-    expect(effectiveQuality(empty, "deezer")).toBe(2);
-    expect(effectiveQuality(empty, "soundcloud")).toBe(0);
+    expect(effectiveQuality({ config: empty, source: "qobuz" })).toBe(3);
+    expect(effectiveQuality({ config: empty, source: "tidal" })).toBe(3);
+    expect(effectiveQuality({ config: empty, source: "deezer" })).toBe(2);
+    expect(effectiveQuality({ config: empty, source: "soundcloud" })).toBe(0);
   });
 });

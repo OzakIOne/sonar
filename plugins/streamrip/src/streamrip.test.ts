@@ -217,7 +217,7 @@ describe("searchResultsFromPages", () => {
         },
       },
     ];
-    const results = searchResultsFromPages("qobuz", "album", pages);
+    const results = searchResultsFromPages({ source: "qobuz", mediaType: "album", pages });
     expect(results.length).toBe(1);
     expect(results[0]?.title).toBe("Rumours");
     expect(results[0]?.artist).toBe("Fleetwood Mac");
@@ -231,14 +231,14 @@ describe("searchResultsFromPages", () => {
         },
       },
     ];
-    const results = searchResultsFromPages("tidal", "track", pages);
+    const results = searchResultsFromPages({ source: "tidal", mediaType: "track", pages });
     expect(results.length).toBe(1);
     expect(results[0]?.title).toBe("Song");
   });
 
   it("handles deezer flat data array", () => {
     const pages = [{ data: [{ id: "42", title: "Track", artist: { name: "A" } }] }];
-    const results = searchResultsFromPages("deezer", "track", pages);
+    const results = searchResultsFromPages({ source: "deezer", mediaType: "track", pages });
     expect(results.length).toBe(1);
     expect(results[0]?.id).toBe("42");
   });
@@ -247,7 +247,7 @@ describe("searchResultsFromPages", () => {
     const pages = [
       { collection: [{ id: "77", title: "SC Track", user: { username: "SC Artist" } }] },
     ];
-    const results = searchResultsFromPages("soundcloud", "track", pages);
+    const results = searchResultsFromPages({ source: "soundcloud", mediaType: "track", pages });
     expect(results.length).toBe(1);
     expect(results[0]?.artist).toBe("SC Artist");
   });
@@ -353,7 +353,11 @@ describe("trackFromResp", () => {
         image: {},
       }),
     );
-    const track = trackFromResp(album, "qobuz", { id: "123", streamable: false, title: "Song" });
+    const track = trackFromResp({
+      album,
+      source: "qobuz",
+      resp: { id: "123", streamable: false, title: "Song" },
+    });
     expect(track).toBeNull();
   });
 
@@ -367,15 +371,19 @@ describe("trackFromResp", () => {
         image: {},
       }),
     );
-    const track = trackFromResp(album, "qobuz", {
-      id: "123",
-      streamable: true,
-      title: "Song",
-      version: "Remastered",
-      performer: { name: "Artist" },
-      track_number: 3,
-      media_number: 1,
-      isrc: "USABC1234567",
+    const track = trackFromResp({
+      album,
+      source: "qobuz",
+      resp: {
+        id: "123",
+        streamable: true,
+        title: "Song",
+        version: "Remastered",
+        performer: { name: "Artist" },
+        track_number: 3,
+        media_number: 1,
+        isrc: "USABC1234567",
+      },
     });
     expect(track).not.toBeNull();
     expect(track?.title).toContain("Remastered");
@@ -603,10 +611,14 @@ describe("alignement des métadonnées sur upstream", () => {
   });
 
   it("retire les pistes Qobuz non streamables d'une playlist", () => {
-    const playlist = playlistFromResp("qobuz", "pl", {
-      name: "Mix",
-      tracks: {
-        items: [{ id: "1", streamable: true }, { id: "2", streamable: false }, { id: "3" }],
+    const playlist = playlistFromResp({
+      source: "qobuz",
+      id: "pl",
+      resp: {
+        name: "Mix",
+        tracks: {
+          items: [{ id: "1", streamable: true }, { id: "2", streamable: false }, { id: "3" }],
+        },
       },
     });
     expect(playlist.trackIds).toEqual(["1"]);
@@ -637,9 +649,9 @@ describe("lastfm html entities", () => {
       get: (target) => Effect.fail(notStubbed(target)),
       getText: (target) =>
         target === url ? Effect.succeed(html) : Effect.fail(notStubbed(target)),
-      post: (target) => Effect.fail(notStubbed(target)),
-      postForm: (target) => Effect.fail(notStubbed(target)),
-      postJsonValue: (target) => Effect.fail(notStubbed(target)),
+      post: (input) => Effect.fail(notStubbed(input.url)),
+      postForm: (input) => Effect.fail(notStubbed(input.url)),
+      postJsonValue: (input) => Effect.fail(notStubbed(input.url)),
       getJsonValue: (target) => Effect.fail(notStubbed(target)),
       downloadToFile: () => Effect.succeed(0),
       head: () => Effect.succeed(0),

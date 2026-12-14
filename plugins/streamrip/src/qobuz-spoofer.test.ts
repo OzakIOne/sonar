@@ -51,7 +51,12 @@ describe("qobuz spoofer", () => {
     expect(secret).toBe(SECRET);
     expect(timestampOf(url)).toBe(FIXED_NOW / 1000);
     expect(signatureOf(url)).toBe(
-      makeRequestSig(TRACK_ID, getQobuzFormatId(4), FIXED_NOW / 1000, SECRET),
+      makeRequestSig({
+        trackId: TRACK_ID,
+        formatId: getQobuzFormatId(4),
+        timestamp: FIXED_NOW / 1000,
+        secret: SECRET,
+      }),
     );
   });
 

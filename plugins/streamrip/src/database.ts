@@ -80,38 +80,41 @@ const withOperation = <A>(
 ): Effect.Effect<A, DownloadDbError> =>
   Effect.mapError(effect, (error) => sqlError(operation, error));
 
-const decodeValue = <S extends Schema.Decoder<unknown, never>>(
-  operation: string,
-  schema: S,
-  value: unknown,
-): Effect.Effect<S["Type"], DownloadDbError> =>
-  Schema.decodeUnknownEffect(schema)(value).pipe(
+const decodeValue = <S extends Schema.Decoder<unknown, never>>(input: {
+  readonly operation: string;
+  readonly schema: S;
+  readonly value: unknown;
+}): Effect.Effect<S["Type"], DownloadDbError> =>
+  Schema.decodeUnknownEffect(input.schema)(input.value).pipe(
     Effect.mapError(
       (issue) =>
         new DownloadDbError({
-          operation,
-          message: `streamrip database: ${operation} returned an unexpected row: ${issue.message}`,
+          operation: input.operation,
+          message: `streamrip database: ${input.operation} returned an unexpected row: ${issue.message}`,
         }),
     ),
   );
 
+interface DecodeRows<S> {
+  readonly operation: string;
+  readonly schema: S;
+  readonly rows: ReadonlyArray<unknown>;
+}
+
 const decodeFirst = <S extends Schema.Decoder<unknown, never>>(
-  operation: string,
-  schema: S,
-  rows: ReadonlyArray<unknown>,
-): Effect.Effect<S["Type"], DownloadDbError> => decodeValue(operation, schema, rows[0]);
+  input: DecodeRows<S>,
+): Effect.Effect<S["Type"], DownloadDbError> =>
+  decodeValue({ operation: input.operation, schema: input.schema, value: input.rows[0] });
 
 const decodeAll = <S extends Schema.Decoder<unknown, never>>(
-  operation: string,
-  schema: S,
-  rows: ReadonlyArray<unknown>,
+  input: DecodeRows<S>,
 ): Effect.Effect<ReadonlyArray<S["Type"]>, DownloadDbError> =>
-  Schema.decodeUnknownEffect(Schema.Array(schema))(rows).pipe(
+  Schema.decodeUnknownEffect(Schema.Array(input.schema))(input.rows).pipe(
     Effect.mapError(
       (issue) =>
         new DownloadDbError({
-          operation,
-          message: `streamrip database: ${operation} returned unexpected rows: ${issue.message}`,
+          operation: input.operation,
+          message: `streamrip database: ${input.operation} returned unexpected rows: ${issue.message}`,
         }),
     ),
   );
@@ -121,7 +124,7 @@ const affectedRows = Effect.fn("DownloadDb.affectedRows")(function* (
   raw: Effect.Effect<unknown, SqlError>,
 ) {
   const result = yield* withOperation(operation, raw);
-  const decoded = yield* decodeValue(operation, ChangesRow, result);
+  const decoded = yield* decodeValue({ operation, schema: ChangesRow, value: result });
   return decoded.changes;
 });
 
@@ -147,7 +150,7 @@ const legacyShapeOf = (columns: ReadonlyArray<Column>): LegacyShape | null => {
 
 const readVersion = Effect.fn("DownloadDb.readVersion")(function* (sql: SqlClient.SqlClient) {
   const rows = yield* withOperation("migrate", sql`PRAGMA user_version`);
-  const row = yield* decodeFirst("migrate", UserVersionRow, rows);
+  const row = yield* decodeFirst({ operation: "migrate", schema: UserVersionRow, rows });
   return row.user_version;
 });
 
@@ -161,7 +164,7 @@ const tableExists = Effect.fn("DownloadDb.tableExists")(function* (input: {
     operation,
     sql`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ${table}`,
   );
-  const tables = yield* decodeAll(operation, TableRow, rows);
+  const tables = yield* decodeAll({ operation, schema: TableRow, rows });
   return tables.length > 0;
 });
 
@@ -172,7 +175,7 @@ const countRows = Effect.fn("DownloadDb.countRows")(function* (input: {
 }) {
   const { sql, table, operation } = input;
   const rows = yield* withOperation(operation, sql`SELECT COUNT(*) AS count FROM ${sql(table)}`);
-  const row = yield* decodeFirst(operation, CountRow, rows);
+  const row = yield* decodeFirst({ operation, schema: CountRow, rows });
   return row.count;
 });
 
@@ -181,7 +184,7 @@ const tableColumns = Effect.fn("DownloadDb.tableColumns")(function* (
   table: TableName,
 ) {
   const rows = yield* withOperation("migrate", sql`PRAGMA table_info(${sql.literal(table)})`);
-  return yield* decodeAll("migrate", ColumnRow, rows);
+  return yield* decodeAll({ operation: "migrate", schema: ColumnRow, rows });
 });
 
 const createTable = (sql: SqlClient.SqlClient, table: TableName) =>
@@ -320,7 +323,7 @@ const quarantinedIds = Effect.fn("DownloadDb.quarantinedIds")(function* (input: 
     "listQuarantined",
     sql`SELECT id FROM ${sql(legacy)} ORDER BY id`,
   );
-  const decoded = yield* decodeAll("listQuarantined", QuarantinedRow, rows);
+  const decoded = yield* decodeAll({ operation: "listQuarantined", schema: QuarantinedRow, rows });
   return decoded.map((row) => row.id);
 });
 
@@ -366,7 +369,7 @@ export class DownloadDb extends Context.Service<DownloadDb, DownloadDbShape>()(
                 ) AS found
               `,
             );
-            const row = yield* decodeFirst("isDownloaded", ExistsRow, rows);
+            const row = yield* decodeFirst({ operation: "isDownloaded", schema: ExistsRow, rows });
             return row.found > 0;
           }),
           markDownloaded: Effect.fn("DownloadDb.markDownloaded")(function* (key: DownloadKey) {
@@ -415,7 +418,7 @@ export class DownloadDb extends Context.Service<DownloadDb, DownloadDbShape>()(
               "listDownloaded",
               sql`SELECT source, media_type, id FROM downloads ORDER BY source, media_type, id`,
             );
-            const decoded = yield* decodeAll("listDownloaded", KeyRow, rows);
+            const decoded = yield* decodeAll({ operation: "listDownloaded", schema: KeyRow, rows });
             return decoded.map(toKey);
           }).pipe(Effect.withSpan("DownloadDb.listDownloaded")),
           listFailed: Effect.gen(function* () {
@@ -424,7 +427,7 @@ export class DownloadDb extends Context.Service<DownloadDb, DownloadDbShape>()(
               "listFailed",
               sql`SELECT source, media_type, id FROM failed_downloads ORDER BY source, media_type, id`,
             );
-            const decoded = yield* decodeAll("listFailed", KeyRow, rows);
+            const decoded = yield* decodeAll({ operation: "listFailed", schema: KeyRow, rows });
             return decoded.map(toKey);
           }).pipe(Effect.withSpan("DownloadDb.listFailed")),
           listQuarantined: Effect.gen(function* () {

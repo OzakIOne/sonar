@@ -119,7 +119,7 @@ const downloadCover = (input: {
 }): Effect.Effect<string | null> =>
   Effect.gen(function* () {
     if (yield* pathExists(input.path)) return input.path;
-    return yield* input.client.downloadToFile(input.url, input.path).pipe(
+    return yield* input.client.downloadToFile({ url: input.url, path: input.path }).pipe(
       Effect.flatMap(() => resizeImage(input.path, input.maxDimension)),
       Effect.as(input.path),
       Effect.catch((error) =>

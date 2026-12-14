@@ -107,23 +107,27 @@ const decryptDeezerFile = (data: Buffer, trackId: string): Buffer => {
   return Buffer.concat(chunks);
 };
 
-export const createBasicDownloadable = (
-  url: string,
-  extension: string,
-  source: Source,
-): Downloadable => ({
-  url,
-  extension,
-  source,
-  size: Effect.flatMap(HttpClient, (client) => client.head(url)),
-  download: (path, onProgress) =>
-    Effect.flatMap(HttpClient, (client) =>
-      client.downloadToFile(url, path, onProgress).pipe(
-        Effect.mapError((err) => new DownloadError({ source: source, message: err.message })),
-        Effect.asVoid,
+export const createBasicDownloadable = (input: {
+  readonly url: string;
+  readonly extension: string;
+  readonly source: Source;
+}): Downloadable => {
+  const url = input.url;
+  const source = input.source;
+  return {
+    url,
+    extension: input.extension,
+    source,
+    size: Effect.flatMap(HttpClient, (client) => client.head(url)),
+    download: (path, onProgress) =>
+      Effect.flatMap(HttpClient, (client) =>
+        client.downloadToFile({ url, path, onProgress }).pipe(
+          Effect.mapError((err) => new DownloadError({ source: source, message: err.message })),
+          Effect.asVoid,
+        ),
       ),
-    ),
-});
+  };
+};
 
 export const createDeezerDownloadable = (
   url: string,
@@ -149,7 +153,7 @@ export const createDeezerDownloadable = (
         const client = yield* HttpClient;
         if (!isEncrypted) {
           yield* client
-            .downloadToFile(url, path, onProgress)
+            .downloadToFile({ url, path, onProgress })
             .pipe(
               Effect.mapError(
                 (err) => new DownloadError({ source: "deezer", message: err.message }),
@@ -447,65 +451,71 @@ const tidalSegmentUrls = (
       ? fetchManifestSegments({ client, source: "tidal", depth: 0, url: entry })
       : Effect.succeed([entry]);
 
-export const createTidalDownloadable = (
-  m3u8OrUrl: string,
-  extension: string,
-  encryptionKey?: string | null,
-  trackId?: string,
-): Downloadable => ({
-  url: m3u8OrUrl,
-  extension,
-  source: "tidal",
-  size: Effect.succeed(0),
-  download: (path, onProgress) =>
-    Effect.gen(function* () {
-      const client = yield* HttpClient;
-      const fs = yield* attempt("tidal", () => import("node:fs/promises"));
-      const pathModule = yield* attempt("tidal", () => import("node:path"));
-      const os = yield* attempt("tidal", () => import("node:os"));
-      yield* attempt("tidal", () => fs.mkdir(pathModule.dirname(path), { recursive: true }));
-      const segmentUrls = yield* tidalSegmentUrls(client, m3u8OrUrl);
-      const workDir = yield* attempt("tidal", () =>
-        fs.mkdtemp(pathModule.join(os.tmpdir(), "streamrip-tidal-")),
-      );
-      const partPath = `${path}.part`;
-      yield* Effect.gen(function* () {
-        const chunks: Buffer[] = [];
-        let index = 0;
-        for (const segmentUrl of segmentUrls) {
-          const segmentPath = pathModule.join(workDir, `segment-${index}`);
-          index++;
-          yield* client.downloadToFile(segmentUrl, segmentPath, onProgress).pipe(
-            Effect.mapError(
-              (err) =>
-                new DownloadError({
-                  source: "tidal",
-                  message: `Segment ${segmentUrl}: ${err.message}`,
-                }),
+export const createTidalDownloadable = (input: {
+  readonly m3u8OrUrl: string;
+  readonly extension: string;
+  readonly encryptionKey?: string | null;
+  readonly trackId?: string;
+}): Downloadable => {
+  const m3u8OrUrl = input.m3u8OrUrl;
+  const extension = input.extension;
+  const encryptionKey = input.encryptionKey;
+  const trackId = input.trackId;
+  return {
+    url: m3u8OrUrl,
+    extension,
+    source: "tidal",
+    size: Effect.succeed(0),
+    download: (path, onProgress) =>
+      Effect.gen(function* () {
+        const client = yield* HttpClient;
+        const fs = yield* attempt("tidal", () => import("node:fs/promises"));
+        const pathModule = yield* attempt("tidal", () => import("node:path"));
+        const os = yield* attempt("tidal", () => import("node:os"));
+        yield* attempt("tidal", () => fs.mkdir(pathModule.dirname(path), { recursive: true }));
+        const segmentUrls = yield* tidalSegmentUrls(client, m3u8OrUrl);
+        const workDir = yield* attempt("tidal", () =>
+          fs.mkdtemp(pathModule.join(os.tmpdir(), "streamrip-tidal-")),
+        );
+        const partPath = `${path}.part`;
+        yield* Effect.gen(function* () {
+          const chunks: Buffer[] = [];
+          let index = 0;
+          for (const segmentUrl of segmentUrls) {
+            const segmentPath = pathModule.join(workDir, `segment-${index}`);
+            index++;
+            yield* client.downloadToFile({ url: segmentUrl, path: segmentPath, onProgress }).pipe(
+              Effect.mapError(
+                (err) =>
+                  new DownloadError({
+                    source: "tidal",
+                    message: `Segment ${segmentUrl}: ${err.message}`,
+                  }),
+              ),
+            );
+            chunks.push(yield* attempt("tidal", () => fs.readFile(segmentPath)));
+          }
+          const joined = Buffer.concat(chunks);
+          const audio =
+            encryptionKey !== null && encryptionKey !== undefined && trackId !== undefined
+              ? yield* Effect.try({
+                  try: () => decryptMqaFile(joined, encryptionKey),
+                  catch: (err) => new DownloadError({ source: "tidal", message: messageOf(err) }),
+                })
+              : joined;
+          yield* attempt("tidal", () => fs.writeFile(partPath, audio));
+          yield* attempt("tidal", () => fs.rename(partPath, path));
+        }).pipe(
+          Effect.ensuring(
+            attempt("tidal", () => fs.rm(workDir, { recursive: true, force: true })).pipe(
+              Effect.ignore,
             ),
-          );
-          chunks.push(yield* attempt("tidal", () => fs.readFile(segmentPath)));
-        }
-        const joined = Buffer.concat(chunks);
-        const audio =
-          encryptionKey !== null && encryptionKey !== undefined && trackId !== undefined
-            ? yield* Effect.try({
-                try: () => decryptMqaFile(joined, encryptionKey),
-                catch: (err) => new DownloadError({ source: "tidal", message: messageOf(err) }),
-              })
-            : joined;
-        yield* attempt("tidal", () => fs.writeFile(partPath, audio));
-        yield* attempt("tidal", () => fs.rename(partPath, path));
-      }).pipe(
-        Effect.ensuring(
-          attempt("tidal", () => fs.rm(workDir, { recursive: true, force: true })).pipe(
-            Effect.ignore,
           ),
-        ),
-        Effect.ensuring(attempt("tidal", () => fs.unlink(partPath)).pipe(Effect.ignore)),
-      );
-    }),
-});
+          Effect.ensuring(attempt("tidal", () => fs.unlink(partPath)).pipe(Effect.ignore)),
+        );
+      }),
+  };
+};
 
 export const createQobuzDownloadable = (url: string, extension: string): Downloadable => ({
   url,
@@ -514,7 +524,7 @@ export const createQobuzDownloadable = (url: string, extension: string): Downloa
   size: Effect.flatMap(HttpClient, (client) => client.head(url)),
   download: (path, onProgress) =>
     Effect.flatMap(HttpClient, (client) =>
-      client.downloadToFile(url, path, onProgress).pipe(
+      client.downloadToFile({ url, path, onProgress }).pipe(
         Effect.mapError((err) => new DownloadError({ source: "qobuz", message: err.message })),
         Effect.asVoid,
       ),
@@ -600,7 +610,7 @@ export const createSoundcloudHlsDownloadable = (m3u8Url: string): Downloadable =
         if (segUrl === undefined) continue;
         const segPath = pathModule.join(tmpdir, `${runName}-${i}.ts`);
         yield* client
-          .downloadToFile(segUrl, segPath)
+          .downloadToFile({ url: segUrl, path: segPath })
           .pipe(
             Effect.mapError(
               (err) => new DownloadError({ source: "soundcloud", message: err.message }),
@@ -634,7 +644,7 @@ export const createSoundcloudOriginalDownloadable = (url: string): Downloadable 
       const temp = pathModule.join(os.tmpdir(), tempName);
       yield* attempt("soundcloud", () => fs.mkdir(pathModule.dirname(path), { recursive: true }));
       yield* client
-        .downloadToFile(url, temp, onProgress)
+        .downloadToFile({ url, path: temp, onProgress })
         .pipe(
           Effect.mapError(
             (err) => new DownloadError({ source: "soundcloud", message: err.message }),

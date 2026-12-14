@@ -93,10 +93,12 @@ const makeHttpStub = (input: StubInput) => {
         ? Effect.succeed(new Response(null, { status: 200 }))
         : Effect.fail(notStubbed(url)),
     getText: (url) => Effect.fail(notStubbed(url)),
-    post: (url) => Effect.fail(notStubbed(url)),
-    postForm: (url) => Effect.fail(notStubbed(url)),
-    postJsonValue: (url) =>
-      url.includes("user/login") ? Effect.succeed(qobuzLogin) : Effect.fail(notStubbed(url)),
+    post: (request) => Effect.fail(notStubbed(request.url)),
+    postForm: (request) => Effect.fail(notStubbed(request.url)),
+    postJsonValue: (request) =>
+      request.url.includes("user/login")
+        ? Effect.succeed(qobuzLogin)
+        : Effect.fail(notStubbed(request.url)),
     getJsonValue: (url: string, _options?: HttpRequestOptions) => {
       if (url.includes("track/getFileUrl")) return Effect.succeed({ url: STREAM_URL });
       if (url.includes("album/get") && input.album !== undefined)
@@ -105,7 +107,9 @@ const makeHttpStub = (input: StubInput) => {
       return Effect.fail(notStubbed(url));
     },
     head: (url) => Effect.succeed(url === STREAM_URL ? input.size : 1024),
-    downloadToFile: (url, path) => {
+    downloadToFile: (request) => {
+      const url = request.url;
+      const path = request.path;
       if (url !== STREAM_URL) return Effect.fail(notStubbed(url));
       downloadPaths.push(path);
       const downloadError = input.downloadError;

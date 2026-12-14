@@ -54,11 +54,15 @@ const containerFor = (extension: string): Container | null => {
 
 const pad = (value: number): string => String(value).padStart(2, "0");
 
-const append = (pairs: TagPair[], key: string, value: string | null | undefined): void => {
-  if (value === null || value === undefined) return;
-  const trimmed = value.trim();
+const append = (input: {
+  readonly pairs: TagPair[];
+  readonly key: string;
+  readonly value: string | null | undefined;
+}): void => {
+  if (input.value === null || input.value === undefined) return;
+  const trimmed = input.value.trim();
   if (trimmed.length === 0) return;
-  pairs.push([key, trimmed]);
+  input.pairs.push([input.key, trimmed]);
 };
 
 const joinGenres = (genres: ReadonlyArray<string>): string =>
@@ -73,94 +77,123 @@ const releaseDate = (meta: TrackMetadata): string | null => {
   return meta.album.year.length > 0 ? meta.album.year : null;
 };
 
-export const buildTagPairs = (
-  extension: string,
-  meta: TrackMetadata,
-  exclude: ReadonlyArray<string> = [],
-): ReadonlyArray<TagPair> => {
-  const container = containerFor(extension);
+export const buildTagPairs = (input: {
+  readonly extension: string;
+  readonly meta: TrackMetadata;
+  readonly exclude?: ReadonlyArray<string>;
+}): ReadonlyArray<TagPair> => {
+  const meta = input.meta;
+  const container = containerFor(input.extension);
   if (container === null) return [];
-  const skip = new Set(exclude);
+  const skip = new Set(input.exclude ?? []);
   const pairs: TagPair[] = [];
-  const add = (name: string, key: string, value: string | null | undefined): void => {
-    if (skip.has(name)) return;
-    append(pairs, key, value);
+  const add = (tag: {
+    readonly name: string;
+    readonly key: string;
+    readonly value: string | null | undefined;
+  }): void => {
+    if (skip.has(tag.name)) return;
+    append({ pairs, key: tag.key, value: tag.value });
   };
   const date = releaseDate(meta);
 
   if (container === "vorbis") {
-    add("title", "TITLE", meta.title);
-    add("artist", "ARTIST", meta.artist);
-    add("album", "ALBUM", meta.album.album);
-    add("albumartist", "ALBUMARTIST", meta.album.albumartist);
-    add("composer", "COMPOSER", meta.composer);
-    add("year", "DATE", date);
-    add("genre", "GENRE", joinGenres(meta.album.genre));
-    add("copyright", "COPYRIGHT", replaceCopyrightSymbols(meta.album.copyright));
-    add("lyrics", "LYRICS", meta.lyrics);
-    add("isrc", "ISRC", meta.isrc);
-    add("tracknumber", "TRACKNUMBER", pad(meta.tracknumber));
-    add("discnumber", "DISCNUMBER", pad(meta.discnumber));
-    add("tracktotal", "TRACKTOTAL", meta.album.tracktotal > 0 ? pad(meta.album.tracktotal) : null);
-    add("disctotal", "DISCTOTAL", meta.album.disctotal > 0 ? pad(meta.album.disctotal) : null);
-    add("description", "DESCRIPTION", meta.album.description);
+    add({ name: "title", key: "TITLE", value: meta.title });
+    add({ name: "artist", key: "ARTIST", value: meta.artist });
+    add({ name: "album", key: "ALBUM", value: meta.album.album });
+    add({ name: "albumartist", key: "ALBUMARTIST", value: meta.album.albumartist });
+    add({ name: "composer", key: "COMPOSER", value: meta.composer });
+    add({ name: "year", key: "DATE", value: date });
+    add({ name: "genre", key: "GENRE", value: joinGenres(meta.album.genre) });
+    add({
+      name: "copyright",
+      key: "COPYRIGHT",
+      value: replaceCopyrightSymbols(meta.album.copyright),
+    });
+    add({ name: "lyrics", key: "LYRICS", value: meta.lyrics });
+    add({ name: "isrc", key: "ISRC", value: meta.isrc });
+    add({ name: "tracknumber", key: "TRACKNUMBER", value: pad(meta.tracknumber) });
+    add({ name: "discnumber", key: "DISCNUMBER", value: pad(meta.discnumber) });
+    add({
+      name: "tracktotal",
+      key: "TRACKTOTAL",
+      value: meta.album.tracktotal > 0 ? pad(meta.album.tracktotal) : null,
+    });
+    add({
+      name: "disctotal",
+      key: "DISCTOTAL",
+      value: meta.album.disctotal > 0 ? pad(meta.album.disctotal) : null,
+    });
+    add({ name: "description", key: "DESCRIPTION", value: meta.album.description });
     return pairs;
   }
 
   if (container === "id3") {
-    add("title", "title", meta.title);
-    add("artist", "artist", meta.artist);
-    add("album", "album", meta.album.album);
-    add("albumartist", "album_artist", meta.album.albumartist);
-    add("composer", "composer", meta.composer);
-    add("year", "date", date);
-    add("genre", "genre", joinGenres(meta.album.genre));
-    add("copyright", "copyright", replaceCopyrightSymbols(meta.album.copyright));
-    add("lyrics", "lyrics", meta.lyrics);
-    add("isrc", "isrc", meta.isrc);
-    add(
-      "tracknumber",
-      "track",
-      meta.album.tracktotal > 0
-        ? `${meta.tracknumber}/${meta.album.tracktotal}`
-        : String(meta.tracknumber),
-    );
-    add(
-      "discnumber",
-      "disc",
-      meta.album.disctotal > 0
-        ? `${meta.discnumber}/${meta.album.disctotal}`
-        : String(meta.discnumber),
-    );
-    add("description", "description", meta.album.description);
+    add({ name: "title", key: "title", value: meta.title });
+    add({ name: "artist", key: "artist", value: meta.artist });
+    add({ name: "album", key: "album", value: meta.album.album });
+    add({ name: "albumartist", key: "album_artist", value: meta.album.albumartist });
+    add({ name: "composer", key: "composer", value: meta.composer });
+    add({ name: "year", key: "date", value: date });
+    add({ name: "genre", key: "genre", value: joinGenres(meta.album.genre) });
+    add({
+      name: "copyright",
+      key: "copyright",
+      value: replaceCopyrightSymbols(meta.album.copyright),
+    });
+    add({ name: "lyrics", key: "lyrics", value: meta.lyrics });
+    add({ name: "isrc", key: "isrc", value: meta.isrc });
+    add({
+      name: "tracknumber",
+      key: "track",
+      value:
+        meta.album.tracktotal > 0
+          ? `${meta.tracknumber}/${meta.album.tracktotal}`
+          : String(meta.tracknumber),
+    });
+    add({
+      name: "discnumber",
+      key: "disc",
+      value:
+        meta.album.disctotal > 0
+          ? `${meta.discnumber}/${meta.album.disctotal}`
+          : String(meta.discnumber),
+    });
+    add({ name: "description", key: "description", value: meta.album.description });
     return pairs;
   }
 
-  add("title", "title", meta.title);
-  add("artist", "artist", meta.artist);
-  add("album", "album", meta.album.album);
-  add("albumartist", "album_artist", meta.album.albumartist);
-  add("composer", "composer", meta.composer);
-  add("year", "date", date);
-  add("genre", "genre", joinGenres(meta.album.genre));
-  add("copyright", "copyright", replaceCopyrightSymbols(meta.album.copyright));
-  add("lyrics", "lyrics", meta.lyrics);
-  add("isrc", "isrc", meta.isrc);
-  add(
-    "tracknumber",
-    "track",
-    meta.album.tracktotal > 0
-      ? `${meta.tracknumber}/${meta.album.tracktotal}`
-      : String(meta.tracknumber),
-  );
-  add(
-    "discnumber",
-    "disc",
-    meta.album.disctotal > 0
-      ? `${meta.discnumber}/${meta.album.disctotal}`
-      : String(meta.discnumber),
-  );
-  add("description", "description", meta.album.description);
+  add({ name: "title", key: "title", value: meta.title });
+  add({ name: "artist", key: "artist", value: meta.artist });
+  add({ name: "album", key: "album", value: meta.album.album });
+  add({ name: "albumartist", key: "album_artist", value: meta.album.albumartist });
+  add({ name: "composer", key: "composer", value: meta.composer });
+  add({ name: "year", key: "date", value: date });
+  add({ name: "genre", key: "genre", value: joinGenres(meta.album.genre) });
+  add({
+    name: "copyright",
+    key: "copyright",
+    value: replaceCopyrightSymbols(meta.album.copyright),
+  });
+  add({ name: "lyrics", key: "lyrics", value: meta.lyrics });
+  add({ name: "isrc", key: "isrc", value: meta.isrc });
+  add({
+    name: "tracknumber",
+    key: "track",
+    value:
+      meta.album.tracktotal > 0
+        ? `${meta.tracknumber}/${meta.album.tracktotal}`
+        : String(meta.tracknumber),
+  });
+  add({
+    name: "discnumber",
+    key: "disc",
+    value:
+      meta.album.disctotal > 0
+        ? `${meta.discnumber}/${meta.album.disctotal}`
+        : String(meta.discnumber),
+  });
+  add({ name: "description", key: "description", value: meta.album.description });
   return pairs;
 };
 
@@ -202,7 +235,7 @@ export const tagFile = (input: {
         new TagError({ message: `Unsupported container .${extension} for ${input.path}` }),
       );
     }
-    const pairs = buildTagPairs(extension, input.meta, input.exclude ?? []);
+    const pairs = buildTagPairs({ extension, meta: input.meta, exclude: input.exclude ?? [] });
     if (pairs.length === 0) return;
     const outputPath = `${input.path}.tagged.${extension}`;
     const attemptWithCover = (coverPath: string | null) =>

@@ -181,13 +181,16 @@ const mixer = (schedules: BlowfishSchedules, x: number): number => {
   return ((((s0 + s1) >>> 0) ^ s2) + s3) >>> 0;
 };
 
-const encryptWords = (
-  schedules: BlowfishSchedules,
-  left: number,
-  right: number,
-): readonly [number, number] => {
-  let xl = left;
-  let xr = right;
+interface WordsInput {
+  readonly schedules: BlowfishSchedules;
+  readonly left: number;
+  readonly right: number;
+}
+
+const encryptWords = (input: WordsInput): readonly [number, number] => {
+  const schedules = input.schedules;
+  let xl = input.left;
+  let xr = input.right;
   for (let i = 0; i < ROUNDS; i++) {
     xl = (xl ^ wordAt(schedules.p, i)) >>> 0;
     xr = (mixer(schedules, xl) ^ xr) >>> 0;
@@ -201,13 +204,10 @@ const encryptWords = (
   return [(xl ^ wordAt(schedules.p, ROUNDS + 1)) >>> 0, (xr ^ wordAt(schedules.p, ROUNDS)) >>> 0];
 };
 
-const decryptWords = (
-  schedules: BlowfishSchedules,
-  left: number,
-  right: number,
-): readonly [number, number] => {
-  let xl = left;
-  let xr = right;
+const decryptWords = (input: WordsInput): readonly [number, number] => {
+  const schedules = input.schedules;
+  let xl = input.left;
+  let xr = input.right;
   for (let i = ROUNDS + 1; i > 1; i--) {
     xl = (xl ^ wordAt(schedules.p, i)) >>> 0;
     xr = (mixer(schedules, xl) ^ xr) >>> 0;
@@ -248,7 +248,7 @@ const expandKey = (key: Buffer): BlowfishSchedules => {
   let left = 0;
   let right = 0;
   for (let i = 0; i < P_INITIAL.length; i += 2) {
-    const [nextLeft, nextRight] = encryptWords(schedules, left, right);
+    const [nextLeft, nextRight] = encryptWords({ schedules, left, right });
     left = nextLeft;
     right = nextRight;
     schedules.p[i] = left;
@@ -256,7 +256,7 @@ const expandKey = (key: Buffer): BlowfishSchedules => {
   }
   for (const box of [schedules.s0, schedules.s1, schedules.s2, schedules.s3]) {
     for (let i = 0; i < S_BOX_SIZE; i += 2) {
-      const [nextLeft, nextRight] = encryptWords(schedules, left, right);
+      const [nextLeft, nextRight] = encryptWords({ schedules, left, right });
       left = nextLeft;
       right = nextRight;
       box[i] = left;
@@ -272,24 +272,31 @@ const requireBlock = (block: Buffer, name: string): void => {
   }
 };
 
-const transformBlock = (
-  schedules: BlowfishSchedules,
-  block: Buffer,
-  transform: (
-    schedules: BlowfishSchedules,
-    left: number,
-    right: number,
-  ) => readonly [number, number],
-): Buffer => {
+const transformBlock = (input: {
+  readonly schedules: BlowfishSchedules;
+  readonly block: Buffer;
+  readonly transform: (words: WordsInput) => readonly [number, number];
+}): Buffer => {
+  const block = input.block;
   requireBlock(block, "Blowfish block");
-  const [left, right] = transform(schedules, block.readUInt32BE(0), block.readUInt32BE(4));
+  const [left, right] = input.transform({
+    schedules: input.schedules,
+    left: block.readUInt32BE(0),
+    right: block.readUInt32BE(4),
+  });
   const out = Buffer.alloc(BLOCK_SIZE);
   out.writeUInt32BE(left, 0);
   out.writeUInt32BE(right, 4);
   return out;
 };
 
-const decryptCbc = (schedules: BlowfishSchedules, iv: Buffer, data: Buffer): Buffer => {
+const decryptCbc = (input: {
+  readonly schedules: BlowfishSchedules;
+  readonly iv: Buffer;
+  readonly data: Buffer;
+}): Buffer => {
+  const iv = input.iv;
+  const data = input.data;
   requireBlock(iv, "Blowfish CBC IV");
   if (data.length % BLOCK_SIZE !== 0) {
     throw new Error(
@@ -302,7 +309,11 @@ const decryptCbc = (schedules: BlowfishSchedules, iv: Buffer, data: Buffer): Buf
   for (let offset = 0; offset < data.length; offset += BLOCK_SIZE) {
     const cipherLeft = data.readUInt32BE(offset);
     const cipherRight = data.readUInt32BE(offset + 4);
-    const [left, right] = decryptWords(schedules, cipherLeft, cipherRight);
+    const [left, right] = decryptWords({
+      schedules: input.schedules,
+      left: cipherLeft,
+      right: cipherRight,
+    });
     out.writeUInt32BE((left ^ previousLeft) >>> 0, offset);
     out.writeUInt32BE((right ^ previousRight) >>> 0, offset + 4);
     previousLeft = cipherLeft;
@@ -314,8 +325,8 @@ const decryptCbc = (schedules: BlowfishSchedules, iv: Buffer, data: Buffer): Buf
 export const makeBlowfishCipher = (key: Buffer): BlowfishCipher => {
   const schedules = expandKey(key);
   return {
-    encryptBlock: (block) => transformBlock(schedules, block, encryptWords),
-    decryptBlock: (block) => transformBlock(schedules, block, decryptWords),
-    decryptCbc: (iv, data) => decryptCbc(schedules, iv, data),
+    encryptBlock: (block) => transformBlock({ schedules, block, transform: encryptWords }),
+    decryptBlock: (block) => transformBlock({ schedules, block, transform: decryptWords }),
+    decryptCbc: (iv, data) => decryptCbc({ schedules, iv, data }),
   };
 };

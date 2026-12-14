@@ -25,7 +25,7 @@ const LrclibResponseSchema = Schema.Struct({
   plainLyrics: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 
-const decodeLrclib = Schema.decodeUnknownOption(LrclibResponseSchema);
+const decodeLrclib = Schema.decodeUnknownOption(Schema.fromJsonString(LrclibResponseSchema));
 
 const parseCentisToMs = (raw: string | undefined): number => {
   if (raw === undefined) return 0;
@@ -105,8 +105,7 @@ const fetchLrclib = async (input: {
       signal: AbortSignal.timeout(LRCLIB_TIMEOUT_MS),
     });
     if (!response.ok) return null;
-    const raw: unknown = await response.json();
-    const decoded = decodeLrclib(raw);
+    const decoded = decodeLrclib(await response.text());
     if (Option.isNone(decoded)) return null;
     return {
       synced: decoded.value.syncedLyrics ?? null,

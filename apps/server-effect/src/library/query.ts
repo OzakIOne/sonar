@@ -2,6 +2,7 @@ import { Effect, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 import type { SqlError } from "effect/sql/SqlError";
 import { httpError, invalidQueryAt } from "../http/problem.ts";
+import type { SqlParameter } from "../db/sql-parameter.ts";
 
 import { tracksByIds, type TrackDto } from "./read.ts";
 import { primaryArtistName, withTieBreak } from "./sort-sql.ts";
@@ -411,7 +412,7 @@ const ftsText = (value: string): string => {
 
 interface SqlPart {
   readonly clause: string;
-  readonly params: ReadonlyArray<unknown>;
+  readonly params: ReadonlyArray<SqlParameter>;
 }
 
 const tagPredicate = (facet: string | null, value: string) =>

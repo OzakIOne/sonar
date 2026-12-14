@@ -408,10 +408,10 @@ export const updateJobProgress = (id: string, progress: number) =>
     yield* sql`UPDATE jobs SET progress = ${progress} WHERE id = ${id}`;
   });
 
-export const finishJob = (input: {
+export const finishJob = <Result>(input: {
   readonly id: string;
   readonly state: "succeeded" | "failed" | "canceled";
-  readonly result: unknown;
+  readonly result: Result;
   readonly errorCode: string | null;
 }) =>
   Effect.gen(function* () {

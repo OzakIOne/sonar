@@ -7,6 +7,7 @@ import { dirname, resolve } from "node:path";
 import { loadServerConfig } from "./auth/server-config.ts";
 import { databaseLayer } from "./db/database.ts";
 import { runMigrations } from "./db/migrate.ts";
+import { runCli } from "./cli/run-cli.ts";
 import { recoverInterruptedJobs } from "./repositories/jobs.ts";
 import { withAppServices } from "./http/app.ts";
 import { subsonicRedactionLayer } from "./http/subsonic-routes.ts";
@@ -45,17 +46,16 @@ const RuntimeLive = ServerLive.pipe(
   Layer.provide(telemetryLayer(config.otlpEndpoint)),
 );
 
-Effect.runPromise(
+runCli(
   Effect.provide(
     Effect.andThen(runMigrations, recoverInterruptedJobs),
     databaseLayer({ filename: resolve(config.databasePath) }),
+  ).pipe(
+    Effect.andThen(
+      Effect.sync(() => {
+        process.stdout.write(`sonar listening on http://${config.host}:${config.port}\n`);
+      }),
+    ),
+    Effect.andThen(Layer.launch(RuntimeLive)),
   ),
-)
-  .then(() => {
-    process.stdout.write(`sonar listening on http://${config.host}:${config.port}\n`);
-    return Effect.runPromise(Layer.launch(RuntimeLive));
-  })
-  .catch((error: unknown) => {
-    process.stderr.write(`${String(error)}\n`);
-    process.exitCode = 1;
-  });
+);

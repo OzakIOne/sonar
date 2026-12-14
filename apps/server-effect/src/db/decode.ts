@@ -9,7 +9,7 @@ export class RowDecodeError extends Schema.TaggedError<
 
 export const decodeRows = <S extends Schema.Decoder<unknown, never>>(
   schema: S,
-  rows: ReadonlyArray<unknown>,
+  rows: unknown,
 ): Effect.Effect<ReadonlyArray<S["Type"]>, RowDecodeError> =>
   Schema.decodeUnknownEffect(Schema.Array(schema))(rows).pipe(
     Effect.mapError((issue) => new RowDecodeError({ message: issue.message })),

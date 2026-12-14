@@ -79,6 +79,9 @@ export const lidarrConfigured = (config: ServerConfigShape): boolean =>
 const unreachable = () =>
   httpError({ status: 503, code: "provider_unavailable", detail: "Lidarr is unreachable" });
 
+const decodeJsonPayload = (payload: unknown) =>
+  Schema.decodeUnknownEffect(Schema.Json)(payload).pipe(Effect.mapError(unreachable));
+
 const call = (input: {
   readonly config: ServerConfigShape;
   readonly path: string;
@@ -107,11 +110,10 @@ const call = (input: {
         }),
       );
     }
-    const payload: unknown = yield* Effect.tryPromise({
+    return yield* Effect.tryPromise({
       try: () => response.json(),
       catch: unreachable,
-    });
-    return payload;
+    }).pipe(Effect.flatMap(decodeJsonPayload));
   });
 
 const invalidPayload = () =>

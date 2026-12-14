@@ -1,5 +1,5 @@
 import type { AcquisitionProvider, AcquisitionStatus } from "@sonar/contract/domain";
-import { Effect, Option } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 import { planAcquisitionTransition } from "../acquisition/lifecycle.ts";
 import { nowIso, uuidv7 } from "../ids.ts";
@@ -229,6 +229,8 @@ export const getJobId = (requestId: string) =>
     return Option.fromUndefinedOr(rows[0]);
   });
 
+const decodeStoredBody = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json));
+
 export const getIdempotency = (endpoint: string, key: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -242,18 +244,18 @@ export const getIdempotency = (endpoint: string, key: string) =>
       WHERE endpoint = ${endpoint} AND key = ${key}`;
     return Option.map(Option.fromUndefinedOr(rows[0]), (row) => ({
       status: row.status,
-      body: JSON.parse(row.response_body) as unknown,
+      body: decodeStoredBody(row.response_body),
       requestHash: row.request_hash,
       createdAt: row.created_at,
     }));
   });
 
-export const putIdempotency = (input: {
+export const putIdempotency = <Body>(input: {
   readonly endpoint: string;
   readonly key: string;
   readonly requestHash: string;
   readonly status: number;
-  readonly body: unknown;
+  readonly body: Body;
 }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;

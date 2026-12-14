@@ -39,7 +39,7 @@ const paramsOf = (request: HttpServerRequest.HttpServerRequest, url: URL) =>
     return makeSubsonicParams(merged);
   });
 
-const asSubsonicError = (error: unknown) => {
+const asSubsonicError = <E>(error: E) => {
   if (error instanceof SubsonicError) return Effect.succeed(error);
   if (error instanceof HttpError && error.status === 404) {
     return Effect.succeed(
@@ -100,7 +100,7 @@ const handleSubsonic = Effect.gen(function* () {
       }),
     );
   });
-  const failure = (error: unknown) =>
+  const failure = <E>(error: E) =>
     asSubsonicError(error).pipe(
       Effect.map((subsonic) =>
         subsonicFailure({ format, serverVersion: config.version, error: subsonic }),

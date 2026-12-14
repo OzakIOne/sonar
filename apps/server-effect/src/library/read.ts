@@ -7,6 +7,7 @@ import {
   type AssertionView,
 } from "../repositories/tags.ts";
 import { primaryArtistName, withTieBreak } from "./sort-sql.ts";
+import type { SqlParameter } from "../db/sql-parameter.ts";
 
 export interface ListResult<T> {
   readonly items: ReadonlyArray<T>;
@@ -494,7 +495,7 @@ export const listAlbums = (input: {
     });
     const needsDurationForSort = key === "durationMs" || key === "-durationMs";
     const conditions: Array<string> = [];
-    const params: Array<unknown> = [];
+    const params: Array<SqlParameter> = [];
     if (input.artistId !== undefined) {
       conditions.push(
         "EXISTS (SELECT 1 FROM album_artists aa WHERE aa.album_id = al.id AND aa.artist_id = ?)",
@@ -665,7 +666,7 @@ const queryTracks = (input: {
       return { items: [], total: 0, limit: input.limit, offset: input.offset };
     }
     const conditions: Array<string> = [];
-    const whereParams: Array<unknown> = [];
+    const whereParams: Array<SqlParameter> = [];
     if (input.trackId !== undefined) {
       conditions.push("t.id = ?");
       whereParams.push(input.trackId);

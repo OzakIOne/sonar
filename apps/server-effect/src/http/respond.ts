@@ -4,7 +4,7 @@ import { uuidv7 } from "../ids.ts";
 import { httpRequestDuration, httpRequests } from "../observability/metrics.ts";
 import { HttpError, httpError, problemResponse } from "./problem.ts";
 
-const statusOf = (error: unknown): number => (error instanceof HttpError ? error.status : 500);
+const statusOf = <E>(error: E): number => (error instanceof HttpError ? error.status : 500);
 
 export const respond = <E, R>(
   effect: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,

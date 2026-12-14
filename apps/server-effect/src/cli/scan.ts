@@ -6,6 +6,7 @@ import { databaseLayer } from "../db/database.ts";
 import { runMigrations } from "../db/migrate.ts";
 import { scanLibrary } from "../library/scan.ts";
 import { resolveCliPaths } from "./paths.ts";
+import { runCli } from "./run-cli.ts";
 
 const { dataDirectory, dbPath: filename } = resolveCliPaths();
 mkdirSync(dataDirectory, { recursive: true });
@@ -23,13 +24,10 @@ const program = Effect.gen(function* () {
   }
 });
 
-Effect.runPromise(
+runCli(
   program.pipe(
     Effect.provide(
       Layer.mergeAll(NodeFileSystem.layer, databaseLayer({ filename }), serverConfigLayer()),
     ),
   ),
-).catch((error: unknown) => {
-  process.stderr.write(`${String(error)}\n`);
-  process.exitCode = 1;
-});
+);

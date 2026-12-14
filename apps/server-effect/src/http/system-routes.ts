@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { Cache, Duration, Effect, Exit, FileSystem, Layer, Result } from "effect";
+import { Cache, Duration, Effect, Exit, FileSystem, Layer, Result, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { parse } from "yaml";
 import { ServerConfig } from "../auth/server-config.ts";
@@ -33,15 +33,16 @@ const readContractUncached = Effect.fn("System.readContract")(function* (path: s
       }),
     ),
   );
-  return yield* Effect.try({
-    try: () => parse(text) as unknown,
-    catch: () =>
-      httpError({
-        status: 500,
-        code: "internal_error",
-        detail: "Cannot parse the frozen contract",
-      }),
-  });
+  const unparsable = () =>
+    httpError({
+      status: 500,
+      code: "internal_error",
+      detail: "Cannot parse the frozen contract",
+    });
+  return yield* Effect.try({ try: () => parse(text), catch: unparsable }).pipe(
+    Effect.flatMap(Schema.decodeUnknownEffect(Schema.Json)),
+    Effect.mapError(unparsable),
+  );
 });
 
 const ffmpegAvailabilityCache = new Map<

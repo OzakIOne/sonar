@@ -26,18 +26,18 @@ export interface JobDto {
   readonly state: JobState;
   readonly progress: number;
   readonly message: string | null;
-  readonly payload: unknown;
-  readonly result: unknown;
+  readonly payload: Schema.Json;
+  readonly result: Schema.Json;
   readonly createdAt: string;
   readonly startedAt: string | null;
   readonly finishedAt: string | null;
   readonly errorCode: string | null;
 }
 
-const decodeJsonUnknown = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
+const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json));
 
-const parseJson = (value: string | null): unknown =>
-  value === null ? null : Option.getOrNull(decodeJsonUnknown(value));
+const parseJson = (value: string | null): Schema.Json =>
+  value === null ? null : Option.getOrNull(decodeJson(value));
 
 const toJob = (row: typeof JobRowSchema.Type): JobDto => ({
   id: row.id,

@@ -2,6 +2,7 @@ import { Effect, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 import { decodeRowOption, decodeRows } from "../db/decode.ts";
 import { nowIso } from "../ids.ts";
+import type { SqlParameter } from "../db/sql-parameter.ts";
 
 export type AlbumListOrder =
   | "newest"
@@ -42,7 +43,7 @@ export const albumIdsForList = Effect.fn("SubsonicRepository.albumIdsForList")(f
   if (genreAlbumIds !== null && genreAlbumIds.length === 0) return [];
 
   const conditions: Array<string> = [];
-  const params: Array<unknown> = [];
+  const params: Array<SqlParameter> = [];
   if (input.years !== null) {
     const low = Math.min(input.years.from, input.years.to);
     const high = Math.max(input.years.from, input.years.to);

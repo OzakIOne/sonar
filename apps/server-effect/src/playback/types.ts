@@ -139,15 +139,11 @@ const PlaybackSnapshotSchema = Schema.Struct({
   wasPlaying: Schema.Boolean,
 });
 
+const decodeSnapshot = Schema.decodeUnknownOption(Schema.fromJsonString(PlaybackSnapshotSchema));
+
 export const parseSnapshot = (json: string | null): PlaybackSnapshot | null => {
   if (json === null) return null;
-  try {
-    const parsed: unknown = JSON.parse(json);
-    const decoded = Schema.decodeUnknownOption(PlaybackSnapshotSchema)(parsed);
-    return Option.isSome(decoded) ? decoded.value : null;
-  } catch {
-    return null;
-  }
+  return Option.getOrNull(decodeSnapshot(json));
 };
 
 export const toGranted = (row: PlaybackOfferRow): PlaybackGranted => ({

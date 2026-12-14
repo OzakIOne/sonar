@@ -4,6 +4,7 @@ import { Effect } from "effect";
 import { databaseLayer } from "../db/database.ts";
 import { runMigrations } from "../db/migrate.ts";
 import { resolveCliPaths } from "./paths.ts";
+import { runCli } from "./run-cli.ts";
 
 const { dbPath: filename } = resolveCliPaths();
 mkdirSync(dirname(filename), { recursive: true });
@@ -16,9 +17,4 @@ const program = Effect.gen(function* () {
   if (applied.length === 0) process.stdout.write("database already up to date\n");
 });
 
-Effect.runPromise(program.pipe(Effect.provide(databaseLayer({ filename })))).catch(
-  (error: unknown) => {
-    process.stderr.write(`${String(error)}\n`);
-    process.exitCode = 1;
-  },
-);
+runCli(program.pipe(Effect.provide(databaseLayer({ filename }))));

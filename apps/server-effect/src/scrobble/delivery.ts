@@ -108,7 +108,7 @@ const lastfmScrobble = Effect.fn("Scrobble.lastfmScrobble")(function* (input: {
         }),
     ),
   );
-  const parsed: unknown = yield* response.json.pipe(
+  const parsed = yield* response.json.pipe(
     Effect.mapError(
       () => new ScrobbleDeliveryError({ service: "lastfm", message: `lastfm ${response.status}` }),
     ),

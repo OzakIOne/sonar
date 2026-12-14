@@ -188,10 +188,13 @@ const lastfmCall = <S extends Schema.Decoder<unknown, never>>(input: {
       catch: (error) =>
         new LastfmApiError({ message: error instanceof Error ? error.message : "Last.fm failed" }),
     });
-    const raw: unknown = yield* Effect.tryPromise({
-      try: () => response.json(),
-      catch: () => new LastfmApiError({ message: `Last.fm invalid JSON (${response.status})` }),
-    });
+    const invalidJson = () =>
+      new LastfmApiError({ message: `Last.fm invalid JSON (${response.status})` });
+    const raw = yield* Effect.tryPromise({ try: () => response.json(), catch: invalidJson }).pipe(
+      Effect.flatMap((payload: unknown) =>
+        Schema.decodeUnknownEffect(Schema.Json)(payload).pipe(Effect.mapError(invalidJson)),
+      ),
+    );
     const apiError = decodeLastfmError(raw);
     if (!response.ok || Option.isSome(apiError)) {
       const message = Option.isSome(apiError)

@@ -1,10 +1,13 @@
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
 import { SqlClient } from "effect/sql";
 import { isFollowing } from "../repositories/artist-follows.ts";
 import { albumsByIds, getArtist, tracksByIds, type AlbumDto } from "./read.ts";
 
 const TOP_TRACK_LIMIT = 10;
 const RELATED_ARTIST_LIMIT = 8;
+const RELATED_SEED_TAG_LIMIT = 10;
+const CO_LISTEN_WINDOW_DAYS = 365;
+const DAY_MS = 86_400_000;
 
 type DiscographyGroup = "albums" | "singlesAndEps" | "compilations";
 
@@ -36,7 +39,8 @@ const artistStats = Effect.fn("ArtistOverview.stats")(function* (input: {
     last_played_at: string | null;
   }>`
     WITH artist_tracks AS MATERIALIZED (
-      SELECT DISTINCT track_id FROM track_artists WHERE artist_id = ${input.artistId}
+      SELECT DISTINCT ta.track_id FROM track_artists ta JOIN tracks t ON t.id = ta.track_id
+      WHERE ta.artist_id = ${input.artistId} AND t.missing = 0
     )
     SELECT
       (SELECT COUNT(DISTINCT album_id) FROM album_artists WHERE artist_id = ${input.artistId}) AS album_count,
@@ -105,6 +109,9 @@ const relatedArtists = Effect.fn("ArtistOverview.related")(function* (input: {
   readonly userId: string;
 }) {
   const sql = yield* SqlClient.SqlClient;
+  const since = new Date((yield* Clock.currentTimeMillis) - CO_LISTEN_WINDOW_DAYS * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
   const rows = yield* sql<{
     id: string;
     name: string;
@@ -122,7 +129,13 @@ const relatedArtists = Effect.fn("ArtistOverview.related")(function* (input: {
       WHERE ta.artist_id = ${input.artistId}
     ),
     visible_seed AS MATERIALIZED (
-      SELECT s.tag_id FROM seed_tags s JOIN tags tg ON tg.id = s.tag_id WHERE tg.hidden = 0
+      SELECT s.tag_id FROM seed_tags s JOIN tags tg ON tg.id = s.tag_id
+      WHERE tg.hidden = 0
+      ORDER BY (SELECT COUNT(*) FROM artist_tags u WHERE u.tag_id = s.tag_id)
+        + (SELECT COUNT(*) FROM album_tags u WHERE u.tag_id = s.tag_id)
+        + (SELECT COUNT(*) FROM track_tags u WHERE u.tag_id = s.tag_id),
+        s.tag_id
+      LIMIT ${RELATED_SEED_TAG_LIMIT}
     ),
     shared_pairs AS (
       SELECT art.artist_id, art.tag_id
@@ -141,16 +154,19 @@ const relatedArtists = Effect.fn("ArtistOverview.related")(function* (input: {
       WHERE artist_id <> ${input.artistId}
       GROUP BY artist_id
     ),
-    listen_days AS MATERIALIZED (
-      SELECT DISTINCT ta.artist_id, substr(p.played_at, 1, 10) AS day
+    seed_days AS MATERIALIZED (
+      SELECT DISTINCT substr(p.played_at, 1, 10) AS day
       FROM plays p JOIN track_artists ta ON ta.track_id = p.track_id
-      WHERE p.user_id = ${input.userId}
+      WHERE p.user_id = ${input.userId} AND p.played_at >= ${since}
+        AND ta.artist_id = ${input.artistId}
     ),
     co_listens AS (
-      SELECT other.artist_id, COUNT(*) AS days
-      FROM listen_days seed JOIN listen_days other ON other.day = seed.day
-      WHERE seed.artist_id = ${input.artistId} AND other.artist_id <> ${input.artistId}
-      GROUP BY other.artist_id
+      SELECT ta.artist_id, COUNT(DISTINCT substr(p.played_at, 1, 10)) AS days
+      FROM plays p JOIN track_artists ta ON ta.track_id = p.track_id
+      WHERE p.user_id = ${input.userId} AND p.played_at >= ${since}
+        AND substr(p.played_at, 1, 10) IN (SELECT day FROM seed_days)
+        AND ta.artist_id <> ${input.artistId}
+      GROUP BY ta.artist_id
     ),
     candidates AS (
       SELECT artist_id FROM shared UNION SELECT artist_id FROM co_listens

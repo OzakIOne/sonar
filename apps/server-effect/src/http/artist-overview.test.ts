@@ -11,6 +11,9 @@ import { createWebHandler } from "./app.ts";
 import { asRecord, asStrictRecordArray, readJsonObject } from "./test-helpers.ts";
 
 const added = "2026-09-01T00:00:00Z";
+const DAY_MS = 86_400_000;
+const ago = (days: number, hour: number) =>
+  `${new Date(Date.now() - days * DAY_MS).toISOString().slice(0, 10)}T${String(hour).padStart(2, "0")}:00:00Z`;
 const id = (number: number) => `00000000-0000-7000-8000-${String(number).padStart(12, "0")}`;
 const token = (account: string) => `artist-overview-fixture-${account}`;
 
@@ -19,6 +22,9 @@ const featured = id(2);
 const tagged = id(3);
 const coListened = id(4);
 const hiddenOnly = id(5);
+const oldFriend = id(6);
+const popular = id(7);
+const nicheTags = Array.from({ length: 9 }, (_, index) => `niche-${index}`);
 
 const seed = Effect.gen(function* () {
   yield* runMigrations;
@@ -35,6 +41,8 @@ const seed = Effect.gen(function* () {
     [tagged, "Tagged"],
     [coListened, "Co Listened"],
     [hiddenOnly, "Hidden Only"],
+    [oldFriend, "Old Friend"],
+    [popular, "Popular"],
   ];
   for (const [artistId, name] of artists) {
     yield* sql`INSERT INTO artists (id, name, sort_name, added_at, updated_at)
@@ -62,11 +70,14 @@ const seed = Effect.gen(function* () {
     [25, null, [tagged]],
     [26, null, [coListened]],
     [27, null, [hiddenOnly]],
+    [28, null, [oldFriend]],
+    [29, null, [main]],
+    [30, null, [popular]],
   ];
   for (const [number, albumNumber, artistIds] of tracks) {
-    yield* sql`INSERT INTO tracks (id, title, album_id, duration_ms, path, format, added_at, updated_at)
+    yield* sql`INSERT INTO tracks (id, title, album_id, duration_ms, path, format, missing, added_at, updated_at)
       VALUES (${id(number)}, ${`Track ${number}`}, ${albumNumber === null ? null : id(albumNumber)},
-        ${number * 1000}, ${`/library/${number}.flac`}, 'flac', ${added}, ${added})`;
+        ${number * 1000}, ${`/library/${number}.flac`}, 'flac', ${number === 29 ? 1 : 0}, ${added}, ${added})`;
     for (const [position, artistId] of artistIds.entries()) {
       yield* sql`INSERT INTO track_artists (track_id, artist_id, position)
         VALUES (${id(number)}, ${artistId}, ${position})`;
@@ -74,22 +85,35 @@ const seed = Effect.gen(function* () {
   }
   yield* sql`INSERT INTO tags (id, facet_id, slug, name, hidden, created_at)
     SELECT 'rock', id, 'rock', 'Rock', 0, ${added} FROM facets WHERE key = 'genre'
-    UNION ALL SELECT 'secret', id, 'secret', 'Secret', 1, ${added} FROM facets WHERE key = 'mood'`;
+    UNION ALL SELECT 'secret', id, 'secret', 'Secret', 1, ${added} FROM facets WHERE key = 'mood'
+    UNION ALL SELECT 'pop', id, 'pop', 'Pop', 0, ${added} FROM facets WHERE key = 'genre'`;
+  for (const tagId of nicheTags) {
+    yield* sql`INSERT INTO tags (id, facet_id, slug, name, hidden, created_at)
+      SELECT ${tagId}, id, ${tagId}, ${tagId}, 0, ${added} FROM facets WHERE key = 'genre'`;
+    yield* sql`INSERT INTO artist_tags (artist_id, tag_id, created_at, updated_at)
+      VALUES (${main}, ${tagId}, ${added}, ${added})`;
+  }
   yield* sql`INSERT INTO artist_tags (artist_id, tag_id, created_at, updated_at)
-    VALUES (${main}, 'rock', ${added}, ${added})`;
+    VALUES (${main}, 'rock', ${added}, ${added}),
+      (${main}, 'pop', ${added}, ${added}),
+      (${popular}, 'pop', ${added}, ${added})`;
   yield* sql`INSERT INTO track_tags (track_id, tag_id, created_at, updated_at)
     VALUES (${id(25)}, 'rock', ${added}, ${added}),
       (${id(21)}, 'secret', ${added}, ${added}),
-      (${id(27)}, 'secret', ${added}, ${added})`;
+      (${id(27)}, 'secret', ${added}, ${added}),
+      (${id(30)}, 'pop', ${added}, ${added})`;
   const plays: ReadonlyArray<readonly [string, number, string]> = [
-    ["a", 21, "2026-10-01T08:00:00Z"],
-    ["a", 21, "2026-10-02T08:00:00Z"],
-    ["a", 21, "2026-10-03T08:00:00Z"],
-    ["a", 22, "2026-10-04T08:00:00Z"],
-    ["a", 26, "2026-10-01T20:00:00Z"],
-    ["b", 23, "2026-10-05T08:00:00Z"],
-    ["b", 23, "2026-10-05T09:00:00Z"],
-    ["b", 27, "2026-10-05T10:00:00Z"],
+    ["a", 21, ago(70, 8)],
+    ["a", 21, ago(69, 8)],
+    ["a", 21, ago(68, 8)],
+    ["a", 22, ago(67, 8)],
+    ["a", 26, ago(70, 20)],
+    ["a", 22, ago(400, 8)],
+    ["a", 28, ago(400, 9)],
+    ["a", 29, ago(1, 8)],
+    ["b", 23, ago(66, 8)],
+    ["b", 23, ago(66, 9)],
+    ["b", 27, ago(66, 10)],
   ];
   for (const [index, [userId, trackNumber, playedAt]] of plays.entries()) {
     yield* sql`INSERT INTO plays (id, user_id, track_id, played_at, duration_played_ms, source, scrobbled, created_at)
@@ -134,8 +158,8 @@ describe("artist overview", () => {
       albumCount: 5,
       trackCount: 4,
       durationMs: 21_000 + 22_000 + 23_000 + 24_000,
-      playCount: 4,
-      lastPlayedAt: "2026-10-04T08:00:00Z",
+      playCount: 5,
+      lastPlayedAt: ago(67, 8),
     });
     expect(ids(result.body["topTracks"])).toEqual([id(21), id(22)]);
     const discography = asRecord(result.body["discography"]);
@@ -145,7 +169,7 @@ describe("artist overview", () => {
     expect(ids(discography["appearsOn"])).toEqual([id(16)]);
   });
 
-  test("relates artists by visible shared tags and the account's co-listening days", async () => {
+  test("relates artists by the most specific visible tags and recent co-listening days only", async () => {
     const result = await overview("a", main);
     expect(result.body["relatedArtists"]).toEqual([
       { id: tagged, name: "Tagged", imageId: null, sharedTagCount: 1, coListenDays: 0 },

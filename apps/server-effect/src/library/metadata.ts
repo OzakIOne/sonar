@@ -163,7 +163,7 @@ const toTrackProbe = (metadata: IAudioMetadata, path: string): TrackProbe => {
     durationMs: Math.round((format.duration ?? 0) * 1000),
     releaseDate: date !== null && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null,
     year,
-    genre: typeof firstGenre === "string" ? firstGenre : null,
+    genre: firstGenre ?? null,
     isrc: common.isrcs?.[0] ?? null,
     mbid: null,
     bitRate: format.bitrate === undefined ? null : Math.round(format.bitrate),

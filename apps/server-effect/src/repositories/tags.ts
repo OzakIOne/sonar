@@ -1,4 +1,4 @@
-import { Effect, Option } from "effect";
+import { Effect, Option, Predicate } from "effect";
 import { SqlClient } from "effect/sql";
 import { httpError } from "../http/problem.ts";
 import { nowIso, uuidv7 } from "../ids.ts";
@@ -471,7 +471,7 @@ interface ValueColumns {
 
 const valueColumns = (tag: Tag, value: string | number | null): ValueColumns => {
   if (value === null) return { text: null, num: null, date: null };
-  if (typeof value === "number") return { text: null, num: value, date: null };
+  if (Predicate.isNumber(value)) return { text: null, num: value, date: null };
   if (tag.valueType === "date") return { text: null, num: null, date: value };
   return { text: value, num: null, date: null };
 };
@@ -668,5 +668,5 @@ export const effectiveAssertionsForTracks = (trackIds: ReadonlyArray<string>) =>
 export const effectiveVersionOf = (views: ReadonlyArray<AssertionView>): string | null => {
   const version = views.find((view) => view.tag.facet === "version");
   if (version === undefined) return null;
-  return typeof version.value === "string" ? version.value : null;
+  return Predicate.isString(version.value) ? version.value : null;
 };

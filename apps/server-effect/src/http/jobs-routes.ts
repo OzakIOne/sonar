@@ -1,4 +1,4 @@
-import { Effect, Layer, Option, Result, Schema } from "effect";
+import { Effect, Layer, Option, Predicate, Result, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig } from "../auth/server-config.ts";
 import { launchLibraryScan } from "../background/scan-jobs.ts";
@@ -88,7 +88,7 @@ export const scanRoute = HttpRouter.add(
       const wait = url.searchParams.get("wait") === "true";
       const payload = yield* Effect.result(request.json);
       const bodyInput =
-        Result.isSuccess(payload) && typeof payload.success === "object" && payload.success !== null
+        Result.isSuccess(payload) && Predicate.isObjectOrArray(payload.success)
           ? payload.success
           : {};
       const body = yield* Schema.decodeUnknownEffect(ScanRequest)(bodyInput).pipe(

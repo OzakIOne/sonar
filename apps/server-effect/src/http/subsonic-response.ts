@@ -1,3 +1,4 @@
+import { Predicate } from "effect";
 import { HttpServerResponse } from "effect/http";
 import type {
   SubsonicError,
@@ -35,7 +36,7 @@ const escapeXml = (value: SubsonicScalar): string =>
     .replace(/'/g, "&apos;");
 
 const isScalar = (value: SubsonicValue): value is SubsonicScalar =>
-  typeof value === "string" || typeof value === "number" || typeof value === "boolean";
+  Predicate.isString(value) || Predicate.isNumber(value) || Predicate.isBoolean(value);
 
 const isList = (
   value: SubsonicValue,

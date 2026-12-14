@@ -1,4 +1,4 @@
-import { Clock, Effect, Option } from "effect";
+import { Clock, Effect, Option, Predicate } from "effect";
 import type { ServerConfigShape } from "../auth/server-config.ts";
 import { getArtist } from "../library/read.ts";
 import * as playlists from "../repositories/playlists.ts";
@@ -209,7 +209,7 @@ export const getNowPlaying = Effect.fn("Subsonic.getNowPlaying")(function* (
   });
   const byId = new Map<string, (typeof children)[number]>();
   for (const child of children) {
-    if (typeof child["id"] === "string") byId.set(child["id"], child);
+    if (Predicate.isString(child["id"])) byId.set(child["id"], child);
   }
   return {
     nowPlaying: {

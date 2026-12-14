@@ -1,4 +1,4 @@
-import { Effect, Option } from "effect";
+import { Effect, Option, Predicate } from "effect";
 import * as state from "../repositories/subsonic-state.ts";
 import * as repository from "../repositories/subsonic.ts";
 import type { UserRow } from "../repositories/users.ts";
@@ -176,7 +176,7 @@ export const getBookmarks = Effect.fn("Subsonic.getBookmarks")(function* (contex
   });
   const byId = new Map<string, (typeof children)[number]>();
   for (const child of children) {
-    if (typeof child["id"] === "string") byId.set(child["id"], child);
+    if (Predicate.isString(child["id"])) byId.set(child["id"], child);
   }
   return {
     bookmarks: {

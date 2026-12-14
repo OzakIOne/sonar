@@ -1,6 +1,6 @@
 # Ticket S22-001 — Ranger ses playlists dans des dossiers
 
-Statut : à faire.
+Statut : fait. Contrat `aaaf4b97`, serveur `bd75e455`, web `45a85b68`. `pnpm check` vert le 14 décembre 2026 (179 fichiers, 1258 tests, contrat 1.3.0 valide) et `pnpm conformance` 57/57, dont les deux contrôles des dossiers (voir « Preuve »).
 
 ## Objectif
 
@@ -34,3 +34,11 @@ pnpm conformance
 
 - Sous-dossiers, glisser-déposer, ordre manuel des playlists dans un dossier.
 - Export JSON et API Subsonic.
+
+## Preuve
+
+- `apps/server-effect/src/http/playlist-folders.test.ts` : cycle de vie, ordre par `position`, noms invalides, suppression d'un dossier qui contient une playlist manuelle et une playlist automatique gelée (toutes deux conservées, `folderId: null`, `updatedAt` et contenu inchangés), isolation entre comptes famille et suppression en cascade avec le membre.
+- `apps/server-effect/src/http/family.test.ts` couvre `playlist_folders.owner_id` dans la suppression d'un membre.
+- `apps/server-effect/src/db/migrate.test.ts` : `13_playlist_folders` sur une base peuplée sans réécrire les playlists, sans violation de clé étrangère, rejouable ; un `12_artist_follows` ajouté plus tard s'intercale avant 13 sur une base neuve.
+- Conformance : `playlist folders: lifecycle, move and delete back to the root` et `family: a member cannot read or use the owner's playlist folders`.
+- Web : `playlists.test.ts` (création, renommage, montée, suppression confirmée, `aria-expanded` des dossiers, groupe « Sans dossier ») et `playlist-detail.test.ts` (**Déplacer vers un dossier**).

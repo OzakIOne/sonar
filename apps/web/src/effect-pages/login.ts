@@ -1,49 +1,95 @@
-import { Command, Component, Router, UiSchema, Validation } from "effect/ui";
-import { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Layer, Option, Redacted, Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
-import { AppRoute } from "../app-route.ts";
+import { Effect, Redacted, Schema } from "effect";
+import { AsyncResult, Reactivity } from "effect/reactivity";
+import { h } from "sigil/dom";
+import { Event, Machine, State, useMachine } from "sigil/machine";
+import { Show, component } from "sigil/render";
+import { Router } from "sigil/router";
+import { computed } from "sigil/signal";
+import { homeRoute } from "../app-route.ts";
+import { css } from "../design.ts";
 import { signIn, signUp } from "../lib/session.ts";
-import { ApiFailure, AuthStatusQuery, apiFailure, loginLayer } from "./queries.ts";
+import { ui } from "./page-kit.ts";
+import { type ApiFailure, AuthStatusQuery, apiFailure, sonarKeys } from "./queries.ts";
 import { ServerSwitcher } from "./server-switcher.ts";
 
 const t = createTranslator("fr");
 
-const setupRequired = (
-  status: AsyncResult.AsyncResult<
-    Schema.Schema.Type<typeof AuthStatusQuery.success> | null,
-    ApiFailure
-  >,
-): boolean =>
-  AsyncResult.isSuccess(status) &&
-  status.value !== null &&
-  status.value.setupRequired &&
-  !status.value.authenticated;
+const styles = {
+  shell: css.class({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: "100dvh",
+    padding: "4",
+  }),
+  panel: css.class({
+    width: "min(400px, 100%)",
+    display: "flex",
+    flexDirection: "column",
+    gap: "4",
+    padding: "6",
+  }),
+  header: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "1.5",
+  }),
+  brand: css.class({
+    fontSize: "sm",
+    fontWeight: "semibold",
+    color: "accent",
+    letterSpacing: "0.02em",
+  }),
+  form: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "4",
+  }),
+  field: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "1.5",
+  }),
+  errorList: css.class({
+    listStyle: "none",
+    margin: "0",
+    padding: "0",
+    color: "danger",
+    fontSize: "xs",
+  }),
+  serverRow: css.class({
+    display: "flex",
+    justifyContent: "center",
+    paddingTop: "2",
+    borderTopWidth: "1px",
+    borderTopStyle: "solid",
+    borderTopColor: "borderSubtle",
+  }),
+};
 
-export const LoginValidation = Validation.make(
-  {
-    username: {
-      required: t("auth.username.required"),
-      rules: [Validation.Rule.maxLength(64, t("auth.username.tooLong"))],
-    },
-    password: {
-      value: Schema.Redacted(Schema.String),
-      required: t("auth.password.required"),
-      rules: [[(password) => Redacted.value(password).length <= 256, t("auth.password.tooLong")]],
-    },
-  },
-  { mode: "onBlur" },
-);
+const fieldIds = {
+  username: { input: "login-username", error: "login-username-error" },
+  password: { input: "login-password", error: "login-password-error" },
+} as const;
 
-export const LoginPageMessage = UiSchema.TaggedEnum({
-  UpdatedUsername: { username: Schema.String },
-  UpdatedPassword: { password: Schema.Redacted(Schema.String) },
-  BlurredField: { field: Schema.Literals(["username", "password"]) },
-  SubmittedCredentials: {},
-  SucceededSignIn: {},
-  FailedSignIn: { message: Schema.String },
-});
+const validateUsername = (username: string, show: boolean): ReadonlyArray<string> => {
+  if (!show) return [];
+  if (username.length === 0) return [t("auth.username.required")];
+  if (username.length > 64) return [t("auth.username.tooLong")];
+  return [];
+};
+
+const validatePassword = (
+  password: Redacted.Redacted<string>,
+  show: boolean,
+): ReadonlyArray<string> => {
+  if (!show) return [];
+  const raw = Redacted.value(password);
+  if (raw.length === 0) return [t("auth.password.required")];
+  if (raw.length > 256) return [t("auth.password.tooLong")];
+  return [];
+};
 
 const failureMessage = (error: ApiFailure, mode: "login" | "setup"): string => {
   if (error.status === 429) return t("auth.tooManyAttempts");
@@ -51,222 +97,261 @@ const failureMessage = (error: ApiFailure, mode: "login" | "setup"): string => {
   return mode === "setup" ? t("auth.setup.failed") : t("auth.invalid");
 };
 
-export class SubmitCredentials extends Command.Service<SubmitCredentials>()(
-  "sonar/web/SubmitCredentials",
-  {
-    args: {
-      mode: Schema.Literals(["login", "setup"]),
-      username: Schema.String,
-      password: Schema.Redacted(Schema.String),
-    },
-    success: LoginPageMessage,
-    invalidates: () => [AuthStatusQuery.entry({})],
-    mode: "queue",
-  },
-) {
-  static readonly layer = this.toLayer((credentials) =>
-    Effect.tryPromise({
-      try: () =>
-        credentials.mode === "setup"
-          ? signUp({
-              username: credentials.username,
-              password: Redacted.value(credentials.password),
-            })
-          : signIn({
-              username: credentials.username,
-              password: Redacted.value(credentials.password),
-            }),
-      catch: apiFailure,
-    }).pipe(
-      Effect.match({
-        onSuccess: () => LoginPageMessage.SucceededSignIn(),
-        onFailure: (error) =>
-          LoginPageMessage.FailedSignIn({
-            message: failureMessage(error, credentials.mode),
-          }),
-      }),
-    ),
-  );
-}
-
-const LoginPageDef = Html.component({
-  name: "LoginPage",
-  model: Schema.Struct({
-    form: LoginValidation.State,
+const LoginState = State({
+  Idle: {
+    username: Schema.String,
+    password: Schema.Redacted(Schema.String),
+    touchedUsername: Schema.Boolean,
+    touchedPassword: Schema.Boolean,
+    submitted: Schema.Boolean,
     error: Schema.String,
-  }),
-  message: LoginPageMessage,
-  restore: false,
-  queries: { status: { query: AuthStatusQuery, args: () => ({}) } },
+  },
+  Submitting: {
+    username: Schema.String,
+    password: Schema.Redacted(Schema.String),
+    mode: Schema.Literals(["login", "setup"]),
+  },
 });
 
-const fieldIds = {
-  username: { input: "login-username", error: "login-username-error" },
-  password: { input: "login-password", error: "login-password-error" },
-} as const;
+const LoginEvent = Event({
+  UpdatedUsername: { username: Schema.String },
+  UpdatedPassword: { password: Schema.Redacted(Schema.String) },
+  BlurredField: { field: Schema.Literals(["username", "password"]) },
+  Submitted: { mode: Schema.Literals(["login", "setup"]) },
+  $Succeeded: {},
+  $Failed: { message: Schema.String },
+});
 
-const errorList = <Msg>({
-  h,
-  id,
-  errors,
-}: {
-  readonly h: Html.H<Msg>;
-  readonly id: string;
-  readonly errors: ReadonlyArray<string>;
-}) =>
-  h.ul
-    .class("field-error")
-    .attr("id", id)
-    .children(errors.map((message, index) => h.li.key(String(index)).children(message)));
-
-const LoginPageNoDeps = LoginPageDef.make({
-  init: () => ({
-    form: LoginValidation.init({ username: "", password: Redacted.make("") }),
-    error: "",
-  }),
-  update: {
-    UpdatedUsername: ($, { username }) => ({
-      ...$.model,
-      form: LoginValidation.change($.model.form, "username", username),
+const loginMachine = Machine.make({
+  name: "login-form",
+  state: LoginState,
+  event: LoginEvent,
+  initial: () =>
+    LoginState.Idle({
+      username: "",
+      password: Redacted.make(""),
+      touchedUsername: false,
+      touchedPassword: false,
+      submitted: false,
       error: "",
     }),
-    UpdatedPassword: ($, { password }) => ({
-      ...$.model,
-      form: LoginValidation.change($.model.form, "password", password),
-      error: "",
+})
+  .on(LoginState.Idle, LoginEvent.UpdatedUsername, ({ state, event }) =>
+    LoginState.Idle({ ...state, username: event.username, error: "" }),
+  )
+  .on(LoginState.Idle, LoginEvent.UpdatedPassword, ({ state, event }) =>
+    LoginState.Idle({ ...state, password: event.password, error: "" }),
+  )
+  .on(LoginState.Idle, LoginEvent.BlurredField, ({ state, event }) =>
+    LoginState.Idle({
+      ...state,
+      touchedUsername: event.field === "username" ? true : state.touchedUsername,
+      touchedPassword: event.field === "password" ? true : state.touchedPassword,
     }),
-    BlurredField: ($, { field }) => ({
-      ...$.model,
-      form: LoginValidation.blur($.model.form, field),
-    }),
-    SubmittedCredentials: ($) => {
-      const form = LoginValidation.submit($.model.form);
-      return Option.match(LoginValidation.validate(form).value, {
-        onNone: () => ({ ...$.model, form, error: "" }),
-        onSome: ({ username, password }) =>
-          $.evolve({ form, error: "" }).run(
-            SubmitCredentials.make({
-              mode: setupRequired($.queries.status) ? "setup" : "login",
-              username: username.trim(),
-              password,
-            }),
-          ),
+  )
+  .on(LoginState.Idle, LoginEvent.Submitted, ({ state, event }) => {
+    const userErrs = validateUsername(state.username, true);
+    const passErrs = validatePassword(state.password, true);
+    if (userErrs.length > 0 || passErrs.length > 0) {
+      return LoginState.Idle({
+        ...state,
+        touchedUsername: true,
+        touchedPassword: true,
+        submitted: true,
+        error: "",
       });
+    }
+    return LoginState.Submitting({
+      username: state.username.trim(),
+      password: state.password,
+      mode: event.mode,
+    });
+  })
+  .task(
+    LoginState.Submitting,
+    ({ state }) =>
+      Effect.gen(function* () {
+        const reactivity = yield* Reactivity.Reactivity;
+        const router = yield* Router;
+        yield* Effect.tryPromise({
+          try: () =>
+            state.mode === "setup"
+              ? signUp({ username: state.username, password: Redacted.value(state.password) })
+              : signIn({ username: state.username, password: Redacted.value(state.password) }),
+          catch: apiFailure,
+        });
+        yield* reactivity.invalidate([sonarKeys("auth")]);
+        yield* router.navigate(homeRoute);
+      }),
+    {
+      onSuccess: () => LoginEvent.$Succeeded,
+      onFailure: (error, { state }) =>
+        LoginEvent.$Failed({ message: failureMessage(error, state.mode) }),
     },
-    SucceededSignIn: ($) => $.run(Router.push(AppRoute, AppRoute.Home()).pipe(Command.asNoop)),
-    FailedSignIn: ($, { message }) => $.evolve({ error: message }),
-  },
-  view: (h, model) => {
-    const setup = setupRequired(h.queries.status);
-    const { fields } = LoginValidation.validate(model.form);
-    const serverErrorShown = model.error.length > 0;
-    const usernameErrors = fields.username._tag === "Invalid" ? fields.username.errors : [];
-    const passwordErrors = fields.password._tag === "Invalid" ? fields.password.errors : [];
-    const described =
-      passwordErrors.length > 0
-        ? fieldIds.password.error
-        : serverErrorShown
-          ? "login-status-error"
-          : undefined;
+  )
+  .on(LoginState.Submitting, LoginEvent.$Succeeded, ({ state }) =>
+    LoginState.Idle({
+      username: state.username,
+      password: Redacted.make(""),
+      touchedUsername: false,
+      touchedPassword: false,
+      submitted: false,
+      error: "",
+    }),
+  )
+  .on(LoginState.Submitting, LoginEvent.$Failed, ({ state, event }) =>
+    LoginState.Idle({
+      username: state.username,
+      password: state.password,
+      touchedUsername: true,
+      touchedPassword: true,
+      submitted: true,
+      error: event.message,
+    }),
+  );
 
-    return h.div.class("login-shell").children(
-      h.div
-        .class("ui-card login-panel")
-        .attrs({ "data-slot": "card" })
-        .children(
-          h.div
-            .class("ui-card-header")
-            .attrs({ "data-slot": "card-header" })
-            .children(
-              h.span.class("login-brand").children("sonar"),
-              h.h1
-                .class("ui-card-title")
-                .attrs({ "data-slot": "card-title" })
-                .children(setup ? t("auth.setup.title") : t("auth.signIn")),
-              h.p
-                .class("ui-card-description")
-                .attrs({ "data-slot": "card-description" })
-                .children(setup ? t("auth.setup.description") : t("auth.tagline")),
-            ),
-          h.div
-            .class("ui-card-content")
-            .attrs({ "data-slot": "card-content" })
-            .children(
-              h.form
-                .class("login-form")
-                .attr("novalidate", "")
-                .on("submit", LoginPageMessage.SubmittedCredentials())
-                .children(
-                  h.div.class("login-field").children(
-                    h.label.attr("for", fieldIds.username.input).children(t("auth.username")),
-                    h.input
-                      .class("input input-lg")
-                      .attrs({
-                        "data-slot": "input",
-                        id: fieldIds.username.input,
-                        name: "username",
-                        autocomplete: "username",
-                        autofocus: "",
-                        "aria-invalid": fields.username._tag === "Invalid" ? "true" : undefined,
-                        "aria-required": "true",
-                        "aria-describedby":
-                          usernameErrors.length > 0
-                            ? fieldIds.username.error
-                            : serverErrorShown
-                              ? "login-status-error"
-                              : undefined,
-                      })
-                      .value(fields.username.value)
-                      .on("input", ({ value }) =>
-                        LoginPageMessage.UpdatedUsername({ username: value }),
-                      )
-                      .on("blur", () => LoginPageMessage.BlurredField({ field: "username" })),
-                    usernameErrors.length > 0 &&
-                      errorList({ h, id: fieldIds.username.error, errors: usernameErrors }),
-                  ),
-                  h.div.class("login-field").children(
-                    h.label.attr("for", fieldIds.password.input).children(t("auth.password")),
-                    h.input
-                      .class("input input-lg")
-                      .attrs({
-                        "data-slot": "input",
-                        id: fieldIds.password.input,
-                        name: "password",
-                        type: "password",
-                        autocomplete: setup ? "new-password" : "current-password",
-                        "aria-invalid": fields.password._tag === "Invalid" ? "true" : undefined,
-                        "aria-required": "true",
-                        "aria-describedby": described,
-                      })
-                      .value(Redacted.value(fields.password.value))
-                      .on("input", ({ value }) =>
-                        LoginPageMessage.UpdatedPassword({ password: Redacted.make(value) }),
-                      )
-                      .on("blur", () => LoginPageMessage.BlurredField({ field: "password" })),
-                    passwordErrors.length > 0 &&
-                      errorList({ h, id: fieldIds.password.error, errors: passwordErrors }),
-                  ),
-                  serverErrorShown &&
-                    h.p
-                      .class("error")
-                      .attr("id", "login-status-error")
-                      .attr("role", "alert")
-                      .children(model.error),
-                  h.button
-                    .class("btn btn-primary btn-lg")
-                    .attrs({ "data-slot": "button", "data-variant": "default", type: "submit" })
-                    .disabled(h.isRunning(SubmitCredentials))
-                    .children(setup ? t("auth.setup.submit") : t("auth.signIn")),
-                ),
-            ),
-          h.div
-            .class("login-server-row")
-            .children(ServerSwitcher(h, { key: "login-server-switcher" })),
+export const LoginPage = component(() =>
+  Effect.gen(function* () {
+    const status = yield* AuthStatusQuery.use(() => ({}));
+    const form = yield* useMachine(loginMachine);
+
+    const setup = computed(() => {
+      const current = status();
+      return (
+        AsyncResult.isSuccess(current) &&
+        current.value.setupRequired &&
+        !current.value.authenticated
+      );
+    });
+
+    const submitting = computed(() => form.matches("Submitting"));
+    const username = form.select((state) => state.username);
+    const password = form.select((state) => Redacted.value(state.password));
+    const serverError = form.select((state) => (state._tag === "Idle" ? state.error : ""));
+
+    const usernameErrors = computed(() => {
+      const state = form.state();
+      if (state._tag !== "Idle") return [];
+      return validateUsername(state.username, state.touchedUsername || state.submitted);
+    });
+
+    const passwordErrors = computed(() => {
+      const state = form.state();
+      if (state._tag !== "Idle") return [];
+      return validatePassword(state.password, state.touchedPassword || state.submitted);
+    });
+
+    return h.div(
+      { class: `login-shell ${styles.shell}` },
+      h.div(
+        { class: `ui-card login-panel ${ui.card} ${styles.panel}`, "data-slot": "card" },
+        h.div(
+          { class: `ui-card-header ${styles.header}`, "data-slot": "card-header" },
+          h.span({ class: `login-brand ${styles.brand}` }, "sonar"),
+          h.h1({ class: `ui-card-title ${ui.pageTitle}`, "data-slot": "card-title" }, () =>
+            setup() ? t("auth.setup.title") : t("auth.signIn"),
+          ),
+          h.p({ class: `ui-card-description ${ui.muted}`, "data-slot": "card-description" }, () =>
+            setup() ? t("auth.setup.description") : t("auth.tagline"),
+          ),
         ),
+        h.div(
+          { class: "ui-card-content", "data-slot": "card-content" },
+          h.form(
+            {
+              class: `login-form ${styles.form}`,
+              novalidate: true,
+              onSubmit: (event) => {
+                event.preventDefault();
+                form.send.Submitted({ mode: setup() ? "setup" : "login" });
+              },
+            },
+            h.div(
+              { class: `login-field ${styles.field}` },
+              h.label({ for: fieldIds.username.input, class: ui.label }, t("auth.username")),
+              h.input({
+                class: `input input-lg ${ui.input}`,
+                "data-slot": "input",
+                id: fieldIds.username.input,
+                name: "username",
+                autocomplete: "username",
+                autofocus: true,
+                "aria-invalid": () => (usernameErrors().length > 0 ? "true" : undefined),
+                "aria-required": "true",
+                "aria-describedby": () =>
+                  usernameErrors().length > 0
+                    ? fieldIds.username.error
+                    : serverError().length > 0
+                      ? "login-status-error"
+                      : undefined,
+                value: username,
+                onInput: (event) =>
+                  form.send.UpdatedUsername({ username: event.currentTarget.value }),
+                onBlur: () => form.send.BlurredField({ field: "username" }),
+              }),
+              Show({
+                when: () => usernameErrors().length > 0,
+                children: () =>
+                  h.ul(
+                    { class: `field-error ${styles.errorList}`, id: fieldIds.username.error },
+                    () => usernameErrors().map((message) => h.li(message)),
+                  ),
+              }),
+            ),
+            h.div(
+              { class: `login-field ${styles.field}` },
+              h.label({ for: fieldIds.password.input, class: ui.label }, t("auth.password")),
+              h.el("input", {
+                class: `input input-lg ${ui.input}`,
+                "data-slot": "input",
+                id: fieldIds.password.input,
+                name: "password",
+                type: "password",
+                autocomplete: () => (setup() ? "new-password" : "current-password"),
+                "aria-invalid": () => (passwordErrors().length > 0 ? "true" : undefined),
+                "aria-required": "true",
+                "aria-describedby": () =>
+                  passwordErrors().length > 0
+                    ? fieldIds.password.error
+                    : serverError().length > 0
+                      ? "login-status-error"
+                      : undefined,
+                value: password,
+                onInput: (event: Event & { readonly currentTarget: HTMLInputElement }) =>
+                  form.send.UpdatedPassword({ password: Redacted.make(event.currentTarget.value) }),
+                onBlur: () => form.send.BlurredField({ field: "password" }),
+              }),
+              Show({
+                when: () => passwordErrors().length > 0,
+                children: () =>
+                  h.ul(
+                    { class: `field-error ${styles.errorList}`, id: fieldIds.password.error },
+                    () => passwordErrors().map((message) => h.li(message)),
+                  ),
+              }),
+            ),
+            Show({
+              when: () => serverError().length > 0,
+              children: () =>
+                h.p(
+                  { class: `error ${ui.error}`, id: "login-status-error", role: "alert" },
+                  serverError,
+                ),
+            }),
+            h.button(
+              {
+                class: `btn btn-primary btn-lg ${ui.btn} ${ui.btnPrimary}`,
+                "data-slot": "button",
+                "data-variant": "default",
+                type: "submit",
+                disabled: submitting,
+              },
+              () => (setup() ? t("auth.setup.submit") : t("auth.signIn")),
+            ),
+          ),
+        ),
+        h.div({ class: `login-server-row ${styles.serverRow}` }, ServerSwitcher()),
+      ),
     );
-  },
-});
-
-export const LoginPage = LoginPageNoDeps.pipe(
-  Component.provide(Layer.mergeAll(loginLayer, SubmitCredentials.layer)),
+  }),
 );

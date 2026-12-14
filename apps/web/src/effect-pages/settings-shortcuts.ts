@@ -1,11 +1,12 @@
-import { Command, Component, Mount, Subscription, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Schema, Stream } from "effect";
+import { Effect, Schema } from "effect";
+import { h } from "sigil/dom";
+import { useMachine, valueMachine } from "sigil/machine";
+import { Show, component } from "sigil/render";
+import { fromStream } from "sigil/signal";
+import { css } from "../design.ts";
 import {
   PlayerShortcutAction,
-  ShortcutPress,
-  StoredPlayerShortcuts,
   assignPlayerShortcut,
   disablePlayerShortcut,
   keepsBrowserDefault,
@@ -15,6 +16,7 @@ import {
   restorePlayerShortcuts,
   shortcutCaps,
 } from "../lib/player-shortcuts.ts";
+import { ui } from "./page-kit.ts";
 
 const t = createTranslator("fr");
 const editId = (action: PlayerShortcutAction) => `shortcut-edit-${action}`;
@@ -23,208 +25,226 @@ const hintId = "player-shortcut-capture-hint";
 const issueId = "player-shortcut-capture-issue";
 const titleId = "player-shortcuts-settings-title";
 
+const styles = {
+  current: css.class({
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "1",
+  }),
+  kbd: css.class({
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    minWidth: "24px",
+    paddingInline: "1.5",
+    paddingBlock: "0.5",
+    borderRadius: "xs",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "border",
+    backgroundColor: "surface2",
+    fontFamily: "mono",
+    fontSize: "xs",
+  }),
+  actions: css.class({
+    display: "flex",
+    alignItems: "center",
+    gap: "2",
+  }),
+  capture: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "2",
+    marginTop: "2",
+    padding: "3",
+    borderRadius: "sm",
+    backgroundColor: "surface2",
+  }),
+};
+
 const CaptureIssue = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("reserved") }),
   Schema.Struct({ kind: Schema.Literal("conflict"), action: PlayerShortcutAction }),
 ]);
 
-const SettingsShortcutsMessage = UiSchema.TaggedEnum({
-  ChangedShortcuts: { overrides: Schema.toType(StoredPlayerShortcuts) },
-  ClickedEdit: { action: PlayerShortcutAction },
-  ClickedDisable: { action: PlayerShortcutAction },
-  ClickedRestore: {},
-  BlurredCapture: { action: PlayerShortcutAction },
-  PressedCancelCapture: {},
-  PressedCaptureKey: { press: ShortcutPress },
-  CompletedCapture: { action: PlayerShortcutAction },
-  RejectedCapture: { action: PlayerShortcutAction, issue: CaptureIssue },
+const CaptureState = Schema.NullOr(
+  Schema.Struct({ action: PlayerShortcutAction, issue: Schema.NullOr(CaptureIssue) }),
+);
+
+const captureMachine = valueMachine({
+  name: "settings-shortcuts-capture",
+  schema: CaptureState,
+  initial: null,
+  events: {
+    Edit: { action: PlayerShortcutAction },
+    Blur: { action: PlayerShortcutAction },
+    Cancel: {},
+    Complete: { action: PlayerShortcutAction },
+    Reject: { action: PlayerShortcutAction, issue: CaptureIssue },
+    Clear: {},
+  },
+  on: {
+    Edit: (_state, { action }) => ({ action, issue: null }),
+    Blur: (state, { action }) => (state?.action === action ? null : state),
+    Cancel: () => null,
+    Complete: (state, { action }) => (state?.action === action ? null : state),
+    Reject: (state, { action, issue }) => (state?.action === action ? { action, issue } : state),
+    Clear: () => null,
+  },
 });
 
-const FocusShortcutCapture = Mount.make("FocusShortcutCapture", {}, (input: HTMLInputElement) =>
-  Effect.sync(() => input.focus()).pipe(Effect.as(Component.noop)),
-);
-const FocusShortcutEdit = Command.make(
-  "FocusShortcutEdit",
-  { args: { action: PlayerShortcutAction } },
-  ({ action }) =>
-    Effect.sync(() => {
-      if (typeof document !== "undefined") document.getElementById(editId(action))?.focus();
-    }).pipe(Effect.as(Component.noop)),
-);
-
-const SaveShortcut = Command.make(
-  "SaveShortcut",
-  { args: { action: PlayerShortcutAction, press: ShortcutPress } },
-  (options) =>
-    Effect.sync(() => {
-      const result = assignPlayerShortcut(options);
-      if (result.kind === "assigned")
-        return SettingsShortcutsMessage.CompletedCapture({ action: options.action });
-      return SettingsShortcutsMessage.RejectedCapture({ action: options.action, issue: result });
-    }),
-);
-const DisableShortcut = Command.make(
-  "DisableShortcut",
-  { args: { action: PlayerShortcutAction } },
-  ({ action }) => Effect.sync(() => disablePlayerShortcut(action)).pipe(Effect.as(Component.noop)),
-);
-const RestoreShortcuts = Command.make("RestoreShortcuts", {}, () =>
-  Effect.sync(restorePlayerShortcuts).pipe(Effect.as(Component.noop)),
-);
-
-const captureError = (issue: typeof CaptureIssue.Type | null) => {
+const captureError = (issue: typeof CaptureIssue.Type | null): string => {
   if (issue === null) return "";
   if (issue.kind === "reserved") return t("settings.shortcuts.reserved");
   return t("settings.shortcuts.conflict", { action: t(playerShortcutLabel(issue.action)) });
 };
 
-export const SettingsShortcuts = Html.component({
-  name: "SettingsShortcuts",
-  model: Schema.Struct({
-    overrides: Schema.toType(StoredPlayerShortcuts),
-    capture: Schema.NullOr(
-      Schema.Struct({ action: PlayerShortcutAction, issue: Schema.NullOr(CaptureIssue) }),
-    ),
-  }),
-  message: SettingsShortcutsMessage,
-  restore: false,
-}).make({
-  init: () => ({ overrides: playerShortcutPreferences.get(), capture: null }),
-  subscriptions: () => [
-    Subscription.make(
-      "player-shortcut-settings",
-      playerShortcutPreferences.changes.pipe(
-        Stream.map((overrides) => SettingsShortcutsMessage.ChangedShortcuts({ overrides })),
-      ),
-    ),
-  ],
-  update: {
-    ChangedShortcuts: ($, { overrides }) => $.evolve({ overrides }),
-    ClickedEdit: ($, { action }) => $.evolve({ capture: { action, issue: null } }),
-    ClickedDisable: ($, { action }) =>
-      $.evolve({ capture: null })
-        .run(DisableShortcut.make({ action }))
-        .run(FocusShortcutEdit.make({ action })),
-    ClickedRestore: ($) => $.evolve({ capture: null }).run(RestoreShortcuts.make()),
-    BlurredCapture: ($, { action }) =>
-      $.model.capture?.action === action ? $.evolve({ capture: null }) : $.model,
-    PressedCancelCapture: ($) => {
-      const capture = $.model.capture;
-      if (capture === null) return $.model;
-      return $.evolve({ capture: null }).run(FocusShortcutEdit.make({ action: capture.action }));
-    },
-    PressedCaptureKey: ($, { press }) => {
-      const capture = $.model.capture;
-      if (capture === null) return $.model;
-      return $.run(SaveShortcut.make({ action: capture.action, press }));
-    },
-    CompletedCapture: ($, { action }) =>
-      $.model.capture?.action === action
-        ? $.evolve({ capture: null }).run(FocusShortcutEdit.make({ action }))
-        : $.model,
-    RejectedCapture: ($, { action, issue }) =>
-      $.model.capture?.action === action ? $.evolve({ capture: { action, issue } }) : $.model,
-  },
-  view: (h, model) =>
-    h.section
-      .class("panel settings-subpanel")
-      .attr("aria-labelledby", titleId)
-      .children(
-        h.h3.attr("id", titleId).children(t("settings.shortcuts.title")),
-        h.ul
-          .class("settings-shortcuts-list")
-          .attr("role", "list")
-          .children(
-            PlayerShortcutAction.literals.map((action) => {
-              const label = t(playerShortcutLabel(action));
-              const chord = playerChord(model.overrides, action);
-              const capture = model.capture?.action === action ? model.capture : null;
-              return h.li.key(action).children(
-                h.div.class("row").children(
-                  h.span.class("title").children(label),
-                  h.span
-                    .class("settings-shortcut-current")
-                    .children(
-                      chord === null
-                        ? h.span.class("muted").children(t("settings.shortcuts.off"))
-                        : shortcutCaps(chord).map((cap) => h.kbd.class("kbd").children(cap)),
-                    ),
-                  h.div.class("actions").children(
-                    h.button
-                      .class("btn btn-secondary btn-sm")
-                      .attrs({
-                        type: "button",
-                        id: editId(action),
-                        "aria-label": t("settings.shortcuts.editAction", { action: label }),
-                      })
-                      .on("click", SettingsShortcutsMessage.ClickedEdit({ action }))
-                      .children(t("settings.shortcuts.edit")),
-                    h.button
-                      .class("btn btn-ghost btn-sm")
-                      .attrs({
-                        type: "button",
-                        "aria-label": t("settings.shortcuts.disableAction", { action: label }),
-                      })
-                      .disabled(chord === null)
-                      .on("click", SettingsShortcutsMessage.ClickedDisable({ action }))
-                      .children(t("settings.shortcuts.disable")),
+const focusById = (id: string): void => {
+  globalThis.document?.getElementById(id)?.focus();
+};
+
+export const SettingsShortcuts = component(() =>
+  Effect.gen(function* () {
+    const overrides = yield* fromStream(
+      playerShortcutPreferences.changes,
+      playerShortcutPreferences.get(),
+    );
+    const capture = yield* useMachine(captureMachine);
+
+    return h.section(
+      {
+        class: `panel settings-subpanel ${ui.card} ${ui.stack}`,
+        "aria-labelledby": titleId,
+      },
+      h.h3({ id: titleId }, t("settings.shortcuts.title")),
+      h.ul(
+        { class: `settings-shortcuts-list ${ui.list}`, role: "list" },
+        ...PlayerShortcutAction.literals.map((action) => {
+          const label = t(playerShortcutLabel(action));
+          const chord = () => playerChord(overrides(), action);
+          const activeCapture = () => {
+            const current = capture.value();
+            return current !== null && current.action === action ? current : null;
+          };
+
+          return h.li(
+            h.div(
+              { class: `row ${ui.rowBetween}` },
+              h.span({ class: "title" }, label),
+              h.span({ class: `settings-shortcut-current ${styles.current}` }, () => {
+                const currentChord = chord();
+                return currentChord === null
+                  ? h.span({ class: `muted ${ui.muted}` }, t("settings.shortcuts.off"))
+                  : shortcutCaps(currentChord).map((cap) =>
+                      h.kbd({ class: `kbd ${styles.kbd}` }, cap),
+                    );
+              }),
+              h.div(
+                { class: `actions ${styles.actions}` },
+                h.button(
+                  {
+                    class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                    type: "button",
+                    id: editId(action),
+                    "aria-label": t("settings.shortcuts.editAction", { action: label }),
+                    onClick: () => {
+                      capture.send.Edit({ action });
+                      queueMicrotask(() => focusById(captureId));
+                    },
+                  },
+                  t("settings.shortcuts.edit"),
+                ),
+                h.button(
+                  {
+                    class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                    type: "button",
+                    "aria-label": t("settings.shortcuts.disableAction", { action: label }),
+                    disabled: () => chord() === null,
+                    onClick: () => {
+                      capture.send.Clear();
+                      disablePlayerShortcut(action);
+                      focusById(editId(action));
+                    },
+                  },
+                  t("settings.shortcuts.disable"),
+                ),
+              ),
+            ),
+            Show({
+              when: activeCapture,
+              children: (cap) =>
+                h.div(
+                  { class: `settings-shortcut-capture ${styles.capture}` },
+                  h.label(
+                    { for: captureId, class: ui.label },
+                    t("settings.shortcuts.capture", { action: label }),
+                  ),
+                  h.p(
+                    { class: `muted ${ui.muted}`, id: hintId },
+                    t("settings.shortcuts.captureHint"),
+                  ),
+                  h.input({
+                    class: `input ${ui.input}`,
+                    id: captureId,
+                    readonly: true,
+                    "aria-describedby": () =>
+                      cap().issue === null ? hintId : `${hintId} ${issueId}`,
+                    "aria-invalid": () => (cap().issue !== null ? "true" : "false"),
+                    onBlur: () => capture.send.Blur({ action }),
+                    onKeyDown: (event) => {
+                      const press = {
+                        key: event.key,
+                        alt: event.altKey,
+                        ctrl: event.ctrlKey,
+                        meta: event.metaKey,
+                      };
+                      if (
+                        event.isComposing ||
+                        event.repeat ||
+                        ["Tab", "Alt", "Shift", "Control", "Meta", "AltGraph"].includes(
+                          press.key,
+                        ) ||
+                        keepsBrowserDefault(press)
+                      ) {
+                        return;
+                      }
+                      event.preventDefault();
+                      if (press.key === "Escape") {
+                        capture.send.Cancel();
+                        focusById(editId(action));
+                        return;
+                      }
+                      const result = assignPlayerShortcut({ action, press });
+                      if (result.kind === "assigned") {
+                        capture.send.Complete({ action });
+                        focusById(editId(action));
+                      } else {
+                        capture.send.Reject({ action, issue: result });
+                      }
+                    },
+                  }),
+                  h.p({ class: `field-error ${ui.error}`, id: issueId, role: "status" }, () =>
+                    captureError(cap().issue),
                   ),
                 ),
-                capture === null
-                  ? null
-                  : h.div.class("settings-shortcut-capture").children(
-                      h.label
-                        .attr("for", captureId)
-                        .children(t("settings.shortcuts.capture", { action: label })),
-                      h.p
-                        .class("muted")
-                        .attr("id", hintId)
-                        .children(t("settings.shortcuts.captureHint")),
-                      h.input
-                        .class("input")
-                        .attrs({
-                          id: captureId,
-                          readonly: "",
-                          "aria-describedby":
-                            capture.issue === null ? hintId : `${hintId} ${issueId}`,
-                          "aria-invalid": capture.issue !== null ? "true" : "false",
-                        })
-                        .onMount(FocusShortcutCapture())
-                        .on("blur", SettingsShortcutsMessage.BlurredCapture({ action }))
-                        .on(
-                          "keydown",
-                          (press) => {
-                            if (
-                              press.composing ||
-                              press.repeat ||
-                              ["Tab", "Alt", "Shift", "Control", "Meta", "AltGraph"].includes(
-                                press.key,
-                              ) ||
-                              keepsBrowserDefault(press)
-                            )
-                              return undefined;
-                            if (press.key === "Escape")
-                              return SettingsShortcutsMessage.PressedCancelCapture();
-                            return SettingsShortcutsMessage.PressedCaptureKey({ press });
-                          },
-                          { preventDefault: true },
-                        ),
-                      h.p
-                        .class("field-error")
-                        .attrs({ id: issueId, role: "status" })
-                        .children(captureError(capture.issue)),
-                    ),
-              );
             }),
-          ),
-        h.div
-          .class("actions")
-          .children(
-            h.button
-              .class("btn btn-secondary btn-sm")
-              .attr("type", "button")
-              .on("click", SettingsShortcutsMessage.ClickedRestore())
-              .children(t("settings.shortcuts.restore")),
-          ),
+          );
+        }),
       ),
-});
+      h.div(
+        { class: `actions ${styles.actions}` },
+        h.button(
+          {
+            class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+            type: "button",
+            onClick: () => {
+              capture.send.Clear();
+              restorePlayerShortcuts();
+            },
+          },
+          t("settings.shortcuts.restore"),
+        ),
+      ),
+    );
+  }),
+);

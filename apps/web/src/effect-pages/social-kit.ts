@@ -1,82 +1,96 @@
-import { Command, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Schema } from "effect";
-import { ShowToast } from "../lib/toast.ts";
+import { Effect, FiberSet } from "effect";
+import { h } from "sigil/dom";
+import { component } from "sigil/render";
+import { css } from "../design.ts";
+import { Toasts } from "../lib/toast.ts";
+import { ui } from "./page-kit.ts";
 
 const t = createTranslator("fr");
+
+const styles = {
+  share: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "3",
+    padding: "4",
+    borderRadius: "md",
+    backgroundColor: "surface1",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "borderSubtle",
+  }),
+  fields: css.class({
+    display: "grid",
+    gridTemplateColumns: "auto 1fr",
+    gap: "2",
+    margin: "0",
+    fontSize: "sm",
+  }),
+  code: css.class({
+    fontFamily: "mono",
+    fontSize: "xs",
+    backgroundColor: "surface2",
+    paddingInline: "1.5",
+    paddingBlock: "0.5",
+    borderRadius: "xs",
+  }),
+};
 
 const expiryFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" });
 
 export const expiryLabel = (expiresAt: string): string =>
   t("social.expiresAt", { date: expiryFormat.format(new Date(expiresAt)) });
 
-export const ConsentExplanation = <Msg>(h: Html.H<Msg>, options: { readonly id: string }) =>
-  h.div
-    .class("social-consent-text")
-    .children(
-      h.h3.attr("id", options.id).children(t("blends.consentTitle")),
-      h.p(t("blends.consentBody")),
-    );
+export const ConsentExplanation = (options: { readonly id: string }) =>
+  h.div(
+    { class: "social-consent-text" },
+    h.h3({ id: options.id }, t("blends.consentTitle")),
+    h.p(t("blends.consentBody")),
+  );
 
-const InvitationShareMessage = UiSchema.TaggedEnum({
-  ClickedCopy: {},
-  CompletedCopy: { copied: Schema.Boolean },
-});
+export const InvitationShare = component(
+  (props: {
+    readonly invitationId: string;
+    readonly path: string;
+    readonly expiresAt: string | null;
+  }) =>
+    Effect.gen(function* () {
+      const toasts = yield* Toasts;
+      const run = yield* FiberSet.makeRuntime();
 
-const CopyInvitationLink = Command.make(
-  "social/CopyInvitationLink",
-  { args: { path: Schema.String } },
-  ({ path }) => {
-    const origin = typeof window === "undefined" ? "" : window.location.origin;
-    return Effect.tryPromise(() => navigator.clipboard.writeText(`${origin}${path}`)).pipe(
-      Effect.match({
-        onSuccess: () => InvitationShareMessage.CompletedCopy({ copied: true }),
-        onFailure: () => InvitationShareMessage.CompletedCopy({ copied: false }),
-      }),
-    );
-  },
-);
-
-export const InvitationShare = Html.component({
-  name: "InvitationShare",
-  props: Schema.Struct({
-    invitationId: Schema.String,
-    path: Schema.String,
-    expiresAt: Schema.NullOr(Schema.String),
-  }),
-  model: Schema.Struct({}),
-  message: InvitationShareMessage,
-  restore: false,
-}).make({
-  init: () => ({}),
-  update: {
-    ClickedCopy: ($) => $.run(CopyInvitationLink.make({ path: $.props.path })),
-    CompletedCopy: ($, { copied }) =>
-      $.run(
-        ShowToast.make({
-          message: t(copied ? "social.copied" : "social.copyFailed"),
-          tone: copied ? "success" : "danger",
-        }),
-      ),
-  },
-  view: (h) =>
-    h.div
-      .class("invitation-share")
-      .children(
-        h.dl
-          .class("invitation-share-fields")
-          .children(
-            h.dt(t("social.invitationId")),
-            h.dd.children(h.code.class("invitation-share-id").children(h.props.invitationId)),
-            h.dt(t("social.shareLink")),
-            h.dd.children(h.a.class("link").attr("href", h.props.path).children(h.props.path)),
+      const copyLink = (): void => {
+        const origin = typeof window === "undefined" ? "" : window.location.origin;
+        void run(
+          Effect.tryPromise(() => navigator.clipboard.writeText(`${origin}${props.path}`)).pipe(
+            Effect.matchEffect({
+              onSuccess: () => toasts.show({ message: t("social.copied"), tone: "success" }),
+              onFailure: () => toasts.show({ message: t("social.copyFailed"), tone: "danger" }),
+            }),
           ),
-        h.props.expiresAt !== null && h.p.class("muted").children(expiryLabel(h.props.expiresAt)),
-        h.button
-          .attr("type", "button")
-          .class("btn btn-secondary btn-sm")
-          .on("click", InvitationShareMessage.ClickedCopy())
-          .children(t("social.copyLink")),
-      ),
-});
+        );
+      };
+
+      return h.div(
+        { class: `invitation-share ${styles.share}` },
+        h.dl(
+          { class: `invitation-share-fields ${styles.fields}` },
+          h.dt(t("social.invitationId")),
+          h.dd(h.code({ class: `invitation-share-id ${styles.code}` }, props.invitationId)),
+          h.dt(t("social.shareLink")),
+          h.dd(h.a({ class: `link ${ui.link}`, href: props.path }, props.path)),
+        ),
+        props.expiresAt === null
+          ? null
+          : h.p({ class: `muted ${ui.muted}` }, expiryLabel(props.expiresAt)),
+        h.button(
+          {
+            type: "button",
+            class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+            onClick: copyLink,
+          },
+          t("social.copyLink"),
+        ),
+      );
+    }),
+);

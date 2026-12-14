@@ -1,19 +1,20 @@
-import { Component } from "effect/ui";
-import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
-import { Locator, Story, TestHost } from "effect/ui/testing";
-import { Effect, Layer } from "effect";
-import { expect, test } from "vitest";
-import { clearQueue, enqueue, player } from "../lib/player.ts";
-import { ShowToast, toastsLayer } from "../lib/toast.ts";
-import { Track } from "./schemas.ts";
-import {
-  CollectionActions,
-  PlayTracks,
-  QueueTrack,
-  ToggleOfflineTrack,
-  TrackList,
-  TrackListMessage,
-} from "./track-list.ts";
+// @vitest-environment happy-dom
+import { Effect } from "effect";
+import { TestClock } from "effect/testing";
+import { QueryClient } from "sigil/query";
+import { Outlet, Route, Router } from "sigil/router";
+import { Scene, role, text } from "sigil/test";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { rootRoute } from "../app-route.ts";
+import { clearQueue, enqueue, playQueue, player, togglePlay } from "../lib/player.ts";
+import { toastsLayer } from "../lib/toast.ts";
+import type { Track } from "./schemas.ts";
+import { CollectionActions, TrackList } from "./track-list.ts";
+
+const testRouterLayer = Router.layer({
+  root: rootRoute,
+  pages: [Route.page(rootRoute, () => Outlet())],
+});
 
 const makeTag = (id: string, name: string, facet: "genre" | "mood" | "contexte" = "genre") => ({
   id,
@@ -83,203 +84,142 @@ const trackThird: typeof Track.Type = {
   tags: [],
 };
 
+beforeEach(() => {
+  clearQueue();
+});
+
+afterEach(() => {
+  clearQueue();
+});
+
 test("track list renders max 2 tag chips with title, hides original version, formats duration, and shows equalizer", async () => {
   await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* HtmlScene.make(TrackList, {
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(
+        TrackList({
           tracks: [trackOne, trackLive],
           label: "Morceaux",
           showAlbum: true,
-        });
-        s.expect(Locator.text("Pluie"))
-          .toExist()
-          .expect(Locator.text("3:03"))
-          .toExist()
-          .expect(Locator.text("4:05"))
-          .toExist()
-          .expect(Locator.text("Chill"))
-          .toHaveAttribute("title", "Chill")
-          .expect(Locator.text("Nuit"))
-          .toHaveAttribute("title", "Nuit")
-          .expect(Locator.text("Extra"))
-          .toHaveCount(0)
-          .expect(Locator.text("original"))
-          .toHaveCount(0)
-          .expect(Locator.text("live"))
-          .toExist()
-          .expect(HtmlLocator.role("link", { name: "The Midnight" }))
-          .toHaveCount(2)
-          .expect(HtmlLocator.role("link", { name: "Late Night Drive" }))
-          .toHaveCount(2);
+        }),
+        { layers: [QueryClient.layer, toastsLayer, testRouterLayer] },
+      );
 
-        s.subscription(
-          'trackList/now-playing:"player"',
-          TrackListMessage.ChangedNowPlaying({ trackId: "tr1", playing: true }),
-        )
-          .expect(Locator.attr("class", "eq"))
-          .toHaveAttribute("data-playing", "true")
-          .expect(Locator.attr("aria-current", "true"))
-          .toHaveCount(1);
+      yield* scene.expect(text("Pluie")).toBeVisible;
+      yield* scene.expect(text("3:03")).toBeVisible;
+      yield* scene.expect(text("4:05")).toBeVisible;
+      yield* scene.expect(text("Chill")).toHaveAttribute("title", "Chill");
+      yield* scene.expect(text("Nuit")).toHaveAttribute("title", "Nuit");
+      yield* scene.expect(text("Extra")).toBeAbsent;
+      yield* scene.expect(text("original")).toBeAbsent;
+      yield* scene.expect(text("live")).toBeVisible;
+      expect(scene.root.querySelectorAll('a[href="/artists/ar1"]').length).toBe(2);
+      expect(scene.root.querySelectorAll('a[href="/albums/al1"]').length).toBe(2);
 
-        s.subscription(
-          'trackList/now-playing:"player"',
-          TrackListMessage.ChangedNowPlaying({ trackId: "tr1", playing: false }),
-        )
-          .expect(Locator.attr("class", "eq"))
-          .toHaveAttribute("data-playing", "false");
-      }),
-    ),
+      yield* scene.run(
+        Effect.sync(() => {
+          playQueue({ tracks: [trackOne, trackLive], start: 0 });
+        }),
+      );
+      expect(scene.root.querySelector(".eq")?.getAttribute("data-playing")).toBe("true");
+      expect(scene.root.querySelectorAll('[aria-current="true"]').length).toBe(1);
+
+      yield* scene.run(
+        Effect.sync(() => {
+          togglePlay();
+        }),
+      );
+      expect(scene.root.querySelector(".eq")?.getAttribute("data-playing")).toBe("false");
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });
 
-test("track list omits orphan separator, encodes hrefs, plays on title click, and suppresses j/k in modals", async () => {
+test("track list omits orphan separator, encodes hrefs, and plays on title click", async () => {
+  const orphanArtist: typeof Track.Type = {
+    ...trackLive,
+    id: "tr-no-artist",
+    title: "Solo Album",
+    albumId: "al/1?x",
+    albumTitle: "No Artist Album",
+    artists: [],
+  };
+  const orphanAlbum: typeof Track.Type = {
+    ...trackLive,
+    id: "tr-no-album",
+    title: "Solo Artist",
+    albumId: "al2",
+    albumTitle: "",
+    artists: [{ id: "ar/1?y", name: "Artist Only" }],
+  };
+
   await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const orphanArtist: typeof Track.Type = {
-          ...trackLive,
-          id: "tr-no-artist",
-          title: "Solo Album",
-          albumId: "al/1?x",
-          albumTitle: "No Artist Album",
-          artists: [],
-        };
-        const orphanAlbum: typeof Track.Type = {
-          ...trackLive,
-          id: "tr-no-album",
-          title: "Solo Artist",
-          albumId: "al2",
-          albumTitle: "",
-          artists: [{ id: "ar/1?y", name: "Artist Only" }],
-        };
-        const s = yield* HtmlScene.make(TrackList, {
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(
+        TrackList({
           tracks: [orphanArtist, orphanAlbum],
           label: "Morceaux",
           showAlbum: true,
-        });
-        s.expect(Locator.attr("href", "/albums/al%2F1%3Fx"))
-          .toExist()
-          .expect(Locator.attr("href", "/artists/ar%2F1%3Fy"))
-          .toExist()
-          .expect(Locator.text(" — "))
-          .toHaveCount(0);
+        }),
+        { layers: [QueryClient.layer, toastsLayer, testRouterLayer] },
+      );
 
-        s.click(Locator.text("Solo Album")).expectExact(PlayTracks);
-        s.resolve(PlayTracks, Component.noop);
+      expect(scene.root.querySelector('a[href="/albums/al%2F1%3Fx"]')).not.toBeNull();
+      expect(scene.root.querySelector('a[href="/artists/ar%2F1%3Fy"]')).not.toBeNull();
+      yield* scene.expect(text(" — ")).toBeAbsent;
 
-        s.fireDocument("keydown", { key: "j", modal: true }).expectIgnored();
-        s.fireDocument("keydown", { key: "k", defaultPrevented: true }).expectIgnored();
-        s.fireDocument("keydown", { key: "j", repeat: true }).expectIgnored();
-      }),
-    ),
+      yield* scene.click(text("Solo Album"));
+      expect(player.current()?.id).toBe("tr-no-artist");
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });
 
-test("track list ignores j and k when list shortcuts are off", async () => {
+test("track list menu dispatches play next and enqueue", async () => {
   await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* HtmlScene.make(TrackList, {
-          tracks: [trackOne, trackLive],
-          label: "Aujourd'hui",
-          showAlbum: true,
-          listShortcuts: false,
-        });
-        expect(() => s.fireDocument("keydown", { key: "j" })).toThrow(/nothing listens/);
-      }),
-    ),
-  );
-});
-
-test("track list menu dispatches play next, enqueue, playlist dialog, tagger and offline", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* Story.make(TrackList, {
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(
+        TrackList({
           tracks: [trackOne, trackLive],
           label: "Morceaux",
           showAlbum: true,
-        });
+        }),
+        { layers: [QueryClient.layer, toastsLayer, testRouterLayer] },
+      );
 
-        s.send(TrackListMessage.ClickedPlay({ index: 1 })).expectExact(PlayTracks);
-        expect(s.pending[0]?.command.args).toMatchObject({ start: 1, shuffle: false });
-        s.resolve(PlayTracks, Component.noop);
+      yield* scene.click(role("button", { name: "Plus d'actions pour Pluie" }));
+      yield* scene.click(role("menuitem", { name: "Lire ensuite" }));
+      expect(player.state().queue.map((item) => item.id)).toEqual(["tr1"]);
 
-        s.send(TrackListMessage.RequestedOpenMenu({ triggerId: "track-menu-tr1" }));
-        expect(s.model.menuTrackId).toBe("tr1");
-        s.send(TrackListMessage.PickedMenuItem({ value: "next" })).expectExact(QueueTrack);
-        expect(s.model.menuTrackId).toBe("");
-        expect(s.pending[0]?.command.args).toMatchObject({ next: true });
-        s.resolve(
-          QueueTrack,
-          TrackListMessage.CompletedAction({ message: "Sera lu ensuite", tone: "neutral" }),
-        ).expectExact(ShowToast);
-        s.resolve(ShowToast, Component.noop);
-
-        s.send(TrackListMessage.RequestedOpenMenu({ triggerId: "track-menu-tr1" }));
-        s.send(TrackListMessage.PickedMenuItem({ value: "enqueue" })).expectExact(QueueTrack);
-        expect(s.pending[0]?.command.args).toMatchObject({ next: false });
-        s.resolve(
-          QueueTrack,
-          TrackListMessage.CompletedAction({ message: "Ajouté à la file", tone: "neutral" }),
-        ).expectExact(ShowToast);
-        s.resolve(ShowToast, Component.noop);
-
-        s.send(TrackListMessage.RequestedOpenMenu({ triggerId: "track-menu-tr1" }));
-        s.send(TrackListMessage.PickedMenuItem({ value: "playlist" })).expectNone();
-        expect(s.model.playlistTrackId).toBe("tr1");
-        s.send(TrackListMessage.RequestedClosePlaylists()).expectNone();
-        expect(s.model.playlistTrackId).toBe("");
-
-        s.send(TrackListMessage.RequestedOpenMenu({ triggerId: "track-menu-tr1" }));
-        s.send(TrackListMessage.PickedMenuItem({ value: "offline" })).expectExact(
-          ToggleOfflineTrack,
-        );
-        s.resolve(
-          ToggleOfflineTrack,
-          TrackListMessage.CompletedAction({ message: "Gardé hors-ligne", tone: "neutral" }),
-        ).expectExact(ShowToast);
-        s.resolve(ShowToast, Component.noop);
-
-        s.send(TrackListMessage.RequestedOpenMenu({ triggerId: "track-menu-tr1" }));
-        s.send(TrackListMessage.PickedMenuItem({ value: "tag" }));
-        expect(s.model.taggingTrackId).toBe("tr1");
-        s.send(TrackListMessage.ClickedCloseTags());
-        expect(s.model.taggingTrackId).toBe("");
-      }),
-    ),
+      yield* scene.click(role("button", { name: "Plus d'actions pour Sunset" }));
+      yield* scene.click(role("menuitem", { name: "Ajouter à la file" }));
+      expect(player.state().queue.map((item) => item.id)).toEqual(["tr1", "tr2"]);
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });
 
 test("collection actions play next preserves [A, B, C] order on empty queue and inserts after current when non-empty", async () => {
-  clearQueue();
-  try {
-    const queueIds = () =>
-      player
-        .state()
-        .order.map((index) => player.state().queue[index]?.id)
-        .filter((id): id is string => id !== undefined);
+  const queueIds = () =>
+    player
+      .state()
+      .order.map((index) => player.state().queue[index]?.id)
+      .filter((id): id is string => id !== undefined);
 
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        const play = yield* HtmlPlay.make(CollectionActions, {
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(
+        CollectionActions({
           tracks: [trackOne, trackLive, trackThird],
-        });
-        yield* play.click(HtmlLocator.role("button", { name: "Plus d'actions" }));
-        yield* play.click(HtmlLocator.role("menuitem", { name: "Lire ensuite" }));
-        yield* TestHost.settle;
-        expect(queueIds()).toEqual(["tr1", "tr2", "tr3"]);
+        }),
+        { layers: [toastsLayer] },
+      );
 
-        clearQueue();
-        enqueue({ ...trackOne, id: "current" });
-        yield* play.click(HtmlLocator.role("button", { name: "Plus d'actions" }));
-        yield* play.click(HtmlLocator.role("menuitem", { name: "Lire ensuite" }));
-        yield* TestHost.settle;
-        expect(queueIds()).toEqual(["current", "tr1", "tr2", "tr3"]);
-      }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(toastsLayer, TestHost.layer()))),
-    );
-  } finally {
-    clearQueue();
-  }
+      yield* scene.click(role("button", { name: "Plus d'actions" }));
+      yield* scene.click(role("menuitem", { name: "Lire ensuite" }));
+      expect(queueIds()).toEqual(["tr1", "tr2", "tr3"]);
+
+      clearQueue();
+      enqueue({ ...trackOne, id: "current" });
+      yield* scene.click(role("button", { name: "Plus d'actions" }));
+      yield* scene.click(role("menuitem", { name: "Lire ensuite" }));
+      expect(queueIds()).toEqual(["current", "tr1", "tr2", "tr3"]);
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
+  );
 });

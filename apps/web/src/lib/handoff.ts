@@ -12,17 +12,16 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { api } from "./client.ts";
 import {
-  claimingOfferIdOfSnapshot,
+  claimingOfferIdOfWorkflow,
   DEFAULT_OFFER_EXPIRY_MS,
   HandoffEffects,
-  HandoffEvents,
   HandoffStreamError,
-  noticeOfSnapshot,
-  phaseOfSnapshot,
-  startHandoffMachine,
-  type HandoffEvent,
+  noticeOfWorkflow,
+  phaseOfWorkflow,
+  startHandoffConnectionMachine,
+  startHandoffWorkflowMachine,
   type HandoffMachinePhase,
-  type HandoffSnapshot,
+  type HandoffWorkflowSnapshot,
 } from "./handoff-machine.ts";
 import { startBrowserMachine } from "./machine-runtime.ts";
 import {
@@ -176,35 +175,42 @@ const applyGrantedOnce = async (granted: PlaybackGranted): Promise<void> => {
     positionMs: granted.snapshot.positionMs,
     wasPlaying: granted.snapshot.wasPlaying,
   });
-  dispatchPhase(HandoffEvents.ClaimGranted(), () => ({
-    remoteOfferId: null,
-    remoteDestinationName: null,
-    lastNotice: "granted",
-    error: null,
-  }));
+  dispatchPhase(
+    () => workflowHost.send.ClaimGranted(),
+    () => ({
+      remoteOfferId: null,
+      remoteDestinationName: null,
+      lastNotice: "granted",
+      error: null,
+    }),
+  );
 };
 
 const checkSourceOffer = async (offerId: string): Promise<void> => {
   const currentProof = sessionData.proof;
-  if (currentProof === null || phaseOfSnapshot(machineHost.state()) === "confirming") return;
+  if (currentProof === null || phaseOfWorkflow(workflowHost.state()) === "confirming") return;
   try {
     const status = await api.library.playback.getOffer(currentProof, offerId);
     if (status.state === "offered") return;
     if (status.state === "expired") {
       sessionData.capturedForRequest = null;
-      dispatchPhase(HandoffEvents.OfferExpired(), () => ({
-        activeOffer: null,
-        lastNotice: "expired",
-      }));
+      dispatchPhase(
+        () => workflowHost.send.OfferExpired(),
+        () => ({
+          activeOffer: null,
+          lastNotice: "expired",
+        }),
+      );
       return;
     }
     if (status.state === "granted") {
       sessionData.capturedForRequest = null;
       dispatchPhase(
-        HandoffEvents.ConfirmSucceeded({
-          offerId: status.offerId,
-          destinationName: status.destinationName,
-        }),
+        () =>
+          workflowHost.send.ConfirmSucceeded({
+            offerId: status.offerId,
+            destinationName: status.destinationName,
+          }),
         () => ({
           activeOffer: null,
           remoteOfferId: status.offerId,
@@ -214,7 +220,11 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
       );
       return;
     }
-    if (!dispatchPhase(HandoffEvents.ConfirmStarted({ offerId, requestId: status.requestId }))) {
+    if (
+      !dispatchPhase(() =>
+        workflowHost.send.ConfirmStarted({ offerId, requestId: status.requestId }),
+      )
+    ) {
       return;
     }
     const requestKey = `${offerId}:${status.requestId}`;
@@ -223,10 +233,13 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
         ? sessionData.capturedForRequest.snapshot
         : stopForHandoff();
     if (snapshot === null) {
-      dispatchPhase(HandoffEvents.ConfirmFailedTerminal(), () => ({
-        activeOffer: null,
-        error: "empty_queue",
-      }));
+      dispatchPhase(
+        () => workflowHost.send.ConfirmFailedTerminal(),
+        () => ({
+          activeOffer: null,
+          error: "empty_queue",
+        }),
+      );
       return;
     }
     sessionData.capturedForRequest = { key: requestKey, snapshot };
@@ -246,10 +259,11 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
     });
     sessionData.capturedForRequest = null;
     dispatchPhase(
-      HandoffEvents.ConfirmSucceeded({
-        offerId: granted.offerId,
-        destinationName: granted.destinationName,
-      }),
+      () =>
+        workflowHost.send.ConfirmSucceeded({
+          offerId: granted.offerId,
+          destinationName: granted.destinationName,
+        }),
       () => ({
         activeOffer: null,
         remoteOfferId: granted.offerId,
@@ -266,11 +280,11 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
       sessionData.capturedForRequest = null;
     }
     const message = err instanceof Error ? err.message : "handoff_failed";
-    const failEvent = terminal
-      ? HandoffEvents.ConfirmFailedTerminal()
-      : HandoffEvents.ConfirmFailedTransient();
+    const sendFail = terminal
+      ? () => workflowHost.send.ConfirmFailedTerminal()
+      : () => workflowHost.send.ConfirmFailedTransient();
     if (
-      !dispatchPhase(failEvent, (state) => ({
+      !dispatchPhase(sendFail, (state) => ({
         activeOffer: terminal ? null : state.activeOffer,
         error: message,
       }))
@@ -294,9 +308,12 @@ const checkDestinationClaim = async (offerId: string): Promise<void> => {
       return;
     }
     if (status.state === "expired") {
-      dispatchPhase(HandoffEvents.OfferExpired(), () => ({
-        lastNotice: "expired",
-      }));
+      dispatchPhase(
+        () => workflowHost.send.OfferExpired(),
+        () => ({
+          lastNotice: "expired",
+        }),
+      );
     }
   } catch {
     // Ignore transient poll errors while waiting for source confirmation
@@ -308,7 +325,7 @@ const handleSseFrame = (frame: SseFrame): void => {
     if (frame.event === "offer.updated") {
       const parsed = Schema.decodeUnknownSync(Schema.fromJsonString(OfferUpdatedEvent))(frame.data);
       const state = read();
-      const claimingOfferId = claimingOfferIdOfSnapshot(machineHost.state());
+      const claimingOfferId = claimingOfferIdOfWorkflow(workflowHost.state());
       if (
         parsed.state === "pending" &&
         state.activeOffer !== null &&
@@ -348,19 +365,23 @@ const runSseSession = (proof: string): Effect.Effect<void, HandoffStreamError> =
   });
 };
 
-const machineHost = startBrowserMachine(
-  startHandoffMachine().pipe(
-    Effect.provideService(HandoffEffects, {
-      runEventStream: runSseSession,
-      pollSourceOffer: (offerId) => Effect.promise(() => checkSourceOffer(offerId)),
-      pollDestinationClaim: (offerId) => Effect.promise(() => checkDestinationClaim(offerId)),
-    }),
-  ),
+const handoffEffects = {
+  runEventStream: runSseSession,
+  pollSourceOffer: (offerId: string) => Effect.promise(() => checkSourceOffer(offerId)),
+  pollDestinationClaim: (offerId: string) => Effect.promise(() => checkDestinationClaim(offerId)),
+};
+
+const connectionHost = startBrowserMachine(
+  startHandoffConnectionMachine().pipe(Effect.provideService(HandoffEffects, handoffEffects)),
 );
 
-const syncFromSnapshot = (snapshot: HandoffSnapshot): void => {
-  const nextPhase = phaseOfSnapshot(snapshot);
-  const notice = noticeOfSnapshot(snapshot);
+const workflowHost = startBrowserMachine(
+  startHandoffWorkflowMachine().pipe(Effect.provideService(HandoffEffects, handoffEffects)),
+);
+
+const syncFromSnapshot = (snapshot: HandoffWorkflowSnapshot): void => {
+  const nextPhase = phaseOfWorkflow(snapshot);
+  const notice = noticeOfWorkflow(snapshot);
   write((state) => {
     if (state.phase === nextPhase && (notice === null || state.lastNotice === notice)) {
       return state;
@@ -374,15 +395,17 @@ const syncFromSnapshot = (snapshot: HandoffSnapshot): void => {
   });
 };
 
-machineHost.subscribe(syncFromSnapshot);
+workflowHost.subscribe(syncFromSnapshot);
 
 const dispatchPhase = (
-  event: HandoffEvent,
+  send: () => void,
   patch?: (state: HandoffState) => Partial<HandoffState>,
 ): boolean => {
-  const changed = machineHost.send(event);
-  if (!changed) return false;
-  const nextPhase = phaseOfSnapshot(machineHost.state());
+  const before = workflowHost.state();
+  send();
+  const after = workflowHost.state();
+  if (Object.is(before, after)) return false;
+  const nextPhase = phaseOfWorkflow(after);
   write((state) => ({
     ...state,
     ...(patch === undefined ? {} : patch(state)),
@@ -406,7 +429,7 @@ export const ensureRegistered = async (preferredName?: string): Promise<string |
         playerName: chosenName,
         error: null,
       }));
-      machineHost.send(HandoffEvents.ConnectionStarted({ proof: registration.proof }));
+      connectionHost.send.ConnectionStarted({ proof: registration.proof });
       return registration.proof;
     })
     .catch((err) => {
@@ -446,10 +469,11 @@ export const publishOffer = async (): Promise<PlaybackOffered | null> => {
   try {
     const offer = await api.library.playback.createOffer(currentProof);
     dispatchPhase(
-      HandoffEvents.OfferPublished({
-        offerId: offer.offerId,
-        expiresAfterMs: offerExpiryMsOf(offer),
-      }),
+      () =>
+        workflowHost.send.OfferPublished({
+          offerId: offer.offerId,
+          expiresAfterMs: offerExpiryMsOf(offer),
+        }),
       () => ({
         activeOffer: offer,
         remoteOfferId: null,
@@ -473,10 +497,13 @@ export const claimOffer = async (offer: PlaybackOffered): Promise<void> => {
   if (currentProof === null) return;
   try {
     if (
-      !dispatchPhase(HandoffEvents.ClaimStarted({ offerId: offer.offerId }), () => ({
-        error: null,
-        lastNotice: null,
-      }))
+      !dispatchPhase(
+        () => workflowHost.send.ClaimStarted({ offerId: offer.offerId }),
+        () => ({
+          error: null,
+          lastNotice: null,
+        }),
+      )
     ) {
       return;
     }
@@ -492,13 +519,19 @@ export const claimOffer = async (offer: PlaybackOffered): Promise<void> => {
       return;
     }
     if (result.state === "expired") {
-      dispatchPhase(HandoffEvents.OfferExpired(), () => ({ lastNotice: "expired" }));
+      dispatchPhase(
+        () => workflowHost.send.OfferExpired(),
+        () => ({ lastNotice: "expired" }),
+      );
       void refreshOffers();
     }
   } catch (err) {
-    dispatchPhase(HandoffEvents.ClaimFailed(), () => ({
-      error: err instanceof Error ? err.message : "claim_failed",
-    }));
+    dispatchPhase(
+      () => workflowHost.send.ClaimFailed(),
+      () => ({
+        error: err instanceof Error ? err.message : "claim_failed",
+      }),
+    );
     void refreshOffers();
   }
 };
@@ -530,15 +563,19 @@ export const sendRemoteCommand = async (
 };
 
 export const exitRemoteMode = (): void => {
-  dispatchPhase(HandoffEvents.RemoteExited(), () => ({
-    remoteOfferId: null,
-    remoteDestinationName: null,
-    lastNotice: null,
-  }));
+  dispatchPhase(
+    () => workflowHost.send.RemoteExited(),
+    () => ({
+      remoteOfferId: null,
+      remoteDestinationName: null,
+      lastNotice: null,
+    }),
+  );
 };
 
 export const resetHandoff = (): void => {
-  machineHost.send(HandoffEvents.Reset());
+  connectionHost.send.Reset();
+  workflowHost.send.Reset();
   sessionData.proof = null;
   sessionData.registerPromise = null;
   sessionData.capturedForRequest = null;

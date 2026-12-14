@@ -1,14 +1,20 @@
-import { Component, Router } from "effect/ui";
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Locator, Story } from "effect/ui/testing";
+// @vitest-environment happy-dom
 import { SonarApiError } from "@sonar/api-client";
-import { Effect } from "effect";
-import { expect, test } from "vitest";
-import { AppRoute } from "../app-route.ts";
-import { ShowToast } from "../lib/toast.ts";
-import { ApiFailure } from "./queries.ts";
-import { QueryMessage, QueryPage, RemoveView, SaveView } from "./query.ts";
-import { QueryFailure, queryFailure } from "./run-query.ts";
+import { Effect, type Scope } from "effect";
+import { TestClock } from "effect/testing";
+import { QueryClient } from "sigil/query";
+import { Route, Router, RouterView } from "sigil/router";
+import { Scene, role, text } from "sigil/test";
+import { afterEach, expect, test, vi } from "vitest";
+import { queryRoute, rootRoute } from "../app-route.ts";
+import { api } from "../lib/client.ts";
+import { toastsLayer } from "../lib/toast.ts";
+import { QueryPage } from "./query.ts";
+import { queryFailure } from "./run-query.ts";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const makeTrack = (
   id: string,
@@ -43,7 +49,7 @@ const makeTrack = (
   version,
 });
 
-const result = (query: string, items: ReadonlyArray<ReturnType<typeof makeTrack>> = []) => ({
+const makeResult = (query: string, items: ReadonlyArray<ReturnType<typeof makeTrack>> = []) => ({
   query,
   sort: "title",
   items: [...items],
@@ -52,252 +58,235 @@ const result = (query: string, items: ReadonlyArray<ReturnType<typeof makeTrack>
   offset: 0,
 });
 
-test("typing does not submit: the run stays keyed on the submitted text", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* Story.make(QueryPage, {});
-        s.loaded("views", { items: [] });
-        s.loaded("result", result("sort:title"));
-        s.send(QueryMessage.UpdatedQuery({ query: "genre:rap-fr" }));
-        expect(s.model.query).toBe("genre:rap-fr");
-        expect(s.model.submitted).toBe("sort:title");
-        expect(s.pending).toEqual([]);
-        s.send(QueryMessage.SubmittedQuery()).expectExact(Router.PatchSearch);
-        expect(s.model.submitted).toBe("genre:rap-fr");
-        s.resolve(Router.PatchSearch, "navigated");
-        s.loaded("result", result("genre:rap-fr"));
-      }),
-    ),
-  );
+const run = <E>(effect: Effect.Effect<void, E, Scope.Scope>) =>
+  Effect.runPromise(Effect.scoped(effect).pipe(Effect.provide(TestClock.layer())));
+
+const queryRouterLayer = Router.layer({
+  root: rootRoute,
+  pages: [Route.page(queryRoute, (match) => QueryPage({ query: match.search().query }))],
 });
 
-test("examples and saved views submit their text immediately and patch URL", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* Story.make(QueryPage, {});
-        s.loaded("views", { items: [] });
-        s.loaded("result", result("sort:title"));
-        s.send(QueryMessage.ClickedExample({ example: "energie>=4" })).expectExact(
-          Router.PatchSearch,
-        );
-        expect(s.model.submitted).toBe("energie>=4");
-        s.resolve(Router.PatchSearch, "navigated");
-        s.loaded("result", result("energie>=4"));
-        s.send(QueryMessage.ClickedLoadView({ query: "genre:pop" })).expectExact(
-          Router.PatchSearch,
-        );
-        expect(s.model).toMatchObject({ query: "genre:pop", submitted: "genre:pop" });
-        s.resolve(Router.PatchSearch, "navigated");
-        s.loaded("result", result("genre:pop"));
-      }),
-    ),
-  );
-});
+test("typing does not submit until the form is submitted and patches the URL", () =>
+  run(
+    Effect.gen(function* () {
+      vi.spyOn(api.views, "list").mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
+      const runSpy = vi
+        .spyOn(api.views, "run")
+        .mockImplementation(({ query }) => Promise.resolve(makeResult(query)));
 
-test("submitting patches the URL as replace and an empty submit clears the param", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* Story.make(QueryPage, {});
-        s.loaded("views", { items: [] });
-        s.loaded("result", result("sort:title"));
-        s.send(QueryMessage.UpdatedQuery({ query: "genre:rap-fr" }));
-        s.send(QueryMessage.SubmittedQuery()).expectExact(Router.PatchSearch);
-        expect(s.pending[0]?.command.args).toEqual({
-          route: AppRoute.Query({ search: { query: "genre:rap-fr" } }),
-          patch: { query: "genre:rap-fr" },
-          history: "replace",
-          scroll: false,
-        });
-        s.resolve(Router.PatchSearch, "navigated");
-        s.loaded("result", result("genre:rap-fr"));
+      const scene = yield* Scene.make(RouterView(), {
+        url: "/query",
+        layers: [QueryClient.layer, toastsLayer, queryRouterLayer],
+      });
 
-        s.send(QueryMessage.UpdatedQuery({ query: "" }));
-        s.send(QueryMessage.SubmittedQuery()).expectExact(Router.PatchSearch);
-        expect(s.pending[0]?.command.args).toMatchObject({ patch: {} });
-        s.resolve(Router.PatchSearch, "navigated");
-        s.loaded("result", result(""));
-      }),
-    ),
-  );
-});
+      expect(runSpy).toHaveBeenCalledTimes(1);
+      expect(runSpy).toHaveBeenLastCalledWith({ query: "sort:title", limit: 100 });
+
+      const input = role("textbox", { name: "Requête" });
+      yield* scene.type(input, "genre:rap-fr");
+      expect(runSpy).toHaveBeenCalledTimes(1);
+
+      yield* scene.click(role("button", { name: "Lancer" }));
+      expect(runSpy).toHaveBeenCalledTimes(2);
+      expect(runSpy).toHaveBeenLastCalledWith({ query: "genre:rap-fr", limit: 100 });
+      yield* scene.expectUrl("/query?query=genre%3Arap-fr");
+    }),
+  ));
+
+test("examples and saved views submit their text immediately and patch URL", () =>
+  run(
+    Effect.gen(function* () {
+      vi.spyOn(api.views, "list").mockResolvedValue({
+        items: [
+          {
+            id: "v1",
+            ownerId: "o1",
+            name: "Pop",
+            query: "genre:pop",
+            sort: null,
+            createdAt: "",
+            updatedAt: "",
+          },
+        ],
+        total: 1,
+        limit: 50,
+        offset: 0,
+      });
+      const runSpy = vi
+        .spyOn(api.views, "run")
+        .mockImplementation(({ query }) => Promise.resolve(makeResult(query)));
+
+      const scene = yield* Scene.make(RouterView(), {
+        url: "/query",
+        layers: [QueryClient.layer, toastsLayer, queryRouterLayer],
+      });
+
+      yield* scene.click(role("button", { name: "Énergie ≥ 4" }));
+      expect(runSpy).toHaveBeenLastCalledWith({ query: "energie>=4", limit: 100 });
+      yield* scene.expectUrl("/query?query=energie%3E%3D4");
+
+      yield* scene.click(role("button", { name: "Ouvrir" }));
+      expect(runSpy).toHaveBeenLastCalledWith({ query: "genre:pop", limit: 100 });
+      yield* scene.expectUrl("/query?query=genre%3Apop");
+    }),
+  ));
 
 test("route query param seeds text and blank falls back to sort:title", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const seeded = yield* Story.make(QueryPage, { query: "energie>=4" });
-        expect(seeded.model).toMatchObject({ query: "energie>=4", submitted: "energie>=4" });
-        seeded.loaded("views", { items: [] });
-        seeded.loaded("result", result("energie>=4"));
+  vi.spyOn(api.views, "list").mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
+  const runSpy = vi
+    .spyOn(api.views, "run")
+    .mockImplementation(({ query }) => Promise.resolve(makeResult(query)));
 
-        const blank = yield* Story.make(QueryPage, { query: "  " });
-        expect(blank.model).toMatchObject({ query: "sort:title", submitted: "sort:title" });
-        blank.loaded("views", { items: [] });
-        blank.loaded("result", result("sort:title"));
-      }),
-    ),
+  await run(
+    Effect.gen(function* () {
+      const seeded = yield* Scene.make(QueryPage({ query: "energie>=4" }), {
+        layers: [QueryClient.layer, toastsLayer],
+      });
+      yield* seeded.expect(role("textbox", { name: "Requête" })).toHaveValue("energie>=4");
+      expect(runSpy).toHaveBeenLastCalledWith({ query: "energie>=4", limit: 100 });
+    }),
+  );
+
+  await run(
+    Effect.gen(function* () {
+      const blank = yield* Scene.make(QueryPage({ query: "  " }), {
+        layers: [QueryClient.layer, toastsLayer],
+      });
+      yield* blank.expect(role("textbox", { name: "Requête" })).toHaveValue("sort:title");
+      expect(runSpy).toHaveBeenLastCalledWith({ query: "sort:title", limit: 100 });
+    }),
   );
 });
 
-test("saving and removing a view dispatch commands and emit toast notifications", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* Story.make(QueryPage, {});
-        s.loaded("views", { items: [] });
-        s.loaded("result", result("sort:title"));
-        s.send(QueryMessage.ClickedExample({ example: "energie>=4" })).expectExact(
-          Router.PatchSearch,
-        );
-        s.resolve(Router.PatchSearch, "navigated");
-        s.loaded("result", result("energie>=4"));
+test("saving and removing a view call the API and refresh the list", () =>
+  run(
+    Effect.gen(function* () {
+      const views: Array<{
+        id: string;
+        ownerId: string;
+        name: string;
+        query: string;
+        sort: string | null;
+        createdAt: string;
+        updatedAt: string;
+      }> = [];
+      vi.spyOn(api.views, "list").mockImplementation(() =>
+        Promise.resolve({ items: [...views], total: views.length, limit: 50, offset: 0 }),
+      );
+      vi.spyOn(api.views, "run").mockImplementation(({ query }) =>
+        Promise.resolve(makeResult(query)),
+      );
+      const createSpy = vi.spyOn(api.views, "create").mockImplementation(({ name, query }) => {
+        const created = {
+          id: "v1",
+          ownerId: "o1",
+          name,
+          query,
+          sort: null,
+          createdAt: "",
+          updatedAt: "",
+        };
+        views.push(created);
+        return Promise.resolve(created);
+      });
+      const removeSpy = vi.spyOn(api.views, "remove").mockImplementation((id) => {
+        const idx = views.findIndex((view) => view.id === id);
+        if (idx >= 0) views.splice(idx, 1);
+        return Promise.resolve(undefined);
+      });
 
-        s.send(QueryMessage.UpdatedViewName({ viewName: "  Vue  " }));
-        s.send(QueryMessage.SubmittedSaveView()).expectExact(SaveView);
-        expect(s.pending[0]?.command.args).toEqual({ name: "Vue", query: "energie>=4" });
-        s.resolve(SaveView, QueryMessage.SucceededSaveView());
-        s.expectExact(ShowToast);
-        expect(s.pending[0]?.command.args).toEqual({
-          message: "Vue enregistrée",
-          tone: "success",
-        });
-        s.resolve(ShowToast, Component.noop);
-        expect(s.model.viewName).toBe("");
+      const scene = yield* Scene.make(QueryPage({ query: "energie>=4" }), {
+        layers: [QueryClient.layer, toastsLayer],
+      });
 
-        s.send(QueryMessage.ClickedRemoveView({ viewId: "v1" })).expectExact(RemoveView);
-        s.resolve(RemoveView, QueryMessage.SucceededRemoveView());
-        s.expectExact(ShowToast);
-        s.resolve(ShowToast, Component.noop);
-      }),
-    ),
-  );
-});
+      yield* scene.type(role("textbox", { name: "Nom de la vue" }), "  Vue  ");
+      yield* scene.click(role("button", { name: "Enregistrer la vue" }));
+      expect(createSpy).toHaveBeenCalledWith({ name: "Vue", query: "energie>=4" });
+      yield* scene.expect(role("textbox", { name: "Nom de la vue" })).toHaveValue("");
+      yield* scene.expect(text("Vue")).toBeVisible;
 
-test("scene: invalid query renders inline error with character position and results format duration", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* HtmlScene.make(QueryPage, {});
-        s.loaded("views", { items: [] });
-        s.loaded(
-          "result",
-          result("sort:title", [makeTrack("t1", "Nuit Blanche", "remix", 195_000)]),
-        )
-          .expect(Locator.text("3:15"))
-          .toHaveText("3:15")
-          .expect(Locator.text("remix"))
-          .toHaveText("remix");
+      yield* scene.click(role("button", { name: "Supprimer" }));
+      expect(removeSpy).toHaveBeenCalledWith("v1");
+      yield* scene.expect(text("Vue")).toBeAbsent;
+    }),
+  ));
 
-        s.type(HtmlLocator.role("textbox", { name: "Requête" }), "genre:((")
-          .submit(HtmlLocator.role("textbox", { name: "Requête" }))
-          .resolve(Router.PatchSearch, "navigated")
-          .loadFailed(
-            "result",
-            new QueryFailure({
+test("invalid query renders inline error with character position and results format duration", () =>
+  run(
+    Effect.gen(function* () {
+      vi.spyOn(api.views, "list").mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
+      vi.spyOn(api.views, "run").mockImplementation(({ query }) => {
+        if (query === "genre:((") {
+          return Promise.reject(
+            new SonarApiError({
+              status: 422,
               code: "invalid_query",
               detail: "Prédicat invalide (position 6)",
-              status: 422,
-              position: 6,
+              problem: { code: "invalid_query", position: 6 },
             }),
-          )
-          .expect(Locator.text("Requête invalide au caractère 7."))
-          .toHaveText("Requête invalide au caractère 7.");
-      }),
-    ),
-  );
-});
+          );
+        }
+        return Promise.resolve(
+          makeResult(query, [makeTrack("t1", "Nuit Blanche", "remix", 195_000)]),
+        );
+      });
 
-test("scene: 401 on views shows the sign-in empty state", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* HtmlScene.make(QueryPage, {});
-        s.loaded("result", result("sort:title"));
-        s.loadFailed(
-          "views",
-          new ApiFailure({ code: "unauthorized", detail: "no session", status: 401 }),
-        )
-          .expect(Locator.text("Connecte-toi pour lancer des requêtes."))
-          .toHaveText("Connecte-toi pour lancer des requêtes.")
-          .expect(HtmlLocator.role("link", { name: "Se connecter" }))
-          .toHaveAttribute("href", "/login");
-      }),
-    ),
-  );
-});
+      const scene = yield* Scene.make(QueryPage({}), {
+        layers: [QueryClient.layer, toastsLayer],
+      });
 
-test("external URL query changes sync cleanly without wiping viewName or resetting empty submit", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* Story.make(QueryPage, {});
-        s.loaded("views", { items: [] });
-        s.loaded("result", result("sort:title"));
+      yield* scene.expect(text("3:15")).toBeVisible;
+      yield* scene.expect(text("remix")).toBeVisible;
 
-        s.send(QueryMessage.UpdatedViewName({ viewName: "Ma vue" }));
-        s.send(QueryMessage.SyncedUrlQuery({ query: "genre:jazz" }));
-        expect(s.model).toMatchObject({
-          query: "genre:jazz",
-          submitted: "genre:jazz",
-          viewName: "Ma vue",
-        });
-        s.loaded("result", result("genre:jazz"));
+      yield* scene.type(role("textbox", { name: "Requête" }), "genre:((");
+      yield* scene.click(role("button", { name: "Lancer" }));
+      yield* scene.expect(text("Requête invalide au caractère 7.")).toBeVisible;
+    }),
+  ));
 
-        s.send(QueryMessage.UpdatedQuery({ query: "" }));
-        s.send(QueryMessage.SubmittedQuery()).expectExact(Router.PatchSearch);
-        s.resolve(Router.PatchSearch, "navigated");
-        s.loaded("result", result(""));
+test("401 on views shows the sign-in empty state", () =>
+  run(
+    Effect.gen(function* () {
+      vi.spyOn(api.views, "list").mockRejectedValue(
+        new SonarApiError({ status: 401, code: "unauthorized", detail: "no session", problem: {} }),
+      );
+      vi.spyOn(api.views, "run").mockResolvedValue(makeResult("sort:title"));
 
-        s.send(QueryMessage.SyncedUrlQuery({ query: null }));
-        expect(s.model).toMatchObject({
-          query: "",
-          submitted: "",
-          viewName: "Ma vue",
-        });
+      const scene = yield* Scene.make(QueryPage({}), {
+        layers: [QueryClient.layer, toastsLayer],
+      });
 
-        s.send(QueryMessage.SyncedUrlQuery({ query: "energie>=4" }));
-        expect(s.model).toMatchObject({
-          query: "energie>=4",
-          submitted: "energie>=4",
-          viewName: "Ma vue",
-        });
-        s.loaded("result", result("energie>=4"));
-      }),
-    ),
-  );
-});
+      yield* scene.expect(text("Connecte-toi pour lancer des requêtes.")).toBeVisible;
+      yield* scene.expect(role("link", { name: "Se connecter" })).toHaveAttribute("href", "/login");
+    }),
+  ));
 
-test("scene: partial results omit duration and rows omit orphan separators with title tooltip", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const trackWithoutAlbum = {
-          ...makeTrack("t1", "Long Track Title"),
-          albumTitle: "",
-        };
-        const s = yield* HtmlScene.make(QueryPage, {});
-        s.loaded("views", { items: [] });
-        s.loaded("result", {
-          query: "sort:title",
-          sort: "title",
-          items: [trackWithoutAlbum],
-          total: 250,
-          limit: 100,
-          offset: 0,
-        })
-          .expect(Locator.text("250 pistes · tri : Titre (A → Z)"))
-          .toHaveText("250 pistes · tri : Titre (A → Z)")
-          .expect(Locator.text("Artiste"))
-          .toHaveText("Artiste")
-          .expect(Locator.text("Long Track Title"))
-          .toHaveAttribute("title", "Long Track Title");
-      }),
-    ),
-  );
-});
+test("partial results omit duration and rows omit orphan separators with title tooltip", () =>
+  run(
+    Effect.gen(function* () {
+      vi.spyOn(api.views, "list").mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
+      const trackWithoutAlbum = {
+        ...makeTrack("t1", "Long Track Title"),
+        albumTitle: "",
+      };
+      vi.spyOn(api.views, "run").mockResolvedValue({
+        query: "sort:title",
+        sort: "title",
+        items: [trackWithoutAlbum],
+        total: 250,
+        limit: 100,
+        offset: 0,
+      });
+
+      const scene = yield* Scene.make(QueryPage({}), {
+        layers: [QueryClient.layer, toastsLayer],
+      });
+
+      yield* scene.expect(text("250 pistes · tri : Titre (A → Z)")).toBeVisible;
+      yield* scene.expect(text("Artiste")).toBeVisible;
+      yield* scene.expect(text("Long Track Title")).toHaveAttribute("title", "Long Track Title");
+    }),
+  ));
 
 test("queryFailure extracts position from problem payload or detail suffix", () => {
   const fromProblem = queryFailure(

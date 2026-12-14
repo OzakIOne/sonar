@@ -1,16 +1,16 @@
-import { Command, Component, Query, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
+import { Effect } from "effect";
+import { h } from "sigil/dom";
+import { Show, component } from "sigil/render";
+import { computed, fromStream } from "sigil/signal";
+import { css } from "../design.ts";
 import { buildSvgEqGeometry } from "../lib/equalizer-curve.ts";
 import {
   BUILTIN_EQUALIZER_PRESETS,
   EQUALIZER_FREQUENCIES,
   EQUALIZER_MAX_DB,
   EQUALIZER_MIN_DB,
-  EqualizerPresetName,
-  EqualizerStateSchema,
+  type EqualizerPresetName,
   detectEqualizerPreset,
   formatFrequency,
   formatGainDb,
@@ -23,6 +23,7 @@ import {
   setEqualizerBand,
   setEqualizerEnabled,
 } from "../lib/player.ts";
+import { ui } from "./page-kit.ts";
 
 const t = createTranslator("fr");
 
@@ -30,46 +31,73 @@ const EQ_PLOT_HEIGHT = 180;
 const EQ_PLOT_PADDING_Y = 12;
 const EQ_SVG_WIDTH = 1000;
 
-class CurrentEqualizer extends Query.StreamService<CurrentEqualizer>()(
-  "sonar/web/CurrentEqualizer",
-  {
-    success: EqualizerStateSchema,
-    idleTimeToLive: 0,
-  },
-) {}
-
-const ToggleEqualizer = Command.make(
-  "ToggleEqualizer",
-  { args: { enabled: Schema.Boolean } },
-  ({ enabled }) => Effect.sync(() => setEqualizerEnabled(enabled)).pipe(Effect.as(Component.noop)),
-);
-
-const SetEqualizerBandCommand = Command.make(
-  "SetEqualizerBand",
-  { args: { index: Schema.Number, gain: Schema.Number } },
-  ({ index, gain }) =>
-    Effect.sync(() => setEqualizerBand(index, gain)).pipe(Effect.as(Component.noop)),
-);
-
-const ApplyEqualizerPresetCommand = Command.make(
-  "ApplyEqualizerPreset",
-  { args: { preset: EqualizerPresetName } },
-  ({ preset }) =>
-    Effect.sync(() => {
-      if (preset !== "custom") applyEqualizerPreset(preset);
-    }).pipe(Effect.as(Component.noop)),
-);
-
-const ResetEqualizerCommand = Command.make("ResetEqualizer", {}, () =>
-  Effect.sync(() => resetEqualizer()).pipe(Effect.as(Component.noop)),
-);
-
-const Message = UiSchema.TaggedEnum({
-  ClickedToggle: { enabled: Schema.Boolean },
-  ChangedPreset: { preset: Schema.String },
-  ChangedBand: { index: Schema.Number, raw: Schema.String },
-  ClickedReset: {},
-});
+const styles = {
+  titleCol: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.5",
+  }),
+  inlineForm: css.class({
+    display: "flex",
+    alignItems: "center",
+    gap: "2",
+    flexWrap: "wrap",
+  }),
+  rack: css.class({
+    display: "flex",
+    gap: "2",
+    alignItems: "stretch",
+  }),
+  gutter: css.class({
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "space-between",
+    fontSize: "2xs",
+    color: "fgMuted",
+    paddingBlock: "2",
+  }),
+  board: css.class({
+    flex: "1",
+    display: "flex",
+    flexDirection: "column",
+    gap: "1",
+  }),
+  values: css.class({
+    display: "grid",
+    gridTemplateColumns: "repeat(10, 1fr)",
+    textAlign: "center",
+    fontSize: "2xs",
+    fontFamily: "mono",
+    color: "fgMuted",
+  }),
+  stage: css.class({
+    position: "relative",
+    height: "180px",
+  }),
+  svg: css.class({
+    width: "full",
+    height: "full",
+    display: "block",
+  }),
+  faders: css.class({
+    position: "absolute",
+    inset: "0",
+    display: "grid",
+    gridTemplateColumns: "repeat(10, 1fr)",
+  }),
+  fader: css.class({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+  }),
+  labels: css.class({
+    display: "grid",
+    gridTemplateColumns: "repeat(10, 1fr)",
+    textAlign: "center",
+    fontSize: "2xs",
+    color: "fgMuted",
+  }),
+};
 
 const presetLabel = (preset: typeof EqualizerPresetName.Type): string => {
   switch (preset) {
@@ -91,193 +119,183 @@ const presetLabel = (preset: typeof EqualizerPresetName.Type): string => {
 const isBuiltinPreset = (value: string): value is BuiltinEqualizerPreset =>
   BUILTIN_EQUALIZER_PRESETS.some((preset) => preset === value);
 
-export const SettingsEqualizer = Html.component({
-  name: "SettingsEqualizer",
-  model: Schema.Struct({}),
-  message: Message,
-  restore: false,
-  queries: { equalizer: { query: CurrentEqualizer, args: () => ({}) } },
-})
-  .make({
-    init: () => ({}),
-    update: {
-      ClickedToggle: ($, { enabled }) => $.run(ToggleEqualizer.make({ enabled: !enabled })),
-      ChangedPreset: ($, { preset }) =>
-        isBuiltinPreset(preset) ? $.run(ApplyEqualizerPresetCommand.make({ preset })) : $,
-      ChangedBand: ($, { index, raw }) => {
-        const gain = Number(raw);
-        if (!Number.isFinite(gain)) return $;
-        return $.run(SetEqualizerBandCommand.make({ index, gain }));
-      },
-      ClickedReset: ($) => $.run(ResetEqualizerCommand.make({})),
-    },
-    view: (h) => {
-      const state = AsyncResult.isSuccess(h.queries.equalizer)
-        ? h.queries.equalizer.value
-        : player.equalizer();
-      const preset = detectEqualizerPreset(state.bands);
-      const svgGeometry = buildSvgEqGeometry(state.bands, {
+export const SettingsEqualizer = component(() =>
+  Effect.gen(function* () {
+    const state = yield* fromStream(player.equalizerChanges(), player.equalizer());
+
+    const preset = computed(() => detectEqualizerPreset(state().bands));
+    const svgGeometry = computed(() =>
+      buildSvgEqGeometry(state().bands, {
         width: EQ_SVG_WIDTH,
         height: EQ_PLOT_HEIGHT,
         paddingY: EQ_PLOT_PADDING_Y,
-      });
+      }),
+    );
 
-      return h.section
-        .class("panel settings-subpanel")
-        .attr("aria-labelledby", "equalizer-title")
-        .children(
-          h.h3.attr("id", "equalizer-title").children(t("settings.equalizer.title")),
-          h.div.class("row").children(
-            h.div
-              .class("title")
-              .children(
-                h.span(t("settings.equalizer.hint")),
-                h.small
-                  .attr("role", "status")
-                  .children(
-                    state.enabled ? t("settings.equalizer.on") : t("settings.equalizer.off"),
-                  ),
-              ),
-            h.button
-              .class("btn btn-secondary btn-sm")
-              .attr("type", "button")
-              .on("click", Message.ClickedToggle({ enabled: state.enabled }))
-              .children(
-                state.enabled ? t("settings.equalizer.disable") : t("settings.equalizer.enable"),
-              ),
+    return h.section(
+      {
+        class: `panel settings-subpanel ${ui.card} ${ui.stack}`,
+        "aria-labelledby": "equalizer-title",
+      },
+      h.h3({ id: "equalizer-title" }, t("settings.equalizer.title")),
+      h.div(
+        { class: `row ${ui.rowBetween}` },
+        h.div(
+          { class: `title ${styles.titleCol}` },
+          h.span(t("settings.equalizer.hint")),
+          h.small({ class: ui.muted, role: "status" }, () =>
+            state().enabled ? t("settings.equalizer.on") : t("settings.equalizer.off"),
           ),
-          h.div.class("settings-eq-toolbar").children(
-            h.div.class("inline-form").children(
-              h.label.attr("for", "equalizer-preset").children(t("settings.equalizer.preset")),
-              h.select
-                .class("input")
-                .attr("id", "equalizer-preset")
-                .value(preset)
-                .on("change", ({ value }) => Message.ChangedPreset({ preset: value }))
-                .children(
-                  ...BUILTIN_EQUALIZER_PRESETS.map((name) =>
-                    h.option.attr("value", name).children(presetLabel(name)),
-                  ),
-                  preset === "custom" &&
-                    h.option.attr("value", "custom").children(presetLabel("custom")),
-                ),
-              h.button
-                .class("btn btn-ghost btn-sm")
-                .attr("type", "button")
-                .on("click", Message.ClickedReset())
-                .children(t("settings.equalizer.reset")),
+        ),
+        h.button(
+          {
+            class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+            type: "button",
+            onClick: () => setEqualizerEnabled(!state().enabled),
+          },
+          () =>
+            state().enabled ? t("settings.equalizer.disable") : t("settings.equalizer.enable"),
+        ),
+      ),
+      h.div(
+        { class: "settings-eq-toolbar" },
+        h.div(
+          { class: `inline-form ${styles.inlineForm}` },
+          h.label({ for: "equalizer-preset" }, t("settings.equalizer.preset")),
+          h.select(
+            {
+              class: `input ${ui.select}`,
+              id: "equalizer-preset",
+              value: preset,
+              onChange: (event) => {
+                const value = event.currentTarget.value;
+                if (isBuiltinPreset(value)) applyEqualizerPreset(value);
+              },
+            },
+            ...BUILTIN_EQUALIZER_PRESETS.map((name) =>
+              h.option({ value: name }, presetLabel(name)),
+            ),
+            Show({
+              when: () => preset() === "custom",
+              children: () => h.option({ value: "custom" }, presetLabel("custom")),
+            }),
+          ),
+          h.button(
+            {
+              class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+              type: "button",
+              onClick: () => resetEqualizer(),
+            },
+            t("settings.equalizer.reset"),
+          ),
+        ),
+      ),
+      h.div(
+        {
+          class: `settings-eq-rack ${styles.rack}`,
+          "data-disabled": () => (state().enabled ? undefined : "true"),
+          "data-renderer": "svg",
+        },
+        h.div(
+          { class: `settings-eq-gutter ${styles.gutter}`, "aria-hidden": "true" },
+          h.span("+12 dB"),
+          h.span("0 dB"),
+          h.span("-12 dB"),
+        ),
+        h.div(
+          { class: `settings-eq-board ${styles.board}` },
+          h.div(
+            { class: `settings-eq-values ${styles.values}` },
+            ...EQUALIZER_FREQUENCIES.map((_, index) =>
+              h.span({ class: "settings-eq-value" }, () => formatGainDb(state().bands[index] ?? 0)),
             ),
           ),
-          h.div
-            .class("settings-eq-rack")
-            .attr("data-disabled", state.enabled ? undefined : "true")
-            .attr("data-renderer", "svg")
-            .children(
-              h.div
-                .class("settings-eq-gutter")
-                .attr("aria-hidden", "true")
-                .children(h.span("+12 dB"), h.span("0 dB"), h.span("-12 dB")),
-              h.div.class("settings-eq-board").children(
-                h.div.class("settings-eq-values").children(
-                  ...EQUALIZER_FREQUENCIES.map((frequency, index) => {
-                    const gain = state.bands[index] ?? 0;
-                    return h.span
-                      .key(`val-${frequency}`)
-                      .class("settings-eq-value")
-                      .children(formatGainDb(gain));
+          h.div(
+            { class: `settings-eq-stage ${styles.stage}` },
+            () => {
+              const geom = svgGeometry();
+              return h.el(
+                "svg",
+                {
+                  class: `settings-eq-canvas settings-eq-svg ${styles.svg}`,
+                  "aria-hidden": "true",
+                  viewBox: `0 0 ${geom.width} ${geom.height}`,
+                  preserveAspectRatio: "none",
+                },
+                ...geom.gridYs.map((y) =>
+                  h.el("line", {
+                    class: y === geom.zeroY ? "settings-eq-zero" : "settings-eq-grid",
+                    x1: "0",
+                    x2: String(geom.width),
+                    y1: String(y),
+                    y2: String(y),
                   }),
                 ),
-                h.div.class("settings-eq-stage").children(
-                  h.svg
-                    .key("eq-svg")
-                    .class("settings-eq-canvas settings-eq-svg")
-                    .attr("aria-hidden", "true")
-                    .attrs({
-                      viewBox: `0 0 ${svgGeometry.width} ${svgGeometry.height}`,
-                      preserveAspectRatio: "none",
-                    })
-                    .children(
-                      ...svgGeometry.gridYs.map((y, idx) =>
-                        h.line
-                          .key(`grid-${idx}`)
-                          .class(y === svgGeometry.zeroY ? "settings-eq-zero" : "settings-eq-grid")
-                          .attrs({
-                            x1: "0",
-                            x2: String(svgGeometry.width),
-                            y1: String(y),
-                            y2: String(y),
-                          }),
-                      ),
-                      ...svgGeometry.nodes.map((node) =>
-                        h.rect
-                          .key(`bar-${node.frequency}`)
-                          .class("settings-eq-bar")
-                          .attrs({
-                            x: String(node.bar.x),
-                            y: String(node.bar.y),
-                            width: String(node.bar.width),
-                            height: String(node.bar.height),
-                            rx: "4",
-                          }),
-                      ),
-                      h.path.class("settings-eq-area").attr("d", svgGeometry.areaPath),
-                      h.path.class("settings-eq-line").attr("d", svgGeometry.linePath),
-                      ...svgGeometry.nodes.map((node) =>
-                        h.circle
-                          .key(`dot-${node.frequency}`)
-                          .class("settings-eq-dot")
-                          .attrs({
-                            cx: String(node.cx),
-                            cy: String(node.cy),
-                            r: "5",
-                          }),
-                      ),
-                    ),
-                  h.div.class("settings-eq-faders").children(
-                    ...EQUALIZER_FREQUENCIES.map((frequency, index) => {
-                      const gain = state.bands[index] ?? 0;
-                      const freqLabel = formatFrequency(frequency);
-                      const gainLabel = formatGainDb(gain);
-                      const id = `equalizer-band-${frequency}`;
-                      return h.div
-                        .key(`fader-${frequency}`)
-                        .class("settings-eq-fader")
-                        .children(
-                          h.input
-                            .class("settings-eq-slider")
-                            .attr("id", id)
-                            .attr("type", "range")
-                            .attrs({
-                              min: String(EQUALIZER_MIN_DB),
-                              max: String(EQUALIZER_MAX_DB),
-                              step: "0.5",
-                              "aria-label": t("settings.equalizer.bandLabel", { freq: freqLabel }),
-                              "aria-valuetext": t("settings.equalizer.bandValue", {
-                                freq: freqLabel,
-                                gain: gainLabel,
-                              }),
-                            })
-                            .value(String(gain))
-                            .on("input", ({ value }) => Message.ChangedBand({ index, raw: value }))
-                            .on("dblclick", Message.ChangedBand({ index, raw: "0" })),
-                        );
-                    }),
-                  ),
-                ),
-                h.div.class("settings-eq-labels").children(
-                  ...EQUALIZER_FREQUENCIES.map((frequency) => {
-                    const freqLabel = formatFrequency(frequency);
-                    const id = `equalizer-band-${frequency}`;
-                    return h.label
-                      .key(`label-${frequency}`)
-                      .class("settings-eq-freq")
-                      .attr("for", id)
-                      .children(freqLabel);
+                ...geom.nodes.map((node) =>
+                  h.el("rect", {
+                    class: "settings-eq-bar",
+                    x: String(node.bar.x),
+                    y: String(node.bar.y),
+                    width: String(node.bar.width),
+                    height: String(node.bar.height),
+                    rx: "4",
                   }),
                 ),
+                h.el("path", { class: "settings-eq-area", d: geom.areaPath }),
+                h.el("path", { class: "settings-eq-line", d: geom.linePath }),
+                ...geom.nodes.map((node) =>
+                  h.el("circle", {
+                    class: "settings-eq-dot",
+                    cx: String(node.cx),
+                    cy: String(node.cy),
+                    r: "5",
+                  }),
+                ),
+              );
+            },
+            h.div(
+              { class: `settings-eq-faders ${styles.faders}` },
+              ...EQUALIZER_FREQUENCIES.map((frequency, index) => {
+                const freqLabel = formatFrequency(frequency);
+                const id = `equalizer-band-${frequency}`;
+                return h.div(
+                  { class: `settings-eq-fader ${styles.fader}` },
+                  h.input({
+                    class: "settings-eq-slider",
+                    id,
+                    type: "range",
+                    min: String(EQUALIZER_MIN_DB),
+                    max: String(EQUALIZER_MAX_DB),
+                    step: "0.5",
+                    "aria-label": t("settings.equalizer.bandLabel", { freq: freqLabel }),
+                    "aria-valuetext": () =>
+                      t("settings.equalizer.bandValue", {
+                        freq: freqLabel,
+                        gain: formatGainDb(state().bands[index] ?? 0),
+                      }),
+                    value: () => String(state().bands[index] ?? 0),
+                    onInput: (event) => {
+                      const gain = Number(event.currentTarget.value);
+                      if (!Number.isFinite(gain)) return;
+                      setEqualizerBand(index, gain);
+                    },
+                    onDblClick: () => setEqualizerBand(index, 0),
+                  }),
+                );
+              }),
+            ),
+          ),
+          h.div(
+            { class: `settings-eq-labels ${styles.labels}` },
+            ...EQUALIZER_FREQUENCIES.map((frequency) =>
+              h.label(
+                { class: "settings-eq-freq", for: `equalizer-band-${frequency}` },
+                formatFrequency(frequency),
               ),
             ),
-        );
-    },
-  })
-  .pipe(Component.provide(CurrentEqualizer.toLayer(player.equalizerChanges)));
+          ),
+        ),
+      ),
+    );
+  }),
+);

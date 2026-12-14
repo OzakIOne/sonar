@@ -1,56 +1,202 @@
-import { Route } from "effect/ui";
+import { createTranslator } from "@sonar/i18n";
 import { Schema } from "effect";
+import { h } from "sigil/dom";
+import { Route } from "sigil/router";
 
-export const AppRoute = Route.union({
-  Home: Route.make("/"),
-  Library: Route.make("/library", {
-    search: {
-      q: Schema.optional(Schema.String),
-      sort: Schema.optional(Schema.String),
-      tagId: Schema.optional(Schema.String),
-    },
-  }),
-  Albums: Route.make("/albums", {
-    search: {
-      q: Schema.optional(Schema.String),
-      sort: Schema.optional(Schema.String),
-    },
-  }),
-  Album: Route.make("/albums/:albumId", { params: { albumId: Schema.String } }),
-  Artists: Route.make("/artists", {
-    search: {
-      q: Schema.optional(Schema.String),
-      sort: Schema.optional(Schema.String),
-    },
-  }),
-  Artist: Route.make("/artists/:artistId", { params: { artistId: Schema.String } }),
-  Tags: Route.make("/tags", {
-    search: {
-      q: Schema.optional(Schema.String),
-    },
-  }),
-  Playlists: Route.make("/playlists"),
-  Playlist: Route.make("/playlists/:playlistId", { params: { playlistId: Schema.String } }),
-  Discover: Route.make("/discover"),
-  Releases: Route.make("/releases"),
-  Query: Route.make("/query", {
-    search: { query: Schema.optional(Schema.String) },
-  }),
-  Queue: Route.make("/queue"),
-  History: Route.make("/history"),
-  Rooms: Route.make("/rooms"),
-  RoomInvitation: Route.make("/rooms/invitations/:invitationId", {
-    params: { invitationId: Schema.String },
-  }),
-  Room: Route.make("/rooms/:roomId", { params: { roomId: Schema.String } }),
-  Blends: Route.make("/blends"),
-  Blend: Route.make("/blends/:blendId", { params: { blendId: Schema.String } }),
-  Recap: Route.make("/recap", { search: { year: Schema.optional(Schema.String) } }),
-  Offline: Route.make("/offline"),
-  Imports: Route.make("/imports"),
-  Plugins: Route.make("/plugins"),
-  Plugin: Route.make("/plugins/:pluginId", { params: { pluginId: Schema.String } }),
-  Settings: Route.make("/settings"),
-  Login: Route.make("/login"),
-  NotFound: Route.make("/*"),
+const t = createTranslator("fr");
+
+const OptionalString = Schema.optional(Schema.String);
+
+export const rootRoute = Route.root({
+  meta: () => ({ title: `${t("nav.home")} · sonar` }),
+  notFoundComponent: () => h.p(t("nav.notFound")),
 });
+
+export const homeRoute = Route.make(rootRoute, {
+  path: "/",
+  meta: () => ({ title: `${t("nav.home")} · sonar` }),
+});
+
+export const libraryRoute = Route.make(rootRoute, {
+  path: "library",
+  search: {
+    q: OptionalString,
+    sort: OptionalString,
+    tagId: OptionalString,
+  },
+  meta: () => ({ title: `${t("nav.library")} · sonar` }),
+});
+
+export const albumsRoute = Route.make(rootRoute, {
+  path: "albums",
+  search: {
+    q: OptionalString,
+    sort: OptionalString,
+  },
+  meta: () => ({ title: `${t("nav.albums")} · sonar` }),
+});
+
+export const albumRoute = Route.make(rootRoute, {
+  path: "albums/:albumId",
+  params: { albumId: Schema.String },
+  meta: () => ({ title: `${t("nav.albums")} · sonar` }),
+});
+
+export const artistsRoute = Route.make(rootRoute, {
+  path: "artists",
+  search: {
+    q: OptionalString,
+    sort: OptionalString,
+  },
+  meta: () => ({ title: `${t("nav.artists")} · sonar` }),
+});
+
+export const artistRoute = Route.make(rootRoute, {
+  path: "artists/:artistId",
+  params: { artistId: Schema.String },
+  meta: () => ({ title: `${t("nav.artists")} · sonar` }),
+});
+
+export const tagsRoute = Route.make(rootRoute, {
+  path: "tags",
+  search: {
+    q: OptionalString,
+  },
+  meta: () => ({ title: `${t("nav.tags")} · sonar` }),
+});
+
+export const playlistsRoute = Route.make(rootRoute, {
+  path: "playlists",
+  meta: () => ({ title: `${t("nav.playlists")} · sonar` }),
+});
+
+export const playlistRoute = Route.make(rootRoute, {
+  path: "playlists/:playlistId",
+  params: { playlistId: Schema.String },
+  meta: () => ({ title: `${t("nav.playlists")} · sonar` }),
+});
+
+export const discoverRoute = Route.make(rootRoute, {
+  path: "discover",
+  meta: () => ({ title: `${t("nav.discover")} · sonar` }),
+});
+
+export const releasesRoute = Route.make(rootRoute, {
+  path: "releases",
+  meta: () => ({ title: `${t("nav.releases")} · sonar` }),
+});
+
+export const queryRoute = Route.make(rootRoute, {
+  path: "query",
+  search: {
+    query: OptionalString,
+  },
+  meta: () => ({ title: `${t("nav.query")} · sonar` }),
+});
+
+export const queueRoute = Route.make(rootRoute, {
+  path: "queue",
+  meta: () => ({ title: `${t("nav.queue")} · sonar` }),
+});
+
+export const historyRoute = Route.make(rootRoute, {
+  path: "history",
+  meta: () => ({ title: `${t("nav.history")} · sonar` }),
+});
+
+export const roomsRoute = Route.make(rootRoute, {
+  path: "rooms",
+  meta: () => ({ title: `${t("nav.rooms")} · sonar` }),
+});
+
+export const roomInvitationRoute = Route.make(rootRoute, {
+  path: "rooms/invitations/:invitationId",
+  params: { invitationId: Schema.String },
+  meta: () => ({ title: `${t("invitation.title")} · sonar` }),
+});
+
+export const roomRoute = Route.make(rootRoute, {
+  path: "rooms/:roomId",
+  params: { roomId: Schema.String },
+  meta: () => ({ title: `${t("nav.rooms")} · sonar` }),
+});
+
+export const blendsRoute = Route.make(rootRoute, {
+  path: "blends",
+  meta: () => ({ title: `${t("nav.blends")} · sonar` }),
+});
+
+export const blendRoute = Route.make(rootRoute, {
+  path: "blends/:blendId",
+  params: { blendId: Schema.String },
+  meta: () => ({ title: `${t("nav.blends")} · sonar` }),
+});
+
+export const recapRoute = Route.make(rootRoute, {
+  path: "recap",
+  search: {
+    year: OptionalString,
+  },
+  meta: () => ({ title: `${t("recap.entry")} · sonar` }),
+});
+
+export const offlineRoute = Route.make(rootRoute, {
+  path: "offline",
+  meta: () => ({ title: `${t("nav.offline")} · sonar` }),
+});
+
+export const importsRoute = Route.make(rootRoute, {
+  path: "imports",
+  meta: () => ({ title: `${t("nav.imports")} · sonar` }),
+});
+
+export const pluginsRoute = Route.make(rootRoute, {
+  path: "plugins",
+  meta: () => ({ title: `${t("nav.plugins")} · sonar` }),
+});
+
+export const pluginRoute = Route.make(rootRoute, {
+  path: "plugins/:pluginId",
+  params: { pluginId: Schema.String },
+  meta: () => ({ title: `${t("nav.plugins")} · sonar` }),
+});
+
+export const settingsRoute = Route.make(rootRoute, {
+  path: "settings",
+  meta: () => ({ title: `${t("nav.settings")} · sonar` }),
+});
+
+export const loginRoute = Route.make(rootRoute, {
+  path: "login",
+  meta: () => ({ title: `${t("auth.signIn")} · sonar` }),
+});
+
+export const AppRoutes = {
+  root: rootRoute,
+  home: homeRoute,
+  library: libraryRoute,
+  albums: albumsRoute,
+  album: albumRoute,
+  artists: artistsRoute,
+  artist: artistRoute,
+  tags: tagsRoute,
+  playlists: playlistsRoute,
+  playlist: playlistRoute,
+  discover: discoverRoute,
+  releases: releasesRoute,
+  query: queryRoute,
+  queue: queueRoute,
+  history: historyRoute,
+  rooms: roomsRoute,
+  roomInvitation: roomInvitationRoute,
+  room: roomRoute,
+  blends: blendsRoute,
+  blend: blendRoute,
+  recap: recapRoute,
+  offline: offlineRoute,
+  imports: importsRoute,
+  plugins: pluginsRoute,
+  plugin: pluginRoute,
+  settings: settingsRoute,
+  login: loginRoute,
+} as const;

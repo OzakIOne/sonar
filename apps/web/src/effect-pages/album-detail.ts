@@ -1,161 +1,191 @@
-import { Component, Head, Query } from "effect/ui";
-import { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
+import { h } from "sigil/dom";
+import { Query } from "sigil/query";
+import { component, Show } from "sigil/render";
+import { watch } from "sigil/signal";
+import { albumsRoute } from "../app-route.ts";
+import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { countLabel, formatTotalDuration } from "../lib/format.ts";
 import { albumCoverTransitionName, artistHref } from "./album-tile.ts";
 import { CoverArt } from "./cover-art.ts";
-import { ApiFailure, decodeInto, fetchFailure } from "./queries.ts";
+import { SkeletonRows, ui } from "./page-kit.ts";
+import { decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
 import { AlbumDetail as AlbumDetailSchema } from "./schemas.ts";
 import { ShareButton } from "./share-button.ts";
-import { TagEditor, trackTagsInvalidation } from "./tag-editor.ts";
+import { TagEditor } from "./tag-editor.ts";
 import { CollectionActions, TrackList } from "./track-list.ts";
 
 const t = createTranslator("fr");
 
 type AlbumDetail = typeof AlbumDetailSchema.Type;
 
+const styles = {
+  head: css.class({
+    display: "flex",
+    alignItems: "flex-end",
+    gap: "5",
+    flexWrap: "wrap",
+  }),
+  headBody: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "2",
+    minWidth: "0",
+    flex: "1",
+  }),
+  coverSkeleton: css.class({
+    width: "180px",
+    height: "180px",
+    borderRadius: "md",
+    backgroundColor: "surface2",
+    animationName: "sonarShimmer",
+    animationDuration: "1.4s",
+    animationIterationCount: "infinite",
+  }),
+  actions: css.class({
+    display: "flex",
+    alignItems: "center",
+    gap: "2",
+    flexWrap: "wrap",
+    marginTop: "2",
+  }),
+  tagPanel: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "3",
+  }),
+};
+
 const decodeAlbum = decodeInto(AlbumDetailSchema);
 
-class GetAlbum extends Query.Service<GetAlbum>()("catalogue/GetAlbum", {
-  args: { id: Schema.String },
-  success: AlbumDetailSchema,
-  error: ApiFailure,
-  staleTime: "30 seconds",
-  tags: [trackTagsInvalidation],
-}) {
-  static readonly layer = this.toLayer(({ id }) =>
-    fetchFailure(() => api.library.album(id)).pipe(Effect.flatMap(decodeAlbum)),
-  );
-}
-
-const AlbumDetailPageModel = Schema.Struct({});
-
-const AlbumDetailPageProps = Schema.Struct({ albumId: Schema.String });
+const GetAlbumQuery = Query.make({
+  name: "catalogue/GetAlbum",
+  arg: Schema.Struct({ id: Schema.String }),
+  lookup: ({ id }) => fetchFailure(() => api.library.album(id)).pipe(Effect.flatMap(decodeAlbum)),
+  keys: () => [sonarKeys("albums"), sonarKeys("library"), sonarKeys("tags")],
+  staleTime: 30_000,
+});
 
 const pageTitleOf = (detail: AlbumDetail): string => {
   const artists = detail.artists.map((artist) => artist.name).join(", ");
   return artists.length > 0 ? `${detail.title} — ${artists} · sonar` : `${detail.title} · sonar`;
 };
 
-const loadingView = <Msg>(h: Html.H<Msg>) =>
-  h.section
-    .class("detail-page")
-    .attr("aria-busy", "true")
-    .children(
-      h.div
-        .class("page-head", "detail-head")
-        .children(
-          h.div.class("skeleton", "detail-cover-skeleton"),
-          h.div
-            .class("detail-head-body")
-            .children(
-              h.div.class("skeleton", "skeleton-text", "detail-title-skeleton"),
-              h.div.class("skeleton", "skeleton-text", "detail-meta-skeleton"),
-            ),
-        ),
-      h.div
-        .class("skeleton-list")
-        .attr("aria-hidden", "true")
-        .children(Array.from({ length: 6 }, () => h.div.class("skeleton", "skeleton-row"))),
-    );
+const LoadingView = () =>
+  h.section(
+    { class: `detail-page ${ui.page}`, "aria-busy": "true" },
+    h.div(
+      { class: `page-head detail-head ${styles.head}` },
+      h.div({ class: `skeleton detail-cover-skeleton ${styles.coverSkeleton}` }),
+      h.div(
+        { class: `detail-head-body ${styles.headBody}` },
+        h.div({ class: `skeleton skeleton-text detail-title-skeleton ${ui.skeletonText}` }),
+        h.div({ class: `skeleton skeleton-text detail-meta-skeleton ${ui.skeletonText}` }),
+      ),
+    ),
+    SkeletonRows(6),
+  );
 
-const AlbumDetailPageNoDeps = Html.component({
-  name: "AlbumDetailPage",
-  restore: false,
-  props: AlbumDetailPageProps,
-  model: AlbumDetailPageModel,
-  message: Schema.Never,
-  queries: {
-    album: { query: GetAlbum, args: ({ props }) => ({ id: props.albumId }) },
-  },
-}).make({
-  init: () => ({}),
-  update: ($) => $.model,
-  head: ({ queries }) =>
-    AsyncResult.isSuccess(queries.album) ? [Head.title(pageTitleOf(queries.album.value))] : [],
-  view: (h) => {
-    const album = h.queries.album;
-    if (AsyncResult.isFailure(album)) {
-      return h.section
-        .class("detail-page")
-        .children(
-          h.div
-            .class("empty-state")
-            .children(
-              h.strong(t("library.album.notFound")),
-              h.a
-                .attr("href", "/albums")
-                .class("btn", "btn-secondary")
-                .children(t("library.album.back")),
-            ),
-        );
-    }
-    if (!AsyncResult.isSuccess(album)) {
-      return loadingView(h);
-    }
-    const detail = album.value;
-    const firstArtist = detail.artists[0];
-    const metaParts = [
-      detail.year !== null ? String(detail.year) : undefined,
-      countLabel({ count: detail.trackCount, noun: "tracks" }),
-      detail.durationMs > 0 ? formatTotalDuration(detail.durationMs / 1000) : undefined,
-    ].filter((part): part is string => part !== undefined);
+export const AlbumDetailPage = component((props: { readonly albumId: string }) =>
+  Effect.gen(function* () {
+    const albumResult = yield* GetAlbumQuery.use(() => ({ id: props.albumId }));
 
-    return h.section.class("detail-page").children(
-      h.header.class("page-head", "detail-head").children(
-        h.div.style({ viewTransitionName: albumCoverTransitionName(detail.id) }).children(
-          CoverArt(h, {
-            kind: "album",
-            id: detail.id,
-            coverId: detail.coverId,
-            title: detail.title,
-            size: "lg",
-            alt: detail.title,
-            priority: "high",
-          }),
-        ),
-        h.div.class("detail-head-body").children(
-          h.h1.class("detail-title").children(detail.title),
-          h.p.class("detail-meta").children(
-            detail.artists.flatMap((artist, index) => [
-              index > 0 && ", ",
-              h.a.attr("href", artistHref(artist.id)).children(artist.name),
-            ]),
-            detail.artists.length > 0 && metaParts.length > 0 && " · ",
-            metaParts.join(" · "),
+    watch(() => {
+      const current = albumResult();
+      if (AsyncResult.isSuccess(current) && globalThis.document !== undefined) {
+        globalThis.document.title = pageTitleOf(current.value);
+      }
+    });
+
+    return Show({
+      when: () => AsyncResult.isFailure(albumResult()),
+      children: () =>
+        h.section(
+          { class: `detail-page ${ui.page}` },
+          h.div(
+            { class: `empty-state ${ui.emptyState}` },
+            h.strong(t("library.album.notFound")),
+            h.a(
+              {
+                href: albumsRoute.href(),
+                class: `btn btn-secondary ${ui.btn} ${ui.btnSecondary}`,
+              },
+              t("library.album.back"),
+            ),
           ),
-          CollectionActions(h, {
-            key: `album-actions-${detail.id}`,
-            props: {
-              tracks: [...detail.tracks],
-              offline: true,
-              ...(firstArtist !== undefined ? { artistId: firstArtist.id } : {}),
-            },
-          }),
-          ShareButton(h, {
-            key: `album-share-${detail.id}`,
-            props: { targetType: "album", targetId: detail.id },
-          }),
         ),
-      ),
-      detail.tracks.length === 0
-        ? h.div.class("empty-state").children(h.p(t("library.album.empty")))
-        : TrackList(h, {
-            key: `album-tracks-${detail.id}`,
-            props: { tracks: [...detail.tracks], label: detail.title, showAlbum: false },
-          }),
-      h.section.class("panel", "tag-panel").children(
-        h.h2.class("tag-panel-title").children(t("library.album.tags")),
-        TagEditor(h, {
-          key: `album-tags-${detail.id}`,
-          props: { target: { type: "album" as const, id: detail.id } },
-        }),
-      ),
-    );
-  },
-});
+      fallback: Show({
+        when: () => {
+          const current = albumResult();
+          return AsyncResult.isSuccess(current) ? current.value : null;
+        },
+        fallback: LoadingView(),
+        children: (detailAccessor) => {
+          const detail = detailAccessor();
+          const firstArtist = detail.artists[0];
+          const metaParts = [
+            detail.year !== null ? String(detail.year) : undefined,
+            countLabel({ count: detail.trackCount, noun: "tracks" }),
+            detail.durationMs > 0 ? formatTotalDuration(detail.durationMs / 1000) : undefined,
+          ].filter((part): part is string => part !== undefined);
 
-export const AlbumDetailPage = AlbumDetailPageNoDeps.pipe(Component.provide(GetAlbum.layer));
+          return h.section(
+            { class: `detail-page ${ui.page}` },
+            h.header(
+              { class: `page-head detail-head ${styles.head}` },
+              h.div(
+                { style: { viewTransitionName: albumCoverTransitionName(detail.id) } },
+                CoverArt({
+                  kind: "album",
+                  id: detail.id,
+                  coverId: detail.coverId,
+                  title: detail.title,
+                  size: "lg",
+                  alt: detail.title,
+                  priority: "high",
+                }),
+              ),
+              h.div(
+                { class: `detail-head-body ${styles.headBody}` },
+                h.h1({ class: `detail-title ${ui.pageTitle}` }, detail.title),
+                h.p(
+                  { class: `detail-meta ${ui.pageMeta}` },
+                  ...detail.artists.flatMap((artist, index) => [
+                    index > 0 ? ", " : null,
+                    h.a({ href: artistHref(artist.id) }, artist.name),
+                  ]),
+                  detail.artists.length > 0 && metaParts.length > 0 ? " · " : null,
+                  metaParts.join(" · "),
+                ),
+                h.div(
+                  { class: styles.actions },
+                  CollectionActions({
+                    tracks: [...detail.tracks],
+                    offline: true,
+                    ...(firstArtist !== undefined ? { artistId: firstArtist.id } : {}),
+                  }),
+                  ShareButton({ kind: "album", targetId: detail.id }),
+                ),
+              ),
+            ),
+            detail.tracks.length === 0
+              ? h.div({ class: `empty-state ${ui.emptyState}` }, h.p(t("library.album.empty")))
+              : TrackList({
+                  tracks: [...detail.tracks],
+                  label: detail.title,
+                  showAlbum: false,
+                }),
+            h.section(
+              { class: `panel tag-panel ${ui.card} ${styles.tagPanel}` },
+              h.h2({ class: `tag-panel-title ${ui.sectionTitle}` }, t("library.album.tags")),
+              TagEditor({ target: { type: "album" as const, id: detail.id } }),
+            ),
+          );
+        },
+      }),
+    });
+  }),
+);

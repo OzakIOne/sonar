@@ -16,5 +16,18 @@ minimumReleaseAgeExclude:
   - "@effect/tsgo-win32-arm64@0.74.2"
   - "@effect/tsgo-win32-x64@0.74.2"
   - "@effect/tsgo@0.74.2"
+  - "yumcss@0.2.1"
+  - "oxc-parser@0.148.0"
+  - "happy-dom@21.0.4"
+  - "@effect/platform-browser@4.2.0"
+  - "@effect/vitest@4.2.0"
+blockExoticSubdeps: false
+overrides:
+  sigil: "github:neolectron/sigil#756f666de0c501d12f3df645979938a969c368f8&path:packages/sigil"
+  "@sigil/kit": "github:neolectron/sigil#756f666de0c501d12f3df645979938a969c368f8&path:packages/kit"
+  "@sigil/style": "github:neolectron/sigil#756f666de0c501d12f3df645979938a969c368f8&path:packages/style"
+  "@sigil/vite": "github:neolectron/sigil#756f666de0c501d12f3df645979938a969c368f8&path:packages/vite"
+  "@sigil/devtools": "github:neolectron/sigil#756f666de0c501d12f3df645979938a969c368f8&path:packages/devtools"
+  "@sigil/design": "github:neolectron/sigil#756f666de0c501d12f3df645979938a969c368f8&path:packages/design"
 allowBuilds:
   "@ast-grep/cli": true

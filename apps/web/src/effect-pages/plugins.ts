@@ -1,33 +1,37 @@
-import { Command, Component, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Layer, Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
+import { Effect, FiberSet, type Schema } from "effect";
+import { AsyncResult, Reactivity } from "effect/reactivity";
+import { h } from "sigil/dom";
+import { component } from "sigil/render";
+import { pluginRoute } from "../app-route.ts";
+import { css } from "../design.ts";
 import { plural } from "../lib/format.ts";
-import { EmptyState, LoadError, PageHead, SkeletonRows } from "./page-kit.ts";
-import { PluginListQuery, pluginsLayer } from "./queries.ts";
-import { PluginInfo } from "./schemas.ts";
+import { EmptyState, LoadError, PageHead, SkeletonRows, ui } from "./page-kit.ts";
+import { PluginListQuery, sonarKeys } from "./queries.ts";
+import type { PluginInfo } from "./schemas.ts";
 
 const t = createTranslator("fr");
 
-const PluginsPageMessage = UiSchema.TaggedEnum({
-  ClickedRetry: {},
-});
-
-class RetryPlugins extends Command.Service<RetryPlugins>()("sonar/web/RetryPlugins", {
-  args: {},
-  invalidates: () => [PluginListQuery.entry({})],
-}) {
-  static readonly layer = this.toLayer(() => Effect.void);
-}
-
-const PluginsPageDef = Html.component({
-  name: "PluginsPage",
-  restore: false,
-  model: Schema.Struct({}),
-  message: PluginsPageMessage,
-  queries: { plugins: { query: PluginListQuery, args: () => ({}) } },
-});
+const styles = {
+  row: css.class({
+    display: "flex",
+    alignItems: "center",
+    gap: "3",
+    padding: "3",
+    borderRadius: "sm",
+    _hover: { backgroundColor: "surface2" },
+  }),
+  title: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.5",
+    minWidth: "0",
+  }),
+  meta: css.class({
+    fontSize: "xs",
+    color: "fgMuted",
+  }),
+};
 
 const pluginMeta = (plugin: Schema.Schema.Type<typeof PluginInfo>): string =>
   [
@@ -43,46 +47,55 @@ const pluginMeta = (plugin: Schema.Schema.Type<typeof PluginInfo>): string =>
     .filter((part) => part !== undefined)
     .join(" · ");
 
-const PluginsPageNoDeps = PluginsPageDef.make({
-  init: () => ({}),
-  update: {
-    ClickedRetry: ($) => $.run(RetryPlugins.make({})),
-  },
-  view: (h) =>
-    h.section(
-      PageHead(h, { title: t("plugins.title"), meta: t("plugins.intro") }),
-      AsyncResult.match(h.queries.plugins, {
-        onInitial: () => SkeletonRows(h, 4),
-        onFailure: () =>
-          LoadError(h, {
-            message: t("plugins.loadFailed"),
-            retry: PluginsPageMessage.ClickedRetry(),
-          }),
-        onSuccess: ({ value }) =>
-          value.items.length === 0
-            ? EmptyState(h, { text: t("plugins.empty") })
-            : h.div.class("panel").children(
-                value.items.map((plugin) => {
-                  const meta = pluginMeta(plugin);
-                  return h.a
-                    .class("row settings-link-row")
-                    .key(plugin.id)
-                    .attr("href", `/plugins/${encodeURIComponent(plugin.id)}`)
-                    .children(
-                      h.span
-                        .class("chip")
-                        .attr("data-kind", plugin.enabled ? "gen" : "ctx")
-                        .children(plugin.enabled ? t("plugins.enabled") : t("plugins.disabled")),
-                      h.div
-                        .class("title")
-                        .children(h.span(plugin.name), meta.length > 0 && h.small(meta)),
-                    );
-                }),
-              ),
-      }),
-    ),
-});
+export const PluginsPage = component(() =>
+  Effect.gen(function* () {
+    const plugins = yield* PluginListQuery.use(() => ({}));
+    const reactivity = yield* Reactivity.Reactivity;
+    const run = yield* FiberSet.makeRuntime();
 
-export const PluginsPage = PluginsPageNoDeps.pipe(
-  Component.provide(Layer.merge(pluginsLayer, RetryPlugins.layer)),
+    const retry = () => {
+      void run(reactivity.invalidate([sonarKeys("plugins")]));
+    };
+
+    return h.section(
+      { class: ui.page },
+      PageHead({ title: t("plugins.title"), meta: t("plugins.intro") }),
+      () =>
+        AsyncResult.match(plugins(), {
+          onInitial: () => SkeletonRows(4),
+          onFailure: () =>
+            LoadError({
+              message: t("plugins.loadFailed"),
+              onRetry: retry,
+            }),
+          onSuccess: ({ value }) =>
+            value.items.length === 0
+              ? EmptyState({ text: t("plugins.empty") })
+              : h.div(
+                  { class: `panel ${ui.card} ${ui.stack}` },
+                  ...value.items.map((plugin) => {
+                    const meta = pluginMeta(plugin);
+                    return h.a(
+                      {
+                        class: `row settings-link-row ${styles.row}`,
+                        href: pluginRoute.href({ params: { pluginId: plugin.id } }),
+                      },
+                      h.span(
+                        {
+                          class: `chip ${ui.badge}`,
+                          "data-kind": plugin.enabled ? "gen" : "ctx",
+                        },
+                        plugin.enabled ? t("plugins.enabled") : t("plugins.disabled"),
+                      ),
+                      h.div(
+                        { class: `title ${styles.title}` },
+                        h.span(plugin.name),
+                        meta.length > 0 ? h.small({ class: styles.meta }, meta) : null,
+                      ),
+                    );
+                  }),
+                ),
+        }),
+    );
+  }),
 );

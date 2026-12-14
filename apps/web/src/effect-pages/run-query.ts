@@ -1,12 +1,47 @@
-import { Query } from "effect/ui";
-import type { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Option, Schema } from "effect";
+import { h } from "sigil/dom";
+import { Query } from "sigil/query";
+import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { SonarApiErrorInstance } from "./queries.ts";
 import { QueryResult } from "./schemas.ts";
 
 const t = createTranslator("fr");
+
+const styles = {
+  box: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "2",
+    padding: "3",
+    borderRadius: "sm",
+    backgroundColor: "dangerSoft",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "danger",
+  }),
+  errorText: css.class({
+    margin: "0",
+    fontSize: "sm",
+    color: "danger",
+  }),
+  source: css.class({
+    fontFamily: "mono",
+    fontSize: "xs",
+    color: "fg",
+    backgroundColor: "surface1",
+    padding: "2",
+    borderRadius: "xs",
+    overflowX: "auto",
+  }),
+  mark: css.class({
+    backgroundColor: "danger",
+    color: "accentFg",
+    borderRadius: "xs",
+    paddingInline: "0.5",
+  }),
+};
 
 export class QueryFailure extends Schema.TaggedError<
   QueryFailure,
@@ -64,19 +99,16 @@ const decodeResult = (value: unknown) =>
     ),
   );
 
-export class RunQuery extends Query.Service<RunQuery>()("query/RunQuery", {
-  args: { query: Schema.String, limit: Schema.Number },
-  success: QueryResult,
-  error: QueryFailure,
-  staleTime: "10 seconds",
-}) {
-  static readonly layer = this.toLayer(({ query, limit }) =>
+export const RunQuery = Query.make({
+  name: "query/RunQuery",
+  arg: Schema.Struct({ query: Schema.String, limit: Schema.Number }),
+  lookup: ({ query, limit }) =>
     Effect.tryPromise({
       try: () => api.views.run({ query, limit }),
       catch: queryFailure,
     }).pipe(Effect.flatMap(decodeResult)),
-  );
-}
+  staleTime: 10_000,
+});
 
 export const queryErrorText = (failure: QueryFailure): string => {
   if (failure.code !== "invalid_query") return t("rules.error.generic");
@@ -95,23 +127,25 @@ const sliceAt = (text: string, position: number) => {
   };
 };
 
-export const QueryError = <Msg>(
-  h: Html.H<Msg>,
-  options: { readonly failure: QueryFailure; readonly text: string; readonly id?: string },
-) => {
+export const QueryError = (options: {
+  readonly failure: QueryFailure;
+  readonly text: string;
+  readonly id?: string;
+}) => {
   const marked =
     options.failure.code === "invalid_query" && options.failure.position !== null
       ? sliceAt(options.text, options.failure.position)
       : null;
-  return h.div
-    .class("query-error")
-    .attrs({ role: "alert", id: options.id })
-    .children(
-      h.p.class("field-error").children(queryErrorText(options.failure)),
-      marked !== null &&
-        h.code
-          .class("query-error-source")
-          .attr("aria-hidden", "true")
-          .children(marked.before, h.mark(marked.token), marked.after),
-    );
+  return h.div(
+    { class: `query-error ${styles.box}`, role: "alert", id: options.id },
+    h.p({ class: `field-error ${styles.errorText}` }, queryErrorText(options.failure)),
+    marked === null
+      ? null
+      : h.code(
+          { class: `query-error-source ${styles.source}`, "aria-hidden": "true" },
+          marked.before,
+          h.mark({ class: styles.mark }, marked.token),
+          marked.after,
+        ),
+  );
 };

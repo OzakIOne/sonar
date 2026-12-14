@@ -1,10 +1,10 @@
-import { DevToolsVite } from "@effect/ui-devtools/node";
+import { sigil } from "@sigil/vite";
 import { request as httpRequest } from "node:http";
 import { defineConfig, type Plugin } from "vite";
+import { css } from "./src/design.ts";
 
 const backend = process.env["SONAR_DEV_BACKEND"] ?? "http://127.0.0.1:8080";
 const previewBackend = process.env["SONAR_PREVIEW_BACKEND"];
-const devtoolsEnabled = process.env["VITE_SONAR_DEVTOOLS"] !== "off";
 
 const backendProxy = (target: string): Plugin => ({
   name: "sonar-backend-proxy",
@@ -44,7 +44,7 @@ const backendProxy = (target: string): Plugin => ({
   },
 });
 
-export default defineConfig(({ command }) => ({
+export default defineConfig({
   server: { port: 3000 },
   ...(previewBackend === undefined
     ? {}
@@ -52,23 +52,6 @@ export default defineConfig(({ command }) => ({
   resolve: { tsconfigPaths: true },
   build: {
     outDir: ".output/public",
-    rolldownOptions: {
-      output: {
-        codeSplitting: {
-          groups: [
-            {
-              name: "vendor-effect",
-              test: /[\\/]node_modules[\\/](effect|@typeonce[\\/]effect-machine)[\\/]/,
-            },
-          ],
-        },
-      },
-    },
   },
-  plugins: [
-    backendProxy(backend),
-    ...(command === "serve" && devtoolsEnabled
-      ? [DevToolsVite.plugin({ port: 4785, dispatch: true })]
-      : []),
-  ],
-}));
+  plugins: [backendProxy(backend), ...sigil({ style: css })],
+});

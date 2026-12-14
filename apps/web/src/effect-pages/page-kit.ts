@@ -1,126 +1,452 @@
-import type { View } from "effect/ui";
-import type { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
+import { h } from "sigil/dom";
+import type { View } from "sigil/render";
+type StaticChild =
+  | View<string, never, never>
+  | string
+  | number
+  | true
+  | null
+  | undefined
+  | false
+  | (() => StaticChild)
+  | readonly StaticChild[];
+
+import { css } from "../design.ts";
 
 const t = createTranslator("fr");
 
-export const PageHead = <Msg>(
-  h: Html.H<Msg>,
-  options: {
-    readonly title: string;
-    readonly meta?: string | undefined;
-    readonly actions?: View.Input<Msg>;
-  },
-) =>
-  h.header
-    .class("page-head")
-    .children(
-      h.div.children(
-        h.h1(options.title),
-        options.meta !== undefined && options.meta.length > 0 && h.p.children(options.meta),
-      ),
-      options.actions !== undefined && h.div.class("page-actions").children(options.actions),
-    );
+export const ui = {
+  page: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "5",
+    maxWidth: "content",
+    width: "full",
+    marginInline: "auto",
+  }),
+  pageHead: css.class({
+    display: "flex",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: "4",
+    flexWrap: "wrap",
+  }),
+  pageTitle: css.class({
+    margin: "0",
+    fontSize: "xl",
+    fontWeight: "semibold",
+    letterSpacing: "-0.015em",
+    lineHeight: 1.2,
+  }),
+  pageMeta: css.class({
+    margin: "0",
+    marginTop: "1",
+    fontSize: "sm",
+    color: "fgMuted",
+  }),
+  pageActions: css.class({
+    display: "flex",
+    alignItems: "center",
+    gap: "2",
+    flexWrap: "wrap",
+  }),
+  section: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "3",
+  }),
+  sectionTitle: css.class({
+    margin: "0",
+    fontSize: "lg",
+    fontWeight: "semibold",
+  }),
+  card: css.class({
+    backgroundColor: "surface1",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "borderSubtle",
+    borderRadius: "md",
+    padding: "4",
+  }),
+  row: css.class({
+    display: "flex",
+    alignItems: "center",
+    gap: "3",
+  }),
+  rowBetween: css.class({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "3",
+  }),
+  stack: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "2",
+  }),
+  grid: css.class({
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fill, minmax(156px, 1fr))",
+    gap: "4",
+  }),
+  btn: css.class({
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "2",
+    minHeight: "controlMd",
+    paddingInline: "3",
+    borderRadius: "sm",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "border",
+    backgroundColor: "surface2",
+    color: "fg",
+    fontSize: "sm",
+    fontWeight: "medium",
+    cursor: "pointer",
+    _hover: { backgroundColor: "surface3" },
+    _disabled: { opacity: 0.5, cursor: "not-allowed" },
+  }),
+  btnPrimary: css.class({
+    backgroundColor: "accent",
+    borderColor: "accent",
+    color: "accentFg",
+    _hover: { backgroundColor: "accentHover", borderColor: "accentHover" },
+  }),
+  btnSecondary: css.class({
+    backgroundColor: "surface2",
+    borderColor: "border",
+    color: "fg",
+    _hover: { backgroundColor: "surface3" },
+  }),
+  btnGhost: css.class({
+    backgroundColor: "transparent",
+    borderColor: "transparent",
+    color: "fgMuted",
+    _hover: { backgroundColor: "surface2", color: "fg" },
+  }),
+  btnDanger: css.class({
+    backgroundColor: "dangerSoft",
+    borderColor: "danger",
+    color: "danger",
+    _hover: { backgroundColor: "danger", color: "accentFg" },
+  }),
+  btnSm: css.class({
+    minHeight: "controlSm",
+    paddingInline: "2",
+    fontSize: "xs",
+  }),
+  btnIcon: css.class({
+    width: "controlSm",
+    minWidth: "controlSm",
+    paddingInline: "0",
+  }),
+  input: css.class({
+    width: "full",
+    minHeight: "controlMd",
+    paddingInline: "3",
+    paddingBlock: "2",
+    borderRadius: "sm",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "border",
+    backgroundColor: "surface1",
+    color: "fg",
+    fontSize: "sm",
+  }),
+  select: css.class({
+    minHeight: "controlMd",
+    paddingInline: "3",
+    paddingBlock: "1.5",
+    borderRadius: "sm",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "border",
+    backgroundColor: "surface1",
+    color: "fg",
+    fontSize: "sm",
+  }),
+  textarea: css.class({
+    width: "full",
+    minHeight: "96px",
+    padding: "3",
+    borderRadius: "sm",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "border",
+    backgroundColor: "surface1",
+    color: "fg",
+    fontSize: "sm",
+    fontFamily: "mono",
+  }),
+  label: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "1.5",
+    fontSize: "xs",
+    fontWeight: "medium",
+    color: "fgMuted",
+  }),
+  badge: css.class({
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "1",
+    paddingInline: "2",
+    paddingBlock: "0.5",
+    borderRadius: "full",
+    backgroundColor: "surface2",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "borderSubtle",
+    fontSize: "xs",
+    color: "fgMuted",
+  }),
+  link: css.class({
+    color: "accent",
+    cursor: "pointer",
+    backgroundColor: "transparent",
+    borderWidth: "0",
+    padding: "0",
+    fontSize: "sm",
+    _hover: { color: "accentHover", textDecoration: "underline" },
+  }),
+  muted: css.class({
+    margin: "0",
+    color: "fgMuted",
+    fontSize: "sm",
+  }),
+  error: css.class({
+    margin: "0",
+    color: "danger",
+    fontSize: "sm",
+  }),
+  truncate: css.class({
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  }),
+  emptyState: css.class({
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "2",
+    padding: "8",
+    textAlign: "center",
+    borderRadius: "md",
+    borderWidth: "1px",
+    borderStyle: "dashed",
+    borderColor: "border",
+    color: "fgMuted",
+  }),
+  loadError: css.class({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "3",
+    padding: "3",
+    borderRadius: "sm",
+    backgroundColor: "dangerSoft",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "danger",
+  }),
+  skeletonList: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "2",
+  }),
+  skeletonRow: css.class({
+    height: "controlLg",
+    borderRadius: "sm",
+    backgroundColor: "surface2",
+    animationName: "sonarShimmer",
+    animationDuration: "1.4s",
+    animationIterationCount: "infinite",
+  }),
+  skeletonTile: css.class({
+    aspectRatio: "1 / 1",
+    borderRadius: "sm",
+    backgroundColor: "surface2",
+    animationName: "sonarShimmer",
+    animationDuration: "1.4s",
+    animationIterationCount: "infinite",
+  }),
+  skeletonText: css.class({
+    height: "14px",
+    marginTop: "2",
+    borderRadius: "xs",
+    backgroundColor: "surface2",
+  }),
+  libraryMore: css.class({
+    display: "flex",
+    justifyContent: "center",
+    paddingBlock: "3",
+  }),
+  icon: css.class({
+    width: "iconMd",
+    height: "iconMd",
+    flexShrink: 0,
+  }),
+  dialogBackdrop: css.class({
+    position: "fixed",
+    inset: "0",
+    backgroundColor: "scrim",
+    zIndex: 50,
+  }),
+  dialogContent: css.class({
+    position: "fixed",
+    top: "50%",
+    left: "50%",
+    transform: "translate(-50%, -50%)",
+    width: "min(480px, calc(100vw - 32px))",
+    maxHeight: "85dvh",
+    overflowY: "auto",
+    backgroundColor: "surfaceOverlay",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "border",
+    borderRadius: "lg",
+    padding: "5",
+    boxShadow: "modal",
+    zIndex: 51,
+  }),
+  list: css.class({
+    listStyle: "none",
+    margin: "0",
+    padding: "0",
+    display: "flex",
+    flexDirection: "column",
+    gap: "2",
+  }),
+};
 
-export const EmptyState = <Msg>(
-  h: Html.H<Msg>,
-  options: {
-    readonly title?: string | undefined;
-    readonly text: string;
-    readonly action?: View.Input<Msg>;
-  },
-) =>
-  h.div
-    .class("empty-state")
-    .children(
-      options.title !== undefined && h.h2(options.title),
-      h.p(options.text),
-      options.action,
-    );
-
-export const LinkButton = <Msg>(
-  h: Html.H<Msg>,
-  options: { readonly href: string; readonly label: string; readonly primary?: boolean },
-) =>
-  h.a
-    .class("btn", options.primary === false ? "btn-secondary" : "btn-primary")
-    .attr("href", options.href)
-    .children(options.label);
-
-export const SkeletonRows = <Msg>(h: Html.H<Msg>, count = 6) =>
-  h.div
-    .class("skeleton-list")
-    .attr("aria-hidden", "true")
-    .children(
-      Array.from({ length: count }, (_, index) =>
-        h.div.key(String(index)).class("skeleton skeleton-row"),
-      ),
-    );
-
-export const SkeletonTiles = <Msg>(h: Html.H<Msg>, count = 8) =>
-  h.div
-    .class("grid")
-    .attr("aria-hidden", "true")
-    .children(
-      Array.from({ length: count }, (_, index) =>
-        h.div
-          .key(String(index))
-          .class("skeleton-tile-group")
-          .children(
-            h.div.class("skeleton skeleton-tile"),
-            h.div.class("skeleton skeleton-text skeleton-text--title"),
-            h.div.class("skeleton skeleton-text skeleton-text--meta"),
-          ),
-      ),
-    );
-
-export const LoadError = <Msg>(
-  h: Html.H<Msg>,
-  options: { readonly message: string; readonly retry?: Msg | undefined },
-) =>
-  h.div
-    .class("load-error")
-    .attr("role", "alert")
-    .children(
-      h.p.class("error").children(options.message),
-      options.retry !== undefined &&
-        h.button
-          .attr("type", "button")
-          .class("btn btn-secondary btn-sm")
-          .on("click", options.retry)
-          .children(t("error.retry")),
-    );
-
-export const LoadMoreButton = <Msg>(
-  h: Html.H<Msg>,
-  options: {
-    readonly loaded: number;
-    readonly total: number;
-    readonly more: "End" | "Available" | "Loading" | "Failed";
-    readonly onLoadMore: Msg;
-  },
-) =>
-  options.loaded < options.total &&
-  h.div.class("library-more").children(
-    h.button
-      .attr("type", "button")
-      .class("btn", "btn-secondary")
-      .disabled(options.more === "Loading")
-      .on("click", options.onLoadMore)
-      .children(
-        options.more === "Loading"
-          ? t("library.loading")
-          : t("library.loadMore", { loaded: options.loaded, total: options.total }),
-      ),
+export const PageHead = (options: {
+  readonly title: string | (() => string);
+  readonly meta?: string | (() => string) | undefined;
+  readonly actions?: StaticChild | undefined;
+}) =>
+  h.header(
+    { class: `page-head ${ui.pageHead}` },
+    h.div(
+      h.h1({ class: ui.pageTitle }, options.title),
+      options.meta === undefined ? null : h.p({ class: ui.pageMeta }, options.meta),
+    ),
+    options.actions === undefined
+      ? null
+      : h.div({ class: `page-actions ${ui.pageActions}` }, options.actions),
   );
 
-export const PlayIcon = <Msg>(h: Html.H<Msg>) =>
-  h.svg
-    .class("icon")
-    .attrs({ viewBox: "0 0 24 24", fill: "currentColor", "aria-hidden": "true" })
-    .children(
-      h.path.attr(
-        "d",
-        "M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z",
+export const EmptyState = (options: {
+  readonly title?: string | undefined;
+  readonly text: string;
+  readonly action?: StaticChild | undefined;
+}) =>
+  h.div(
+    { class: `empty-state ${ui.emptyState}` },
+    options.title === undefined ? null : h.h2(options.title),
+    h.p(options.text),
+    options.action ?? null,
+  );
+
+export const LinkButton = (options: {
+  readonly href: string;
+  readonly label: string;
+  readonly primary?: boolean;
+}) =>
+  h.a(
+    {
+      class: [
+        "btn",
+        ui.btn,
+        options.primary === false
+          ? `btn-secondary ${ui.btnSecondary}`
+          : `btn-primary ${ui.btnPrimary}`,
+      ],
+      href: options.href,
+    },
+    options.label,
+  );
+
+export const SkeletonRows = (count = 6) =>
+  h.div(
+    { class: `skeleton-list ${ui.skeletonList}`, "aria-hidden": "true" },
+    ...Array.from({ length: count }, () =>
+      h.div({ class: `skeleton skeleton-row ${ui.skeletonRow}` }),
+    ),
+  );
+
+export const SkeletonTiles = (count = 8) =>
+  h.div(
+    { class: `grid ${ui.grid}`, "aria-hidden": "true" },
+    ...Array.from({ length: count }, () =>
+      h.div(
+        { class: "skeleton-tile-group" },
+        h.div({ class: `skeleton skeleton-tile ${ui.skeletonTile}` }),
+        h.div({ class: `skeleton skeleton-text ${ui.skeletonText}` }),
+        h.div({ class: `skeleton skeleton-text ${ui.skeletonText}` }),
       ),
-    );
+    ),
+  );
+
+export const LoadError = (options: {
+  readonly message: string;
+  readonly onRetry?: (() => void) | undefined;
+}) =>
+  h.div(
+    { class: `load-error ${ui.loadError}`, role: "alert" },
+    h.p({ class: `error ${ui.error}` }, options.message),
+    options.onRetry === undefined
+      ? null
+      : h.button(
+          {
+            type: "button",
+            class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+            onClick: options.onRetry,
+          },
+          t("error.retry"),
+        ),
+  );
+
+export const LoadMoreButton = (options: {
+  readonly loaded: () => number;
+  readonly total: () => number;
+  readonly loading: () => boolean;
+  readonly onLoadMore: () => void;
+}) =>
+  h.div(
+    { class: `library-more ${ui.libraryMore}`, hidden: () => options.loaded() >= options.total() },
+    h.button(
+      {
+        type: "button",
+        class: `btn btn-secondary ${ui.btn} ${ui.btnSecondary}`,
+        disabled: options.loading,
+        onClick: options.onLoadMore,
+      },
+      () =>
+        options.loading()
+          ? t("library.loading")
+          : t("library.loadMore", { loaded: options.loaded(), total: options.total() }),
+    ),
+  );
+
+export const SvgIcon = (paths: ReadonlyArray<string>, filled = false) =>
+  h.el(
+    "svg",
+    {
+      class: `icon ${ui.icon}`,
+      "aria-hidden": "true",
+      viewBox: "0 0 24 24",
+      fill: filled ? "currentColor" : "none",
+      stroke: filled ? "none" : "currentColor",
+      "stroke-width": filled ? undefined : "2",
+      "stroke-linecap": filled ? undefined : "round",
+      "stroke-linejoin": filled ? undefined : "round",
+    },
+    ...paths.map((d) => h.el("path", { d })),
+  );
+
+export const PlayIcon = () =>
+  SvgIcon(["M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"], true);

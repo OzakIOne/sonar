@@ -1,87 +1,143 @@
-import { Command, Component, Query, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Layer, Option, Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
+import { Effect, FiberSet, Option, Schema } from "effect";
+import { AsyncResult, Reactivity } from "effect/reactivity";
+import { h } from "sigil/dom";
+import { Event, Machine, State, useMachine } from "sigil/machine";
+import { Query } from "sigil/query";
+import { component, For, Show } from "sigil/render";
+import { Route } from "sigil/router";
+import { computed } from "sigil/signal";
+import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
-import { ShowToast } from "../lib/toast.ts";
+import { showToast } from "../lib/toast.ts";
 import { albumHref, artistHref } from "./album-tile.ts";
-import { EmptyState, LoadError, PageHead, SkeletonRows } from "./page-kit.ts";
-import { ApiFailure, decodeInto, fetchFailure } from "./queries.ts";
+import { EmptyState, LoadError, PageHead, SkeletonRows, ui } from "./page-kit.ts";
+import { type ApiFailure, decodeInto, fetchFailure } from "./queries.ts";
 import { ArtistFollowList, FollowedRelease, FollowedReleases } from "./schemas.ts";
 
 const t = createTranslator("fr");
 
-export const artistFollowsInvalidation = Query.Tag("sonar/artist-follows");
+const releaseKeys = Route.keys<{ follows: void }>();
+export const artistFollowsKey = releaseKeys("follows");
 
-class ListFollowedReleases extends Query.Service<ListFollowedReleases>()(
-  "releases/ListFollowedReleases",
-  {
-    args: {},
-    success: FollowedReleases,
-    error: ApiFailure,
-    staleTime: "5 minutes",
-    tags: [artistFollowsInvalidation],
-  },
-) {
-  static readonly layer = this.toLayer(() =>
+const styles = {
+  section: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "3",
+  }),
+  row: css.class({
+    display: "flex",
+    alignItems: "center",
+    gap: "3",
+    paddingBlock: "2",
+    borderBottomWidth: "1px",
+    borderBottomStyle: "solid",
+    borderBottomColor: "borderSubtle",
+  }),
+  title: css.class({
+    display: "flex",
+    flexDirection: "column",
+    minWidth: "0",
+    flex: "1",
+  }),
+  date: css.class({
+    fontSize: "xs",
+    color: "fgMuted",
+    whiteSpace: "nowrap",
+  }),
+  artistList: css.class({
+    listStyle: "none",
+    margin: "0",
+    padding: "0",
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "2",
+  }),
+};
+
+const ListFollowedReleasesQuery = Query.make({
+  name: "releases/ListFollowedReleases",
+  arg: Schema.Struct({}),
+  lookup: () =>
     fetchFailure(() => api.library.followedReleases()).pipe(
       Effect.flatMap(decodeInto(FollowedReleases)),
     ),
-  );
-}
+  keys: () => [artistFollowsKey],
+  staleTime: 300_000,
+});
 
-class ListFollows extends Query.Service<ListFollows>()("releases/ListFollows", {
-  args: {},
-  success: ArtistFollowList,
-  error: ApiFailure,
-  staleTime: "30 seconds",
-  tags: [artistFollowsInvalidation],
-}) {
-  static readonly layer = this.toLayer(() =>
+const ListFollowsQuery = Query.make({
+  name: "releases/ListFollows",
+  arg: Schema.Struct({}),
+  lookup: () =>
     fetchFailure(() => api.library.follows({ limit: 200 })).pipe(
       Effect.flatMap(decodeInto(ArtistFollowList)),
     ),
-  );
-}
-
-class RetryReleases extends Command.Service<RetryReleases>()("releases/RetryReleases", {
-  args: {},
-  invalidates: () => [ListFollowedReleases.entry({}), ListFollows.entry({})],
-}) {
-  static readonly layer = this.toLayer(() => Effect.void);
-}
-
-export const ReleasesPageMessage = UiSchema.TaggedEnum({
-  ClickedRetry: {},
-  ClickedRequest: { providerId: Schema.String },
-  SettledRequest: { duplicate: Schema.Boolean },
-  FailedRequest: { ownerOnly: Schema.Boolean },
+  keys: () => [artistFollowsKey],
+  staleTime: 30_000,
 });
 
-export const requestFailure = (failure: ApiFailure) =>
-  ReleasesPageMessage.FailedRequest({
-    ownerOnly: failure.status === 403 || failure.code === "forbidden",
-  });
+export const isOwnerOnlyFailure = (failure: ApiFailure): boolean =>
+  failure.status === 403 || failure.code === "forbidden";
 
-export class RequestRelease extends Command.Service<RequestRelease>()("releases/RequestRelease", {
-  args: { providerId: Schema.String },
-  success: ReleasesPageMessage,
-  mode: "switch",
-  invalidates: () => [ListFollowedReleases.entry({})],
-}) {
-  static readonly layer = this.toLayer(({ providerId }) =>
-    fetchFailure(() => api.acquisition.create({ provider: "lidarr", providerId })).pipe(
-      Effect.match({
-        onSuccess: (outcome) =>
-          "errorCode" in outcome && outcome.errorCode !== "duplicate"
-            ? ReleasesPageMessage.FailedRequest({ ownerOnly: false })
-            : ReleasesPageMessage.SettledRequest({ duplicate: "errorCode" in outcome }),
-        onFailure: requestFailure,
-      }),
-    ),
+const RequestState = State({
+  Idle: {},
+  Requesting: { providerId: Schema.String },
+});
+
+const RequestEvent = Event({
+  Request: { providerId: Schema.String },
+  $Settled: { duplicate: Schema.Boolean },
+  $Failed: { ownerOnly: Schema.Boolean },
+});
+
+const requestMachine = Machine.make({
+  name: "releases-request",
+  state: RequestState,
+  event: RequestEvent,
+  initial: RequestState.Idle,
+})
+  .on(RequestState.Idle, RequestEvent.Request, ({ event }) =>
+    RequestState.Requesting({ providerId: event.providerId }),
+  )
+  .on(RequestState.Requesting, RequestEvent.$Settled, () => RequestState.Idle)
+  .on(RequestState.Requesting, RequestEvent.$Failed, () => RequestState.Idle)
+  .task(RequestState.Requesting, ({ state }) =>
+    Effect.gen(function* () {
+      const reactivity = yield* Reactivity.Reactivity;
+      const outcome = yield* fetchFailure(() =>
+        api.acquisition.create({ provider: "lidarr", providerId: state.providerId }),
+      ).pipe(
+        Effect.match({
+          onSuccess: (value) => ({ ok: true as const, value }),
+          onFailure: (failure) => ({ ok: false as const, failure }),
+        }),
+      );
+      if (!outcome.ok) {
+        const ownerOnly = isOwnerOnlyFailure(outcome.failure);
+        yield* showToast({
+          message: ownerOnly ? t("releases.requestOwnerOnly") : t("releases.requestFailed"),
+          tone: "danger",
+        });
+        return RequestEvent.$Failed({ ownerOnly });
+      }
+      if ("errorCode" in outcome.value && outcome.value.errorCode !== "duplicate") {
+        yield* showToast({
+          message: t("releases.requestFailed"),
+          tone: "danger",
+        });
+        return RequestEvent.$Failed({ ownerOnly: false });
+      }
+      const duplicate = "errorCode" in outcome.value;
+      yield* reactivity.invalidate([artistFollowsKey]);
+      yield* showToast({
+        message: duplicate ? t("releases.requestDuplicate") : t("releases.requestSent"),
+        tone: duplicate ? "neutral" : "success",
+      });
+      return RequestEvent.$Settled({ duplicate });
+    }),
   );
-}
 
 const dateFormat = new Intl.DateTimeFormat("fr-FR", {
   day: "numeric",
@@ -100,149 +156,162 @@ const failureOf = <Value>(
 ): ApiFailure | undefined =>
   AsyncResult.isFailure(result) ? Option.getOrUndefined(AsyncResult.error(result)) : undefined;
 
-const ReleasesPageNoDeps = Html.component({
-  name: "ReleasesPage",
-  restore: (model) => ({ ...model, busy: "" }),
-  model: Schema.Struct({ busy: Schema.String }),
-  message: ReleasesPageMessage,
-  queries: {
-    releases: { query: ListFollowedReleases, args: () => ({}) },
-    follows: { query: ListFollows, args: () => ({}) },
-  },
-}).make({
-  init: () => ({ busy: "" }),
-  update: {
-    ClickedRetry: ($) => $.run(RetryReleases.make({})),
-    ClickedRequest: ($, { providerId }) =>
-      $.model.busy.length > 0
-        ? $.model
-        : $.evolve({ busy: providerId }).run(RequestRelease.make({ providerId })),
-    SettledRequest: ($, { duplicate }) =>
-      $.evolve({ busy: "" }).run(
-        ShowToast.make({
-          message: duplicate ? t("releases.requestDuplicate") : t("releases.requestSent"),
-          tone: duplicate ? "neutral" : "success",
-        }),
-      ),
-    FailedRequest: ($, { ownerOnly }) =>
-      $.evolve({ busy: "" }).run(
-        ShowToast.make({
-          message: ownerOnly ? t("releases.requestOwnerOnly") : t("releases.requestFailed"),
-          tone: "danger",
-        }),
-      ),
-  },
-  view: (h, model) => {
-    const releases = h.queries.releases;
-    const follows = AsyncResult.isSuccess(h.queries.follows) ? h.queries.follows.value.items : [];
-    const failure = failureOf(releases);
+export const ReleasesPage = component(() =>
+  Effect.gen(function* () {
+    const reactivity = yield* Reactivity.Reactivity;
+    const run = yield* FiberSet.makeRuntime();
+    const releases = yield* ListFollowedReleasesQuery.use(() => ({}));
+    const followsResult = yield* ListFollowsQuery.use(() => ({}));
+    const request = yield* useMachine(requestMachine);
 
-    const followedList = () =>
-      follows.length > 0 &&
-      h.section
-        .class("discover-section")
-        .children(
-          h.div.class("section-head").children(h.h2(t("releases.followed"))),
-          h.ul
-            .class("related-artist-list")
-            .children(
-              follows.map((follow) =>
-                h.li
-                  .key(follow.artist.id)
-                  .children(
-                    h.a.attr("href", artistHref(follow.artist.id)).children(follow.artist.name),
-                  ),
-              ),
-            ),
-        );
+    const busyProviderId = request.select((state) =>
+      state._tag === "Requesting" ? state.providerId : "",
+    );
 
-    const releaseRow = (release: typeof FollowedRelease.Type) =>
-      h.div
-        .key(release.providerId)
-        .class("row")
-        .children(
-          h.span.class("chip").attr("data-kind", "gen").children(release.releaseType),
-          h.div
-            .class("title")
-            .children(
-              h.span(release.title),
-              h.small(
-                h.a.attr("href", artistHref(release.artist.id)).children(release.artist.name),
-              ),
-            ),
-          h.span.class("release-date").children(releaseDateLabel(release.releaseDate)),
-          release.owned && release.albumId !== null
-            ? h.a
-                .class("btn btn-secondary btn-sm")
-                .attr("href", albumHref(release.albumId))
-                .children(t("releases.owned"))
-            : h.button
-                .attr("type", "button")
-                .class("btn btn-primary btn-sm")
-                .attr("aria-label", t("releases.requestLabel", { title: release.title }))
-                .disabled(model.busy.length > 0)
-                .on("click", ReleasesPageMessage.ClickedRequest({ providerId: release.providerId }))
-                .children(
-                  model.busy === release.providerId
-                    ? t("releases.requesting")
-                    : t("releases.request"),
-                ),
-        );
+    const follows = computed(() => {
+      const current = followsResult();
+      return AsyncResult.isSuccess(current) ? current.value.items : [];
+    });
 
-    const releaseSection = (title: string, items: ReadonlyArray<typeof FollowedRelease.Type>) =>
-      items.length > 0 &&
-      h.section
-        .class("discover-section")
-        .children(
-          h.div.class("section-head").children(h.h2(title)),
-          h.div.class("panel").children(items.map(releaseRow)),
-        );
+    const failure = computed(() => failureOf(releases()));
 
-    const body = () => {
-      if (failure !== undefined) {
-        return failure.code === "provider_unavailable"
-          ? [EmptyState(h, { text: t("releases.noProvider") }), followedList()]
-          : LoadError(h, {
-              message: t("error.loadFailed"),
-              retry: ReleasesPageMessage.ClickedRetry(),
-            });
-      }
-      if (!AsyncResult.isSuccess(releases)) return SkeletonRows(h, 6);
-      const value = releases.value;
-      if (value.artists.length === 0) return EmptyState(h, { text: t("releases.noFollows") });
-      const untracked = value.artists.filter((artist) => !artist.tracked);
-      return [
-        value.items.length === 0 && EmptyState(h, { text: t("releases.empty") }),
-        releaseSection(
-          t("releases.upcoming"),
-          value.items.filter((item) => item.upcoming),
-        ),
-        releaseSection(
-          t("releases.recent"),
-          value.items.filter((item) => !item.upcoming),
-        ),
-        untracked.length > 0 &&
-          h.p.class("muted").children(
-            t("releases.untracked", {
-              names: untracked.map((artist) => artist.name).join(", "),
-            }),
-          ),
-      ];
+    const onRetry = () => {
+      void run(reactivity.invalidate([artistFollowsKey]));
     };
 
-    return h.section
-      .class("releases")
-      .children(PageHead(h, { title: t("releases.title") }), body());
-  },
-});
+    const ReleaseRow = (release: typeof FollowedRelease.Type) =>
+      h.div(
+        { class: `row ${styles.row}` },
+        h.span({ class: `chip ${ui.badge}`, "data-kind": "gen" }, release.releaseType),
+        h.div(
+          { class: `title ${styles.title}` },
+          h.span(release.title),
+          h.small(
+            { class: ui.muted },
+            h.a({ href: artistHref(release.artist.id) }, release.artist.name),
+          ),
+        ),
+        h.span({ class: `release-date ${styles.date}` }, releaseDateLabel(release.releaseDate)),
+        release.owned && release.albumId !== null
+          ? h.a(
+              {
+                class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                href: albumHref(release.albumId),
+              },
+              t("releases.owned"),
+            )
+          : h.button(
+              {
+                type: "button",
+                class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+                "aria-label": t("releases.requestLabel", { title: release.title }),
+                disabled: () => busyProviderId().length > 0,
+                onClick: () => request.send.Request({ providerId: release.providerId }),
+              },
+              () =>
+                busyProviderId() === release.providerId
+                  ? t("releases.requesting")
+                  : t("releases.request"),
+            ),
+      );
 
-export const ReleasesPage = ReleasesPageNoDeps.pipe(
-  Component.provide(
-    Layer.mergeAll(
-      ListFollowedReleases.layer,
-      ListFollows.layer,
-      RetryReleases.layer,
-      RequestRelease.layer,
-    ),
-  ),
+    const ReleaseSection = (
+      title: string,
+      items: () => ReadonlyArray<typeof FollowedRelease.Type>,
+    ) =>
+      Show({
+        when: () => items().length > 0,
+        children: () =>
+          h.section(
+            { class: `discover-section ${styles.section}` },
+            h.div({ class: "section-head" }, h.h2({ class: ui.sectionTitle }, title)),
+            h.div(
+              { class: `panel ${ui.card}` },
+              For({
+                each: items,
+                key: (item) => item.providerId,
+                children: (item) => ReleaseRow(item),
+              }),
+            ),
+          ),
+      });
+
+    const FollowedList = () =>
+      Show({
+        when: () => follows().length > 0,
+        children: () =>
+          h.section(
+            { class: `discover-section ${styles.section}` },
+            h.div(
+              { class: "section-head" },
+              h.h2({ class: ui.sectionTitle }, t("releases.followed")),
+            ),
+            h.ul(
+              { class: `related-artist-list ${styles.artistList}` },
+              For({
+                each: follows,
+                key: (follow) => follow.artist.id,
+                children: (follow) =>
+                  h.li(h.a({ href: artistHref(follow.artist.id) }, follow.artist.name)),
+              }),
+            ),
+          ),
+      });
+
+    return h.section(
+      { class: `releases ${ui.page}` },
+      PageHead({ title: t("releases.title") }),
+      Show({
+        when: () => failure() !== undefined,
+        children: () =>
+          Show({
+            when: () => failure()?.code === "provider_unavailable",
+            fallback: LoadError({
+              message: t("error.loadFailed"),
+              onRetry,
+            }),
+            children: () => [EmptyState({ text: t("releases.noProvider") }), FollowedList()],
+          }),
+        fallback: Show({
+          when: () => {
+            const current = releases();
+            return AsyncResult.isSuccess(current) ? current.value : null;
+          },
+          fallback: SkeletonRows(6),
+          children: (value) => {
+            const emptyNotice = Show({
+              when: () => value().items.length === 0,
+              children: () => EmptyState({ text: t("releases.empty") }),
+            });
+            const untrackedNotice = Show({
+              when: () => value().artists.some((artist) => !artist.tracked),
+              children: () =>
+                h.p({ class: `muted ${ui.muted}` }, () =>
+                  t("releases.untracked", {
+                    names: value()
+                      .artists.filter((artist) => !artist.tracked)
+                      .map((artist) => artist.name)
+                      .join(", "),
+                  }),
+                ),
+            });
+            return Show({
+              when: () => value().artists.length === 0,
+              children: () => EmptyState({ text: t("releases.noFollows") }),
+              fallback: [
+                emptyNotice,
+                ReleaseSection(t("releases.upcoming"), () =>
+                  value().items.filter((item) => item.upcoming),
+                ),
+                ReleaseSection(t("releases.recent"), () =>
+                  value().items.filter((item) => !item.upcoming),
+                ),
+                untrackedNotice,
+              ],
+            });
+          },
+        }),
+      }),
+    );
+  }),
 );

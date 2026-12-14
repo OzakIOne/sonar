@@ -1,10 +1,7 @@
-import { Query } from "effect/ui";
-import { Cache, Effect, Option, Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
+import { Effect, Option, Schema } from "effect";
+import { Query } from "sigil/query";
 import { api } from "../lib/client.ts";
-import { roomPlayback, RoomPlaybackState } from "../lib/room-playback.ts";
-import { roomFailureKind } from "../lib/room-queue.ts";
-import { ApiFailure, fetchFailure, trackOrMissing } from "./queries.ts";
+import { type ApiFailure, fetchFailure, sonarKeys, trackOrMissing } from "./queries.ts";
 import {
   MyRooms,
   MyTasteBlends,
@@ -15,38 +12,13 @@ import {
 } from "./schemas.ts";
 
 const hydrationConcurrency = 6;
-const trackCacheCapacity = 500;
-const socialPollInterval = "3 seconds";
 
-export const pollWhileReachable = <Value>(
-  result: AsyncResult.AsyncResult<Value, ApiFailure>,
-): typeof socialPollInterval | undefined =>
-  result._tag === "Success"
-    ? socialPollInterval
-    : Option.match(AsyncResult.error(result), {
-        onNone: () => undefined,
-        onSome: (failure) =>
-          roomFailureKind(failure) === "transient" ? socialPollInterval : undefined,
-      });
-
-export const roomsTag = Query.Tag("social/rooms");
-export const blendsTag = Query.Tag("social/blends");
-
-const makeTrackCache = Cache.make({
-  lookup: trackOrMissing,
-  capacity: trackCacheCapacity,
-  timeToLive: "5 minutes",
-});
-
-type TrackCache = Effect.Success<typeof makeTrackCache>;
-
-const hydrateTracks = (cache: TrackCache, trackIds: ReadonlyArray<string>) =>
-  Effect.forEach(
-    [...new Set(trackIds)],
-    (trackId) =>
-      Cache.get(cache, trackId).pipe(Effect.tapError(() => Cache.invalidate(cache, trackId))),
-    { concurrency: hydrationConcurrency },
-  ).pipe(
+const hydrateTracks = (
+  trackIds: ReadonlyArray<string>,
+): Effect.Effect<ReadonlyArray<typeof Track.Type>, ApiFailure> =>
+  Effect.forEach([...new Set(trackIds)], (trackId) => trackOrMissing(trackId), {
+    concurrency: hydrationConcurrency,
+  }).pipe(
     Effect.map((found) => found.flatMap((track) => (Option.isSome(track) ? [track.value] : []))),
   );
 
@@ -57,115 +29,68 @@ export const BlendView = Schema.Struct({
   result: TasteBlendResult,
   tracks: Schema.Array(Track),
 });
+export type BlendView = typeof BlendView.Type;
 
-export class MyRoomsQuery extends Query.Service<MyRoomsQuery>()("social/MyRooms", {
-  args: { viewerId: Schema.String },
-  success: MyRooms,
-  error: ApiFailure,
-  staleTime: "0 millis",
-  tags: [roomsTag],
-  refetchInterval: pollWhileReachable,
-}) {
-  static readonly layer = this.toLayer(() =>
-    fetchFailure(() => api.social.rooms.list({ limit: 100 })),
-  );
-}
+export const MyRoomsQuery = Query.make({
+  name: "social/MyRooms",
+  arg: Schema.Struct({ viewerId: Schema.String }),
+  lookup: () => fetchFailure(() => api.social.rooms.list({ limit: 100 })),
+  keys: () => [sonarKeys("rooms")],
+  staleTime: 0,
+});
 
-export class RoomQuery extends Query.Service<RoomQuery>()("social/Room", {
-  args: { viewerId: Schema.String, roomId: Schema.String },
-  success: RoomView,
-  error: ApiFailure,
-  staleTime: "0 millis",
-  tags: [roomsTag],
-  refetchInterval: pollWhileReachable,
-}) {
-  static readonly layer = this.toLayer(
+export const RoomQuery = Query.make({
+  name: "social/Room",
+  arg: Schema.Struct({ viewerId: Schema.String, roomId: Schema.String }),
+  lookup: ({ roomId }) =>
     Effect.gen(function* () {
-      const tracks = yield* makeTrackCache;
-      return Effect.fn("Rooms.fetchRoom")(function* (args: { readonly roomId: string }) {
-        const room = yield* fetchFailure(() => api.social.rooms.get(args.roomId));
-        const hydrated = yield* hydrateTracks(
-          tracks,
-          room.queue.map((entry) => entry.trackId),
-        );
-        return { room, tracks: hydrated };
-      });
+      const room = yield* fetchFailure(() => api.social.rooms.get(roomId));
+      const hydrated = yield* hydrateTracks(room.queue.map((entry) => entry.trackId));
+      return { room, tracks: hydrated };
     }),
-  );
-}
+  keys: () => [sonarKeys("rooms")],
+  staleTime: 0,
+});
 
-export class RoomInvitationQuery extends Query.Service<RoomInvitationQuery>()(
-  "social/RoomInvitation",
-  {
-    args: { viewerId: Schema.String, invitationId: Schema.String },
-    success: SocialInvitation,
-    error: ApiFailure,
-    staleTime: "0 millis",
-  },
-) {
-  static readonly layer = this.toLayer(({ invitationId }) =>
-    fetchFailure(() => api.social.rooms.invitation(invitationId)),
-  );
-}
+export const RoomInvitationQuery = Query.make({
+  name: "social/RoomInvitation",
+  arg: Schema.Struct({ viewerId: Schema.String, invitationId: Schema.String }),
+  lookup: ({ invitationId }) => fetchFailure(() => api.social.rooms.invitation(invitationId)),
+  keys: () => [sonarKeys("rooms")],
+  staleTime: 0,
+});
 
-export class MyTasteBlendsQuery extends Query.Service<MyTasteBlendsQuery>()(
-  "social/MyTasteBlends",
-  {
-    args: { viewerId: Schema.String },
-    success: MyTasteBlends,
-    error: ApiFailure,
-    staleTime: "0 millis",
-    tags: [blendsTag],
-    refetchInterval: pollWhileReachable,
-  },
-) {
-  static readonly layer = this.toLayer(() =>
-    fetchFailure(() => api.social.tasteBlends.list({ limit: 100 })),
-  );
-}
+export const MyTasteBlendsQuery = Query.make({
+  name: "social/MyTasteBlends",
+  arg: Schema.Struct({ viewerId: Schema.String }),
+  lookup: () => fetchFailure(() => api.social.tasteBlends.list({ limit: 100 })),
+  keys: () => [sonarKeys("blends")],
+  staleTime: 0,
+});
 
-export class TasteBlendResultQuery extends Query.Service<TasteBlendResultQuery>()(
-  "social/TasteBlendResult",
-  {
-    args: { viewerId: Schema.String, blendId: Schema.String },
-    success: BlendView,
-    error: ApiFailure,
-    staleTime: "0 millis",
-    tags: [blendsTag],
-    refetchInterval: pollWhileReachable,
-  },
-) {
-  static readonly layer = this.toLayer(
+export const TasteBlendResultQuery = Query.make({
+  name: "social/TasteBlendResult",
+  arg: Schema.Struct({ viewerId: Schema.String, blendId: Schema.String }),
+  lookup: ({ blendId }) =>
     Effect.gen(function* () {
-      const tracks = yield* makeTrackCache;
-      return Effect.fn("Blends.fetchResult")(function* (args: { readonly blendId: string }) {
-        const result = yield* fetchFailure(() => api.social.tasteBlends.result(args.blendId));
-        const hydrated =
-          result.state === "ready" ? yield* hydrateTracks(tracks, result.trackIds) : [];
-        return { result, tracks: hydrated };
-      });
+      const result = yield* fetchFailure(() => api.social.tasteBlends.result(blendId));
+      const hydrated = result.state === "ready" ? yield* hydrateTracks(result.trackIds) : [];
+      return { result, tracks: hydrated };
     }),
-  );
-}
+  keys: () => [sonarKeys("blends")],
+  staleTime: 0,
+});
 
-export class SearchRoomTracks extends Query.Service<SearchRoomTracks>()("social/SearchTracks", {
-  args: { q: Schema.String },
-  success: Schema.Array(Track),
-  error: ApiFailure,
-  staleTime: "30 seconds",
-}) {
-  static readonly layer = this.toLayer(({ q }) =>
+export const SearchRoomTracksQuery = Query.make({
+  name: "social/SearchTracks",
+  arg: Schema.Struct({ q: Schema.String }),
+  lookup: ({ q }) =>
     q.trim().length < 2
       ? Effect.succeed([])
       : fetchFailure(() => api.library.search({ q: q.trim(), types: ["track"], limit: 8 })).pipe(
           Effect.map((result) => result.tracks.items),
         ),
-  );
-}
+  staleTime: 30_000,
+});
 
-export class RoomPlaybackStatus extends Query.StreamService<RoomPlaybackStatus>()(
-  "social/RoomPlaybackStatus",
-  { success: RoomPlaybackState, idleTimeToLive: 0 },
-) {
-  static readonly layer = this.toLayer(roomPlayback.changes);
-}
+export { MyRooms, MyTasteBlends, Room, SocialInvitation, TasteBlendResult };

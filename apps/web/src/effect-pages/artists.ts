@@ -1,9 +1,12 @@
-import { Command, Component, Query, Router, UiSchema } from "effect/ui";
-import { Html, HtmlSubscription } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Layer, Option, Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
-import { AppRoute } from "../app-route.ts";
+import { Effect, FiberSet, Option, Schema } from "effect";
+import { h } from "sigil/dom";
+import { Event, Machine, State, useMachine, valueMachine } from "sigil/machine";
+import { component, For, Show } from "sigil/render";
+import { Router } from "sigil/router";
+import { computed, onCleanup } from "sigil/signal";
+import { artistRoute, artistsRoute, discoverRoute } from "../app-route.ts";
+import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { countLabel } from "../lib/format.ts";
 import { hasInteractiveFocus, hasOpenDialog } from "../lib/shortcuts.ts";
@@ -16,8 +19,9 @@ import {
   LoadMoreButton,
   PageHead,
   SkeletonTiles,
+  ui,
 } from "./page-kit.ts";
-import { ApiFailure, decodeFailure, fetchFailure } from "./queries.ts";
+import { ApiFailure, decodeInto, fetchFailure } from "./queries.ts";
 import { Artist as ArtistSchema } from "./schemas.ts";
 
 const t = createTranslator("fr");
@@ -29,83 +33,106 @@ const ArtistSort = Schema.Literals(["name", "albumsDesc", "tracksDesc"]);
 type ArtistSort = typeof ArtistSort.Type;
 
 const artistsPageSize = 60;
-const artistsArgs = { sort: "name" };
+
+const styles = {
+  toolbar: css.class({
+    display: "flex",
+    alignItems: "center",
+    gap: "3",
+    flexWrap: "wrap",
+  }),
+};
 
 const parseArtistSort = (raw: string): ArtistSort => {
   if (raw === "albumsDesc" || raw === "tracksDesc") return raw;
   return "name";
 };
 
-class ListArtists extends Query.InfiniteService<ListArtists>()("catalogue/ListArtists", {
-  args: { sort: Schema.String },
-  page: ArtistPage,
-  items: (page) => page.items,
-  key: (item) => item.id,
-  error: ApiFailure,
-  cursor: Schema.Number,
-  next: (lastPage, allPages) => {
-    const loaded = allPages.reduce((sum, page) => sum + page.items.length, 0);
-    return loaded < lastPage.total && lastPage.items.length > 0
-      ? Option.some(loaded)
-      : Option.none();
-  },
-  staleTime: "30 seconds",
-}) {
-  static readonly layer = this.toLayer(({ sort }, cursor) =>
-    fetchFailure(() =>
-      api.library.artists({
-        limit: artistsPageSize,
-        offset: Option.getOrElse(cursor, () => 0),
-        sort,
+const fetchArtistPage = (offset: number) =>
+  fetchFailure(() =>
+    api.library.artists({
+      limit: artistsPageSize,
+      offset,
+      sort: "name",
+    }),
+  ).pipe(
+    Effect.flatMap((page) => decodeInto(ArtistPage)({ items: page.items, total: page.total })),
+  );
+
+const ArtistsDataState = State({
+  Loading: {},
+  Failed: { error: ApiFailure },
+  Ready: { items: Schema.Array(ArtistSchema), total: Schema.Number },
+  LoadingMore: { items: Schema.Array(ArtistSchema), total: Schema.Number },
+});
+
+const ArtistsDataEvent = Event({
+  Retry: {},
+  LoadMore: {},
+  $Loaded: { items: Schema.Array(ArtistSchema), total: Schema.Number },
+  $Failed: { error: ApiFailure },
+  $LoadedMore: { items: Schema.Array(ArtistSchema), total: Schema.Number },
+  $FailedMore: {},
+});
+
+const appendUniqueArtists = (
+  existing: ReadonlyArray<Artist>,
+  incoming: ReadonlyArray<Artist>,
+): ReadonlyArray<Artist> => {
+  const seen = new Set(existing.map((artist) => artist.id));
+  const merged = [...existing];
+  for (const artist of incoming) {
+    if (!seen.has(artist.id)) {
+      seen.add(artist.id);
+      merged.push(artist);
+    }
+  }
+  return merged;
+};
+
+const artistsDataMachine = Machine.make({
+  name: "artists-data",
+  state: ArtistsDataState,
+  event: ArtistsDataEvent,
+  initial: ArtistsDataState.Loading,
+})
+  .on(ArtistsDataState.Loading, ArtistsDataEvent.$Loaded, ({ event }) =>
+    ArtistsDataState.Ready({ items: event.items, total: event.total }),
+  )
+  .on(ArtistsDataState.Loading, ArtistsDataEvent.$Failed, ({ event }) =>
+    ArtistsDataState.Failed({ error: event.error }),
+  )
+  .on(ArtistsDataState.Failed, ArtistsDataEvent.Retry, () => ArtistsDataState.Loading)
+  .on(ArtistsDataState.Ready, ArtistsDataEvent.LoadMore, ({ state }) =>
+    state.items.length < state.total
+      ? ArtistsDataState.LoadingMore({ items: state.items, total: state.total })
+      : state,
+  )
+  .on(ArtistsDataState.LoadingMore, ArtistsDataEvent.$LoadedMore, ({ state, event }) =>
+    ArtistsDataState.Ready({
+      items: appendUniqueArtists(state.items, event.items),
+      total: event.total,
+    }),
+  )
+  .on(ArtistsDataState.LoadingMore, ArtistsDataEvent.$FailedMore, ({ state }) =>
+    ArtistsDataState.Ready({ items: state.items, total: state.total }),
+  )
+  .task(ArtistsDataState.Loading, () =>
+    fetchArtistPage(0).pipe(
+      Effect.match({
+        onSuccess: ({ items, total }) => ArtistsDataEvent.$Loaded({ items, total }),
+        onFailure: (error) => ArtistsDataEvent.$Failed({ error }),
       }),
-    ).pipe(
-      Effect.flatMap((page) =>
-        Schema.decodeUnknownEffect(ArtistPage)({ items: page.items, total: page.total }),
-      ),
-      Effect.mapError(decodeFailure),
+    ),
+  )
+  .task(ArtistsDataState.LoadingMore, ({ state }) =>
+    fetchArtistPage(state.items.length).pipe(
+      Effect.match({
+        onSuccess: ({ items, total }) => ArtistsDataEvent.$LoadedMore({ items, total }),
+        onFailure: () => ArtistsDataEvent.$FailedMore,
+      }),
     ),
   );
-}
-
-class RetryArtists extends Command.Service<RetryArtists>()("catalogue/RetryArtists", {
-  args: {},
-  invalidates: () => [ListArtists.entry(artistsArgs)],
-}) {
-  static readonly layer = this.toLayer(() => Effect.void);
-}
-
-const ArtistsPageMessage = UiSchema.TaggedEnum({
-  PressedNext: {},
-  PressedPrevious: {},
-  FocusedTile: { index: Schema.Number },
-  CompletedFocusTile: {},
-  PressedOpenSelected: {},
-  UpdatedFilter: { filter: Schema.String },
-  SelectedSort: { sort: ArtistSort },
-  ClickedRetry: {},
-  ClickedLoadMore: {},
-});
-
-const ArtistsPageModel = Schema.Struct({
-  selected: Schema.Number,
-  focusRequested: Schema.Boolean,
-  filter: Schema.String,
-  sort: ArtistSort,
-});
-
-type ArtistsResult = AsyncResult.AsyncResult<
-  Component.InfiniteData<typeof ListArtists>,
-  ApiFailure
->;
-
-const artistsOf = (result: ArtistsResult): ReadonlyArray<Artist> =>
-  AsyncResult.isSuccess(result) ? result.value.items : [];
-
-const artistsTotalOf = (result: ArtistsResult): number =>
-  AsyncResult.isSuccess(result) ? (result.value.pages[0]?.total ?? 0) : 0;
-
-const artistsMoreOf = (result: ArtistsResult): "End" | "Available" | "Loading" | "Failed" =>
-  AsyncResult.isSuccess(result) ? result.value.more._tag : "End";
 
 const frCollator = new Intl.Collator("fr", { sensitivity: "base" });
 
@@ -133,179 +160,234 @@ const visibleArtistsOf = ({
   });
 };
 
-const ArtistsPageProps = Schema.Struct({
-  q: Schema.optional(Schema.String),
-  sort: Schema.optional(Schema.String),
-});
-
-const patchArtistsSearch = (filter: string, sort: ArtistSort) => {
-  const q = filter.trim().length > 0 ? filter : undefined;
-  const sortParam = sort === "name" ? undefined : sort;
-  return Router.patchSearch(
-    AppRoute,
-    AppRoute.Artists({ search: { q, sort: sortParam } }),
-    { q, sort: sortParam },
-    { history: "replace" },
-  ).pipe(Command.asNoop);
+const isEditableTarget = (target: EventTarget | null): boolean => {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 };
 
-const ArtistsPageNoDeps = Html.component({
-  name: "ArtistsPage",
-  restore: (model) => ({ ...model, focusRequested: false }),
-  props: ArtistsPageProps,
-  model: ArtistsPageModel,
-  message: ArtistsPageMessage,
-  queries: {
-    artists: { query: ListArtists, args: () => artistsArgs },
-  },
-}).make({
-  init: ($) => ({
-    selected: -1,
-    focusRequested: false,
-    filter: $.props.q ?? "",
-    sort: parseArtistSort($.props.sort ?? ""),
-  }),
-  update: {
-    PressedNext: ($) => {
-      const total = visibleArtistsOf({
-        artists: artistsOf($.queries.artists),
-        filter: $.model.filter,
-        sort: $.model.sort,
-      }).length;
-      if (total === 0) return $.model;
-      const selected = $.model.selected < 0 ? 0 : Math.min(total - 1, $.model.selected + 1);
-      return $.evolve({ selected, focusRequested: true });
-    },
-    PressedPrevious: ($) => {
-      const total = visibleArtistsOf({
-        artists: artistsOf($.queries.artists),
-        filter: $.model.filter,
-        sort: $.model.sort,
-      }).length;
-      if (total === 0) return $.model;
-      const selected = $.model.selected < 0 ? total - 1 : Math.max(0, $.model.selected - 1);
-      return $.evolve({ selected, focusRequested: true });
-    },
-    FocusedTile: ($, { index }) => $.evolve({ selected: index }),
-    CompletedFocusTile: ($) => $.evolve({ focusRequested: false }),
-    PressedOpenSelected: ($) => {
-      const visible = visibleArtistsOf({
-        artists: artistsOf($.queries.artists),
-        filter: $.model.filter,
-        sort: $.model.sort,
-      });
-      const artist = visible[$.model.selected];
-      if (artist === undefined) return $.model;
-      return $.run(
-        Router.push(AppRoute, AppRoute.Artist({ params: { artistId: artist.id } })).pipe(
-          Command.asNoop,
-        ),
-      );
-    },
-    UpdatedFilter: ($, { filter }) =>
-      $.evolve({ filter, selected: -1, focusRequested: false }).run(
-        patchArtistsSearch(filter, $.model.sort),
-      ),
-    SelectedSort: ($, { sort }) =>
-      $.evolve({ sort, selected: -1, focusRequested: false }).run(
-        patchArtistsSearch($.model.filter, sort),
-      ),
-    ClickedRetry: ($) => $.run(RetryArtists.make({})),
-    ClickedLoadMore: ($) =>
-      artistsMoreOf($.queries.artists) === "Available" ? $.loadMore("artists") : $.reset("artists"),
-  },
-  subscriptions: ({ model }) => [
-    HtmlSubscription.onDocument(
-      "keydown",
-      ({ key, defaultPrevented, modal, editable, alt, ctrl, meta, repeat }) => {
-        if (defaultPrevented || modal || editable || alt || ctrl || meta || repeat)
-          return undefined;
-        if (hasOpenDialog()) return undefined;
-        if (key === "j" || key === "ArrowDown") return ArtistsPageMessage.PressedNext();
-        if (key === "k" || key === "ArrowUp") return ArtistsPageMessage.PressedPrevious();
-        if (key === "Enter" && model.selected >= 0 && !hasInteractiveFocus()) {
-          return ArtistsPageMessage.PressedOpenSelected();
-        }
-        return undefined;
-      },
-      { preventDefault: true },
-    ),
-  ],
-  view: (h, model) => {
-    const result = h.queries.artists;
-    const artists = artistsOf(result);
-    const visible = visibleArtistsOf({ artists, filter: model.filter, sort: model.sort });
-    return h.section(
-      PageHead(h, {
-        title: t("artists.title"),
-        meta:
-          visible.length > 0 ? countLabel({ count: visible.length, noun: "artists" }) : undefined,
-      }),
-      artists.length > 0 &&
-        h.div.class("inline-form catalogue-toolbar").children(
-          h.input
-            .class("input")
-            .attrs({
-              type: "search",
-              placeholder: t("artists.filterPlaceholder"),
-              "aria-label": t("artists.filterPlaceholder"),
-            })
-            .value(model.filter)
-            .on("input", ({ value }) => ArtistsPageMessage.UpdatedFilter({ filter: value })),
-          h.select
-            .class("select")
-            .attr("aria-label", t("artists.sort.label"))
-            .value(model.sort)
-            .on("change", ({ value }) =>
-              ArtistsPageMessage.SelectedSort({ sort: parseArtistSort(value) }),
-            )
-            .children(
-              h.option.attr("value", "name").children(t("artists.sort.name")),
-              h.option.attr("value", "albumsDesc").children(t("artists.sort.albumsDesc")),
-              h.option.attr("value", "tracksDesc").children(t("artists.sort.tracksDesc")),
-            ),
-        ),
-      AsyncResult.match(result, {
-        onInitial: () => SkeletonTiles(h),
-        onFailure: () =>
-          LoadError(h, {
-            message: t("artists.loadFailed"),
-            retry: ArtistsPageMessage.ClickedRetry(),
+export const ArtistsPage = component(
+  (props: { readonly q?: string | undefined; readonly sort?: string | undefined }) =>
+    Effect.gen(function* () {
+      const routerOpt = yield* Effect.serviceOption(Router);
+      const run = yield* FiberSet.makeRuntime();
+      const data = yield* useMachine(artistsDataMachine);
+
+      const uiMachine = valueMachine({
+        name: "artists-ui",
+        schema: Schema.Struct({
+          selected: Schema.Number,
+          focusRequested: Schema.Boolean,
+          filter: Schema.String,
+          sort: ArtistSort,
+        }),
+        initial: {
+          selected: -1,
+          focusRequested: false,
+          filter: props.q ?? "",
+          sort: parseArtistSort(props.sort ?? ""),
+        },
+        events: {
+          UpdatedFilter: { filter: Schema.String },
+          SelectedSort: { sort: ArtistSort },
+          SelectIndex: { index: Schema.Number, focus: Schema.Boolean },
+          ClearFocusRequest: {},
+        },
+        on: {
+          UpdatedFilter: (state, { filter }) => ({
+            ...state,
+            filter,
+            selected: -1,
+            focusRequested: false,
           }),
-        onSuccess: () =>
-          artists.length === 0
-            ? EmptyState(h, {
-                title: t("artists.empty.title"),
-                text: t("artists.empty.text"),
-                action: LinkButton(h, { href: "/discover", label: t("artists.empty.cta") }),
-              })
-            : visible.length === 0
-              ? EmptyState(h, { text: t("artists.filterEmpty") })
-              : [
-                  h.div.class("grid artist-grid").children(
-                    visible.map((artist, position) =>
-                      ArtistTile(h, {
-                        artist,
-                        index: position,
-                        selected: position === model.selected,
-                        focus: model.focusRequested && position === model.selected,
-                        onFocus: ArtistsPageMessage.FocusedTile({ index: position }),
-                        onFocusDone: ArtistsPageMessage.CompletedFocusTile(),
-                      }),
-                    ),
+          SelectedSort: (state, { sort }) => ({
+            ...state,
+            sort,
+            selected: -1,
+            focusRequested: false,
+          }),
+          SelectIndex: (state, { index, focus }) => ({
+            ...state,
+            selected: index,
+            focusRequested: focus,
+          }),
+          ClearFocusRequest: (state) => ({ ...state, focusRequested: false }),
+        },
+      });
+
+      const uiState = yield* useMachine(uiMachine);
+      const filter = uiState.select((s) => s.filter);
+      const sort = uiState.select((s) => s.sort);
+      const selected = uiState.select((s) => s.selected);
+      const focusRequested = uiState.select((s) => s.focusRequested);
+
+      const artists = computed<ReadonlyArray<Artist>>(() => {
+        const s = data.state();
+        return s._tag === "Ready" || s._tag === "LoadingMore" ? s.items : [];
+      });
+      const total = computed(() => {
+        const s = data.state();
+        return s._tag === "Ready" || s._tag === "LoadingMore" ? s.total : 0;
+      });
+      const loadingMore = () => data.matches("LoadingMore");
+
+      const visible = computed(() =>
+        visibleArtistsOf({
+          artists: artists(),
+          filter: filter(),
+          sort: sort(),
+        }),
+      );
+
+      const patchSearch = (nextFilter: string, nextSort: ArtistSort) => {
+        if (Option.isNone(routerOpt)) return;
+        const q = nextFilter.trim().length > 0 ? nextFilter : undefined;
+        const sortParam = nextSort === "name" ? undefined : nextSort;
+        void run(
+          routerOpt.value.navigate(artistsRoute, {
+            search: {
+              ...(q !== undefined ? { q } : {}),
+              ...(sortParam !== undefined ? { sort: sortParam } : {}),
+            },
+            replace: true,
+          }),
+        );
+      };
+
+      if (globalThis.document !== undefined) {
+        const onKeyDown = (event: KeyboardEvent) => {
+          if (
+            event.defaultPrevented ||
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.repeat ||
+            isEditableTarget(event.target) ||
+            hasOpenDialog()
+          ) {
+            return;
+          }
+          const list = visible();
+          if (event.key === "j" || event.key === "ArrowDown") {
+            if (list.length === 0) return;
+            event.preventDefault();
+            const cur = selected();
+            const next = cur < 0 ? 0 : Math.min(list.length - 1, cur + 1);
+            uiState.send.SelectIndex({ index: next, focus: true });
+            return;
+          }
+          if (event.key === "k" || event.key === "ArrowUp") {
+            if (list.length === 0) return;
+            event.preventDefault();
+            const cur = selected();
+            const next = cur < 0 ? list.length - 1 : Math.max(0, cur - 1);
+            uiState.send.SelectIndex({ index: next, focus: true });
+            return;
+          }
+          if (event.key === "Enter" && selected() >= 0 && !hasInteractiveFocus()) {
+            const artist = list[selected()];
+            if (artist === undefined) return;
+            event.preventDefault();
+            if (Option.isSome(routerOpt)) {
+              void run(routerOpt.value.navigate(artistRoute, { params: { artistId: artist.id } }));
+            }
+          }
+        };
+        globalThis.document.addEventListener("keydown", onKeyDown);
+        onCleanup(() => globalThis.document.removeEventListener("keydown", onKeyDown));
+      }
+
+      return h.section(
+        { class: ui.page },
+        PageHead({
+          title: t("artists.title"),
+          meta: () => {
+            const count = visible().length;
+            return count > 0 ? countLabel({ count, noun: "artists" }) : "";
+          },
+        }),
+        Show({
+          when: () => artists().length > 0,
+          children: () =>
+            h.div(
+              { class: `inline-form catalogue-toolbar ${styles.toolbar}` },
+              h.input({
+                class: `input ${ui.input}`,
+                type: "search",
+                placeholder: t("artists.filterPlaceholder"),
+                "aria-label": t("artists.filterPlaceholder"),
+                value: filter,
+                onInput: (event) => {
+                  const nextFilter = event.currentTarget.value;
+                  uiState.send.UpdatedFilter({ filter: nextFilter });
+                  patchSearch(nextFilter, sort());
+                },
+              }),
+              h.select(
+                {
+                  class: `select ${ui.select}`,
+                  "aria-label": t("artists.sort.label"),
+                  value: sort,
+                  onChange: (event) => {
+                    const nextSort = parseArtistSort(event.currentTarget.value);
+                    uiState.send.SelectedSort({ sort: nextSort });
+                    patchSearch(filter(), nextSort);
+                  },
+                },
+                h.option({ value: "name" }, t("artists.sort.name")),
+                h.option({ value: "albumsDesc" }, t("artists.sort.albumsDesc")),
+                h.option({ value: "tracksDesc" }, t("artists.sort.tracksDesc")),
+              ),
+            ),
+        }),
+        Show({
+          when: () => data.matches("Loading"),
+          children: () => SkeletonTiles(),
+          fallback: Show({
+            when: () => data.matches("Failed"),
+            children: () =>
+              LoadError({
+                message: t("artists.loadFailed"),
+                onRetry: () => data.send.Retry(),
+              }),
+            fallback: Show({
+              when: () => artists().length === 0,
+              children: () =>
+                EmptyState({
+                  title: t("artists.empty.title"),
+                  text: t("artists.empty.text"),
+                  action: LinkButton({ href: discoverRoute.href(), label: t("artists.empty.cta") }),
+                }),
+              fallback: Show({
+                when: () => visible().length === 0,
+                children: () => EmptyState({ text: t("artists.filterEmpty") }),
+                fallback: [
+                  h.div(
+                    { class: `grid artist-grid ${ui.grid}` },
+                    For({
+                      each: visible,
+                      key: (artist) => artist.id,
+                      children: (artist, index) =>
+                        ArtistTile({
+                          artist,
+                          selected: () => index() === selected(),
+                          focus: () => focusRequested() && index() === selected(),
+                          onFocus: () => uiState.send.SelectIndex({ index: index(), focus: false }),
+                          onFocusDone: () => uiState.send.ClearFocusRequest(),
+                        }),
+                    }),
                   ),
-                  LoadMoreButton(h, {
-                    loaded: artists.length,
-                    total: artistsTotalOf(result),
-                    more: artistsMoreOf(result),
-                    onLoadMore: ArtistsPageMessage.ClickedLoadMore(),
+                  LoadMoreButton({
+                    loaded: () => artists().length,
+                    total,
+                    loading: loadingMore,
+                    onLoadMore: () => data.send.LoadMore(),
                   }),
                 ],
-      }),
-    );
-  },
-});
-
-export const ArtistsPage = ArtistsPageNoDeps.pipe(
-  Component.provide(Layer.mergeAll(ListArtists.layer, RetryArtists.layer)),
+              }),
+            }),
+          }),
+        }),
+      );
+    }),
 );

@@ -1,12 +1,18 @@
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Locator, Story } from "effect/ui/testing";
-import { Component } from "effect/ui";
-import { Effect } from "effect";
-import { expect, test } from "vitest";
-import { ShowToast } from "../lib/toast.ts";
-import { ArtistDetailPage, ArtistDetailPageMessage, ToggleFollow } from "./artist-detail.ts";
-import { ApiFailure } from "./queries.ts";
+// @vitest-environment happy-dom
+import { SonarApiError } from "@sonar/api-client";
+import { Effect, Stream } from "effect";
+import { TestClock } from "effect/testing";
+import { QueryClient } from "sigil/query";
+import { role, Scene, text } from "sigil/test";
+import { afterEach, expect, test, vi } from "vitest";
+import { api } from "../lib/client.ts";
+import { Toasts, toastsLayer } from "../lib/toast.ts";
+import { ArtistDetailPage } from "./artist-detail.ts";
 import { Track } from "./schemas.ts";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const artists = [{ id: "ar1", name: "QB9" }];
 
@@ -84,108 +90,165 @@ const overview = (input: { readonly followed: boolean; readonly topTracks: boole
   ],
 });
 
+const stubTagEditorApis = () => {
+  vi.spyOn(api.tags, "list").mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 });
+  vi.spyOn(api.tags, "forArtist").mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 });
+};
+
 test("artist detail: header stats, most played, grouped discography and related artists", async () => {
+  stubTagEditorApis();
+  vi.spyOn(api.library, "artistOverview").mockResolvedValue(
+    overview({ followed: false, topTracks: true }),
+  );
+  vi.spyOn(api.library, "tracks").mockResolvedValue({
+    items: [track],
+    total: 1,
+    limit: 200,
+    offset: 0,
+  });
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(ArtistDetailPage, { artistId: "ar1" });
-        s.loaded("overview", overview({ followed: false, topTracks: true }))
-          .loaded("tracks", { items: [track] })
-          .expect(HtmlLocator.role("heading", { name: "QB9" }))
-          .toExist()
-          .expect(Locator.text("2 albums · 3 pistes · 9 min · 4 écoutes"))
-          .toExist()
-          .expect(HtmlLocator.role("heading", { name: "Les plus écoutés" }))
-          .toExist()
-          .expect(HtmlLocator.role("heading", { name: "Singles et EP" }))
-          .toExist()
-          .expect(HtmlLocator.role("heading", { name: "Apparaît sur" }))
-          .toExist()
-          .expect(HtmlLocator.role("heading", { name: "Compilations" }))
-          .toBeAbsent()
-          .expect(Locator.attr("href", "/artists/ar2"))
-          .toExist()
-          .expect(Locator.text("2 tags en commun · écoutés le même jour une fois"))
-          .toExist()
-          .expect(HtmlLocator.role("button", { name: "Suivre" }))
+        const scene = yield* Scene.make(ArtistDetailPage({ artistId: "ar1" }), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        yield* scene.expect(role("heading", { name: "QB9" })).toBeVisible;
+        yield* scene.expect(text("2 albums · 3 pistes · 9 min · 4 écoutes")).toBeVisible;
+        yield* scene.expect(role("heading", { name: "Les plus écoutés" })).toBeVisible;
+        yield* scene.expect(role("heading", { name: "Singles et EP" })).toBeVisible;
+        yield* scene.expect(role("heading", { name: "Apparaît sur" })).toBeVisible;
+        yield* scene.expect(role("heading", { name: "Compilations" })).toBeAbsent;
+        yield* scene
+          .expect(role("link", { name: /Voisin/ }))
+          .toHaveAttribute("href", "/artists/ar2");
+        yield* scene.expect(text("2 tags en commun · écoutés le même jour une fois")).toBeVisible;
+        yield* scene
+          .expect(role("button", { name: "Suivre" }))
           .toHaveAttribute("aria-pressed", "false");
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
 test("artist detail: a followed artist without history shows its tracks", async () => {
+  stubTagEditorApis();
+  vi.spyOn(api.library, "artistOverview").mockResolvedValue(
+    overview({ followed: true, topTracks: false }),
+  );
+  vi.spyOn(api.library, "tracks").mockResolvedValue({
+    items: [track],
+    total: 1,
+    limit: 200,
+    offset: 0,
+  });
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(ArtistDetailPage, { artistId: "ar1" });
-        s.loaded("overview", overview({ followed: true, topTracks: false }))
-          .loaded("tracks", { items: [track] })
-          .expect(HtmlLocator.role("heading", { name: "Morceaux" }))
-          .toExist()
-          .expect(HtmlLocator.role("button", { name: "Suivre" }))
+        const scene = yield* Scene.make(ArtistDetailPage({ artistId: "ar1" }), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        yield* scene.expect(role("heading", { name: "Morceaux" })).toBeVisible;
+        yield* scene
+          .expect(role("button", { name: "Suivre" }))
           .toHaveAttribute("aria-pressed", "true");
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
 test("artist detail: a missing artist shows the not-found state", async () => {
+  stubTagEditorApis();
+  vi.spyOn(api.library, "artistOverview").mockRejectedValue(
+    new SonarApiError({ status: 404, code: "artist_not_found", detail: "", problem: null }),
+  );
+  vi.spyOn(api.library, "tracks").mockResolvedValue({
+    items: [],
+    total: 0,
+    limit: 200,
+    offset: 0,
+  });
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(ArtistDetailPage, { artistId: "ar1" });
-        s.loaded("tracks", { items: [] })
-          .loadFailed(
-            "overview",
-            new ApiFailure({ code: "artist_not_found", detail: "", status: 404 }),
-          )
-          .expect(Locator.text("Cet artiste est introuvable."))
-          .toExist();
+        const scene = yield* Scene.make(ArtistDetailPage({ artistId: "ar1" }), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        yield* scene.expect(text("Cet artiste est introuvable.")).toBeVisible;
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
 test("artist detail: a network failure offers a retry", async () => {
+  stubTagEditorApis();
+  vi.spyOn(api.library, "artistOverview").mockRejectedValue(
+    new SonarApiError({ status: 0, code: "network_error", detail: "", problem: null }),
+  );
+  vi.spyOn(api.library, "tracks").mockResolvedValue({
+    items: [],
+    total: 0,
+    limit: 200,
+    offset: 0,
+  });
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(ArtistDetailPage, { artistId: "ar1" });
-        s.loaded("tracks", { items: [] })
-          .loadFailed("overview", new ApiFailure({ code: "network_error", detail: "", status: 0 }))
-          .expect(Locator.text("Impossible de charger cet artiste."))
-          .toExist()
-          .expect(HtmlLocator.role("button", { name: "Réessayer" }))
-          .toExist();
+        const scene = yield* Scene.make(ArtistDetailPage({ artistId: "ar1" }), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        yield* scene.expect(text("Impossible de charger cet artiste.")).toBeVisible;
+        yield* scene.expect(role("button", { name: "Réessayer" })).toBeVisible;
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
 test("artist detail: an ambiguous Lidarr follow explains that nothing was added", async () => {
+  stubTagEditorApis();
+  vi.spyOn(api.library, "artistOverview").mockResolvedValue(
+    overview({ followed: false, topTracks: true }),
+  );
+  vi.spyOn(api.library, "tracks").mockResolvedValue({
+    items: [track],
+    total: 1,
+    limit: 200,
+    offset: 0,
+  });
+  vi.spyOn(api.library, "follow").mockResolvedValue({
+    artistId: "ar1",
+    followedAt: "2026-12-01T00:00:00Z",
+    lidarr: "ambiguous",
+  });
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* Story.make(ArtistDetailPage, { artistId: "ar1" });
-        s.loaded("overview", overview({ followed: false, topTracks: true })).loaded("tracks", {
-          items: [track],
+        const scene = yield* Scene.make(ArtistDetailPage({ artistId: "ar1" }), {
+          layers: [QueryClient.layer, toastsLayer],
         });
-        s.send(ArtistDetailPageMessage.ClickedFollow({ follow: true, name: "QB9" })).expectExact(
-          ToggleFollow,
+        const shown: Array<string> = [];
+        yield* scene.run(
+          Toasts.use((toasts) =>
+            Effect.forkScoped(
+              Stream.runForEach(toasts.entries, (entries) =>
+                Effect.sync(() => {
+                  for (const entry of entries) {
+                    if (!shown.includes(entry.message)) shown.push(entry.message);
+                  }
+                }),
+              ),
+            ),
+          ),
         );
-        s.resolve(
-          ToggleFollow,
-          ArtistDetailPageMessage.SettledFollow({ name: "QB9", notice: "lidarrAmbiguous" }),
+        yield* scene.click(role("button", { name: "Suivre" }));
+        expect(shown).toContain(
+          "Tu suis QB9, mais plusieurs artistes Lidarr portent ce nom : aucun n'a été ajouté.",
         );
-        s.expectExact(ShowToast);
-        expect(s.pending[0]?.command.args).toMatchObject({
-          message:
-            "Tu suis QB9, mais plusieurs artistes Lidarr portent ce nom : aucun n'a été ajouté.",
-        });
-        s.resolve(ShowToast, Component.noop);
-        expect(s.model.followBusy).toBe(false);
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });

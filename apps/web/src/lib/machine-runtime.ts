@@ -1,10 +1,12 @@
-import type { Machine } from "@typeonce/effect-machine";
-import { Clock, Duration, Effect, Exit, Scheduler, Scope, Stream } from "effect";
+import { Clock, Duration, Effect, Exit, Scope } from "effect";
+import { owner } from "sigil/host";
+import type { MachineHandle, Senders, Tagged } from "sigil/machine";
+import { watch } from "sigil/signal";
 
-export interface BrowserMachineHost<State, Event> {
-  readonly state: () => State;
-  readonly send: (event: Event) => boolean;
-  readonly subscribe: (listener: (state: State) => void) => () => void;
+export interface BrowserMachineHost<S extends Tagged, E extends Tagged> {
+  readonly state: () => S;
+  readonly send: Senders<E>;
+  readonly subscribe: (listener: (state: S) => void) => () => void;
   readonly dispose: () => void;
 }
 
@@ -40,91 +42,37 @@ export const makeBrowserClock = (deps?: Partial<BrowserClockDeps>): Clock.Clock 
   };
 };
 
-const makeSyncImmediate = (): ((fn: () => void) => () => void) => {
-  const queue: Array<() => void> = [];
-  let draining = false;
-  return (fn) => {
-    let cancelled = false;
-    queue.push(() => {
-      if (!cancelled) fn();
-    });
-    if (!draining) {
-      draining = true;
-      try {
-        while (queue.length > 0) {
-          const next = queue.shift();
-          next?.();
-        }
-      } finally {
-        draining = false;
-      }
-    }
-    return () => {
-      cancelled = true;
-    };
-  };
-};
-
 export const runMachineSync = <A, E>(effect: Effect.Effect<A, E>): A => Effect.runSync(effect);
 
-export const startBrowserMachine = <State, Event, Error, Output, Emitted, StartError>(
-  startRef: Effect.Effect<
-    Machine.MachineRef<State, Event, Error, Output, Emitted>,
-    StartError,
-    Scope.Scope
-  >,
+export const startBrowserMachine = <S extends Tagged, E extends Tagged, StartError>(
+  startHandle: Effect.Effect<MachineHandle<S, E>, StartError, Scope.Scope>,
   clockDeps?: Partial<BrowserClockDeps>,
-): BrowserMachineHost<State, Event> => {
+): BrowserMachineHost<S, E> => {
   const clock = makeBrowserClock(clockDeps);
-  const scheduler = new Scheduler.MixedScheduler("sync", makeSyncImmediate());
   const scope = Effect.runSync(Scope.make());
-  const withRuntime = <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A, E> =>
-    effect.pipe(
-      Effect.provideService(Clock.Clock, clock),
-      Effect.provideService(Scheduler.Scheduler, scheduler),
-    );
-  const ref = Effect.runSync(withRuntime(startRef.pipe(Scope.provide(scope))));
-
-  let latest = Effect.runSync(ref.state);
-  let disposed = false;
-  const listeners = new Set<(state: State) => void>();
-
-  const notify = (next: State): void => {
-    if (disposed || Object.is(next, latest)) return;
-    latest = next;
-    for (const listener of listeners) {
-      listener(next);
-    }
-  };
-
-  Effect.runFork(
-    withRuntime(
-      Stream.runForEach(ref.changes, (runtimeSnap) =>
-        Effect.sync(() => {
-          notify(runtimeSnap.state);
-        }),
-      ).pipe(Effect.ignore, Scope.provide(scope)),
-    ),
+  const handle = Effect.runSync(
+    startHandle.pipe(Effect.provideService(Clock.Clock, clock), Scope.provide(scope)),
   );
 
-  return {
-    state: () => {
-      if (!disposed) {
-        const current = Effect.runSync(ref.state);
-        if (!Object.is(current, latest)) {
-          latest = current;
-        }
+  let latest = handle.state();
+  let disposed = false;
+  const listeners = new Set<(state: S) => void>();
+
+  const disposeOwner = owner((dispose) => {
+    watch(() => {
+      const next = handle.state();
+      if (disposed || Object.is(next, latest)) return;
+      latest = next;
+      for (const listener of listeners) {
+        listener(next);
       }
-      return latest;
-    },
-    send: (event) => {
-      if (disposed) return false;
-      const before = latest;
-      Effect.runSync(withRuntime(Effect.ignore(ref.send(event))));
-      const after = Effect.runSync(ref.state);
-      notify(after);
-      return !Object.is(before, after);
-    },
+    });
+    return dispose;
+  });
+
+  return {
+    state: () => (disposed ? latest : handle.state()),
+    send: handle.send,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {
@@ -135,6 +83,7 @@ export const startBrowserMachine = <State, Event, Error, Output, Emitted, StartE
       if (disposed) return;
       disposed = true;
       listeners.clear();
+      disposeOwner();
       Effect.runFork(Scope.close(scope, Exit.void).pipe(Effect.ignore));
     },
   };

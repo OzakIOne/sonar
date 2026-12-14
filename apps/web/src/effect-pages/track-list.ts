@@ -1,56 +1,225 @@
-import { Command, Component, Mount, Subscription, UiSchema } from "effect/ui";
-import { Html, HtmlSubscription } from "effect/ui/html";
-import { Menu } from "effect/ui/kit";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Option, Schema, Stream } from "effect";
+import { Effect, FiberSet, Option, Predicate, Schema, Stream } from "effect";
+import { h } from "sigil/dom";
+import { useMachine, valueMachine } from "sigil/machine";
+import { For, Show, component } from "sigil/render";
+import { computed, fromStream, onCleanup, watch, type Accessor } from "sigil/signal";
+import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { compactTrack } from "../lib/compact-track.ts";
-import { OpenContextMenu } from "../lib/context-menu.ts";
+import { openContextMenu } from "../lib/context-menu.ts";
 import { formatDuration, plural, versionLabel } from "../lib/format.ts";
 import { nowPlaying } from "../lib/now-playing.ts";
 import { offline } from "../lib/offline.ts";
 import { enqueue, enqueueNext, player, playQueue } from "../lib/player.ts";
 import { hasInteractiveFocus, hasOpenDialog } from "../lib/shortcuts.ts";
-import { ShowToast, ToastTone } from "../lib/toast.ts";
+import { Toasts, type ToastTone } from "../lib/toast.ts";
 import { albumHref, artistHref } from "./album-tile.ts";
-import { CoverArt } from "./cover-art.ts";
-import { toggleOffline } from "./download-button.ts";
-import { PlaylistPicker } from "./playlist-picker.ts";
 import {
   isCollectionOffline,
   startCollectionRadio,
   toggleCollectionOffline,
 } from "./collection-commands.ts";
+import { CoverArt } from "./cover-art.ts";
+import { toggleOffline } from "./download-button.ts";
+import { SvgIcon, ui } from "./page-kit.ts";
+import { PlaylistPicker } from "./playlist-picker.ts";
 import { fetchFailure } from "./queries.ts";
-import { Track } from "./schemas.ts";
+import type { Track as TrackSchema } from "./schemas.ts";
 import { TagEditor } from "./tag-editor.ts";
 
 const t = createTranslator("fr");
 
-type Track = typeof Track.Type;
-
-const Tracks = Schema.Array(Track);
-
-const menuCollisionPadding = { top: 8, right: 8, bottom: 132, left: 8 };
-
-const icon = <Msg>(h: Html.H<Msg>, paths: ReadonlyArray<string>) =>
-  h.svg
-    .class("icon")
-    .attr("aria-hidden", "true")
-    .attrs({
-      viewBox: "0 0 24 24",
-      fill: "none",
-      stroke: "currentColor",
-      "stroke-width": "2",
-      "stroke-linecap": "round",
-      "stroke-linejoin": "round",
-    })
-    .children(paths.map((d) => h.path.attr("d", d)));
+type Track = typeof TrackSchema.Type;
 
 const playIcon = ["M8 5v14l11-7z"];
 const shuffleIcon = ["M16 3h5v5", "M4 20 21 3", "M21 16v5h-5", "m15 15 6 6", "m4 4 5 5"];
 const moreIcon = ["M5 12h.01", "M12 12h.01", "M19 12h.01"];
 const closeIcon = ["m18 6-12 12", "m6 6 12 12"];
+
+const styles = {
+  host: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "2",
+    position: "relative",
+  }),
+  bulkBar: css.class({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "3",
+    flexWrap: "wrap",
+    paddingInline: "3",
+    paddingBlock: "2",
+    borderRadius: "md",
+    backgroundColor: "accentSoft",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "accentMuted",
+  }),
+  bulkCount: css.class({
+    fontSize: "sm",
+    fontWeight: "semibold",
+    color: "fg",
+  }),
+  bulkActions: css.class({
+    display: "flex",
+    alignItems: "center",
+    gap: "2",
+    flexWrap: "wrap",
+  }),
+  list: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.5",
+  }),
+  row: css.class({
+    position: "relative",
+    display: "flex",
+    alignItems: "center",
+    gap: "3",
+    paddingInline: "2",
+    paddingBlock: "1.5",
+    borderRadius: "sm",
+    _hover: { backgroundColor: "surface2" },
+  }),
+  rowChecked: css.class({
+    backgroundColor: "accentSoft",
+  }),
+  art: css.class({
+    position: "relative",
+    flexShrink: 0,
+    width: "40px",
+    height: "40px",
+  }),
+  playOverlay: css.class({
+    position: "absolute",
+    inset: "0",
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: "0",
+    borderRadius: "sm",
+    backgroundColor: "scrim",
+    color: "fg",
+    opacity: 0,
+    cursor: "pointer",
+    _hover: { opacity: 1 },
+  }),
+  main: css.class({
+    flex: "1",
+    minWidth: "0",
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.5",
+  }),
+  title: css.class({
+    fontSize: "sm",
+    fontWeight: "medium",
+    color: "fg",
+    cursor: "pointer",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  }),
+  sub: css.class({
+    fontSize: "xs",
+    color: "fgMuted",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  }),
+  chips: css.class({
+    display: "flex",
+    alignItems: "center",
+    gap: "1",
+    flexShrink: 0,
+  }),
+  duration: css.class({
+    fontFamily: "mono",
+    fontSize: "xs",
+    color: "fgMuted",
+    flexShrink: 0,
+  }),
+  menuWrap: css.class({
+    position: "relative",
+    flexShrink: 0,
+  }),
+  menuPopup: css.class({
+    position: "absolute",
+    top: "100%",
+    right: "0",
+    marginTop: "1",
+    minWidth: "200px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.5",
+    padding: "1.5",
+    borderRadius: "md",
+    backgroundColor: "surfaceOverlay",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "border",
+    boxShadow: "pop",
+    zIndex: 30,
+  }),
+  menuItem: css.class({
+    display: "flex",
+    alignItems: "center",
+    width: "full",
+    paddingInline: "2",
+    paddingBlock: "1.5",
+    borderRadius: "xs",
+    borderWidth: "0",
+    backgroundColor: "transparent",
+    color: "fg",
+    fontSize: "sm",
+    textAlign: "left",
+    cursor: "pointer",
+    _hover: { backgroundColor: "surface2" },
+    _disabled: { opacity: 0.45, cursor: "not-allowed" },
+  }),
+  menuSeparator: css.class({
+    height: "1px",
+    backgroundColor: "borderSubtle",
+    marginBlock: "1",
+  }),
+  tagger: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "2",
+    padding: "3",
+    borderRadius: "sm",
+    backgroundColor: "surface1",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "borderSubtle",
+  }),
+  taggerHead: css.class({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "2",
+  }),
+  visuallyHidden: css.class({
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+    whiteSpace: "nowrap",
+  }),
+};
+
+const read = <Value>(value: Value | Accessor<Value>): Value =>
+  Predicate.isFunction(value) ? value() : value;
+
+const isEditableTarget = (target: EventTarget | null): boolean => {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+};
 
 const shuffled = <Item>(items: ReadonlyArray<Item>): ReadonlyArray<Item> => {
   const copy = [...items];
@@ -65,160 +234,8 @@ const shuffled = <Item>(items: ReadonlyArray<Item>): ReadonlyArray<Item> => {
   return copy;
 };
 
-export const PlayTracks = Command.make(
-  "trackList/PlayTracks",
-  { args: { tracks: Tracks, start: Schema.Number, shuffle: Schema.Boolean } },
-  ({ tracks, start, shuffle }) =>
-    Effect.sync(() => {
-      if (shuffle) playQueue({ tracks: shuffled(tracks), start: 0 });
-      else playQueue({ tracks, start });
-      return Component.noop;
-    }),
-);
-
-export const TrackListMessage = UiSchema.TaggedEnum({
-  ClickedPlay: { index: Schema.Number },
-  PressedRowKey: { index: Schema.Number, key: Schema.String },
-  FocusedRow: { index: Schema.Number },
-  PressedMove: { delta: Schema.Number },
-  CompletedFocusRow: {},
-  RequestedOpenMenu: { triggerId: Schema.NullOr(Schema.String) },
-  OpenedContextMenu: { index: Schema.Number, x: Schema.Number, y: Schema.Number },
-  RequestedCloseMenu: {},
-  PickedMenuItem: { value: Schema.String },
-  RequestedClosePlaylists: {},
-  ClickedCloseTags: {},
-  ToggledCheck: { index: Schema.Number, shift: Schema.Boolean },
-  ClickedSelectAll: {},
-  ClickedClearSelection: {},
-  ClickedBulkPlay: {},
-  ClickedBulkEnqueue: {},
-  ClickedBulkPlaylist: {},
-  ChangedNowPlaying: { trackId: Schema.NullOr(Schema.String), playing: Schema.Boolean },
-  ChangedOffline: { trackIds: Schema.Array(Schema.String) },
-  CompletedAction: { message: Schema.String, tone: ToastTone },
-});
-
-const TrackListModel = Schema.Struct({
-  menuTrackId: Schema.String,
-  playlistTrackId: Schema.String,
-  bulkPlaylistOpen: Schema.Boolean,
-  taggingTrackId: Schema.String,
-  selected: Schema.Number,
-  checkedIds: Schema.Array(Schema.String),
-  anchorIndex: Schema.Number,
-  focusRequested: Schema.Boolean,
-  nowPlayingId: Schema.NullOr(Schema.String),
-  playing: Schema.Boolean,
-  offlineIds: Schema.Array(Schema.String),
-});
-
-const TrackListProps = Schema.Struct({
-  tracks: Tracks,
-  label: Schema.String,
-  showAlbum: Schema.Boolean,
-  listShortcuts: Schema.optional(Schema.Boolean),
-});
-
-const done = (message: string, tone: typeof ToastTone.Type = "neutral") =>
-  TrackListMessage.CompletedAction({ message, tone });
-
-export const EnqueueTracks = Command.make(
-  "trackList/EnqueueTracks",
-  { args: { tracks: Tracks } },
-  ({ tracks }) =>
-    Effect.sync(() => {
-      for (const track of tracks) enqueue(track);
-      return done(
-        plural({
-          count: tracks.length,
-          one: "track.toast.queuedMany.one",
-          other: "track.toast.queuedMany.other",
-        }),
-        "success",
-      );
-    }),
-);
-
-export const QueueTrack = Command.make(
-  "trackList/QueueTrack",
-  { args: { track: Track, next: Schema.Boolean } },
-  ({ track, next }) =>
-    Effect.sync(() => {
-      if (next) enqueueNext(track);
-      else enqueue(track);
-      return done(t(next ? "track.toast.next" : "track.toast.queued"));
-    }),
-);
-
-export const StartRadio = Command.make(
-  "trackList/StartRadio",
-  { args: { track: Track } },
-  ({ track }) =>
-    fetchFailure(() => api.library.similarTracks(track.id, { limit: 20 })).pipe(
-      Effect.match({
-        onSuccess: (list) => {
-          if (list.items.length === 0) {
-            playQueue({ tracks: [track], start: 0 });
-            return done(t("track.toast.radioEmpty"));
-          }
-          playQueue({ tracks: [track, ...list.items], start: 0 });
-          return done(t("track.toast.radioStarted", { count: list.items.length }), "success");
-        },
-        onFailure: () => done(t("track.toast.radioFailed"), "danger"),
-      }),
-    ),
-);
-
-export const ShareTrack = Command.make(
-  "trackList/ShareTrack",
-  { args: { trackId: Schema.String } },
-  ({ trackId }) =>
-    fetchFailure(() => api.library.shares.create({ targetType: "track", targetId: trackId })).pipe(
-      Effect.match({
-        onSuccess: (link) => {
-          const origin = typeof window === "undefined" ? "" : window.location.origin;
-          const fullUrl = `${origin}${link.path}`;
-          if (typeof navigator !== "undefined" && navigator.clipboard !== undefined) {
-            void navigator.clipboard.writeText(fullUrl).catch(() => undefined);
-          }
-          return done(t("track.toast.shared", { url: fullUrl }), "success");
-        },
-        onFailure: () => done(t("track.toast.shareFailed"), "danger"),
-      }),
-    ),
-);
-
-export const ToggleOfflineTrack = Command.make(
-  "trackList/ToggleOfflineTrack",
-  { args: { track: Track, remove: Schema.Boolean } },
-  ({ track, remove }) =>
-    toggleOffline({ track, remove }).pipe(
-      Effect.match({
-        onSuccess: () => done(t(remove ? "track.toast.offlineRemoved" : "track.toast.offline")),
-        onFailure: () => done(t("track.toast.offlineFailed"), "danger"),
-      }),
-    ),
-);
-
-const FocusTrackRow = Mount.make(
-  "FocusTrackRow",
-  { args: { index: Schema.Number } },
-  (node: HTMLElement) =>
-    Effect.sync(() => {
-      node.focus();
-      return TrackListMessage.CompletedFocusRow();
-    }),
-);
-
 const triggerPrefix = "track-menu-";
-
 const menuTriggerId = (trackId: string): string => `${triggerPrefix}${trackId}`;
-
-const trackIdOfTrigger = (triggerId: string | null): string =>
-  triggerId !== null && triggerId.startsWith(triggerPrefix)
-    ? triggerId.slice(triggerPrefix.length)
-    : "";
 
 const visibleTags = (track: Track) => {
   const seen = new Set<string>();
@@ -232,722 +249,974 @@ const visibleTags = (track: Track) => {
     .slice(0, 2);
 };
 
-const menuItems = (options: {
-  readonly track: Track | undefined;
-  readonly offlineIds: ReadonlyArray<string>;
-}) => {
-  const artist = options.track?.artists[0];
-  return [
-    { value: "next", label: t("track.menu.playNext") },
-    { value: "enqueue", label: t("track.menu.enqueue") },
-    { value: "radio", label: t("track.menu.radio") },
-    { value: "share", label: t("track.menu.share") },
-    { value: "playlist", label: t("track.menu.addToPlaylist") },
-    { value: "tag", label: t("track.menu.tag") },
-    {
-      value: "offline",
-      label: t(
-        options.track !== undefined && options.offlineIds.includes(options.track.id)
-          ? "track.menu.removeOffline"
-          : "track.menu.keepOffline",
-      ),
-    },
-    { value: "album", label: t("track.menu.goAlbum") },
-    { value: "artist", label: t("track.menu.goArtist"), disabled: artist === undefined },
-  ];
-};
+const TrackListState = Schema.Struct({
+  menuTrackId: Schema.String,
+  playlistTrackId: Schema.String,
+  bulkPlaylistOpen: Schema.Boolean,
+  taggingTrackId: Schema.String,
+  selected: Schema.Number,
+  checkedIds: Schema.Array(Schema.String),
+  anchorIndex: Schema.Number,
+  focusRequested: Schema.Boolean,
+});
 
-const closedMenu = { menuTrackId: "" };
-const closedPlaylistPicker = { playlistTrackId: "", bulkPlaylistOpen: false };
-
-export const TrackList = Html.component({
-  name: "TrackList",
-  props: TrackListProps,
-  model: TrackListModel,
-  message: TrackListMessage,
-  restore: (model) => ({
-    ...model,
-    ...closedMenu,
-    ...closedPlaylistPicker,
-    checkedIds: [],
-    anchorIndex: -1,
-    focusRequested: false,
-  }),
-}).make({
-  init: () => ({
-    ...closedMenu,
-    ...closedPlaylistPicker,
+const trackListMachine = valueMachine({
+  name: "track-list",
+  schema: TrackListState,
+  initial: () => ({
+    menuTrackId: "",
+    playlistTrackId: "",
+    bulkPlaylistOpen: false,
     taggingTrackId: "",
     selected: -1,
     checkedIds: [],
     anchorIndex: -1,
     focusRequested: false,
-    nowPlayingId: null,
-    playing: false,
-    offlineIds: [],
   }),
-  update: {
-    ClickedPlay: ($, { index }) =>
-      $.evolve({ selected: index }).run(
-        PlayTracks.make({ tracks: $.props.tracks, start: index, shuffle: false }),
-      ),
-    PressedRowKey: ($, { index, key }) => {
-      if (key === "Enter")
-        return $.evolve({ selected: index }).run(
-          PlayTracks.make({ tracks: $.props.tracks, start: index, shuffle: false }),
-        );
-      if (key === "ArrowDown" || key === "ArrowUp") {
-        const last = $.props.tracks.length - 1;
-        if (last < 0) return $.model;
-        const next = Math.min(last, Math.max(0, index + (key === "ArrowDown" ? 1 : -1)));
-        return $.evolve({ selected: next, focusRequested: true });
-      }
-      return $.model;
-    },
-    FocusedRow: ($, { index }) => $.evolve({ selected: index }),
-    PressedMove: ($, { delta }) => {
-      if (
-        $.model.menuTrackId !== "" ||
-        $.model.playlistTrackId !== "" ||
-        $.props.tracks.length === 0
-      ) {
-        return $.model;
-      }
-      const last = $.props.tracks.length - 1;
-      const selected =
-        $.model.selected < 0
-          ? delta > 0
-            ? 0
-            : last
-          : Math.min(last, Math.max(0, $.model.selected + delta));
-      return $.evolve({ selected, focusRequested: true });
-    },
-    CompletedFocusRow: ($) => $.evolve({ focusRequested: false }),
-    RequestedOpenMenu: ($, { triggerId }) => {
-      const trackId = trackIdOfTrigger(triggerId);
-      if (trackId === "") return $.model;
-      return $.evolve({ menuTrackId: trackId });
-    },
-    OpenedContextMenu: ($, { index, x, y }) => {
-      const track = $.props.tracks[index];
-      if (track === undefined) return $.model;
-      return $.evolve(closedMenu).run(
-        OpenContextMenu.make({
-          x,
-          y,
-          target: {
-            kind: "track",
-            track: compactTrack(track),
-            artistId: track.artists[0]?.id ?? null,
-          },
-        }),
-      );
-    },
-    RequestedCloseMenu: ($) => $.evolve(closedMenu),
-    PickedMenuItem: ($, { value }) => {
-      const track = $.props.tracks.find((candidate) => candidate.id === $.model.menuTrackId);
-      if (track === undefined) return $.evolve(closedMenu);
-      const closed = $.evolve(closedMenu);
-      if (value === "next" || value === "enqueue")
-        return closed.run(QueueTrack.make({ track, next: value === "next" }));
-      if (value === "radio") return closed.run(StartRadio.make({ track }));
-      if (value === "share") return closed.run(ShareTrack.make({ trackId: track.id }));
-      if (value === "playlist") return $.evolve({ ...closedMenu, playlistTrackId: track.id });
-      if (value === "tag") return $.evolve({ ...closedMenu, taggingTrackId: track.id });
-      if (value === "offline")
-        return closed.run(
-          ToggleOfflineTrack.make({ track, remove: $.model.offlineIds.includes(track.id) }),
-        );
-      return closed;
-    },
-    RequestedClosePlaylists: ($) => $.evolve(closedPlaylistPicker),
-    ClickedCloseTags: ($) => $.evolve({ taggingTrackId: "" }),
-    ToggledCheck: ($, { index, shift }) => {
-      const track = $.props.tracks[index];
-      if (track === undefined) return $.model;
-      const current = new Set($.model.checkedIds);
-      if (shift && $.model.anchorIndex >= 0 && $.model.anchorIndex < $.props.tracks.length) {
-        const start = Math.min($.model.anchorIndex, index);
-        const end = Math.max($.model.anchorIndex, index);
-        for (let cursor = start; cursor <= end; cursor += 1) {
-          const item = $.props.tracks[cursor];
-          if (item !== undefined) current.add(item.id);
-        }
-        return $.evolve({ checkedIds: [...current], anchorIndex: index });
-      }
-      if (current.has(track.id)) current.delete(track.id);
-      else current.add(track.id);
-      return $.evolve({ checkedIds: [...current], anchorIndex: index });
-    },
-    ClickedSelectAll: ($) =>
-      $.evolve({
-        checkedIds: $.props.tracks.map((track) => track.id),
-        anchorIndex: $.props.tracks.length > 0 ? 0 : -1,
-      }),
-    ClickedClearSelection: ($) => $.evolve({ checkedIds: [], anchorIndex: -1 }),
-    ClickedBulkPlay: ($) => {
-      const checkedSet = new Set($.model.checkedIds);
-      const checked = $.props.tracks.filter((track) => checkedSet.has(track.id));
-      if (checked.length === 0) return $.model;
-      return $.evolve({ checkedIds: [], anchorIndex: -1 }).run(
-        PlayTracks.make({ tracks: checked, start: 0, shuffle: false }),
-      );
-    },
-    ClickedBulkEnqueue: ($) => {
-      const checkedSet = new Set($.model.checkedIds);
-      const checked = $.props.tracks.filter((track) => checkedSet.has(track.id));
-      if (checked.length === 0) return $.model;
-      return $.evolve({ checkedIds: [], anchorIndex: -1 }).run(
-        EnqueueTracks.make({ tracks: checked }),
-      );
-    },
-    ClickedBulkPlaylist: ($) =>
-      $.model.checkedIds.length === 0
-        ? $.model
-        : $.evolve({ ...closedMenu, playlistTrackId: "", bulkPlaylistOpen: true }),
-    ChangedNowPlaying: ($, { trackId, playing }) => $.evolve({ nowPlayingId: trackId, playing }),
-    ChangedOffline: ($, { trackIds }) => $.evolve({ offlineIds: trackIds }),
-    CompletedAction: ($, { message, tone }) => $.run(ShowToast.make({ message, tone })),
+  events: {
+    Select: { index: Schema.Number, focus: Schema.Boolean },
+    ClearFocus: {},
+    ToggleMenu: { trackId: Schema.String },
+    CloseMenu: {},
+    OpenPlaylist: { trackId: Schema.String },
+    OpenBulkPlaylist: {},
+    ClosePlaylist: {},
+    OpenTagging: { trackId: Schema.String },
+    CloseTagging: {},
+    SetChecked: { checkedIds: Schema.Array(Schema.String), anchorIndex: Schema.Number },
+    ClearSelection: {},
   },
-  subscriptions: ({ model, props }) => [
-    Subscription.make("trackList/now-playing", "player", () =>
-      nowPlaying().pipe(Stream.map((state) => TrackListMessage.ChangedNowPlaying(state))),
-    ),
-    Subscription.make("trackList/offline", "offline", () =>
-      offline.entries().pipe(
-        Stream.map((entries) => entries.map((entry) => entry.trackId)),
-        Stream.map((trackIds) => TrackListMessage.ChangedOffline({ trackIds })),
-      ),
-    ),
-    props.listShortcuts !== false &&
-      model.menuTrackId === "" &&
-      model.playlistTrackId === "" &&
-      HtmlSubscription.onDocument(
-        "keydown",
-        ({ key, defaultPrevented, modal, editable, alt, ctrl, meta, repeat }) => {
-          if (defaultPrevented || modal || editable || alt || ctrl || meta || repeat)
-            return undefined;
-          if (hasOpenDialog()) return undefined;
-          if (key === "j") return TrackListMessage.PressedMove({ delta: 1 });
-          if (key === "k") return TrackListMessage.PressedMove({ delta: -1 });
-          return undefined;
-        },
-        { preventDefault: true },
-      ),
-    model.checkedIds.length > 0 &&
-      HtmlSubscription.onDocument(
-        "keydown",
-        ({ key, defaultPrevented, modal }) => {
-          if (defaultPrevented || modal || hasOpenDialog()) return undefined;
-          if (key === "Escape") return TrackListMessage.ClickedClearSelection();
-          return undefined;
-        },
-        { preventDefault: true },
-      ),
-  ],
-  view: (h, model) => {
-    const tracks = h.props.tracks;
-    const menuTrack = tracks.find((track) => track.id === model.menuTrackId);
-    const playlistTrack = tracks.find((track) => track.id === model.playlistTrackId);
-    const focusIndex = model.selected >= 0 && model.selected < tracks.length ? model.selected : 0;
-    const menuEvents = {
-      Picked: ({ value }: { readonly value: string }) => TrackListMessage.PickedMenuItem({ value }),
-      Highlighted: () => undefined,
-      RequestedQuery: () => undefined,
-      Settled: () => undefined,
-    };
-    const firstArtist = menuTrack?.artists[0];
+  on: {
+    Select: (state, { index, focus }) => ({
+      ...state,
+      selected: index,
+      focusRequested: focus,
+    }),
+    ClearFocus: (state) => ({ ...state, focusRequested: false }),
+    ToggleMenu: (state, { trackId }) => ({
+      ...state,
+      menuTrackId: state.menuTrackId === trackId ? "" : trackId,
+    }),
+    CloseMenu: (state) => ({ ...state, menuTrackId: "" }),
+    OpenPlaylist: (state, { trackId }) => ({
+      ...state,
+      menuTrackId: "",
+      playlistTrackId: trackId,
+      bulkPlaylistOpen: false,
+    }),
+    OpenBulkPlaylist: (state) => ({
+      ...state,
+      menuTrackId: "",
+      playlistTrackId: "",
+      bulkPlaylistOpen: true,
+    }),
+    ClosePlaylist: (state) => ({
+      ...state,
+      playlistTrackId: "",
+      bulkPlaylistOpen: false,
+    }),
+    OpenTagging: (state, { trackId }) => ({
+      ...state,
+      menuTrackId: "",
+      taggingTrackId: trackId,
+    }),
+    CloseTagging: (state) => ({ ...state, taggingTrackId: "" }),
+    SetChecked: (state, { checkedIds, anchorIndex }) => ({
+      ...state,
+      checkedIds,
+      anchorIndex,
+    }),
+    ClearSelection: (state) => ({
+      ...state,
+      checkedIds: [],
+      anchorIndex: -1,
+    }),
+  },
+});
 
-    return Menu(h, {
-      props: {
-        open: menuTrack !== undefined,
-        items: menuItems({ track: menuTrack, offlineIds: model.offlineIds }),
-        triggerId: menuTrack === undefined ? null : menuTriggerId(menuTrack.id),
-        side: "bottom",
-        align: "end",
-        collisionPadding: menuCollisionPadding,
-      },
-      onEmit: {
-        ...menuEvents,
-        RequestedOpen: ({ triggerId }) => TrackListMessage.RequestedOpenMenu({ triggerId }),
-        RequestedClose: () => TrackListMessage.RequestedCloseMenu(),
-      },
-      view: (menu) => {
-        const checkedSet = new Set(model.checkedIds);
-        const checkedTrackIds =
-          checkedSet.size === 0
-            ? []
-            : tracks.filter((track) => checkedSet.has(track.id)).map((track) => track.id);
-        const bulkTitle = plural({
-          count: checkedTrackIds.length,
-          one: "track.bulk.count.one",
-          other: "track.bulk.count.other",
-        });
-        return h.div.class("track-list-host").children(
-          checkedTrackIds.length > 0 &&
-            h.div
-              .class("bulk-bar")
-              .attrs({ role: "region", "aria-label": bulkTitle })
-              .children(
-                h.span.class("bulk-bar-count").children(bulkTitle),
-                h.div
-                  .class("bulk-bar-actions")
-                  .children(
-                    h.button
-                      .attr("type", "button")
-                      .class("btn", "btn-primary", "btn-sm")
-                      .on("click", TrackListMessage.ClickedBulkPlay())
-                      .children(t("track.bulk.playNow")),
-                    h.button
-                      .attr("type", "button")
-                      .class("btn", "btn-secondary", "btn-sm")
-                      .on("click", TrackListMessage.ClickedBulkEnqueue())
-                      .children(t("track.bulk.enqueue")),
-                    h.button
-                      .attr("type", "button")
-                      .class("btn", "btn-secondary", "btn-sm")
-                      .on("click", TrackListMessage.ClickedBulkPlaylist())
-                      .children(t("track.bulk.playlist")),
-                    checkedTrackIds.length < tracks.length &&
-                      h.button
-                        .attr("type", "button")
-                        .class("btn", "btn-ghost", "btn-sm")
-                        .on("click", TrackListMessage.ClickedSelectAll())
-                        .children(t("track.bulk.selectAll")),
-                    h.button
-                      .attr("type", "button")
-                      .class("btn", "btn-ghost", "btn-sm")
-                      .on("click", TrackListMessage.ClickedClearSelection())
-                      .children(t("track.bulk.clear")),
-                  ),
+export interface TrackListProps {
+  readonly tracks: ReadonlyArray<Track> | Accessor<ReadonlyArray<Track>>;
+  readonly label: string;
+  readonly showAlbum: boolean;
+  readonly listShortcuts?: boolean | undefined;
+  readonly onPlay?: ((tracks: ReadonlyArray<Track>, start: number) => void) | undefined;
+}
+
+export const TrackList = component((props: TrackListProps) =>
+  Effect.gen(function* () {
+    const state = yield* useMachine(trackListMachine);
+    const playingState = yield* fromStream(nowPlaying(), {
+      trackId: player.current()?.id ?? null,
+      playing: player.state().playing,
+    });
+    const offlineIds = yield* fromStream(
+      offline.entries().pipe(Stream.map((entries) => entries.map((entry) => entry.trackId))),
+      [],
+    );
+    const toasts = yield* Effect.serviceOption(Toasts);
+    const run = yield* FiberSet.makeRuntime();
+
+    const notify = (message: string, tone: ToastTone = "neutral") => {
+      if (Option.isSome(toasts)) {
+        void run(toasts.value.show({ message, tone }));
+      }
+    };
+
+    const tracks = computed(() => read(props.tracks));
+    const rowElements = new Map<string, HTMLDivElement>();
+
+    watch(() => {
+      const current = state.value();
+      if (!current.focusRequested) return;
+      const track = tracks()[current.selected];
+      if (track === undefined) return;
+      const el = rowElements.get(track.id);
+      if (el !== undefined) {
+        el.focus();
+        state.send.ClearFocus();
+      }
+    });
+
+    const doc = globalThis.document;
+    if (doc !== undefined) {
+      const onKeyDown = (event: KeyboardEvent) => {
+        const current = state.value();
+        if (event.key === "Escape" && current.menuTrackId !== "") {
+          event.preventDefault();
+          state.send.CloseMenu();
+          return;
+        }
+        if (
+          event.key === "Escape" &&
+          current.checkedIds.length > 0 &&
+          !event.defaultPrevented &&
+          !hasOpenDialog()
+        ) {
+          event.preventDefault();
+          state.send.ClearSelection();
+          return;
+        }
+        if (
+          props.listShortcuts === false ||
+          current.menuTrackId !== "" ||
+          current.playlistTrackId !== "" ||
+          current.bulkPlaylistOpen
+        ) {
+          return;
+        }
+        if (
+          event.defaultPrevented ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.repeat ||
+          hasOpenDialog() ||
+          isEditableTarget(event.target)
+        ) {
+          return;
+        }
+        if (event.key !== "j" && event.key !== "k") return;
+        const list = tracks();
+        if (list.length === 0) return;
+        event.preventDefault();
+        const delta = event.key === "j" ? 1 : -1;
+        const last = list.length - 1;
+        const nextIndex =
+          current.selected < 0
+            ? delta > 0
+              ? 0
+              : last
+            : Math.min(last, Math.max(0, current.selected + delta));
+        state.send.Select({ index: nextIndex, focus: true });
+      };
+
+      const onDocClick = (event: MouseEvent) => {
+        if (state.value().menuTrackId === "") return;
+        const target = event.target;
+        if (target instanceof HTMLElement && target.closest(".track-menu-wrap") !== null) return;
+        state.send.CloseMenu();
+      };
+
+      doc.addEventListener("keydown", onKeyDown);
+      doc.addEventListener("click", onDocClick);
+      onCleanup(() => {
+        doc.removeEventListener("keydown", onKeyDown);
+        doc.removeEventListener("click", onDocClick);
+      });
+    }
+
+    const playAt = (index: number) => {
+      state.send.Select({ index, focus: false });
+      const list = tracks();
+      if (props.onPlay !== undefined) props.onPlay(list, index);
+      else playQueue({ tracks: list, start: index });
+    };
+
+    const toggleCheck = (index: number, shift: boolean) => {
+      const list = tracks();
+      const track = list[index];
+      if (track === undefined) return;
+      const current = state.value();
+      const nextSet = new Set(current.checkedIds);
+      if (shift && current.anchorIndex >= 0 && current.anchorIndex < list.length) {
+        const start = Math.min(current.anchorIndex, index);
+        const end = Math.max(current.anchorIndex, index);
+        for (let cursor = start; cursor <= end; cursor += 1) {
+          const item = list[cursor];
+          if (item !== undefined) nextSet.add(item.id);
+        }
+        state.send.SetChecked({ checkedIds: [...nextSet], anchorIndex: index });
+        return;
+      }
+      if (nextSet.has(track.id)) nextSet.delete(track.id);
+      else nextSet.add(track.id);
+      state.send.SetChecked({ checkedIds: [...nextSet], anchorIndex: index });
+    };
+
+    const runRadio = (track: Track) => {
+      void run(
+        fetchFailure(() => api.library.similarTracks(track.id, { limit: 20 })).pipe(
+          Effect.match({
+            onSuccess: (list) => {
+              if (list.items.length === 0) {
+                playQueue({ tracks: [track], start: 0 });
+                notify(t("track.toast.radioEmpty"));
+                return;
+              }
+              playQueue({ tracks: [track, ...list.items], start: 0 });
+              notify(t("track.toast.radioStarted", { count: list.items.length }), "success");
+            },
+            onFailure: () => {
+              notify(t("track.toast.radioFailed"), "danger");
+            },
+          }),
+        ),
+      );
+    };
+
+    const runShare = (trackId: string) => {
+      void run(
+        fetchFailure(() =>
+          api.library.shares.create({ targetType: "track", targetId: trackId }),
+        ).pipe(
+          Effect.match({
+            onSuccess: (link) => {
+              const origin =
+                globalThis.window === undefined ? "" : globalThis.window.location.origin;
+              const fullUrl = `${origin}${link.path}`;
+              const clipboard = globalThis.navigator?.clipboard;
+              if (clipboard !== undefined) {
+                void clipboard.writeText(fullUrl).catch(() => undefined);
+              }
+              notify(t("track.toast.shared", { url: fullUrl }), "success");
+            },
+            onFailure: () => {
+              notify(t("track.toast.shareFailed"), "danger");
+            },
+          }),
+        ),
+      );
+    };
+
+    const runToggleOffline = (track: Track, remove: boolean) => {
+      void run(
+        toggleOffline({ track, remove }).pipe(
+          Effect.match({
+            onSuccess: () => {
+              notify(t(remove ? "track.toast.offlineRemoved" : "track.toast.offline"));
+            },
+            onFailure: () => {
+              notify(t("track.toast.offlineFailed"), "danger");
+            },
+          }),
+        ),
+      );
+    };
+
+    const checkedTrackIds = computed(() => {
+      const ids = state.value().checkedIds;
+      if (ids.length === 0) return [];
+      const set = new Set(ids);
+      return tracks()
+        .filter((track) => set.has(track.id))
+        .map((track) => track.id);
+    });
+
+    const bulkTitle = computed(() =>
+      plural({
+        count: checkedTrackIds().length,
+        one: "track.bulk.count.one",
+        other: "track.bulk.count.other",
+      }),
+    );
+
+    const playlistTrack = computed(() => {
+      const id = state.value().playlistTrackId;
+      return id === "" ? undefined : tracks().find((track) => track.id === id);
+    });
+
+    const pickerOpen = computed(() => {
+      const current = state.value();
+      return current.bulkPlaylistOpen
+        ? checkedTrackIds().length > 0
+        : playlistTrack() !== undefined;
+    });
+
+    return h.div(
+      { class: `track-list-host ${styles.host}` },
+      Show({
+        when: () => checkedTrackIds().length > 0,
+        children: () =>
+          h.div(
+            {
+              class: `bulk-bar ${styles.bulkBar}`,
+              role: "region",
+              "aria-label": bulkTitle,
+            },
+            h.span({ class: `bulk-bar-count ${styles.bulkCount}` }, bulkTitle),
+            h.div(
+              { class: `bulk-bar-actions ${styles.bulkActions}` },
+              h.button(
+                {
+                  type: "button",
+                  class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+                  onClick: () => {
+                    const set = new Set(state.value().checkedIds);
+                    const checked = tracks().filter((track) => set.has(track.id));
+                    if (checked.length === 0) return;
+                    state.send.ClearSelection();
+                    playQueue({ tracks: checked, start: 0 });
+                  },
+                },
+                t("track.bulk.playNow"),
               ),
-          h.div
-            .class("track-list", checkedTrackIds.length > 0 && "track-list--selecting")
-            .attrs({ role: "list", "aria-label": h.props.label })
-            .children(
-              tracks.flatMap((track, index) => {
-                const current = model.nowPlayingId === track.id;
-                const tags = visibleTags(track);
-                const version =
-                  track.version === undefined ||
-                  track.version === null ||
-                  track.version === "original"
-                    ? undefined
-                    : track.version;
-                const hasArtists = track.artists.length > 0;
-                const hasAlbum = h.props.showAlbum && track.albumTitle.length > 0;
-                const checked = checkedSet.has(track.id);
-                const rowBase = h.div
-                  .key(track.id)
-                  .class("track-row", checked && "track-row--checked")
-                  .attrs({
-                    role: "listitem",
-                    tabindex: index === focusIndex ? "0" : "-1",
-                    "data-index": String(index),
-                    "data-selected": index === model.selected ? "true" : undefined,
-                    "aria-current": current ? "true" : undefined,
-                  })
-                  .on("dblclick", TrackListMessage.ClickedPlay({ index }))
-                  .on("focus", TrackListMessage.FocusedRow({ index }))
-                  .on(
-                    "keydown",
-                    ({ key }) =>
-                      !hasInteractiveFocus() &&
-                      (key === "Enter" || key === "ArrowDown" || key === "ArrowUp")
-                        ? TrackListMessage.PressedRowKey({ index, key })
-                        : undefined,
-                    { preventDefault: true },
-                  )
-                  .on(
-                    "contextmenu",
-                    ({ x, y }) => TrackListMessage.OpenedContextMenu({ index, x, y }),
-                    { preventDefault: true },
-                  );
-                const row = (
-                  model.focusRequested && index === model.selected
-                    ? rowBase.onMount(
-                        FocusTrackRow({ index }).pipe(
-                          Mount.map(() => TrackListMessage.CompletedFocusRow()),
-                        ),
-                      )
-                    : rowBase
-                ).children(
-                  h.input
-                    .class("track-check")
-                    .attrs({
-                      type: "checkbox",
-                      "aria-label": t("track.select", { title: track.title }),
-                    })
-                    .checked(checked)
-                    .on("click", ({ shift }) => TrackListMessage.ToggledCheck({ index, shift })),
-                  h.div.class("track-art").children(
-                    CoverArt(h, {
-                      kind: "album",
-                      id: track.albumId,
-                      coverId: track.coverId,
-                      title: track.albumTitle,
-                      size: "sm",
-                    }),
-                    current &&
-                      h.span
-                        .class("eq")
-                        .attrs({
-                          "data-playing": model.playing ? "true" : "false",
-                          "aria-hidden": "true",
-                        })
-                        .children(h.i(), h.i(), h.i()),
-                    h.button
-                      .attr("type", "button")
-                      .class("play", "track-play")
-                      .attrs({
-                        tabindex: "-1",
-                        "aria-label": t("track.play", { title: track.title }),
-                      })
-                      .on("click", TrackListMessage.ClickedPlay({ index }))
-                      .children(icon(h, playIcon)),
-                  ),
-                  h.div.class("track-main").children(
-                    h.span
-                      .class("track-title")
-                      .attr("title", track.title)
-                      .on("click", TrackListMessage.ClickedPlay({ index }))
-                      .children(
-                        track.title,
-                        current &&
-                          h.span.class("visually-hidden").children(` — ${t("track.nowPlaying")}`),
-                      ),
-                    h.span
-                      .class("track-sub")
-                      .attr(
-                        "title",
-                        [
-                          track.artists.map((artist) => artist.name).join(", "),
-                          hasAlbum ? track.albumTitle : undefined,
-                        ]
-                          .filter((part) => part !== undefined && part.length > 0)
-                          .join(" — "),
-                      )
-                      .children(
-                        track.artists.flatMap((artist, position) => [
-                          position > 0 && ", ",
-                          h.a
-                            .attrs({ href: artistHref(artist.id), tabindex: "-1" })
-                            .children(artist.name),
-                        ]),
-                        hasArtists && hasAlbum && " — ",
-                        hasAlbum &&
-                          h.a
-                            .attrs({ href: albumHref(track.albumId), tabindex: "-1" })
-                            .children(track.albumTitle),
-                      ),
-                  ),
-                  h.div.class("track-chips").children(
-                    tags.map((view) =>
-                      h.span
-                        .class("chip")
-                        .attr("data-kind", view.tag.facet === "contexte" ? "ctx" : undefined)
-                        .attr("title", view.tag.name)
-                        .children(view.tag.name),
-                    ),
-                    version !== undefined &&
-                      h.span.class("chip", "chip--version").children(versionLabel(version)),
-                  ),
-                  h.span.class("track-duration").children(formatDuration(track.durationMs / 1000)),
-                  menu
-                    .trigger({
-                      element: h.button
-                        .attr("type", "button")
-                        .attr("id", menuTriggerId(track.id))
-                        .class("btn", "btn-ghost", "btn-icon", "btn-sm", "track-more")
-                        .attr("aria-label", t("track.more", { title: track.title })),
-                    })
-                    .children(icon(h, moreIcon)),
-                );
-                if (model.taggingTrackId !== track.id) return [row];
-                return [
-                  row,
-                  h.div
-                    .key(`${track.id}:tagger`)
-                    .class("track-tagger")
-                    .attr("role", "listitem")
-                    .children(
-                      h.div
-                        .class("track-tagger-head")
-                        .children(
-                          h.h3(t("track.tags.title", { title: track.title })),
-                          h.button
-                            .attr("type", "button")
-                            .class("btn", "btn-ghost", "btn-icon", "btn-sm")
-                            .attr("aria-label", t("track.tags.close"))
-                            .on("click", TrackListMessage.ClickedCloseTags())
-                            .children(icon(h, closeIcon)),
-                        ),
-                      TagEditor(h, {
-                        key: track.id,
-                        props: { target: { type: "track" as const, id: track.id } },
+              h.button(
+                {
+                  type: "button",
+                  class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                  onClick: () => {
+                    const set = new Set(state.value().checkedIds);
+                    const checked = tracks().filter((track) => set.has(track.id));
+                    if (checked.length === 0) return;
+                    state.send.ClearSelection();
+                    for (const track of checked) enqueue(track);
+                    notify(
+                      plural({
+                        count: checked.length,
+                        one: "track.toast.queuedMany.one",
+                        other: "track.toast.queuedMany.other",
                       }),
-                    ),
-                ];
-              }),
-            ),
-          menu.positioner(h.div.class("menu-positioner")).children(
-            menu.popup(h.div.class("menu-popup")).children(
-              menu
-                .item({ element: h.div.class("menu-item"), value: "next" })
-                .children(t("track.menu.playNext")),
-              menu
-                .item({ element: h.div.class("menu-item"), value: "enqueue" })
-                .children(t("track.menu.enqueue")),
-              menu
-                .item({ element: h.div.class("menu-item"), value: "radio" })
-                .children(t("track.menu.radio")),
-              menu
-                .item({ element: h.div.class("menu-item"), value: "share" })
-                .children(t("track.menu.share")),
-              menu
-                .item({ element: h.div.class("menu-item"), value: "playlist" })
-                .children(t("track.menu.addToPlaylist")),
-              menu
-                .item({ element: h.div.class("menu-item"), value: "tag" })
-                .children(t("track.menu.tag")),
-              menu
-                .item({ element: h.div.class("menu-item"), value: "offline" })
-                .children(
-                  t(
-                    menuTrack !== undefined && model.offlineIds.includes(menuTrack.id)
-                      ? "track.menu.removeOffline"
-                      : "track.menu.keepOffline",
+                      "success",
+                    );
+                  },
+                },
+                t("track.bulk.enqueue"),
+              ),
+              h.button(
+                {
+                  type: "button",
+                  class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                  onClick: () => {
+                    if (checkedTrackIds().length > 0) state.send.OpenBulkPlaylist();
+                  },
+                },
+                t("track.bulk.playlist"),
+              ),
+              Show({
+                when: () => checkedTrackIds().length < tracks().length,
+                children: () =>
+                  h.button(
+                    {
+                      type: "button",
+                      class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                      onClick: () => {
+                        const list = tracks();
+                        state.send.SetChecked({
+                          checkedIds: list.map((track) => track.id),
+                          anchorIndex: list.length > 0 ? 0 : -1,
+                        });
+                      },
+                    },
+                    t("track.bulk.selectAll"),
                   ),
-                ),
-              menu.separator(h.div.class("menu-separator")),
-              menu
-                .linkItem({
-                  element: h.a
-                    .class("menu-item")
-                    .attr("href", menuTrack === undefined ? "#" : albumHref(menuTrack.albumId)),
-                  value: "album",
-                })
-                .children(t("track.menu.goAlbum")),
-              menu
-                .linkItem({
-                  element: h.a
-                    .class("menu-item")
-                    .attr("href", firstArtist === undefined ? "#" : artistHref(firstArtist.id)),
-                  value: "artist",
-                })
-                .children(t("track.menu.goArtist")),
+              }),
+              h.button(
+                {
+                  type: "button",
+                  class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                  onClick: () => state.send.ClearSelection(),
+                },
+                t("track.bulk.clear"),
+              ),
             ),
           ),
-          PlaylistPicker(h, {
-            key: "playlist-picker",
-            props: {
-              trackId: model.bulkPlaylistOpen
-                ? (checkedTrackIds[0] ?? "")
-                : (playlistTrack?.id ?? ""),
-              ...(model.bulkPlaylistOpen ? { trackIds: checkedTrackIds } : {}),
-              title: model.bulkPlaylistOpen ? bulkTitle : (playlistTrack?.title ?? ""),
-              open: model.bulkPlaylistOpen
-                ? checkedTrackIds.length > 0
-                : playlistTrack !== undefined,
-            },
-            onEmit: { Closed: () => TrackListMessage.RequestedClosePlaylists() },
-          }),
-        );
-      },
-    });
+      }),
+      h.div(
+        {
+          class: [
+            `track-list ${styles.list}`,
+            () => checkedTrackIds().length > 0 && "track-list--selecting",
+          ],
+          role: "list",
+          "aria-label": props.label,
+        },
+        For({
+          each: tracks,
+          key: (track) => track.id,
+          children: (track, index) => {
+            const tags = visibleTags(track);
+            const version =
+              track.version === undefined || track.version === null || track.version === "original"
+                ? undefined
+                : track.version;
+            const hasArtists = track.artists.length > 0;
+            const hasAlbum = props.showAlbum && track.albumTitle.length > 0;
+            const firstArtist = track.artists[0];
+
+            const isCurrent = () => playingState().trackId === track.id;
+            const isChecked = () => state.value().checkedIds.includes(track.id);
+            const isMenuOpen = () => state.value().menuTrackId === track.id;
+            const isTagging = () => state.value().taggingTrackId === track.id;
+            const isOffline = () => offlineIds().includes(track.id);
+            const focusIndex = () => {
+              const selected = state.value().selected;
+              return selected >= 0 && selected < tracks().length ? selected : 0;
+            };
+
+            return h.div(
+              { class: ui.stack },
+              h.div(
+                {
+                  class: [
+                    `track-row ${styles.row}`,
+                    () => isChecked() && `track-row--checked ${styles.rowChecked}`,
+                  ],
+                  role: "listitem",
+                  tabindex: () => (index() === focusIndex() ? "0" : "-1"),
+                  "data-index": () => String(index()),
+                  "data-selected": () => (index() === state.value().selected ? "true" : undefined),
+                  "aria-current": () => (isCurrent() ? "true" : undefined),
+                  ref: (el) => {
+                    rowElements.set(track.id, el);
+                  },
+                  onDblClick: () => playAt(index()),
+                  onFocus: () => state.send.Select({ index: index(), focus: false }),
+                  onKeyDown: (event) => {
+                    if (hasInteractiveFocus()) return;
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      playAt(index());
+                      return;
+                    }
+                    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                      const last = tracks().length - 1;
+                      if (last < 0) return;
+                      event.preventDefault();
+                      const nextIdx = Math.min(
+                        last,
+                        Math.max(0, index() + (event.key === "ArrowDown" ? 1 : -1)),
+                      );
+                      state.send.Select({ index: nextIdx, focus: true });
+                    }
+                  },
+                  onContextMenu: (event) => {
+                    event.preventDefault();
+                    state.send.CloseMenu();
+                    openContextMenu({
+                      x: event.clientX,
+                      y: event.clientY,
+                      target: {
+                        kind: "track",
+                        track: compactTrack(track),
+                        artistId: firstArtist?.id ?? null,
+                      },
+                    });
+                  },
+                },
+                h.input({
+                  class: "track-check",
+                  type: "checkbox",
+                  "aria-label": t("track.select", { title: track.title }),
+                  checked: isChecked,
+                  onClick: (event) => toggleCheck(index(), event.shiftKey),
+                }),
+                h.div(
+                  { class: `track-art ${styles.art}` },
+                  CoverArt({
+                    kind: "album",
+                    id: track.albumId,
+                    coverId: track.coverId,
+                    title: track.albumTitle,
+                    size: "sm",
+                  }),
+                  () =>
+                    isCurrent()
+                      ? h.span(
+                          {
+                            class: "eq",
+                            "data-playing": () => (playingState().playing ? "true" : "false"),
+                            "aria-hidden": "true",
+                          },
+                          h.i(),
+                          h.i(),
+                          h.i(),
+                        )
+                      : null,
+                  h.button(
+                    {
+                      type: "button",
+                      class: `play track-play ${styles.playOverlay}`,
+                      tabindex: "-1",
+                      "aria-label": t("track.play", { title: track.title }),
+                      onClick: () => playAt(index()),
+                    },
+                    SvgIcon(playIcon),
+                  ),
+                ),
+                h.div(
+                  { class: `track-main ${styles.main}` },
+                  h.span(
+                    {
+                      class: `track-title ${styles.title}`,
+                      title: track.title,
+                      onClick: () => playAt(index()),
+                    },
+                    track.title,
+                    () =>
+                      isCurrent()
+                        ? h.span(
+                            { class: `visually-hidden ${styles.visuallyHidden}` },
+                            ` — ${t("track.nowPlaying")}`,
+                          )
+                        : null,
+                  ),
+                  h.span(
+                    {
+                      class: `track-sub ${styles.sub}`,
+                      title: [
+                        track.artists.map((artist) => artist.name).join(", "),
+                        hasAlbum ? track.albumTitle : undefined,
+                      ]
+                        .filter((part) => part !== undefined && part.length > 0)
+                        .join(" — "),
+                    },
+                    ...track.artists.flatMap((artist, position) => [
+                      position > 0 ? ", " : null,
+                      h.a({ href: artistHref(artist.id), tabindex: "-1" }, artist.name),
+                    ]),
+                    hasArtists && hasAlbum ? " — " : null,
+                    hasAlbum
+                      ? h.a({ href: albumHref(track.albumId), tabindex: "-1" }, track.albumTitle)
+                      : null,
+                  ),
+                ),
+                h.div(
+                  { class: `track-chips ${styles.chips}` },
+                  ...tags.map((view) =>
+                    h.span(
+                      {
+                        class: `chip ${ui.badge}`,
+                        "data-kind": view.tag.facet === "contexte" ? "ctx" : undefined,
+                        title: view.tag.name,
+                      },
+                      view.tag.name,
+                    ),
+                  ),
+                  version !== undefined
+                    ? h.span({ class: `chip chip--version ${ui.badge}` }, versionLabel(version))
+                    : null,
+                ),
+                h.span(
+                  { class: `track-duration ${styles.duration}` },
+                  formatDuration(track.durationMs / 1000),
+                ),
+                h.div(
+                  { class: `track-menu-wrap ${styles.menuWrap}` },
+                  h.button(
+                    {
+                      type: "button",
+                      id: menuTriggerId(track.id),
+                      class: `btn btn-ghost btn-icon btn-sm track-more ${ui.btn} ${ui.btnGhost} ${ui.btnIcon} ${ui.btnSm}`,
+                      "aria-label": t("track.more", { title: track.title }),
+                      "aria-haspopup": "menu",
+                      "aria-expanded": () => (isMenuOpen() ? "true" : "false"),
+                      onClick: () => state.send.ToggleMenu({ trackId: track.id }),
+                    },
+                    SvgIcon(moreIcon),
+                  ),
+                  Show({
+                    when: isMenuOpen,
+                    children: () =>
+                      h.div(
+                        { class: `menu-popup ${styles.menuPopup}`, role: "menu" },
+                        h.button(
+                          {
+                            type: "button",
+                            role: "menuitem",
+                            class: `menu-item ${styles.menuItem}`,
+                            onClick: () => {
+                              state.send.CloseMenu();
+                              enqueueNext(track);
+                              notify(t("track.toast.next"));
+                            },
+                          },
+                          t("track.menu.playNext"),
+                        ),
+                        h.button(
+                          {
+                            type: "button",
+                            role: "menuitem",
+                            class: `menu-item ${styles.menuItem}`,
+                            onClick: () => {
+                              state.send.CloseMenu();
+                              enqueue(track);
+                              notify(t("track.toast.queued"));
+                            },
+                          },
+                          t("track.menu.enqueue"),
+                        ),
+                        h.button(
+                          {
+                            type: "button",
+                            role: "menuitem",
+                            class: `menu-item ${styles.menuItem}`,
+                            onClick: () => {
+                              state.send.CloseMenu();
+                              runRadio(track);
+                            },
+                          },
+                          t("track.menu.radio"),
+                        ),
+                        h.button(
+                          {
+                            type: "button",
+                            role: "menuitem",
+                            class: `menu-item ${styles.menuItem}`,
+                            onClick: () => {
+                              state.send.CloseMenu();
+                              runShare(track.id);
+                            },
+                          },
+                          t("track.menu.share"),
+                        ),
+                        h.button(
+                          {
+                            type: "button",
+                            role: "menuitem",
+                            class: `menu-item ${styles.menuItem}`,
+                            onClick: () => state.send.OpenPlaylist({ trackId: track.id }),
+                          },
+                          t("track.menu.addToPlaylist"),
+                        ),
+                        h.button(
+                          {
+                            type: "button",
+                            role: "menuitem",
+                            class: `menu-item ${styles.menuItem}`,
+                            onClick: () => state.send.OpenTagging({ trackId: track.id }),
+                          },
+                          t("track.menu.tag"),
+                        ),
+                        h.button(
+                          {
+                            type: "button",
+                            role: "menuitem",
+                            class: `menu-item ${styles.menuItem}`,
+                            onClick: () => {
+                              const remove = isOffline();
+                              state.send.CloseMenu();
+                              runToggleOffline(track, remove);
+                            },
+                          },
+                          () =>
+                            t(isOffline() ? "track.menu.removeOffline" : "track.menu.keepOffline"),
+                        ),
+                        h.div({
+                          class: `menu-separator ${styles.menuSeparator}`,
+                          role: "separator",
+                        }),
+                        h.a(
+                          {
+                            role: "menuitem",
+                            class: `menu-item ${styles.menuItem}`,
+                            href: albumHref(track.albumId),
+                            onClick: () => state.send.CloseMenu(),
+                          },
+                          t("track.menu.goAlbum"),
+                        ),
+                        firstArtist !== undefined
+                          ? h.a(
+                              {
+                                role: "menuitem",
+                                class: `menu-item ${styles.menuItem}`,
+                                href: artistHref(firstArtist.id),
+                                onClick: () => state.send.CloseMenu(),
+                              },
+                              t("track.menu.goArtist"),
+                            )
+                          : h.button(
+                              {
+                                type: "button",
+                                role: "menuitem",
+                                class: `menu-item ${styles.menuItem}`,
+                                disabled: true,
+                              },
+                              t("track.menu.goArtist"),
+                            ),
+                      ),
+                  }),
+                ),
+              ),
+              Show({
+                when: isTagging,
+                children: () =>
+                  h.div(
+                    { class: `track-tagger ${styles.tagger}`, role: "listitem" },
+                    h.div(
+                      { class: `track-tagger-head ${styles.taggerHead}` },
+                      h.h3(t("track.tags.title", { title: track.title })),
+                      h.button(
+                        {
+                          type: "button",
+                          class: `btn btn-ghost btn-icon btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnIcon} ${ui.btnSm}`,
+                          "aria-label": t("track.tags.close"),
+                          onClick: () => state.send.CloseTagging(),
+                        },
+                        SvgIcon(closeIcon),
+                      ),
+                    ),
+                    TagEditor({ target: { type: "track" as const, id: track.id } }),
+                  ),
+              }),
+            );
+          },
+        }),
+      ),
+      Show({
+        when: pickerOpen,
+        children: () => {
+          const isBulk = state.value().bulkPlaylistOpen;
+          const ids = checkedTrackIds();
+          const chosen = playlistTrack();
+          return PlaylistPicker({
+            trackId: isBulk ? (ids[0] ?? "") : (chosen?.id ?? ""),
+            ...(isBulk ? { trackIds: ids } : {}),
+            title: isBulk ? bulkTitle() : (chosen?.title ?? ""),
+            open: pickerOpen,
+            onClose: () => state.send.ClosePlaylist(),
+          });
+        },
+      }),
+    );
+  }),
+);
+
+const CollectionActionsState = Schema.Struct({
+  menuOpen: Schema.Boolean,
+  busy: Schema.Boolean,
+});
+
+const collectionActionsMachine = valueMachine({
+  name: "collection-actions",
+  schema: CollectionActionsState,
+  initial: () => ({ menuOpen: false, busy: false }),
+  events: {
+    ToggleMenu: {},
+    CloseMenu: {},
+    SetBusy: { busy: Schema.Boolean },
+  },
+  on: {
+    ToggleMenu: (state) => ({ ...state, menuOpen: !state.menuOpen }),
+    CloseMenu: (state) => ({ ...state, menuOpen: false }),
+    SetBusy: (state, { busy }) => ({ ...state, busy, menuOpen: false }),
   },
 });
 
-const CollectionActionsMessage = UiSchema.TaggedEnum({
-  ClickedPlay: {},
-  ClickedShuffle: {},
-  RequestedOpenMenu: {},
-  RequestedCloseMenu: {},
-  PickedMenuItem: { value: Schema.String },
-  CompletedAction: { message: Schema.String, tone: ToastTone },
-  CompletedCollectionAction: { message: Schema.String, tone: ToastTone },
-  ChangedOffline: { trackIds: Schema.Array(Schema.String) },
-});
+export interface CollectionActionsProps {
+  readonly tracks: ReadonlyArray<Track> | Accessor<ReadonlyArray<Track>>;
+  readonly artistId?: string | undefined;
+  readonly offline?: boolean | undefined;
+}
 
-const ToggleCollectionOffline = Command.make(
-  "trackList/ToggleCollectionOffline",
-  { args: { tracks: Tracks, remove: Schema.Boolean } },
-  (options) =>
-    toggleCollectionOffline(options).pipe(
-      Effect.map((outcome) => CollectionActionsMessage.CompletedCollectionAction(outcome)),
-    ),
-);
+export const CollectionActions = component((props: CollectionActionsProps) =>
+  Effect.gen(function* () {
+    const state = yield* useMachine(collectionActionsMachine);
+    const offlineIds = yield* fromStream(
+      props.offline === true
+        ? offline.entries().pipe(Stream.map((entries) => entries.map((entry) => entry.trackId)))
+        : Stream.empty,
+      [],
+    );
+    const toasts = yield* Effect.serviceOption(Toasts);
+    const run = yield* FiberSet.makeRuntime();
 
-const StartCollectionRadio = Command.make(
-  "trackList/StartCollectionRadio",
-  { args: { tracks: Tracks } },
-  ({ tracks }) =>
-    startCollectionRadio(tracks).pipe(
-      Effect.map((outcome) => CollectionActionsMessage.CompletedCollectionAction(outcome)),
-    ),
-);
-
-const QueueTracks = Command.make(
-  "trackList/QueueTracks",
-  { args: { tracks: Tracks, next: Schema.Boolean } },
-  ({ tracks, next }) =>
-    Effect.sync(() => {
-      if (next && player.state().order.length > 0) {
-        tracks.toReversed().forEach((track) => enqueueNext(track));
-      } else {
-        tracks.forEach((track) => enqueue(track));
+    const notify = (message: string, tone: ToastTone = "neutral") => {
+      if (Option.isSome(toasts)) {
+        void run(toasts.value.show({ message, tone }));
       }
-      return CollectionActionsMessage.CompletedAction({
-        message: plural({
-          count: tracks.length,
+    };
+
+    const tracks = computed(() => read(props.tracks));
+    const empty = computed(() => tracks().length === 0);
+
+    const offlineLabel = computed(() => {
+      if (state.value().busy) return t("track.toast.collectionOfflineBusy");
+      return t(
+        isCollectionOffline({
+          trackIds: tracks().map((track) => track.id),
+          offlineIds: offlineIds(),
+        })
+          ? "track.menu.removeOffline"
+          : "track.menu.keepOffline",
+      );
+    });
+
+    const queueTracks = (next: boolean) => {
+      state.send.CloseMenu();
+      const list = tracks();
+      if (next && player.state().order.length > 0) {
+        list.toReversed().forEach((track) => enqueueNext(track));
+      } else {
+        list.forEach((track) => enqueue(track));
+      }
+      notify(
+        plural({
+          count: list.length,
           one: "track.toast.queuedMany.one",
           other: "track.toast.queuedMany.other",
         }),
-        tone: "neutral",
-      });
-    }),
-);
+      );
+    };
 
-export const CollectionActions = Html.component({
-  name: "CollectionActions",
-  props: Schema.Struct({
-    tracks: Tracks,
-    artistId: Schema.optional(Schema.String),
-    offline: Schema.optional(Schema.Boolean),
-  }),
-  model: Schema.Struct({
-    menuOpen: Schema.Boolean,
-    offlineIds: Schema.Array(Schema.String),
-    busy: Schema.Boolean,
-  }),
-  message: CollectionActionsMessage,
-  restore: (model) => ({ ...model, menuOpen: false, busy: false }),
-}).make({
-  init: () => ({ menuOpen: false, offlineIds: [], busy: false }),
-  update: {
-    ClickedPlay: ($) =>
-      $.run(PlayTracks.make({ tracks: $.props.tracks, start: 0, shuffle: false })),
-    ClickedShuffle: ($) =>
-      $.run(PlayTracks.make({ tracks: $.props.tracks, start: 0, shuffle: true })),
-    RequestedOpenMenu: ($) => $.evolve({ menuOpen: true }),
-    RequestedCloseMenu: ($) => $.evolve({ menuOpen: false }),
-    PickedMenuItem: ($, { value }) => {
-      const closed = $.evolve({ menuOpen: false });
-      if ((value === "radio" || value === "offline") && $.model.busy) return closed;
-      const working = $.evolve({ menuOpen: false, busy: true });
-      if (value === "radio")
-        return working.run(StartCollectionRadio.make({ tracks: $.props.tracks }));
-      if (value === "offline") {
-        const remove = isCollectionOffline({
-          trackIds: $.props.tracks.map((track) => track.id),
-          offlineIds: $.model.offlineIds,
-        });
-        return working.run(ToggleCollectionOffline.make({ tracks: $.props.tracks, remove }));
-      }
-      if (value !== "next" && value !== "enqueue") return closed;
-      return closed.run(QueueTracks.make({ tracks: $.props.tracks, next: value === "next" }));
-    },
-    CompletedAction: ($, { message, tone }) => $.run(ShowToast.make({ message, tone })),
-    CompletedCollectionAction: ($, { message, tone }) =>
-      $.evolve({ busy: false }).run(ShowToast.make({ message, tone })),
-    ChangedOffline: ($, { trackIds }) => $.evolve({ offlineIds: trackIds }),
-  },
-  subscriptions: ({ props }) => [
-    props.offline === true &&
-      Subscription.make("collectionActions/offline", "offline", () =>
-        offline.entries().pipe(
-          Stream.map((entries) => entries.map((entry) => entry.trackId)),
-          Stream.map((trackIds) => CollectionActionsMessage.ChangedOffline({ trackIds })),
-        ),
+    return h.div(
+      { class: `page-actions ${ui.pageActions}` },
+      h.button(
+        {
+          type: "button",
+          class: `btn btn-primary ${ui.btn} ${ui.btnPrimary}`,
+          disabled: empty,
+          onClick: () => {
+            playQueue({ tracks: tracks(), start: 0 });
+          },
+        },
+        SvgIcon(playIcon),
+        t("library.play"),
       ),
-  ],
-  view: (h, model) => {
-    const empty = h.props.tracks.length === 0;
-    const artistId = Option.fromUndefinedOr(h.props.artistId);
-    const offlineLabel = model.busy
-      ? t("track.toast.collectionOfflineBusy")
-      : t(
-          isCollectionOffline({
-            trackIds: h.props.tracks.map((track) => track.id),
-            offlineIds: model.offlineIds,
-          })
-            ? "track.menu.removeOffline"
-            : "track.menu.keepOffline",
-        );
-    return Menu(h, {
-      props: {
-        open: model.menuOpen,
-        items: [
-          { value: "next", label: t("track.menu.playNext") },
-          { value: "enqueue", label: t("track.menu.enqueue") },
-          { value: "radio", label: t("track.menu.radio"), disabled: model.busy },
-          ...(h.props.offline === true
-            ? [{ value: "offline", label: offlineLabel, disabled: model.busy }]
-            : []),
-          ...(Option.isSome(artistId)
-            ? [{ value: "artist", label: t("track.menu.goArtist") }]
-            : []),
-        ],
-        disabled: empty,
-        side: "bottom",
-        align: "end",
-        collisionPadding: menuCollisionPadding,
-      },
-      onEmit: {
-        Picked: ({ value }) => CollectionActionsMessage.PickedMenuItem({ value }),
-        Highlighted: () => undefined,
-        RequestedQuery: () => undefined,
-        Settled: () => undefined,
-        RequestedOpen: () => CollectionActionsMessage.RequestedOpenMenu(),
-        RequestedClose: () => CollectionActionsMessage.RequestedCloseMenu(),
-      },
-      view: (menu) =>
-        h.div.class("page-actions").children(
-          h.button
-            .attr("type", "button")
-            .class("btn", "btn-primary")
-            .disabled(empty)
-            .on("click", CollectionActionsMessage.ClickedPlay())
-            .children(icon(h, playIcon), t("library.play")),
-          h.button
-            .attr("type", "button")
-            .class("btn", "btn-secondary")
-            .disabled(empty)
-            .on("click", CollectionActionsMessage.ClickedShuffle())
-            .children(icon(h, shuffleIcon), t("library.shuffle")),
-          menu
-            .trigger({
-              element: h.button
-                .attr("type", "button")
-                .class("btn", "btn-ghost", "btn-icon")
-                .attr("aria-label", t("library.more")),
-            })
-            .children(icon(h, moreIcon)),
-          menu.positioner(h.div.class("menu-positioner")).children(
-            menu.popup(h.div.class("menu-popup")).children(
-              menu
-                .item({ element: h.div.class("menu-item"), value: "next" })
-                .children(t("track.menu.playNext")),
-              menu
-                .item({ element: h.div.class("menu-item"), value: "enqueue" })
-                .children(t("track.menu.enqueue")),
-              menu
-                .item({ element: h.div.class("menu-item"), value: "radio" })
-                .children(t("track.menu.radio")),
-              h.props.offline === true &&
-                menu
-                  .item({ element: h.div.class("menu-item"), value: "offline" })
-                  .children(offlineLabel),
-              Option.isSome(artistId) &&
-                menu
-                  .linkItem({
-                    element: h.a.class("menu-item").attr("href", artistHref(artistId.value)),
-                    value: "artist",
-                  })
-                  .children(t("track.menu.goArtist")),
-            ),
-          ),
+      h.button(
+        {
+          type: "button",
+          class: `btn btn-secondary ${ui.btn} ${ui.btnSecondary}`,
+          disabled: empty,
+          onClick: () => {
+            playQueue({ tracks: shuffled(tracks()), start: 0 });
+          },
+        },
+        SvgIcon(shuffleIcon),
+        t("library.shuffle"),
+      ),
+      h.div(
+        { class: styles.menuWrap },
+        h.button(
+          {
+            type: "button",
+            class: `btn btn-ghost btn-icon ${ui.btn} ${ui.btnGhost} ${ui.btnIcon}`,
+            disabled: empty,
+            "aria-label": t("library.more"),
+            "aria-haspopup": "menu",
+            "aria-expanded": () => (state.value().menuOpen ? "true" : "false"),
+            onClick: () => state.send.ToggleMenu(),
+          },
+          SvgIcon(moreIcon),
         ),
-    });
-  },
-});
+        Show({
+          when: () => state.value().menuOpen,
+          children: () =>
+            h.div(
+              { class: `menu-popup ${styles.menuPopup}`, role: "menu" },
+              h.button(
+                {
+                  type: "button",
+                  role: "menuitem",
+                  class: `menu-item ${styles.menuItem}`,
+                  onClick: () => queueTracks(true),
+                },
+                t("track.menu.playNext"),
+              ),
+              h.button(
+                {
+                  type: "button",
+                  role: "menuitem",
+                  class: `menu-item ${styles.menuItem}`,
+                  onClick: () => queueTracks(false),
+                },
+                t("track.menu.enqueue"),
+              ),
+              h.button(
+                {
+                  type: "button",
+                  role: "menuitem",
+                  class: `menu-item ${styles.menuItem}`,
+                  disabled: () => state.value().busy,
+                  onClick: () => {
+                    if (state.value().busy) return;
+                    state.send.SetBusy({ busy: true });
+                    void run(
+                      startCollectionRadio(tracks()).pipe(
+                        Effect.tap((outcome) =>
+                          Effect.sync(() => {
+                            state.send.SetBusy({ busy: false });
+                            notify(outcome.message, outcome.tone);
+                          }),
+                        ),
+                      ),
+                    );
+                  },
+                },
+                t("track.menu.radio"),
+              ),
+              props.offline === true
+                ? h.button(
+                    {
+                      type: "button",
+                      role: "menuitem",
+                      class: `menu-item ${styles.menuItem}`,
+                      disabled: () => state.value().busy,
+                      onClick: () => {
+                        if (state.value().busy) return;
+                        const remove = isCollectionOffline({
+                          trackIds: tracks().map((track) => track.id),
+                          offlineIds: offlineIds(),
+                        });
+                        state.send.SetBusy({ busy: true });
+                        void run(
+                          toggleCollectionOffline({ tracks: tracks(), remove }).pipe(
+                            Effect.tap((outcome) =>
+                              Effect.sync(() => {
+                                state.send.SetBusy({ busy: false });
+                                notify(outcome.message, outcome.tone);
+                              }),
+                            ),
+                          ),
+                        );
+                      },
+                    },
+                    offlineLabel,
+                  )
+                : null,
+              props.artistId !== undefined
+                ? h.a(
+                    {
+                      role: "menuitem",
+                      class: `menu-item ${styles.menuItem}`,
+                      href: artistHref(props.artistId),
+                      onClick: () => state.send.CloseMenu(),
+                    },
+                    t("track.menu.goArtist"),
+                  )
+                : null,
+            ),
+        }),
+      ),
+    );
+  }),
+);

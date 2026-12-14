@@ -1,11 +1,18 @@
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Locator, Story } from "effect/ui/testing";
-import { Component } from "effect/ui";
-import { Effect } from "effect";
-import { expect, test } from "vitest";
-import { ShowToast } from "../lib/toast.ts";
+// @vitest-environment happy-dom
+import { SonarApiError } from "@sonar/api-client";
+import { Effect, Stream } from "effect";
+import { TestClock } from "effect/testing";
+import { QueryClient } from "sigil/query";
+import { role, Scene, text } from "sigil/test";
+import { afterEach, expect, test, vi } from "vitest";
+import { api } from "../lib/client.ts";
+import { Toasts, toastsLayer } from "../lib/toast.ts";
 import { ApiFailure } from "./queries.ts";
-import { ReleasesPage, ReleasesPageMessage, RequestRelease, requestFailure } from "./releases.ts";
+import { isOwnerOnlyFailure, ReleasesPage } from "./releases.ts";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const artist = {
   id: "ar1",
@@ -43,109 +50,137 @@ const release = (input: {
 });
 
 test("releases: upcoming and recent sections, owned link and request button", async () => {
+  vi.spyOn(api.library, "follows").mockResolvedValue(follows);
+  vi.spyOn(api.library, "followedReleases").mockResolvedValue({
+    from: "2026-09-15",
+    to: "2027-03-14",
+    items: [
+      release({ providerId: "next", title: "Demain", upcoming: true, albumId: null }),
+      release({ providerId: "owned", title: "Hier", upcoming: false, albumId: "al1" }),
+    ],
+    artists: [
+      { artistId: "ar1", name: "QB9", tracked: true },
+      { artistId: "ar2", name: "Fantôme", tracked: false },
+    ],
+  });
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(ReleasesPage, {});
-        s.loaded("follows", follows)
-          .loaded("releases", {
-            from: "2026-09-15",
-            to: "2027-03-14",
-            items: [
-              release({ providerId: "next", title: "Demain", upcoming: true, albumId: null }),
-              release({ providerId: "owned", title: "Hier", upcoming: false, albumId: "al1" }),
-            ],
-            artists: [
-              { artistId: "ar1", name: "QB9", tracked: true },
-              { artistId: "ar2", name: "Fantôme", tracked: false },
-            ],
-          })
-          .expect(HtmlLocator.role("heading", { name: "À venir" }))
-          .toExist()
-          .expect(HtmlLocator.role("heading", { name: "Sorties récentes" }))
-          .toExist()
-          .expect(HtmlLocator.role("button", { name: "Demander Demain" }))
-          .toExist()
-          .expect(Locator.attr("href", "/albums/al1"))
-          .toExist()
-          .expect(Locator.text("15 janvier 2027"))
-          .toExist()
-          .expect(Locator.text("Introuvables ou homonymes dans Lidarr : Fantôme"))
-          .toExist();
+        const scene = yield* Scene.make(ReleasesPage(), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        yield* scene.expect(role("heading", { name: "À venir" })).toBeVisible;
+        yield* scene.expect(role("heading", { name: "Sorties récentes" })).toBeVisible;
+        yield* scene.expect(role("button", { name: "Demander Demain" })).toBeVisible;
+        yield* scene
+          .expect(role("link", { name: "Dans la bibliothèque" }))
+          .toHaveAttribute("href", "/albums/al1");
+        yield* scene.expect(text("15 janvier 2027")).toBeVisible;
+        yield* scene.expect(text("Introuvables ou homonymes dans Lidarr : Fantôme")).toBeVisible;
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
 test("releases: without Lidarr the page explains and lists followed artists", async () => {
+  vi.spyOn(api.library, "follows").mockResolvedValue(follows);
+  vi.spyOn(api.library, "followedReleases").mockRejectedValue(
+    new SonarApiError({ status: 503, code: "provider_unavailable", detail: "", problem: null }),
+  );
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(ReleasesPage, {});
-        s.loaded("follows", follows)
-          .loadFailed(
-            "releases",
-            new ApiFailure({ code: "provider_unavailable", detail: "", status: 503 }),
-          )
-          .expect(
-            Locator.text(
-              "Lidarr n'est pas configuré ou ne répond pas : les nouvelles sorties sont indisponibles. Tes suivis restent enregistrés.",
-            ),
-          )
-          .toExist()
-          .expect(Locator.attr("href", "/artists/ar1"))
-          .toExist();
+        const scene = yield* Scene.make(ReleasesPage(), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        yield* scene.expect(
+          text(
+            "Lidarr n'est pas configuré ou ne répond pas : les nouvelles sorties sont indisponibles. Tes suivis restent enregistrés.",
+          ),
+        ).toBeVisible;
+        yield* scene.expect(role("link", { name: "QB9" })).toHaveAttribute("href", "/artists/ar1");
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
 test("releases: no follow yet shows how to follow an artist", async () => {
+  vi.spyOn(api.library, "follows").mockResolvedValue({
+    items: [],
+    total: 0,
+    limit: 200,
+    offset: 0,
+  });
+  vi.spyOn(api.library, "followedReleases").mockResolvedValue({
+    from: "2026-09-15",
+    to: "2027-03-14",
+    items: [],
+    artists: [],
+  });
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(ReleasesPage, {});
-        s.loaded("follows", { items: [], total: 0, limit: 200, offset: 0 })
-          .loaded("releases", { from: "2026-09-15", to: "2027-03-14", items: [], artists: [] })
-          .expect(
-            Locator.text(
-              "Tu ne suis encore aucun artiste. Ouvre la page d'un artiste et clique sur Suivre.",
-            ),
-          )
-          .toExist();
+        const scene = yield* Scene.make(ReleasesPage(), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        yield* scene.expect(
+          text("Tu ne suis encore aucun artiste. Ouvre la page d'un artiste et clique sur Suivre."),
+        ).toBeVisible;
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
 test("releases: a member asking for a release learns only the owner can", async () => {
-  const forbidden = requestFailure(new ApiFailure({ code: "forbidden", detail: "", status: 403 }));
-  expect(forbidden).toEqual(ReleasesPageMessage.FailedRequest({ ownerOnly: true }));
+  expect(isOwnerOnlyFailure(new ApiFailure({ code: "forbidden", detail: "", status: 403 }))).toBe(
+    true,
+  );
   expect(
-    requestFailure(new ApiFailure({ code: "provider_unavailable", detail: "", status: 503 })),
-  ).toEqual(ReleasesPageMessage.FailedRequest({ ownerOnly: false }));
+    isOwnerOnlyFailure(new ApiFailure({ code: "provider_unavailable", detail: "", status: 503 })),
+  ).toBe(false);
+
+  vi.spyOn(api.library, "follows").mockResolvedValue(follows);
+  vi.spyOn(api.library, "followedReleases").mockResolvedValue({
+    from: "2026-09-15",
+    to: "2027-03-14",
+    items: [release({ providerId: "next", title: "Demain", upcoming: true, albumId: null })],
+    artists: [{ artistId: "ar1", name: "QB9", tracked: true }],
+  });
+  vi.spyOn(api.acquisition, "create").mockRejectedValue(
+    new SonarApiError({ status: 403, code: "forbidden", detail: "", problem: null }),
+  );
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* Story.make(ReleasesPage, {});
-        s.loaded("follows", follows).loaded("releases", {
-          from: "2026-09-15",
-          to: "2027-03-14",
-          items: [release({ providerId: "next", title: "Demain", upcoming: true, albumId: null })],
-          artists: [{ artistId: "ar1", name: "QB9", tracked: true }],
+        const scene = yield* Scene.make(ReleasesPage(), {
+          layers: [QueryClient.layer, toastsLayer],
         });
-        s.send(ReleasesPageMessage.ClickedRequest({ providerId: "next" })).expectExact(
-          RequestRelease,
+        const shown: Array<{ readonly message: string; readonly tone: string }> = [];
+        yield* scene.run(
+          Toasts.use((toasts) =>
+            Effect.forkScoped(
+              Stream.runForEach(toasts.entries, (entries) =>
+                Effect.sync(() => {
+                  for (const entry of entries) {
+                    if (!shown.some((s) => s.message === entry.message)) {
+                      shown.push({ message: entry.message, tone: entry.tone });
+                    }
+                  }
+                }),
+              ),
+            ),
+          ),
         );
-        s.resolve(RequestRelease, forbidden);
-        s.expectExact(ShowToast);
-        expect(s.pending[0]?.command.args).toMatchObject({
+        yield* scene.click(role("button", { name: "Demander Demain" }));
+        expect(shown).toContainEqual({
           message: "Seul le propriétaire du serveur peut demander une sortie.",
           tone: "danger",
         });
-        s.resolve(ShowToast, Component.noop);
-        expect(s.model.busy).toBe("");
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });

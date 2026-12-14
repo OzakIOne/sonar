@@ -1,37 +1,55 @@
-import { Command, Component, Query, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
-import { Switch } from "effect/ui/kit";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
+import { h } from "sigil/dom";
+import { useMachine, valueMachine } from "sigil/machine";
+import { component } from "sigil/render";
+import { computed, fromStream } from "sigil/signal";
+import { css } from "../design.ts";
 import {
-  TrackNotificationsState,
+  type TrackNotificationsState,
   disableTrackNotifications,
   enableTrackNotifications,
   trackNotifications,
 } from "../lib/track-notifications.ts";
+import { ui } from "./page-kit.ts";
 
 const t = createTranslator("fr");
 
-class CurrentTrackNotifications extends Query.StreamService<CurrentTrackNotifications>()(
-  "sonar/web/CurrentTrackNotifications",
-  {
-    success: TrackNotificationsState,
-    idleTimeToLive: 0,
-  },
-) {}
-
-const EnableNotifications = Command.make("EnableTrackNotifications", {}, () =>
-  Effect.promise(enableTrackNotifications).pipe(Effect.as(Component.noop)),
-);
-
-const DisableNotifications = Command.make("DisableTrackNotifications", {}, () =>
-  Effect.sync(disableTrackNotifications).pipe(Effect.as(Component.noop)),
-);
-
-const Message = UiSchema.TaggedEnum({
-  ClickedToggle: { enabled: Schema.Boolean },
-});
+const styles = {
+  titleCol: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.5",
+  }),
+  switchBtn: css.class({
+    position: "relative",
+    display: "inline-flex",
+    alignItems: "center",
+    width: "40px",
+    height: "22px",
+    padding: "2px",
+    borderRadius: "full",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "border",
+    backgroundColor: "surface3",
+    cursor: "pointer",
+    flexShrink: 0,
+    _disabled: { opacity: 0.5, cursor: "not-allowed" },
+  }),
+  switchOn: css.class({
+    backgroundColor: "accent",
+    borderColor: "accent",
+    justifyContent: "flex-end",
+  }),
+  thumb: css.class({
+    display: "block",
+    width: "16px",
+    height: "16px",
+    borderRadius: "full",
+    backgroundColor: "fg",
+  }),
+};
 
 const statusText = (current: TrackNotificationsState): string => {
   if (current.permission === "unsupported") return t("settings.notifications.unsupported");
@@ -39,57 +57,62 @@ const statusText = (current: TrackNotificationsState): string => {
   return current.enabled ? t("settings.notifications.on") : t("settings.notifications.off");
 };
 
-export const SettingsNotifications = Html.component({
-  name: "SettingsNotifications",
-  model: Schema.Struct({}),
-  message: Message,
-  restore: false,
-  queries: { notifications: { query: CurrentTrackNotifications, args: () => ({}) } },
-})
-  .make({
-    init: () => ({}),
-    update: {
-      ClickedToggle: ($, { enabled }) =>
-        $.run(enabled ? DisableNotifications.make() : EnableNotifications.make()),
-    },
-    view: (h) => {
-      const current = AsyncResult.isSuccess(h.queries.notifications)
-        ? h.queries.notifications.value
-        : trackNotifications.state();
-      const unavailable = current.permission === "unsupported" || current.permission === "denied";
-      const busy = h.isRunning(EnableNotifications) || h.isRunning(DisableNotifications);
-      return h.section
-        .class("panel settings-subpanel")
-        .attr("aria-labelledby", "track-notifications-title")
-        .children(
-          h.h3.attr("id", "track-notifications-title").children(t("settings.notifications.title")),
-          h.div.class("row").children(
-            h.div
-              .class("title")
-              .children(
-                h.span(t("settings.notifications.hint")),
-                h.small.attr("role", "status").children(statusText(current)),
-              ),
-            Switch(h, {
-              props: { checked: current.enabled, disabled: unavailable || busy },
-              onToggle: () => Message.ClickedToggle({ enabled: current.enabled }),
-              view: (parts) =>
-                parts
-                  .root(
-                    h.button
-                      .class("ui-switch")
-                      .attr(
-                        "aria-label",
-                        current.enabled
-                          ? t("settings.notifications.disable")
-                          : t("settings.notifications.enable"),
-                      )
-                      .attr("aria-describedby", "track-notifications-title"),
-                  )
-                  .children(parts.thumb(h.span.class("ui-switch-thumb"))),
-            }),
-          ),
-        );
-    },
-  })
-  .pipe(Component.provide(CurrentTrackNotifications.toLayer(trackNotifications.changes)));
+const toggleNotificationsMachine = valueMachine({
+  name: "settings-notifications-toggle",
+  schema: Schema.Null,
+  initial: null,
+  task: {
+    input: Schema.Boolean,
+    success: Schema.Void,
+    error: Schema.Never,
+    run: ({ input: enable }) =>
+      enable ? Effect.promise(enableTrackNotifications) : Effect.sync(disableTrackNotifications),
+  },
+});
+
+export const SettingsNotifications = component(() =>
+  Effect.gen(function* () {
+    const current = yield* fromStream(trackNotifications.changes(), trackNotifications.state());
+    const toggle = yield* useMachine(toggleNotificationsMachine);
+
+    const unavailable = computed(
+      () => current().permission === "unsupported" || current().permission === "denied",
+    );
+
+    return h.section(
+      {
+        class: `panel settings-subpanel ${ui.card} ${ui.stack}`,
+        "aria-labelledby": "track-notifications-title",
+      },
+      h.h3({ id: "track-notifications-title" }, t("settings.notifications.title")),
+      h.div(
+        { class: `row ${ui.rowBetween}` },
+        h.div(
+          { class: `title ${styles.titleCol}` },
+          h.span(t("settings.notifications.hint")),
+          h.small({ class: ui.muted, role: "status" }, () => statusText(current())),
+        ),
+        h.button(
+          {
+            type: "button",
+            role: "switch",
+            class: [
+              "ui-switch",
+              styles.switchBtn,
+              () => (current().enabled ? styles.switchOn : undefined),
+            ],
+            disabled: () => unavailable() || toggle.running(),
+            "aria-checked": () => (current().enabled ? "true" : "false"),
+            "aria-label": () =>
+              current().enabled
+                ? t("settings.notifications.disable")
+                : t("settings.notifications.enable"),
+            "aria-describedby": "track-notifications-title",
+            onClick: () => toggle.run(!current().enabled),
+          },
+          h.span({ class: `ui-switch-thumb ${styles.thumb}` }),
+        ),
+      ),
+    );
+  }),
+);

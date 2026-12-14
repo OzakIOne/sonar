@@ -1,71 +1,77 @@
-import { Command, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
+import { h } from "sigil/dom";
+import { Event, Machine, State, useMachine } from "sigil/machine";
+import { component } from "sigil/render";
 import { api } from "../lib/client.ts";
-import { ShowToast, ToastTone } from "../lib/toast.ts";
+import { showToast } from "../lib/toast.ts";
+import { ui } from "./page-kit.ts";
 import { fetchFailure } from "./queries.ts";
-import { ShareTargetType } from "./schemas.ts";
 
 const t = createTranslator("fr");
 
-const ShareButtonMessage = UiSchema.TaggedEnum({
-  ClickedShare: {},
-  CompletedShare: { message: Schema.String, tone: ToastTone },
+export interface ShareButtonProps {
+  readonly kind: "track" | "album" | "playlist";
+  readonly targetId: string;
+  readonly label?: string | undefined;
+}
+
+const ShareState = State({
+  Idle: {},
+  Sharing: {},
 });
 
-const CreateShareCommand = Command.make(
-  "shareButton/CreateShare",
-  { args: { targetType: ShareTargetType, targetId: Schema.String } },
-  ({ targetType, targetId }) =>
-    fetchFailure(() => api.library.shares.create({ targetType, targetId })).pipe(
-      Effect.match({
-        onSuccess: (link) => {
-          const origin = typeof window === "undefined" ? "" : window.location.origin;
-          const fullUrl = `${origin}${link.path}`;
-          if (typeof navigator !== "undefined" && navigator.clipboard !== undefined) {
-            void navigator.clipboard.writeText(fullUrl).catch(() => undefined);
-          }
-          return ShareButtonMessage.CompletedShare({
-            message: t("track.toast.shared", { url: fullUrl }),
-            tone: "success",
-          });
-        },
-        onFailure: () =>
-          ShareButtonMessage.CompletedShare({
-            message: t("track.toast.shareFailed"),
-            tone: "danger",
+const ShareEvent = Event({
+  Share: {},
+  $Done: {},
+});
+
+export const ShareButton = component((props: ShareButtonProps) =>
+  Effect.gen(function* () {
+    const machine = Machine.make({
+      name: "share-button",
+      state: ShareState,
+      event: ShareEvent,
+      initial: () => ShareState.Idle,
+    })
+      .on(ShareState.Idle, ShareEvent.Share, () => ShareState.Sharing)
+      .task(ShareState.Sharing, () =>
+        fetchFailure(() =>
+          api.library.shares.create({ targetType: props.kind, targetId: props.targetId }),
+        ).pipe(
+          Effect.matchEffect({
+            onSuccess: (link) => {
+              const origin = globalThis.window?.location?.origin ?? "";
+              const fullUrl = `${origin}${link.path}`;
+              const clipboard = globalThis.navigator?.clipboard;
+              if (clipboard !== undefined) {
+                void clipboard.writeText(fullUrl).catch(() => undefined);
+              }
+              return showToast({
+                message: t("track.toast.shared", { url: fullUrl }),
+                tone: "success",
+              }).pipe(Effect.as(ShareEvent.$Done));
+            },
+            onFailure: () =>
+              showToast({
+                message: t("track.toast.shareFailed"),
+                tone: "danger",
+              }).pipe(Effect.as(ShareEvent.$Done)),
           }),
-      }),
-    ),
-);
+        ),
+      )
+      .on(ShareState.Sharing, ShareEvent.$Done, () => ShareState.Idle);
 
-export const ShareButton = Html.component({
-  name: "ShareButton",
-  props: Schema.Struct({
-    targetType: ShareTargetType,
-    targetId: Schema.String,
+    const handle = yield* useMachine(machine);
+
+    return h.button(
+      {
+        type: "button",
+        class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+        disabled: () => handle.matches("Sharing"),
+        onClick: () => handle.send.Share(),
+      },
+      props.label ?? t("track.menu.share"),
+    );
   }),
-  model: Schema.Struct({}),
-  message: ShareButtonMessage,
-  restore: false,
-}).make({
-  init: () => ({}),
-  update: {
-    ClickedShare: ($) =>
-      $.run(
-        CreateShareCommand.make({
-          targetType: $.props.targetType,
-          targetId: $.props.targetId,
-        }),
-      ),
-    CompletedShare: ($, { message, tone }) => $.run(ShowToast.make({ message, tone })),
-  },
-  view: (h) =>
-    h.button
-      .attr("type", "button")
-      .class("btn btn-secondary btn-sm")
-      .disabled(h.isRunning(CreateShareCommand))
-      .on("click", ShareButtonMessage.ClickedShare())
-      .children(t("track.menu.share")),
-});
+);

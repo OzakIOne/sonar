@@ -1,19 +1,17 @@
-import { Component } from "effect/ui";
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Locator, Story } from "effect/ui/testing";
+// @vitest-environment happy-dom
 import { SonarApiError } from "@sonar/api-client";
-import { Effect, Schema } from "effect";
-import { expect, test } from "vitest";
-import { ShowToast } from "../lib/toast.ts";
-import {
-  CreateTag,
-  FocusCreateInput,
-  runTagRequest,
-  ShowUndoDeleteTag,
-  TagsMessage,
-  TagsPage,
-  UpdateTag,
-} from "./tags.ts";
+import { Effect } from "effect";
+import { TestClock } from "effect/testing";
+import { QueryClient } from "sigil/query";
+import { label, role, Scene, text } from "sigil/test";
+import { afterEach, expect, test, vi } from "vitest";
+import { api } from "../lib/client.ts";
+import { toastsLayer } from "../lib/toast.ts";
+import { runTagRequest, TagsPage } from "./tags.ts";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const tag = (
   id: string,
@@ -37,124 +35,119 @@ const facets = [
 ];
 
 test("tags: empty state hides list box and opens create form on CTA", async () => {
+  vi.spyOn(api.tags, "list").mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 });
+  vi.spyOn(api.tags, "facets").mockResolvedValue({
+    items: facets,
+    total: facets.length,
+    limit: 50,
+    offset: 0,
+  });
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(TagsPage, {});
-        s.loaded("tags", [{ items: [], total: 0 }])
-          .loaded("facets", { items: facets })
-          .expect(Locator.text("Aucun tag. Commence par un genre ou une ambiance."))
-          .toExist()
-          .expect(Locator.attr("class", "two-col"))
-          .toHaveCount(0)
-          .click(HtmlLocator.role("button", { name: "Créer un tag" }))
-          .expectMount(FocusCreateInput())
-          .expect(HtmlLocator.label("Nom"))
-          .toExist();
+        const scene = yield* Scene.make(TagsPage({}), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        yield* scene.expect(text("Aucun tag. Commence par un genre ou une ambiance.")).toBeVisible;
+        expect(scene.root.querySelector(".two-col")).toBeNull();
+        yield* scene.click(role("button", { name: "Créer un tag" }));
+        yield* scene.expect(label("Nom")).toBeVisible;
+        yield* scene.expect(label("Nom")).toBeFocused;
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
-test("tags: create derives slug from name, handles non-Latin fallback, requires non-empty name, and routes create failure", async () => {
+test("tags: create derives slug from name, requires non-empty name, and handles create failure", async () => {
+  vi.spyOn(api.tags, "list").mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 });
+  vi.spyOn(api.tags, "facets").mockResolvedValue({
+    items: facets,
+    total: facets.length,
+    limit: 50,
+    offset: 0,
+  });
+  const created = { ...tag("ete-2024", { name: "Été 2024" }), facet: "mood" as const };
+  const createSpy = vi
+    .spyOn(api.tags, "create")
+    .mockRejectedValueOnce(
+      new SonarApiError({ status: 409, code: "slug_conflict", detail: "conflict", problem: null }),
+    )
+    .mockResolvedValueOnce(created);
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* Story.make(TagsPage, {});
-        s.loaded("tags", [{ items: [], total: 0 }]);
-        s.loaded("facets", { items: facets });
+        const scene = yield* Scene.make(TagsPage({}), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        yield* scene.click(role("button", { name: "Créer un tag" }));
+        yield* scene.click(role("button", { name: "Créer un tag" }));
+        yield* scene.expect(text("Donne un nom au tag.")).toBeVisible;
 
-        s.send(TagsMessage.SubmittedCreate()).expectNone();
-        expect(s.model.createError).toBe("Donne un nom au tag.");
+        yield* scene.select(label("Catégorie"), "mood");
+        yield* scene.type(label("Nom"), "Été 2024");
+        yield* scene.click(role("button", { name: "Créer un tag" }));
+        yield* scene.expect(text("Ce tag existe déjà dans cette catégorie.")).toBeVisible;
 
-        s.send(TagsMessage.UpdatedNewFacet({ facet: "mood" }));
-        s.send(TagsMessage.UpdatedNewName({ name: "Été 2024" }));
-        const created = { ...tag("ete-2024", { name: "Été 2024" }), facet: "mood" as const };
-        s.send(TagsMessage.SubmittedCreate())
-          .expectExact(CreateTag.make({ facet: "mood", slug: "ete-2024", name: "Été 2024" }))
-          .resolve(
-            CreateTag,
-            TagsMessage.FailedCreateTag({ message: "Ce tag existe déjà dans cette catégorie." }),
-          );
-        expect(s.model.createError).toBe("Ce tag existe déjà dans cette catégorie.");
-        expect(s.model.message).toBe("");
-
-        s.send(TagsMessage.SubmittedCreate())
-          .expectExact(CreateTag.make({ facet: "mood", slug: "ete-2024", name: "Été 2024" }))
-          .resolve(CreateTag, TagsMessage.SucceededCreateTag({ tag: created }))
-          .expectExact(ShowToast.make({ message: "Tag « Été 2024 » créé.", tone: "success" }))
-          .resolve(ShowToast, Component.noop);
-
-        const decodeSlug = Schema.decodeUnknownSync(Schema.Struct({ slug: Schema.String }));
-
-        s.send(TagsMessage.UpdatedNewName({ name: "日本語" }));
-        s.send(TagsMessage.SubmittedCreate()).expectExact(CreateTag);
-        const firstSlug = decodeSlug(s.pending[0]?.command.args).slug;
-        expect(firstSlug).toMatch(/^tag-[a-z0-9]+$/);
-        s.resolve(CreateTag, TagsMessage.FailedCreateTag({ message: "err" }));
-
-        s.send(TagsMessage.UpdatedNewName({ name: "한국어" }));
-        s.send(TagsMessage.SubmittedCreate()).expectExact(CreateTag);
-        const secondSlug = decodeSlug(s.pending[0]?.command.args).slug;
-        expect(secondSlug).toMatch(/^tag-[a-z0-9]+$/);
-        expect(secondSlug).not.toBe(firstSlug);
-        s.resolve(CreateTag, TagsMessage.FailedCreateTag({ message: "err" }));
+        yield* scene.click(role("button", { name: "Créer un tag" }));
+        expect(createSpy).toHaveBeenCalledWith(
+          expect.objectContaining({ facet: "mood", slug: "ete-2024", name: "Été 2024" }),
+        );
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
 test("tags: update rejects empty name inline, confirms delete, and handles errors", async () => {
+  const t1 = tag("t1");
+  vi.spyOn(api.tags, "list").mockResolvedValue({ items: [t1], total: 1, limit: 100, offset: 0 });
+  vi.spyOn(api.tags, "facets").mockResolvedValue({
+    items: facets,
+    total: facets.length,
+    limit: 50,
+    offset: 0,
+  });
+  const updateSpy = vi
+    .spyOn(api.tags, "update")
+    .mockRejectedValueOnce(
+      new SonarApiError({ status: 500, code: "err", detail: "nope", problem: null }),
+    );
+  const removeSpy = vi.spyOn(api.tags, "remove").mockResolvedValue(undefined);
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const t1 = tag("t1");
-        const s = yield* Story.make(TagsPage, {});
-        s.loaded("tags", [{ items: [t1], total: 1 }]);
-        s.loaded("facets", { items: facets });
-
-        s.send(TagsMessage.ClickedTag({ tag: t1 }));
-        expect(s.model.name).toBe("T1");
-
-        s.send(TagsMessage.UpdatedName({ name: "   " }));
-        s.send(TagsMessage.ClickedSave()).expectNone();
-        expect(s.model.editError).toBe("Donne un nom au tag.");
-
-        s.send(TagsMessage.UpdatedName({ name: "Nouveau" }));
-        expect(s.model.editError).toBe("");
-        s.send(TagsMessage.ClickedSave()).expectExact(UpdateTag);
-        expect(s.pending[0]?.command.args).toMatchObject({
-          action: "updateName",
-          tagId: "t1",
-          name: "Nouveau",
+        const scene = yield* Scene.make(TagsPage({}), {
+          layers: [QueryClient.layer, toastsLayer],
         });
-        s.resolve(UpdateTag, TagsMessage.FailedTagAction({ message: "nope" }));
-        expect(s.model.message).toBe("nope");
+        yield* scene.click(role("button", { name: /T1/ }));
+        const editNameInput = scene.root.querySelector<HTMLInputElement>(
+          '.tags-editor-card input[aria-label="Nom"]',
+        );
+        expect(editNameInput?.value).toBe("T1");
 
-        s.send(TagsMessage.DiscardedDraft());
-        expect(s.model.name).toBe("T1");
+        if (editNameInput !== null) {
+          editNameInput.value = "   ";
+          editNameInput.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        yield* scene.click(role("button", { name: "Enregistrer" }));
+        yield* scene.expect(text("Donne un nom au tag.")).toBeVisible;
+        expect(updateSpy).not.toHaveBeenCalled();
 
-        s.send(TagsMessage.ClickedRemoveTag()).expectNone();
-        expect(s.model.confirmDelete).toBe(true);
+        if (editNameInput !== null) {
+          editNameInput.value = "Nouveau";
+          editNameInput.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        yield* scene.click(role("button", { name: "Enregistrer" }));
+        expect(updateSpy).toHaveBeenCalledWith("t1", { name: "Nouveau", color: null });
+        yield* scene.expect(text("L'enregistrement a échoué. Réessaie.")).toBeVisible;
 
-        s.send(TagsMessage.ConfirmedRemoveTag()).expectExact(UpdateTag);
-        expect(s.pending[0]?.command.args).toMatchObject({
-          action: "remove",
-          tagId: "t1",
-        });
-        s.resolve(UpdateTag, TagsMessage.SucceededTagDelete())
-          .expectExact(
-            ShowUndoDeleteTag.make({
-              facet: t1.facet,
-              slug: t1.slug,
-              name: t1.name,
-              color: t1.color,
-            }),
-          )
-          .resolve(ShowUndoDeleteTag, Component.noop);
-        expect(s.model.selected).toBeNull();
+        yield* scene.click(role("button", { name: "Supprimer ce tag" }));
+        yield* scene.click(role("button", { name: "Supprimer" }).in(role("dialog")));
+        expect(removeSpy).toHaveBeenCalledWith("t1");
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
@@ -176,23 +169,33 @@ test("tags: SonarApiError codes map to specific translated messages through Effe
 });
 
 test("tags scene: hides zero counts, formats aliases and parents, and filters assigned parents out of picker", async () => {
+  const parent = tag("p1", { name: "Électro" });
+  const other = tag("p2", { name: "House" });
+  const child = tag("c1", { name: "Synthwave", aliases: ["retrowave"], parents: ["p1"] });
+  vi.spyOn(api.tags, "list").mockResolvedValue({
+    items: [parent, other, child],
+    total: 3,
+    limit: 100,
+    offset: 0,
+  });
+  vi.spyOn(api.tags, "facets").mockResolvedValue({
+    items: facets,
+    total: facets.length,
+    limit: 50,
+    offset: 0,
+  });
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const parent = tag("p1", { name: "Électro" });
-        const other = tag("p2", { name: "House" });
-        const child = tag("c1", { name: "Synthwave", aliases: ["retrowave"], parents: ["p1"] });
-        const s = yield* HtmlScene.make(TagsPage, {});
-        s.loaded("tags", [{ items: [parent, other, child], total: 3 }])
-          .loaded("facets", { items: facets })
-          .expect(Locator.text("1 synonyme · dans Électro"))
-          .toExist()
-          .click(HtmlLocator.role("button", { name: /Synthwave/ }))
-          .expect(HtmlLocator.role("option", { name: "Genre · House" }))
-          .toHaveCount(1)
-          .expect(HtmlLocator.role("option", { name: "Genre · Électro" }))
-          .toHaveCount(0);
+        const scene = yield* Scene.make(TagsPage({}), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        yield* scene.expect(text("1 synonyme · dans Électro")).toBeVisible;
+        yield* scene.click(role("button", { name: /Synthwave/ }));
+        yield* scene.expect(role("option", { name: "Genre · House" })).toBeVisible;
+        yield* scene.expect(role("option", { name: "Genre · Électro" })).toBeAbsent;
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });

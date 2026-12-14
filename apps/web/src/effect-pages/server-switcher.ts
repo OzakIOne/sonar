@@ -1,34 +1,26 @@
-import { Command, Component, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
-import { Dialog } from "effect/ui/kit";
+import { Dialog } from "@sigil/kit";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
+import { h } from "sigil/dom";
+import { useMachine, valueMachine } from "sigil/machine";
+import { component, For, Show } from "sigil/render";
+import { computed, watch } from "sigil/signal";
+import { css } from "../design.ts";
 import {
-  LOCAL_SERVER_ID,
-  ServerEntrySchema,
   activeServerId,
   addRemoteServer,
   listRemoteServers,
+  LOCAL_SERVER_ID,
   normalizeServerUrl,
   removeRemoteServer,
+  ServerEntrySchema,
   switchServer,
 } from "../lib/servers.ts";
+import { ui } from "./page-kit.ts";
 
 const t = createTranslator("fr");
 
-const ServerSwitcherMessage = UiSchema.TaggedEnum({
-  RequestedOpen: {},
-  RequestedClose: {},
-  UpdatedName: { name: Schema.String },
-  UpdatedUrl: { url: Schema.String },
-  SubmittedAdd: {},
-  CompletedAdd: { servers: Schema.Array(ServerEntrySchema) },
-  ClickedSwitch: { id: Schema.String },
-  ClickedRemove: { id: Schema.String },
-});
-
-const ServerSwitcherModel = Schema.Struct({
-  open: Schema.Boolean,
+const ServerSwitcherState = Schema.Struct({
   servers: Schema.Array(ServerEntrySchema),
   activeId: Schema.String,
   name: Schema.String,
@@ -36,216 +28,344 @@ const ServerSwitcherModel = Schema.Struct({
   error: Schema.String,
 });
 
-const SwitchServerCommand = Command.make(
-  "serverSwitcher/SwitchServer",
-  { args: { id: Schema.String } },
-  ({ id }) =>
-    Effect.sync(() => {
-      switchServer(id);
-      return Component.noop;
-    }),
-);
-
-const RemoveServerCommand = Command.make(
-  "serverSwitcher/RemoveServer",
-  { args: { id: Schema.String } },
-  ({ id }) =>
-    Effect.sync(() => {
-      removeRemoteServer(id);
-      return Component.noop;
-    }),
-);
-
-const AddServerCommand = Command.make(
-  "serverSwitcher/AddServer",
-  { args: { label: Schema.String, url: Schema.String } },
-  ({ label, url }) =>
-    Effect.sync(() => {
-      addRemoteServer({ label, url });
-      return ServerSwitcherMessage.CompletedAdd({ servers: [...listRemoteServers()] });
-    }),
-);
-
-export const ServerSwitcher = Html.component({
-  name: "ServerSwitcher",
-  model: ServerSwitcherModel,
-  message: ServerSwitcherMessage,
-  restore: (model) => ({ ...model, open: false, error: "" }),
-}).make({
-  init: () => ({
-    open: false,
-    servers: [...listRemoteServers()],
-    activeId: activeServerId(),
-    name: "",
-    url: "",
-    error: "",
+const styles = {
+  trigger: css.class({
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "2",
+    maxWidth: "full",
   }),
-  update: {
-    RequestedOpen: ($) =>
-      $.evolve({
-        open: true,
+  dot: css.class({
+    width: "8px",
+    height: "8px",
+    borderRadius: "full",
+    backgroundColor: "success",
+    flexShrink: 0,
+  }),
+  dotRemote: css.class({
+    backgroundColor: "accent",
+  }),
+  title: css.class({
+    margin: "0",
+    fontSize: "lg",
+    fontWeight: "semibold",
+  }),
+  description: css.class({
+    margin: "0",
+    marginTop: "1",
+    fontSize: "sm",
+    color: "fgMuted",
+  }),
+  list: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "2",
+    marginTop: "4",
+  }),
+  row: css.class({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "3",
+    padding: "2.5",
+    borderRadius: "sm",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "borderSubtle",
+    backgroundColor: "surface1",
+  }),
+  rowActive: css.class({
+    borderColor: "accent",
+    backgroundColor: "accentSoft",
+  }),
+  rowInfo: css.class({
+    display: "flex",
+    flexDirection: "column",
+    minWidth: "0",
+    flex: "1",
+  }),
+  rowActions: css.class({
+    display: "flex",
+    alignItems: "center",
+    gap: "1.5",
+  }),
+  form: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "2",
+    marginTop: "4",
+    paddingTop: "4",
+    borderTopWidth: "1px",
+    borderTopStyle: "solid",
+    borderTopColor: "borderSubtle",
+  }),
+  formTitle: css.class({
+    margin: "0",
+    fontSize: "sm",
+    fontWeight: "semibold",
+  }),
+  fields: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "2",
+  }),
+  footer: css.class({
+    display: "flex",
+    justifyContent: "flex-end",
+    marginTop: "4",
+  }),
+};
+
+export const ServerSwitcher = component(() =>
+  Effect.gen(function* () {
+    const dialog = yield* Dialog.use({ modal: true });
+
+    const switcherMachine = valueMachine({
+      name: "server-switcher",
+      schema: ServerSwitcherState,
+      initial: {
         servers: [...listRemoteServers()],
         activeId: activeServerId(),
+        name: "",
+        url: "",
         error: "",
-      }),
-    RequestedClose: ($) => $.evolve({ open: false, error: "" }),
-    UpdatedName: ($, { name }) => $.evolve({ name, error: "" }),
-    UpdatedUrl: ($, { url }) => $.evolve({ url, error: "" }),
-    SubmittedAdd: ($) => {
-      const normalized = normalizeServerUrl($.model.url);
-      if (normalized === null) {
-        return $.evolve({ error: t("servers.invalidUrl") });
-      }
-      return $.evolve({ name: "", url: "", error: "" }).run(
-        AddServerCommand.make({ label: $.model.name.trim(), url: normalized }),
-      );
-    },
-    CompletedAdd: ($, { servers }) => $.evolve({ servers }),
-    ClickedSwitch: ($, { id }) =>
-      id === $.model.activeId
-        ? $.evolve({ open: false })
-        : $.evolve({ open: false, activeId: id }).run(SwitchServerCommand.make({ id })),
-    ClickedRemove: ($, { id }) => {
-      const wasActive = $.model.activeId === id;
-      const nextServers = $.model.servers.filter((entry) => entry.id !== id);
-      if (wasActive) {
-        return $.evolve({
-          servers: nextServers,
-          activeId: LOCAL_SERVER_ID,
-          open: false,
-        }).run(RemoveServerCommand.make({ id }), SwitchServerCommand.make({ id: LOCAL_SERVER_ID }));
-      }
-      return $.evolve({ servers: nextServers }).run(RemoveServerCommand.make({ id }));
-    },
-  },
-  view: (h, model) => {
-    const activeRemote = model.servers.find((entry) => entry.id === model.activeId);
-    const activeLabel = activeRemote === undefined ? t("servers.local") : activeRemote.label;
-    return Dialog(h, {
-      props: { open: model.open },
-      onEmit: {
-        RequestedOpen: () => ServerSwitcherMessage.RequestedOpen(),
-        RequestedClose: () => ServerSwitcherMessage.RequestedClose(),
-        Settled: () => undefined,
       },
-      view: (dialog) =>
-        h.div.class("server-switcher").children(
-          dialog
-            .trigger(
-              h.button
-                .attr("type", "button")
-                .class("btn btn-ghost btn-sm server-switcher-trigger")
-                .attr("aria-label", `${t("servers.button")} (${activeLabel})`),
-            )
-            .children(
-              h.span
-                .class("server-dot", activeRemote !== undefined && "server-dot--remote")
-                .attr("aria-hidden", "true"),
-              h.span.class("truncate").children(activeLabel),
+      events: {
+        Refresh: {},
+        SetName: { name: Schema.String },
+        SetUrl: { url: Schema.String },
+        SetError: { error: Schema.String },
+        Added: { servers: Schema.Array(ServerEntrySchema) },
+        Switched: { id: Schema.String },
+        Removed: { id: Schema.String, activeId: Schema.String },
+      },
+      on: {
+        Refresh: (state) => ({
+          ...state,
+          servers: [...listRemoteServers()],
+          activeId: activeServerId(),
+          error: "",
+        }),
+        SetName: (state, { name }) => ({ ...state, name, error: "" }),
+        SetUrl: (state, { url }) => ({ ...state, url, error: "" }),
+        SetError: (state, { error }) => ({ ...state, error }),
+        Added: (state, { servers }) => ({ ...state, servers, name: "", url: "", error: "" }),
+        Switched: (state, { id }) => ({ ...state, activeId: id }),
+        Removed: (state, { id, activeId }) => ({
+          ...state,
+          servers: state.servers.filter((entry) => entry.id !== id),
+          activeId,
+        }),
+      },
+    });
+
+    const handle = yield* useMachine(switcherMachine);
+
+    watch(() => {
+      if (dialog.open()) handle.send.Refresh();
+    });
+
+    const activeRemote = computed(() => {
+      const state = handle.value();
+      return state.servers.find((entry) => entry.id === state.activeId);
+    });
+    const activeLabel = computed(() => {
+      const remote = activeRemote();
+      return remote === undefined ? t("servers.local") : remote.label;
+    });
+
+    const onSwitch = (id: string) => {
+      dialog.setOpen(false);
+      if (id === handle.value().activeId) return;
+      handle.send.Switched({ id });
+      switchServer(id);
+    };
+
+    const onRemove = (id: string) => {
+      const wasActive = handle.value().activeId === id;
+      removeRemoteServer(id);
+      if (wasActive) {
+        handle.send.Removed({ id, activeId: LOCAL_SERVER_ID });
+        dialog.setOpen(false);
+        switchServer(LOCAL_SERVER_ID);
+      } else {
+        handle.send.Removed({ id, activeId: handle.value().activeId });
+      }
+    };
+
+    const onSubmit = (event: SubmitEvent) => {
+      event.preventDefault();
+      const state = handle.value();
+      const normalized = normalizeServerUrl(state.url);
+      if (normalized === null) {
+        handle.send.SetError({ error: t("servers.invalidUrl") });
+        return;
+      }
+      addRemoteServer({ label: state.name.trim(), url: normalized });
+      handle.send.Added({ servers: [...listRemoteServers()] });
+    };
+
+    return h.div(
+      { class: "server-switcher" },
+      h.button(
+        {
+          type: "button",
+          bind: () => ({
+            ...dialog.trigger(),
+            label: `${t("servers.button")} (${activeLabel()})`,
+          }),
+          class: `btn btn-ghost btn-sm server-switcher-trigger ${ui.btn} ${ui.btnGhost} ${ui.btnSm} ${styles.trigger}`,
+        },
+        h.span({
+          class: [
+            "server-dot",
+            styles.dot,
+            () => activeRemote() !== undefined && `server-dot--remote ${styles.dotRemote}`,
+          ],
+          "aria-hidden": "true",
+        }),
+        h.span({ class: `truncate ${ui.truncate}` }, activeLabel),
+      ),
+      h.div({
+        bind: dialog.backdrop,
+        class: `confirm-backdrop ${ui.dialogBackdrop}`,
+      }),
+      h.div(
+        {
+          bind: dialog.content,
+          class: `confirm-popup server-switcher-popup ${ui.dialogContent}`,
+        },
+        h.h2({ bind: dialog.title, class: `confirm-title ${styles.title}` }, t("servers.title")),
+        h.p(
+          { bind: dialog.description, class: `confirm-description ${styles.description}` },
+          t("servers.hint"),
+        ),
+        h.div(
+          { class: `server-list ${styles.list}` },
+          h.div(
+            {
+              class: [
+                "server-row",
+                styles.row,
+                () =>
+                  handle.value().activeId === LOCAL_SERVER_ID &&
+                  `server-row--active ${styles.rowActive}`,
+              ],
+            },
+            h.div(
+              { class: `server-row-info ${styles.rowInfo}` },
+              h.span({ class: "server-row-name" }, t("servers.local")),
             ),
-          dialog.portal(h.div.class("confirm-dialog"))?.children(
-            dialog.backdrop(h.div.class("confirm-backdrop")),
-            dialog.viewport(h.div.class("confirm-viewport")).children(
-              dialog.popup(h.div.class("confirm-popup server-switcher-popup")).children(
-                dialog.title(h.h2.class("confirm-title")).children(t("servers.title")),
-                dialog.description(h.p.class("confirm-description")).children(t("servers.hint")),
-                h.div.class("server-list").children(
-                  h.div
-                    .key(LOCAL_SERVER_ID)
-                    .class("server-row", model.activeId === LOCAL_SERVER_ID && "server-row--active")
-                    .children(
-                      h.div
-                        .class("server-row-info")
-                        .children(h.span.class("server-row-name").children(t("servers.local"))),
-                      model.activeId === LOCAL_SERVER_ID
-                        ? h.span.class("chip").children(t("servers.active"))
-                        : h.button
-                            .attr("type", "button")
-                            .class("btn btn-secondary btn-sm")
-                            .on(
-                              "click",
-                              ServerSwitcherMessage.ClickedSwitch({ id: LOCAL_SERVER_ID }),
-                            )
-                            .children(t("servers.switch")),
+            Show({
+              when: () => handle.value().activeId === LOCAL_SERVER_ID,
+              fallback: h.button(
+                {
+                  type: "button",
+                  class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                  onClick: () => onSwitch(LOCAL_SERVER_ID),
+                },
+                t("servers.switch"),
+              ),
+              children: h.span({ class: `chip ${ui.badge}` }, t("servers.active")),
+            }),
+          ),
+          For({
+            each: () => handle.value().servers,
+            key: (entry) => entry.id,
+            children: (entry) =>
+              h.div(
+                {
+                  class: [
+                    "server-row",
+                    styles.row,
+                    () =>
+                      handle.value().activeId === entry.id &&
+                      `server-row--active ${styles.rowActive}`,
+                  ],
+                },
+                h.div(
+                  { class: `server-row-info ${styles.rowInfo}` },
+                  h.span({ class: "server-row-name" }, entry.label),
+                  h.small({ class: `muted truncate ${ui.muted} ${ui.truncate}` }, entry.url),
+                ),
+                h.div(
+                  { class: `server-row-actions ${styles.rowActions}` },
+                  Show({
+                    when: () => handle.value().activeId === entry.id,
+                    fallback: h.button(
+                      {
+                        type: "button",
+                        class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                        onClick: () => onSwitch(entry.id),
+                      },
+                      t("servers.switch"),
                     ),
-                  model.servers.map((entry) =>
-                    h.div
-                      .key(entry.id)
-                      .class("server-row", model.activeId === entry.id && "server-row--active")
-                      .children(
-                        h.div
-                          .class("server-row-info")
-                          .children(
-                            h.span.class("server-row-name").children(entry.label),
-                            h.small.class("muted truncate").children(entry.url),
-                          ),
-                        h.div.class("server-row-actions").children(
-                          model.activeId === entry.id
-                            ? h.span.class("chip").children(t("servers.active"))
-                            : h.button
-                                .attr("type", "button")
-                                .class("btn btn-secondary btn-sm")
-                                .on("click", ServerSwitcherMessage.ClickedSwitch({ id: entry.id }))
-                                .children(t("servers.switch")),
-                          h.button
-                            .attr("type", "button")
-                            .class("btn btn-ghost btn-sm")
-                            .attr("aria-label", t("servers.remove", { name: entry.label }))
-                            .on("click", ServerSwitcherMessage.ClickedRemove({ id: entry.id }))
-                            .children("×"),
-                        ),
-                      ),
+                    children: h.span({ class: `chip ${ui.badge}` }, t("servers.active")),
+                  }),
+                  h.button(
+                    {
+                      type: "button",
+                      class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                      "aria-label": t("servers.remove", { name: entry.label }),
+                      onClick: () => onRemove(entry.id),
+                    },
+                    "×",
                   ),
                 ),
-                h.form
-                  .class("server-add-form")
-                  .on("submit", ServerSwitcherMessage.SubmittedAdd())
-                  .children(
-                    h.h3(t("servers.addTitle")),
-                    h.div.class("server-add-fields").children(
-                      h.input
-                        .class("input")
-                        .attrs({
-                          type: "text",
-                          placeholder: t("servers.namePlaceholder"),
-                          "aria-label": t("servers.nameLabel"),
-                        })
-                        .value(model.name)
-                        .on("input", ({ value }) =>
-                          ServerSwitcherMessage.UpdatedName({ name: value }),
-                        ),
-                      h.input
-                        .class("input")
-                        .attrs({
-                          type: "url",
-                          placeholder: t("servers.urlPlaceholder"),
-                          "aria-label": t("servers.urlLabel"),
-                          "aria-invalid": model.error.length > 0 ? "true" : undefined,
-                        })
-                        .value(model.url)
-                        .on("input", ({ value }) =>
-                          ServerSwitcherMessage.UpdatedUrl({ url: value }),
-                        ),
-                      h.button
-                        .attr("type", "submit")
-                        .class("btn btn-primary btn-sm")
-                        .disabled(model.url.trim().length === 0)
-                        .children(t("servers.addSubmit")),
-                    ),
-                    model.error.length > 0 &&
-                      h.p.class("field-error").attr("role", "alert").children(model.error),
-                  ),
-                h.div
-                  .class("confirm-actions")
-                  .children(
-                    dialog
-                      .close(h.button.attr("type", "button").class("btn btn-ghost btn-sm"))
-                      .children(t("nav.close")),
-                  ),
               ),
+          }),
+        ),
+        h.form(
+          { class: `server-add-form ${styles.form}`, onSubmit },
+          h.h3({ class: styles.formTitle }, t("servers.addTitle")),
+          h.div(
+            { class: `server-add-fields ${styles.fields}` },
+            h.input({
+              class: `input ${ui.input}`,
+              type: "text",
+              placeholder: t("servers.namePlaceholder"),
+              "aria-label": t("servers.nameLabel"),
+              value: () => handle.value().name,
+              onInput: (event) => handle.send.SetName({ name: event.currentTarget.value }),
+            }),
+            h.input({
+              class: `input ${ui.input}`,
+              type: "url",
+              placeholder: t("servers.urlPlaceholder"),
+              "aria-label": t("servers.urlLabel"),
+              "aria-invalid": () => (handle.value().error.length > 0 ? "true" : undefined),
+              value: () => handle.value().url,
+              onInput: (event) => handle.send.SetUrl({ url: event.currentTarget.value }),
+            }),
+            h.button(
+              {
+                type: "submit",
+                class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+                disabled: () => handle.value().url.trim().length === 0,
+              },
+              t("servers.addSubmit"),
             ),
           ),
+          Show({
+            when: () => handle.value().error.length > 0,
+            children: h.p(
+              { class: `field-error ${ui.error}`, role: "alert" },
+              () => handle.value().error,
+            ),
+          }),
         ),
-    });
-  },
-});
+        h.div(
+          { class: `confirm-actions ${styles.footer}` },
+          h.button(
+            {
+              type: "button",
+              bind: () => ({ ...dialog.closeTrigger(), label: t("nav.close") }),
+              class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+            },
+            t("nav.close"),
+          ),
+        ),
+      ),
+    );
+  }),
+);

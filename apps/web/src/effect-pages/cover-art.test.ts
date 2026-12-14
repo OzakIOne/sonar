@@ -1,19 +1,11 @@
-import { Html, HtmlServer } from "effect/ui/html";
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
+import { h } from "sigil/dom";
+import { renderToString } from "sigil/tree";
 import { describe, expect, test } from "vitest";
 import { CoverArt, type CoverArtOptions, coverHue } from "./cover-art.ts";
 
 const render = (options: CoverArtOptions) =>
-  Effect.runPromise(
-    HtmlServer.renderToHtml(
-      Html.component({ name: "CoverHarness", model: Schema.Null, message: Schema.Never }).make({
-        init: () => null,
-        update: ($) => $.model,
-        view: (h) => h.div(CoverArt(h, options)),
-      }),
-      {},
-    ),
-  ).then(({ html }) => html);
+  Effect.runPromise(renderToString(h.div(CoverArt(options))));
 
 describe("coverHue", () => {
   test("is stable for a seed and spreads seeds over the wheel", () => {
@@ -37,11 +29,23 @@ describe("CoverArt", () => {
       size: "md",
       alt: "Lumière",
     });
-    expect(html).toMatch(/<img[^>]*class="cover cover--md"/);
+    expect(html).toMatch(/<img[^>]*class="[^"]*cover cover--md/);
     expect(html).toContain("/api/v1/cover/album/c1");
     expect(html).toContain('alt="Lumière"');
     expect(html).toContain('loading="lazy"');
     expect(html).not.toContain("fetchpriority=");
+  });
+
+  test("supports direct url and rounded props", async () => {
+    const html = await render({
+      url: "https://cdn.example/cover.jpg",
+      title: "Lumière",
+      size: "sm",
+      rounded: true,
+    });
+    expect(html).toContain('src="https://cdn.example/cover.jpg"');
+    expect(html).toContain("cover--sm");
+    expect(html).toContain("cover--circle");
   });
 
   test("elevates LCP hero covers with high fetchpriority and no lazy loading", async () => {
@@ -80,7 +84,9 @@ describe("CoverArt", () => {
       size: "sm",
       shape: "round",
     });
-    expect(html).toContain('class="cover cover--sm cover--circle cover--generated"');
+    expect(html).toContain("cover cover--sm");
+    expect(html).toContain("cover--circle");
+    expect(html).toContain("cover--generated");
     expect(html).toContain(`--cover-hue:${coverHue("artist:ar1")}`);
     expect(html).toContain('data-initial="É"');
     expect(html).toContain('aria-hidden="true"');
@@ -108,20 +114,7 @@ describe("CoverArt", () => {
       title: "Lumière",
       size: "sm",
     };
-    const { html } = await Effect.runPromise(
-      HtmlServer.renderToHtml(
-        Html.component({
-          name: "CoverListHarness",
-          model: Schema.Null,
-          message: Schema.Never,
-        }).make({
-          init: () => null,
-          update: ($) => $.model,
-          view: (h) => h.div.children(CoverArt(h, shared), CoverArt(h, shared)),
-        }),
-        {},
-      ),
-    );
+    const html = await Effect.runPromise(renderToString(h.div(CoverArt(shared), CoverArt(shared))));
     expect(html.match(/\/api\/v1\/cover\/album\/c1/g)).toHaveLength(2);
   });
 });

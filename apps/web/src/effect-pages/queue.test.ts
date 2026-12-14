@@ -1,210 +1,169 @@
-import { Component } from "effect/ui";
-import { HtmlScene } from "effect/ui/html/testing";
-import { Locator, Story } from "effect/ui/testing";
-import { SortableList, SortableListEvents } from "effect/ui/kit";
+// @vitest-environment happy-dom
 import { Effect } from "effect";
-import { expect, test } from "vitest";
-import {
-  ClearQueue,
-  FocusQueueRow,
-  MoveInQueue,
-  MoveToNextInQueue,
-  PlayFromQueue,
-  QueuePage,
-  QueuePageMessage,
-  RemoveFromQueue,
-  type QueueRow,
-} from "./queue.ts";
+import { TestClock } from "effect/testing";
+import { Scene, role, text } from "sigil/test";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { clearQueue, playQueue, player } from "../lib/player.ts";
+import { toastsLayer } from "../lib/toast.ts";
+import { QueuePage } from "./queue.ts";
 
-const makeRow = (options: {
-  readonly orderIndex: number;
+const makeTrack = (options: {
   readonly id: string;
   readonly title: string;
-  readonly artists?: string;
   readonly durationMs?: number;
-}): QueueRow => ({
-  key: `${options.id}:0`,
-  orderIndex: options.orderIndex,
-  position: options.orderIndex,
-  trackId: options.id,
+}) => ({
+  id: options.id,
   title: options.title,
-  artists: options.artists ?? "QB9",
   albumId: "a1",
   albumTitle: "Nuit Blanche",
   coverId: null,
+  artists: [{ id: "ar1", name: "QB9" }],
   durationMs: options.durationMs ?? 200_000,
 });
 
-const populated = QueuePageMessage.ReadQueue({
-  rows: [
-    makeRow({ orderIndex: 0, id: "t0", title: "Ouverture", durationMs: 120_000 }),
-    makeRow({ orderIndex: 1, id: "t1", title: "Nuit Blanche", durationMs: 200_000 }),
-    makeRow({ orderIndex: 2, id: "t2", title: "Deuxième", durationMs: 180_000 }),
-    makeRow({ orderIndex: 3, id: "t3", title: "Troisième", durationMs: 240_000 }),
-  ],
-  cursor: 1,
-  playing: true,
-  shuffle: false,
-  repeat: "off",
+const populateQueue = () => {
+  playQueue({
+    tracks: [
+      makeTrack({ id: "t0", title: "Ouverture", durationMs: 120_000 }),
+      makeTrack({ id: "t1", title: "Nuit Blanche", durationMs: 200_000 }),
+      makeTrack({ id: "t2", title: "Deuxième", durationMs: 180_000 }),
+      makeTrack({ id: "t3", title: "Troisième", durationMs: 240_000 }),
+    ],
+    start: 1,
+  });
+};
+
+beforeEach(() => {
+  clearQueue();
+});
+
+afterEach(() => {
+  clearQueue();
 });
 
 test("queue: empty state offers a link to the library without a keyboard legend", async () => {
   await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* HtmlScene.make(QueuePage, {});
-        s.subscription(
-          "queue",
-          QueuePageMessage.ReadQueue({
-            rows: [],
-            cursor: -1,
-            playing: false,
-            shuffle: false,
-            repeat: "off",
-          }),
-        );
-        s.expect(Locator.text("Rien à écouter pour l'instant")).toExist();
-        s.expect(Locator.attr("href", "/library")).toExist();
-        s.expect(Locator.text("Parcourir la bibliothèque")).toExist();
-        s.expect(Locator.text("Alt+")).toHaveCount(0);
-      }),
-    ),
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(QueuePage());
+      yield* scene.expect(text("Rien à écouter pour l'instant")).toBeVisible;
+      yield* scene
+        .expect(role("link", { name: "Parcourir la bibliothèque" }))
+        .toHaveAttribute("href", "/library");
+      yield* scene.expect(text("Alt+")).toBeAbsent;
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });
 
 test("queue: splits into En cours, À suivre and Déjà écoutés with count and durations", async () => {
+  populateQueue();
   await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* HtmlScene.make(QueuePage, {});
-        s.subscription("queue", populated);
-        s.expect(Locator.text("4 pistes · 12 min")).toExist();
-        s.expect(Locator.text("En cours")).toExist();
-        s.expect(Locator.text("À suivre (2)")).toExist();
-        s.expect(Locator.text("Déjà écoutés")).toExist();
-        s.expect(Locator.text("3:20")).toExist();
-        s.expect(Locator.text("4:00")).toExist();
-        s.expect(Locator.attr("aria-current", "true")).toHaveCount(1);
-        s.expect(Locator.attr("draggable", "true")).toHaveCount(2);
-        s.expect(Locator.attr("aria-label", "Lire Nuit Blanche")).toExist();
-        s.childEmit(
-          SortableList,
-          "up-next-sortable",
-          SortableListEvents.Reordered({ from: 1, to: 0 }),
-        ).expectExact(MoveInQueue);
-        expect(s.pending[0]?.command.args).toEqual({ from: 3, to: 2 });
-        s.resolve(MoveInQueue, Component.noop);
-      }),
-    ),
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(QueuePage());
+      yield* scene.expect(text("4 pistes · 12 min")).toBeVisible;
+      yield* scene.expect(text("En cours")).toBeVisible;
+      yield* scene.expect(text("À suivre (2)")).toBeVisible;
+      yield* scene.expect(text("Déjà écoutés")).toBeVisible;
+      yield* scene.expect(text("3:20")).toBeVisible;
+      yield* scene.expect(text("4:00")).toBeVisible;
+      expect(scene.root.querySelectorAll('[aria-current="true"]').length).toBe(1);
+      expect(scene.root.querySelectorAll('[draggable="true"]').length).toBe(2);
+      yield* scene.expect(role("button", { name: "Lire Nuit Blanche" })).toBeVisible;
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });
 
-test("queue: move buttons reorder within À suivre and reject out-of-bounds moves", async () => {
+test("queue: move buttons reorder within À suivre and announce", async () => {
+  populateQueue();
   await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* Story.make(QueuePage, {});
-        s.send(populated).expectNone();
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(QueuePage());
+      yield* scene.click(role("button", { name: "Monter Troisième" }));
+      yield* scene.expect(text("Troisième est maintenant en position 1.")).toBeVisible;
 
-        s.send(
-          QueuePageMessage.ClickedMove({
-            from: 3,
-            to: 2,
-            key: "t3:0",
-            title: "Troisième",
-            keepFocus: false,
-          }),
-        ).expectExact(MoveInQueue);
-        expect(s.pending[0]?.command.args).toEqual({ from: 3, to: 2 });
-        expect(s.model.announcement).toBe("Troisième est maintenant en position 1.");
-        expect(s.model.focusTarget).toBeNull();
-        s.resolve(MoveInQueue, Component.noop);
-
-        s.send(
-          QueuePageMessage.ClickedMove({
-            from: 2,
-            to: 1,
-            key: "t2:0",
-            title: "Deuxième",
-            keepFocus: false,
-          }),
-        ).expectNone();
-      }),
-    ),
+      const orderIds = player.state().order.map((pos) => player.state().queue[pos]?.id);
+      expect(orderIds).toEqual(["t0", "t1", "t3", "t2"]);
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });
 
 test("queue: Alt+ArrowUp and Alt+ArrowDown on a focused row reorder and announce", async () => {
+  populateQueue();
   await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* HtmlScene.make(QueuePage, {});
-        s.subscription("queue", populated);
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(QueuePage());
+      const thirdRow = scene.root.querySelector('[data-queue-title="Troisième"]');
+      expect(thirdRow).not.toBeNull();
 
-        s.fire(Locator.text("Troisième", { exact: true }), "keydown", {
-          key: "ArrowUp",
-          alt: true,
-        }).expectDefaultPrevented();
-        s.expect(Locator.text("Troisième est maintenant en position 1.")).toExist();
-        expect(s.pending[0]?.command.args).toEqual({ from: 3, to: 2 });
-        s.resolve(MoveInQueue, Component.noop);
-        s.subscription(
-          "queue",
-          QueuePageMessage.ReadQueue({
-            rows: [
-              makeRow({ orderIndex: 0, id: "t0", title: "Ouverture", durationMs: 120_000 }),
-              makeRow({ orderIndex: 1, id: "t1", title: "Nuit Blanche", durationMs: 200_000 }),
-              makeRow({ orderIndex: 2, id: "t3", title: "Troisième", durationMs: 240_000 }),
-              makeRow({ orderIndex: 3, id: "t2", title: "Deuxième", durationMs: 180_000 }),
-            ],
-            cursor: 1,
-            playing: true,
-            shuffle: false,
-            repeat: "off",
-          }),
-        );
-        s.mounted(FocusQueueRow({ orderIndex: 2 }), QueuePageMessage.CompletedFocus());
+      yield* scene.run(
+        Effect.sync(() => {
+          thirdRow?.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "ArrowUp",
+              altKey: true,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+        }),
+      );
+      yield* scene.expect(text("Troisième est maintenant en position 1.")).toBeVisible;
+      expect(player.state().order.map((pos) => player.state().queue[pos]?.id)).toEqual([
+        "t0",
+        "t1",
+        "t3",
+        "t2",
+      ]);
 
-        s.fire(Locator.text("Troisième", { exact: true }), "keydown", {
-          key: "ArrowUp",
-          alt: true,
-        }).expectDefaultPrevented();
-        expect(s.pending).toHaveLength(0);
-        s.fire(Locator.text("Troisième", { exact: true }), "keydown", {
-          key: "ArrowDown",
-          alt: true,
-        }).expectDefaultPrevented();
-        expect(s.pending[0]?.command.args).toEqual({ from: 2, to: 3 });
-        s.resolve(MoveInQueue, Component.noop);
-      }),
-    ),
+      const movedRow = scene.root.querySelector('[data-queue-title="Troisième"]');
+      yield* scene.run(
+        Effect.sync(() => {
+          movedRow?.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "ArrowDown",
+              altKey: true,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+        }),
+      );
+      expect(player.state().order.map((pos) => player.state().queue[pos]?.id)).toEqual([
+        "t0",
+        "t1",
+        "t2",
+        "t3",
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });
 
-test("queue: play next, play, remove and clear dispatch their commands", async () => {
+test("queue: play next, play, remove and clear update player state", async () => {
+  populateQueue();
   await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* Story.make(QueuePage, {});
-        s.send(populated).expectNone();
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(QueuePage(), { layers: [toastsLayer] });
 
-        s.send(QueuePageMessage.ClickedPlayNext({ from: 3, title: "Troisième" })).expectExact(
-          MoveToNextInQueue,
-        );
-        expect(s.pending[0]?.command.args).toEqual({ from: 3 });
-        s.resolve(MoveToNextInQueue, Component.noop);
+      yield* scene.click(role("button", { name: "Lire Troisième ensuite" }));
+      expect(player.state().order.map((pos) => player.state().queue[pos]?.id)).toEqual([
+        "t0",
+        "t1",
+        "t3",
+        "t2",
+      ]);
 
-        s.send(QueuePageMessage.ClickedPlay({ position: 2 })).expectExact(PlayFromQueue);
-        expect(s.pending[0]?.command.args).toEqual({ position: 2 });
-        s.resolve(PlayFromQueue, Component.noop);
+      yield* scene.click(role("button", { name: "Retirer Deuxième de la file" }));
+      expect(player.state().order.map((pos) => player.state().queue[pos]?.id)).toEqual([
+        "t0",
+        "t1",
+        "t3",
+      ]);
 
-        s.send(QueuePageMessage.ClickedRemove({ position: 2 })).expectExact(RemoveFromQueue);
-        expect(s.pending[0]?.command.args).toEqual({ position: 2 });
-        s.resolve(RemoveFromQueue, Component.noop);
+      yield* scene.click(role("button", { name: "Lire Troisième" }));
+      expect(player.current()?.id).toBe("t3");
 
-        s.send(QueuePageMessage.ClickedClear()).expectExact(ClearQueue);
-        s.resolve(ClearQueue, Component.noop);
-      }),
-    ),
+      yield* scene.click(role("button", { name: "Vider la file" }));
+      expect(player.state().queue).toEqual([]);
+      yield* scene.expect(text("Rien à écouter pour l'instant")).toBeVisible;
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });

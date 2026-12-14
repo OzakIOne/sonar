@@ -1,121 +1,62 @@
-import { Command, Component, Router, Subscription, UiSchema } from "effect/ui";
-import { Html, HtmlSubscription } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Layer, Schema, Stream } from "effect";
-import { AppRoute } from "../app-route.ts";
+import { Effect, FiberSet, Schema } from "effect";
+import { h } from "sigil/dom";
+import { useMachine, valueMachine } from "sigil/machine";
+import { component, Show } from "sigil/render";
+import { Router } from "sigil/router";
+import { fromStream, onCleanup } from "sigil/signal";
+import { albumRoute, artistRoute } from "../app-route.ts";
+import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
-import { CompactTrackSchema } from "../lib/compact-track.ts";
-import {
-  closeContextMenu,
-  contextMenu,
-  ContextMenuRequest,
-  type ContextMenuTarget,
-} from "../lib/context-menu.ts";
+import { closeContextMenu, contextMenu, type ContextMenuTarget } from "../lib/context-menu.ts";
 import { enqueue, enqueueNext, playQueue } from "../lib/player.ts";
-import { ShowToast } from "../lib/toast.ts";
-import { albumHref, artistHref } from "./album-tile.ts";
-import { PlayAlbum } from "./play-album.ts";
+import { Toasts, showToast } from "../lib/toast.ts";
+import { ui } from "./page-kit.ts";
+import { playAlbum } from "./play-album.ts";
 import { PlaylistPicker } from "./playlist-picker.ts";
 import { TagEditor } from "./tag-editor.ts";
 
 const t = createTranslator("fr");
 
-const TagTarget = Schema.Struct({
+const TagTargetSchema = Schema.Struct({
   type: Schema.Literals(["track", "album"]),
   id: Schema.String,
   title: Schema.String,
 });
 
-const PlaylistTarget = Schema.Struct({
+const PlaylistTargetSchema = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
 });
 
-export const ContextMenuMessage = UiSchema.TaggedEnum({
-  ChangedRequest: { request: Schema.NullOr(ContextMenuRequest) },
-  Dismissed: {},
-  ClickedPlayTrack: {},
-  ClickedPlayNext: {},
-  ClickedEnqueue: {},
-  ClickedPlayAlbum: {},
-  ClickedAddToPlaylist: {},
-  ClickedTag: {},
-  ClickedShare: {},
-  ClickedGoAlbum: {},
-  ClickedGoArtist: {},
-  ClosedTagEditor: {},
-  ClosedPlaylistPicker: {},
-  SucceededShare: { url: Schema.String },
-  FailedShare: {},
-  FailedPlayAlbum: { title: Schema.String },
+const OverlayStateSchema = Schema.Struct({
+  tagging: Schema.NullOr(TagTargetSchema),
+  playlisting: Schema.NullOr(PlaylistTargetSchema),
 });
 
-const ContextMenuModel = Schema.Struct({
-  request: Schema.NullOr(ContextMenuRequest),
-  tagging: Schema.NullOr(TagTarget),
-  playlisting: Schema.NullOr(PlaylistTarget),
-});
-
-export class PlayTrackNow extends Command.Service<PlayTrackNow>()("contextMenu/PlayTrackNow", {
-  args: { track: CompactTrackSchema },
-  mode: "switch",
-}) {
-  static readonly layer = this.toLayer(({ track }) =>
-    Effect.sync(() => {
-      playQueue({ tracks: [track], start: 0 });
-    }),
-  );
-}
-
-export class QueueTrack extends Command.Service<QueueTrack>()("contextMenu/QueueTrack", {
-  args: { track: CompactTrackSchema, mode: Schema.Literals(["next", "end"]) },
-  mode: "queue",
-}) {
-  static readonly layer = this.toLayer(({ track, mode }) =>
-    Effect.sync(() => {
-      if (mode === "next") enqueueNext(track);
-      else enqueue(track);
-    }),
-  );
-}
-
-export class ShareContextTarget extends Command.Service<ShareContextTarget>()(
-  "contextMenu/ShareTarget",
-  {
-    args: { kind: Schema.Literals(["track", "album"]), targetId: Schema.String },
-    success: ContextMenuMessage,
-    mode: "queue",
+const overlayMachine = valueMachine({
+  name: "context-menu-overlay",
+  schema: OverlayStateSchema,
+  initial: { tagging: null, playlisting: null },
+  events: {
+    OpenTag: { target: TagTargetSchema },
+    CloseTag: {},
+    OpenPlaylist: { target: PlaylistTargetSchema },
+    ClosePlaylist: {},
   },
-) {
-  static readonly layer = this.toLayer(({ kind, targetId }) =>
-    Effect.tryPromise(() => api.library.shares.create({ targetType: kind, targetId })).pipe(
-      Effect.match({
-        onSuccess: (created) => {
-          const origin = typeof window === "undefined" ? "" : window.location.origin;
-          const url = `${origin}${created.path}`;
-          if (typeof navigator !== "undefined" && navigator.clipboard !== undefined) {
-            void navigator.clipboard.writeText(url).catch(() => undefined);
-          }
-          return ContextMenuMessage.SucceededShare({ url });
-        },
-        onFailure: () => ContextMenuMessage.FailedShare(),
-      }),
-    ),
-  );
-}
-
-export const ClearContextMenu = Command.make("ClearContextMenu", {}, () =>
-  Effect.sync(() => {
-    closeContextMenu();
-    return Component.noop;
-  }),
-);
+  on: {
+    OpenTag: (state, { target }) => ({ ...state, tagging: target }),
+    CloseTag: (state) => ({ ...state, tagging: null }),
+    OpenPlaylist: (state, { target }) => ({ ...state, playlisting: target }),
+    ClosePlaylist: (state) => ({ ...state, playlisting: null }),
+  },
+});
 
 const clampPosition = (x: number, y: number): { readonly left: number; readonly top: number } => {
   const menuWidth = 236;
   const menuHeight = 290;
-  const viewportW = typeof window === "undefined" ? 1280 : window.innerWidth;
-  const viewportH = typeof window === "undefined" ? 800 : window.innerHeight;
+  const viewportW = globalThis.window?.innerWidth ?? 1280;
+  const viewportH = globalThis.window?.innerHeight ?? 800;
   const left = Math.max(8, Math.min(x, Math.max(8, viewportW - menuWidth - 8)));
   const top = Math.max(8, Math.min(y, Math.max(8, viewportH - menuHeight - 8)));
   return { left, top };
@@ -126,290 +67,396 @@ const tagTargetOf = (target: ContextMenuTarget) =>
     ? { type: "track" as const, id: target.track.id, title: target.track.title }
     : { type: "album" as const, id: target.albumId, title: target.title };
 
-const ContextMenuDef = Html.component({
-  name: "ContextMenu",
-  model: ContextMenuModel,
-  message: ContextMenuMessage,
-  restore: false,
-});
+const styles = {
+  backdrop: css.class({
+    position: "fixed",
+    inset: "0",
+    zIndex: 55,
+  }),
+  popup: css.class({
+    position: "fixed",
+    minWidth: "220px",
+    maxWidth: "260px",
+    padding: "1.5",
+    borderRadius: "md",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "border",
+    backgroundColor: "surfaceOverlay",
+    boxShadow: "pop",
+    zIndex: 56,
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.5",
+  }),
+  head: css.class({
+    paddingInline: "2.5",
+    paddingBlock: "1.5",
+    fontSize: "xs",
+    fontWeight: "semibold",
+    color: "fgMuted",
+  }),
+  item: css.class({
+    display: "flex",
+    alignItems: "center",
+    width: "full",
+    paddingInline: "2.5",
+    paddingBlock: "1.5",
+    borderRadius: "xs",
+    borderWidth: "0",
+    backgroundColor: "transparent",
+    color: "fg",
+    fontSize: "sm",
+    textAlign: "left",
+    cursor: "pointer",
+    _hover: { backgroundColor: "surface2" },
+  }),
+  itemPrimary: css.class({
+    color: "accent",
+    fontWeight: "medium",
+  }),
+  separator: css.class({
+    height: "1px",
+    backgroundColor: "borderSubtle",
+    marginBlock: "1",
+  }),
+  tagHead: css.class({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "3",
+    marginBottom: "3",
+  }),
+};
 
-const ContextMenuNoDeps = ContextMenuDef.make({
-  init: () => ({ request: contextMenu.current(), tagging: null, playlisting: null }),
-  update: {
-    ChangedRequest: ($, { request }) => $.evolve({ request }),
-    Dismissed: ($) => $.evolve({ request: null }).run(ClearContextMenu.make()),
-    ClickedPlayTrack: ($) => {
-      const target = $.model.request?.target;
-      if (target?.kind !== "track") return $.evolve({ request: null }).run(ClearContextMenu.make());
-      return $.evolve({ request: null }).run(
-        ClearContextMenu.make(),
-        PlayTrackNow.make({ track: target.track }),
-      );
-    },
-    ClickedPlayNext: ($) => {
-      const target = $.model.request?.target;
-      if (target?.kind !== "track") return $.evolve({ request: null }).run(ClearContextMenu.make());
-      return $.evolve({ request: null }).run(
-        ClearContextMenu.make(),
-        QueueTrack.make({ track: target.track, mode: "next" }),
-        ShowToast.make({ message: t("track.toast.next"), tone: "neutral" }),
-      );
-    },
-    ClickedEnqueue: ($) => {
-      const target = $.model.request?.target;
-      if (target?.kind !== "track") return $.evolve({ request: null }).run(ClearContextMenu.make());
-      return $.evolve({ request: null }).run(
-        ClearContextMenu.make(),
-        QueueTrack.make({ track: target.track, mode: "end" }),
-        ShowToast.make({ message: t("track.toast.queued"), tone: "neutral" }),
-      );
-    },
-    ClickedPlayAlbum: ($) => {
-      const target = $.model.request?.target;
-      if (target?.kind !== "album") return $.evolve({ request: null }).run(ClearContextMenu.make());
-      return $.evolve({ request: null }).run(
-        ClearContextMenu.make(),
-        PlayAlbum.make({ albumId: target.albumId }).pipe(
-          Command.match({
-            onSuccess: () => Component.noop,
-            onFailure: () => ContextMenuMessage.FailedPlayAlbum({ title: target.title }),
+export const ContextMenu = component(() =>
+  Effect.gen(function* () {
+    const router = yield* Router;
+    const run = yield* FiberSet.makeRuntime<Toasts>();
+    const request = yield* fromStream(contextMenu.changes, contextMenu.current());
+    const overlay = yield* useMachine(overlayMachine);
+
+    const doc = globalThis.document;
+    if (doc !== undefined) {
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (event.key !== "Escape") return;
+        if (request() !== null) {
+          event.preventDefault();
+          closeContextMenu();
+          return;
+        }
+        if (overlay.value().tagging !== null) {
+          event.preventDefault();
+          overlay.send.CloseTag();
+        }
+      };
+      doc.addEventListener("keydown", onKeyDown);
+      onCleanup(() => {
+        doc.removeEventListener("keydown", onKeyDown);
+      });
+    }
+
+    const dismiss = () => {
+      closeContextMenu();
+    };
+
+    const shareTarget = (target: ContextMenuTarget) => {
+      dismiss();
+      const args =
+        target.kind === "track"
+          ? { targetType: "track" as const, targetId: target.track.id }
+          : { targetType: "album" as const, targetId: target.albumId };
+      void run(
+        Effect.tryPromise(() => api.library.shares.create(args)).pipe(
+          Effect.matchEffect({
+            onSuccess: (created) => {
+              const origin = globalThis.window?.location?.origin ?? "";
+              const url = `${origin}${created.path}`;
+              const clipboard = globalThis.navigator?.clipboard;
+              if (clipboard !== undefined) {
+                void clipboard.writeText(url).catch(() => undefined);
+              }
+              return showToast({
+                message: t("track.toast.shared", { url }),
+                tone: "success",
+              });
+            },
+            onFailure: () =>
+              showToast({
+                message: t("track.toast.shareFailed"),
+                tone: "danger",
+              }),
           }),
         ),
       );
-    },
-    ClickedAddToPlaylist: ($) => {
-      const target = $.model.request?.target;
-      if (target?.kind !== "track") {
-        return $.evolve({ request: null }).run(ClearContextMenu.make());
-      }
-      return $.evolve({
-        request: null,
-        playlisting: { id: target.track.id, title: target.track.title },
-      }).run(ClearContextMenu.make());
-    },
-    ClickedTag: ($) => {
-      const target = $.model.request?.target;
-      if (target === undefined) return $.evolve({ request: null }).run(ClearContextMenu.make());
-      return $.evolve({ request: null, tagging: tagTargetOf(target) }).run(ClearContextMenu.make());
-    },
-    ClickedShare: ($) => {
-      const target = $.model.request?.target;
-      if (target === undefined) return $.evolve({ request: null }).run(ClearContextMenu.make());
-      const args =
-        target.kind === "track"
-          ? { kind: "track" as const, targetId: target.track.id }
-          : { kind: "album" as const, targetId: target.albumId };
-      return $.evolve({ request: null }).run(
-        ClearContextMenu.make(),
-        ShareContextTarget.make(args),
-      );
-    },
-    ClickedGoAlbum: ($) => {
-      const target = $.model.request?.target;
-      if (target === undefined) return $.evolve({ request: null }).run(ClearContextMenu.make());
-      const albumId = target.kind === "track" ? target.track.albumId : target.albumId;
-      return $.evolve({ request: null }).run(
-        ClearContextMenu.make(),
-        Router.push(AppRoute, AppRoute.Album({ params: { albumId } })).pipe(Command.asNoop),
-      );
-    },
-    ClickedGoArtist: ($) => {
-      const target = $.model.request?.target;
-      if (target?.kind !== "track" || target.artistId === null) {
-        return $.evolve({ request: null }).run(ClearContextMenu.make());
-      }
-      return $.evolve({ request: null }).run(
-        ClearContextMenu.make(),
-        Router.push(AppRoute, AppRoute.Artist({ params: { artistId: target.artistId } })).pipe(
-          Command.asNoop,
-        ),
-      );
-    },
-    ClosedTagEditor: ($) => $.evolve({ tagging: null }),
-    ClosedPlaylistPicker: ($) => $.evolve({ playlisting: null }),
-    SucceededShare: ($, { url }) =>
-      $.run(ShowToast.make({ message: t("track.toast.shared", { url }), tone: "success" })),
-    FailedShare: ($) =>
-      $.run(ShowToast.make({ message: t("track.toast.shareFailed"), tone: "danger" })),
-    FailedPlayAlbum: ($, { title }) =>
-      $.run(ShowToast.make({ message: t("home.playFailed", { title }), tone: "danger" })),
-  },
-  subscriptions: ({ model }) => [
-    Subscription.make(
-      "context-menu-state",
-      contextMenu.changes.pipe(
-        Stream.map((request) => ContextMenuMessage.ChangedRequest({ request })),
-      ),
-    ),
-    (model.request !== null || model.tagging !== null) &&
-      HtmlSubscription.onDocument(
-        "keydown",
-        ({ key }) => {
-          if (key !== "Escape") return undefined;
-          return model.request !== null
-            ? ContextMenuMessage.Dismissed()
-            : ContextMenuMessage.ClosedTagEditor();
-        },
-        { preventDefault: true },
-      ),
-  ],
-  view: (h, model) => {
-    const request = model.request;
-    const tagging = model.tagging;
-    const playlisting = model.playlisting;
-    if (request === null && tagging === null && playlisting === null) {
-      return h.div.class("context-menu-root");
-    }
+    };
 
-    const pos = request === null ? { left: 0, top: 0 } : clampPosition(request.x, request.y);
-    const target = request?.target;
+    const onPlayTrack = (target: ContextMenuTarget) => {
+      dismiss();
+      if (target.kind !== "track") return;
+      playQueue({ tracks: [target.track], start: 0 });
+    };
 
-    return h.div.class("context-menu-root").children(
-      request !== null &&
-        target !== undefined &&
-        h.div
-          .class("context-menu-backdrop")
-          .on("click", ContextMenuMessage.Dismissed())
-          .on("contextmenu", ContextMenuMessage.Dismissed(), { preventDefault: true }),
-      request !== null &&
-        target !== undefined &&
-        h.div
-          .class("menu-popup context-menu-popup")
-          .attrs({ role: "menu", "aria-label": t("track.menu.contextMenu") })
-          .style({ left: `${pos.left}px`, top: `${pos.top}px` })
-          .children(
-            h.div
-              .class("context-menu-head truncate")
-              .children(target.kind === "track" ? target.track.title : target.title),
-            ...(target.kind === "track"
-              ? [
-                  h.button
-                    .attr("type", "button")
-                    .attr("role", "menuitem")
-                    .class("menu-item")
-                    .on("click", ContextMenuMessage.ClickedPlayTrack())
-                    .children(t("track.menu.playNow")),
-                  h.button
-                    .attr("type", "button")
-                    .attr("role", "menuitem")
-                    .class("menu-item")
-                    .on("click", ContextMenuMessage.ClickedPlayNext())
-                    .children(t("track.menu.playNext")),
-                  h.button
-                    .attr("type", "button")
-                    .attr("role", "menuitem")
-                    .class("menu-item")
-                    .on("click", ContextMenuMessage.ClickedEnqueue())
-                    .children(t("track.menu.enqueue")),
-                  h.div.class("menu-separator"),
-                  h.button
-                    .attr("type", "button")
-                    .attr("role", "menuitem")
-                    .class("menu-item")
-                    .on("click", ContextMenuMessage.ClickedAddToPlaylist())
-                    .children(t("track.menu.addToPlaylist")),
-                  h.button
-                    .attr("type", "button")
-                    .attr("role", "menuitem")
-                    .class("menu-item context-menu-primary")
-                    .on("click", ContextMenuMessage.ClickedTag())
-                    .children(t("track.menu.tag")),
-                  h.button
-                    .attr("type", "button")
-                    .attr("role", "menuitem")
-                    .class("menu-item")
-                    .on("click", ContextMenuMessage.ClickedShare())
-                    .children(t("track.menu.share")),
-                  h.div.class("menu-separator"),
-                  h.a
-                    .attr("role", "menuitem")
-                    .class("menu-item")
-                    .attr("href", albumHref(target.track.albumId))
-                    .on("click", ContextMenuMessage.ClickedGoAlbum(), { preventDefault: true })
-                    .children(t("track.menu.goAlbum")),
-                  target.artistId !== null &&
-                    h.a
-                      .attr("role", "menuitem")
-                      .class("menu-item")
-                      .attr("href", artistHref(target.artistId))
-                      .on("click", ContextMenuMessage.ClickedGoArtist(), { preventDefault: true })
-                      .children(t("track.menu.goArtist")),
-                ]
-              : [
-                  h.button
-                    .attr("type", "button")
-                    .attr("role", "menuitem")
-                    .class("menu-item")
-                    .on("click", ContextMenuMessage.ClickedPlayAlbum())
-                    .children(t("track.menu.playAlbum")),
-                  h.button
-                    .attr("type", "button")
-                    .attr("role", "menuitem")
-                    .class("menu-item context-menu-primary")
-                    .on("click", ContextMenuMessage.ClickedTag())
-                    .children(t("track.menu.tagAlbum")),
-                  h.button
-                    .attr("type", "button")
-                    .attr("role", "menuitem")
-                    .class("menu-item")
-                    .on("click", ContextMenuMessage.ClickedShare())
-                    .children(t("track.menu.share")),
-                  h.div.class("menu-separator"),
-                  h.a
-                    .attr("role", "menuitem")
-                    .class("menu-item")
-                    .attr("href", albumHref(target.albumId))
-                    .on("click", ContextMenuMessage.ClickedGoAlbum(), { preventDefault: true })
-                    .children(t("track.menu.goAlbum")),
-                ]),
+    const onPlayNext = (target: ContextMenuTarget) => {
+      dismiss();
+      if (target.kind !== "track") return;
+      enqueueNext(target.track);
+      void run(showToast({ message: t("track.toast.next"), tone: "neutral" }));
+    };
+
+    const onEnqueue = (target: ContextMenuTarget) => {
+      dismiss();
+      if (target.kind !== "track") return;
+      enqueue(target.track);
+      void run(showToast({ message: t("track.toast.queued"), tone: "neutral" }));
+    };
+
+    const onPlayAlbum = (target: ContextMenuTarget) => {
+      dismiss();
+      if (target.kind !== "album") return;
+      void run(
+        playAlbum(target.albumId).pipe(
+          Effect.catch(() =>
+            showToast({
+              message: t("home.playFailed", { title: target.title }),
+              tone: "danger",
+            }),
           ),
-      tagging !== null &&
-        h.div.class("context-menu-tag-overlay").children(
-          h.div.class("context-menu-backdrop").on("click", ContextMenuMessage.ClosedTagEditor()),
-          h.div
-            .class("context-menu-tag-dialog")
-            .attrs({
-              role: "dialog",
-              "aria-modal": "true",
-              "aria-label": t("track.tags.title", { title: tagging.title }),
-            })
-            .children(
-              h.header
-                .class("context-menu-tag-head")
-                .children(
-                  h.strong
-                    .class("truncate")
-                    .children(t("track.tags.title", { title: tagging.title })),
-                  h.button
-                    .attr("type", "button")
-                    .class("btn btn-ghost btn-sm")
-                    .attr("aria-label", t("track.tags.close"))
-                    .on("click", ContextMenuMessage.ClosedTagEditor())
-                    .children("×"),
-                ),
-              TagEditor(h, {
-                key: `ctx-${tagging.type}-${tagging.id}`,
-                props: { target: { type: tagging.type, id: tagging.id } },
-              }),
-            ),
         ),
-      PlaylistPicker(h, {
-        key: "ctx-playlist-picker",
-        props: {
-          trackId: playlisting?.id ?? "",
-          title: playlisting?.title ?? "",
-          open: playlisting !== null,
-        },
-        onEmit: {
-          Closed: () => ContextMenuMessage.ClosedPlaylistPicker(),
+      );
+    };
+
+    const onAddToPlaylist = (target: ContextMenuTarget) => {
+      dismiss();
+      if (target.kind !== "track") return;
+      overlay.send.OpenPlaylist({
+        target: { id: target.track.id, title: target.track.title },
+      });
+    };
+
+    const onTag = (target: ContextMenuTarget) => {
+      dismiss();
+      overlay.send.OpenTag({ target: tagTargetOf(target) });
+    };
+
+    const onGoAlbum = (event: MouseEvent, albumId: string) => {
+      event.preventDefault();
+      dismiss();
+      void run(router.navigate(albumRoute, { params: { albumId } }));
+    };
+
+    const onGoArtist = (event: MouseEvent, artistId: string) => {
+      event.preventDefault();
+      dismiss();
+      void run(router.navigate(artistRoute, { params: { artistId } }));
+    };
+
+    return h.div(
+      { class: "context-menu-root" },
+      Show({
+        when: request,
+        children: (req) => {
+          const pos = () => clampPosition(req().x, req().y);
+          return h.div(
+            h.div({
+              class: `context-menu-backdrop ${styles.backdrop}`,
+              onClick: dismiss,
+              onContextMenu: (event) => {
+                event.preventDefault();
+                dismiss();
+              },
+            }),
+            h.div(
+              {
+                class: `menu-popup context-menu-popup ${styles.popup}`,
+                role: "menu",
+                "aria-label": t("track.menu.contextMenu"),
+                style: () => ({ left: `${pos().left}px`, top: `${pos().top}px` }),
+              },
+              () => {
+                const target = req().target;
+                if (target.kind === "track") {
+                  return [
+                    h.div(
+                      { class: `context-menu-head truncate ${styles.head} ${ui.truncate}` },
+                      target.track.title,
+                    ),
+                    h.button(
+                      {
+                        type: "button",
+                        role: "menuitem",
+                        class: `menu-item ${styles.item}`,
+                        onClick: () => onPlayTrack(target),
+                      },
+                      t("track.menu.playNow"),
+                    ),
+                    h.button(
+                      {
+                        type: "button",
+                        role: "menuitem",
+                        class: `menu-item ${styles.item}`,
+                        onClick: () => onPlayNext(target),
+                      },
+                      t("track.menu.playNext"),
+                    ),
+                    h.button(
+                      {
+                        type: "button",
+                        role: "menuitem",
+                        class: `menu-item ${styles.item}`,
+                        onClick: () => onEnqueue(target),
+                      },
+                      t("track.menu.enqueue"),
+                    ),
+                    h.div({ class: `menu-separator ${styles.separator}` }),
+                    h.button(
+                      {
+                        type: "button",
+                        role: "menuitem",
+                        class: `menu-item ${styles.item}`,
+                        onClick: () => onAddToPlaylist(target),
+                      },
+                      t("track.menu.addToPlaylist"),
+                    ),
+                    h.button(
+                      {
+                        type: "button",
+                        role: "menuitem",
+                        class: `menu-item context-menu-primary ${styles.item} ${styles.itemPrimary}`,
+                        onClick: () => onTag(target),
+                      },
+                      t("track.menu.tag"),
+                    ),
+                    h.button(
+                      {
+                        type: "button",
+                        role: "menuitem",
+                        class: `menu-item ${styles.item}`,
+                        onClick: () => shareTarget(target),
+                      },
+                      t("track.menu.share"),
+                    ),
+                    h.div({ class: `menu-separator ${styles.separator}` }),
+                    h.a(
+                      {
+                        role: "menuitem",
+                        class: `menu-item ${styles.item}`,
+                        href: albumRoute.href({ params: { albumId: target.track.albumId } }),
+                        onClick: (event) => onGoAlbum(event, target.track.albumId),
+                      },
+                      t("track.menu.goAlbum"),
+                    ),
+                    target.artistId !== null
+                      ? h.a(
+                          {
+                            role: "menuitem",
+                            class: `menu-item ${styles.item}`,
+                            href: artistRoute.href({ params: { artistId: target.artistId } }),
+                            onClick: (event) => {
+                              if (target.artistId !== null) onGoArtist(event, target.artistId);
+                            },
+                          },
+                          t("track.menu.goArtist"),
+                        )
+                      : null,
+                  ];
+                }
+
+                return [
+                  h.div(
+                    { class: `context-menu-head truncate ${styles.head} ${ui.truncate}` },
+                    target.title,
+                  ),
+                  h.button(
+                    {
+                      type: "button",
+                      role: "menuitem",
+                      class: `menu-item ${styles.item}`,
+                      onClick: () => onPlayAlbum(target),
+                    },
+                    t("track.menu.playAlbum"),
+                  ),
+                  h.button(
+                    {
+                      type: "button",
+                      role: "menuitem",
+                      class: `menu-item context-menu-primary ${styles.item} ${styles.itemPrimary}`,
+                      onClick: () => onTag(target),
+                    },
+                    t("track.menu.tagAlbum"),
+                  ),
+                  h.button(
+                    {
+                      type: "button",
+                      role: "menuitem",
+                      class: `menu-item ${styles.item}`,
+                      onClick: () => shareTarget(target),
+                    },
+                    t("track.menu.share"),
+                  ),
+                  h.div({ class: `menu-separator ${styles.separator}` }),
+                  h.a(
+                    {
+                      role: "menuitem",
+                      class: `menu-item ${styles.item}`,
+                      href: albumRoute.href({ params: { albumId: target.albumId } }),
+                      onClick: (event) => onGoAlbum(event, target.albumId),
+                    },
+                    t("track.menu.goAlbum"),
+                  ),
+                ];
+              },
+            ),
+          );
         },
       }),
+      Show({
+        when: () => overlay.value().tagging,
+        children: (tagging) =>
+          h.div(
+            { class: "context-menu-tag-overlay" },
+            h.div({
+              class: `context-menu-backdrop ${ui.dialogBackdrop}`,
+              onClick: () => overlay.send.CloseTag(),
+            }),
+            h.div(
+              {
+                class: `context-menu-tag-dialog ${ui.dialogContent}`,
+                role: "dialog",
+                "aria-modal": "true",
+                "aria-label": () => t("track.tags.title", { title: tagging().title }),
+              },
+              h.header(
+                { class: `context-menu-tag-head ${styles.tagHead}` },
+                h.strong({ class: `truncate ${ui.truncate}` }, () =>
+                  t("track.tags.title", { title: tagging().title }),
+                ),
+                h.button(
+                  {
+                    type: "button",
+                    class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                    "aria-label": t("track.tags.close"),
+                    onClick: () => overlay.send.CloseTag(),
+                  },
+                  "×",
+                ),
+              ),
+              TagEditor({
+                target: { type: tagging().type, id: tagging().id },
+              }),
+            ),
+          ),
+      }),
+      Show({
+        when: () => overlay.value().playlisting,
+        children: (playlisting) =>
+          PlaylistPicker({
+            trackId: playlisting().id,
+            title: playlisting().title,
+            open: true,
+            onClose: () => overlay.send.ClosePlaylist(),
+          }),
+      }),
     );
-  },
-});
-
-export const ContextMenu = ContextMenuNoDeps.pipe(
-  Component.provide(
-    Layer.mergeAll(PlayTrackNow.layer, QueueTrack.layer, ShareContextTarget.layer, PlayAlbum.layer),
-  ),
+  }),
 );

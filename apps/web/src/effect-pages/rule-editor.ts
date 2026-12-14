@@ -1,11 +1,14 @@
-import { Command, Component, Subscription, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Layer, Option, Schema, Stream } from "effect";
-import { AsyncResult } from "effect/reactivity";
+import { Effect, FiberSet, Option, Schema } from "effect";
+import { AsyncResult, Reactivity } from "effect/reactivity";
+import { h } from "sigil/dom";
+import { useMachine, valueMachine } from "sigil/machine";
+import { component, Show } from "sigil/render";
+import { type Accessor, computed, fromStream, watch } from "sigil/signal";
+import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { countLabel, formatTotalDuration } from "../lib/format.ts";
-import { FocusPlaylist, inspector } from "../lib/inspector.ts";
+import { focusPlaylist, inspector } from "../lib/inspector.ts";
 import {
   applyRuleCompletion,
   findMissingRuleTags,
@@ -13,14 +16,12 @@ import {
   type AutocompleteTag,
 } from "../lib/rule-autocomplete.ts";
 import { autoAliasesForTag, displayNameFromRuleValue } from "../lib/tag-helpers.ts";
-import { ShowToast, Toasts } from "../lib/toast.ts";
-import { guardedBlock } from "./navigation-guard.ts";
-import { GetPlaylist, ListPlaylistItems } from "./playlist-detail.ts";
-import { ListPlaylists } from "./playlists.ts";
-import { FacetTags, RecentPlaylists } from "./queries.ts";
+import { Toasts } from "../lib/toast.ts";
+import { ui } from "./page-kit.ts";
+import { FacetTagsQuery, sonarKeys } from "./queries.ts";
 import { QueryError, queryErrorText, queryFailure, RunQuery } from "./run-query.ts";
 import {
-  FacetName,
+  type FacetName,
   Playlist as PlaylistSchema,
   PlaylistItemDetail as PinnedItem,
   PlaylistMode,
@@ -29,6 +30,8 @@ import {
 const t = createTranslator("fr");
 
 type PlaylistMode = typeof PlaylistMode.Type;
+type PlaylistRecord = typeof PlaylistSchema.Type;
+type PinnedRecord = typeof PinnedItem.Type;
 
 const modes: ReadonlyArray<PlaylistMode> = ["manual", "auto", "hybrid"];
 
@@ -43,205 +46,107 @@ const previewLimit = 500;
 const ruleFieldId = "rule-editor-rule";
 const ruleErrorId = "rule-editor-error";
 
-export const RuleEditorMessage = UiSchema.TaggedEnum({
-  FocusedPlaylist: { playlist: Schema.NullOr(PlaylistSchema) },
-  UpdatedMode: { mode: PlaylistMode },
-  UpdatedRule: { rule: Schema.String },
-  ClickedExample: { example: Schema.String },
-  ClickedSuggestion: { insert: Schema.String },
-  ClickedCreateMissingTag: { facet: FacetName, rawValue: Schema.String, slug: Schema.String },
-  SucceededCreateMissingTag: { name: Schema.String, aliasCount: Schema.Number },
-  FailedCreateMissingTag: { name: Schema.String },
-  ClickedSave: {},
-  ClickedDiscard: {},
-  DiscardedDraft: {},
-  ClickedRemovePinned: { trackId: Schema.String },
-  SucceededSaveRule: { playlist: PlaylistSchema },
-  FailedSaveRule: { message: Schema.String },
-  SucceededListPinned: { pinned: Schema.Array(PinnedItem) },
-  FailedListPinned: {},
-  SucceededRemovePinned: {},
-  FailedRemovePinned: {},
-});
+const styles = {
+  root: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "3",
+  }),
+  segmented: css.class({
+    display: "inline-flex",
+    borderRadius: "sm",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "border",
+    overflow: "hidden",
+  }),
+  segmentedOption: css.class({
+    flex: "1",
+    paddingInline: "2.5",
+    paddingBlock: "1.5",
+    borderWidth: "0",
+    backgroundColor: "surface1",
+    color: "fgMuted",
+    fontSize: "xs",
+    fontWeight: "medium",
+    cursor: "pointer",
+  }),
+  autocomplete: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "1",
+    padding: "1",
+    borderRadius: "sm",
+    backgroundColor: "surfaceOverlay",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "border",
+  }),
+  autocompleteItem: css.class({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "2",
+    paddingInline: "2",
+    paddingBlock: "1",
+    borderRadius: "xs",
+    borderWidth: "0",
+    backgroundColor: "transparent",
+    color: "fg",
+    fontSize: "xs",
+    cursor: "pointer",
+    _hover: { backgroundColor: "surface2" },
+  }),
+  chips: css.class({
+    display: "flex",
+    alignItems: "center",
+    gap: "1.5",
+    flexWrap: "wrap",
+  }),
+  chip: css.class({
+    display: "inline-flex",
+    alignItems: "center",
+    paddingInline: "2",
+    paddingBlock: "0.5",
+    borderRadius: "full",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "border",
+    backgroundColor: "surface2",
+    color: "fg",
+    fontSize: "xs",
+    cursor: "pointer",
+  }),
+  missingRow: css.class({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "2",
+  }),
+  pinRow: css.class({
+    display: "flex",
+    alignItems: "center",
+    gap: "2",
+  }),
+  pinTitle: css.class({
+    flex: "1",
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: "sm",
+  }),
+  mono: css.class({
+    fontFamily: "mono",
+  }),
+};
 
-const RuleEditorProps = Schema.Struct({
-  playlistId: Schema.optional(Schema.String),
-});
-
-const RuleEditorModel = Schema.Struct({
-  playlist: Schema.NullOr(PlaylistSchema),
-  mode: PlaylistMode,
-  rule: Schema.String,
-  saving: Schema.Boolean,
-  saveError: Schema.NullOr(Schema.String),
-  pinned: Schema.Array(PinnedItem),
-});
-
-type Model = typeof RuleEditorModel.Type;
-
-export class SaveRule extends Command.Service<SaveRule>()("ruleEditor/SaveRule", {
-  args: {
-    playlistId: Schema.String,
-    mode: PlaylistMode,
-    rule: Schema.NullOr(Schema.String),
-  },
-  success: RuleEditorMessage,
-  mode: "switch",
-  invalidates: ({ playlistId }) => [
-    GetPlaylist.entry({ playlistId }),
-    ListPlaylistItems.entry({ playlistId }),
-    ListPlaylists.entry({}),
-    RecentPlaylists.entry({}),
-  ],
-}) {
-  static readonly layer = this.toLayer(({ playlistId, mode, rule }) =>
-    Effect.tryPromise({
-      try: () => api.playlists.update(playlistId, { mode, rule }),
-      catch: queryFailure,
-    }).pipe(
-      Effect.flatMap((playlist) =>
-        Schema.decodeUnknownEffect(PlaylistSchema)(playlist).pipe(Effect.mapError(queryFailure)),
-      ),
-      Effect.match({
-        onSuccess: (playlist) => RuleEditorMessage.SucceededSaveRule({ playlist }),
-        onFailure: (failure) =>
-          RuleEditorMessage.FailedSaveRule({
-            message: queryErrorText(failure),
-          }),
-      }),
-    ),
-  );
-}
-
-export class ListPinned extends Command.Service<ListPinned>()("ruleEditor/ListPinned", {
-  args: { playlistId: Schema.String },
-  success: RuleEditorMessage,
-  mode: "switch",
-}) {
-  static readonly layer = this.toLayer(({ playlistId }) =>
-    Effect.tryPromise(() => api.playlists.items(playlistId, { limit: 200 })).pipe(
-      Effect.flatMap((page) => Schema.decodeUnknownEffect(Schema.Array(PinnedItem))(page.items)),
-      Effect.match({
-        onSuccess: (items) =>
-          RuleEditorMessage.SucceededListPinned({
-            pinned: items.filter((item) => item.origin !== "manual"),
-          }),
-        onFailure: () => RuleEditorMessage.FailedListPinned(),
-      }),
-    ),
-  );
-}
-
-class RemovePinned extends Command.Service<RemovePinned>()("ruleEditor/RemovePinned", {
-  args: { playlistId: Schema.String, trackId: Schema.String },
-  success: RuleEditorMessage,
-  mode: "switch",
-  invalidates: ({ playlistId }) => [
-    GetPlaylist.entry({ playlistId }),
-    ListPlaylistItems.entry({ playlistId }),
-  ],
-}) {
-  static readonly layer = this.toLayer(({ playlistId, trackId }) =>
-    Effect.tryPromise(() => api.playlists.removeItem(playlistId, trackId)).pipe(
-      Effect.match({
-        onSuccess: () => RuleEditorMessage.SucceededRemovePinned(),
-        onFailure: () => RuleEditorMessage.FailedRemovePinned(),
-      }),
-    ),
-  );
-}
-
-export class CreateMissingTag extends Command.Service<CreateMissingTag>()(
-  "ruleEditor/CreateMissingTag",
-  {
-    args: { facet: FacetName, rawValue: Schema.String, slug: Schema.String },
-    success: RuleEditorMessage,
-    mode: "queue",
-    invalidates: () => [FacetTags.entry({})],
-  },
-) {
-  static readonly layer = this.toLayer(({ facet, rawValue, slug }) => {
-    const name = displayNameFromRuleValue(rawValue);
-    const aliases = autoAliasesForTag(name, slug);
-    return Effect.tryPromise(() =>
-      api.tags.create({
-        facet,
-        slug,
-        name,
-        ...(aliases.length > 0 ? { aliases: [...aliases] } : {}),
-      }),
-    ).pipe(
-      Effect.match({
-        onSuccess: () =>
-          RuleEditorMessage.SucceededCreateMissingTag({ name, aliasCount: aliases.length }),
-        onFailure: () => RuleEditorMessage.FailedCreateMissingTag({ name }),
-      }),
-    );
-  });
-}
-
-export class PromptCreateMissingTag extends Command.Service<PromptCreateMissingTag>()(
-  "ruleEditor/PromptCreateMissingTag",
-  {
-    args: { facet: FacetName, rawValue: Schema.String, slug: Schema.String },
-    mode: "queue",
-    invalidates: () => [FacetTags.entry({})],
-  },
-) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const toasts = yield* Toasts;
-      return ({ facet, rawValue, slug }) => {
-        const name = displayNameFromRuleValue(rawValue);
-        const aliases = autoAliasesForTag(name, slug);
-        return toasts
-          .show({
-            message: t("rules.editor.missingTagToast", { name }),
-            tone: "neutral",
-            action: {
-              label: t("rules.editor.createMissingTag", { name }),
-              onAction: Effect.tryPromise(() =>
-                api.tags.create({
-                  facet,
-                  slug,
-                  name,
-                  ...(aliases.length > 0 ? { aliases: [...aliases] } : {}),
-                }),
-              ).pipe(
-                Effect.matchEffect({
-                  onSuccess: () =>
-                    toasts.show({
-                      message:
-                        aliases.length > 0
-                          ? t("rules.editor.tagCreatedWithAliases", {
-                              name,
-                              count: String(aliases.length),
-                            })
-                          : t("rules.editor.tagCreated", { name }),
-                      tone: "success",
-                    }),
-                  onFailure: () =>
-                    toasts.show({
-                      message: t("rules.editor.tagCreateFailed", { name }),
-                      tone: "danger",
-                    }),
-                }),
-                Effect.asVoid,
-              ),
-            },
-          })
-          .pipe(Effect.asVoid);
-      };
-    }),
-  );
-}
-
-const storedRule = (playlist: typeof PlaylistSchema.Type): string => playlist.rule ?? "";
+const storedRule = (playlist: PlaylistRecord): string => playlist.rule ?? "";
 
 const matchingPlaylist = (
-  playlist: typeof PlaylistSchema.Type | null,
+  playlist: PlaylistRecord | null,
   playlistId: string | undefined,
-): typeof PlaylistSchema.Type | null => {
+): PlaylistRecord | null => {
   if (playlist === null) return null;
   if (playlistId !== undefined && playlist.id !== playlistId) return null;
   return playlist;
@@ -258,7 +163,7 @@ const hasCriterion = (rule: string, example: string): boolean => {
   return criteria.length > 0 && criteria.every((token) => tokens.includes(token));
 };
 
-const toggleCriterion = (rule: string, example: string): string => {
+export const toggleCriterion = (rule: string, example: string): string => {
   const tokens = splitTokens(rule);
   const criteria = splitTokens(example);
   if (tokens.length === 0) return example;
@@ -271,52 +176,6 @@ const toggleCriterion = (rule: string, example: string): string => {
   const additions = criteria.filter((token) => !base.includes(token));
   return [...base, ...additions].join(" ");
 };
-
-const focused = (playlist: typeof PlaylistSchema.Type | null): Model => ({
-  playlist,
-  mode: playlist === null ? "manual" : playlist.mode,
-  rule: playlist === null ? "" : storedRule(playlist),
-  saving: false,
-  saveError: null,
-  pinned: [],
-});
-
-const discardDraft = (model: Model): Model => {
-  const playlist = model.playlist;
-  if (playlist === null) return model;
-  return {
-    ...focused(playlist),
-    pinned: model.pinned,
-  };
-};
-
-const dirty = (model: Model): boolean => {
-  const playlist = model.playlist;
-  if (playlist === null) return false;
-  if (playlist.mode !== model.mode) return true;
-  return model.mode !== "manual" && storedRule(playlist) !== model.rule;
-};
-
-const previewArgs = (model: Model) => {
-  const rule = model.rule.trim();
-  if (model.playlist === null || model.mode === "manual" || rule.length === 0) return undefined;
-  return { query: rule, limit: previewLimit };
-};
-
-const RuleEditorDef = Html.component({
-  name: "RuleEditor",
-  restore: (model) => ({ ...model, saving: false }),
-  props: RuleEditorProps,
-  model: RuleEditorModel,
-  message: RuleEditorMessage,
-  queries: {
-    preview: { query: RunQuery, debounce: "300 millis", args: ({ model }) => previewArgs(model) },
-    tags: {
-      query: FacetTags,
-      args: ({ model }) => (model.playlist !== null && model.mode !== "manual" ? {} : undefined),
-    },
-  },
-});
 
 const totalSeconds = (items: ReadonlyArray<{ readonly durationMs: number }>): number =>
   items.reduce((sum, item) => sum + item.durationMs, 0) / 1000;
@@ -335,29 +194,73 @@ const previewSummary = (value: {
   });
 };
 
-export const RuleEditor = RuleEditorDef.make({
-  init: ({ props }) => focused(matchingPlaylist(inspector.playlist(), props.playlistId)),
-  update: {
-    FocusedPlaylist: ($, { playlist }) => {
-      const matched = matchingPlaylist(playlist, $.props.playlistId);
-      if (matched === null) return $.set(focused(null));
-      const reload = ListPinned.make({ playlistId: matched.id });
-      const current = $.model.playlist;
-      const samePlaylist = current !== null && current.id === matched.id;
-      const unchanged =
-        samePlaylist &&
-        storedRule(matched) === storedRule(current) &&
-        matched.mode === current.mode;
-      if (unchanged) return $.evolve({ playlist: matched }).run(reload);
-      return $.set({ ...focused(matched), pinned: samePlaylist ? $.model.pinned : [] }).run(reload);
+const RuleEditorState = Schema.Struct({
+  playlist: Schema.NullOr(PlaylistSchema),
+  mode: PlaylistMode,
+  rule: Schema.String,
+  saving: Schema.Boolean,
+  saveError: Schema.NullOr(Schema.String),
+  pinned: Schema.Array(PinnedItem),
+});
+
+type StateValue = typeof RuleEditorState.Type;
+
+const focused = (playlist: PlaylistRecord | null): StateValue => ({
+  playlist,
+  mode: playlist === null ? "manual" : playlist.mode,
+  rule: playlist === null ? "" : storedRule(playlist),
+  saving: false,
+  saveError: null,
+  pinned: [],
+});
+
+const isDirty = (state: StateValue): boolean => {
+  const playlist = state.playlist;
+  if (playlist === null) return false;
+  if (playlist.mode !== state.mode) return true;
+  return state.mode !== "manual" && storedRule(playlist) !== state.rule;
+};
+
+const makeRuleEditorMachine = (initialPlaylist: PlaylistRecord | null) =>
+  valueMachine({
+    name: "rule-editor",
+    schema: RuleEditorState,
+    initial: focused(initialPlaylist),
+    events: {
+      FocusedPlaylist: { playlist: Schema.NullOr(PlaylistSchema) },
+      UpdatedMode: { mode: PlaylistMode },
+      UpdatedRule: { rule: Schema.String },
+      ClickedExample: { example: Schema.String },
+      ClickedSuggestion: { insert: Schema.String },
+      ClickedDiscard: {},
+      StartedSave: {},
+      SucceededSave: { playlist: PlaylistSchema },
+      FailedSave: { message: Schema.String },
+      SetPinned: { pinned: Schema.Array(PinnedItem) },
+      RemovedPinnedOptimistic: { trackId: Schema.String },
     },
-    UpdatedMode: ($, { mode }) => $.evolve({ mode, saveError: null }),
-    UpdatedRule: ($, { rule }) => $.evolve({ rule, saveError: null }),
-    ClickedExample: ($, { example }) =>
-      $.evolve({ rule: toggleCriterion($.model.rule, example), saveError: null }),
-    ClickedSuggestion: ($, { insert }) =>
-      $.evolve({
-        rule: applyRuleCompletion($.model.rule, {
+    on: {
+      FocusedPlaylist: (state, { playlist }) => {
+        if (playlist === null) return focused(null);
+        const current = state.playlist;
+        const samePlaylist = current !== null && current.id === playlist.id;
+        const unchanged =
+          samePlaylist &&
+          storedRule(playlist) === storedRule(current) &&
+          playlist.mode === current.mode;
+        if (unchanged) return { ...state, playlist };
+        return { ...focused(playlist), pinned: samePlaylist ? state.pinned : [] };
+      },
+      UpdatedMode: (state, { mode }) => ({ ...state, mode, saveError: null }),
+      UpdatedRule: (state, { rule }) => ({ ...state, rule, saveError: null }),
+      ClickedExample: (state, { example }) => ({
+        ...state,
+        rule: toggleCriterion(state.rule, example),
+        saveError: null,
+      }),
+      ClickedSuggestion: (state, { insert }) => ({
+        ...state,
+        rule: applyRuleCompletion(state.rule, {
           id: "",
           label: "",
           detail: "",
@@ -366,336 +269,461 @@ export const RuleEditor = RuleEditorDef.make({
         }),
         saveError: null,
       }),
-    ClickedCreateMissingTag: ($, { facet, rawValue, slug }) =>
-      $.run(CreateMissingTag.make({ facet, rawValue, slug })),
-    SucceededCreateMissingTag: ($, { name, aliasCount }) =>
-      $.run(
-        ShowToast.make({
-          message:
-            aliasCount > 0
-              ? t("rules.editor.tagCreatedWithAliases", { name, count: String(aliasCount) })
-              : t("rules.editor.tagCreated", { name }),
-          tone: "success",
-        }),
-      ),
-    FailedCreateMissingTag: ($, { name }) =>
-      $.run(
-        ShowToast.make({
-          message: t("rules.editor.tagCreateFailed", { name }),
-          tone: "danger",
-        }),
-      ),
-    ClickedSave: ($) => {
-      const playlist = $.model.playlist;
-      if (
-        playlist === null ||
-        $.model.saving ||
-        !dirty($.model) ||
-        ($.model.mode !== "manual" && $.model.rule.trim().length === 0)
-      )
-        return $.model;
-      return $.evolve({ saving: true, saveError: null }).run(
-        SaveRule.make({
-          playlistId: playlist.id,
-          mode: $.model.mode,
-          rule: $.model.mode === "manual" ? null : $.model.rule.trim(),
-        }),
-      );
-    },
-    ClickedDiscard: ($) => discardDraft($.model),
-    DiscardedDraft: ($) => discardDraft($.model),
-    ClickedRemovePinned: ($, { trackId }) => {
-      const playlist = $.model.playlist;
-      if (playlist === null) return $.model;
-      return $.evolve({
-        pinned: (pinned) => pinned.filter((item) => item.trackId !== trackId),
-      }).run(RemovePinned.make({ playlistId: playlist.id, trackId }));
-    },
-    SucceededSaveRule: ($, { playlist }) => {
-      const modeChanged = $.model.playlist !== null && $.model.playlist.mode !== playlist.mode;
-      const savedRule = storedRule(playlist);
-      const availableTags: ReadonlyArray<AutocompleteTag> = AsyncResult.isSuccess($.queries.tags)
-        ? $.queries.tags.value.items
-        : [];
-      const missing =
-        playlist.mode !== "manual" && AsyncResult.isSuccess($.queries.tags)
-          ? findMissingRuleTags(savedRule, availableTags)
-          : [];
-      const firstMissing = missing[0];
-      const nextStep = $.evolve({
+      ClickedDiscard: (state) => {
+        const playlist = state.playlist;
+        if (playlist === null) return state;
+        return { ...focused(playlist), pinned: state.pinned };
+      },
+      StartedSave: (state) => ({ ...state, saving: true, saveError: null }),
+      SucceededSave: (state, { playlist }) => ({
+        ...state,
         playlist,
         mode: playlist.mode,
-        rule: savedRule,
+        rule: storedRule(playlist),
         saving: false,
         saveError: null,
-      });
-      if (firstMissing !== undefined) {
-        return nextStep.run(
-          FocusPlaylist.make({ playlist }),
-          PromptCreateMissingTag.make({
-            facet: firstMissing.facet,
-            rawValue: firstMissing.rawValue,
-            slug: firstMissing.slug,
-          }),
+      }),
+      FailedSave: (state, { message }) => ({ ...state, saving: false, saveError: message }),
+      SetPinned: (state, { pinned }) => ({ ...state, pinned: [...pinned] }),
+      RemovedPinnedOptimistic: (state, { trackId }) => ({
+        ...state,
+        pinned: state.pinned.filter((item) => item.trackId !== trackId),
+      }),
+    },
+  });
+
+const RulePreview = component((props: { readonly rule: Accessor<string> }) =>
+  Effect.gen(function* () {
+    const preview = yield* RunQuery.use(() => ({
+      query: props.rule().trim(),
+      limit: previewLimit,
+    }));
+
+    return () => {
+      const current = preview();
+      if (AsyncResult.isFailure(current)) {
+        const failure = Option.getOrNull(AsyncResult.error(current));
+        if (failure !== null) {
+          return QueryError({ failure, text: props.rule(), id: ruleErrorId });
+        }
+      }
+      if (AsyncResult.isSuccess(current)) {
+        const value = current.value;
+        return h.p(
+          {
+            id: ruleErrorId,
+            class: `rule-preview ${ui.muted}`,
+            "data-waiting": current.waiting ? "" : undefined,
+            "aria-live": "polite",
+          },
+          value.total === 0 ? t("rules.editor.previewNone") : previewSummary(value),
         );
       }
-      return nextStep.run(
-        FocusPlaylist.make({ playlist }),
-        ShowToast.make({
-          message:
-            modeChanged && playlist.mode === "manual"
-              ? t("rules.editor.modeSaved", { mode: t("playlist.modeLower.manual") })
-              : t("rules.editor.saved"),
-          tone: "success",
-        }),
+      return h.p(
+        { id: ruleErrorId, class: `rule-preview muted ${ui.muted}` },
+        t("rules.editor.previewLoading"),
       );
-    },
-    FailedSaveRule: ($, { message }) => $.evolve({ saving: false, saveError: message }),
-    SucceededListPinned: ($, { pinned }) => $.evolve({ pinned: [...pinned] }),
-    FailedListPinned: ($) => $.evolve({ pinned: [] }),
-    SucceededRemovePinned: ($) => {
-      const playlist = $.model.playlist;
-      return playlist === null ? $.model : $.run(ListPinned.make({ playlistId: playlist.id }));
-    },
-    FailedRemovePinned: ($) => {
-      const playlist = $.model.playlist;
-      const toast = ShowToast.make({ message: t("rules.editor.pinFailed"), tone: "danger" });
-      return playlist === null
-        ? $.run(toast)
-        : $.run(toast, ListPinned.make({ playlistId: playlist.id }));
-    },
-  },
-  subscriptions: ({ model, props }) => [
-    Subscription.make("inspector", props.playlistId ?? null, () =>
-      inspector.changes.pipe(
-        Stream.map((playlist) => RuleEditorMessage.FocusedPlaylist({ playlist })),
-      ),
-    ),
-    dirty(model) &&
-      guardedBlock({ key: "rule-draft", onDiscard: RuleEditorMessage.DiscardedDraft() }),
-  ],
-  view: (h, model) => {
-    const playlist = matchingPlaylist(model.playlist, h.props.playlistId);
-    if (playlist === null) return h.div.class("rule-editor");
-    const isDirty = dirty(model);
-    const preview = h.queries.preview;
-    const failure =
-      model.mode !== "manual" && model.rule.trim().length > 0 && AsyncResult.isFailure(preview)
-        ? Option.getOrNull(AsyncResult.error(preview))
-        : null;
-
-    const modeSwitch = h.div
-      .class("segmented")
-      .attrs({ role: "group", "aria-label": t("rules.editor.mode") })
-      .children(
-        modes.map((mode) =>
-          h.button
-            .attr("type", "button")
-            .class("segmented-option")
-            .attr("aria-pressed", model.mode === mode ? "true" : "false")
-            .on("click", RuleEditorMessage.UpdatedMode({ mode }))
-            .children(t(`playlist.mode.${mode}`)),
-        ),
-      );
-
-    const previewLine = () => {
-      if (model.rule.trim().length === 0)
-        return h.p
-          .class("rule-preview", "muted")
-          .attr("id", ruleErrorId)
-          .children(t("rules.editor.previewEmpty"));
-      if (AsyncResult.isSuccess(preview)) {
-        const value = preview.value;
-        return h.p
-          .class("rule-preview")
-          .attr("id", ruleErrorId)
-          .attr("data-waiting", preview.waiting ? "" : undefined)
-          .attr("aria-live", "polite")
-          .children(value.total === 0 ? t("rules.editor.previewNone") : previewSummary(value));
-      }
-      return h.p
-        .class("rule-preview", "muted")
-        .attr("id", ruleErrorId)
-        .children(t("rules.editor.previewLoading"));
     };
+  }),
+);
 
-    const availableTags: ReadonlyArray<AutocompleteTag> = AsyncResult.isSuccess(h.queries.tags)
-      ? h.queries.tags.value.items
-      : [];
-    const suggestions =
-      model.mode !== "manual" && model.rule.trim().length > 0
-        ? suggestRuleCompletions({ rule: model.rule, tags: availableTags })
-        : [];
-    const missingTags =
-      model.mode !== "manual" && AsyncResult.isSuccess(h.queries.tags)
-        ? findMissingRuleTags(model.rule, availableTags)
-        : [];
+export const RuleEditor = component((props: { readonly playlistId?: string | undefined }) =>
+  Effect.gen(function* () {
+    const reactivity = yield* Reactivity.Reactivity;
+    const toasts = yield* Toasts;
+    const run = yield* FiberSet.makeRuntime();
 
-    const ruleSection = [
-      h.label.class("field").attr("for", ruleFieldId).children(t("rules.editor.rule")),
-      h.textarea
-        .class("textarea", "mono")
-        .attrs({
-          id: ruleFieldId,
-          rows: "4",
-          spellcheck: "false",
-          autocapitalize: "off",
-          placeholder: t("rules.editor.placeholder"),
-          "aria-invalid": failure === null ? undefined : "true",
-          "aria-describedby": ruleErrorId,
-        })
-        .value(model.rule)
-        .on("input", ({ value }) => RuleEditorMessage.UpdatedRule({ rule: value })),
-      suggestions.length > 0 &&
-        h.div
-          .class("rule-autocomplete")
-          .attrs({ role: "listbox", "aria-label": t("rules.editor.suggestions") })
-          .children(
-            suggestions.map((suggestion) =>
-              h.button
-                .key(suggestion.id)
-                .attr("type", "button")
-                .attr("role", "option")
-                .class("rule-autocomplete-item")
-                .on("click", RuleEditorMessage.ClickedSuggestion({ insert: suggestion.insert }))
-                .children(
-                  h.span(suggestion.label),
-                  h.span.class("mono muted").children(suggestion.detail),
-                ),
-            ),
+    const inspected = yield* fromStream(inspector.changes, inspector.playlist());
+    const initialPlaylist = matchingPlaylist(inspector.playlist(), props.playlistId);
+    const state = yield* useMachine(makeRuleEditorMachine(initialPlaylist));
+    const tagsResult = yield* FacetTagsQuery.use(() => ({}));
+
+    const loadPinned = (playlistId: string): void => {
+      void run(
+        Effect.tryPromise(() => api.playlists.items(playlistId, { limit: 200 })).pipe(
+          Effect.flatMap((page) =>
+            Schema.decodeUnknownEffect(Schema.Array(PinnedItem))(page.items),
           ),
-      missingTags.length > 0 &&
-        h.div.class("rule-missing-tags").children(
-          missingTags.map((missing) => {
-            const name = displayNameFromRuleValue(missing.rawValue);
-            return h.div
-              .key(`${missing.facet}:${missing.slug}`)
-              .class("rule-missing-tag-row")
-              .children(
-                h.span
-                  .class("muted")
-                  .children(t("rules.editor.missingTag", { name, facet: missing.facet })),
-                h.button
-                  .attr("type", "button")
-                  .class("btn btn-secondary btn-sm")
-                  .on(
-                    "click",
-                    RuleEditorMessage.ClickedCreateMissingTag({
-                      facet: missing.facet,
-                      rawValue: missing.rawValue,
-                      slug: missing.slug,
-                    }),
-                  )
-                  .children(t("rules.editor.createMissingTag", { name })),
-              );
+          Effect.match({
+            onSuccess: (items) => {
+              state.send.SetPinned({
+                pinned: items.filter((item): item is PinnedRecord => item.origin !== "manual"),
+              });
+            },
+            onFailure: () => {
+              state.send.SetPinned({ pinned: [] });
+            },
           }),
         ),
-      failure === null
-        ? previewLine()
-        : QueryError(h, { failure, text: model.rule, id: ruleErrorId }),
-      h.div
-        .class("chips", "rule-examples")
-        .attr("aria-label", t("rules.editor.examples"))
-        .children(
-          examples.map((example) =>
-            h.button
-              .attr("type", "button")
-              .class("chip")
-              .attr("aria-pressed", hasCriterion(model.rule, example.query) ? "true" : "false")
-              .attr("title", example.query)
-              .on("click", RuleEditorMessage.ClickedExample({ example: example.query }))
-              .children(t(example.label)),
-          ),
-        ),
-    ];
+      );
+    };
 
-    const pinnedSection = h.section.class("rule-pins").children(
-      h.h3(t("rules.editor.pins")),
-      model.pinned.length === 0
-        ? h.p.class("muted").children(t("rules.editor.pinsEmpty"))
-        : h.ul.class("rule-pin-list").children(
-            model.pinned.map((item) =>
-              h.li
-                .key(item.trackId)
-                .class("rule-pin")
-                .children(
-                  h.span
-                    .class("chip")
-                    .attr("data-kind", item.origin === "pin" ? "gen" : undefined)
-                    .children(
-                      item.origin === "pin" ? t("rules.editor.pinned") : t("rules.editor.excluded"),
-                    ),
-                  h.span
-                    .class("rule-pin-title")
-                    .attr("title", item.track.title)
-                    .children(item.track.title),
-                  h.button
-                    .attr("type", "button")
-                    .class("btn btn-ghost btn-icon btn-sm")
-                    .attr(
-                      "aria-label",
-                      item.origin === "pin"
-                        ? t("rules.editor.removePin", { title: item.track.title })
-                        : t("rules.editor.removeExclusion", { title: item.track.title }),
-                    )
-                    .on("click", RuleEditorMessage.ClickedRemovePinned({ trackId: item.trackId }))
-                    .children("×"),
-                ),
+    if (initialPlaylist !== null) {
+      loadPinned(initialPlaylist.id);
+    }
+
+    let lastInspected: PlaylistRecord | null = initialPlaylist;
+    watch(() => {
+      const next = matchingPlaylist(inspected(), props.playlistId);
+      if (next === lastInspected) return;
+      lastInspected = next;
+      state.send.FocusedPlaylist({ playlist: next });
+      if (next !== null) loadPinned(next.id);
+    });
+
+    const availableTags = computed((): ReadonlyArray<AutocompleteTag> => {
+      const current = tagsResult();
+      return AsyncResult.isSuccess(current) ? current.value.items : [];
+    });
+
+    const createTagEffect = (input: {
+      readonly facet: typeof FacetName.Type;
+      readonly rawValue: string;
+      readonly slug: string;
+    }) => {
+      const name = displayNameFromRuleValue(input.rawValue);
+      const aliases = autoAliasesForTag(name, input.slug);
+      return Effect.tryPromise(() =>
+        api.tags.create({
+          facet: input.facet,
+          slug: input.slug,
+          name,
+          ...(aliases.length > 0 ? { aliases: [...aliases] } : {}),
+        }),
+      ).pipe(
+        Effect.matchEffect({
+          onSuccess: () =>
+            Effect.gen(function* () {
+              yield* reactivity.invalidate([sonarKeys("tags")]);
+              yield* toasts.show({
+                message:
+                  aliases.length > 0
+                    ? t("rules.editor.tagCreatedWithAliases", {
+                        name,
+                        count: String(aliases.length),
+                      })
+                    : t("rules.editor.tagCreated", { name }),
+                tone: "success",
+              });
+            }),
+          onFailure: () =>
+            toasts.show({
+              message: t("rules.editor.tagCreateFailed", { name }),
+              tone: "danger",
+            }),
+        }),
+      );
+    };
+
+    const saveRule = (): void => {
+      const current = state.value();
+      const playlist = current.playlist;
+      if (
+        playlist === null ||
+        current.saving ||
+        !isDirty(current) ||
+        (current.mode !== "manual" && current.rule.trim().length === 0)
+      ) {
+        return;
+      }
+      const previousMode = playlist.mode;
+      const targetMode = current.mode;
+      const targetRule = current.mode === "manual" ? null : current.rule.trim();
+      state.send.StartedSave();
+      void run(
+        Effect.tryPromise({
+          try: () => api.playlists.update(playlist.id, { mode: targetMode, rule: targetRule }),
+          catch: queryFailure,
+        }).pipe(
+          Effect.flatMap((updated) =>
+            Schema.decodeUnknownEffect(PlaylistSchema)(updated).pipe(Effect.mapError(queryFailure)),
+          ),
+          Effect.matchEffect({
+            onSuccess: (saved) =>
+              Effect.gen(function* () {
+                state.send.SucceededSave({ playlist: saved });
+                yield* reactivity.invalidate([
+                  sonarKeys("playlist", saved.id),
+                  sonarKeys("playlists"),
+                ]);
+                focusPlaylist(saved);
+                const savedRule = storedRule(saved);
+                const tags = tagsResult();
+                const missing =
+                  saved.mode !== "manual" && AsyncResult.isSuccess(tags)
+                    ? findMissingRuleTags(savedRule, tags.value.items)
+                    : [];
+                const firstMissing = missing[0];
+                if (firstMissing !== undefined) {
+                  const name = displayNameFromRuleValue(firstMissing.rawValue);
+                  yield* toasts.show({
+                    message: t("rules.editor.missingTagToast", { name }),
+                    tone: "neutral",
+                    action: {
+                      label: t("rules.editor.createMissingTag", { name }),
+                      onAction: createTagEffect(firstMissing),
+                    },
+                  });
+                } else {
+                  const modeChanged = previousMode !== saved.mode;
+                  yield* toasts.show({
+                    message:
+                      modeChanged && saved.mode === "manual"
+                        ? t("rules.editor.modeSaved", { mode: t("playlist.modeLower.manual") })
+                        : t("rules.editor.saved"),
+                    tone: "success",
+                  });
+                }
+              }),
+            onFailure: (failure) =>
+              Effect.sync(() => {
+                state.send.FailedSave({ message: queryErrorText(failure) });
+              }),
+          }),
+        ),
+      );
+    };
+
+    const removePinned = (trackId: string): void => {
+      const playlist = state.value().playlist;
+      if (playlist === null) return;
+      state.send.RemovedPinnedOptimistic({ trackId });
+      void run(
+        Effect.tryPromise(() => api.playlists.removeItem(playlist.id, trackId)).pipe(
+          Effect.matchEffect({
+            onSuccess: () =>
+              Effect.gen(function* () {
+                yield* reactivity.invalidate([sonarKeys("playlist", playlist.id)]);
+                loadPinned(playlist.id);
+              }),
+            onFailure: () =>
+              Effect.gen(function* () {
+                yield* toasts.show({ message: t("rules.editor.pinFailed"), tone: "danger" });
+                loadPinned(playlist.id);
+              }),
+          }),
+        ),
+      );
+    };
+
+    return () => {
+      const current = state.value();
+      const playlist = matchingPlaylist(current.playlist, props.playlistId);
+      if (playlist === null) return h.div({ class: `rule-editor ${styles.root}` });
+
+      const dirty = isDirty(current);
+      const tagsLoaded = AsyncResult.isSuccess(tagsResult());
+      const tags = availableTags();
+      const suggestions =
+        current.mode !== "manual" && current.rule.trim().length > 0
+          ? suggestRuleCompletions({ rule: current.rule, tags })
+          : [];
+      const missingTags =
+        current.mode !== "manual" && tagsLoaded ? findMissingRuleTags(current.rule, tags) : [];
+
+      const hint =
+        current.mode === "manual"
+          ? playlist.mode === "manual"
+            ? t("rules.editor.manualHint")
+            : t("rules.editor.toManualHint")
+          : current.mode === "hybrid"
+            ? t("rules.editor.hybridHint")
+            : t("rules.editor.autoHint");
+
+      return h.div(
+        { class: `rule-editor ${styles.root}` },
+        h.header({ class: "rule-editor-head" }, h.strong(playlist.name)),
+        h.div(
+          {
+            class: `segmented ${styles.segmented}`,
+            role: "group",
+            "aria-label": t("rules.editor.mode"),
+          },
+          ...modes.map((mode) =>
+            h.button(
+              {
+                type: "button",
+                class: `segmented-option ${styles.segmentedOption}`,
+                "aria-pressed": current.mode === mode ? "true" : "false",
+                onClick: () => state.send.UpdatedMode({ mode }),
+              },
+              t(`playlist.mode.${mode}`),
             ),
           ),
-    );
-
-    const hint =
-      model.mode === "manual"
-        ? playlist.mode === "manual"
-          ? t("rules.editor.manualHint")
-          : t("rules.editor.toManualHint")
-        : model.mode === "hybrid"
-          ? t("rules.editor.hybridHint")
-          : t("rules.editor.autoHint");
-
-    return h.div.class("rule-editor").children(
-      h.header.class("rule-editor-head").children(h.strong(playlist.name)),
-      modeSwitch,
-      h.p.class("rule-hint").children(hint),
-      model.mode === "manual" &&
-        playlist.mode === "manual" &&
-        h.button
-          .attr("type", "button")
-          .class("btn btn-secondary btn-sm")
-          .on("click", RuleEditorMessage.UpdatedMode({ mode: "auto" }))
-          .children(t("rules.editor.convert")),
-      model.mode !== "manual" && ruleSection,
-      model.saveError !== null &&
-        h.p.class("field-error").attr("role", "alert").children(model.saveError),
-      (isDirty || model.saving) &&
-        h.div.class("rule-actions").children(
-          h.button
-            .attr("type", "button")
-            .class("btn btn-primary btn-sm")
-            .disabled(model.saving || (model.mode !== "manual" && model.rule.trim().length === 0))
-            .on("click", RuleEditorMessage.ClickedSave())
-            .children(model.saving ? t("rules.editor.saving") : t("rules.editor.save")),
-          h.button
-            .attr("type", "button")
-            .class("btn btn-ghost btn-sm")
-            .disabled(model.saving)
-            .on("click", RuleEditorMessage.ClickedDiscard())
-            .children(t("rules.editor.discard")),
         ),
-      playlist.mode !== "manual" && pinnedSection,
-    );
-  },
-}).pipe(
-  Component.provide(
-    Layer.mergeAll(
-      SaveRule.layer,
-      ListPinned.layer,
-      RemovePinned.layer,
-      CreateMissingTag.layer,
-      PromptCreateMissingTag.layer,
-      RunQuery.layer,
-      FacetTags.layer,
-    ),
-  ),
+        h.p({ class: `rule-hint ${ui.muted}` }, hint),
+        current.mode === "manual" && playlist.mode === "manual"
+          ? h.button(
+              {
+                type: "button",
+                class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                onClick: () => state.send.UpdatedMode({ mode: "auto" }),
+              },
+              t("rules.editor.convert"),
+            )
+          : null,
+        current.mode !== "manual"
+          ? h.div(
+              { class: ui.stack },
+              h.label({ class: `field ${ui.label}`, for: ruleFieldId }, t("rules.editor.rule")),
+              h.el("textarea", {
+                id: ruleFieldId,
+                class: `textarea mono ${ui.textarea} ${styles.mono}`,
+                rows: 4,
+                spellcheck: false,
+                autocapitalize: "off",
+                placeholder: t("rules.editor.placeholder"),
+                "aria-describedby": ruleErrorId,
+                value: () => state.value().rule,
+                onInput: (event: Event & { readonly currentTarget: HTMLTextAreaElement }) =>
+                  state.send.UpdatedRule({ rule: event.currentTarget.value }),
+              }),
+              suggestions.length > 0
+                ? h.div(
+                    {
+                      class: `rule-autocomplete ${styles.autocomplete}`,
+                      role: "listbox",
+                      "aria-label": t("rules.editor.suggestions"),
+                    },
+                    ...suggestions.map((suggestion) =>
+                      h.button(
+                        {
+                          type: "button",
+                          role: "option",
+                          class: `rule-autocomplete-item ${styles.autocompleteItem}`,
+                          onClick: () =>
+                            state.send.ClickedSuggestion({ insert: suggestion.insert }),
+                        },
+                        h.span(suggestion.label),
+                        h.span(
+                          { class: `mono muted ${styles.mono} ${ui.muted}` },
+                          suggestion.detail,
+                        ),
+                      ),
+                    ),
+                  )
+                : null,
+              missingTags.length > 0
+                ? h.div(
+                    { class: `rule-missing-tags ${ui.stack}` },
+                    ...missingTags.map((missing) => {
+                      const name = displayNameFromRuleValue(missing.rawValue);
+                      return h.div(
+                        { class: `rule-missing-tag-row ${styles.missingRow}` },
+                        h.span(
+                          { class: `muted ${ui.muted}` },
+                          t("rules.editor.missingTag", { name, facet: missing.facet }),
+                        ),
+                        h.button(
+                          {
+                            type: "button",
+                            class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                            onClick: () => void run(createTagEffect(missing)),
+                          },
+                          t("rules.editor.createMissingTag", { name }),
+                        ),
+                      );
+                    }),
+                  )
+                : null,
+              Show({
+                when: () => state.value().rule.trim().length > 0,
+                fallback: h.p(
+                  { id: ruleErrorId, class: `rule-preview muted ${ui.muted}` },
+                  t("rules.editor.previewEmpty"),
+                ),
+                children: RulePreview({ rule: () => state.value().rule }),
+              }),
+              h.div(
+                {
+                  class: `chips rule-examples ${styles.chips}`,
+                  "aria-label": t("rules.editor.examples"),
+                },
+                ...examples.map((example) =>
+                  h.button(
+                    {
+                      type: "button",
+                      class: `chip ${styles.chip}`,
+                      "aria-pressed": hasCriterion(current.rule, example.query) ? "true" : "false",
+                      title: example.query,
+                      onClick: () => state.send.ClickedExample({ example: example.query }),
+                    },
+                    t(example.label),
+                  ),
+                ),
+              ),
+            )
+          : null,
+        current.saveError !== null
+          ? h.p({ class: `field-error ${ui.error}`, role: "alert" }, current.saveError)
+          : null,
+        dirty || current.saving
+          ? h.div(
+              { class: `rule-actions ${ui.row}` },
+              h.button(
+                {
+                  type: "button",
+                  class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+                  disabled:
+                    current.saving ||
+                    (current.mode !== "manual" && current.rule.trim().length === 0),
+                  onClick: saveRule,
+                },
+                current.saving ? t("rules.editor.saving") : t("rules.editor.save"),
+              ),
+              h.button(
+                {
+                  type: "button",
+                  class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                  disabled: current.saving,
+                  onClick: () => state.send.ClickedDiscard(),
+                },
+                t("rules.editor.discard"),
+              ),
+            )
+          : null,
+        playlist.mode !== "manual"
+          ? h.section(
+              { class: `rule-pins ${ui.section}` },
+              h.h3(t("rules.editor.pins")),
+              current.pinned.length === 0
+                ? h.p({ class: `muted ${ui.muted}` }, t("rules.editor.pinsEmpty"))
+                : h.ul(
+                    { class: `rule-pin-list ${ui.list}` },
+                    ...current.pinned.map((item) =>
+                      h.li(
+                        { class: `rule-pin ${styles.pinRow}` },
+                        h.span(
+                          {
+                            class: `chip ${ui.badge}`,
+                            "data-kind": item.origin === "pin" ? "gen" : undefined,
+                          },
+                          item.origin === "pin"
+                            ? t("rules.editor.pinned")
+                            : t("rules.editor.excluded"),
+                        ),
+                        h.span(
+                          { class: `rule-pin-title ${styles.pinTitle}`, title: item.track.title },
+                          item.track.title,
+                        ),
+                        h.button(
+                          {
+                            type: "button",
+                            class: `btn btn-ghost btn-icon btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnIcon} ${ui.btnSm}`,
+                            "aria-label":
+                              item.origin === "pin"
+                                ? t("rules.editor.removePin", { title: item.track.title })
+                                : t("rules.editor.removeExclusion", { title: item.track.title }),
+                            onClick: () => removePinned(item.trackId),
+                          },
+                          "×",
+                        ),
+                      ),
+                    ),
+                  ),
+            )
+          : null,
+      );
+    };
+  }),
 );

@@ -1,25 +1,20 @@
-import { Query } from "effect/ui";
 import { Effect, Schema } from "effect";
+import { Query } from "sigil/query";
 import { api } from "../lib/client.ts";
 import { MoveDirection, positionBetween } from "./playlist-order.ts";
-import { ApiFailure, decodeInto, fetchFailure } from "./queries.ts";
+import { decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
 import { PlaylistFolderList } from "./schemas.ts";
 
-export class ListPlaylistFolders extends Query.Service<ListPlaylistFolders>()(
-  "playlists/ListPlaylistFolders",
-  {
-    args: {},
-    success: PlaylistFolderList,
-    error: ApiFailure,
-    staleTime: "5 seconds",
-  },
-) {
-  static readonly layer = this.toLayer(() =>
+export const ListPlaylistFolders = Query.make({
+  name: "playlists/ListPlaylistFolders",
+  arg: Schema.Struct({}),
+  lookup: () =>
     fetchFailure(() => api.playlistFolders.list({ limit: 200 })).pipe(
       Effect.flatMap(decodeInto(PlaylistFolderList)),
     ),
-  );
-}
+  keys: () => [sonarKeys("playlists")],
+  staleTime: 5_000,
+});
 
 export const FolderMove = Schema.Struct({
   folderId: Schema.String,

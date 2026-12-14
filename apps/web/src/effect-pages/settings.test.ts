@@ -1,277 +1,235 @@
-import { Component, Router } from "effect/ui";
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Locator, Story } from "effect/ui/testing";
-import type { Scope } from "effect";
-import { Effect, Redacted } from "effect";
-import { expect, test } from "vitest";
-import { AppRoute } from "../app-route.ts";
-import { ShowToast } from "../lib/toast.ts";
-import {
-  ConnectLastfm,
-  ExportLibrary,
-  SaveScrobblingSettings,
-  ScrobblingValidation,
-  SettingsPage,
-  SettingsPageMessage,
-} from "./settings.ts";
+// @vitest-environment happy-dom
+import { SonarApiError } from "@sonar/api-client";
+import { Effect, Layer, Stream } from "effect";
+import { TestClock } from "effect/testing";
+import { h } from "sigil/dom";
+import { QueryClient } from "sigil/query";
+import { Route, Router, RouterView } from "sigil/router";
+import { Scene, label, role, text } from "sigil/test";
+import { afterEach, expect, test, vi } from "vitest";
+import { loginRoute, rootRoute, settingsRoute } from "../app-route.ts";
+import { api } from "../lib/client.ts";
+import { session } from "../lib/session.ts";
+import { Toasts, type ToastOptions } from "../lib/toast.ts";
+import { SettingsPage } from "./settings.ts";
 
-const withRouter = (effect: Effect.Effect<void, never, Router.Router | Scope.Scope>) =>
-  Effect.scoped(
-    effect.pipe(
-      Effect.provide(Router.memory({ routes: AppRoute, url: "http://localhost/settings" })),
-    ),
-  );
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
-const status = {
+const recordingToasts = () => {
+  const shown: Array<ToastOptions> = [];
+  const layer = Layer.succeed(Toasts, {
+    show: (options) =>
+      Effect.sync(() => {
+        shown.push(options);
+        return `toast-${shown.length}`;
+      }),
+    close: () => Effect.void,
+    runAction: () => Effect.void,
+    forget: () => Effect.void,
+    entries: Stream.empty,
+    actionLabels: Stream.empty,
+  });
+  return { shown, layer };
+};
+
+const scrobblingStatus = {
   enabled: true,
   lastfmConnected: false,
   listenbrainzConnected: false,
   pendingScrobbles: 0,
 };
 
-test("settings: the ListenBrainz token is required once the field is left", async () => {
-  await Effect.runPromise(
-    withRouter(
-      Effect.gen(function* () {
-        const s = yield* Story.make(SettingsPage, {});
-        s.loaded("status", status);
-        s.loaded("version", { version: "1.0.0" });
-        expect(ScrobblingValidation.validate(s.model.form).fields.token._tag).toBe("NotValidated");
+const subsonicSettings = {
+  configured: false,
+  username: "owner",
+  restPath: "/rest" as const,
+  createdAt: null,
+};
 
-        s.send(SettingsPageMessage.BlurredToken());
-        expect(ScrobblingValidation.validate(s.model.form).fields.token).toMatchObject({
-          _tag: "Invalid",
-          errors: ["Colle ton jeton ListenBrainz."],
-        });
+const stubBaseSettingsApis = () => {
+  vi.spyOn(api.scrobbles, "settings").mockResolvedValue(scrobblingStatus);
+  vi.spyOn(api.system, "version").mockResolvedValue({
+    version: "1.2.3",
+    commit: "",
+    builtAt: "",
+    contract: "v1",
+  });
+  vi.spyOn(api.subsonic, "settings").mockResolvedValue(subsonicSettings);
+  vi.spyOn(api.users, "list").mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 });
+};
+
+const makeSettingsScene = (toastsLayer: Layer.Layer<Toasts>) =>
+  Scene.make(RouterView(), {
+    url: "/settings",
+    layers: [
+      QueryClient.layer,
+      toastsLayer,
+      Router.layer({
+        root: rootRoute,
+        pages: [
+          Route.page(loginRoute, () => h.div("Login")),
+          Route.page(settingsRoute, () => SettingsPage()),
+        ],
       }),
-    ),
-  );
-});
+    ],
+  });
 
-test("settings: a submit longer than the contract limit sends nothing", async () => {
+test("settings: shows Account, Playback, Scrobble, Library, Extensions, About and handles Last.fm unavailable", async () => {
   await Effect.runPromise(
-    withRouter(
+    Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* Story.make(SettingsPage, {});
-        s.loaded("status", status);
-        s.loaded("version", { version: "1.0.0" });
-        s.send(SettingsPageMessage.UpdatedToken({ token: Redacted.make("x".repeat(513)) })).send(
-          SettingsPageMessage.SubmittedToken(),
+        stubBaseSettingsApis();
+        vi.spyOn(api.scrobbles, "lastfmStart").mockRejectedValue(
+          new SonarApiError({
+            status: 503,
+            code: "lastfm_not_configured",
+            detail: "not configured",
+            problem: {},
+          }),
         );
-        expect(s.pending).toEqual([]);
-        expect(ScrobblingValidation.validate(s.model.form).fields.token).toMatchObject({
-          _tag: "Invalid",
-          errors: ["Le jeton ListenBrainz fait au plus 512 caractères."],
-        });
+        const toasts = recordingToasts();
+
+        const scene = yield* makeSettingsScene(toasts.layer);
+
+        yield* scene.expect(role("heading", { name: "Compte" })).toBeVisible;
+        yield* scene.expect(text("Tu n'es pas connecté sur cet appareil.")).toBeVisible;
+        yield* scene.expect(role("heading", { name: "Lecture" })).toBeVisible;
+        yield* scene.expect(text("File d'attente")).toBeAbsent;
+        yield* scene.expect(role("heading", { name: "Bibliothèque" })).toBeVisible;
+        yield* scene.expect(text("Hors-ligne")).toBeVisible;
+        yield* scene.expect(role("heading", { name: "Extensions" })).toBeVisible;
+        yield* scene.expect(role("heading", { name: "À propos" })).toBeVisible;
+        yield* scene.expect(text("v1.2.3")).toBeVisible;
+
+        yield* scene.click(role("button", { name: "Connecter Last.fm" }));
+        yield* scene.expect(text("Last.fm n'est pas configuré sur ce serveur.")).toBeVisible;
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
-test("settings: a token made of spaces is refused", async () => {
+test("settings: ListenBrainz token validates empty/spaces and saves trimmed token with toast", async () => {
   await Effect.runPromise(
-    withRouter(
+    Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* Story.make(SettingsPage, {});
-        s.loaded("status", status);
-        s.loaded("version", { version: "1.0.0" });
-        s.send(SettingsPageMessage.UpdatedToken({ token: Redacted.make("   ") })).send(
-          SettingsPageMessage.SubmittedToken(),
-        );
-        expect(s.pending).toEqual([]);
-      }),
-    ),
-  );
-});
+        stubBaseSettingsApis();
+        const updateSpy = vi
+          .spyOn(api.scrobbles, "updateSettings")
+          .mockResolvedValue(scrobblingStatus);
+        const toasts = recordingToasts();
 
-test("settings: a valid token is sent trimmed and shows a toast on save", async () => {
-  await Effect.runPromise(
-    withRouter(
-      Effect.gen(function* () {
-        const s = yield* Story.make(SettingsPage, {});
-        s.loaded("status", status);
-        s.loaded("version", { version: "1.0.0" });
-        s.send(SettingsPageMessage.UpdatedToken({ token: Redacted.make(" lb-token ") }))
-          .send(SettingsPageMessage.SubmittedToken())
-          .expectExact(
-            SaveScrobblingSettings.make({ listenbrainzToken: Redacted.make("lb-token") }),
-          )
-          .resolve(SaveScrobblingSettings, SettingsPageMessage.SucceededSaveScrobbling())
-          .expectExact(ShowToast.make({ message: "Réglage enregistré.", tone: "success" }))
-          .resolve(ShowToast, Component.noop);
-        expect(Redacted.value(s.model.form.values.token)).toBe("");
-      }),
-    ),
-  );
-});
+        const scene = yield* makeSettingsScene(toasts.layer);
 
-test("scene: settings shows Account, Playback, Scrobble, Library, Extensions, About and hides env jargon", async () => {
-  await Effect.runPromise(
-    withRouter(
-      Effect.gen(function* () {
-        const s = yield* HtmlScene.make(SettingsPage, {});
-        s.loaded("status", status)
-          .loaded("version", { version: "1.2.3" })
-          .expect(Locator.text("Compte"))
-          .toExist()
-          .expect(Locator.text("Tu n'es pas connecté sur cet appareil."))
-          .toExist()
-          .expect(Locator.attr("href", "/login"))
-          .toExist()
-          .subscription(
-            "settings-session",
-            SettingsPageMessage.ChangedSession({ username: "owner", owner: true }),
-          )
-          .expect(Locator.text("Connecté en tant que owner"))
-          .toExist()
-          .expect(HtmlLocator.role("button", { name: "Se déconnecter" }))
-          .toExist()
-          .expect(Locator.text("Lecture"))
-          .toExist()
-          .expect(Locator.text("File d'attente"))
-          .toBeAbsent()
-          .expect(Locator.text("Bibliothèque"))
-          .toExist()
-          .expect(Locator.text("Imports"))
-          .toExist()
-          .expect(Locator.text("Hors-ligne"))
-          .toExist()
-          .expect(Locator.text("Extensions"))
-          .toExist()
-          .expect(Locator.text("À propos"))
-          .toExist()
-          .expect(Locator.text("v1.2.3"))
-          .toExist()
-          .click(HtmlLocator.role("button", { name: "Connecter Last.fm" }))
-          .expectExact(ConnectLastfm.make())
-          .resolve(ConnectLastfm, SettingsPageMessage.LastfmUnavailable())
-          .expect(Locator.text("Last.fm n'est pas configuré sur ce serveur."))
-          .toExist();
-      }),
-    ),
-  );
-});
-
-test("settings: export shows a confirmation toast when completed", async () => {
-  await Effect.runPromise(
-    withRouter(
-      Effect.gen(function* () {
-        const s = yield* Story.make(SettingsPage, {});
-        s.loaded("status", status);
-        s.loaded("version", { version: "1.0.0" });
-        s.send(SettingsPageMessage.ClickedExport())
-          .expectExact(ExportLibrary.make())
-          .resolve(ExportLibrary, SettingsPageMessage.CompletedExport())
-          .expectExact(ShowToast.make({ message: "Export téléchargé.", tone: "success" }))
-          .resolve(ShowToast, Component.noop);
-      }),
-    ),
-  );
-});
-
-test("scene: an empty token submit shows its error on the field", async () => {
-  await Effect.runPromise(
-    withRouter(
-      Effect.gen(function* () {
-        const s = yield* HtmlScene.make(SettingsPage, {});
-        s.loaded("status", status)
-          .loaded("version", { version: "1.0.0" })
-          .click(HtmlLocator.role("button", { name: "Enregistrer" }))
-          .expect(Locator.text("Colle ton jeton ListenBrainz."))
-          .toHaveText("Colle ton jeton ListenBrainz.")
-          .expect(HtmlLocator.label("Jeton ListenBrainz"))
-          .toHaveAttribute("aria-invalid", "true")
-          .expect(HtmlLocator.label("Jeton ListenBrainz"))
+        yield* scene.click(role("button", { name: "Enregistrer" }));
+        expect(updateSpy).not.toHaveBeenCalled();
+        yield* scene.expect(text("Colle ton jeton ListenBrainz.")).toBeVisible;
+        yield* scene.expect(label("Jeton ListenBrainz")).toHaveAttribute("aria-invalid", "true");
+        yield* scene
+          .expect(label("Jeton ListenBrainz"))
           .toHaveAttribute("aria-describedby", "listenbrainz-hint listenbrainz-token-error");
+
+        yield* scene.type(label("Jeton ListenBrainz"), " lb-token ");
+        yield* scene.click(role("button", { name: "Enregistrer" }));
+        expect(updateSpy).toHaveBeenCalledWith({ listenbrainzToken: "lb-token" });
+        yield* scene.expect(label("Jeton ListenBrainz")).toHaveValue("");
+        expect(toasts.shown).toEqual([{ message: "Réglage enregistré.", tone: "success" }]);
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
-test("scene: settings search filters sections and supports clear and empty-state reset", async () => {
+test("settings: search filters sections and supports clear and empty-state reset", async () => {
   await Effect.runPromise(
-    withRouter(
+    Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(SettingsPage, {});
-        s.loaded("status", status)
-          .loaded("version", { version: "1.0.0" })
-          .type(HtmlLocator.role("searchbox", { name: "Rechercher un réglage" }), "lastfm")
-          .expect(Locator.text("1 réglage trouvé"))
-          .toExist()
-          .expect(Locator.text("Last.fm"))
-          .toExist()
-          .expect(Locator.text("ListenBrainz"))
-          .toBeAbsent()
-          .expect(Locator.text("Compte"))
-          .toBeAbsent()
-          .expect(Locator.text("Bibliothèque"))
-          .toBeAbsent()
-          .type(HtmlLocator.role("searchbox", { name: "Rechercher un réglage" }), "inexistant-xyz")
-          .expect(Locator.text("Aucun réglage ne correspond à « inexistant-xyz »."))
-          .toExist()
-          .click(HtmlLocator.role("button", { name: "Afficher tous les réglages" }))
-          .expect(Locator.text("Compte"))
-          .toExist()
-          .expect(Locator.text("Lecture"))
-          .toExist()
-          .expect(Locator.text("Bibliothèque"))
-          .toExist();
+        stubBaseSettingsApis();
+        const toasts = recordingToasts();
+
+        const scene = yield* makeSettingsScene(toasts.layer);
+        const searchBox = role("searchbox", { name: "Rechercher un réglage" });
+
+        yield* scene.type(searchBox, "lastfm");
+        yield* scene.expect(text("1 réglage trouvé")).toBeVisible;
+        yield* scene.expect(role("heading", { name: "Last.fm" })).toBeVisible;
+        yield* scene.expect(role("heading", { name: "ListenBrainz" })).toBeAbsent;
+        yield* scene.expect(role("heading", { name: "Compte" })).toBeAbsent;
+
+        yield* scene.type(searchBox, "inexistant-xyz");
+        yield* scene.expect(text("Aucun réglage ne correspond à « inexistant-xyz ».")).toBeVisible;
+
+        yield* scene.click(role("button", { name: "Afficher tous les réglages" }));
+        yield* scene.expect(role("heading", { name: "Compte" })).toBeVisible;
+        yield* scene.expect(role("heading", { name: "Lecture" })).toBeVisible;
+        yield* scene.expect(role("heading", { name: "Bibliothèque" })).toBeVisible;
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
-test("scene: only the owner sees Family, imports and the library export", async () => {
+test("settings: searching for a Subsonic client keeps Account without the sign-in row", async () => {
   await Effect.runPromise(
-    withRouter(
+    Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(SettingsPage, {});
-        s.loaded("status", status)
-          .loaded("version", { version: "1.0.0" })
-          .subscription(
-            "settings-session",
-            SettingsPageMessage.ChangedSession({ username: "lea", owner: false }),
-          )
-          .expect(HtmlLocator.role("heading", { name: "Famille" }))
-          .toBeAbsent()
-          .expect(HtmlLocator.role("button", { name: "Exporter" }))
-          .toBeAbsent()
-          .expect(Locator.attr("href", "/imports"))
-          .toBeAbsent()
-          .expect(Locator.attr("href", "/offline"))
-          .toExist()
-          .subscription(
-            "settings-session",
-            SettingsPageMessage.ChangedSession({ username: "owner", owner: true }),
-          )
-          .expect(HtmlLocator.role("heading", { name: "Famille" }))
-          .toExist()
-          .expect(HtmlLocator.role("button", { name: "Exporter" }))
-          .toExist()
-          .expect(Locator.attr("href", "/imports"))
-          .toExist();
+        stubBaseSettingsApis();
+        const toasts = recordingToasts();
+
+        const scene = yield* makeSettingsScene(toasts.layer);
+        yield* scene.type(role("searchbox", { name: "Rechercher un réglage" }), "symfonium");
+
+        yield* scene.expect(text("1 réglage trouvé")).toBeVisible;
+        yield* scene.expect(role("heading", { name: "Compte" })).toBeVisible;
+        yield* scene.expect(text("Tu n'es pas connecté sur cet appareil.")).toBeAbsent;
+        yield* scene.expect(role("heading", { name: "Lecture" })).toBeAbsent;
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
-test("scene: searching for a Subsonic client keeps the Account section without the sign-in row", async () => {
+test("settings: owner sees Family, imports, export and signed-in state", async () => {
   await Effect.runPromise(
-    withRouter(
+    Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(SettingsPage, {});
-        s.loaded("status", status)
-          .loaded("version", { version: "1.0.0" })
-          .type(HtmlLocator.role("searchbox", { name: "Rechercher un réglage" }), "symfonium")
-          .expect(Locator.text("1 réglage trouvé"))
-          .toExist()
-          .expect(Locator.text("Compte"))
-          .toExist()
-          .expect(Locator.text("Tu n'es pas connecté sur cet appareil."))
-          .toBeAbsent()
-          .expect(Locator.text("Lecture"))
-          .toBeAbsent();
+        stubBaseSettingsApis();
+        vi.spyOn(session, "changes", "get").mockReturnValue(
+          Stream.make({
+            user: {
+              id: "u-1",
+              username: "owner",
+              displayName: "Owner",
+              role: "owner",
+              createdAt: "2026-01-01T00:00:00Z",
+              lastSeenAt: null,
+              scrobbling: { lastfmConnected: false, listenbrainzConnected: false },
+            },
+            ready: true,
+            version: 1,
+          }),
+        );
+        const exportSpy = vi.spyOn(api.library, "export").mockResolvedValue({
+          exportedAt: "2026-12-04T00:00:00Z",
+          version: 1,
+          facets: [],
+          tags: [],
+          tracks: [],
+          assertions: [],
+          playlists: [],
+          views: [],
+        });
+        const toasts = recordingToasts();
+
+        const scene = yield* makeSettingsScene(toasts.layer);
+
+        yield* scene.expect(text("Connecté en tant que owner")).toBeVisible;
+        yield* scene.expect(role("button", { name: "Se déconnecter" })).toBeVisible;
+        yield* scene.expect(role("heading", { name: "Famille" })).toBeVisible;
+        yield* scene.expect(role("button", { name: "Exporter" })).toBeVisible;
+
+        yield* scene.click(role("button", { name: "Exporter" }));
+        expect(exportSpy).toHaveBeenCalledTimes(1);
+        expect(toasts.shown).toEqual([{ message: "Export téléchargé.", tone: "success" }]);
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });

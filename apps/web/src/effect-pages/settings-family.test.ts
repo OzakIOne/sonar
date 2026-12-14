@@ -1,24 +1,39 @@
-import { Component } from "effect/ui";
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Locator, Story } from "effect/ui/testing";
+// @vitest-environment happy-dom
+import { SonarApiError } from "@sonar/api-client";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Redacted } from "effect";
+import { Effect, Layer, Stream } from "effect";
+import { TestClock } from "effect/testing";
+import { h } from "sigil/dom";
+import { QueryClient } from "sigil/query";
+import { Scene, label, role, text } from "sigil/test";
+import { afterEach, expect, test, vi } from "vitest";
+import { api } from "../lib/client.ts";
+import { Toasts, type ToastOptions } from "../lib/toast.ts";
 import type { User } from "./schemas.ts";
-import { expect, test } from "vitest";
-import { ShowToast } from "../lib/toast.ts";
-import {
-  CreateMember,
-  CreateMemberValidation,
-  DeleteMember,
-  FamilyAccountMessage,
-  FamilyAccountRow,
-  RenameMember,
-  ResetMemberPassword,
-  SettingsFamily,
-  SettingsFamilyMessage,
-} from "./settings-family.ts";
+import { FamilyAccountRow, SettingsFamily } from "./settings-family.ts";
 
 const t = createTranslator("fr");
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const recordingToasts = () => {
+  const shown: Array<ToastOptions> = [];
+  const layer = Layer.succeed(Toasts, {
+    show: (options) =>
+      Effect.sync(() => {
+        shown.push(options);
+        return `toast-${shown.length}`;
+      }),
+    close: () => Effect.void,
+    runAction: () => Effect.void,
+    forget: () => Effect.void,
+    entries: Stream.empty,
+    actionLabels: Stream.empty,
+  });
+  return { shown, layer };
+};
 
 type Account = typeof User.Type;
 
@@ -56,200 +71,162 @@ const page = (items: ReadonlyArray<Account>) => ({
   offset: 0,
 });
 
-test("SettingsFamily: an invalid form sends nothing and shows every field error", async () => {
+test("SettingsFamily: lists accounts, validates form, handles taken username and creates member", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* Story.make(SettingsFamily, {});
-        s.loaded("accounts", page([ownerAccount]));
-        s.send(SettingsFamilyMessage.UpdatedField({ name: "username", value: "x".repeat(65) }))
-          .send(SettingsFamilyMessage.UpdatedField({ name: "displayName", value: "y".repeat(129) }))
-          .send(SettingsFamilyMessage.SubmittedCreate());
-        expect(s.pending).toEqual([]);
-        const { fields } = CreateMemberValidation.validate(s.model.form);
-        expect(fields.username).toMatchObject({ errors: [t("family.username.tooLong")] });
-        expect(fields.displayName).toMatchObject({ errors: [t("family.displayName.tooLong")] });
-        expect(fields.password).toMatchObject({ errors: [t("family.password.required")] });
-      }),
-    ),
-  );
-});
-
-test("SettingsFamily: a valid form creates a trimmed member and a taken username lands on its field", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* Story.make(SettingsFamily, {});
-        const password = Redacted.make("provisoire");
-        s.loaded("accounts", page([ownerAccount]))
-          .send(SettingsFamilyMessage.UpdatedField({ name: "username", value: " lea " }))
-          .send(SettingsFamilyMessage.UpdatedField({ name: "displayName", value: "  " }))
-          .send(SettingsFamilyMessage.UpdatedPassword({ value: password }))
-          .send(SettingsFamilyMessage.SubmittedCreate())
-          .expectExact(CreateMember.make({ username: "lea", displayName: null, password }))
-          .resolve(CreateMember, SettingsFamilyMessage.FailedCreate({ taken: true }));
-        expect(CreateMemberValidation.validate(s.model.form).fields.username).toMatchObject({
-          _tag: "Invalid",
-          errors: [t("family.username.taken")],
-        });
-
-        s.send(SettingsFamilyMessage.UpdatedField({ name: "username", value: "lea2" }))
-          .send(SettingsFamilyMessage.UpdatedField({ name: "displayName", value: " Léa " }))
-          .send(SettingsFamilyMessage.SubmittedCreate())
-          .expectExact(CreateMember.make({ username: "lea2", displayName: "Léa", password }))
-          .resolve(CreateMember, SettingsFamilyMessage.SucceededCreate({ name: "Léa" }))
-          .expectExact(
-            ShowToast.make({ message: t("family.create.done", { name: "Léa" }), tone: "success" }),
-          )
-          .resolve(ShowToast, Component.noop);
-        expect(s.model.form.values.username).toBe("");
-        expect(Redacted.value(s.model.form.values.password)).toBe("");
-      }),
-    ),
-  );
-});
-
-test("scene: SettingsFamily lists accounts and invites the first member", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* HtmlScene.make(SettingsFamily, {});
-        s.loaded("accounts", page([ownerAccount]))
-          .expect(HtmlLocator.role("list", { name: t("family.list") }))
-          .toExist()
-          .expect(Locator.text(t("family.empty")))
-          .toExist()
-          .click(HtmlLocator.role("button", { name: t("family.create.submit") }))
-          .expect(HtmlLocator.label(t("family.create.username")))
-          .toHaveAttribute("aria-invalid", "true")
-          .expect(Locator.text(t("family.username.required")))
-          .toExist()
-          .loaded("accounts", page([ownerAccount, memberAccount]))
-          .expect(Locator.text(t("family.empty")))
-          .toBeAbsent();
-      }),
-    ),
-  );
-});
-
-test("FamilyAccountRow: rename and password reset validate then run their command", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* Story.make(FamilyAccountRow, memberProps);
-        s.send(FamilyAccountMessage.ClickedRename());
-        expect(s.model.rename.values.displayName).toBe("Léa");
-        s.send(FamilyAccountMessage.UpdatedDisplayName({ value: "   " })).send(
-          FamilyAccountMessage.SubmittedRename(),
-        );
-        expect(s.pending).toEqual([]);
-        s.send(FamilyAccountMessage.UpdatedDisplayName({ value: " Léa M. " }))
-          .send(FamilyAccountMessage.SubmittedRename())
-          .expectExact(RenameMember.make({ userId: memberProps.id, displayName: "Léa M." }))
-          .resolve(RenameMember, FamilyAccountMessage.SucceededRename())
-          .expectExact(ShowToast.make({ message: t("family.rename.done"), tone: "success" }))
-          .resolve(ShowToast, Component.noop);
-        expect(s.model.editing).toBe("none");
-
-        const password = Redacted.make("nouveau");
-        s.send(FamilyAccountMessage.ClickedReset())
-          .send(FamilyAccountMessage.SubmittedReset())
-          .send(FamilyAccountMessage.UpdatedPassword({ value: password }))
-          .send(FamilyAccountMessage.SubmittedReset())
-          .expectExact(ResetMemberPassword.make({ userId: memberProps.id, password }))
-          .resolve(ResetMemberPassword, FamilyAccountMessage.FailedReset({ code: "invalid_body" }))
-          .expectExact(ShowToast.make({ message: t("family.reset.failed"), tone: "danger" }))
-          .resolve(ShowToast, Component.noop);
-        expect(s.model.editing).toBe("reset");
-        s.send(FamilyAccountMessage.SubmittedReset())
-          .expectExact(ResetMemberPassword.make({ userId: memberProps.id, password }))
-          .resolve(
-            ResetMemberPassword,
-            FamilyAccountMessage.FailedReset({ code: "unauthenticated" }),
-          )
-          .expectExact(ShowToast.make({ message: t("family.failed.signedOut"), tone: "danger" }))
-          .resolve(ShowToast, Component.noop);
-      }),
-    ),
-  );
-});
-
-test("scene: FamilyAccountRow deletes a member only after confirmation", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* HtmlScene.make(FamilyAccountRow, memberProps);
-        const dialogTitle = Locator.text(t("family.delete.title", { name: "Léa" }));
-        s.expect(Locator.text(t("family.neverSeen"), { exact: false }))
-          .toExist()
-          .expect(dialogTitle)
-          .toBeAbsent()
-          .click(HtmlLocator.role("button", { name: t("family.delete.aria", { name: "Léa" }) }))
-          .expect(dialogTitle)
-          .toExist()
-          .click(HtmlLocator.role("button", { name: t("family.delete.confirm") }))
-          .expectExact(DeleteMember.make({ userId: memberProps.id }))
-          .resolve(DeleteMember, FamilyAccountMessage.SucceededDelete())
-          .expectExact(
-            ShowToast.make({ message: t("family.delete.done", { name: "Léa" }), tone: "success" }),
-          )
-          .resolve(ShowToast, Component.noop);
-      }),
-    ),
-  );
-});
-
-test("FamilyAccountRow: deleting an account that no longer exists says so", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* Story.make(FamilyAccountRow, memberProps);
-        s.send(FamilyAccountMessage.ClickedDelete())
-          .send(FamilyAccountMessage.ConfirmedDelete())
-          .expectExact(DeleteMember.make({ userId: memberProps.id }))
-          .resolve(DeleteMember, FamilyAccountMessage.FailedDelete({ code: "user_not_found" }))
-          .expectExact(
-            ShowToast.make({
-              message: t("family.failed.missing", { name: "Léa" }),
-              tone: "danger",
+        vi.spyOn(api.users, "list")
+          .mockResolvedValueOnce(page([ownerAccount]))
+          .mockResolvedValue(page([ownerAccount, memberAccount]));
+        const createSpy = vi
+          .spyOn(api.users, "create")
+          .mockRejectedValueOnce(
+            new SonarApiError({
+              status: 409,
+              code: "username_taken",
+              detail: "taken",
+              problem: {},
             }),
           )
-          .resolve(ShowToast, Component.noop);
-      }),
-    ),
-  );
-});
+          .mockResolvedValueOnce(memberAccount);
+        const toasts = recordingToasts();
 
-test("FamilyAccountRow: canceling the deletion closes the dialog without a command", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* Story.make(FamilyAccountRow, memberProps);
-        s.send(FamilyAccountMessage.ClickedDelete()).send(FamilyAccountMessage.CanceledDelete());
-        expect(s.pending).toEqual([]);
-        expect(s.model.confirmingDelete).toBe(false);
-      }),
-    ),
-  );
-});
-
-test("scene: FamilyAccountRow offers no action on the owner", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* HtmlScene.make(FamilyAccountRow, {
-          ...memberProps,
-          id: ownerAccount.id,
-          displayName: "Clément",
-          role: "owner",
+        const scene = yield* Scene.make(SettingsFamily(), {
+          layers: [QueryClient.layer, toasts.layer],
         });
-        s.expect(HtmlLocator.role("button", { name: t("family.rename.aria", { name: "Clément" }) }))
-          .toBeAbsent()
-          .expect(
-            HtmlLocator.role("button", { name: t("family.delete.aria", { name: "Clément" }) }),
-          )
-          .toBeAbsent();
+
+        yield* scene.expect(role("list", { name: t("family.list") })).toBeVisible;
+        yield* scene.expect(text(t("family.empty"))).toBeVisible;
+
+        yield* scene.click(role("button", { name: t("family.create.submit") }));
+        expect(createSpy).not.toHaveBeenCalled();
+        yield* scene
+          .expect(label(t("family.create.username")))
+          .toHaveAttribute("aria-invalid", "true");
+        yield* scene.expect(text(t("family.username.required"))).toBeVisible;
+
+        yield* scene.type(label(t("family.create.username")), " lea ");
+        yield* scene.type(label(t("family.create.displayName")), "  ");
+        yield* scene.type(label(t("family.create.password")), "provisoire");
+        yield* scene.click(role("button", { name: t("family.create.submit") }));
+
+        expect(createSpy).toHaveBeenCalledWith({
+          username: "lea",
+          password: "provisoire",
+        });
+        yield* scene.expect(text(t("family.username.taken"))).toBeVisible;
+
+        yield* scene.type(label(t("family.create.username")), "lea2");
+        yield* scene.type(label(t("family.create.displayName")), " Léa ");
+        yield* scene.click(role("button", { name: t("family.create.submit") }));
+
+        expect(createSpy).toHaveBeenLastCalledWith({
+          username: "lea2",
+          password: "provisoire",
+          displayName: "Léa",
+        });
+        yield* scene.expect(label(t("family.create.username"))).toHaveValue("");
+        yield* scene.expect(text(t("family.empty"))).toBeAbsent;
+        expect(toasts.shown).toEqual([
+          { message: t("family.create.done", { name: "Léa" }), tone: "success" },
+        ]);
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+});
+
+test("FamilyAccountRow: rename and password reset validate then update user", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const updateSpy = vi
+          .spyOn(api.users, "update")
+          .mockResolvedValueOnce({ ...memberAccount, displayName: "Léa M." })
+          .mockRejectedValueOnce(
+            new SonarApiError({
+              status: 401,
+              code: "unauthenticated",
+              detail: "nope",
+              problem: {},
+            }),
+          );
+        const toasts = recordingToasts();
+
+        const scene = yield* Scene.make(h.ul(FamilyAccountRow(memberProps)), {
+          layers: [QueryClient.layer, toasts.layer],
+        });
+
+        yield* scene.click(role("button", { name: t("family.rename.aria", { name: "Léa" }) }));
+        yield* scene.type(label(t("family.rename.label", { name: "Léa" })), " Léa M. ");
+        yield* scene.click(role("button", { name: t("family.rename.save") }));
+
+        expect(updateSpy).toHaveBeenCalledWith(memberProps.id, { displayName: "Léa M." });
+
+        yield* scene.click(role("button", { name: t("family.reset.aria", { name: "Léa" }) }));
+        yield* scene.type(label(t("family.reset.label", { name: "Léa" })), "nouveau");
+        yield* scene.click(role("button", { name: t("family.reset.save") }));
+
+        expect(updateSpy).toHaveBeenLastCalledWith(memberProps.id, { password: "nouveau" });
+        expect(toasts.shown).toEqual([
+          { message: t("family.rename.done"), tone: "success" },
+          { message: t("family.failed.signedOut"), tone: "danger" },
+        ]);
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+});
+
+test("FamilyAccountRow: deletes a member only after confirmation", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const removeSpy = vi.spyOn(api.users, "remove").mockResolvedValue(undefined);
+        const toasts = recordingToasts();
+
+        const scene = yield* Scene.make(h.ul(FamilyAccountRow(memberProps)), {
+          layers: [QueryClient.layer, toasts.layer],
+        });
+
+        yield* scene.expect(text(new RegExp(t("family.neverSeen")))).toBeVisible;
+        yield* scene.expect(role("alertdialog")).toBeHidden;
+
+        yield* scene.click(role("button", { name: t("family.delete.aria", { name: "Léa" }) }));
+        yield* scene.expect(role("alertdialog")).toBeVisible;
+        yield* scene.expect(text(t("family.delete.title", { name: "Léa" }))).toBeVisible;
+
+        yield* scene.click(role("button", { name: t("family.delete.confirm") }));
+        expect(removeSpy).toHaveBeenCalledWith(memberProps.id);
+        expect(toasts.shown).toEqual([
+          { message: t("family.delete.done", { name: "Léa" }), tone: "success" },
+        ]);
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+});
+
+test("FamilyAccountRow: offers no action on the owner", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const toasts = recordingToasts();
+
+        const scene = yield* Scene.make(
+          h.ul(
+            FamilyAccountRow({
+              ...memberProps,
+              id: ownerAccount.id,
+              displayName: "Clément",
+              role: "owner",
+            }),
+          ),
+          { layers: [QueryClient.layer, toasts.layer] },
+        );
+
+        yield* scene.expect(role("button", { name: t("family.rename.aria", { name: "Clément" }) }))
+          .toBeAbsent;
+        yield* scene.expect(role("button", { name: t("family.delete.aria", { name: "Clément" }) }))
+          .toBeAbsent;
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });

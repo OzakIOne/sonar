@@ -1,17 +1,14 @@
-import { Command, Subscription, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
-import { Effect, Schema, Stream } from "effect";
 import { createTranslator } from "@sonar/i18n";
+import { Effect, Schema } from "effect";
+import { h } from "sigil/dom";
+import { Event, Machine, State, useMachine } from "sigil/machine";
+import { component } from "sigil/render";
+import { computed, fromStream } from "sigil/signal";
+import { css } from "../design.ts";
+import { compactTrack, type PlayableTrack } from "../lib/compact-track.ts";
 import { offline, OfflineTrack, toOfflineError, type OfflineError } from "../lib/offline.ts";
 
 const t = createTranslator("fr");
-
-const DownloadButtonMessage = UiSchema.TaggedEnum({
-  ChangedDownload: { downloaded: Schema.Boolean },
-  ClickedToggle: {},
-  FailedDownload: {},
-  CompletedDownload: {},
-});
 
 export const toggleOffline = (options: {
   readonly track: typeof OfflineTrack.Type;
@@ -23,54 +20,81 @@ export const toggleOffline = (options: {
     catch: toOfflineError,
   });
 
-const ToggleDownload = Command.make(
-  "ToggleDownload",
-  { args: { track: OfflineTrack, remove: Schema.Boolean } },
-  ({ track, remove }) =>
-    toggleOffline({ track, remove }).pipe(
-      Effect.match({
-        onSuccess: DownloadButtonMessage.CompletedDownload,
-        onFailure: DownloadButtonMessage.FailedDownload,
-      }),
-    ),
-);
+export interface DownloadButtonProps {
+  readonly track: PlayableTrack;
+}
 
-export const DownloadButton = Html.component({
-  name: "DownloadButton",
-  props: Schema.Struct({ track: OfflineTrack }),
-  model: Schema.Struct({ downloaded: Schema.Boolean, failed: Schema.Boolean }),
-  message: DownloadButtonMessage,
-  restore: false,
-}).make({
-  init: () => ({ downloaded: false, failed: false }),
-  update: {
-    ChangedDownload: ($, { downloaded }) => $.evolve({ downloaded }),
-    ClickedToggle: ($) =>
-      $.evolve({ failed: false }).run(
-        ToggleDownload.make({ track: $.props.track, remove: $.model.downloaded }),
-      ),
-    CompletedDownload: ($) => $.evolve({ failed: false }),
-    FailedDownload: ($) => $.evolve({ failed: true }),
-  },
-  subscriptions: ({ props }) => [
-    Subscription.make("download", props.track.id, () =>
-      offline.entries().pipe(
-        Stream.map((entries) => entries.some((entry) => entry.trackId === props.track.id)),
-        Stream.changes,
-        Stream.map((downloaded) => DownloadButtonMessage.ChangedDownload({ downloaded })),
-      ),
-    ),
-  ],
-  view: (h, model) =>
-    h.button
-      .attr("type", "button")
-      .class("download")
-      .attr(
-        "aria-label",
-        t(model.downloaded ? "track.menu.removeOffline" : "track.menu.keepOffline"),
-      )
-      .attr("title", model.failed ? t("track.toast.offlineFailed") : undefined)
-      .disabled(h.isRunning(ToggleDownload))
-      .on("click", DownloadButtonMessage.ClickedToggle())
-      .children(model.failed ? "!" : model.downloaded ? "✓" : "⤓"),
+const DownloadState = State({
+  Idle: { failed: Schema.Boolean },
+  Running: {},
 });
+
+const DownloadEvent = Event({
+  Toggle: {},
+  $Completed: {},
+  $Failed: {},
+});
+
+const styles = {
+  btn: css.class({
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "controlSm",
+    height: "controlSm",
+    padding: "0",
+    borderRadius: "sm",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "borderSubtle",
+    backgroundColor: "transparent",
+    color: "fgMuted",
+    fontSize: "sm",
+    cursor: "pointer",
+    _hover: { backgroundColor: "surface2", color: "fg" },
+    _disabled: { opacity: 0.5, cursor: "not-allowed" },
+  }),
+};
+
+export const DownloadButton = component((props: DownloadButtonProps) =>
+  Effect.gen(function* () {
+    const entries = yield* fromStream(offline.entries(), offline.list());
+    const downloaded = computed(() => entries().some((entry) => entry.trackId === props.track.id));
+
+    const machine = Machine.make({
+      name: "download-button",
+      state: DownloadState,
+      event: DownloadEvent,
+      initial: () => DownloadState.Idle({ failed: false }),
+    })
+      .on(DownloadState.Idle, DownloadEvent.Toggle, () => DownloadState.Running)
+      .task(DownloadState.Running, () =>
+        toggleOffline({ track: compactTrack(props.track), remove: downloaded() }).pipe(
+          Effect.match({
+            onSuccess: () => DownloadEvent.$Completed,
+            onFailure: () => DownloadEvent.$Failed,
+          }),
+        ),
+      )
+      .on(DownloadState.Running, DownloadEvent.$Completed, () =>
+        DownloadState.Idle({ failed: false }),
+      )
+      .on(DownloadState.Running, DownloadEvent.$Failed, () => DownloadState.Idle({ failed: true }));
+
+    const handle = yield* useMachine(machine);
+    const failed = handle.select((state) => state._tag === "Idle" && state.failed);
+    const running = () => handle.matches("Running");
+
+    return h.button(
+      {
+        type: "button",
+        class: `download ${styles.btn}`,
+        "aria-label": () => t(downloaded() ? "track.menu.removeOffline" : "track.menu.keepOffline"),
+        title: () => (failed() ? t("track.toast.offlineFailed") : undefined),
+        disabled: running,
+        onClick: () => handle.send.Toggle(),
+      },
+      () => (failed() ? "!" : downloaded() ? "✓" : "⤓"),
+    );
+  }),
+);

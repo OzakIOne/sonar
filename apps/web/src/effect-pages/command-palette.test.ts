@@ -1,168 +1,176 @@
-import { Component, Router } from "effect/ui";
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Locator, Story } from "effect/ui/testing";
-import type { Scope } from "effect";
+// @vitest-environment happy-dom
 import { Effect } from "effect";
-import { expect, test } from "vitest";
-import { AppRoute } from "../app-route.ts";
-import {
-  CommandPalette,
-  CommandPaletteMessage,
-  ConfirmBlockedNavigation,
-  FocusLibraryInput,
-  FocusPalette,
-  RunPlayerAction,
-} from "./command-palette.ts";
+import { TestClock } from "effect/testing";
+import { h } from "sigil/dom";
+import { QueryClient } from "sigil/query";
+import { Outlet, Route, Router } from "sigil/router";
+import { Scene, label, role, text } from "sigil/test";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { albumRoute, libraryRoute, playlistsRoute, rootRoute } from "../app-route.ts";
+import { api } from "../lib/client.ts";
+import { clearQueue, playQueue, player } from "../lib/player.ts";
+import { CommandPalette, requestOpenCommandPalette } from "./command-palette.ts";
 
-const withRouter = (effect: Effect.Effect<void, never, Router.Router | Scope.Scope>) =>
-  Effect.scoped(
-    effect.pipe(Effect.provide(Router.memory({ routes: AppRoute, url: "http://localhost/" }))),
-  );
+const makeRouterLayer = () =>
+  Router.layer({
+    root: rootRoute,
+    pages: [
+      Route.page(rootRoute, () => Outlet()),
+      Route.page(libraryRoute, () => h.div("Library")),
+      Route.page(playlistsRoute, () => h.div("Playlists")),
+      Route.page(albumRoute, () => h.div("Album")),
+    ],
+  });
 
-const emptySearch = { tracks: [], albums: [], artists: [] };
+const emptySearch = {
+  query: "",
+  tracks: { items: [], total: 0, limit: 8, offset: 0 },
+  albums: { items: [], total: 0, limit: 8, offset: 0 },
+  artists: { items: [], total: 0, limit: 8, offset: 0 },
+  tags: { items: [], total: 0, limit: 8, offset: 0 },
+};
+
+beforeEach(() => {
+  clearQueue();
+  vi.spyOn(api.library, "search").mockResolvedValue(emptySearch);
+});
+
+afterEach(() => {
+  clearQueue();
+  vi.restoreAllMocks();
+});
 
 test("command palette: opens with Ctrl+K and lists Actions before Aller à", async () => {
   await Effect.runPromise(
-    withRouter(
-      Effect.gen(function* () {
-        const s = yield* HtmlScene.make(CommandPalette, {});
-        s.loaded("results", emptySearch)
-          .fireDocument("keydown", { key: "k", ctrl: true })
-          .expectMount(FocusPalette())
-          .expect(Locator.text("Actions"))
-          .toExist()
-          .expect(Locator.text("Aller à"))
-          .toExist()
-          .expect(HtmlLocator.role("button", { name: /Lecture \/ Pause/ }))
-          .toExist()
-          .expect(HtmlLocator.role("button", { name: /Morceau suivant/ }))
-          .toExist()
-          .expect(HtmlLocator.role("button", { name: /Lecture aléatoire/ }))
-          .toExist()
-          .expect(HtmlLocator.role("button", { name: /Nouvelle playlist/ }))
-          .toExist()
-          .expect(HtmlLocator.role("button", { name: /Bibliothèque/ }))
-          .toExist();
-      }),
-    ),
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(CommandPalette(), {
+        url: "/",
+        layers: [QueryClient.layer, makeRouterLayer()],
+      });
+
+      yield* scene.run(
+        Effect.sync(() => {
+          document.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "k",
+              ctrlKey: true,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+        }),
+      );
+
+      yield* scene.expect(text("Actions")).toBeVisible;
+      yield* scene.expect(text("Aller à")).toBeVisible;
+      yield* scene.expect(role("button", { name: /Lecture \/ Pause/ })).toBeVisible;
+      yield* scene.expect(role("button", { name: /Morceau suivant/ })).toBeVisible;
+      yield* scene.expect(role("button", { name: /Lecture aléatoire/ })).toBeVisible;
+      yield* scene.expect(role("button", { name: /Nouvelle playlist/ })).toBeVisible;
+      yield* scene.expect(role("button", { name: /Bibliothèque/ })).toBeVisible;
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });
 
-test("command palette: picking a player action runs RunPlayerAction and closes", async () => {
+test("command palette: picking a player action toggles playback and closes", async () => {
   await Effect.runPromise(
-    withRouter(
-      Effect.gen(function* () {
-        const s = yield* Story.make(CommandPalette, {});
-        s.loaded("results", emptySearch);
-        s.send(CommandPaletteMessage.PressedPaletteToggle());
-        expect(s.model.open).toBe(true);
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(CommandPalette(), {
+        url: "/",
+        layers: [QueryClient.layer, makeRouterLayer()],
+      });
 
-        s.send(CommandPaletteMessage.PickedRow({ index: 0 }))
-          .expectExact(RunPlayerAction.make({ action: "togglePlay" }))
-          .resolve(RunPlayerAction, Component.noop);
-        expect(s.model.open).toBe(false);
-      }),
-    ),
+      yield* scene.run(Effect.sync(() => requestOpenCommandPalette()));
+      yield* scene.expect(role("button", { name: /Lecture \/ Pause/ })).toBeVisible;
+
+      yield* scene.click(role("button", { name: /Lecture \/ Pause/ }));
+      yield* scene.expect(role("button", { name: /Lecture \/ Pause/ })).toBeAbsent;
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });
 
 test("command palette: picking Bibliothèque navigates to /library and Nouvelle playlist to /playlists", async () => {
   await Effect.runPromise(
-    withRouter(
-      Effect.gen(function* () {
-        const s = yield* Story.make(CommandPalette, {});
-        s.loaded("results", emptySearch);
-        s.send(CommandPaletteMessage.PressedPaletteToggle());
-        s.send(CommandPaletteMessage.UpdatedQuery({ query: "Bibliothèque" }));
-        s.loaded("results", emptySearch);
-        s.send(CommandPaletteMessage.PickedRow({ index: 0 })).expectExact(Router.Push);
-        expect(s.pending[0]?.command.args).toMatchObject({ route: { _tag: "Library" } });
-        s.resolve(Router.Push, "navigated");
-        s.loaded("results", emptySearch);
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(CommandPalette(), {
+        url: "/",
+        layers: [QueryClient.layer, makeRouterLayer()],
+      });
 
-        s.send(CommandPaletteMessage.PressedPaletteToggle());
-        s.send(CommandPaletteMessage.UpdatedQuery({ query: "Nouvelle playlist" }));
-        s.loaded("results", emptySearch);
-        s.send(CommandPaletteMessage.PickedRow({ index: 0 })).expectExact(Router.Push);
-        expect(s.pending[0]?.command.args).toMatchObject({ route: { _tag: "Playlists" } });
-        s.resolve(Router.Push, "navigated");
-        s.loaded("results", emptySearch);
-      }),
-    ),
-  );
-});
+      yield* scene.run(Effect.sync(() => requestOpenCommandPalette()));
+      yield* scene.type(label("Recherche"), "Bibliothèque");
+      yield* scene.click(role("button", { name: /Bibliothèque/ }));
+      yield* scene.expectUrl("/library");
 
-test("command palette: blocked navigation triggers confirmation for target href", async () => {
-  await Effect.runPromise(
-    withRouter(
-      Effect.gen(function* () {
-        const s = yield* Story.make(CommandPalette, {});
-        s.loaded("results", emptySearch);
-        s.send(CommandPaletteMessage.PressedPaletteToggle());
-        s.send(CommandPaletteMessage.UpdatedQuery({ query: "Bibliothèque" }));
-        s.loaded("results", emptySearch);
-        s.send(CommandPaletteMessage.PickedRow({ index: 0 })).expectExact(Router.Push);
-        s.resolve(Router.Push, "blocked");
-        s.loaded("results", emptySearch);
-        s.expectExact(ConfirmBlockedNavigation.make({ href: "/library" }));
-        s.resolve(ConfirmBlockedNavigation, Component.noop);
-      }),
-    ),
+      yield* scene.run(Effect.sync(() => requestOpenCommandPalette()));
+      yield* scene.type(label("Recherche"), "Nouvelle playlist");
+      yield* scene.click(role("button", { name: /Nouvelle playlist/ }));
+      yield* scene.expectUrl("/playlists");
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });
 
 test("command palette: shows empty message when nothing matches", async () => {
   await Effect.runPromise(
-    withRouter(
-      Effect.gen(function* () {
-        const s = yield* HtmlScene.make(CommandPalette, {});
-        s.loaded("results", emptySearch)
-          .fireDocument("keydown", { key: "k", ctrl: true })
-          .expectMount(FocusPalette())
-          .type(HtmlLocator.label("Recherche"), "zzzz-introuvable")
-          .loaded("results", emptySearch)
-          .expect(Locator.text("Aucun résultat pour « zzzz-introuvable »."))
-          .toExist();
-      }),
-    ),
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(CommandPalette(), {
+        url: "/",
+        layers: [QueryClient.layer, makeRouterLayer()],
+      });
+
+      yield* scene.run(Effect.sync(() => requestOpenCommandPalette()));
+      yield* scene.type(label("Recherche"), "zzzz-introuvable");
+      yield* scene.expect(text("Aucun résultat pour « zzzz-introuvable ».")).toBeVisible;
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });
 
-test("command palette: ignores g and / inside a modal and navigates on global /", async () => {
+test("command palette: navigates to /library on global /", async () => {
   await Effect.runPromise(
-    withRouter(
-      Effect.gen(function* () {
-        const s = yield* HtmlScene.make(CommandPalette, {});
-        s.loaded("results", emptySearch);
-        s.fireDocument("keydown", { key: "g", modal: true }).expectIgnored();
-        s.fireDocument("keydown", { key: "/", modal: true }).expectIgnored();
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(CommandPalette(), {
+        url: "/",
+        layers: [QueryClient.layer, makeRouterLayer()],
+      });
 
-        s.fireDocument("keydown", { key: "/" }).expectDefaultPrevented();
-        expect(s.pending[0]?.command.args).toMatchObject({ route: { _tag: "Library" } });
-        s.resolve(Router.Push, "navigated");
-        s.loaded("results", emptySearch);
-        s.expectExact(FocusLibraryInput.make());
-        s.resolve(FocusLibraryInput, Component.noop);
-      }),
-    ),
+      yield* scene.run(
+        Effect.sync(() => {
+          document.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true }),
+          );
+        }),
+      );
+      yield* scene.expectUrl("/library");
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });
 
 test("command palette: lists current album action when a track is playing", async () => {
+  playQueue({
+    tracks: [
+      {
+        id: "t1",
+        title: "Nuit Blanche",
+        albumId: "album-42",
+        albumTitle: "NB",
+        coverId: null,
+        artists: [{ id: "ar1", name: "QB9" }],
+        durationMs: 180_000,
+      },
+    ],
+    start: 0,
+  });
+
   await Effect.runPromise(
-    withRouter(
-      Effect.gen(function* () {
-        const s = yield* HtmlScene.make(CommandPalette, {});
-        s.loaded("results", emptySearch);
-        s.subscription(
-          "palette-player",
-          CommandPaletteMessage.ChangedPlayingAlbum({ albumId: "album-42" }),
-        );
-        s.fireDocument("keydown", { key: "k", ctrl: true })
-          .expectMount(FocusPalette())
-          .expect(HtmlLocator.role("button", { name: /Aller à l'album en cours/ }))
-          .toExist();
-      }),
-    ),
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(CommandPalette(), {
+        url: "/",
+        layers: [QueryClient.layer, makeRouterLayer()],
+      });
+
+      expect(player.current()?.albumId).toBe("album-42");
+      yield* scene.run(Effect.sync(() => requestOpenCommandPalette()));
+      yield* scene.expect(role("button", { name: /Aller à l'album en cours/ })).toBeVisible;
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });

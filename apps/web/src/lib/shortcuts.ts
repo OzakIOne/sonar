@@ -1,5 +1,29 @@
 import type { MessageKey } from "@sonar/i18n";
-import { AppRoute } from "../app-route.ts";
+import {
+  albumsRoute,
+  artistsRoute,
+  discoverRoute,
+  historyRoute,
+  homeRoute,
+  importsRoute,
+  libraryRoute,
+  offlineRoute,
+  playlistsRoute,
+  pluginsRoute,
+  queryRoute,
+  queueRoute,
+  releasesRoute,
+  settingsRoute,
+  tagsRoute,
+} from "../app-route.ts";
+
+export type GoRoute =
+  | typeof homeRoute
+  | typeof libraryRoute
+  | typeof albumsRoute
+  | typeof artistsRoute
+  | typeof tagsRoute
+  | typeof queryRoute;
 
 export const isApple = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
 
@@ -26,39 +50,39 @@ export interface Shortcut {
 interface GoShortcut {
   readonly key: string;
   readonly place: MessageKey;
-  readonly route: () => typeof AppRoute.Type;
+  readonly route: GoRoute;
   readonly paletteGoTo: boolean;
   readonly keywords?: ReadonlyArray<MessageKey>;
 }
 
 export const goShortcuts: ReadonlyArray<GoShortcut> = [
-  { key: "h", place: "nav.home", route: () => AppRoute.Home(), paletteGoTo: true },
+  { key: "h", place: "nav.home", route: homeRoute, paletteGoTo: true },
   {
     key: "l",
     place: "nav.library",
-    route: () => AppRoute.Library(),
+    route: libraryRoute,
     paletteGoTo: true,
     keywords: ["nav.tracks"],
   },
-  { key: "a", place: "nav.albums", route: () => AppRoute.Albums(), paletteGoTo: true },
-  { key: "r", place: "nav.artists", route: () => AppRoute.Artists(), paletteGoTo: true },
-  { key: "p", place: "nav.playlists", route: () => AppRoute.Playlists(), paletteGoTo: true },
-  { key: "t", place: "nav.tags", route: () => AppRoute.Tags(), paletteGoTo: true },
+  { key: "a", place: "nav.albums", route: albumsRoute, paletteGoTo: true },
+  { key: "r", place: "nav.artists", route: artistsRoute, paletteGoTo: true },
+  { key: "p", place: "nav.playlists", route: playlistsRoute, paletteGoTo: true },
+  { key: "t", place: "nav.tags", route: tagsRoute, paletteGoTo: true },
   {
     key: "q",
     place: "nav.query",
-    route: () => AppRoute.Query(),
+    route: queryRoute,
     paletteGoTo: true,
     keywords: ["nav.queries"],
   },
-  { key: "d", place: "nav.discover", route: () => AppRoute.Discover(), paletteGoTo: true },
-  { key: "n", place: "nav.releases", route: () => AppRoute.Releases(), paletteGoTo: true },
-  { key: "o", place: "nav.offline", route: () => AppRoute.Offline(), paletteGoTo: true },
-  { key: "f", place: "nav.queue", route: () => AppRoute.Queue(), paletteGoTo: false },
-  { key: "e", place: "nav.history", route: () => AppRoute.History(), paletteGoTo: true },
-  { key: "i", place: "nav.imports", route: () => AppRoute.Imports(), paletteGoTo: false },
-  { key: "x", place: "nav.plugins", route: () => AppRoute.Plugins(), paletteGoTo: false },
-  { key: "s", place: "nav.settings", route: () => AppRoute.Settings(), paletteGoTo: false },
+  { key: "d", place: "nav.discover", route: discoverRoute, paletteGoTo: true },
+  { key: "n", place: "nav.releases", route: releasesRoute, paletteGoTo: true },
+  { key: "o", place: "nav.offline", route: offlineRoute, paletteGoTo: true },
+  { key: "f", place: "nav.queue", route: queueRoute, paletteGoTo: false },
+  { key: "e", place: "nav.history", route: historyRoute, paletteGoTo: true },
+  { key: "i", place: "nav.imports", route: importsRoute, paletteGoTo: false },
+  { key: "x", place: "nav.plugins", route: pluginsRoute, paletteGoTo: false },
+  { key: "s", place: "nav.settings", route: settingsRoute, paletteGoTo: false },
 ];
 
 export const navigationShortcuts: ReadonlyArray<Shortcut> = [

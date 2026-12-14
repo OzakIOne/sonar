@@ -2,7 +2,6 @@ import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import {
   AUDIO_STALL_TIMEOUT_MS,
-  ConnectivityEvents,
   startConnectivityMachine,
   type ConnectivityReason,
   type ConnectivitySnapshot,
@@ -38,11 +37,10 @@ export interface ConnectivityMonitor {
 }
 
 const projectState = (snapshot: ConnectivitySnapshot): ConnectivityState => {
-  const node = snapshot.state;
-  if (node.path === "offline") {
-    return { online: false, epoch: node.value.epoch, reason: node.value.reason };
+  if (snapshot._tag === "offline") {
+    return { online: false, epoch: snapshot.epoch, reason: snapshot.reason };
   }
-  return { online: true, epoch: node.value.epoch, reason: "network" };
+  return { online: true, epoch: snapshot.epoch, reason: "network" };
 };
 
 const sameState = (a: ConnectivityState, b: ConnectivityState): boolean =>
@@ -59,7 +57,7 @@ export const createConnectivity = (deps?: ConnectivityDeps): ConnectivityMonitor
   });
 
   if (nav?.onLine === false) {
-    host.send(ConnectivityEvents.NetworkOffline());
+    host.send.NetworkOffline();
   }
 
   const stateAtom = Atom.make<ConnectivityState>(projectState(host.state())).pipe(Atom.keepAlive);
@@ -85,11 +83,11 @@ export const createConnectivity = (deps?: ConnectivityDeps): ConnectivityMonitor
   });
 
   const onOffline = (): void => {
-    host.send(ConnectivityEvents.NetworkOffline());
+    host.send.NetworkOffline();
   };
 
   const onOnline = (): void => {
-    host.send(ConnectivityEvents.NetworkOnline());
+    host.send.NetworkOnline();
   };
 
   win?.addEventListener("offline", onOffline);
@@ -106,16 +104,16 @@ export const createConnectivity = (deps?: ConnectivityDeps): ConnectivityMonitor
       };
     },
     reportAudioError: () => {
-      host.send(ConnectivityEvents.AudioError());
+      host.send.AudioError();
     },
     reportAudioStallStart: () => {
-      host.send(ConnectivityEvents.AudioStallStarted({ stallTimeoutMs }));
+      host.send.AudioStallStarted({ stallTimeoutMs });
     },
     cancelAudioStall: () => {
-      host.send(ConnectivityEvents.AudioStallCanceled());
+      host.send.AudioStallCanceled();
     },
     reportAudioProgress: () => {
-      host.send(ConnectivityEvents.AudioProgress());
+      host.send.AudioProgress();
     },
     dispose: () => {
       unsubHost();

@@ -26,6 +26,7 @@ const authChanges =
     : new BroadcastChannel("sonar-auth-changes");
 
 export const session = {
+  state: state.get,
   changes: state.changes(),
   isCurrent: (scope: { readonly userId: string; readonly version: number }) => {
     const current = state.get();

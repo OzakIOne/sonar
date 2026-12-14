@@ -1,5 +1,5 @@
-import { LocalMachine, Machine } from "@typeonce/effect-machine";
-import { Duration, Schema } from "effect";
+import { Schema } from "effect";
+import { Actor, Event, Machine, State } from "sigil/machine";
 
 export const AUDIO_STALL_TIMEOUT_MS = 3000;
 
@@ -9,30 +9,17 @@ export type ConnectivityReason = typeof ConnectivityReasonSchema.Type;
 export const OfflinePlaybackModeSchema = Schema.Literals(["none", "local", "paused", "looping"]);
 export type OfflinePlaybackMode = typeof OfflinePlaybackModeSchema.Type;
 
-export const ConnectivityRoot = Machine.state({
-  states: {
-    online: {
-      schema: Schema.TaggedStruct("online", {
-        epoch: Schema.Number,
-      }),
-    },
-    stalling: {
-      schema: Schema.TaggedStruct("stalling", {
-        epoch: Schema.Number,
-        stallTimeoutMs: Schema.Number,
-      }),
-    },
-    offline: {
-      schema: Schema.TaggedStruct("offline", {
-        epoch: Schema.Number,
-        reason: ConnectivityReasonSchema,
-        mode: OfflinePlaybackModeSchema,
-      }),
-    },
+export const ConnectivityState = State({
+  online: { epoch: Schema.Number },
+  stalling: { epoch: Schema.Number, stallTimeoutMs: Schema.Number },
+  offline: {
+    epoch: Schema.Number,
+    reason: ConnectivityReasonSchema,
+    mode: OfflinePlaybackModeSchema,
   },
 });
 
-export const ConnectivityEvents = Machine.events({
+export const ConnectivityEvents = Event({
   NetworkOffline: {},
   NetworkOnline: {},
   AudioError: {},
@@ -42,141 +29,95 @@ export const ConnectivityEvents = Machine.events({
   FailoverLocal: {},
   FailoverPaused: {},
   FailoverLooping: {},
+  $StallTimedOut: {},
 });
 
 export const ConnectivityMachine = Machine.make({
-  id: "Connectivity",
-  root: ConnectivityRoot,
-  events: ConnectivityEvents,
-  timers: {
-    stallTimeout: (ms: number) => Duration.millis(Math.max(1, ms)),
-  },
-}).handle({
-  initial: {
-    target: "online",
-    data: () => ({ _tag: "online", epoch: 1 }),
-  },
-  states: {
-    online: {
-      on: {
-        NetworkOffline: {
-          target: "offline",
-          data: ({ state }) => ({
-            _tag: "offline",
-            epoch: state.epoch + 1,
-            reason: "network",
-            mode: "none",
-          }),
-        },
-        AudioError: {
-          target: "offline",
-          data: ({ state }) => ({
-            _tag: "offline",
-            epoch: state.epoch + 1,
-            reason: "audio",
-            mode: "none",
-          }),
-        },
-        AudioStallStarted: {
-          target: "stalling",
-          data: ({ state, event }) => ({
-            _tag: "stalling",
-            epoch: state.epoch,
-            stallTimeoutMs: event.stallTimeoutMs,
-          }),
-        },
-      },
-    },
-    stalling: {
-      invoke: {
-        src: "stallTimeout",
-        input: ({ state }) => state.stallTimeoutMs,
-        onDone: {
-          target: "offline",
-          data: ({ state }) => ({
-            _tag: "offline",
-            epoch: state.epoch + 1,
-            reason: "audio",
-            mode: "none",
-          }),
-        },
-      },
-      on: {
-        AudioProgress: {
-          target: "online",
-          data: ({ state }) => ({ _tag: "online", epoch: state.epoch }),
-        },
-        AudioStallCanceled: {
-          target: "online",
-          data: ({ state }) => ({ _tag: "online", epoch: state.epoch }),
-        },
-        NetworkOffline: {
-          target: "offline",
-          data: ({ state }) => ({
-            _tag: "offline",
-            epoch: state.epoch + 1,
-            reason: "network",
-            mode: "none",
-          }),
-        },
-        AudioError: {
-          target: "offline",
-          data: ({ state }) => ({
-            _tag: "offline",
-            epoch: state.epoch + 1,
-            reason: "audio",
-            mode: "none",
-          }),
-        },
-      },
-    },
-    offline: {
-      on: {
-        NetworkOnline: {
-          target: "online",
-          data: ({ state }) => ({ _tag: "online", epoch: state.epoch + 1 }),
-        },
-        AudioProgress: {
-          target: "online",
-          data: ({ state }) => ({ _tag: "online", epoch: state.epoch + 1 }),
-        },
-        FailoverLocal: {
-          target: "offline",
-          data: ({ state }) => ({
-            _tag: "offline",
-            epoch: state.epoch,
-            reason: state.reason,
-            mode: "local",
-          }),
-        },
-        FailoverPaused: {
-          target: "offline",
-          data: ({ state }) => ({
-            _tag: "offline",
-            epoch: state.epoch,
-            reason: state.reason,
-            mode: "paused",
-          }),
-        },
-        FailoverLooping: {
-          target: "offline",
-          data: ({ state }) => ({
-            _tag: "offline",
-            epoch: state.epoch,
-            reason: state.reason,
-            mode: "looping",
-          }),
-        },
-      },
-    },
-  },
-});
+  name: "Connectivity",
+  state: ConnectivityState,
+  event: ConnectivityEvents,
+  initial: ConnectivityState.online({ epoch: 1 }),
+})
+  .on(ConnectivityState.online, ConnectivityEvents.NetworkOffline, ({ state }) =>
+    ConnectivityState.offline({
+      epoch: state.epoch + 1,
+      reason: "network",
+      mode: "none",
+    }),
+  )
+  .on(ConnectivityState.online, ConnectivityEvents.AudioError, ({ state }) =>
+    ConnectivityState.offline({
+      epoch: state.epoch + 1,
+      reason: "audio",
+      mode: "none",
+    }),
+  )
+  .on(ConnectivityState.online, ConnectivityEvents.AudioStallStarted, ({ state, event }) =>
+    ConnectivityState.stalling({
+      epoch: state.epoch,
+      stallTimeoutMs: event.stallTimeoutMs,
+    }),
+  )
+  .timeout(ConnectivityState.stalling, {
+    duration: (state) => Math.max(1, state.stallTimeoutMs),
+    event: ConnectivityEvents.$StallTimedOut,
+  })
+  .on(ConnectivityState.stalling, ConnectivityEvents.$StallTimedOut, ({ state }) =>
+    ConnectivityState.offline({
+      epoch: state.epoch + 1,
+      reason: "audio",
+      mode: "none",
+    }),
+  )
+  .on(ConnectivityState.stalling, ConnectivityEvents.AudioProgress, ({ state }) =>
+    ConnectivityState.online({ epoch: state.epoch }),
+  )
+  .on(ConnectivityState.stalling, ConnectivityEvents.AudioStallCanceled, ({ state }) =>
+    ConnectivityState.online({ epoch: state.epoch }),
+  )
+  .on(ConnectivityState.stalling, ConnectivityEvents.NetworkOffline, ({ state }) =>
+    ConnectivityState.offline({
+      epoch: state.epoch + 1,
+      reason: "network",
+      mode: "none",
+    }),
+  )
+  .on(ConnectivityState.stalling, ConnectivityEvents.AudioError, ({ state }) =>
+    ConnectivityState.offline({
+      epoch: state.epoch + 1,
+      reason: "audio",
+      mode: "none",
+    }),
+  )
+  .on(ConnectivityState.offline, ConnectivityEvents.NetworkOnline, ({ state }) =>
+    ConnectivityState.online({ epoch: state.epoch + 1 }),
+  )
+  .on(ConnectivityState.offline, ConnectivityEvents.AudioProgress, ({ state }) =>
+    ConnectivityState.online({ epoch: state.epoch + 1 }),
+  )
+  .on(ConnectivityState.offline, ConnectivityEvents.FailoverLocal, ({ state }) =>
+    ConnectivityState.offline({
+      epoch: state.epoch,
+      reason: state.reason,
+      mode: "local",
+    }),
+  )
+  .on(ConnectivityState.offline, ConnectivityEvents.FailoverPaused, ({ state }) =>
+    ConnectivityState.offline({
+      epoch: state.epoch,
+      reason: state.reason,
+      mode: "paused",
+    }),
+  )
+  .on(ConnectivityState.offline, ConnectivityEvents.FailoverLooping, ({ state }) =>
+    ConnectivityState.offline({
+      epoch: state.epoch,
+      reason: state.reason,
+      mode: "looping",
+    }),
+  );
 
-export type ConnectivitySnapshot = Machine.Machine.Snapshot<
-  Machine.Machine.States<typeof ConnectivityMachine>
->;
-export type ConnectivityEvent = Machine.Machine.EventInput<
-  Machine.Machine.Event<typeof ConnectivityMachine>
->;
+export type ConnectivitySnapshot = typeof ConnectivityState.Type;
+export type ConnectivityEvent = typeof ConnectivityEvents.Type;
 
-export const startConnectivityMachine = () => LocalMachine.start(ConnectivityMachine);
+export const startConnectivityMachine = () => Actor.make(ConnectivityMachine);

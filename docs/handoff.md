@@ -14,7 +14,7 @@ Point de reprise pour une session humaine ou un agent. Le produit est **utilisab
 | Tranche | État | Preuves |
 | --- | --- | --- |
 | S1 socle | fait | scan 10k 8,5 s / 0,5 s, API p95 15,8 ms, hardlink, stream Range/HEAD/304/416, transcode |
-| S2 client | livré | client statique Effect UI, clavier, axe et lecture hors-ligne couverte en production |
+| S2 client | livré | client statique Sigil, clavier, axe et lecture hors-ligne couverte en production |
 | S3 tags/playlists | fait | conformance : alias, parents, précédence, héritage, DSL, hybride, pins, gel |
 | S4 acquisition | local fait, providers bloqués | demande explicite, doublon, idempotence, cache éphémère, `503 provider_unavailable` |
 | S5 intégrations | fait sauf réseau | scrobble signé (faux serveur), import JSON, export CLI+HTTP, runbook |

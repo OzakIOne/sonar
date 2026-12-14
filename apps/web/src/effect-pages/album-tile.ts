@@ -1,14 +1,79 @@
-import { Component, Mount } from "effect/ui";
-import type { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Schema } from "effect";
+import { Predicate } from "effect";
+import { h } from "sigil/dom";
+import { component } from "sigil/render";
+import { type Accessor, watch } from "sigil/signal";
+import { albumRoute, artistRoute } from "../app-route.ts";
+import { css } from "../design.ts";
 import { countLabel } from "../lib/format.ts";
 import { CoverArt } from "./cover-art.ts";
 import { PlayIcon } from "./page-kit.ts";
 
 const t = createTranslator("fr");
 
-interface AlbumTileData {
+const styles = {
+  tile: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "2",
+    padding: "2",
+    borderRadius: "md",
+    transitionProperty: "background-color",
+    transitionDuration: "120ms",
+    _hover: { backgroundColor: "surface2" },
+  }),
+  selected: css.class({
+    backgroundColor: "surface2",
+    outlineWidth: "1px",
+    outlineStyle: "solid",
+    outlineColor: "focusRing",
+  }),
+  cover: css.class({
+    position: "relative",
+    aspectRatio: "1 / 1",
+    borderRadius: "sm",
+    overflow: "hidden",
+  }),
+  coverLink: css.class({
+    display: "block",
+    width: "full",
+    height: "full",
+  }),
+  play: css.class({
+    position: "absolute",
+    right: "2",
+    bottom: "2",
+    width: "controlMd",
+    height: "controlMd",
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: "full",
+    borderWidth: "0",
+    backgroundColor: "accent",
+    color: "accentFg",
+    cursor: "pointer",
+    boxShadow: "s1",
+    _hover: { backgroundColor: "accentHover" },
+  }),
+  title: css.class({
+    fontSize: "sm",
+    fontWeight: "medium",
+    color: "fg",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  }),
+  meta: css.class({
+    fontSize: "xs",
+    color: "fgMuted",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  }),
+};
+
+export interface AlbumTileData {
   readonly id: string;
   readonly title: string;
   readonly coverId: string | null;
@@ -16,7 +81,7 @@ interface AlbumTileData {
   readonly artists: ReadonlyArray<{ readonly name: string }>;
 }
 
-interface ArtistTileData {
+export interface ArtistTileData {
   readonly id: string;
   readonly name: string;
   readonly imageId?: string | null | undefined;
@@ -24,22 +89,12 @@ interface ArtistTileData {
   readonly trackCount?: number | undefined;
 }
 
-export const FocusTile = Mount.make(
-  "FocusTile",
-  { args: { index: Schema.Number } },
-  (node: HTMLAnchorElement) =>
-    Effect.sync(() => {
-      node.focus();
-      return Component.noop;
-    }),
-);
-
 export const albumCoverTransitionName = (albumId: string): string =>
   `album-cover-${albumId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
-export const albumHref = (albumId: string): string => `/albums/${encodeURIComponent(albumId)}`;
+export const albumHref = (albumId: string): string => albumRoute.href({ params: { albumId } });
 
-export const artistHref = (artistId: string): string => `/artists/${encodeURIComponent(artistId)}`;
+export const artistHref = (artistId: string): string => artistRoute.href({ params: { artistId } });
 
 const albumMeta = (album: AlbumTileData): string =>
   [album.artists.map((artist) => artist.name).join(" · "), album.year ?? undefined]
@@ -54,101 +109,144 @@ const artistMeta = (artist: ArtistTileData): string =>
     .filter((part) => part !== undefined)
     .join(" · ");
 
-export const AlbumTile = <Msg>(
-  h: Html.H<Msg>,
-  options: {
+const readBoolean = (value: boolean | Accessor<boolean> | undefined): boolean =>
+  Predicate.isFunction(value) ? value() : value === true;
+
+export const AlbumTile = component(
+  (props: {
     readonly album: AlbumTileData;
-    readonly onPlay: Msg;
-    readonly onContextMenu?: (pos: { readonly x: number; readonly y: number }) => Msg;
-    readonly selected?: boolean;
-    readonly meta?: string;
-    readonly index?: number;
-    readonly focus?: boolean;
-    readonly onFocus?: Msg;
-    readonly onFocusDone?: Msg;
-  },
-) => {
-  const href = albumHref(options.album.id);
-  const onFocusDone = options.onFocusDone;
-  const titleBase = h.a.class("tile-title").attr("href", href);
-  const titleWithFocus =
-    options.onFocus !== undefined ? titleBase.on("focus", options.onFocus) : titleBase;
-  const titleLink =
-    options.focus === true && onFocusDone !== undefined
-      ? titleWithFocus.onMount(
-          FocusTile({ index: options.index ?? 0 }).pipe(Mount.map(() => onFocusDone)),
-        )
-      : titleWithFocus;
+    readonly onPlay?: (() => void) | undefined;
+    readonly onContextMenu?:
+      | ((pos: { readonly x: number; readonly y: number }) => void)
+      | undefined;
+    readonly selected?: boolean | Accessor<boolean> | undefined;
+    readonly meta?: string | undefined;
+    readonly focus?: Accessor<boolean> | undefined;
+    readonly onFocus?: (() => void) | undefined;
+    readonly onFocusDone?: (() => void) | undefined;
+  }) => {
+    const href = albumHref(props.album.id);
+    let linkEl: HTMLAnchorElement | undefined;
 
-  const onContextMenu = options.onContextMenu;
-  const tileBase = h.div
-    .key(options.album.id)
-    .class("tile album-tile", options.selected === true && "selected");
-  const tileWithMenu =
-    onContextMenu === undefined
-      ? tileBase
-      : tileBase.on("contextmenu", ({ x, y }) => onContextMenu({ x, y }), { preventDefault: true });
+    if (props.focus !== undefined) {
+      const shouldFocus = props.focus;
+      watch(() => {
+        if (shouldFocus() && linkEl !== undefined) {
+          linkEl.focus();
+          props.onFocusDone?.();
+        }
+      });
+    }
 
-  return tileWithMenu.children(
-    h.div.class("tile-cover").children(
-      h.a
-        .class("tile-cover-link")
-        .attrs({ href, tabindex: "-1", "aria-hidden": "true" })
-        .children(
-          CoverArt(h, {
+    const onContextMenu = props.onContextMenu;
+    return h.div(
+      {
+        class: [
+          "tile",
+          "album-tile",
+          styles.tile,
+          () => readBoolean(props.selected) && "selected",
+          () => readBoolean(props.selected) && styles.selected,
+        ],
+        ...(onContextMenu === undefined
+          ? {}
+          : {
+              onContextMenu: (event: MouseEvent) => {
+                event.preventDefault();
+                onContextMenu({ x: event.clientX, y: event.clientY });
+              },
+            }),
+      },
+      h.div(
+        { class: `tile-cover ${styles.cover}` },
+        h.a(
+          {
+            class: `tile-cover-link ${styles.coverLink}`,
+            href,
+            tabindex: "-1",
+            "aria-hidden": "true",
+          },
+          CoverArt({
             kind: "album",
-            id: options.album.id,
-            coverId: options.album.coverId,
-            title: options.album.title,
+            id: props.album.id,
+            coverId: props.album.coverId,
+            title: props.album.title,
             size: "md",
           }),
         ),
-      h.button
-        .attr("type", "button")
-        .class("tile-play")
-        .attr("aria-label", t("albums.play", { title: options.album.title }))
-        .on("click", options.onPlay)
-        .children(PlayIcon(h)),
-    ),
-    titleLink.children(options.album.title),
-    h.small(options.meta ?? albumMeta(options.album)),
-  );
-};
-
-export const ArtistTile = <Msg>(
-  h: Html.H<Msg>,
-  options: {
-    readonly artist: ArtistTileData;
-    readonly selected?: boolean;
-    readonly index?: number;
-    readonly focus?: boolean;
-    readonly onFocus?: Msg;
-    readonly onFocusDone?: Msg;
+        props.onPlay === undefined
+          ? null
+          : h.button(
+              {
+                type: "button",
+                class: `tile-play ${styles.play}`,
+                "aria-label": t("albums.play", { title: props.album.title }),
+                onClick: props.onPlay,
+              },
+              PlayIcon(),
+            ),
+      ),
+      h.a(
+        {
+          class: `tile-title ${styles.title}`,
+          href,
+          ref: (el) => {
+            linkEl = el;
+          },
+          ...(props.onFocus === undefined ? {} : { onFocus: props.onFocus }),
+        },
+        props.album.title,
+      ),
+      h.small({ class: styles.meta }, props.meta ?? albumMeta(props.album)),
+    );
   },
-) => {
-  const onFocusDone = options.onFocusDone;
-  const base = h.a
-    .key(options.artist.id)
-    .class("tile artist-tile", options.selected === true && "selected")
-    .attr("href", artistHref(options.artist.id));
-  const withFocus = options.onFocus !== undefined ? base.on("focus", options.onFocus) : base;
-  const tile =
-    options.focus === true && onFocusDone !== undefined
-      ? withFocus.onMount(
-          FocusTile({ index: options.index ?? 0 }).pipe(Mount.map(() => onFocusDone)),
-        )
-      : withFocus;
+);
 
-  return tile.children(
-    CoverArt(h, {
-      kind: "artist",
-      id: options.artist.id,
-      coverId: options.artist.imageId ?? null,
-      title: options.artist.name,
-      size: "md",
-      shape: "round",
-    }),
-    h.span.class("tile-title").children(options.artist.name),
-    h.small(artistMeta(options.artist)),
-  );
-};
+export const ArtistTile = component(
+  (props: {
+    readonly artist: ArtistTileData;
+    readonly selected?: boolean | Accessor<boolean> | undefined;
+    readonly focus?: Accessor<boolean> | undefined;
+    readonly onFocus?: (() => void) | undefined;
+    readonly onFocusDone?: (() => void) | undefined;
+  }) => {
+    let linkEl: HTMLAnchorElement | undefined;
+
+    if (props.focus !== undefined) {
+      const shouldFocus = props.focus;
+      watch(() => {
+        if (shouldFocus() && linkEl !== undefined) {
+          linkEl.focus();
+          props.onFocusDone?.();
+        }
+      });
+    }
+
+    return h.a(
+      {
+        class: [
+          "tile",
+          "artist-tile",
+          styles.tile,
+          () => readBoolean(props.selected) && "selected",
+          () => readBoolean(props.selected) && styles.selected,
+        ],
+        href: artistHref(props.artist.id),
+        ref: (el) => {
+          linkEl = el;
+        },
+        ...(props.onFocus === undefined ? {} : { onFocus: props.onFocus }),
+      },
+      CoverArt({
+        kind: "artist",
+        id: props.artist.id,
+        coverId: props.artist.imageId ?? null,
+        title: props.artist.name,
+        size: "md",
+        shape: "round",
+      }),
+      h.span({ class: `tile-title ${styles.title}` }, props.artist.name),
+      h.small({ class: styles.meta }, artistMeta(props.artist)),
+    );
+  },
+);

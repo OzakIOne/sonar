@@ -1,19 +1,25 @@
-import type { Html } from "effect/ui/html";
+import { h } from "sigil/dom";
+import { component } from "sigil/render";
+import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 
 export type CoverKind = "album" | "artist" | "playlist";
 
-export interface CoverArtOptions {
-  readonly kind: CoverKind;
-  readonly id: string;
-  readonly coverId: string | null;
+export interface CoverArtProps {
+  readonly url?: string | null | undefined;
+  readonly kind?: CoverKind | undefined;
+  readonly id?: string | undefined;
+  readonly coverId?: string | null | undefined;
   readonly title: string;
-  readonly size: "sm" | "md" | "lg";
-  readonly shape?: "square" | "round";
-  readonly alt?: string;
-  readonly smart?: boolean;
-  readonly priority?: "high" | "eager" | "lazy";
+  readonly size?: "sm" | "md" | "lg" | undefined;
+  readonly rounded?: boolean | undefined;
+  readonly shape?: "square" | "round" | undefined;
+  readonly alt?: string | undefined;
+  readonly smart?: boolean | undefined;
+  readonly priority?: "high" | "eager" | "lazy" | undefined;
 }
+
+export type CoverArtOptions = CoverArtProps;
 
 export const coverHue = (seed: string): number => {
   let hash = 0x811c9dc5;
@@ -27,40 +33,89 @@ export const coverHue = (seed: string): number => {
 const initialOf = (title: string): string =>
   Array.from(title.trim())[0]?.toLocaleUpperCase("fr") ?? "♪";
 
-const COVER_DIMENSIONS: Record<CoverArtOptions["size"], string> = {
+const COVER_DIMENSIONS: Record<"sm" | "md" | "lg", string> = {
   sm: "40",
   md: "180",
   lg: "240",
 };
 
-export const CoverArt = <Msg>(h: Html.H<Msg>, options: CoverArtOptions) => {
-  const size = `cover--${options.size}`;
-  const round = options.shape === "round" && "cover--circle";
-  const hue = String(coverHue(`${options.kind}:${options.id}`));
-  if (options.coverId !== null) {
-    const priority = options.priority ?? "lazy";
-    const dimension = COVER_DIMENSIONS[options.size];
-    return h.img
-      .class("cover", size, round)
-      .style({ "--cover-hue": hue })
-      .attrs({
-        src: api.urls.cover(options.kind, options.coverId),
-        alt: options.alt ?? "",
-        width: dimension,
-        height: dimension,
-        loading: priority === "lazy" ? "lazy" : undefined,
-        fetchpriority: priority === "high" ? "high" : undefined,
-        decoding: "async",
-      });
-  }
-  const generated = h.div
-    .class("cover", size, round, "cover--generated")
-    .style({ "--cover-hue": hue })
-    .attrs({
-      "data-initial": initialOf(options.title),
-      "data-variant": options.smart === true ? "auto" : undefined,
-    });
-  return options.alt === undefined
-    ? generated.attr("aria-hidden", "true")
-    : generated.attrs({ role: "img", "aria-label": options.alt });
+const styles = {
+  cover: css.class({
+    display: "block",
+    objectFit: "cover",
+    borderRadius: "sm",
+    backgroundColor: "surface2",
+    flexShrink: 0,
+  }),
+  sm: css.class({ width: "40px", height: "40px" }),
+  md: css.class({ width: "full", aspectRatio: "1 / 1" }),
+  lg: css.class({ width: "240px", height: "240px" }),
+  circle: css.class({ borderRadius: "full" }),
+  generated: css.class({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontWeight: "semibold",
+    color: "fgMuted",
+    userSelect: "none",
+  }),
 };
+
+const sizeStyle = (size: "sm" | "md" | "lg"): string => {
+  switch (size) {
+    case "sm":
+      return styles.sm;
+    case "md":
+      return styles.md;
+    case "lg":
+      return styles.lg;
+  }
+};
+
+export const CoverArt = component((props: CoverArtProps) => {
+  const size = props.size ?? "md";
+  const isRound = props.rounded === true || props.shape === "round";
+  const src =
+    props.url !== undefined
+      ? props.url
+      : props.kind !== undefined && props.coverId !== undefined && props.coverId !== null
+        ? api.urls.cover(props.kind, props.coverId)
+        : null;
+  const seed =
+    props.kind !== undefined && props.id !== undefined ? `${props.kind}:${props.id}` : props.title;
+  const hue = String(coverHue(seed));
+  const classes: Array<string | false> = [
+    "cover",
+    `cover--${size}`,
+    styles.cover,
+    sizeStyle(size),
+    isRound ? `cover--circle ${styles.circle}` : false,
+  ];
+
+  if (src !== null && src !== "") {
+    const priority = props.priority ?? "lazy";
+    const dimension = COVER_DIMENSIONS[size];
+    return h.el("img", {
+      class: classes,
+      style: { "--cover-hue": hue },
+      src,
+      alt: props.alt ?? "",
+      width: dimension,
+      height: dimension,
+      ...(priority === "lazy" ? { loading: "lazy" } : {}),
+      ...(priority === "high" ? { fetchpriority: "high" } : {}),
+      decoding: "async",
+    });
+  }
+
+  const initial = initialOf(props.title);
+  return h.div({
+    class: [...classes, "cover--generated", styles.generated],
+    style: { "--cover-hue": hue },
+    "data-initial": initial,
+    ...(props.smart === true ? { "data-variant": "auto" } : {}),
+    ...(props.alt === undefined
+      ? { "aria-hidden": "true" }
+      : { role: "img", "aria-label": props.alt }),
+  });
+});

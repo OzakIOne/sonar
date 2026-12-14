@@ -1,14 +1,17 @@
-import { Command, Component, Query, Router, UiSchema } from "effect/ui";
-import { Html, HtmlSubscription } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Layer, Option, Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
-import { AppRoute } from "../app-route.ts";
+import { Effect, FiberSet, Option, Schema } from "effect";
+import { h } from "sigil/dom";
+import { Event, Machine, State, useMachine, valueMachine } from "sigil/machine";
+import { component, For, Show } from "sigil/render";
+import { Router } from "sigil/router";
+import { computed, onCleanup } from "sigil/signal";
+import { albumRoute, albumsRoute, discoverRoute } from "../app-route.ts";
+import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { countLabel } from "../lib/format.ts";
 import { hasInteractiveFocus, hasOpenDialog } from "../lib/shortcuts.ts";
 import { createTextMatcher } from "../lib/text-filter.ts";
-import { ShowToast } from "../lib/toast.ts";
+import { Toasts, showToast } from "../lib/toast.ts";
 import { AlbumTile } from "./album-tile.ts";
 import {
   EmptyState,
@@ -17,9 +20,10 @@ import {
   LoadMoreButton,
   PageHead,
   SkeletonTiles,
+  ui,
 } from "./page-kit.ts";
-import { PlayAlbum } from "./play-album.ts";
-import { ApiFailure, decodeFailure, fetchFailure } from "./queries.ts";
+import { playAlbum } from "./play-album.ts";
+import { ApiFailure, decodeInto, fetchFailure } from "./queries.ts";
 import { Album as AlbumSchema } from "./schemas.ts";
 
 const t = createTranslator("fr");
@@ -31,82 +35,104 @@ const AlbumSort = Schema.Literals(["title", "artist", "yearDesc", "tracksDesc"])
 type AlbumSort = typeof AlbumSort.Type;
 
 const albumsPageSize = 60;
-const albumsArgs = { sort: "title" };
+
+const styles = {
+  toolbar: css.class({
+    display: "flex",
+    alignItems: "center",
+    gap: "3",
+    flexWrap: "wrap",
+  }),
+};
 
 const parseAlbumSort = (raw: string): AlbumSort => {
   if (raw === "artist" || raw === "yearDesc" || raw === "tracksDesc") return raw;
   return "title";
 };
 
-class ListAlbums extends Query.InfiniteService<ListAlbums>()("catalogue/ListAlbums", {
-  args: { sort: Schema.String },
-  page: AlbumPage,
-  items: (page) => page.items,
-  key: (item) => item.id,
-  error: ApiFailure,
-  cursor: Schema.Number,
-  next: (lastPage, allPages) => {
-    const loaded = allPages.reduce((sum, page) => sum + page.items.length, 0);
-    return loaded < lastPage.total && lastPage.items.length > 0
-      ? Option.some(loaded)
-      : Option.none();
-  },
-  staleTime: "30 seconds",
-}) {
-  static readonly layer = this.toLayer(({ sort }, cursor) =>
-    fetchFailure(() =>
-      api.library.albums({
-        limit: albumsPageSize,
-        offset: Option.getOrElse(cursor, () => 0),
-        sort,
+const fetchAlbumPage = (offset: number) =>
+  fetchFailure(() =>
+    api.library.albums({
+      limit: albumsPageSize,
+      offset,
+      sort: "title",
+    }),
+  ).pipe(Effect.flatMap((page) => decodeInto(AlbumPage)({ items: page.items, total: page.total })));
+
+const AlbumsDataState = State({
+  Loading: {},
+  Failed: { error: ApiFailure },
+  Ready: { items: Schema.Array(AlbumSchema), total: Schema.Number },
+  LoadingMore: { items: Schema.Array(AlbumSchema), total: Schema.Number },
+});
+
+const AlbumsDataEvent = Event({
+  Retry: {},
+  LoadMore: {},
+  $Loaded: { items: Schema.Array(AlbumSchema), total: Schema.Number },
+  $Failed: { error: ApiFailure },
+  $LoadedMore: { items: Schema.Array(AlbumSchema), total: Schema.Number },
+  $FailedMore: {},
+});
+
+const appendUniqueAlbums = (
+  existing: ReadonlyArray<Album>,
+  incoming: ReadonlyArray<Album>,
+): ReadonlyArray<Album> => {
+  const seen = new Set(existing.map((album) => album.id));
+  const merged = [...existing];
+  for (const album of incoming) {
+    if (!seen.has(album.id)) {
+      seen.add(album.id);
+      merged.push(album);
+    }
+  }
+  return merged;
+};
+
+const albumsDataMachine = Machine.make({
+  name: "albums-data",
+  state: AlbumsDataState,
+  event: AlbumsDataEvent,
+  initial: AlbumsDataState.Loading,
+})
+  .on(AlbumsDataState.Loading, AlbumsDataEvent.$Loaded, ({ event }) =>
+    AlbumsDataState.Ready({ items: event.items, total: event.total }),
+  )
+  .on(AlbumsDataState.Loading, AlbumsDataEvent.$Failed, ({ event }) =>
+    AlbumsDataState.Failed({ error: event.error }),
+  )
+  .on(AlbumsDataState.Failed, AlbumsDataEvent.Retry, () => AlbumsDataState.Loading)
+  .on(AlbumsDataState.Ready, AlbumsDataEvent.LoadMore, ({ state }) =>
+    state.items.length < state.total
+      ? AlbumsDataState.LoadingMore({ items: state.items, total: state.total })
+      : state,
+  )
+  .on(AlbumsDataState.LoadingMore, AlbumsDataEvent.$LoadedMore, ({ state, event }) =>
+    AlbumsDataState.Ready({
+      items: appendUniqueAlbums(state.items, event.items),
+      total: event.total,
+    }),
+  )
+  .on(AlbumsDataState.LoadingMore, AlbumsDataEvent.$FailedMore, ({ state }) =>
+    AlbumsDataState.Ready({ items: state.items, total: state.total }),
+  )
+  .task(AlbumsDataState.Loading, () =>
+    fetchAlbumPage(0).pipe(
+      Effect.match({
+        onSuccess: ({ items, total }) => AlbumsDataEvent.$Loaded({ items, total }),
+        onFailure: (error) => AlbumsDataEvent.$Failed({ error }),
       }),
-    ).pipe(
-      Effect.flatMap((page) =>
-        Schema.decodeUnknownEffect(AlbumPage)({ items: page.items, total: page.total }),
-      ),
-      Effect.mapError(decodeFailure),
+    ),
+  )
+  .task(AlbumsDataState.LoadingMore, ({ state }) =>
+    fetchAlbumPage(state.items.length).pipe(
+      Effect.match({
+        onSuccess: ({ items, total }) => AlbumsDataEvent.$LoadedMore({ items, total }),
+        onFailure: () => AlbumsDataEvent.$FailedMore,
+      }),
     ),
   );
-}
-
-class RetryAlbums extends Command.Service<RetryAlbums>()("catalogue/RetryAlbums", {
-  args: {},
-  invalidates: () => [ListAlbums.entry(albumsArgs)],
-}) {
-  static readonly layer = this.toLayer(() => Effect.void);
-}
-
-const AlbumsPageMessage = UiSchema.TaggedEnum({
-  PressedNext: {},
-  PressedPrevious: {},
-  FocusedTile: { index: Schema.Number },
-  CompletedFocusTile: {},
-  PressedOpenSelected: {},
-  UpdatedFilter: { filter: Schema.String },
-  SelectedSort: { sort: AlbumSort },
-  ClickedPlayAlbum: { albumId: Schema.String, title: Schema.String },
-  FailedPlayAlbum: { title: Schema.String },
-  ClickedRetry: {},
-  ClickedLoadMore: {},
-});
-
-const AlbumsPageModel = Schema.Struct({
-  selected: Schema.Number,
-  focusRequested: Schema.Boolean,
-  filter: Schema.String,
-  sort: AlbumSort,
-});
-
-type AlbumsResult = AsyncResult.AsyncResult<Component.InfiniteData<typeof ListAlbums>, ApiFailure>;
-
-const albumsOf = (result: AlbumsResult): ReadonlyArray<Album> =>
-  AsyncResult.isSuccess(result) ? result.value.items : [];
-
-const albumsTotalOf = (result: AlbumsResult): number =>
-  AsyncResult.isSuccess(result) ? (result.value.pages[0]?.total ?? 0) : 0;
-
-const albumsMoreOf = (result: AlbumsResult): "End" | "Available" | "Loading" | "Failed" =>
-  AsyncResult.isSuccess(result) ? result.value.more._tag : "End";
 
 const frCollator = new Intl.Collator("fr", { sensitivity: "base" });
 
@@ -155,195 +181,246 @@ const visibleAlbumsOf = ({
   });
 };
 
-const AlbumsPageProps = Schema.Struct({
-  q: Schema.optional(Schema.String),
-  sort: Schema.optional(Schema.String),
-});
-
-const patchAlbumsSearch = (filter: string, sort: AlbumSort) => {
-  const q = filter.trim().length > 0 ? filter : undefined;
-  const sortParam = sort === "title" ? undefined : sort;
-  return Router.patchSearch(
-    AppRoute,
-    AppRoute.Albums({ search: { q, sort: sortParam } }),
-    { q, sort: sortParam },
-    { history: "replace" },
-  ).pipe(Command.asNoop);
+const isEditableTarget = (target: EventTarget | null): boolean => {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 };
 
-const AlbumsPageNoDeps = Html.component({
-  name: "AlbumsPage",
-  restore: (model) => ({ ...model, focusRequested: false }),
-  props: AlbumsPageProps,
-  model: AlbumsPageModel,
-  message: AlbumsPageMessage,
-  queries: {
-    albums: { query: ListAlbums, args: () => albumsArgs },
-  },
-}).make({
-  init: ($) => ({
-    selected: -1,
-    focusRequested: false,
-    filter: $.props.q ?? "",
-    sort: parseAlbumSort($.props.sort ?? ""),
-  }),
-  update: {
-    PressedNext: ($) => {
-      const total = visibleAlbumsOf({
-        albums: albumsOf($.queries.albums),
-        filter: $.model.filter,
-        sort: $.model.sort,
-      }).length;
-      if (total === 0) return $.model;
-      const selected = $.model.selected < 0 ? 0 : Math.min(total - 1, $.model.selected + 1);
-      return $.evolve({ selected, focusRequested: true });
-    },
-    PressedPrevious: ($) => {
-      const total = visibleAlbumsOf({
-        albums: albumsOf($.queries.albums),
-        filter: $.model.filter,
-        sort: $.model.sort,
-      }).length;
-      if (total === 0) return $.model;
-      const selected = $.model.selected < 0 ? total - 1 : Math.max(0, $.model.selected - 1);
-      return $.evolve({ selected, focusRequested: true });
-    },
-    FocusedTile: ($, { index }) => $.evolve({ selected: index }),
-    CompletedFocusTile: ($) => $.evolve({ focusRequested: false }),
-    PressedOpenSelected: ($) => {
-      const visible = visibleAlbumsOf({
-        albums: albumsOf($.queries.albums),
-        filter: $.model.filter,
-        sort: $.model.sort,
+export const AlbumsPage = component(
+  (props: { readonly q?: string | undefined; readonly sort?: string | undefined }) =>
+    Effect.gen(function* () {
+      const routerOpt = yield* Effect.serviceOption(Router);
+      const run = yield* FiberSet.makeRuntime<Toasts>();
+      const data = yield* useMachine(albumsDataMachine);
+
+      const uiMachine = valueMachine({
+        name: "albums-ui",
+        schema: Schema.Struct({
+          selected: Schema.Number,
+          focusRequested: Schema.Boolean,
+          filter: Schema.String,
+          sort: AlbumSort,
+        }),
+        initial: {
+          selected: -1,
+          focusRequested: false,
+          filter: props.q ?? "",
+          sort: parseAlbumSort(props.sort ?? ""),
+        },
+        events: {
+          UpdatedFilter: { filter: Schema.String },
+          SelectedSort: { sort: AlbumSort },
+          SelectIndex: { index: Schema.Number, focus: Schema.Boolean },
+          ClearFocusRequest: {},
+        },
+        on: {
+          UpdatedFilter: (state, { filter }) => ({
+            ...state,
+            filter,
+            selected: -1,
+            focusRequested: false,
+          }),
+          SelectedSort: (state, { sort }) => ({
+            ...state,
+            sort,
+            selected: -1,
+            focusRequested: false,
+          }),
+          SelectIndex: (state, { index, focus }) => ({
+            ...state,
+            selected: index,
+            focusRequested: focus,
+          }),
+          ClearFocusRequest: (state) => ({ ...state, focusRequested: false }),
+        },
       });
-      const album = visible[$.model.selected];
-      if (album === undefined) return $.model;
-      return $.run(
-        Router.push(AppRoute, AppRoute.Album({ params: { albumId: album.id } })).pipe(
-          Command.asNoop,
-        ),
+
+      const uiState = yield* useMachine(uiMachine);
+      const filter = uiState.select((s) => s.filter);
+      const sort = uiState.select((s) => s.sort);
+      const selected = uiState.select((s) => s.selected);
+      const focusRequested = uiState.select((s) => s.focusRequested);
+
+      const albums = computed<ReadonlyArray<Album>>(() => {
+        const s = data.state();
+        return s._tag === "Ready" || s._tag === "LoadingMore" ? s.items : [];
+      });
+      const total = computed(() => {
+        const s = data.state();
+        return s._tag === "Ready" || s._tag === "LoadingMore" ? s.total : 0;
+      });
+      const loadingMore = () => data.matches("LoadingMore");
+
+      const visible = computed(() =>
+        visibleAlbumsOf({
+          albums: albums(),
+          filter: filter(),
+          sort: sort(),
+        }),
       );
-    },
-    UpdatedFilter: ($, { filter }) =>
-      $.evolve({ filter, selected: -1, focusRequested: false }).run(
-        patchAlbumsSearch(filter, $.model.sort),
-      ),
-    SelectedSort: ($, { sort }) =>
-      $.evolve({ sort, selected: -1, focusRequested: false }).run(
-        patchAlbumsSearch($.model.filter, sort),
-      ),
-    ClickedPlayAlbum: ($, { albumId, title }) =>
-      $.run(
-        PlayAlbum.make({ albumId }).pipe(
-          Command.match({
-            onSuccess: () => Component.noop,
-            onFailure: () => AlbumsPageMessage.FailedPlayAlbum({ title }),
+
+      const patchSearch = (nextFilter: string, nextSort: AlbumSort) => {
+        if (Option.isNone(routerOpt)) return;
+        const q = nextFilter.trim().length > 0 ? nextFilter : undefined;
+        const sortParam = nextSort === "title" ? undefined : nextSort;
+        void run(
+          routerOpt.value.navigate(albumsRoute, {
+            search: {
+              ...(q !== undefined ? { q } : {}),
+              ...(sortParam !== undefined ? { sort: sortParam } : {}),
+            },
+            replace: true,
           }),
-        ),
-      ),
-    FailedPlayAlbum: ($, { title }) =>
-      $.run(ShowToast.make({ message: t("albums.playFailed", { title }), tone: "danger" })),
-    ClickedRetry: ($) => $.run(RetryAlbums.make({})),
-    ClickedLoadMore: ($) =>
-      albumsMoreOf($.queries.albums) === "Available" ? $.loadMore("albums") : $.reset("albums"),
-  },
-  subscriptions: ({ model }) => [
-    HtmlSubscription.onDocument(
-      "keydown",
-      ({ key, defaultPrevented, modal, editable, alt, ctrl, meta, repeat }) => {
-        if (defaultPrevented || modal || editable || alt || ctrl || meta || repeat)
-          return undefined;
-        if (hasOpenDialog()) return undefined;
-        if (key === "j" || key === "ArrowDown") return AlbumsPageMessage.PressedNext();
-        if (key === "k" || key === "ArrowUp") return AlbumsPageMessage.PressedPrevious();
-        if (key === "Enter" && model.selected >= 0 && !hasInteractiveFocus()) {
-          return AlbumsPageMessage.PressedOpenSelected();
-        }
-        return undefined;
-      },
-      { preventDefault: true },
-    ),
-  ],
-  view: (h, model) => {
-    const result = h.queries.albums;
-    const albums = albumsOf(result);
-    const visible = visibleAlbumsOf({ albums, filter: model.filter, sort: model.sort });
-    return h.section(
-      PageHead(h, {
-        title: t("albums.title"),
-        meta:
-          visible.length > 0 ? countLabel({ count: visible.length, noun: "albums" }) : undefined,
-      }),
-      albums.length > 0 &&
-        h.div.class("inline-form catalogue-toolbar").children(
-          h.input
-            .class("input")
-            .attrs({
-              type: "search",
-              placeholder: t("albums.filterPlaceholder"),
-              "aria-label": t("albums.filterPlaceholder"),
-            })
-            .value(model.filter)
-            .on("input", ({ value }) => AlbumsPageMessage.UpdatedFilter({ filter: value })),
-          h.select
-            .class("select")
-            .attr("aria-label", t("albums.sort.label"))
-            .value(model.sort)
-            .on("change", ({ value }) =>
-              AlbumsPageMessage.SelectedSort({ sort: parseAlbumSort(value) }),
-            )
-            .children(
-              h.option.attr("value", "title").children(t("albums.sort.title")),
-              h.option.attr("value", "artist").children(t("albums.sort.artist")),
-              h.option.attr("value", "yearDesc").children(t("albums.sort.yearDesc")),
-              h.option.attr("value", "tracksDesc").children(t("albums.sort.tracksDesc")),
+        );
+      };
+
+      const onPlayAlbum = (albumId: string, title: string) => {
+        void run(
+          playAlbum(albumId).pipe(
+            Effect.catch(() =>
+              showToast({ message: t("albums.playFailed", { title }), tone: "danger" }),
             ),
-        ),
-      AsyncResult.match(result, {
-        onInitial: () => SkeletonTiles(h),
-        onFailure: () =>
-          LoadError(h, {
-            message: t("albums.loadFailed"),
-            retry: AlbumsPageMessage.ClickedRetry(),
-          }),
-        onSuccess: () =>
-          albums.length === 0
-            ? EmptyState(h, {
-                title: t("albums.empty.title"),
-                text: t("albums.empty.text"),
-                action: LinkButton(h, { href: "/discover", label: t("albums.empty.cta") }),
-              })
-            : visible.length === 0
-              ? EmptyState(h, { text: t("albums.filterEmpty") })
-              : [
-                  h.div.class("grid album-grid").children(
-                    visible.map((album, position) =>
-                      AlbumTile(h, {
-                        album,
-                        index: position,
-                        selected: position === model.selected,
-                        focus: model.focusRequested && position === model.selected,
-                        onFocus: AlbumsPageMessage.FocusedTile({ index: position }),
-                        onFocusDone: AlbumsPageMessage.CompletedFocusTile(),
-                        onPlay: AlbumsPageMessage.ClickedPlayAlbum({
-                          albumId: album.id,
-                          title: album.title,
+          ),
+        );
+      };
+
+      if (globalThis.document !== undefined) {
+        const onKeyDown = (event: KeyboardEvent) => {
+          if (
+            event.defaultPrevented ||
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.repeat ||
+            isEditableTarget(event.target) ||
+            hasOpenDialog()
+          ) {
+            return;
+          }
+          const list = visible();
+          if (event.key === "j" || event.key === "ArrowDown") {
+            if (list.length === 0) return;
+            event.preventDefault();
+            const cur = selected();
+            const next = cur < 0 ? 0 : Math.min(list.length - 1, cur + 1);
+            uiState.send.SelectIndex({ index: next, focus: true });
+            return;
+          }
+          if (event.key === "k" || event.key === "ArrowUp") {
+            if (list.length === 0) return;
+            event.preventDefault();
+            const cur = selected();
+            const next = cur < 0 ? list.length - 1 : Math.max(0, cur - 1);
+            uiState.send.SelectIndex({ index: next, focus: true });
+            return;
+          }
+          if (event.key === "Enter" && selected() >= 0 && !hasInteractiveFocus()) {
+            const album = list[selected()];
+            if (album === undefined) return;
+            event.preventDefault();
+            if (Option.isSome(routerOpt)) {
+              void run(routerOpt.value.navigate(albumRoute, { params: { albumId: album.id } }));
+            }
+          }
+        };
+        globalThis.document.addEventListener("keydown", onKeyDown);
+        onCleanup(() => globalThis.document.removeEventListener("keydown", onKeyDown));
+      }
+
+      return h.section(
+        { class: ui.page },
+        PageHead({
+          title: t("albums.title"),
+          meta: () => {
+            const count = visible().length;
+            return count > 0 ? countLabel({ count, noun: "albums" }) : "";
+          },
+        }),
+        Show({
+          when: () => albums().length > 0,
+          children: () =>
+            h.div(
+              { class: `inline-form catalogue-toolbar ${styles.toolbar}` },
+              h.input({
+                class: `input ${ui.input}`,
+                type: "search",
+                placeholder: t("albums.filterPlaceholder"),
+                "aria-label": t("albums.filterPlaceholder"),
+                value: filter,
+                onInput: (event) => {
+                  const nextFilter = event.currentTarget.value;
+                  uiState.send.UpdatedFilter({ filter: nextFilter });
+                  patchSearch(nextFilter, sort());
+                },
+              }),
+              h.select(
+                {
+                  class: `select ${ui.select}`,
+                  "aria-label": t("albums.sort.label"),
+                  value: sort,
+                  onChange: (event) => {
+                    const nextSort = parseAlbumSort(event.currentTarget.value);
+                    uiState.send.SelectedSort({ sort: nextSort });
+                    patchSearch(filter(), nextSort);
+                  },
+                },
+                h.option({ value: "title" }, t("albums.sort.title")),
+                h.option({ value: "artist" }, t("albums.sort.artist")),
+                h.option({ value: "yearDesc" }, t("albums.sort.yearDesc")),
+                h.option({ value: "tracksDesc" }, t("albums.sort.tracksDesc")),
+              ),
+            ),
+        }),
+        Show({
+          when: () => data.matches("Loading"),
+          children: () => SkeletonTiles(),
+          fallback: Show({
+            when: () => data.matches("Failed"),
+            children: () =>
+              LoadError({
+                message: t("albums.loadFailed"),
+                onRetry: () => data.send.Retry(),
+              }),
+            fallback: Show({
+              when: () => albums().length === 0,
+              children: () =>
+                EmptyState({
+                  title: t("albums.empty.title"),
+                  text: t("albums.empty.text"),
+                  action: LinkButton({ href: discoverRoute.href(), label: t("albums.empty.cta") }),
+                }),
+              fallback: Show({
+                when: () => visible().length === 0,
+                children: () => EmptyState({ text: t("albums.filterEmpty") }),
+                fallback: [
+                  h.div(
+                    { class: `grid album-grid ${ui.grid}` },
+                    For({
+                      each: visible,
+                      key: (album) => album.id,
+                      children: (album, index) =>
+                        AlbumTile({
+                          album,
+                          selected: () => index() === selected(),
+                          focus: () => focusRequested() && index() === selected(),
+                          onFocus: () => uiState.send.SelectIndex({ index: index(), focus: false }),
+                          onFocusDone: () => uiState.send.ClearFocusRequest(),
+                          onPlay: () => onPlayAlbum(album.id, album.title),
                         }),
-                      }),
-                    ),
+                    }),
                   ),
-                  LoadMoreButton(h, {
-                    loaded: albums.length,
-                    total: albumsTotalOf(result),
-                    more: albumsMoreOf(result),
-                    onLoadMore: AlbumsPageMessage.ClickedLoadMore(),
+                  LoadMoreButton({
+                    loaded: () => albums().length,
+                    total,
+                    loading: loadingMore,
+                    onLoadMore: () => data.send.LoadMore(),
                   }),
                 ],
-      }),
-    );
-  },
-});
-
-export const AlbumsPage = AlbumsPageNoDeps.pipe(
-  Component.provide(Layer.mergeAll(ListAlbums.layer, RetryAlbums.layer, PlayAlbum.layer)),
+              }),
+            }),
+          }),
+        }),
+      );
+    }),
 );

@@ -1,43 +1,33 @@
-import { Toaster } from "effect/ui/kit";
 import { Effect, Ref, Stream } from "effect";
 import { expect, test } from "vitest";
 import { showToast, Toasts } from "./toast.ts";
 
-const run = <A>(effect: Effect.Effect<A, never, Toasts | Toaster>) =>
+const run = <A>(effect: Effect.Effect<A, never, Toasts>) =>
   Effect.runPromise(effect.pipe(Effect.provide(Toasts.layer)));
 
-test("a toast posts its message, tone and the 4 s timeout", async () => {
-  const requests = await run(
+test("a toast posts its message and tone", async () => {
+  const entries = await run(
     Effect.gen(function* () {
       yield* showToast({ message: "Playlist gelée", tone: "success" });
-      const toaster = yield* Toaster;
-      return yield* toaster.requests.pipe(Stream.take(1), Stream.runCollect);
+      const toasts = yield* Toasts;
+      return yield* toasts.entries.pipe(Stream.take(1), Stream.runCollect);
     }),
   );
-  expect(requests).toEqual([
-    {
-      _tag: "RequestedAdd",
-      toast: { id: "toast-1", title: "Playlist gelée", type: "success", timeout: 4000 },
-    },
+  expect(entries).toEqual([
+    [{ id: "toast-1", message: "Playlist gelée", tone: "success", actionLabel: undefined }],
   ]);
 });
 
-test("a fourth toast closes the oldest one", async () => {
-  const requests = await run(
+test("a fourth toast evicts the oldest one", async () => {
+  const entries = await run(
     Effect.gen(function* () {
       for (const message of ["un", "deux", "trois", "quatre"]) yield* showToast({ message });
-      const toaster = yield* Toaster;
-      return yield* toaster.requests.pipe(Stream.take(5), Stream.runCollect);
+      const toasts = yield* Toasts;
+      return yield* toasts.entries.pipe(Stream.take(1), Stream.runCollect);
     }),
   );
-  expect(requests.map((request) => request._tag)).toEqual([
-    "RequestedAdd",
-    "RequestedAdd",
-    "RequestedAdd",
-    "RequestedAdd",
-    "RequestedClose",
-  ]);
-  expect(requests[4]).toEqual({ _tag: "RequestedClose", id: "toast-1" });
+  const current = entries[0] ?? [];
+  expect(current.map((entry) => entry.id)).toEqual(["toast-4", "toast-3", "toast-2"]);
 });
 
 test("the action runs once, closes its toast and leaves the label list", async () => {
@@ -53,16 +43,12 @@ test("the action runs once, closes its toast and leaves the label list", async (
       yield* toasts.runAction(id);
       yield* toasts.runAction(id);
       const after = yield* toasts.actionLabels.pipe(Stream.take(1), Stream.runCollect);
-      const toaster = yield* Toaster;
-      const requests = yield* toaster.requests.pipe(Stream.take(3), Stream.runCollect);
-      return { before, after, undone: yield* Ref.get(undone), requests };
+      const remaining = yield* toasts.entries.pipe(Stream.take(1), Stream.runCollect);
+      return { before, after, undone: yield* Ref.get(undone), remaining };
     }),
   );
   expect(result.before).toEqual([[{ id: "toast-1", label: "Annuler" }]]);
   expect(result.after).toEqual([[]]);
   expect(result.undone).toBe(1);
-  expect(result.requests.slice(1)).toEqual([
-    { _tag: "RequestedClose", id: "toast-1" },
-    { _tag: "RequestedClose", id: "toast-1" },
-  ]);
+  expect(result.remaining).toEqual([[]]);
 });

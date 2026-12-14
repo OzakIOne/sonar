@@ -12,25 +12,25 @@ import {
   type PluginHostShape,
 } from "@sonar/server-effect/testing";
 import {
-  App,
-  AppRoute,
   bootstrapSession,
   flushQueueSave,
+  makeAppRouterLayer,
   notifyAuthBroadcast,
+  QueryClient,
   reloadWebRuntime,
+  Router,
+  RouterView,
+  Scene,
+  SceneError,
   toastsLayer,
+  Window,
 } from "@sonar/web/testing";
-import { Deferred, Effect, Exit, Layer, Schema, Scope } from "effect";
+import { Deferred, Effect, Exit, Schema, Scope } from "effect";
 import { SqlClient } from "effect/sql";
-import { Router } from "effect/ui";
-import {
-  HtmlLocator,
-  HtmlPlay,
-  TestGlobalEvents,
-  TestHtmlHost,
-  TestMediaQueries,
-} from "effect/ui/html/testing";
-import { Locator, TestHost } from "effect/ui/testing";
+import { TestClock } from "effect/testing";
+import { HtmlLocator } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
+import { makeSigilPlay, type SonarAppPlay } from "./sigil-play.ts";
 
 export const OWNER_CREDENTIALS = {
   username: "owner",
@@ -688,14 +688,15 @@ const yieldTick = (): Promise<void> =>
     setTimeout(resolve, 5);
   });
 
-const makeAppPlay = () => HtmlPlay.make(App, Router.props(AppRoute));
-export type SonarAppPlay = Effect.Success<ReturnType<typeof makeAppPlay>>;
+export type { SonarAppPlay } from "./sigil-play.ts";
+
+export interface SonarRouterView {
+  readonly location: () => { readonly url: string };
+}
 
 export interface AppSession {
   readonly play: () => SonarAppPlay;
-  readonly router: () => Router.Router;
-  readonly globalEvents: () => TestGlobalEvents.TestGlobalEvents;
-  readonly mediaQueries: () => TestMediaQueries.TestMediaQueries;
+  readonly router: () => SonarRouterView;
   readonly jar: CookieJarFetch;
   readonly storage: MemoryStorage;
   readonly audio: FakeAudioController;
@@ -851,6 +852,108 @@ const installGlobals = (options: {
   };
 };
 
+const domGlobalNames = [
+  "window",
+  "document",
+  "location",
+  "Node",
+  "Element",
+  "HTMLElement",
+  "HTMLInputElement",
+  "HTMLTextAreaElement",
+  "HTMLSelectElement",
+  "HTMLButtonElement",
+  "HTMLOptionElement",
+  "HTMLOptGroupElement",
+  "HTMLFormElement",
+  "HTMLFieldSetElement",
+  "HTMLDialogElement",
+  "HTMLDetailsElement",
+  "HTMLAnchorElement",
+  "HTMLMediaElement",
+  "HTMLAudioElement",
+  "HTMLVideoElement",
+  "HTMLImageElement",
+  "HTMLCanvasElement",
+  "Text",
+  "Comment",
+  "DocumentFragment",
+  "Document",
+  "NodeList",
+  "HTMLCollection",
+  "SVGElement",
+  "Event",
+  "CustomEvent",
+  "KeyboardEvent",
+  "InputEvent",
+  "MouseEvent",
+  "PointerEvent",
+  "DragEvent",
+  "FocusEvent",
+  "SubmitEvent",
+  "ErrorEvent",
+  "MutationObserver",
+  "DOMRect",
+  "getComputedStyle",
+  "requestAnimationFrame",
+  "cancelAnimationFrame",
+  "ResizeObserver",
+] as const;
+
+interface InstalledDomGlobals {
+  readonly restore: () => void;
+}
+
+let activeDomGlobals: InstalledDomGlobals | null = null;
+let domRefCount = 0;
+
+const installDomGlobals = (): InstalledDomGlobals => {
+  if (activeDomGlobals !== null) return activeDomGlobals;
+  const window = new Window({ url: "http://localhost:3000/" });
+  const previous = new Map<string, PropertyDescriptor | undefined>();
+  for (const name of domGlobalNames) {
+    previous.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+    const value =
+      name === "window"
+        ? window
+        : name === "document"
+          ? window.document
+          : name === "location"
+            ? window.location
+            : Reflect.get(window, name);
+    if (value !== undefined) {
+      Object.defineProperty(globalThis, name, {
+        configurable: true,
+        writable: true,
+        value,
+      });
+    }
+  }
+  const installed: InstalledDomGlobals = {
+    restore: () => {
+      for (const [name, descriptor] of previous) {
+        if (descriptor === undefined) Reflect.deleteProperty(globalThis, name);
+        else Object.defineProperty(globalThis, name, descriptor);
+      }
+    },
+  };
+  activeDomGlobals = installed;
+  return installed;
+};
+
+const acquireDomGlobals = (): void => {
+  domRefCount += 1;
+  installDomGlobals();
+};
+
+const releaseDomGlobals = (): void => {
+  domRefCount = Math.max(0, domRefCount - 1);
+  if (domRefCount === 0 && activeDomGlobals !== null) {
+    activeDomGlobals.restore();
+    activeDomGlobals = null;
+  }
+};
+
 export const mountSonarApp = async (
   backend: SonarBackend,
   options: {
@@ -877,47 +980,45 @@ export const mountSonarApp = async (
 
   let currentScope: Scope.Closeable | null = null;
   let currentPlay: SonarAppPlay | null = null;
-  let currentRouter: Router.Router | null = null;
-  let currentGlobalEvents: TestGlobalEvents.TestGlobalEvents | null = null;
-  let currentMediaQueries: TestMediaQueries.TestMediaQueries | null = null;
-  let currentSettle: Effect.Effect<void, Effect.Error<typeof TestHost.settle>> = Effect.void;
+  let currentRouter: SonarRouterView | null = null;
+  let currentSettle: Effect.Effect<void, SceneError> = Effect.void;
+  let currentNavigate: ((href: string) => Effect.Effect<void, SceneError>) | null = null;
 
   const mountAt = async (url: string): Promise<void> => {
+    acquireDomGlobals();
     await reloadWebRuntime();
     void bootstrapSession();
 
     const scope = Effect.runSync(Scope.make());
-    const layer = Layer.mergeAll(
-      Router.memory({ routes: AppRoute, url }),
-      toastsLayer,
-      TestHost.layer(),
-      TestHtmlHost.layer(),
-      TestGlobalEvents.layer,
-      TestMediaQueries.layer,
-    );
-
     const built = await Effect.runPromise(
       Effect.gen(function* () {
-        const play = yield* makeAppPlay();
-        const router = yield* Router.Router;
-        const globalEvents = yield* TestGlobalEvents.TestGlobalEvents;
-        const mediaQueries = yield* TestMediaQueries.TestMediaQueries;
-        const host = yield* TestHost.TestHost;
-        yield* TestHost.settle;
-        const settleEffect = TestHost.settle.pipe(
-          Effect.provideService(TestHost.TestHost, host),
-          Effect.asVoid,
-        );
-        return { play, router, globalEvents, mediaQueries, settle: settleEffect };
-      }).pipe(Effect.provide(layer), Scope.provide(scope)),
+        yield* TestClock.setTime(Date.now());
+        const scene = yield* Scene.make(RouterView(), {
+          url,
+          layers: [QueryClient.layer, toastsLayer, makeAppRouterLayer()],
+        });
+        const router = yield* scene.run(Router.use((value) => Effect.succeed(value)));
+        const routerView: SonarRouterView = {
+          location: () => {
+            const location = router.location();
+            return { url: `${location.pathname}${location.search}${location.hash}` };
+          },
+        };
+        const play = makeSigilPlay(scene);
+        return {
+          play,
+          router: routerView,
+          settle: play.expectIgnored(),
+          navigate: (href: string) => scene.navigate(href).pipe(Effect.asVoid),
+        };
+      }).pipe(Scope.provide(scope), Effect.provide(TestClock.layer())),
     );
 
     currentScope = scope;
     currentPlay = built.play;
     currentRouter = built.router;
-    currentGlobalEvents = built.globalEvents;
-    currentMediaQueries = built.mediaQueries;
     currentSettle = built.settle;
+    currentNavigate = built.navigate;
   };
 
   const unmount = async (): Promise<void> => {
@@ -925,6 +1026,10 @@ export const mountSonarApp = async (
       await Effect.runPromise(Scope.close(currentScope, Exit.void));
       currentScope = null;
     }
+    currentPlay = null;
+    currentRouter = null;
+    currentSettle = Effect.void;
+    currentNavigate = null;
   };
 
   await mountAt(options.url ?? "/login");
@@ -964,7 +1069,8 @@ export const mountSonarApp = async (
   };
 
   const goto = async (url: string): Promise<void> => {
-    await Effect.runPromise(getRouter().navigate(url));
+    if (currentNavigate === null) throw new Error("App not mounted");
+    await Effect.runPromise(currentNavigate(url));
     await settle();
   };
 
@@ -1007,19 +1113,12 @@ export const mountSonarApp = async (
     await unmount();
     await reloadWebRuntime();
     restoreGlobals();
+    releaseDomGlobals();
   };
 
   return {
     play: getPlay,
     router: getRouter,
-    globalEvents: () => {
-      if (currentGlobalEvents === null) throw new Error("App not mounted");
-      return currentGlobalEvents;
-    },
-    mediaQueries: () => {
-      if (currentMediaQueries === null) throw new Error("App not mounted");
-      return currentMediaQueries;
-    },
     jar,
     storage,
     audio,

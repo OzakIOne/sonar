@@ -1,15 +1,17 @@
-import { Component, Router } from "effect/ui";
-import { Story } from "effect/ui/testing";
+// @vitest-environment happy-dom
 import { Effect } from "effect";
-import { expect, test } from "vitest";
-import { ShowToast } from "../lib/toast.ts";
-import {
-  AddToPlaylist,
-  CreatePlaylistWith,
-  PlaylistPicker,
-  PlaylistPickerMessage,
-} from "./playlist-picker.ts";
-import { Playlist } from "./schemas.ts";
+import { TestClock } from "effect/testing";
+import { h } from "sigil/dom";
+import { QueryClient } from "sigil/query";
+import { Outlet, Route, Router, RouterView } from "sigil/router";
+import { label, role, Scene, text } from "sigil/test";
+import { afterEach, expect, test, vi } from "vitest";
+import { homeRoute, playlistRoute, rootRoute } from "../app-route.ts";
+import { api } from "../lib/client.ts";
+import { toastsLayer } from "../lib/toast.ts";
+import { PlaylistPicker } from "./playlist-picker.ts";
+import type { Playlist, Track } from "./schemas.ts";
+import { ToastRegion } from "./toast-region.ts";
 
 const manualPlaylist: typeof Playlist.Type = {
   id: "pl-manual",
@@ -27,6 +29,34 @@ const manualPlaylist: typeof Playlist.Type = {
   sortHint: "manual",
 };
 
+const pickedTrack: typeof Track.Type = {
+  id: "tr1",
+  title: "Pluie",
+  albumId: "a1",
+  albumTitle: "Album",
+  coverId: null,
+  artists: [{ id: "ar1", name: "QB9" }],
+  trackNo: 1,
+  discNo: null,
+  durationMs: 180_000,
+  addedAt: "",
+  releaseDate: null,
+  isrc: null,
+  mbid: null,
+  path: "/x",
+  format: "flac",
+  bitRate: null,
+  sampleRate: null,
+  channels: null,
+  sizeBytes: 1,
+  explicit: false,
+  favorite: false,
+  playCount: 0,
+  lastPlayedAt: null,
+  tags: [],
+  version: null,
+};
+
 const autoPlaylist: typeof Playlist.Type = {
   ...manualPlaylist,
   id: "pl-auto",
@@ -35,85 +65,163 @@ const autoPlaylist: typeof Playlist.Type = {
   rule: "genre:chill",
 };
 
-const openPicker = { trackId: "tr1", title: "Pluie", open: true };
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const makeRouterLayer = (picker: ReturnType<typeof PlaylistPicker>) =>
+  Router.layer({
+    root: rootRoute,
+    pages: [
+      Route.page(rootRoute, () => h.div(Outlet(), ToastRegion())),
+      Route.page(homeRoute, () => picker),
+      Route.page(playlistRoute, (match) => h.p(() => `Playlist ${match.params.playlistId}`)),
+    ],
+  });
 
 test("playlist picker adds manually to a manual playlist and pins into a rule playlist", async () => {
+  vi.spyOn(api.playlists, "list").mockResolvedValue({
+    items: [manualPlaylist, autoPlaylist],
+    total: 2,
+    limit: 50,
+    offset: 0,
+  });
+  const addSpy = vi.spyOn(api.playlists, "addItem").mockResolvedValue({
+    trackId: "tr1",
+    position: 0,
+    origin: "manual",
+    addedAt: "",
+    addedBy: null,
+    track: pickedTrack,
+  });
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* Story.make(PlaylistPicker, openPicker);
-        s.loaded("playlists", { items: [manualPlaylist, autoPlaylist] });
-
-        s.send(PlaylistPickerMessage.PickedPlaylist({ playlistId: "pl-manual" }))
-          .emitted({ _tag: "Closed" })
-          .expectExact(AddToPlaylist);
-        expect(s.pending[0]?.command.args).toEqual({
-          playlistId: "pl-manual",
-          name: "Trajet",
-          trackId: "tr1",
-          origin: "manual",
+        let closed = 0;
+        const scene = yield* Scene.make(RouterView(), {
+          url: "/",
+          layers: [
+            toastsLayer,
+            QueryClient.layer,
+            makeRouterLayer(
+              PlaylistPicker({
+                trackId: "tr1",
+                title: "Pluie",
+                open: true,
+                onClose: () => {
+                  closed += 1;
+                },
+              }),
+            ),
+          ],
         });
-        s.resolve(
-          AddToPlaylist,
-          PlaylistPickerMessage.CompletedAction({
-            message: "Ajouté à « Trajet »",
-            tone: "success",
-          }),
-        ).expectExact(ShowToast);
-        s.resolve(ShowToast, Component.noop);
 
-        s.send(PlaylistPickerMessage.PickedPlaylist({ playlistId: "pl-auto" }))
-          .emitted({ _tag: "Closed" })
-          .expectExact(AddToPlaylist);
-        expect(s.pending[0]?.command.args).toMatchObject({ playlistId: "pl-auto", origin: "pin" });
-        s.resolve(
-          AddToPlaylist,
-          PlaylistPickerMessage.CompletedAction({ message: "Échec", tone: "danger" }),
-        ).expectExact(ShowToast);
-        s.resolve(ShowToast, Component.noop).expectNone();
+        yield* scene.click(role("button", { name: "Trajet" }));
+        expect(addSpy).toHaveBeenCalledWith("pl-manual", { trackId: "tr1", origin: "manual" });
+        yield* scene.expect(text("Ajouté à « Trajet »")).toBeVisible;
+        expect(closed).toBe(1);
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+
+  addSpy.mockClear();
+  addSpy.mockRejectedValueOnce(new Error("boom"));
+
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const scene = yield* Scene.make(RouterView(), {
+          url: "/",
+          layers: [
+            toastsLayer,
+            QueryClient.layer,
+            makeRouterLayer(PlaylistPicker({ trackId: "tr1", title: "Pluie", open: true })),
+          ],
+        });
+
+        yield* scene.click(role("button", { name: "Soirée" }));
+        expect(addSpy).toHaveBeenCalledWith("pl-auto", { trackId: "tr1", origin: "pin" });
+        yield* scene.expect(text("Impossible d'ajouter à « Soirée »")).toBeVisible;
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
 test("playlist picker creates a playlist with the track and opens it", async () => {
+  vi.spyOn(api.playlists, "list").mockResolvedValue({
+    items: [],
+    total: 0,
+    limit: 50,
+    offset: 0,
+  });
+  const createSpy = vi.spyOn(api.playlists, "create").mockResolvedValue({
+    ...manualPlaylist,
+    id: "pl-new",
+    name: "Route de nuit",
+  });
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* Story.make(PlaylistPicker, openPicker);
-        s.loaded("playlists", { items: [] });
-
-        s.send(PlaylistPickerMessage.UpdatedNewPlaylistName({ name: "  Route de nuit " }));
-        s.send(PlaylistPickerMessage.SubmittedNewPlaylist())
-          .emitted({ _tag: "Closed" })
-          .expectExact(CreatePlaylistWith);
-        expect(s.pending[0]?.command.args).toEqual({ name: "Route de nuit", trackId: "tr1" });
-        expect(s.model.newPlaylistName).toBe("");
-        s.resolve(
-          CreatePlaylistWith,
-          PlaylistPickerMessage.CreatedPlaylist({ playlistId: "pl-new", name: "Route de nuit" }),
-        );
-        s.expectExact(ShowToast, Router.Push);
-        expect(s.pending[1]?.command.args).toMatchObject({
-          route: { _tag: "Playlist", params: { playlistId: "pl-new" } },
+        const scene = yield* Scene.make(RouterView(), {
+          url: "/",
+          layers: [
+            toastsLayer,
+            QueryClient.layer,
+            makeRouterLayer(PlaylistPicker({ trackId: "tr1", title: "Pluie", open: true })),
+          ],
         });
-        s.resolve(ShowToast, Component.noop).resolve(Router.Push, "navigated").expectNone();
+
+        yield* scene.type(label("Nouvelle playlist"), "  Route de nuit ");
+        yield* scene.click(role("button", { name: "Nouvelle playlist" }));
+
+        expect(createSpy).toHaveBeenCalledWith({
+          name: "Route de nuit",
+          mode: "manual",
+          items: [{ trackId: "tr1", origin: "manual" }],
+        });
+        yield* scene.expectUrl("/playlists/pl-new");
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
 test("playlist picker closes without side effect and ignores picks without a track", async () => {
+  vi.spyOn(api.playlists, "list").mockResolvedValue({
+    items: [manualPlaylist],
+    total: 1,
+    limit: 50,
+    offset: 0,
+  });
+  const addSpy = vi.spyOn(api.playlists, "addItem");
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* Story.make(PlaylistPicker, { trackId: "", title: "", open: true });
-        s.loaded("playlists", { items: [manualPlaylist] });
-        s.send(PlaylistPickerMessage.PickedPlaylist({ playlistId: "pl-manual" }))
-          .emitted({ _tag: "Closed" })
-          .expectNone();
-        s.send(PlaylistPickerMessage.RequestedClose()).emitted({ _tag: "Closed" }).expectNone();
+        let closed = 0;
+        const scene = yield* Scene.make(RouterView(), {
+          url: "/",
+          layers: [
+            toastsLayer,
+            QueryClient.layer,
+            makeRouterLayer(
+              PlaylistPicker({
+                trackId: "",
+                title: "",
+                open: true,
+                onClose: () => {
+                  closed += 1;
+                },
+              }),
+            ),
+          ],
+        });
+
+        yield* scene.click(role("button", { name: "Trajet" }));
+        expect(closed).toBe(1);
+        expect(addSpy).not.toHaveBeenCalled();
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });

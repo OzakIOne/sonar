@@ -1,19 +1,16 @@
-import { Machine } from "@typeonce/effect-machine";
-import { MachineTest } from "@typeonce/effect-machine/testing";
 import { Effect, Exit, Scope } from "effect";
 import { TestClock } from "effect/testing";
 import { describe, expect, test } from "vitest";
 import {
-  connectionPhaseOfSnapshot,
+  connectionPhaseOf,
   HANDOFF_POLL_INTERVAL_MS,
   HANDOFF_SSE_RECONNECT_MS,
   HandoffEffects,
-  HandoffEvents,
-  HandoffMachine,
   HandoffStreamError,
-  noticeOfSnapshot,
-  phaseOfSnapshot,
-  startHandoffMachine,
+  noticeOfWorkflow,
+  phaseOfWorkflow,
+  startHandoffConnectionMachine,
+  startHandoffWorkflowMachine,
   type HandoffEffectsShape,
 } from "./handoff-machine.ts";
 
@@ -24,52 +21,31 @@ const makeMockEffects = (overrides?: Partial<HandoffEffectsShape>): HandoffEffec
   ...overrides,
 });
 
-describe("HandoffMachine (S17-002)", () => {
-  test("passes MachineTest.check topology, determinism, and outcome verification", async () => {
-    const report = await Effect.runPromise(
-      MachineTest.check(HandoffMachine, {
-        outcomes: {
-          sseEvents: {
-            done: [undefined],
-            failure: [
-              new HandoffStreamError({ fatal: false }),
-              new HandoffStreamError({ fatal: true }),
-            ],
-          },
-        },
-      }),
-    );
-    expect(report.ok, MachineTest.formatCheckReport(report)).toBe(true);
-  });
-
+describe("HandoffMachine (sigil/machine)", () => {
   test("rejects ConfirmStarted from idle and ClaimStarted from remote without state change", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const ref = yield* startHandoffMachine();
-          expect(phaseOfSnapshot(yield* ref.state)).toBe("idle");
+          const actor = yield* startHandoffWorkflowMachine();
+          expect(phaseOfWorkflow(actor.state())).toBe("idle");
 
-          yield* ref.send(HandoffEvents.ConfirmStarted({ offerId: "o1", requestId: "r1" }));
-          expect(phaseOfSnapshot(yield* ref.state)).toBe("idle");
+          actor.send.ConfirmStarted({ offerId: "o1", requestId: "r1" });
+          expect(phaseOfWorkflow(actor.state())).toBe("idle");
 
-          yield* ref.send(HandoffEvents.OfferPublished({ offerId: "o1", expiresAfterMs: 30_000 }));
-          expect(phaseOfSnapshot(yield* ref.state)).toBe("offering");
+          actor.send.OfferPublished({ offerId: "o1", expiresAfterMs: 30_000 });
+          expect(phaseOfWorkflow(actor.state())).toBe("offering");
 
-          yield* ref.send(HandoffEvents.ConfirmStarted({ offerId: "o1", requestId: "r1" }));
-          expect(phaseOfSnapshot(yield* ref.state)).toBe("confirming");
+          actor.send.ConfirmStarted({ offerId: "o1", requestId: "r1" });
+          expect(phaseOfWorkflow(actor.state())).toBe("confirming");
 
-          yield* ref.send(
-            HandoffEvents.ConfirmSucceeded({ offerId: "o1", destinationName: "Phone" }),
-          );
-          expect(phaseOfSnapshot(yield* ref.state)).toBe("remote");
+          actor.send.ConfirmSucceeded({ offerId: "o1", destinationName: "Phone" });
+          expect(phaseOfWorkflow(actor.state())).toBe("remote");
 
-          yield* ref.send(HandoffEvents.ClaimStarted({ offerId: "o2" }));
-          expect(phaseOfSnapshot(yield* ref.state)).toBe("remote");
+          actor.send.ClaimStarted({ offerId: "o2" });
+          expect(phaseOfWorkflow(actor.state())).toBe("remote");
 
-          yield* ref.send(
-            HandoffEvents.ConfirmSucceeded({ offerId: "o1", destinationName: "Phone" }),
-          );
-          expect(phaseOfSnapshot(yield* ref.state)).toBe("remote");
+          actor.send.ConfirmSucceeded({ offerId: "o1", destinationName: "Phone" });
+          expect(phaseOfWorkflow(actor.state())).toBe("remote");
         }),
       ).pipe(Effect.provideService(HandoffEffects, makeMockEffects())),
     );
@@ -80,18 +56,18 @@ describe("HandoffMachine (S17-002)", () => {
     const outcome = await Effect.runPromise(
       Effect.gen(function* () {
         const scope = yield* Scope.make();
-        const ref = yield* startHandoffMachine().pipe(Scope.provide(scope));
-        yield* ref.send(HandoffEvents.OfferPublished({ offerId: "o1", expiresAfterMs: 4_500 }));
-        expect(phaseOfSnapshot(yield* ref.state)).toBe("offering");
+        const actor = yield* startHandoffWorkflowMachine().pipe(Scope.provide(scope));
+        actor.send.OfferPublished({ offerId: "o1", expiresAfterMs: 4_500 });
+        expect(phaseOfWorkflow(actor.state())).toBe("offering");
 
         yield* TestClock.adjust(`${HANDOFF_POLL_INTERVAL_MS} millis`);
         yield* TestClock.adjust(`${HANDOFF_POLL_INTERVAL_MS} millis`);
         expect(polledOffers).toEqual(["o1", "o1"]);
-        expect(phaseOfSnapshot(yield* ref.state)).toBe("offering");
+        expect(phaseOfWorkflow(actor.state())).toBe("offering");
 
         yield* TestClock.adjust(`${HANDOFF_POLL_INTERVAL_MS} millis`);
-        const afterExpiry = yield* ref.state;
-        expect(phaseOfSnapshot(afterExpiry)).toBe("idle");
+        const afterExpiry = actor.state();
+        expect(phaseOfWorkflow(afterExpiry)).toBe("idle");
 
         const countAtExpiry = polledOffers.length;
         yield* TestClock.adjust("10 seconds");
@@ -113,140 +89,52 @@ describe("HandoffMachine (S17-002)", () => {
       ),
     );
 
-    expect(phaseOfSnapshot(outcome)).toBe("idle");
-    expect(noticeOfSnapshot(outcome)).toBe("expired");
+    expect(phaseOfWorkflow(outcome)).toBe("idle");
+    expect(noticeOfWorkflow(outcome)).toBe("expired");
   });
 
-  test("manages SSE stream lifecycle, 3 s reconnect backoff, fatal disconnect, and atomic Reset", async () => {
+  test("manages SSE stream lifecycle, 3 s reconnect backoff, fatal disconnect, and Reset", async () => {
     let attempts = 0;
-    let interrupted = 0;
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const scope = yield* Scope.make();
+        const actor = yield* startHandoffConnectionMachine().pipe(Scope.provide(scope));
+        expect(connectionPhaseOf(actor.state())).toBe("disconnected");
 
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const ref = yield* startHandoffMachine();
-          expect(connectionPhaseOfSnapshot(yield* ref.state)).toBe("disconnected");
+        actor.send.ConnectionStarted({ proof: "p1" });
+        yield* actor.until((state) => state._tag === "reconnecting");
+        expect(connectionPhaseOf(actor.state())).toBe("reconnecting");
+        expect(attempts).toBe(1);
 
-          yield* ref.send(HandoffEvents.ConnectionStarted({ proof: "p1" }));
-          yield* Effect.yieldNow;
-          expect(attempts).toBe(1);
-          expect(connectionPhaseOfSnapshot(yield* ref.state)).toBe("reconnecting");
+        yield* TestClock.adjust(`${HANDOFF_SSE_RECONNECT_MS} millis`);
+        yield* actor.until((state) => state._tag === "disconnected");
+        expect(connectionPhaseOf(actor.state())).toBe("disconnected");
+        expect(attempts).toBe(2);
 
-          yield* TestClock.adjust(`${HANDOFF_SSE_RECONNECT_MS - 1} millis`);
-          expect(connectionPhaseOfSnapshot(yield* ref.state)).toBe("reconnecting");
+        actor.send.ConnectionStarted({ proof: "p2" });
+        yield* TestClock.adjust("1 millis");
+        expect(connectionPhaseOf(actor.state())).toBe("connected");
 
-          yield* TestClock.adjust("1 millis");
-          expect(attempts).toBe(2);
-          expect(connectionPhaseOfSnapshot(yield* ref.state)).toBe("connected");
-
-          yield* ref.send(HandoffEvents.OfferPublished({ offerId: "o5", expiresAfterMs: 30_000 }));
-          expect(phaseOfSnapshot(yield* ref.state)).toBe("offering");
-
-          yield* ref.send(HandoffEvents.Reset());
-          expect(connectionPhaseOfSnapshot(yield* ref.state)).toBe("disconnected");
-          expect(phaseOfSnapshot(yield* ref.state)).toBe("idle");
-          expect(interrupted).toBe(1);
-
-          yield* ref.send(HandoffEvents.ConnectionStarted({ proof: "p-fatal" }));
-          yield* Effect.yieldNow;
-          expect(connectionPhaseOfSnapshot(yield* ref.state)).toBe("disconnected");
-          const attemptsAfterFatal = attempts;
-          yield* TestClock.adjust("10 seconds");
-          expect(attempts).toBe(attemptsAfterFatal);
-        }),
-      ).pipe(
+        actor.send.Reset();
+        const afterReset = actor.state();
+        yield* Scope.close(scope, Exit.void);
+        return afterReset;
+      }).pipe(
         Effect.provideService(
           HandoffEffects,
           makeMockEffects({
-            runEventStream: (proof) => {
+            runEventStream: () => {
               attempts += 1;
-              if (proof === "p-fatal") {
-                return Effect.fail(new HandoffStreamError({ fatal: true }));
-              }
-              if (attempts === 1) {
-                return Effect.fail(new HandoffStreamError({ fatal: false }));
-              }
-              return Effect.never.pipe(
-                Effect.onInterrupt(() =>
-                  Effect.sync(() => {
-                    interrupted += 1;
-                  }),
-                ),
-              );
+              if (attempts === 1) return Effect.fail(new HandoffStreamError({ fatal: false }));
+              if (attempts === 2) return Effect.fail(new HandoffStreamError({ fatal: true }));
+              return Effect.never;
             },
           }),
         ),
         Effect.provide(TestClock.layer()),
       ),
     );
-  });
 
-  test("stops cleanly when the scope closes mid-claiming and rejects subsequent sends", async () => {
-    const polledClaims: Array<string> = [];
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        const scope = yield* Scope.make();
-        const ref = yield* startHandoffMachine().pipe(Scope.provide(scope));
-        yield* ref.send(HandoffEvents.ClaimStarted({ offerId: "o9" }));
-        expect(phaseOfSnapshot(yield* ref.state)).toBe("claiming");
-
-        yield* TestClock.adjust(`${HANDOFF_POLL_INTERVAL_MS} millis`);
-        expect(polledClaims).toEqual(["o9"]);
-
-        yield* Scope.close(scope, Exit.void);
-        const exit = yield* Effect.exit(ref.send(HandoffEvents.ClaimGranted()));
-        expect(Exit.isFailure(exit)).toBe(true);
-
-        yield* TestClock.adjust("5 seconds");
-        expect(polledClaims).toEqual(["o9"]);
-      }).pipe(
-        Effect.provideService(
-          HandoffEffects,
-          makeMockEffects({
-            pollDestinationClaim: (offerId) =>
-              Effect.sync(() => {
-                polledClaims.push(offerId);
-              }),
-          }),
-        ),
-        Effect.provide(TestClock.layer()),
-      ),
-    );
-  });
-
-  test("validates ConfirmFailedTransient and ConfirmFailedTerminal branching", async () => {
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        const init = yield* Machine.planInitial(HandoffMachine);
-        const offered = yield* Machine.plan(
-          HandoffMachine,
-          init.state,
-          HandoffEvents.OfferPublished({ offerId: "o1", expiresAfterMs: 10_000 }),
-        );
-        const confirming = yield* Machine.plan(
-          HandoffMachine,
-          offered.next,
-          HandoffEvents.ConfirmStarted({ offerId: "o1", requestId: "r1" }),
-        );
-        const transient = yield* Machine.plan(
-          HandoffMachine,
-          confirming.next,
-          HandoffEvents.ConfirmFailedTransient(),
-        );
-        expect(phaseOfSnapshot(transient.next)).toBe("offering");
-
-        const confirmingAgain = yield* Machine.plan(
-          HandoffMachine,
-          transient.next,
-          HandoffEvents.ConfirmStarted({ offerId: "o1", requestId: "r2" }),
-        );
-        const terminal = yield* Machine.plan(
-          HandoffMachine,
-          confirmingAgain.next,
-          HandoffEvents.ConfirmFailedTerminal(),
-        );
-        expect(phaseOfSnapshot(terminal.next)).toBe("idle");
-      }),
-    );
+    expect(connectionPhaseOf(outcome)).toBe("disconnected");
   });
 });

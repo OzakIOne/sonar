@@ -7,22 +7,27 @@
     "./testing": "./src/testing.ts"
   },
   "scripts": {
-    "dev": "vite dev",
-    "build": "vite build && node ../../scripts/build-sw.mjs",
+    "dev": "vite --configLoader runner",
+    "build": "vite build --configLoader runner && node ../../scripts/build-sw.mjs",
     "start": "vite preview",
-    "preview": "vite preview",
+    "preview": "vite preview --configLoader runner",
     "typecheck": "effect-tsgo tsrs --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@effect/ui-devtools": "4.2.0",
+    "@effect/platform-browser": "4.2.0",
+    "@sigil/devtools": "github:neolectron/sigil#756f666de0c501d12f3df645979938a969c368f8&path:packages/devtools",
+    "@sigil/kit": "github:neolectron/sigil#756f666de0c501d12f3df645979938a969c368f8&path:packages/kit",
+    "@sigil/style": "github:neolectron/sigil#756f666de0c501d12f3df645979938a969c368f8&path:packages/style",
     "@sonar/api-client": "workspace:*",
     "@sonar/i18n": "workspace:*",
-    "@typeonce/effect-machine": "0.48.0",
-    "effect": "4.2.0"
+    "effect": "4.2.0",
+    "sigil": "github:neolectron/sigil#756f666de0c501d12f3df645979938a969c368f8&path:packages/sigil"
   },
   "devDependencies": {
     "@effect/platform-node": "4.2.0",
+    "@sigil/vite": "github:neolectron/sigil#756f666de0c501d12f3df645979938a969c368f8&path:packages/vite",
     "@types/node": "^26.6.11",
+    "happy-dom": "21.0.4",
     "vite": "^8.4.1"
   }
 }

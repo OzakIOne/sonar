@@ -1,7 +1,7 @@
 # AGENTS.md — sonar
 
 Serveur musical self-hosted : un backend `apps/server-effect` (TypeScript/Effect), un client
-`apps/web` (Effect UI) qui ne parle au backend que par le contrat OpenAPI, via
+`apps/web` (Sigil) qui ne parle au backend que par le contrat OpenAPI, via
 `@sonar/api-client`. Le différenciateur est le moteur de tags et de playlists, pas la plomberie
 audio. Le vocabulaire du domaine vit dans `docs/glossary.md`.
 

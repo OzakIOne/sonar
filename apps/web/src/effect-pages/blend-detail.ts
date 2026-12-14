@@ -1,17 +1,20 @@
-import { Command, Component, Router, UiSchema, Validation } from "effect/ui";
-import { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Layer, Option, Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
-import { AppRoute } from "../app-route.ts";
+import { Effect, FiberSet, Option, Schema } from "effect";
+import { AsyncResult, Reactivity } from "effect/reactivity";
+import { h } from "sigil/dom";
+import { useMachine, valueMachine } from "sigil/machine";
+import { component, Show } from "sigil/render";
+import { Router } from "sigil/router";
+import { blendsRoute } from "../app-route.ts";
+import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { roomFailureKind } from "../lib/room-queue.ts";
-import { blendPath, BlendConsentField } from "./blends.ts";
+import { blendPath } from "./blends.ts";
 import { ConfirmDialog } from "./confirm-dialog.ts";
-import { LoadError, PageHead, SkeletonRows } from "./page-kit.ts";
-import { fetchFailure } from "./queries.ts";
+import { LoadError, PageHead, SkeletonRows, ui } from "./page-kit.ts";
+import { fetchFailure, sonarKeys } from "./queries.ts";
 import { ConsentExplanation, expiryLabel, InvitationShare } from "./social-kit.ts";
-import { blendsTag, MyTasteBlendsQuery, TasteBlendResultQuery } from "./social-queries.ts";
+import { MyTasteBlendsQuery, TasteBlendResultQuery } from "./social-queries.ts";
 import { TrackList } from "./track-list.ts";
 
 const t = createTranslator("fr");
@@ -19,306 +22,383 @@ const t = createTranslator("fr");
 const consentId = "blend-accept-consent";
 const consentErrorId = "blend-accept-consent-error";
 
-const ConsentForm = Validation.make({ consent: BlendConsentField });
-const emptyConsent = ConsentForm.init({ consent: false });
+const styles = {
+  check: css.class({
+    display: "flex",
+    alignItems: "center",
+    gap: "2",
+    fontSize: "sm",
+    cursor: "pointer",
+  }),
+  score: css.class({
+    margin: "0",
+    fontSize: "lg",
+    fontWeight: "semibold",
+  }),
+};
 
-export const BlendMessage = UiSchema.TaggedEnum({
-  ToggledConsent: { checked: Schema.Boolean },
-  SubmittedConsent: {},
-  SucceededAcceptTasteBlend: {},
-  FailedAcceptTasteBlend: {},
-  ClickedDecline: {},
-  ClickedRevoke: {},
-  ConfirmedRevoke: {},
-  CancelledRevoke: {},
-  SucceededRevokeTasteBlend: {},
-  FailedRevokeTasteBlend: {},
+const BlendPageState = Schema.Struct({
+  consent: Schema.Boolean,
+  consentSubmitted: Schema.Boolean,
+  accepting: Schema.Boolean,
+  acceptFailed: Schema.Boolean,
+  confirmRevoke: Schema.Boolean,
+  revoking: Schema.Boolean,
+  revokeFailed: Schema.Boolean,
 });
 
-export class AcceptTasteBlend extends Command.Service<AcceptTasteBlend>()(
-  "blends/AcceptTasteBlend",
-  {
-    args: { blendId: Schema.String },
-    success: BlendMessage,
-    mode: "switch",
-    invalidates: () => [blendsTag],
-  },
-) {
-  static readonly layer = this.toLayer(({ blendId }) =>
-    fetchFailure(() => api.social.tasteBlends.accept(blendId)).pipe(
-      Effect.match({
-        onSuccess: () => BlendMessage.SucceededAcceptTasteBlend(),
-        onFailure: () => BlendMessage.FailedAcceptTasteBlend(),
-      }),
-    ),
-  );
-}
-
-export class EndTasteBlend extends Command.Service<EndTasteBlend>()("blends/EndTasteBlend", {
-  args: { blendId: Schema.String },
-  success: BlendMessage,
-  mode: "switch",
-  invalidates: () => [blendsTag],
-}) {
-  static readonly layer = this.toLayer(({ blendId }) =>
-    fetchFailure(() => api.social.tasteBlends.revoke(blendId)).pipe(
-      Effect.match({
-        onSuccess: () => BlendMessage.SucceededRevokeTasteBlend(),
-        onFailure: () => BlendMessage.FailedRevokeTasteBlend(),
-      }),
-    ),
-  );
-}
-
-const blendsRoute = AppRoute.Blends();
-
-const BlendPageDef = Html.component({
-  name: "BlendPage",
-  props: Schema.Struct({ blendId: Schema.String, viewerId: Schema.NullOr(Schema.String) }),
-  model: Schema.Struct({
-    consent: ConsentForm.State,
-    accepting: Schema.Boolean,
-    acceptFailed: Schema.Boolean,
-    confirmRevoke: Schema.Boolean,
-    revoking: Schema.Boolean,
-    revokeFailed: Schema.Boolean,
-  }),
-  message: BlendMessage,
-  restore: (model) => ({
-    ...model,
-    consent: emptyConsent,
-    accepting: false,
-    confirmRevoke: false,
-    revoking: false,
-  }),
-  queries: {
-    blends: {
-      query: MyTasteBlendsQuery,
-      args: ({ props }) => (props.viewerId === null ? undefined : { viewerId: props.viewerId }),
-    },
-    result: {
-      query: TasteBlendResultQuery,
-      args: ({ props, queries }) =>
-        props.viewerId !== null &&
-        AsyncResult.isSuccess(queries.blends) &&
-        queries.blends.value.items.some(
-          (item) => item.kind === "active" && item.blendId === props.blendId,
-        )
-          ? { viewerId: props.viewerId, blendId: props.blendId }
-          : undefined,
-    },
-  },
-});
-
-export const BlendPage = BlendPageDef.make({
-  init: () => ({
-    consent: emptyConsent,
+const blendPageMachine = valueMachine({
+  name: "blend-page",
+  schema: BlendPageState,
+  initial: {
+    consent: false,
+    consentSubmitted: false,
     accepting: false,
     acceptFailed: false,
     confirmRevoke: false,
     revoking: false,
     revokeFailed: false,
-  }),
-  update: {
-    ToggledConsent: ($, { checked }) =>
-      $.evolve({ consent: ConsentForm.change($.model.consent, "consent", checked) }),
-    SubmittedConsent: ($) => {
-      if ($.model.accepting) return $.model;
-      const consent = ConsentForm.submit($.model.consent);
-      const values = ConsentForm.validate(consent).value;
-      if (Option.isNone(values) || !values.value.consent) return $.evolve({ consent });
-      return $.evolve({ consent, accepting: true, acceptFailed: false }).run(
-        AcceptTasteBlend.make({ blendId: $.props.blendId }),
-      );
-    },
-    SucceededAcceptTasteBlend: ($) => $.evolve({ accepting: false, consent: emptyConsent }),
-    FailedAcceptTasteBlend: ($) => $.evolve({ accepting: false, acceptFailed: true }),
-    ClickedDecline: ($) => $.run(Router.push(AppRoute, blendsRoute).pipe(Command.asNoop)),
-    ClickedRevoke: ($) => $.evolve({ confirmRevoke: true, revokeFailed: false }),
-    CancelledRevoke: ($) => $.evolve({ confirmRevoke: false }),
-    ConfirmedRevoke: ($) =>
-      $.model.revoking
-        ? $.model
-        : $.evolve({ revoking: true }).run(EndTasteBlend.make({ blendId: $.props.blendId })),
-    SucceededRevokeTasteBlend: ($) =>
-      $.evolve({ revoking: false, confirmRevoke: false }).run(
-        Router.push(AppRoute, blendsRoute).pipe(Command.asNoop),
-      ),
-    FailedRevokeTasteBlend: ($) =>
-      $.evolve({ revoking: false, confirmRevoke: false, revokeFailed: true }),
   },
-  view: (h, model) => {
-    const backLink = h.a
-      .class("btn btn-secondary")
-      .attr("href", AppRoute.printPath(blendsRoute))
-      .children(t("social.backToBlends"));
-    const gone = h.section.class("social-page").children(
-      PageHead(h, { title: t("blend.goneTitle") }),
-      h.div
-        .class("empty-state")
-        .attr("role", "alert")
-        .children(h.p(t("blend.gone")), backLink),
-    );
-    if (h.props.viewerId === null) {
-      return h.section
-        .class("social-page")
-        .children(
-          PageHead(h, { title: t("blend.title") }),
-          h.p.class("muted").children(t("social.signedOut")),
-        );
-    }
-    const revokeDialog = ConfirmDialog(h, {
-      key: "blend-revoke",
-      open: model.confirmRevoke,
-      title: t("blends.revokeTitle"),
-      description: t("blends.revokeBody"),
-      confirmLabel: t("blends.revoke"),
-      tone: "danger",
-      onConfirm: BlendMessage.ConfirmedRevoke(),
-      onCancel: BlendMessage.CancelledRevoke(),
-    });
-    const revokeButton = (label: string) =>
-      h.button
-        .attr("type", "button")
-        .class("btn btn-danger")
-        .disabled(model.revoking)
-        .on("click", BlendMessage.ClickedRevoke())
-        .children(label);
-    const revokeFailure =
-      model.revokeFailed &&
-      h.p.class("error").attr("role", "alert").children(t("blends.revokeFailed"));
+  events: {
+    ToggledConsent: { checked: Schema.Boolean },
+    SubmittedConsentInvalid: {},
+    StartedAccept: {},
+    SucceededAccept: {},
+    FailedAccept: {},
+    ClickedRevoke: {},
+    CancelledRevoke: {},
+    StartedRevoke: {},
+    SucceededRevoke: {},
+    FailedRevoke: {},
+  },
+  on: {
+    ToggledConsent: (state, { checked }) => ({ ...state, consent: checked }),
+    SubmittedConsentInvalid: (state) => ({ ...state, consentSubmitted: true }),
+    StartedAccept: (state) => ({
+      ...state,
+      consentSubmitted: true,
+      accepting: true,
+      acceptFailed: false,
+    }),
+    SucceededAccept: (state) => ({
+      ...state,
+      accepting: false,
+      consent: false,
+      consentSubmitted: false,
+    }),
+    FailedAccept: (state) => ({ ...state, accepting: false, acceptFailed: true }),
+    ClickedRevoke: (state) => ({ ...state, confirmRevoke: true, revokeFailed: false }),
+    CancelledRevoke: (state) => ({ ...state, confirmRevoke: false }),
+    StartedRevoke: (state) => ({ ...state, revoking: true }),
+    SucceededRevoke: (state) => ({ ...state, revoking: false, confirmRevoke: false }),
+    FailedRevoke: (state) => ({
+      ...state,
+      revoking: false,
+      confirmRevoke: false,
+      revokeFailed: true,
+    }),
+  },
+});
 
-    return AsyncResult.match(h.queries.blends, {
-      onInitial: () =>
-        h.section
-          .class("social-page")
-          .attr("aria-busy", "true")
-          .children(PageHead(h, { title: t("blend.title") }), SkeletonRows(h, 3)),
-      onFailure: () =>
-        h.section
-          .class("social-page")
-          .children(
-            PageHead(h, { title: t("blend.title") }),
-            LoadError(h, { message: t("social.loadFailed") }),
-            backLink,
-          ),
-      onSuccess: ({ value }) => {
-        const record = value.items.find((item) => item.blendId === h.props.blendId);
-        if (record === undefined) return gone;
-        if (record.kind === "pending_received") {
-          const consent = ConsentForm.validate(model.consent).fields.consent;
-          const invalid = consent._tag === "Invalid";
-          return h.section.class("social-page").children(
-            PageHead(h, { title: t("blend.title") }),
-            h.form
-              .class("panel social-consent")
-              .attrs({ novalidate: "", "aria-labelledby": "blend-consent-title" })
-              .on("submit", BlendMessage.SubmittedConsent())
-              .children(
-                h.p.children(h.strong(t("blend.received", { name: record.inviter.displayName }))),
-                ConsentExplanation(h, { id: "blend-consent-title" }),
-                h.p.class("muted").children(expiryLabel(record.expiresAt)),
-                h.label.class("social-check").children(
-                  h.input
-                    .attrs({
-                      id: consentId,
-                      type: "checkbox",
-                      "aria-invalid": invalid ? "true" : "false",
-                      "aria-describedby": invalid ? consentErrorId : undefined,
-                    })
-                    .checked(consent.value)
-                    .on("change", ({ checked }) => BlendMessage.ToggledConsent({ checked })),
-                  h.span(t("blends.consentCheck")),
-                ),
-                h.p
-                  .class("field-error")
-                  .attrs({ id: consentErrorId, "aria-live": "polite" })
-                  .children(invalid ? consent.errors.join(" ") : ""),
-                model.acceptFailed &&
-                  h.p.class("error").attr("role", "alert").children(t("blend.acceptFailed")),
-                h.div.class("social-actions").children(
-                  h.button
-                    .attr("type", "submit")
-                    .class("btn btn-primary")
-                    .disabled(model.accepting)
-                    .children(model.accepting ? t("blend.accepting") : t("blend.accept")),
-                  h.button
-                    .attr("type", "button")
-                    .class("btn btn-secondary")
-                    .on("click", BlendMessage.ClickedDecline())
-                    .children(t("blend.decline")),
-                ),
-              ),
-          );
-        }
-        if (record.kind === "pending_sent") {
-          return h.section.class("social-page").children(
-            PageHead(h, { title: t("blend.title"), actions: revokeButton(t("blends.cancel")) }),
-            revokeFailure,
-            h.div.class("panel").children(
-              h.p.attr("role", "status").children(t("blend.pending")),
-              InvitationShare(h, {
-                key: record.blendId,
-                props: {
-                  invitationId: record.blendId,
-                  path: blendPath(record.blendId),
-                  expiresAt: record.expiresAt,
-                },
-              }),
-            ),
-            revokeDialog,
-          );
-        }
-        const result = AsyncResult.match(h.queries.result, {
-          onInitial: () => SkeletonRows(h, 4),
-          onFailure: () =>
-            Option.match(AsyncResult.error(h.queries.result), {
+const ActiveBlendResult = component(
+  (props: { readonly viewerId: string; readonly blendId: string }) =>
+    Effect.gen(function* () {
+      const result = yield* TasteBlendResultQuery.use(() => ({
+        viewerId: props.viewerId,
+        blendId: props.blendId,
+      }));
+
+      const backLink = () =>
+        h.a(
+          {
+            class: `btn btn-secondary ${ui.btn} ${ui.btnSecondary}`,
+            href: blendsRoute.href(),
+          },
+          t("social.backToBlends"),
+        );
+
+      return () => {
+        const current = result();
+        return AsyncResult.match(current, {
+          onInitial: () => SkeletonRows(4),
+          onFailure: () => {
+            const lost = Option.match(AsyncResult.error(current), {
               onNone: () => false,
               onSome: (failure) => roomFailureKind(failure) === "lostAccess",
-            })
-              ? h.div
-                  .class("empty-state")
-                  .attr("role", "alert")
-                  .children(h.p(t("blend.gone")), backLink)
-              : LoadError(h, { message: t("social.loadFailed") }),
+            });
+            return lost
+              ? h.div(
+                  { class: `empty-state ${ui.emptyState}`, role: "alert" },
+                  h.p(t("blend.gone")),
+                  backLink(),
+                )
+              : LoadError({ message: t("social.loadFailed") });
+          },
           onSuccess: ({ value: blend }) =>
             blend.result.state === "insufficient_signal"
-              ? h.p.class("panel").attr("role", "status").children(t("blend.insufficient"))
-              : h.div.class("blend-result").children(
-                  h.p
-                    .class("blend-score")
-                    .children(t("blend.score", { score: blend.result.scorePercent })),
-                  TrackList(h, {
-                    key: `blend-${record.blendId}`,
-                    props: {
-                      tracks: [...blend.tracks],
-                      label: t("blend.selection"),
-                      showAlbum: true,
-                      listShortcuts: false,
-                    },
+              ? h.p({ class: `panel ${ui.card}`, role: "status" }, t("blend.insufficient"))
+              : h.div(
+                  { class: `blend-result ${ui.section}` },
+                  h.p(
+                    { class: `blend-score ${styles.score}` },
+                    t("blend.score", { score: blend.result.scorePercent }),
+                  ),
+                  TrackList({
+                    tracks: [...blend.tracks],
+                    label: t("blend.selection"),
+                    showAlbum: true,
+                    listShortcuts: false,
                   }),
                 ),
         });
-        return h.section.class("social-page").children(
-          PageHead(h, {
-            title: t("blend.title"),
-            meta: t("blend.withPeer", { name: record.peer.displayName }),
-            actions: revokeButton(t("blends.revoke")),
+      };
+    }),
+);
+
+const BlendSignedIn = component((props: { readonly blendId: string; readonly viewerId: string }) =>
+  Effect.gen(function* () {
+    const reactivity = yield* Reactivity.Reactivity;
+    const router = yield* Effect.serviceOption(Router);
+    const run = yield* FiberSet.makeRuntime();
+    const state = yield* useMachine(blendPageMachine);
+
+    const blendsResult = yield* MyTasteBlendsQuery.use(() => ({ viewerId: props.viewerId }));
+
+    const submitConsent = (): void => {
+      const current = state.value();
+      if (current.accepting) return;
+      if (!current.consent) {
+        state.send.SubmittedConsentInvalid();
+        return;
+      }
+      state.send.StartedAccept();
+      void run(
+        fetchFailure(() => api.social.tasteBlends.accept(props.blendId)).pipe(
+          Effect.matchEffect({
+            onSuccess: () =>
+              Effect.gen(function* () {
+                state.send.SucceededAccept();
+                yield* reactivity.invalidate([sonarKeys("blends")]);
+              }),
+            onFailure: () =>
+              Effect.sync(() => {
+                state.send.FailedAccept();
+              }),
           }),
-          revokeFailure,
-          result,
-          revokeDialog,
-        );
-      },
-    });
-  },
-}).pipe(
-  Component.provide(
-    Layer.mergeAll(
-      MyTasteBlendsQuery.layer,
-      TasteBlendResultQuery.layer,
-      AcceptTasteBlend.layer,
-      EndTasteBlend.layer,
-    ),
-  ),
+        ),
+      );
+    };
+
+    const decline = (): void => {
+      if (Option.isSome(router)) {
+        void run(router.value.navigate(blendsRoute).pipe(Effect.ignore));
+      }
+    };
+
+    const confirmRevoke = (): void => {
+      if (state.value().revoking) return;
+      state.send.StartedRevoke();
+      void run(
+        fetchFailure(() => api.social.tasteBlends.revoke(props.blendId)).pipe(
+          Effect.matchEffect({
+            onSuccess: () =>
+              Effect.gen(function* () {
+                state.send.SucceededRevoke();
+                yield* reactivity.invalidate([sonarKeys("blends")]);
+                if (Option.isSome(router)) {
+                  yield* router.value.navigate(blendsRoute).pipe(Effect.ignore);
+                }
+              }),
+            onFailure: () =>
+              Effect.sync(() => {
+                state.send.FailedRevoke();
+              }),
+          }),
+        ),
+      );
+    };
+
+    const backLink = () =>
+      h.a(
+        {
+          class: `btn btn-secondary ${ui.btn} ${ui.btnSecondary}`,
+          href: blendsRoute.href(),
+        },
+        t("social.backToBlends"),
+      );
+
+    const goneView = () =>
+      h.section(
+        { class: `social-page ${ui.page}` },
+        PageHead({ title: t("blend.goneTitle") }),
+        h.div(
+          { class: `empty-state ${ui.emptyState}`, role: "alert" },
+          h.p(t("blend.gone")),
+          backLink(),
+        ),
+      );
+
+    const revokeButton = (label: string) =>
+      h.button(
+        {
+          type: "button",
+          class: `btn btn-danger ${ui.btn} ${ui.btnDanger}`,
+          disabled: () => state.value().revoking,
+          onClick: () => state.send.ClickedRevoke(),
+        },
+        label,
+      );
+
+    return () => {
+      const currentBlends = blendsResult();
+      const currentState = state.value();
+      return AsyncResult.match(currentBlends, {
+        onInitial: () =>
+          h.section(
+            { class: `social-page ${ui.page}`, "aria-busy": "true" },
+            PageHead({ title: t("blend.title") }),
+            SkeletonRows(3),
+          ),
+        onFailure: () =>
+          h.section(
+            { class: `social-page ${ui.page}` },
+            PageHead({ title: t("blend.title") }),
+            LoadError({ message: t("social.loadFailed") }),
+            backLink(),
+          ),
+        onSuccess: ({ value }) => {
+          const record = value.items.find((item) => item.blendId === props.blendId);
+          if (record === undefined) return goneView();
+
+          if (record.kind === "pending_received") {
+            const invalid = currentState.consentSubmitted && !currentState.consent;
+            return h.section(
+              { class: `social-page ${ui.page}` },
+              PageHead({ title: t("blend.title") }),
+              h.form(
+                {
+                  class: `panel social-consent ${ui.card} ${ui.stack}`,
+                  novalidate: true,
+                  "aria-labelledby": "blend-consent-title",
+                  onSubmit: (event) => {
+                    event.preventDefault();
+                    submitConsent();
+                  },
+                },
+                h.p(h.strong(t("blend.received", { name: record.inviter.displayName }))),
+                ConsentExplanation({ id: "blend-consent-title" }),
+                h.p({ class: `muted ${ui.muted}` }, expiryLabel(record.expiresAt)),
+                h.label(
+                  { class: `social-check ${styles.check}` },
+                  h.input({
+                    id: consentId,
+                    type: "checkbox",
+                    "aria-invalid": invalid ? "true" : "false",
+                    "aria-describedby": invalid ? consentErrorId : undefined,
+                    checked: () => state.value().consent,
+                    onChange: (event) =>
+                      state.send.ToggledConsent({ checked: event.currentTarget.checked }),
+                  }),
+                  h.span(t("blends.consentCheck")),
+                ),
+                h.p(
+                  { id: consentErrorId, class: `field-error ${ui.error}`, "aria-live": "polite" },
+                  invalid ? t("blends.consentRequired") : "",
+                ),
+                currentState.acceptFailed
+                  ? h.p({ class: `error ${ui.error}`, role: "alert" }, t("blend.acceptFailed"))
+                  : null,
+                h.div(
+                  { class: `social-actions ${ui.row}` },
+                  h.button(
+                    {
+                      type: "submit",
+                      class: `btn btn-primary ${ui.btn} ${ui.btnPrimary}`,
+                      disabled: currentState.accepting,
+                    },
+                    currentState.accepting ? t("blend.accepting") : t("blend.accept"),
+                  ),
+                  h.button(
+                    {
+                      type: "button",
+                      class: `btn btn-secondary ${ui.btn} ${ui.btnSecondary}`,
+                      onClick: decline,
+                    },
+                    t("blend.decline"),
+                  ),
+                ),
+              ),
+            );
+          }
+
+          if (record.kind === "pending_sent") {
+            return h.section(
+              { class: `social-page ${ui.page}` },
+              PageHead({ title: t("blend.title"), actions: revokeButton(t("blends.cancel")) }),
+              currentState.revokeFailed
+                ? h.p({ class: `error ${ui.error}`, role: "alert" }, t("blends.revokeFailed"))
+                : null,
+              h.div(
+                { class: `panel ${ui.card} ${ui.stack}` },
+                h.p({ role: "status" }, t("blend.pending")),
+                InvitationShare({
+                  invitationId: record.blendId,
+                  path: blendPath(record.blendId),
+                  expiresAt: record.expiresAt,
+                }),
+              ),
+              Show({
+                when: () => state.value().confirmRevoke,
+                children: ConfirmDialog({
+                  open: true,
+                  title: t("blends.revokeTitle"),
+                  message: t("blends.revokeBody"),
+                  confirmLabel: t("blends.revoke"),
+                  danger: true,
+                  onConfirm: confirmRevoke,
+                  onCancel: () => state.send.CancelledRevoke(),
+                }),
+              }),
+            );
+          }
+
+          return h.section(
+            { class: `social-page ${ui.page}` },
+            PageHead({
+              title: t("blend.title"),
+              meta: t("blend.withPeer", { name: record.peer.displayName }),
+              actions: revokeButton(t("blends.revoke")),
+            }),
+            currentState.revokeFailed
+              ? h.p({ class: `error ${ui.error}`, role: "alert" }, t("blends.revokeFailed"))
+              : null,
+            ActiveBlendResult({ viewerId: props.viewerId, blendId: props.blendId }),
+            Show({
+              when: () => state.value().confirmRevoke,
+              children: ConfirmDialog({
+                open: true,
+                title: t("blends.revokeTitle"),
+                message: t("blends.revokeBody"),
+                confirmLabel: t("blends.revoke"),
+                danger: true,
+                onConfirm: confirmRevoke,
+                onCancel: () => state.send.CancelledRevoke(),
+              }),
+            }),
+          );
+        },
+      });
+    };
+  }),
+);
+
+export const BlendPage = component(
+  (props: { readonly blendId: string; readonly viewerId: string | null }) =>
+    props.viewerId === null
+      ? h.section(
+          { class: `social-page ${ui.page}` },
+          PageHead({ title: t("blend.title") }),
+          h.p({ class: `muted ${ui.muted}` }, t("social.signedOut")),
+        )
+      : BlendSignedIn({ blendId: props.blendId, viewerId: props.viewerId }),
 );

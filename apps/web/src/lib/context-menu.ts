@@ -1,5 +1,4 @@
-import { Command, Component } from "effect/ui";
-import { Effect, Schema } from "effect";
+import { Schema } from "effect";
 import { CompactTrackSchema } from "./compact-track.ts";
 import { makeState } from "./state.ts";
 
@@ -30,13 +29,3 @@ const state = makeState<ContextMenuRequest | null>(null);
 export const contextMenu = { current: state.get, changes: state.changes() };
 export const openContextMenu = (request: ContextMenuRequest): void => state.set(request);
 export const closeContextMenu = (): void => state.set(null);
-
-export const OpenContextMenu = Command.make(
-  "OpenContextMenu",
-  { args: ContextMenuRequest },
-  (request) =>
-    Effect.sync(() => {
-      openContextMenu(request);
-      return Component.noop;
-    }),
-);

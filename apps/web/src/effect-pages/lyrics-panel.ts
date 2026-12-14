@@ -1,14 +1,103 @@
-import { Command, Component, Query, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Schema } from "effect";
+import { Effect, Predicate, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
+import { h } from "sigil/dom";
+import { Query } from "sigil/query";
+import { component } from "sigil/render";
+import { computed, type Accessor } from "sigil/signal";
+import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { seekTo } from "../lib/player.ts";
-import { ApiFailure, decodeFailure, fetchFailure } from "./queries.ts";
+import { SvgIcon } from "./page-kit.ts";
+import { decodeFailure, fetchFailure } from "./queries.ts";
 import { TrackLyrics, type LyricLine } from "./schemas.ts";
 
 const t = createTranslator("fr");
+
+const closeIcon = ["m18 6-12 12", "m6 6 12 12"];
+
+const styles = {
+  panel: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "2",
+    backgroundColor: "surfaceOverlay",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "border",
+    borderRadius: "md",
+    padding: "4",
+    boxShadow: "pop",
+    maxHeight: "60dvh",
+    overflowY: "auto",
+  }),
+  head: css.class({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "2",
+    fontWeight: "semibold",
+    fontSize: "sm",
+  }),
+  close: css.class({
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "controlSm",
+    height: "controlSm",
+    borderRadius: "sm",
+    borderWidth: "0",
+    backgroundColor: "transparent",
+    color: "fgMuted",
+    cursor: "pointer",
+    _hover: { backgroundColor: "surface2", color: "fg" },
+  }),
+  empty: css.class({
+    margin: "0",
+    color: "fgMuted",
+    fontSize: "sm",
+  }),
+  body: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "3",
+  }),
+  lines: css.class({
+    listStyle: "none",
+    margin: "0",
+    padding: "0",
+    display: "flex",
+    flexDirection: "column",
+    gap: "1.5",
+  }),
+  line: css.class({
+    color: "fgMuted",
+    fontSize: "sm",
+    lineHeight: 1.5,
+  }),
+  lineActive: css.class({
+    color: "fg",
+    fontWeight: "semibold",
+  }),
+  lineBtn: css.class({
+    backgroundColor: "transparent",
+    borderWidth: "0",
+    padding: "0",
+    textAlign: "left",
+    color: "inherit",
+    fontWeight: "inherit",
+    cursor: "pointer",
+    _hover: { color: "accent" },
+  }),
+  attribution: css.class({
+    margin: "0",
+    fontSize: "xs",
+    color: "fgSubtle",
+  }),
+};
+
+const read = <Value>(value: Value | Accessor<Value>): Value =>
+  Predicate.isFunction(value) ? value() : value;
 
 export const activeLyricIndex = (
   lines: ReadonlyArray<typeof LyricLine.Type>,
@@ -25,129 +114,101 @@ export const activeLyricIndex = (
   return active;
 };
 
-export class GetTrackLyrics extends Query.Service<GetTrackLyrics>()("sonar/web/GetTrackLyrics", {
-  args: { trackId: Schema.String },
-  success: TrackLyrics,
-  error: ApiFailure,
-  staleTime: "5 minutes",
-}) {
-  static readonly layer = this.toLayer(({ trackId }) =>
+export const GetTrackLyrics = Query.make({
+  name: "sonar/web/GetTrackLyrics",
+  arg: Schema.Struct({ trackId: Schema.String }),
+  lookup: ({ trackId }) =>
     fetchFailure(() => api.library.lyrics(trackId)).pipe(
       Effect.flatMap((payload) =>
         Schema.decodeUnknownEffect(TrackLyrics)(payload).pipe(Effect.mapError(decodeFailure)),
       ),
     ),
-  );
+  staleTime: 300_000,
+});
+
+export interface LyricsPanelProps {
+  readonly trackId: string | Accessor<string>;
+  readonly title: string | Accessor<string>;
+  readonly positionSeconds: number | Accessor<number>;
+  readonly onClose?: (() => void) | undefined;
 }
 
-const SeekToLyric = Command.make(
-  "lyrics/SeekToLyric",
-  { args: { timeMs: Schema.Number } },
-  ({ timeMs }) => Effect.sync(() => seekTo(timeMs / 1000)).pipe(Effect.as(Component.noop)),
-);
+export const LyricsPanel = component((props: LyricsPanelProps) =>
+  Effect.gen(function* () {
+    const lyrics = yield* GetTrackLyrics.use(() => ({ trackId: read(props.trackId) }));
 
-const LyricsPanelMessage = UiSchema.TaggedEnum({
-  ClickedClose: {},
-  ClickedLine: { timeMs: Schema.Number },
-});
-
-const LyricsPanelEmits = UiSchema.TaggedEnum({
-  RequestedClose: {},
-});
-
-const LyricsPanelProps = Schema.Struct({
-  trackId: Schema.String,
-  title: Schema.String,
-  positionSeconds: Schema.Number,
-});
-
-const closeIcon = ["m18 6-12 12", "m6 6 12 12"];
-
-export const LyricsPanel = Html.component({
-  name: "LyricsPanel",
-  props: LyricsPanelProps,
-  model: Schema.Struct({}),
-  message: LyricsPanelMessage,
-  events: LyricsPanelEmits,
-  restore: false,
-  queries: {
-    lyrics: {
-      query: GetTrackLyrics,
-      args: ({ props }) => ({ trackId: props.trackId }),
-    },
-  },
-})
-  .make({
-    init: () => ({}),
-    update: {
-      ClickedClose: ($) => $.emit(LyricsPanelEmits.RequestedClose()),
-      ClickedLine: ($, { timeMs }) => $.run(SeekToLyric.make({ timeMs })),
-    },
-    view: (h) =>
-      h.aside
-        .class("player-panel", "player-panel--lyrics")
-        .attr("role", "dialog")
-        .attr("aria-label", t("player.lyrics"))
-        .children(
-          h.div.class("player-panel-head").children(
-            h.span.children(`${t("player.lyrics")} · ${h.props.title}`),
-            h.button
-              .attr("type", "button")
-              .class("player-panel-close")
-              .attr("aria-label", t("player.closePanel"))
-              .on("click", LyricsPanelMessage.ClickedClose())
-              .children(
-                h.svg
-                  .class("icon")
-                  .attr("aria-hidden", "true")
-                  .attrs({
-                    viewBox: "0 0 24 24",
-                    fill: "none",
-                    stroke: "currentColor",
-                    "stroke-width": "2",
-                    "stroke-linecap": "round",
-                    "stroke-linejoin": "round",
-                  })
-                  .children(closeIcon.map((d) => h.path.attr("d", d))),
-              ),
-          ),
-          AsyncResult.match(h.queries.lyrics, {
-            onInitial: () => h.p.class("player-panel-empty").children(t("player.lyricsLoading")),
-            onFailure: () => h.p.class("player-panel-empty").children(t("player.lyricsFailed")),
-            onSuccess: ({ value: lyrics }) => {
-              if (lyrics.source === "none" || lyrics.lines.length === 0) {
-                return h.p.class("player-panel-empty").children(t("player.lyricsEmpty"));
-              }
-              const activeIndex = lyrics.synced
-                ? activeLyricIndex(lyrics.lines, h.props.positionSeconds)
-                : -1;
-              return h.div.class("lyrics-panel-body").children(
-                h.ol.class("lyrics-lines").children(
-                  lyrics.lines.map((line, index) => {
-                    const isActive = index === activeIndex;
-                    const text = line.text.length > 0 ? line.text : "♪";
-                    return h.li
-                      .key(`${index}:${line.timeMs ?? "plain"}`)
-                      .class("lyrics-line", isActive && "lyrics-line--active")
-                      .attr("aria-current", isActive ? "true" : undefined)
-                      .children(
-                        line.timeMs !== null
-                          ? h.button
-                              .attr("type", "button")
-                              .class("lyrics-line-btn")
-                              .on("click", LyricsPanelMessage.ClickedLine({ timeMs: line.timeMs }))
-                              .children(text)
-                          : h.span.class("lyrics-line-text").children(text),
-                      );
-                  }),
-                ),
-                lyrics.attribution !== null &&
-                  h.p
-                    .class("lyrics-attribution")
-                    .children(t("player.lyricsSource", { source: lyrics.attribution })),
-              );
+    return h.aside(
+      {
+        class: `player-panel player-panel--lyrics ${styles.panel}`,
+        role: "dialog",
+        "aria-label": t("player.lyrics"),
+      },
+      h.div(
+        { class: `player-panel-head ${styles.head}` },
+        h.span(() => `${t("player.lyrics")} · ${read(props.title)}`),
+        h.button(
+          {
+            type: "button",
+            class: `player-panel-close ${styles.close}`,
+            "aria-label": t("player.closePanel"),
+            onClick: () => {
+              props.onClose?.();
             },
-          }),
+          },
+          SvgIcon(closeIcon),
         ),
-  })
-  .pipe(Component.provide(GetTrackLyrics.layer));
+      ),
+      () =>
+        AsyncResult.match(lyrics(), {
+          onInitial: () =>
+            h.p({ class: `player-panel-empty ${styles.empty}` }, t("player.lyricsLoading")),
+          onFailure: () =>
+            h.p({ class: `player-panel-empty ${styles.empty}` }, t("player.lyricsFailed")),
+          onSuccess: ({ value: data }) => {
+            if (data.source === "none" || data.lines.length === 0) {
+              return h.p({ class: `player-panel-empty ${styles.empty}` }, t("player.lyricsEmpty"));
+            }
+            const activeIndex = computed(() =>
+              data.synced ? activeLyricIndex(data.lines, read(props.positionSeconds)) : -1,
+            );
+            return h.div(
+              { class: `lyrics-panel-body ${styles.body}` },
+              h.ol(
+                { class: `lyrics-lines ${styles.lines}` },
+                ...data.lines.map((line, index) => {
+                  const lineText = line.text.length > 0 ? line.text : "♪";
+                  return h.li(
+                    {
+                      class: [
+                        `lyrics-line ${styles.line}`,
+                        () => activeIndex() === index && `lyrics-line--active ${styles.lineActive}`,
+                      ],
+                      "aria-current": () => (activeIndex() === index ? "true" : undefined),
+                    },
+                    line.timeMs !== null
+                      ? h.button(
+                          {
+                            type: "button",
+                            class: `lyrics-line-btn ${styles.lineBtn}`,
+                            onClick: () => {
+                              if (line.timeMs !== null) seekTo(line.timeMs / 1000);
+                            },
+                          },
+                          lineText,
+                        )
+                      : h.span({ class: "lyrics-line-text" }, lineText),
+                  );
+                }),
+              ),
+              data.attribution !== null
+                ? h.p(
+                    { class: `lyrics-attribution ${styles.attribution}` },
+                    t("player.lyricsSource", { source: data.attribution }),
+                  )
+                : null,
+            );
+          },
+        }),
+    );
+  }),
+);

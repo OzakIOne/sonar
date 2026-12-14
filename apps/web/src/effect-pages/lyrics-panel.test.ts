@@ -1,8 +1,15 @@
-import { HtmlScene } from "effect/ui/html/testing";
-import { Locator } from "effect/ui/testing";
+// @vitest-environment happy-dom
 import { Effect } from "effect";
-import { expect, test } from "vitest";
+import { TestClock } from "effect/testing";
+import { QueryClient } from "sigil/query";
+import { Scene, role, text } from "sigil/test";
+import { afterEach, expect, test, vi } from "vitest";
+import { api } from "../lib/client.ts";
 import { LyricsPanel, activeLyricIndex } from "./lyrics-panel.ts";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 test("activeLyricIndex picks the latest timestamp at or before positionSeconds", () => {
   const lines = [
@@ -17,31 +24,42 @@ test("activeLyricIndex picks the latest timestamp at or before positionSeconds",
 });
 
 test("lyrics panel highlights the active synced line and shows attribution", async () => {
+  vi.spyOn(api.library, "lyrics").mockResolvedValue({
+    trackId: "00000000-0000-7000-8000-000000000201",
+    source: "lrclib",
+    synced: true,
+    lines: [
+      { timeMs: 5000, text: "Première ligne" },
+      { timeMs: 12000, text: "Refrain" },
+      { timeMs: 30000, text: "Fin" },
+    ],
+    plain: "Première ligne\nRefrain\nFin",
+    attribution: "LRCLIB (lrclib.net)",
+  });
+
+  let closed = false;
+
   await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* HtmlScene.make(LyricsPanel, {
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(
+        LyricsPanel({
           trackId: "00000000-0000-7000-8000-000000000201",
           title: "Nuit Blanche",
           positionSeconds: 14,
-        });
-        s.loaded("lyrics", {
-          trackId: "00000000-0000-7000-8000-000000000201",
-          source: "lrclib",
-          synced: true,
-          lines: [
-            { timeMs: 5000, text: "Première ligne" },
-            { timeMs: 12000, text: "Refrain" },
-            { timeMs: 30000, text: "Fin" },
-          ],
-          plain: "Première ligne\nRefrain\nFin",
-          attribution: "LRCLIB (lrclib.net)",
-        });
-        s.expect(Locator.text("Première ligne")).toExist();
-        s.expect(Locator.text("Refrain")).toExist();
-        s.expect(Locator.attr("aria-current", "true")).toHaveCount(1);
-        s.expect(Locator.text("Source : LRCLIB (lrclib.net)")).toExist();
-      }),
-    ),
+          onClose: () => {
+            closed = true;
+          },
+        }),
+        { layers: [QueryClient.layer] },
+      );
+
+      yield* scene.expect(text("Première ligne")).toBeVisible;
+      yield* scene.expect(text("Refrain")).toBeVisible;
+      yield* scene.expect(text("Source : LRCLIB (lrclib.net)")).toBeVisible;
+      expect(scene.root.querySelectorAll('[aria-current="true"]').length).toBe(1);
+
+      yield* scene.click(role("button", { name: "Fermer" }));
+      expect(closed).toBe(true);
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });

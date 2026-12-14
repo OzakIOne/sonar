@@ -1,57 +1,56 @@
-import { MachineTest } from "@typeonce/effect-machine/testing";
 import { Effect, Exit, Scope } from "effect";
 import { TestClock } from "effect/testing";
+import { check } from "sigil/test";
 import { describe, expect, test } from "vitest";
 import {
   AUDIO_STALL_TIMEOUT_MS,
-  ConnectivityEvents,
   ConnectivityMachine,
   startConnectivityMachine,
 } from "./connectivity-machine.ts";
 
-describe("ConnectivityMachine (S17-004)", () => {
-  test("passes MachineTest.check topology, determinism, and timer verification", async () => {
-    const report = await Effect.runPromise(MachineTest.check(ConnectivityMachine));
-    expect(report.ok, MachineTest.formatCheckReport(report)).toBe(true);
+describe("ConnectivityMachine (sigil/machine)", () => {
+  test("passes sigil property check", async () => {
+    await Effect.runPromise(
+      check(ConnectivityMachine, (state) => state.epoch >= 1, {
+        runs: 25,
+        maxLength: 12,
+      }),
+    );
   });
 
   test("detects captive-portal stall after 3 seconds via Effect TestClock and cancels on progress", async () => {
     const outcome = await Effect.runPromise(
       Effect.gen(function* () {
         const scope = yield* Scope.make();
-        const ref = yield* startConnectivityMachine().pipe(Scope.provide(scope));
+        const actor = yield* startConnectivityMachine().pipe(Scope.provide(scope));
 
-        yield* ref.send(
-          ConnectivityEvents.AudioStallStarted({ stallTimeoutMs: AUDIO_STALL_TIMEOUT_MS }),
-        );
+        actor.send.AudioStallStarted({ stallTimeoutMs: AUDIO_STALL_TIMEOUT_MS });
         yield* TestClock.adjust("1500 millis");
-        expect((yield* ref.state).state.path).toBe("stalling");
+        expect(actor.state()._tag).toBe("stalling");
 
-        yield* ref.send(ConnectivityEvents.AudioProgress());
-        expect((yield* ref.state).state.path).toBe("online");
+        actor.send.AudioProgress();
+        expect(actor.state()._tag).toBe("online");
         yield* TestClock.adjust("5 seconds");
-        expect((yield* ref.state).state.path).toBe("online");
+        expect(actor.state()._tag).toBe("online");
 
-        yield* ref.send(
-          ConnectivityEvents.AudioStallStarted({ stallTimeoutMs: AUDIO_STALL_TIMEOUT_MS }),
-        );
+        actor.send.AudioStallStarted({ stallTimeoutMs: AUDIO_STALL_TIMEOUT_MS });
         yield* TestClock.adjust("2999 millis");
-        expect((yield* ref.state).state.path).toBe("stalling");
+        expect(actor.state()._tag).toBe("stalling");
 
         yield* TestClock.adjust("1 millis");
-        const offlineState = (yield* ref.state).state;
+        const offlineState = actor.state();
 
         yield* Scope.close(scope, Exit.void);
-        const afterClose = yield* Effect.exit(ref.send(ConnectivityEvents.NetworkOnline()));
-        expect(Exit.isFailure(afterClose)).toBe(true);
+        actor.send.NetworkOnline();
+        expect(actor.state()._tag).toBe("offline");
         return offlineState;
       }).pipe(Effect.provide(TestClock.layer())),
     );
 
-    expect(outcome.path).toBe("offline");
-    if (outcome.path === "offline") {
-      expect(outcome.value.reason).toBe("audio");
-      expect(outcome.value.epoch).toBe(2);
+    expect(outcome._tag).toBe("offline");
+    if (outcome._tag === "offline") {
+      expect(outcome.reason).toBe("audio");
+      expect(outcome.epoch).toBe(2);
     }
   });
 
@@ -59,44 +58,44 @@ describe("ConnectivityMachine (S17-004)", () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const ref = yield* startConnectivityMachine();
-          expect((yield* ref.state).state.path).toBe("online");
+          const actor = yield* startConnectivityMachine();
+          expect(actor.state()._tag).toBe("online");
 
-          yield* ref.send(ConnectivityEvents.FailoverLooping());
-          expect((yield* ref.state).state.path).toBe("online");
+          actor.send.FailoverLooping();
+          expect(actor.state()._tag).toBe("online");
 
-          yield* ref.send(ConnectivityEvents.NetworkOffline());
-          const offline = (yield* ref.state).state;
-          expect(offline.path).toBe("offline");
-          if (offline.path === "offline") {
-            expect(offline.value.mode).toBe("none");
-            expect(offline.value.epoch).toBe(2);
+          actor.send.NetworkOffline();
+          const offline = actor.state();
+          expect(offline._tag).toBe("offline");
+          if (offline._tag === "offline") {
+            expect(offline.mode).toBe("none");
+            expect(offline.epoch).toBe(2);
           }
 
-          yield* ref.send(ConnectivityEvents.FailoverLocal());
-          const local = (yield* ref.state).state;
-          if (local.path === "offline") {
-            expect(local.value.mode).toBe("local");
+          actor.send.FailoverLocal();
+          const local = actor.state();
+          if (local._tag === "offline") {
+            expect(local.mode).toBe("local");
           }
 
-          yield* ref.send(ConnectivityEvents.FailoverPaused());
-          const paused = (yield* ref.state).state;
-          if (paused.path === "offline") {
-            expect(paused.value.mode).toBe("paused");
+          actor.send.FailoverPaused();
+          const paused = actor.state();
+          if (paused._tag === "offline") {
+            expect(paused.mode).toBe("paused");
           }
 
-          yield* ref.send(ConnectivityEvents.FailoverLooping());
-          const looping = (yield* ref.state).state;
-          if (looping.path === "offline") {
-            expect(looping.value.mode).toBe("looping");
-            expect(looping.value.epoch).toBe(2);
+          actor.send.FailoverLooping();
+          const looping = actor.state();
+          if (looping._tag === "offline") {
+            expect(looping.mode).toBe("looping");
+            expect(looping.epoch).toBe(2);
           }
 
-          yield* ref.send(ConnectivityEvents.NetworkOnline());
-          const recovered = (yield* ref.state).state;
-          expect(recovered.path).toBe("online");
-          if (recovered.path === "online") {
-            expect(recovered.value.epoch).toBe(3);
+          actor.send.NetworkOnline();
+          const recovered = actor.state();
+          expect(recovered._tag).toBe("online");
+          if (recovered._tag === "online") {
+            expect(recovered.epoch).toBe(3);
           }
         }),
       ),

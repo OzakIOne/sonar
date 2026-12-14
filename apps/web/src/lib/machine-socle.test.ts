@@ -1,86 +1,62 @@
-import { LocalMachine, Machine } from "@typeonce/effect-machine";
 import { Effect, Exit, Scope } from "effect";
 import { TestClock } from "effect/testing";
+import { Actor, Event, Machine, simulate, State } from "sigil/machine";
 import { describe, expect, test } from "vitest";
 
-const DemoRoot = Machine.state({
-  states: {
-    Idle: {},
-    Waiting: {},
-    Expired: {},
-  },
+const DemoState = State({
+  Idle: {},
+  Waiting: {},
+  Expired: {},
 });
 
-const DemoEvents = Machine.events({
+const DemoEvents = Event({
   Start: {},
   Confirm: {},
+  $Deadline: {},
 });
 
 const DemoMachine = Machine.make({
-  root: DemoRoot,
-  events: DemoEvents,
-  timers: {
-    deadline: "5 seconds",
-  },
-}).handle({
-  initial: { target: "Idle" },
-  states: {
-    Idle: {
-      on: {
-        Start: { target: "Waiting" },
-      },
-    },
-    Waiting: {
-      invoke: {
-        src: "deadline",
-        onDone: { target: "Expired" },
-      },
-      on: {
-        Confirm: { target: "Idle" },
-      },
-    },
-    Expired: {},
-  },
-});
+  name: "Demo",
+  state: DemoState,
+  event: DemoEvents,
+  initial: DemoState.Idle,
+})
+  .on(DemoState.Idle, DemoEvents.Start, () => DemoState.Waiting)
+  .timeout(DemoState.Waiting, {
+    duration: "5 seconds",
+    event: DemoEvents.$Deadline,
+  })
+  .on(DemoState.Waiting, DemoEvents.$Deadline, () => DemoState.Expired)
+  .on(DemoState.Waiting, DemoEvents.Confirm, () => DemoState.Idle);
 
-describe("@typeonce/effect-machine socle (S17-001)", () => {
+describe("sigil/machine socle", () => {
   test("accepts allowed transitions, rejects forbidden ones without state change", async () => {
     const result = await Effect.runPromise(
-      Effect.gen(function* () {
-        const init = yield* Machine.planInitial(DemoMachine);
-        expect(init.state.state.path).toBe("Idle");
-        expect(yield* Machine.can(DemoMachine, init.state, DemoEvents.Confirm())).toBe(false);
-
-        const rejected = yield* Machine.plan(DemoMachine, init.state, DemoEvents.Confirm());
-        expect(rejected.next.state.path).toBe("Idle");
-        expect(rejected.microsteps.some((step) => step.changed)).toBe(false);
-
-        const started = yield* Machine.plan(DemoMachine, init.state, DemoEvents.Start());
-        expect(started.next.state.path).toBe("Waiting");
-        expect(started.microsteps.some((step) => step.changed)).toBe(true);
-        return started.next.state.path;
-      }),
+      simulate(DemoMachine, [DemoEvents.Confirm, DemoEvents.Start]),
     );
-    expect(result).toBe("Waiting");
+    expect(result.states.map((state) => state._tag)).toEqual(["Idle", "Waiting"]);
   });
 
   test("advances state-scoped timers with TestClock and stops cleanly on scope close", async () => {
-    const finalPath = await Effect.runPromise(
+    const finalTag = await Effect.runPromise(
       Effect.gen(function* () {
         const scope = yield* Scope.make();
-        const ref = yield* LocalMachine.start(DemoMachine).pipe(Scope.provide(scope));
-        yield* ref.send(DemoEvents.Start());
-        expect((yield* ref.state).state.path).toBe("Waiting");
+        const actor = yield* Actor.make(DemoMachine).pipe(Scope.provide(scope));
+        expect(actor.can.Confirm()).toBe(false);
+        expect(actor.can.Start()).toBe(true);
+
+        actor.send.Start();
+        expect(actor.state()._tag).toBe("Waiting");
 
         yield* TestClock.adjust("5 seconds");
-        const expired = (yield* ref.state).state.path;
+        const expired = actor.state()._tag;
 
         yield* Scope.close(scope, Exit.void);
-        const afterClose = yield* Effect.exit(ref.send(DemoEvents.Confirm()));
-        expect(Exit.isFailure(afterClose)).toBe(true);
+        actor.send.Confirm();
+        expect(actor.state()._tag).toBe("Expired");
         return expired;
       }).pipe(Effect.provide(TestClock.layer())),
     );
-    expect(finalPath).toBe("Expired");
+    expect(finalTag).toBe("Expired");
   });
 });

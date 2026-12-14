@@ -1,205 +1,267 @@
-import { Command, Component, Query, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
-import { WeeklyMix } from "@sonar/api-client/schemas";
+import { WeeklyMix as WeeklyMixSchema } from "@sonar/api-client/schemas";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Layer, Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
+import { Effect, FiberSet, Schema } from "effect";
+import { AsyncResult, Reactivity } from "effect/reactivity";
+import { h } from "sigil/dom";
+import { Event, Machine, State, useMachine, valueMachine } from "sigil/machine";
+import { Query } from "sigil/query";
+import { component, For, Show } from "sigil/render";
+import { Route } from "sigil/router";
+import { computed } from "sigil/signal";
+import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { countLabel, formatDuration } from "../lib/format.ts";
 import { playQueue } from "../lib/player.ts";
 import { session } from "../lib/session.ts";
-import { LoadError, PlayIcon } from "./page-kit.ts";
-import { ApiFailure, apiFailure } from "./queries.ts";
+import { LoadError, PlayIcon, ui } from "./page-kit.ts";
+import { apiFailure } from "./queries.ts";
 
 const t = createTranslator("fr");
 const panelId = "weekly-mix-selection";
 
-export const WeeklyMixScope = Schema.Struct({ userId: Schema.String, version: Schema.Number });
+const mixKeys = Route.keys<{ weekly: string }>();
 
-const ensureCurrent = (scope: typeof WeeklyMixScope.Type) =>
+export const WeeklyMixScope = Schema.Struct({ userId: Schema.String, version: Schema.Number });
+export type WeeklyMixScope = typeof WeeklyMixScope.Type;
+
+const styles = {
+  card: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "3",
+  }),
+  list: css.class({
+    listStyle: "none",
+    margin: "0",
+    padding: "0",
+    display: "flex",
+    flexDirection: "column",
+    gap: "2",
+  }),
+  row: css.class({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "3",
+    paddingBlock: "1.5",
+  }),
+  title: css.class({
+    display: "flex",
+    flexDirection: "column",
+    minWidth: "0",
+    flex: "1",
+  }),
+  duration: css.class({
+    fontFamily: "mono",
+    fontSize: "xs",
+    color: "fgMuted",
+  }),
+};
+
+const ensureCurrent = (scope: WeeklyMixScope) =>
   Effect.suspend(() => (session.isCurrent(scope) ? Effect.void : Effect.interrupt));
 
-class GetWeeklyMix extends Query.Service<GetWeeklyMix>()("discover/GetWeeklyMix", {
-  args: WeeklyMixScope,
-  success: WeeklyMix,
-  error: ApiFailure,
-  staleTime: "0 millis",
-  idleTimeToLive: "0 millis",
-}) {
-  static readonly layer = this.toLayer(
-    Effect.fn("WeeklyMix.get")(function* (scope) {
-      yield* ensureCurrent(scope);
-      const mix = yield* Effect.tryPromise({
-        try: (signal) => api.mixes.weekly(signal),
-        catch: apiFailure,
-      });
-      yield* ensureCurrent(scope);
-      return mix;
-    }),
-  );
-}
-
-class RetryWeeklyMix extends Command.Service<RetryWeeklyMix>()("discover/RetryWeeklyMix", {
-  args: WeeklyMixScope,
-  invalidates: (scope) => [GetWeeklyMix.entry(scope)],
-}) {
-  static readonly layer = this.toLayer(() => Effect.void);
-}
-
-const WeeklyMixCardMessage = UiSchema.TaggedEnum({
-  ClickedSelection: {},
-  ClickedRetry: {},
-  ClickedPlay: {},
-  FailedPlayMix: {},
+const GetWeeklyMixQuery = Query.make({
+  name: "discover/GetWeeklyMix",
+  arg: WeeklyMixScope,
+  lookup: Effect.fn("WeeklyMix.get")(function* (scope) {
+    yield* ensureCurrent(scope);
+    const mix = yield* Effect.tryPromise({
+      try: (signal) => api.mixes.weekly(signal),
+      catch: apiFailure,
+    });
+    yield* ensureCurrent(scope);
+    return mix;
+  }),
+  keys: (scope) => [mixKeys("weekly", `${scope.userId}:${scope.version}`)],
+  staleTime: 0,
 });
 
-class PlayWeeklyMix extends Command.Service<PlayWeeklyMix>()("discover/PlayWeeklyMix", {
-  args: { scope: WeeklyMixScope, trackIds: Schema.Array(Schema.String) },
-  error: ApiFailure,
-  mode: "switch",
-}) {
-  static readonly layer = this.toLayer(
-    Effect.fn("WeeklyMix.play")(function* ({ scope, trackIds }) {
-      const tracks = yield* Effect.forEach(
-        trackIds,
-        (id) =>
-          ensureCurrent(scope).pipe(
-            Effect.andThen(
-              Effect.tryPromise({
-                try: (signal) => api.library.track(id, signal),
-                catch: apiFailure,
+const openMachine = valueMachine({
+  name: "weekly-mix-open",
+  schema: Schema.Boolean,
+  initial: false,
+  events: { Toggle: {} },
+  on: { Toggle: (open) => !open },
+});
+
+const PlayState = State({
+  Idle: {},
+  Playing: { scope: WeeklyMixScope, trackIds: Schema.Array(Schema.String) },
+  Failed: {},
+});
+
+const PlayEvent = Event({
+  Play: { scope: WeeklyMixScope, trackIds: Schema.Array(Schema.String) },
+  $Succeeded: {},
+  $Failed: {},
+  Reset: {},
+});
+
+const playMixTracksMachine = Machine.make({
+  name: "weekly-mix-play",
+  state: PlayState,
+  event: PlayEvent,
+  initial: PlayState.Idle,
+})
+  .on([PlayState.Idle, PlayState.Failed], PlayEvent.Play, ({ event }) =>
+    PlayState.Playing({ scope: event.scope, trackIds: event.trackIds }),
+  )
+  .on(PlayState.Playing, PlayEvent.$Succeeded, () => PlayState.Idle)
+  .on(PlayState.Playing, PlayEvent.$Failed, () => PlayState.Failed)
+  .onAny(PlayEvent.Reset, () => PlayState.Idle)
+  .task(PlayState.Playing, ({ state }) =>
+    Effect.forEach(
+      state.trackIds,
+      (id) =>
+        ensureCurrent(state.scope).pipe(
+          Effect.andThen(
+            Effect.tryPromise({
+              try: (signal) => api.library.track(id, signal),
+              catch: apiFailure,
+            }),
+          ),
+        ),
+      { concurrency: 4 },
+    ).pipe(
+      Effect.flatMap((tracks) =>
+        Effect.sync(() => {
+          if (session.isCurrent(state.scope)) {
+            playQueue({ tracks, start: 0, preserveOrder: true });
+          }
+        }),
+      ),
+      Effect.as(PlayEvent.$Succeeded),
+      Effect.catch(() => Effect.succeed(PlayEvent.$Failed)),
+    ),
+  );
+
+const WeeklyMixPanel = component((props: WeeklyMixScope) =>
+  Effect.gen(function* () {
+    const reactivity = yield* Reactivity.Reactivity;
+    const run = yield* FiberSet.makeRuntime();
+    const mixResult = yield* GetWeeklyMixQuery.use(() => props);
+    const play = yield* useMachine(playMixTracksMachine);
+
+    const playing = () => play.matches("Playing");
+    const playFailed = () => play.matches("Failed");
+
+    const status = computed(() => {
+      const current = mixResult();
+      if (current.waiting || !AsyncResult.isSuccess(current)) return "";
+      const mix: typeof WeeklyMixSchema.Type = current.value;
+      return mix.state === "ready"
+        ? countLabel({ count: mix.items.length, noun: "tracks" })
+        : t(
+            mix.reason === "insufficient_signal"
+              ? "discover.mix.insufficientSignal"
+              : "discover.mix.noCandidate",
+          );
+    });
+
+    const onRetry = () => {
+      void run(reactivity.invalidate([mixKeys("weekly", `${props.userId}:${props.version}`)]));
+    };
+
+    const playFailedNotice = Show({
+      when: playFailed,
+      children: () => LoadError({ message: t("discover.mix.playFailed") }),
+    });
+    const panelContent = Show({
+      when: () => {
+        const current = mixResult();
+        return current.waiting || AsyncResult.isInitial(current);
+      },
+      children: () =>
+        h.progress({ "aria-label": t("discover.mix.loading") }, t("discover.mix.loading")),
+      fallback: Show({
+        when: () => AsyncResult.isFailure(mixResult()),
+        children: () =>
+          LoadError({
+            message: t("discover.mix.loadFailed"),
+            onRetry,
+          }),
+        fallback: Show({
+          when: () => {
+            const current = mixResult();
+            return AsyncResult.isSuccess(current) && current.value.state === "ready"
+              ? current.value
+              : null;
+          },
+          children: (mix) => [
+            h.button(
+              {
+                type: "button",
+                class: `btn btn-primary ${ui.btn} ${ui.btnPrimary}`,
+                disabled: playing,
+                onClick: () =>
+                  play.send.Play({
+                    scope: props,
+                    trackIds: mix().items.map((track) => track.id),
+                  }),
+              },
+              PlayIcon(),
+              () => t(playing() ? "discover.mix.preparing" : "discover.mix.play"),
+            ),
+            playFailedNotice,
+            h.ol(
+              { class: `weekly-mix-tracks ${styles.list}` },
+              For({
+                each: () => mix().items,
+                key: (track) => track.id,
+                children: (track) =>
+                  h.li(
+                    h.div(
+                      { class: `row ${styles.row}` },
+                      h.div(
+                        { class: `title ${styles.title}` },
+                        h.span(track.title),
+                        h.small({ class: ui.muted }, track.artistNames.join(", ")),
+                      ),
+                      h.span(
+                        { class: `mono muted ${styles.duration}` },
+                        formatDuration(track.durationMs / 1000),
+                      ),
+                    ),
+                  ),
               }),
             ),
-          ),
-        { concurrency: 4 },
-      );
-      yield* Effect.sync(() => {
-        if (session.isCurrent(scope)) playQueue({ tracks, start: 0, preserveOrder: true });
-      });
-    }),
-  );
-}
-
-const WeeklyMixCardNoDeps = Html.component({
-  name: "WeeklyMixCard",
-  props: WeeklyMixScope,
-  model: Schema.Struct({ open: Schema.Boolean, playFailed: Schema.Boolean }),
-  message: WeeklyMixCardMessage,
-  restore: false,
-  queries: {
-    mix: {
-      query: GetWeeklyMix,
-      args: ({ model, props }) => (model.open ? props : undefined),
-      restore: false,
-      dropPrevious: true,
-    },
-  },
-}).make({
-  init: () => ({ open: false, playFailed: false }),
-  update: {
-    ClickedSelection: ($) => $.evolve({ open: !$.model.open, playFailed: false }),
-    ClickedRetry: ($) => $.run(RetryWeeklyMix.make($.props)),
-    ClickedPlay: ($) => {
-      const mix = $.queries.mix;
-      if (
-        !$.model.open ||
-        mix.waiting ||
-        !AsyncResult.isSuccess(mix) ||
-        mix.value.state !== "ready"
-      )
-        return $.model;
-      return $.evolve({ playFailed: false }).run(
-        PlayWeeklyMix.make({
-          scope: $.props,
-          trackIds: mix.value.items.map((track) => track.id),
-        }).pipe(
-          Command.match({
-            onSuccess: () => Component.noop,
-            onFailure: () => WeeklyMixCardMessage.FailedPlayMix(),
-          }),
-        ),
-      );
-    },
-    FailedPlayMix: ($) => $.evolve({ playFailed: $.model.open }),
-  },
-  view: (h, model) => {
-    const result = h.queries.mix;
-    const renderSelection = () => {
-      if (result.waiting || AsyncResult.isInitial(result)) {
-        return h.progress
-          .attr("aria-label", t("discover.mix.loading"))
-          .children(t("discover.mix.loading"));
-      }
-      if (AsyncResult.isFailure(result)) {
-        return LoadError(h, {
-          message: t("discover.mix.loadFailed"),
-          retry: WeeklyMixCardMessage.ClickedRetry(),
-        });
-      }
-      const mix = result.value;
-      if (mix.state === "empty") return null;
-      return [
-        h.button
-          .attr("type", "button")
-          .class("btn btn-primary")
-          .disabled(h.isRunning(PlayWeeklyMix))
-          .on("click", WeeklyMixCardMessage.ClickedPlay())
-          .children(
-            PlayIcon(h),
-            t(h.isRunning(PlayWeeklyMix) ? "discover.mix.preparing" : "discover.mix.play"),
-          ),
-        model.playFailed && LoadError(h, { message: t("discover.mix.playFailed") }),
-        h.ol
-          .class("weekly-mix-tracks")
-          .children(
-            mix.items.map((track) =>
-              h.li
-                .key(track.id)
-                .children(
-                  h.div
-                    .class("row")
-                    .children(
-                      h.div
-                        .class("title")
-                        .children(h.span(track.title), h.small(track.artistNames.join(", "))),
-                      h.span.class("mono muted").children(formatDuration(track.durationMs / 1000)),
-                    ),
-                ),
-            ),
-          ),
-      ];
-    };
-    const status =
-      model.open && !result.waiting && AsyncResult.isSuccess(result)
-        ? result.value.state === "ready"
-          ? countLabel({ count: result.value.items.length, noun: "tracks" })
-          : t(
-              result.value.reason === "insufficient_signal"
-                ? "discover.mix.insufficientSignal"
-                : "discover.mix.noCandidate",
-            )
-        : "";
-    return h.section.class("panel weekly-mix").children(
-      h.h2(t("discover.mix.title")),
-      h.p.class("muted").children(t("discover.mix.description")),
-      h.button
-        .attr("type", "button")
-        .class("btn btn-secondary")
-        .attr("aria-expanded", model.open ? "true" : "false")
-        .attr("aria-controls", panelId)
-        .on("click", WeeklyMixCardMessage.ClickedSelection())
-        .children(t(model.open ? "discover.mix.close" : "discover.mix.open")),
-      h.div
-        .attr("id", panelId)
-        .attr("hidden", model.open ? undefined : "")
-        .children(
-          h.div.attr("role", "status").class("muted").children(status),
-          model.open && renderSelection(),
-        ),
-    );
-  },
-});
-
-export const WeeklyMixCard = WeeklyMixCardNoDeps.pipe(
-  Component.provide(Layer.mergeAll(GetWeeklyMix.layer, RetryWeeklyMix.layer, PlayWeeklyMix.layer)),
+          ],
+        }),
+      }),
+    });
+    return [h.div({ role: "status", class: `muted ${ui.muted}` }, status), panelContent];
+  }),
 );
+
+export const WeeklyMix = component((props: WeeklyMixScope) =>
+  Effect.gen(function* () {
+    const open = yield* useMachine(openMachine);
+
+    return h.section(
+      { class: `panel weekly-mix ${ui.card} ${styles.card}` },
+      h.h2({ class: ui.sectionTitle }, t("discover.mix.title")),
+      h.p({ class: `muted ${ui.muted}` }, t("discover.mix.description")),
+      h.button(
+        {
+          type: "button",
+          class: `btn btn-secondary ${ui.btn} ${ui.btnSecondary}`,
+          "aria-expanded": () => (open.value() ? "true" : "false"),
+          "aria-controls": panelId,
+          onClick: () => open.send.Toggle(),
+        },
+        () => t(open.value() ? "discover.mix.close" : "discover.mix.open"),
+      ),
+      h.div(
+        { id: panelId, hidden: () => !open.value() },
+        Show({
+          when: open.value,
+          fallback: h.div({ role: "status", class: `muted ${ui.muted}` }),
+          children: () => WeeklyMixPanel(props),
+        }),
+      ),
+    );
+  }),
+);
+
+export const WeeklyMixCard = WeeklyMix;

@@ -1,6 +1,7 @@
-import { Query } from "effect/ui";
 import { SonarApiError } from "@sonar/api-client";
-import { Effect, Layer, Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
+import { Query } from "sigil/query";
+import { Route } from "sigil/router";
 import { api } from "../lib/client.ts";
 import * as contract from "./schemas.ts";
 
@@ -13,6 +14,17 @@ export class ApiFailure extends Schema.TaggedError<ApiFailure, { readonly brand:
   },
 ) {}
 
+export const SonarApiErrorInstance = Schema.instanceOf(SonarApiError);
+
+export const apiFailure = (error: unknown): ApiFailure =>
+  Schema.is(SonarApiErrorInstance)(error)
+    ? new ApiFailure({ code: error.code, detail: error.detail, status: error.status })
+    : new ApiFailure({
+        code: "unexpected",
+        detail: error instanceof Error ? error.message : "Unexpected error",
+        status: 0,
+      });
+
 export const fetchFailure = <Value>(task: () => Promise<Value>): Effect.Effect<Value, ApiFailure> =>
   Effect.tryPromise({ try: task, catch: apiFailure });
 
@@ -24,17 +36,6 @@ export const trackOrMissing = (trackId: string) =>
       () => Effect.succeed(Option.none()),
     ),
   );
-
-export const SonarApiErrorInstance = Schema.instanceOf(SonarApiError);
-
-export const apiFailure = (error: unknown): ApiFailure =>
-  Schema.is(SonarApiErrorInstance)(error)
-    ? new ApiFailure({ code: error.code, detail: error.detail, status: error.status })
-    : new ApiFailure({
-        code: "unexpected",
-        detail: error instanceof Error ? error.message : "Unexpected error",
-        status: 0,
-      });
 
 export const decodeFailure = (issue: ApiFailure | Schema.SchemaError): ApiFailure =>
   issue instanceof ApiFailure
@@ -62,167 +63,130 @@ const fetchDecodedAt =
   (args: Args): Effect.Effect<Decoded["Type"], ApiFailure, Decoded["DecodingServices"]> =>
     fetchFailure(() => load(args)).pipe(Effect.flatMap(decodeInto(schema)));
 
-export class LibraryStats extends Query.Service<LibraryStats>()("sonar/LibraryStats", {
-  args: {},
-  success: contract.LibraryStats,
-  error: ApiFailure,
-  staleTime: "30 seconds",
-  persist: true,
-}) {
-  static readonly layer = this.toLayer(
-    fetchDecoded(() => api.library.stats(), contract.LibraryStats),
-  );
-}
+export const sonarKeys = Route.keys<{
+  library: void;
+  albums: void;
+  artists: void;
+  playlists: void;
+  playlist: string;
+  tags: void;
+  auth: void;
+  scrobbles: void;
+  imports: void;
+  plugins: void;
+  rooms: void;
+  blends: void;
+}>();
 
-export class RecentAlbums extends Query.Service<RecentAlbums>()("sonar/RecentAlbums", {
-  args: {},
-  success: contract.AlbumList,
-  error: ApiFailure,
-  staleTime: "30 seconds",
-}) {
-  static readonly layer = this.toLayer(
-    fetchDecoded(() => api.library.albums({ limit: 12, sort: "-addedAt" }), contract.AlbumList),
-  );
-}
+const EmptyArg = Schema.Struct({});
 
-export class NamedArtists extends Query.Service<NamedArtists>()("sonar/NamedArtists", {
-  args: {},
-  success: contract.ArtistList,
-  error: ApiFailure,
-  staleTime: "30 seconds",
-}) {
-  static readonly layer = this.toLayer(
-    fetchDecoded(() => api.library.artists({ limit: 12, sort: "name" }), contract.ArtistList),
-  );
-}
+export const LibraryStatsQuery = Query.make({
+  name: "sonar/LibraryStats",
+  arg: EmptyArg,
+  lookup: fetchDecoded(() => api.library.stats(), contract.LibraryStats),
+  keys: () => [sonarKeys("library")],
+  staleTime: 30_000,
+});
 
-export class RecentPlaylists extends Query.Service<RecentPlaylists>()("sonar/RecentPlaylists", {
-  args: {},
-  success: contract.PlaylistList,
-  error: ApiFailure,
-  staleTime: "30 seconds",
-}) {
-  static readonly layer = this.toLayer(
-    fetchDecoded(
-      () => api.playlists.list({ limit: 10, sort: "-updatedAt" }),
-      contract.PlaylistList,
-    ),
-  );
-}
+export const RecentAlbumsQuery = Query.make({
+  name: "sonar/RecentAlbums",
+  arg: EmptyArg,
+  lookup: fetchDecoded(
+    () => api.library.albums({ limit: 12, sort: "-addedAt" }),
+    contract.AlbumList,
+  ),
+  keys: () => [sonarKeys("albums")],
+  staleTime: 30_000,
+});
 
-export class FacetTags extends Query.Service<FacetTags>()("sonar/FacetTags", {
-  args: {},
-  success: contract.TagList,
-  error: ApiFailure,
-  staleTime: "30 seconds",
-}) {
-  static readonly layer = this.toLayer(
-    fetchDecoded(() => api.tags.list({ limit: 200, sort: "facet" }), contract.TagList),
-  );
-}
+export const NamedArtistsQuery = Query.make({
+  name: "sonar/NamedArtists",
+  arg: EmptyArg,
+  lookup: fetchDecoded(() => api.library.artists({ limit: 12, sort: "name" }), contract.ArtistList),
+  keys: () => [sonarKeys("artists")],
+  staleTime: 30_000,
+});
 
-export class LatestTracks extends Query.Service<LatestTracks>()("sonar/LatestTracks", {
-  args: {},
-  success: contract.TrackList,
-  error: ApiFailure,
-  staleTime: "30 seconds",
-}) {
-  static readonly layer = this.toLayer(
-    fetchDecoded(() => api.library.tracks({ limit: 8, sort: "-addedAt" }), contract.TrackList),
-  );
-}
+export const RecentPlaylistsQuery = Query.make({
+  name: "sonar/RecentPlaylists",
+  arg: EmptyArg,
+  lookup: fetchDecoded(
+    () => api.playlists.list({ limit: 10, sort: "-updatedAt" }),
+    contract.PlaylistList,
+  ),
+  keys: () => [sonarKeys("playlists")],
+  staleTime: 30_000,
+});
 
-export class TracksForTag extends Query.Service<TracksForTag>()("sonar/TracksForTag", {
-  args: { tagId: Schema.String },
-  success: contract.TrackList,
-  error: ApiFailure,
-  staleTime: "30 seconds",
-}) {
-  static readonly layer = this.toLayer(
-    fetchDecodedAt(
-      (args: { readonly tagId: string }) => api.library.tracks({ tagId: args.tagId, limit: 10 }),
-      contract.TrackList,
-    ),
-  );
-}
+export const FacetTagsQuery = Query.make({
+  name: "sonar/FacetTags",
+  arg: EmptyArg,
+  lookup: fetchDecoded(() => api.tags.list({ limit: 200, sort: "facet" }), contract.TagList),
+  keys: () => [sonarKeys("tags")],
+  staleTime: 30_000,
+});
 
-export class AuthStatusQuery extends Query.Service<AuthStatusQuery>()("sonar/AuthStatus", {
-  args: {},
-  success: contract.AuthStatus,
-  error: ApiFailure,
-  staleTime: "0 millis",
-}) {
-  static readonly layer = this.toLayer(fetchDecoded(() => api.auth.status(), contract.AuthStatus));
-}
+export const LatestTracksQuery = Query.make({
+  name: "sonar/LatestTracks",
+  arg: EmptyArg,
+  lookup: fetchDecoded(
+    () => api.library.tracks({ limit: 8, sort: "-addedAt" }),
+    contract.TrackList,
+  ),
+  keys: () => [sonarKeys("library")],
+  staleTime: 30_000,
+});
 
-export class ScrobblingSettings extends Query.Service<ScrobblingSettings>()(
-  "sonar/ScrobblingSettings",
-  {
-    args: {},
-    success: contract.ScrobblingStatus,
-    error: ApiFailure,
-    staleTime: "0 millis",
-  },
-) {
-  static readonly layer = this.toLayer(
-    fetchDecoded(() => api.scrobbles.settings(), contract.ScrobblingStatus),
-  );
-}
+export const TracksForTagQuery = Query.make({
+  name: "sonar/TracksForTag",
+  arg: Schema.Struct({ tagId: Schema.String }),
+  lookup: fetchDecodedAt(
+    (args: { readonly tagId: string }) => api.library.tracks({ tagId: args.tagId, limit: 10 }),
+    contract.TrackList,
+  ),
+  keys: () => [sonarKeys("library"), sonarKeys("tags")],
+  staleTime: 30_000,
+});
 
-const isRunningImport = (status: typeof contract.JobState.Type): boolean =>
-  status !== "succeeded" && status !== "failed" && status !== "canceled";
+export const AuthStatusQuery = Query.make({
+  name: "sonar/AuthStatus",
+  arg: EmptyArg,
+  lookup: fetchDecoded(() => api.auth.status(), contract.AuthStatus),
+  keys: () => [sonarKeys("auth")],
+  staleTime: 0,
+});
 
-export class ImportReports extends Query.Service<ImportReports>()("sonar/ImportReports", {
-  args: {},
-  success: contract.ImportList,
-  error: ApiFailure,
-  staleTime: "0 millis",
-  refetchInterval: (result) =>
-    result._tag === "Success" && result.value.items.some((item) => isRunningImport(item.status))
-      ? "2 seconds"
-      : undefined,
-}) {
-  static readonly layer = this.toLayer(
-    fetchDecoded(() => api.importApi.list({ limit: 20 }), contract.ImportList),
-  );
-}
+export const ScrobblingSettingsQuery = Query.make({
+  name: "sonar/ScrobblingSettings",
+  arg: EmptyArg,
+  lookup: fetchDecoded(() => api.scrobbles.settings(), contract.ScrobblingStatus),
+  keys: () => [sonarKeys("scrobbles")],
+  staleTime: 0,
+});
 
-export class PluginListQuery extends Query.Service<PluginListQuery>()("sonar/PluginList", {
-  args: {},
-  success: contract.PluginList,
-  error: ApiFailure,
-  staleTime: "0 millis",
-}) {
-  static readonly layer = this.toLayer(fetchDecoded(() => api.plugins.list(), contract.PluginList));
-}
+export const ImportReportsQuery = Query.make({
+  name: "sonar/ImportReports",
+  arg: EmptyArg,
+  lookup: fetchDecoded(() => api.importApi.list({ limit: 20 }), contract.ImportList),
+  keys: () => [sonarKeys("imports")],
+  staleTime: 0,
+});
 
-export class ListeningSummaryQuery extends Query.Service<ListeningSummaryQuery>()(
-  "sonar/ListeningSummary",
-  {
-    args: {},
-    success: contract.ListeningSummary,
-    error: ApiFailure,
-    staleTime: "0 millis",
-  },
-) {
-  static readonly layer = this.toLayer(() =>
+export const PluginListQuery = Query.make({
+  name: "sonar/PluginList",
+  arg: EmptyArg,
+  lookup: fetchDecoded(() => api.plugins.list(), contract.PluginList),
+  keys: () => [sonarKeys("plugins")],
+  staleTime: 0,
+});
+
+export const ListeningSummaryQuery = Query.make({
+  name: "sonar/ListeningSummary",
+  arg: EmptyArg,
+  lookup: () =>
     fetchFailure(() => api.plugins.action({ pluginId: "listening-stats", action: "summary" })).pipe(
       Effect.flatMap((response) => decodeInto(contract.ListeningSummary)(response.result)),
     ),
-  );
-}
-
-export const homeLayer = Layer.mergeAll(
-  LibraryStats.layer,
-  RecentAlbums.layer,
-  NamedArtists.layer,
-  RecentPlaylists.layer,
-  FacetTags.layer,
-  LatestTracks.layer,
-  TracksForTag.layer,
-);
-
-export const loginLayer = Layer.mergeAll(AuthStatusQuery.layer);
-export const settingsLayer = Layer.mergeAll(ScrobblingSettings.layer);
-export const importsLayer = Layer.mergeAll(ImportReports.layer);
-export const pluginsLayer = Layer.mergeAll(PluginListQuery.layer);
+  keys: () => [sonarKeys("plugins")],
+  staleTime: 0,
+});

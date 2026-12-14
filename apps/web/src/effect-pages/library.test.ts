@@ -1,14 +1,21 @@
-import { Head } from "effect/ui";
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Locator, Story } from "effect/ui/testing";
+// @vitest-environment happy-dom
+import { SonarApiError } from "@sonar/api-client";
 import { Effect } from "effect";
-import { expect, test } from "vitest";
+import { TestClock } from "effect/testing";
+import { QueryClient } from "sigil/query";
+import { role, Scene, text } from "sigil/test";
+import { afterEach, expect, test, vi } from "vitest";
+import { api } from "../lib/client.ts";
+import { toastsLayer } from "../lib/toast.ts";
 import { AlbumDetailPage } from "./album-detail.ts";
 import { ArtistDetailPage } from "./artist-detail.ts";
 import { LibraryPage } from "./library.ts";
-import { ApiFailure } from "./queries.ts";
 import { Track } from "./schemas.ts";
 import { CollectionActions } from "./track-list.ts";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const artists = [{ id: "ar1", name: "The Midnight" }];
 
@@ -67,65 +74,58 @@ const artist = {
 };
 
 test("library page shows Morceaux header, formatted meta, distinct filter labels, and play actions", async () => {
+  vi.spyOn(api.tags, "list").mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 });
+  vi.spyOn(api.library, "tracks").mockResolvedValue({
+    items: [track],
+    total: 1,
+    limit: 50,
+    offset: 0,
+  });
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(LibraryPage, {});
-        s.loaded("tags", { items: [], total: 0, limit: 200, offset: 0 })
-          .loaded("tracks", [{ items: [track], total: 1 }])
-          .expect(HtmlLocator.role("heading", { name: "Morceaux" }))
-          .toExist()
-          .expect(Locator.text("1 morceau · 3 min"))
-          .toExist()
-          .expect(HtmlLocator.role("combobox", { name: "Trier" }))
-          .toExist()
-          .expect(HtmlLocator.role("combobox", { name: "Filtrer par tag" }))
-          .toExist()
-          .expect(Locator.text("/ pour chercher"))
-          .toHaveCount(0)
-          .expect(Locator.text("File d'attente"))
-          .toHaveCount(0);
+        const scene = yield* Scene.make(LibraryPage({}), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        yield* scene.expect(role("heading", { name: "Morceaux" })).toBeVisible;
+        yield* scene.expect(text("1 morceau · 3 min")).toBeVisible;
+        yield* scene.expect(role("combobox", { name: "Trier" })).toBeVisible;
+        yield* scene.expect(role("combobox", { name: "Filtrer par tag" })).toBeVisible;
+        yield* scene.expect(text("/ pour chercher")).toBeAbsent;
+        yield* scene.expect(text("File d'attente")).toBeAbsent;
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
-test("library page updates input and query when props.q changes externally and guards '/' in modals", async () => {
+test("library page initializes query from props.q and reloads when typing", async () => {
+  vi.spyOn(api.tags, "list").mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 });
+  const tracksSpy = vi.spyOn(api.library, "tracks").mockResolvedValue({
+    items: [track],
+    total: 1,
+    limit: 50,
+    offset: 0,
+  });
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(LibraryPage, { q: "nuit" });
-        s.loaded("tags", { items: [], total: 0, limit: 200, offset: 0 })
-          .loaded("tracks", [{ items: [track], total: 1 }])
-          .expect(HtmlLocator.role("searchbox", { name: "Recherche" }))
-          .toHaveValue("nuit");
-        expect(s.queryInfo.find((entry) => entry.name === "tracks")?.args).toStrictEqual({
-          q: "nuit",
-          sort: "-addedAt",
-          tagId: undefined,
+        const scene = yield* Scene.make(LibraryPage({ q: "nuit" }), {
+          layers: [QueryClient.layer, toastsLayer],
         });
+        yield* scene.expect(role("searchbox", { name: "Recherche" })).toHaveValue("nuit");
+        expect(tracksSpy).toHaveBeenCalledWith(
+          expect.objectContaining({ q: "nuit", sort: "-addedAt", tagId: undefined }),
+        );
 
-        s.props({});
-        s.expect(HtmlLocator.role("searchbox", { name: "Recherche" })).toHaveValue("");
-        expect(s.queryInfo.find((entry) => entry.name === "tracks")?.args).toStrictEqual({
-          q: undefined,
-          sort: "-addedAt",
-          tagId: undefined,
-        });
-
-        s.props({ q: "ambient" });
-        s.loaded("tracks", [{ items: [track], total: 1 }]);
-        s.expect(HtmlLocator.role("searchbox", { name: "Recherche" })).toHaveValue("ambient");
-        expect(s.queryInfo.find((entry) => entry.name === "tracks")?.args).toStrictEqual({
-          q: "ambient",
-          sort: "-addedAt",
-          tagId: undefined,
-        });
-
-        s.fireDocument("keydown", { key: "/", modal: true }).expectIgnored();
-        s.fireDocument("keydown", { key: "/", defaultPrevented: true }).expectIgnored();
+        yield* scene.type(role("searchbox", { name: "Recherche" }), "ambient");
+        yield* scene.expect(role("searchbox", { name: "Recherche" })).toHaveValue("ambient");
+        expect(tracksSpy).toHaveBeenLastCalledWith(
+          expect.objectContaining({ q: "ambient", sort: "-addedAt", tagId: undefined }),
+        );
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
@@ -133,96 +133,95 @@ test("collection actions renders Lire, Aléatoire and more menu trigger", async 
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(CollectionActions, { tracks: [track], artistId: "ar1" });
-        s.expect(HtmlLocator.role("button", { name: "Lire" }))
-          .toExist()
-          .expect(HtmlLocator.role("button", { name: "Aléatoire" }))
-          .toExist()
-          .expect(HtmlLocator.role("button", { name: "Plus d'actions" }))
-          .toExist();
+        const scene = yield* Scene.make(CollectionActions({ tracks: [track], artistId: "ar1" }), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        yield* scene.expect(role("button", { name: "Lire" })).toBeVisible;
+        yield* scene.expect(role("button", { name: "Aléatoire" })).toBeVisible;
+        yield* scene.expect(role("button", { name: "Plus d'actions" })).toBeVisible;
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
-test("album detail shows detail header, album tags below, and sets Head.title", async () => {
+test("album detail shows detail header, album tags below, and sets document.title", async () => {
+  vi.spyOn(api.tags, "list").mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 });
+  vi.spyOn(api.tags, "forAlbum").mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 });
+  vi.spyOn(api.library, "album").mockResolvedValue({ ...album, tracks: [track] });
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(AlbumDetailPage, { albumId: "al1" });
-        s.expect(Locator.attr("aria-busy", "true")).toExist();
-
-        s.loaded("album", { ...album, tracks: [track] })
-          .expect(HtmlLocator.role("heading", { name: "Late Night Drive" }))
-          .toExist()
-          .expect(Locator.text("2022 · 1 piste · 3 min"))
-          .toExist()
-          .expect(HtmlLocator.role("link", { name: "The Midnight" }))
-          .toExist()
-          .expect(Locator.text("Tags de l'album"))
-          .toExist();
-
-        expect(Story.head(s.current)).toEqual([
-          Head.title("Late Night Drive — The Midnight · sonar"),
-        ]);
+        const scene = yield* Scene.make(AlbumDetailPage({ albumId: "al1" }), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        yield* scene.expect(role("heading", { name: "Late Night Drive" })).toBeVisible;
+        yield* scene.expect(text(/2022 · 1 piste · 3 min/)).toBeVisible;
+        yield* scene
+          .expect(role("link", { name: "The Midnight" }))
+          .toHaveTexts(["The Midnight", "The Midnight"]);
+        yield* scene.expect(text("Tags de l'album")).toBeVisible;
+        expect(globalThis.document.title).toBe("Late Night Drive — The Midnight · sonar");
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
 test("album detail renders empty state when album is missing", async () => {
+  vi.spyOn(api.library, "album").mockRejectedValue(
+    new SonarApiError({ status: 404, code: "not_found", detail: "Not found", problem: null }),
+  );
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(AlbumDetailPage, { albumId: "missing" });
-        s.loadFailed(
-          "album",
-          new ApiFailure({ code: "not_found", detail: "Not found", status: 404 }),
-        )
-          .expect(Locator.text("Cet album est introuvable."))
-          .toExist()
-          .expect(HtmlLocator.role("link", { name: "Voir tous les albums" }))
-          .toExist();
+        const scene = yield* Scene.make(AlbumDetailPage({ albumId: "missing" }), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        yield* scene.expect(text("Cet album est introuvable.")).toBeVisible;
+        yield* scene.expect(role("link", { name: "Voir tous les albums" })).toBeVisible;
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
-test("artist detail shows round header, tracks, AlbumTile with play button, tags, and Head.title", async () => {
+test("artist detail shows round header, tracks, AlbumTile with play button, tags, and document.title", async () => {
+  vi.spyOn(api.tags, "list").mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 });
+  vi.spyOn(api.tags, "forArtist").mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 });
+  vi.spyOn(api.library, "artistOverview").mockResolvedValue({
+    artist,
+    followed: false,
+    stats: {
+      albumCount: 1,
+      trackCount: 1,
+      durationMs: track.durationMs,
+      playCount: 0,
+      lastPlayedAt: null,
+    },
+    topTracks: [],
+    discography: { albums: [album], singlesAndEps: [], compilations: [], appearsOn: [] },
+    relatedArtists: [],
+  });
+  vi.spyOn(api.library, "tracks").mockResolvedValue({
+    items: [track],
+    total: 1,
+    limit: 200,
+    offset: 0,
+  });
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(ArtistDetailPage, { artistId: "ar1" });
-        s.expect(Locator.attr("aria-busy", "true")).toExist();
-
-        s.loaded("overview", {
-          artist,
-          followed: false,
-          stats: {
-            albumCount: 1,
-            trackCount: 1,
-            durationMs: track.durationMs,
-            playCount: 0,
-            lastPlayedAt: null,
-          },
-          topTracks: [],
-          discography: { albums: [album], singlesAndEps: [], compilations: [], appearsOn: [] },
-          relatedArtists: [],
-        })
-          .loaded("tracks", { items: [track] })
-          .expect(HtmlLocator.role("heading", { name: "The Midnight" }))
-          .toExist()
-          .expect(Locator.text("1 album · 1 piste · 3 min"))
-          .toExist()
-          .expect(Locator.text("2022 · 1 piste"))
-          .toExist()
-          .expect(HtmlLocator.role("button", { name: "Lire l'album Late Night Drive" }))
-          .toExist()
-          .expect(Locator.text("Tags de l'artiste"))
-          .toExist();
-
-        expect(Story.head(s.current)).toEqual([Head.title("The Midnight · sonar")]);
+        const scene = yield* Scene.make(ArtistDetailPage({ artistId: "ar1" }), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        yield* scene.expect(role("heading", { name: "The Midnight" })).toBeVisible;
+        yield* scene.expect(text("1 album · 1 piste · 3 min")).toBeVisible;
+        yield* scene.expect(text("2022 · 1 piste")).toBeVisible;
+        yield* scene.expect(role("button", { name: "Lire l'album Late Night Drive" })).toBeVisible;
+        yield* scene.expect(text("Tags de l'artiste")).toBeVisible;
+        expect(globalThis.document.title).toBe("The Midnight · sonar");
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });

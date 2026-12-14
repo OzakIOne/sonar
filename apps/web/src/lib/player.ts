@@ -28,7 +28,6 @@ import { normalizationLinearGain } from "./loudness.ts";
 import { startBrowserMachine } from "./machine-runtime.ts";
 import { createPlayerDspGraph, type AudioDeck } from "./player-dsp.ts";
 import {
-  PlayerLifecycleEvents,
   lifecyclePlayingOf,
   lifecycleStatusOf,
   startPlayerLifecycleMachine,
@@ -363,9 +362,11 @@ const syncLifecycle = (): void => {
 };
 
 const markPlaying = (value: boolean): void => {
-  lifecycle.send(
-    value ? PlayerLifecycleEvents.PlaybackStarted() : PlayerLifecycleEvents.PlaybackPaused(),
-  );
+  if (value) {
+    lifecycle.send.PlaybackStarted();
+  } else {
+    lifecycle.send.PlaybackPaused();
+  }
   syncLifecycle();
   const mediaSession = mediaSessionOf();
   if (mediaSession === undefined) return;
@@ -533,16 +534,16 @@ const recordBuffered = (element: HTMLAudioElement): void => {
 const setStatus = (status: PlaybackStatus): void => {
   switch (status) {
     case "idle":
-      lifecycle.send(PlayerLifecycleEvents.Reset());
+      lifecycle.send.Reset();
       break;
     case "loading":
-      lifecycle.send(PlayerLifecycleEvents.LoadStarted());
+      lifecycle.send.LoadStarted();
       break;
     case "ready":
-      lifecycle.send(PlayerLifecycleEvents.BecameReady());
+      lifecycle.send.BecameReady();
       break;
     case "error":
-      lifecycle.send(PlayerLifecycleEvents.PlaybackFailed());
+      lifecycle.send.PlaybackFailed();
       break;
   }
   syncLifecycle();

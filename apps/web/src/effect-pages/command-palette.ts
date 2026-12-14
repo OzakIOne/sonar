@@ -1,23 +1,34 @@
-import { Command, Component, Mount, Query, Router, Subscription, UiSchema } from "effect/ui";
-import { Html, HtmlKeyboard, HtmlSubscription } from "effect/ui/html";
-import { Dialog } from "effect/ui/kit";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Predicate, Schema, Stream } from "effect";
+import { Effect, FiberSet, Predicate, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { AppRoute } from "../app-route.ts";
+import { h } from "sigil/dom";
+import { useMachine, valueMachine } from "sigil/machine";
+import { Query } from "sigil/query";
+import { Show, component } from "sigil/render";
+import { Router } from "sigil/router";
+import { computed, fromStream, onCleanup, watch } from "sigil/signal";
+import {
+  albumRoute,
+  artistRoute,
+  importsRoute,
+  libraryRoute,
+  playlistsRoute,
+  pluginsRoute,
+  queueRoute,
+  settingsRoute,
+} from "../app-route.ts";
+import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { next, player, playQueue, togglePlay, toggleShuffle } from "../lib/player.ts";
 import {
-  StoredPlayerShortcuts,
   playerChord,
   playerShortcutPreferences,
   shortcutCaps,
   type ShortcutOverrides,
 } from "../lib/player-shortcuts.ts";
-import { goShortcuts, hasOpenDialog, isApple } from "../lib/shortcuts.ts";
+import { type GoRoute, goShortcuts, hasOpenDialog, isApple } from "../lib/shortcuts.ts";
 import { makeState } from "../lib/state.ts";
-import { confirmNavigation } from "./navigation-guard.ts";
-import { ApiFailure, fetchFailure } from "./queries.ts";
+import { fetchFailure } from "./queries.ts";
 import { Track } from "./schemas.ts";
 
 const t = createTranslator("fr");
@@ -28,6 +39,108 @@ export const requestOpenCommandPalette = (): void => {
   paletteOpenRequests.update((count) => count + 1);
 };
 
+const styles = {
+  backdrop: css.class({
+    position: "fixed",
+    inset: "0",
+    backgroundColor: "scrim",
+    zIndex: 60,
+  }),
+  viewport: css.class({
+    position: "fixed",
+    inset: "0",
+    display: "flex",
+    alignItems: "flex-start",
+    justifyContent: "center",
+    paddingTop: "12vh",
+    paddingInline: "4",
+    zIndex: 61,
+    pointerEvents: "none",
+  }),
+  palette: css.class({
+    pointerEvents: "auto",
+    width: "min(560px, 100%)",
+    maxHeight: "70dvh",
+    display: "flex",
+    flexDirection: "column",
+    backgroundColor: "surfaceOverlay",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "border",
+    borderRadius: "lg",
+    boxShadow: "modal",
+    overflow: "hidden",
+  }),
+  input: css.class({
+    width: "full",
+    paddingInline: "4",
+    paddingBlock: "3",
+    borderWidth: "0",
+    borderBottomWidth: "1px",
+    borderBottomStyle: "solid",
+    borderBottomColor: "borderSubtle",
+    backgroundColor: "transparent",
+    color: "fg",
+    fontSize: "md",
+    outlineStyle: "none",
+  }),
+  list: css.class({
+    overflowY: "auto",
+    padding: "2",
+    display: "flex",
+    flexDirection: "column",
+    gap: "2",
+  }),
+  group: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.5",
+  }),
+  groupLabel: css.class({
+    paddingInline: "2",
+    paddingBlock: "1",
+    fontSize: "xs",
+    fontWeight: "semibold",
+    color: "fgMuted",
+    textTransform: "uppercase",
+    letterSpacing: "0.04em",
+  }),
+  row: css.class({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "3",
+    width: "full",
+    paddingInline: "3",
+    paddingBlock: "2",
+    borderRadius: "sm",
+    borderWidth: "0",
+    backgroundColor: "transparent",
+    color: "fg",
+    fontSize: "sm",
+    textAlign: "left",
+    cursor: "pointer",
+    _hover: { backgroundColor: "surface2" },
+  }),
+  rowSelected: css.class({
+    backgroundColor: "accentSoft",
+    color: "fg",
+  }),
+  hint: css.class({
+    fontFamily: "mono",
+    fontSize: "xs",
+    color: "fgMuted",
+    flexShrink: 0,
+  }),
+  empty: css.class({
+    margin: "0",
+    padding: "4",
+    textAlign: "center",
+    color: "fgMuted",
+    fontSize: "sm",
+  }),
+};
+
 const SearchResults = Schema.Struct({
   tracks: Schema.Array(Track),
   albums: Schema.Array(
@@ -36,15 +149,12 @@ const SearchResults = Schema.Struct({
   artists: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
 });
 
-const noResults = { tracks: [], albums: [], artists: [] };
+const noResults: typeof SearchResults.Type = { tracks: [], albums: [], artists: [] };
 
-class SearchLibrary extends Query.Service<SearchLibrary>()("commandPalette/SearchLibrary", {
-  args: { q: Schema.String },
-  success: SearchResults,
-  error: ApiFailure,
-  staleTime: "30 seconds",
-}) {
-  static readonly layer = this.toLayer(({ q }) =>
+const SearchLibraryQuery = Query.make({
+  name: "commandPalette/SearchLibrary",
+  arg: Schema.Struct({ q: Schema.String }),
+  lookup: ({ q }) =>
     q.length < 2
       ? Effect.succeed(noResults)
       : fetchFailure(async () => {
@@ -55,10 +165,20 @@ class SearchLibrary extends Query.Service<SearchLibrary>()("commandPalette/Searc
             artists: result.artists.items,
           };
         }),
-  );
-}
+  staleTime: 30_000,
+});
 
 type PlayerActionId = "togglePlay" | "next" | "shuffle";
+
+type StaticRouteTarget = GoRoute;
+
+type PaletteTarget =
+  | { readonly kind: "static"; readonly route: StaticRouteTarget }
+  | { readonly kind: "album"; readonly albumId: string }
+  | { readonly kind: "artist"; readonly artistId: string };
+
+const goRouteForKey = (key: string): StaticRouteTarget | undefined =>
+  goShortcuts.find((shortcut) => shortcut.key === key)?.route;
 
 type PaletteActionItem =
   | {
@@ -74,7 +194,7 @@ type PaletteActionItem =
       readonly id: string;
       readonly label: string;
       readonly hint: string;
-      readonly route: typeof AppRoute.Type;
+      readonly target: PaletteTarget;
     };
 
 interface PaletteRouteItem {
@@ -82,7 +202,7 @@ interface PaletteRouteItem {
   readonly id: string;
   readonly label: string;
   readonly hint: string;
-  readonly route: typeof AppRoute.Type;
+  readonly target: PaletteTarget;
 }
 
 interface PaletteTrackItem {
@@ -132,7 +252,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
       id: "open-playing-album",
       label: t("palette.action.openPlayingAlbum"),
       hint: "",
-      route: AppRoute.Album({ params: { albumId: playingAlbumId } }),
+      target: { kind: "album", albumId: playingAlbumId },
     });
   }
   items.push(
@@ -142,7 +262,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
       id: "new-playlist",
       label: t("palette.action.newPlaylist"),
       hint: "g p",
-      route: AppRoute.Playlists(),
+      target: { kind: "static", route: playlistsRoute },
     },
     {
       kind: "action",
@@ -150,7 +270,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
       id: "go-queue",
       label: t("palette.action.queue"),
       hint: "g f",
-      route: AppRoute.Queue(),
+      target: { kind: "static", route: queueRoute },
     },
     {
       kind: "action",
@@ -158,7 +278,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
       id: "go-imports",
       label: t("palette.action.imports"),
       hint: "g i",
-      route: AppRoute.Imports(),
+      target: { kind: "static", route: importsRoute },
     },
     {
       kind: "action",
@@ -166,7 +286,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
       id: "go-plugins",
       label: t("palette.action.plugins"),
       hint: "g x",
-      route: AppRoute.Plugins(),
+      target: { kind: "static", route: pluginsRoute },
     },
     {
       kind: "action",
@@ -174,7 +294,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
       id: "go-settings",
       label: t("palette.action.settings"),
       hint: "g s",
-      route: AppRoute.Settings(),
+      target: { kind: "static", route: settingsRoute },
     },
   );
   return items;
@@ -182,174 +302,36 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
 
 const goToDestinations = goShortcuts.filter((shortcut) => shortcut.paletteGoTo);
 
-export const CommandPaletteMessage = UiSchema.TaggedEnum({
-  PressedPaletteToggle: {},
-  PressedEscape: {},
-  PressedNavigationShortcut: { route: AppRoute },
-  PressedGlobalSearch: {},
-  NavigatedLibrarySearch: {},
-  ChangedPlayingAlbum: { albumId: Schema.NullOr(Schema.String) },
-  ChangedShortcuts: { shortcuts: Schema.toType(StoredPlayerShortcuts) },
-  RequestedOpenPalette: { triggerId: Schema.NullOr(Schema.String) },
-  RequestedClosePalette: { reason: Schema.NullOr(Schema.String) },
-  MovedSelection: { delta: Schema.Number },
-  UpdatedQuery: { query: Schema.String },
-  HoveredRow: { index: Schema.Number },
-  PickedRow: { index: Schema.Number },
-  BlockedNavigation: { href: Schema.String },
-});
-
-const closed = () => ({ open: false, query: "", selected: 0 });
-const opened = () => ({ open: true, query: "", selected: 0 });
-
-const navigationSequences = goShortcuts.flatMap((shortcut) => {
-  const message = CommandPaletteMessage.PressedNavigationShortcut({ route: shortcut.route() });
-  return ["g", "G"].flatMap((prefix) =>
-    [shortcut.key, shortcut.key.toUpperCase()].map<
-      HtmlKeyboard.Sequence<typeof CommandPaletteMessage.Type>
-    >((key) => ({ keys: [prefix, key], message })),
-  );
-});
-
 const currentPlayingAlbumId = (): string | null => {
   const track = player.current();
   return track !== null && track.albumId.length > 0 ? track.albumId : null;
 };
 
-const playingAlbumFeed = (): Stream.Stream<typeof CommandPaletteMessage.Type> =>
+const playingAlbumFeed = (): Stream.Stream<string | null> =>
   player.changes().pipe(
     Stream.map((state) => {
       const track = state.queue[state.order[state.cursor] ?? -1];
       return track !== undefined && track.albumId.length > 0 ? track.albumId : null;
     }),
     Stream.changes,
-    Stream.map((albumId) => CommandPaletteMessage.ChangedPlayingAlbum({ albumId })),
   );
 
-export const FocusPalette = Mount.make("FocusPalette", {}, (input: HTMLInputElement) =>
-  Effect.sync(() => input.focus()).pipe(Effect.as(Component.noop)),
-);
-
-export const FocusLibraryInput = Command.make("FocusLibraryInput", {}, () =>
-  Effect.sync(() => {
-    if (typeof document === "undefined") return Component.noop;
-    const focus = (): void => {
-      const input = document.querySelector(".library-search");
-      if (input instanceof HTMLInputElement) input.focus();
-    };
-    if (Predicate.isFunction(globalThis.requestAnimationFrame)) requestAnimationFrame(focus);
-    else focus();
-    return Component.noop;
-  }),
-);
-
-const PlayTrack = Command.make("PlayPaletteTrack", { args: { track: Track } }, ({ track }) =>
-  Effect.sync(() => playQueue({ tracks: [track], start: 0 })).pipe(Effect.as(Component.noop)),
-);
-
-export const RunPlayerAction = Command.make(
-  "RunPalettePlayerAction",
-  { args: { action: Schema.Literals(["togglePlay", "next", "shuffle"]) } },
-  ({ action }) =>
-    Effect.sync(() => {
-      switch (action) {
-        case "togglePlay":
-          togglePlay();
-          break;
-        case "next":
-          next();
-          break;
-        case "shuffle":
-          toggleShuffle();
-          break;
-        default: {
-          const _exhaustive: never = action;
-          return _exhaustive;
-        }
-      }
-      return Component.noop;
-    }),
-);
-
-export const ConfirmBlockedNavigation = Command.make(
-  "ConfirmBlockedNavigation",
-  { args: { href: Schema.String } },
-  ({ href }) => confirmNavigation(href).pipe(Effect.as(Component.noop)),
-);
-
-const sectionsOf = ({
-  query,
-  result,
-  playingAlbumId,
-}: {
-  readonly query: string;
-  readonly result: AsyncResult.AsyncResult<typeof SearchResults.Type, ApiFailure>;
-  readonly playingAlbumId: string | null;
-}): ReadonlyArray<PaletteSection> => {
-  const matched = AsyncResult.isSuccess(result) ? result.value : noResults;
-  const needle = query.trim().toLowerCase();
-
-  const actions = actionsList(playingAlbumId).filter((item) =>
-    item.label.toLowerCase().includes(needle),
-  );
-  const routes: ReadonlyArray<PaletteRouteItem> = goToDestinations
-    .filter(
-      (destination) =>
-        t(destination.place).toLowerCase().includes(needle) ||
-        (destination.keywords ?? []).some((keyword) => t(keyword).toLowerCase().includes(needle)),
-    )
-    .map((destination) => ({
-      kind: "route",
-      id: `go-${destination.key}`,
-      label: t(destination.place),
-      hint: `g ${destination.key}`,
-      route: destination.route(),
-    }));
-  const tracks: ReadonlyArray<PaletteTrackItem> = matched.tracks.map((track) => ({
-    kind: "track",
-    id: track.id,
-    label: track.title,
-    hint: track.artists.map((artist) => artist.name).join(" · "),
-    track,
-  }));
-  const albums: ReadonlyArray<PaletteRouteItem> = matched.albums.map((album) => ({
-    kind: "route",
-    id: `album-${album.id}`,
-    label: album.title,
-    hint:
-      album.year === null ? t("palette.hint.album") : `${t("palette.hint.album")} · ${album.year}`,
-    route: AppRoute.Album({ params: { albumId: album.id } }),
-  }));
-  const artists: ReadonlyArray<PaletteRouteItem> = matched.artists.map((artist) => ({
-    kind: "route",
-    id: `artist-${artist.id}`,
-    label: artist.name,
-    hint: t("palette.hint.artist"),
-    route: AppRoute.Artist({ params: { artistId: artist.id } }),
-  }));
-
-  const sections: Array<PaletteSection> = [
-    { id: "actions", title: t("palette.section.actions"), items: actions },
-    { id: "goTo", title: t("palette.section.goTo"), items: routes },
-    { id: "tracks", title: t("palette.section.tracks"), items: tracks },
-    { id: "albums", title: t("palette.section.albums"), items: albums },
-    { id: "artists", title: t("palette.section.artists"), items: artists },
-  ];
-
-  return sections.filter((section) => section.items.length > 0);
+const isEditableTarget = (target: EventTarget | null): boolean => {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 };
 
-const flatRowsOf = (sections: ReadonlyArray<PaletteSection>): ReadonlyArray<PaletteRow> =>
-  sections.flatMap((section) => section.items);
-
-const routeCommand = (route: typeof AppRoute.Type) =>
-  Router.push(AppRoute, route).pipe(
-    Command.map((outcome) =>
-      outcome === "blocked"
-        ? CommandPaletteMessage.BlockedNavigation({ href: AppRoute.printPath(route) })
-        : Component.noop,
-    ),
-  );
+const focusLibraryInput = (): void => {
+  const doc = globalThis.document;
+  if (doc === undefined) return;
+  const focus = (): void => {
+    const input = doc.querySelector(".library-search");
+    if (input instanceof HTMLInputElement) input.focus();
+  };
+  if (Predicate.isFunction(globalThis.requestAnimationFrame)) requestAnimationFrame(focus);
+  else focus();
+};
 
 const rowHint = (row: PaletteRow, shortcuts: ShortcutOverrides): string => {
   if (row.kind !== "action" || row.actionKind !== "player") return row.hint;
@@ -364,223 +346,311 @@ const rowHint = (row: PaletteRow, shortcuts: ShortcutOverrides): string => {
     : caps.join("+");
 };
 
-const isPlainKey = (key: { ctrl: boolean; meta: boolean; alt: boolean }) =>
-  !key.ctrl && !key.meta && !key.alt;
+const PaletteState = Schema.Struct({
+  open: Schema.Boolean,
+  query: Schema.String,
+  selected: Schema.Number,
+});
 
-export const CommandPalette = Html.component({
-  name: "CommandPalette",
-  model: Schema.Struct({
-    open: Schema.Boolean,
-    query: Schema.String,
-    selected: Schema.Number,
-    playingAlbumId: Schema.NullOr(Schema.String),
-    shortcuts: Schema.toType(StoredPlayerShortcuts),
-  }),
-  message: CommandPaletteMessage,
-  restore: false,
-  queries: {
-    results: {
-      query: SearchLibrary,
-      debounce: "180 millis",
-      dropPrevious: true,
-      args: ({ model }) => ({ q: model.open ? model.query.trim() : "" }),
-    },
+const paletteMachine = valueMachine({
+  name: "command-palette",
+  schema: PaletteState,
+  initial: () => ({ open: false, query: "", selected: 0 }),
+  events: {
+    Toggle: {},
+    Open: {},
+    Close: {},
+    SetQuery: { query: Schema.String },
+    SetSelected: { index: Schema.Number },
   },
-})
-  .make({
-    init: () => ({
-      ...closed(),
-      playingAlbumId: currentPlayingAlbumId(),
-      shortcuts: playerShortcutPreferences.get(),
-    }),
-    update: {
-      PressedPaletteToggle: ($) => $.evolve($.model.open ? closed() : opened()),
-      PressedEscape: ($) => ($.model.open ? $.evolve(closed()) : $.model),
-      PressedNavigationShortcut: ($, { route }) => $.run(routeCommand(route)),
-      PressedGlobalSearch: ($) =>
-        $.evolve(closed()).run(
-          Router.push(AppRoute, AppRoute.Library()).pipe(
-            Command.map((outcome) =>
-              outcome === "blocked"
-                ? CommandPaletteMessage.BlockedNavigation({ href: "/library" })
-                : CommandPaletteMessage.NavigatedLibrarySearch(),
+  on: {
+    Toggle: (state) => ({ open: !state.open, query: "", selected: 0 }),
+    Open: () => ({ open: true, query: "", selected: 0 }),
+    Close: () => ({ open: false, query: "", selected: 0 }),
+    SetQuery: (state, { query }) => ({ ...state, query, selected: 0 }),
+    SetSelected: (state, { index }) => ({ ...state, selected: index }),
+  },
+});
+
+export const CommandPalette = component(() =>
+  Effect.gen(function* () {
+    const router = yield* Router;
+    const state = yield* useMachine(paletteMachine);
+    const playingAlbumId = yield* fromStream(playingAlbumFeed(), currentPlayingAlbumId());
+    const shortcuts = yield* fromStream(
+      playerShortcutPreferences.changes,
+      playerShortcutPreferences.get(),
+    );
+    const searchResult = yield* SearchLibraryQuery.use(() => ({
+      q: state.value().open ? state.value().query.trim() : "",
+    }));
+    const run = yield* FiberSet.makeRuntime();
+
+    yield* Effect.forkScoped(
+      paletteOpenRequests.changes().pipe(
+        Stream.drop(1),
+        Stream.runForEach(() => Effect.sync(() => state.send.Toggle())),
+      ),
+    );
+
+    const navigateTarget = (target: PaletteTarget) => {
+      switch (target.kind) {
+        case "static":
+          void run(router.navigate(target.route));
+          break;
+        case "album":
+          void run(router.navigate(albumRoute, { params: { albumId: target.albumId } }));
+          break;
+        case "artist":
+          void run(router.navigate(artistRoute, { params: { artistId: target.artistId } }));
+          break;
+      }
+    };
+
+    const sections = computed<ReadonlyArray<PaletteSection>>(() => {
+      const result = searchResult();
+      const matched = AsyncResult.isSuccess(result) ? result.value : noResults;
+      const needle = state.value().query.trim().toLowerCase();
+
+      const actions = actionsList(playingAlbumId()).filter((item) =>
+        item.label.toLowerCase().includes(needle),
+      );
+      const routes: ReadonlyArray<PaletteRouteItem> = goToDestinations.flatMap((destination) => {
+        const route = goRouteForKey(destination.key);
+        if (route === undefined) return [];
+        const matchesPlace = t(destination.place).toLowerCase().includes(needle);
+        const matchesKeyword = (destination.keywords ?? []).some((keyword) =>
+          t(keyword).toLowerCase().includes(needle),
+        );
+        if (!matchesPlace && !matchesKeyword) return [];
+        return [
+          {
+            kind: "route" as const,
+            id: `go-${destination.key}`,
+            label: t(destination.place),
+            hint: `g ${destination.key}`,
+            target: { kind: "static" as const, route },
+          },
+        ];
+      });
+      const tracks: ReadonlyArray<PaletteTrackItem> = matched.tracks.map((track) => ({
+        kind: "track",
+        id: track.id,
+        label: track.title,
+        hint: track.artists.map((artist) => artist.name).join(" · "),
+        track,
+      }));
+      const albums: ReadonlyArray<PaletteRouteItem> = matched.albums.map((album) => ({
+        kind: "route",
+        id: `album-${album.id}`,
+        label: album.title,
+        hint:
+          album.year === null
+            ? t("palette.hint.album")
+            : `${t("palette.hint.album")} · ${album.year}`,
+        target: { kind: "album", albumId: album.id },
+      }));
+      const artists: ReadonlyArray<PaletteRouteItem> = matched.artists.map((artist) => ({
+        kind: "route",
+        id: `artist-${artist.id}`,
+        label: artist.name,
+        hint: t("palette.hint.artist"),
+        target: { kind: "artist", artistId: artist.id },
+      }));
+
+      const built: Array<PaletteSection> = [
+        { id: "actions", title: t("palette.section.actions"), items: actions },
+        { id: "goTo", title: t("palette.section.goTo"), items: routes },
+        { id: "tracks", title: t("palette.section.tracks"), items: tracks },
+        { id: "albums", title: t("palette.section.albums"), items: albums },
+        { id: "artists", title: t("palette.section.artists"), items: artists },
+      ];
+      return built.filter((section) => section.items.length > 0);
+    });
+
+    const flatRows = computed(() => sections().flatMap((section) => section.items));
+
+    const pickRow = (index: number) => {
+      const row = flatRows()[index];
+      if (row === undefined) return;
+      state.send.Close();
+      switch (row.kind) {
+        case "track":
+          playQueue({ tracks: [row.track], start: 0 });
+          break;
+        case "action":
+          if (row.actionKind === "player") {
+            switch (row.playerAction) {
+              case "togglePlay":
+                togglePlay();
+                break;
+              case "next":
+                next();
+                break;
+              case "shuffle":
+                toggleShuffle();
+                break;
+            }
+          } else {
+            navigateTarget(row.target);
+          }
+          break;
+        case "route":
+          navigateTarget(row.target);
+          break;
+      }
+    };
+
+    let inputEl: HTMLInputElement | undefined;
+    watch(() => {
+      if (state.value().open && inputEl !== undefined) {
+        inputEl.focus();
+      }
+    });
+
+    const doc = globalThis.document;
+    if (doc !== undefined) {
+      let awaitingGoAt: number | null = null;
+
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (event.defaultPrevented || event.isComposing) return;
+        if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k") {
+          event.preventDefault();
+          awaitingGoAt = null;
+          state.send.Toggle();
+          return;
+        }
+        if (state.value().open) {
+          if (event.ctrlKey || event.metaKey || event.altKey) return;
+          if (event.key === "Escape") {
+            event.preventDefault();
+            state.send.Close();
+            return;
+          }
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            const lastIndex = Math.max(0, flatRows().length - 1);
+            const delta = event.key === "ArrowDown" ? 1 : -1;
+            const nextIndex = Math.max(0, Math.min(lastIndex, state.value().selected + delta));
+            state.send.SetSelected({ index: nextIndex });
+            return;
+          }
+          if (event.key === "Enter") {
+            event.preventDefault();
+            pickRow(state.value().selected);
+          }
+          return;
+        }
+        if (event.repeat || hasOpenDialog() || isEditableTarget(event.target)) return;
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+        const now = Date.now();
+        if (awaitingGoAt !== null && now - awaitingGoAt <= 700) {
+          awaitingGoAt = null;
+          const targetRoute = goRouteForKey(event.key.toLowerCase());
+          if (targetRoute !== undefined) {
+            event.preventDefault();
+            void run(router.navigate(targetRoute));
+            return;
+          }
+        } else {
+          awaitingGoAt = null;
+        }
+
+        if (event.key.toLowerCase() === "g") {
+          awaitingGoAt = now;
+          return;
+        }
+
+        if (event.key === "/") {
+          if (router.location().pathname === "/library") return;
+          event.preventDefault();
+          void run(
+            router.navigate(libraryRoute).pipe(Effect.tap(() => Effect.sync(focusLibraryInput))),
+          );
+        }
+      };
+
+      doc.addEventListener("keydown", onKeyDown);
+      onCleanup(() => {
+        doc.removeEventListener("keydown", onKeyDown);
+      });
+    }
+
+    return h.div(
+      { class: "palette-root" },
+      Show({
+        when: () => state.value().open,
+        children: () =>
+          h.div(
+            { class: "portal-dialog" },
+            h.div({
+              class: `palette-backdrop ${styles.backdrop}`,
+              onClick: () => state.send.Close(),
+            }),
+            h.div(
+              { class: `palette-viewport ${styles.viewport}`, role: "presentation" },
+              h.div(
+                {
+                  class: `palette ${styles.palette}`,
+                  role: "region",
+                  "aria-label": t("palette.label"),
+                },
+                h.input({
+                  class: styles.input,
+                  "aria-label": t("nav.search"),
+                  placeholder: t("palette.placeholder"),
+                  value: () => state.value().query,
+                  ref: (el) => {
+                    inputEl = el;
+                    el.focus();
+                  },
+                  onInput: (event) => {
+                    state.send.SetQuery({ query: event.currentTarget.value });
+                  },
+                }),
+                h.div({ class: `palette-list ${styles.list}` }, () => {
+                  const currentSections = sections();
+                  const query = state.value().query.trim();
+                  if (currentSections.length === 0 && query.length > 0) {
+                    return h.p(
+                      { class: `palette-empty ${styles.empty}` },
+                      t("palette.empty", { query }),
+                    );
+                  }
+                  let cursor = 0;
+                  return currentSections.map((section) =>
+                    h.div(
+                      { class: `palette-group ${styles.group}` },
+                      h.div({ class: `palette-group-label ${styles.groupLabel}` }, section.title),
+                      ...section.items.map((row) => {
+                        const index = cursor;
+                        cursor += 1;
+                        return h.button(
+                          {
+                            type: "button",
+                            class: [
+                              `palette-row ${styles.row}`,
+                              () =>
+                                index === state.value().selected &&
+                                `selected ${styles.rowSelected}`,
+                            ],
+                            onPointerEnter: () => state.send.SetSelected({ index }),
+                            onClick: () => pickRow(index),
+                          },
+                          h.span(row.label),
+                          h.span({ class: `mono muted ${styles.hint}` }, () =>
+                            rowHint(row, shortcuts()),
+                          ),
+                        );
+                      }),
+                    ),
+                  );
+                }),
+              ),
             ),
           ),
-        ),
-      NavigatedLibrarySearch: ($) => $.run(FocusLibraryInput.make()),
-      ChangedPlayingAlbum: ($, { albumId }) => $.evolve({ playingAlbumId: albumId }),
-      ChangedShortcuts: ($, { shortcuts }) => $.evolve({ shortcuts }),
-      RequestedOpenPalette: ($) => $.evolve(opened()),
-      RequestedClosePalette: ($) => $.evolve(closed()),
-      MovedSelection: ($, { delta }) => {
-        const rows = flatRowsOf(
-          sectionsOf({
-            query: $.model.query,
-            result: $.queries.results,
-            playingAlbumId: $.model.playingAlbumId,
-          }),
-        );
-        const lastIndex = Math.max(0, rows.length - 1);
-        return $.evolve({ selected: Math.max(0, Math.min(lastIndex, $.model.selected + delta)) });
-      },
-      UpdatedQuery: ($, { query }) => $.evolve({ query, selected: 0 }),
-      HoveredRow: ($, { index }) => $.evolve({ selected: index }),
-      PickedRow: ($, { index }) => {
-        const row = flatRowsOf(
-          sectionsOf({
-            query: $.model.query,
-            result: $.queries.results,
-            playingAlbumId: $.model.playingAlbumId,
-          }),
-        )[index];
-        if (row === undefined) return $.model;
-        const finish = $.evolve(closed());
-        switch (row.kind) {
-          case "track":
-            return finish.run(PlayTrack.make({ track: row.track }));
-          case "action":
-            switch (row.actionKind) {
-              case "player":
-                return finish.run(RunPlayerAction.make({ action: row.playerAction }));
-              case "route":
-                return finish.run(routeCommand(row.route));
-              default: {
-                const _exhaustive: never = row;
-                return _exhaustive;
-              }
-            }
-          case "route":
-            return finish.run(routeCommand(row.route));
-          default: {
-            const _exhaustive: never = row;
-            return _exhaustive;
-          }
-        }
-      },
-      BlockedNavigation: ($, { href }) => $.run(ConfirmBlockedNavigation.make({ href })),
-    },
-    subscriptions: ({ model }) => [
-      Subscription.make("palette-player", playingAlbumFeed()),
-      Subscription.make(
-        "palette-shortcuts",
-        playerShortcutPreferences.changes.pipe(
-          Stream.map((shortcuts) => CommandPaletteMessage.ChangedShortcuts({ shortcuts })),
-        ),
-      ),
-      Subscription.make(
-        "palette-open-request",
-        paletteOpenRequests.changes().pipe(
-          Stream.drop(1),
-          Stream.map(() => CommandPaletteMessage.PressedPaletteToggle()),
-        ),
-      ),
-      !model.open &&
-        HtmlSubscription.keySequences(navigationSequences, {
-          capture: true,
-          timeout: "700 millis",
-        }),
-      HtmlSubscription.onDocument(
-        "keydown",
-        (key) => {
-          if (key.defaultPrevented || key.composing) return undefined;
-          if ((key.ctrl || key.meta) && !key.alt && key.key.toLowerCase() === "k") {
-            return CommandPaletteMessage.PressedPaletteToggle();
-          }
-          if (model.open) {
-            if (key.ctrl || key.meta || key.alt) return undefined;
-            if (key.key === "Escape") return CommandPaletteMessage.PressedEscape();
-            if (key.key === "ArrowDown") return CommandPaletteMessage.MovedSelection({ delta: 1 });
-            if (key.key === "ArrowUp") return CommandPaletteMessage.MovedSelection({ delta: -1 });
-            if (key.key === "Enter")
-              return CommandPaletteMessage.PickedRow({ index: model.selected });
-            return undefined;
-          }
-          if (key.editable || key.repeat || key.modal || hasOpenDialog()) return undefined;
-          if (!isPlainKey(key)) return undefined;
-          if (key.key === "/") {
-            return globalThis.location?.pathname === "/library"
-              ? undefined
-              : CommandPaletteMessage.PressedGlobalSearch();
-          }
-          return undefined;
-        },
-        { preventDefault: true },
-      ),
-    ],
-    view: (h, model) => {
-      const sections = sectionsOf({
-        query: model.query,
-        result: h.queries.results,
-        playingAlbumId: model.playingAlbumId,
-      });
-      let cursor = 0;
-
-      const dialog = Dialog(h, {
-        props: { open: model.open },
-        onEmit: {
-          RequestedOpen: ({ triggerId }) =>
-            CommandPaletteMessage.RequestedOpenPalette({ triggerId }),
-          RequestedClose: ({ reason }) => CommandPaletteMessage.RequestedClosePalette({ reason }),
-          Settled: () => undefined,
-        },
-        view: (paletteDialog) => {
-          const portal = paletteDialog.portal(h.div.class("portal-dialog"));
-          if (portal === undefined) return h.span.attr("hidden", "");
-          const backdrop = paletteDialog.backdrop(h.div.class("palette-backdrop"));
-          return portal.children(
-            backdrop?.on("click", CommandPaletteMessage.PressedEscape()),
-            paletteDialog
-              .viewport(h.div.class("palette-viewport").attr("role", "presentation"))
-              .children(
-                paletteDialog
-                  .popup(h.div.class("palette"))
-                  .attr("role", "region")
-                  .attr("aria-label", t("palette.label"))
-                  .children(
-                    h.input
-                      .attr("aria-label", t("nav.search"))
-                      .onMount(FocusPalette())
-                      .attr("placeholder", t("palette.placeholder"))
-                      .value(model.query)
-                      .on("input", ({ value }) =>
-                        CommandPaletteMessage.UpdatedQuery({ query: value }),
-                      ),
-                    h.div.class("palette-list").children(
-                      sections.length === 0 && model.query.trim().length > 0
-                        ? h.p
-                            .class("palette-empty")
-                            .children(t("palette.empty", { query: model.query.trim() }))
-                        : sections.map((section) =>
-                            h.div
-                              .key(section.id)
-                              .class("palette-group")
-                              .children(
-                                h.div.class("palette-group-label").children(section.title),
-                                section.items.map((row) => {
-                                  const index = cursor;
-                                  cursor += 1;
-                                  return h.button
-                                    .key(`${row.kind}:${row.id}`)
-                                    .attr("type", "button")
-                                    .class("palette-row", index === model.selected && "selected")
-                                    .on("pointerenter", CommandPaletteMessage.HoveredRow({ index }))
-                                    .on("click", CommandPaletteMessage.PickedRow({ index }))
-                                    .children(
-                                      h.span(row.label),
-                                      h.span
-                                        .class("mono muted")
-                                        .children(rowHint(row, model.shortcuts)),
-                                    );
-                                }),
-                              ),
-                          ),
-                    ),
-                  ),
-              ),
-          );
-        },
-      });
-      return h.div.class("palette-root").children(dialog);
-    },
-  })
-  .pipe(Component.provide(SearchLibrary.layer));
+      }),
+    );
+  }),
+);

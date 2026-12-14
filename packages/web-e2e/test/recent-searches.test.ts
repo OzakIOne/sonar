@@ -362,7 +362,6 @@ test("le filtrage reste actif pendant la vérification de session sans perdre le
     } finally {
       sessionGate.open();
     }
-
     await app.waitFor(() => Effect.runPromise(app.play().expect(searchSubmit).toBeDisabled(false)));
     await Effect.runPromise(
       Effect.gen(function* () {

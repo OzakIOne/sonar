@@ -1,5 +1,5 @@
-import { LocalMachine, Machine } from "@typeonce/effect-machine";
 import { Context, Data, Duration, Effect, Schema } from "effect";
+import { Actor, Event, Machine, State } from "sigil/machine";
 
 export const DEFAULT_OFFER_EXPIRY_MS = 60_000;
 export const HANDOFF_POLL_INTERVAL_MS = 1_500;
@@ -19,79 +19,99 @@ export class HandoffEffects extends Context.Service<HandoffEffects, HandoffEffec
   "sonar/HandoffEffects",
 ) {}
 
-export const HandoffRoot = Machine.state({
-  type: "parallel",
-  states: {
-    connection: {
-      states: {
-        disconnected: {},
-        connected: {
-          schema: Schema.TaggedStruct("connected", {
-            proof: Schema.String,
-          }),
-        },
-        reconnecting: {
-          schema: Schema.TaggedStruct("reconnecting", {
-            proof: Schema.String,
-          }),
-        },
-      },
-    },
-    workflow: {
-      states: {
-        idle: {
-          schema: Schema.TaggedStruct("idle", {
-            notice: Schema.NullOr(Schema.String),
-          }),
-        },
-        offering: {
-          schema: Schema.TaggedStruct("offering", {
-            offerId: Schema.String,
-            expiresAfterMs: Schema.Number,
-          }),
-        },
-        confirming: {
-          schema: Schema.TaggedStruct("confirming", {
-            offerId: Schema.String,
-            requestId: Schema.String,
-            expiresAfterMs: Schema.Number,
-          }),
-        },
-        claiming: {
-          schema: Schema.TaggedStruct("claiming", {
-            offerId: Schema.String,
-          }),
-        },
-        remote: {
-          schema: Schema.TaggedStruct("remote", {
-            offerId: Schema.String,
-            destinationName: Schema.String,
-          }),
-        },
-      },
-    },
-  },
+export const HandoffConnectionState = State({
+  disconnected: {},
+  connected: { proof: Schema.String },
+  reconnecting: { proof: Schema.String },
 });
 
-export const HandoffEvents = Machine.events({
-  ConnectionStarted: {
-    proof: Schema.String,
-  },
-  OfferPublished: {
-    offerId: Schema.String,
-    expiresAfterMs: Schema.Number,
-  },
-  ClaimStarted: {
-    offerId: Schema.String,
-  },
-  ConfirmStarted: {
+export const HandoffConnectionEvents = Event({
+  ConnectionStarted: { proof: Schema.String },
+  Reset: {},
+  $StreamEnded: {},
+  $StreamFailedFatal: {},
+  $StreamFailedTransient: {},
+  $ReconnectReady: {},
+});
+
+export const HandoffConnectionMachine = Machine.make({
+  name: "HandoffConnection",
+  state: HandoffConnectionState,
+  event: HandoffConnectionEvents,
+  initial: HandoffConnectionState.disconnected,
+})
+  .on(HandoffConnectionState.disconnected, HandoffConnectionEvents.ConnectionStarted, ({ event }) =>
+    HandoffConnectionState.connected({ proof: event.proof }),
+  )
+  .reenter(
+    HandoffConnectionState.connected,
+    HandoffConnectionEvents.ConnectionStarted,
+    ({ event }) => HandoffConnectionState.connected({ proof: event.proof }),
+  )
+  .on(
+    HandoffConnectionState.connected,
+    HandoffConnectionEvents.Reset,
+    () => HandoffConnectionState.disconnected,
+  )
+  .task(
+    HandoffConnectionState.connected,
+    ({ state }) =>
+      Effect.flatMap(HandoffEffects, (svc) => svc.runEventStream(state.proof)).pipe(
+        Effect.as(HandoffConnectionEvents.$StreamEnded),
+      ),
+    {
+      onFailure: (error) =>
+        error.fatal
+          ? HandoffConnectionEvents.$StreamFailedFatal
+          : HandoffConnectionEvents.$StreamFailedTransient,
+    },
+  )
+  .on(HandoffConnectionState.connected, HandoffConnectionEvents.$StreamEnded, ({ state }) =>
+    HandoffConnectionState.reconnecting({ proof: state.proof }),
+  )
+  .on(
+    HandoffConnectionState.connected,
+    HandoffConnectionEvents.$StreamFailedTransient,
+    ({ state }) => HandoffConnectionState.reconnecting({ proof: state.proof }),
+  )
+  .on(
+    HandoffConnectionState.connected,
+    HandoffConnectionEvents.$StreamFailedFatal,
+    () => HandoffConnectionState.disconnected,
+  )
+  .timeout(HandoffConnectionState.reconnecting, {
+    duration: HANDOFF_SSE_RECONNECT_MS,
+    event: HandoffConnectionEvents.$ReconnectReady,
+  })
+  .on(HandoffConnectionState.reconnecting, HandoffConnectionEvents.$ReconnectReady, ({ state }) =>
+    HandoffConnectionState.connected({ proof: state.proof }),
+  )
+  .on(HandoffConnectionState.reconnecting, HandoffConnectionEvents.ConnectionStarted, ({ event }) =>
+    HandoffConnectionState.connected({ proof: event.proof }),
+  )
+  .on(
+    HandoffConnectionState.reconnecting,
+    HandoffConnectionEvents.Reset,
+    () => HandoffConnectionState.disconnected,
+  );
+
+export const HandoffWorkflowState = State({
+  idle: { notice: Schema.NullOr(Schema.String) },
+  offering: { offerId: Schema.String, expiresAfterMs: Schema.Number },
+  confirming: {
     offerId: Schema.String,
     requestId: Schema.String,
+    expiresAfterMs: Schema.Number,
   },
-  ConfirmSucceeded: {
-    offerId: Schema.String,
-    destinationName: Schema.String,
-  },
+  claiming: { offerId: Schema.String },
+  remote: { offerId: Schema.String, destinationName: Schema.String },
+});
+
+export const HandoffWorkflowEvents = Event({
+  OfferPublished: { offerId: Schema.String, expiresAfterMs: Schema.Number },
+  ClaimStarted: { offerId: Schema.String },
+  ConfirmStarted: { offerId: Schema.String, requestId: Schema.String },
+  ConfirmSucceeded: { offerId: Schema.String, destinationName: Schema.String },
   ConfirmFailedTransient: {},
   ConfirmFailedTerminal: {},
   ClaimGranted: {},
@@ -99,301 +119,140 @@ export const HandoffEvents = Machine.events({
   OfferExpired: {},
   RemoteExited: {},
   Reset: {},
+  $OfferTimedOut: {},
 });
 
-const runEventStreamEffect = (
-  proof: string,
-): Effect.Effect<void, HandoffStreamError, HandoffEffects> =>
-  Effect.flatMap(HandoffEffects, (svc) => svc.runEventStream(proof));
-
-const pollSourceOfferEffect = (offerId: string): Effect.Effect<never, never, HandoffEffects> =>
-  Effect.flatMap(HandoffEffects, (svc) =>
-    Effect.sleep(Duration.millis(HANDOFF_POLL_INTERVAL_MS)).pipe(
-      Effect.andThen(svc.pollSourceOffer(offerId)),
-      Effect.forever,
+export const HandoffWorkflowMachine = Machine.make({
+  name: "HandoffWorkflow",
+  state: HandoffWorkflowState,
+  event: HandoffWorkflowEvents,
+  initial: HandoffWorkflowState.idle({ notice: null }),
+})
+  .on(HandoffWorkflowState.idle, HandoffWorkflowEvents.OfferPublished, ({ event }) =>
+    HandoffWorkflowState.offering({
+      offerId: event.offerId,
+      expiresAfterMs: event.expiresAfterMs,
+    }),
+  )
+  .on(HandoffWorkflowState.idle, HandoffWorkflowEvents.ClaimStarted, ({ event }) =>
+    HandoffWorkflowState.claiming({ offerId: event.offerId }),
+  )
+  .on(HandoffWorkflowState.idle, HandoffWorkflowEvents.Reset, () =>
+    HandoffWorkflowState.idle({ notice: null }),
+  )
+  .timeout(HandoffWorkflowState.offering, {
+    duration: (state) => Math.max(1, state.expiresAfterMs),
+    event: HandoffWorkflowEvents.$OfferTimedOut,
+  })
+  .spawn(HandoffWorkflowState.offering, ({ state }) =>
+    Effect.flatMap(HandoffEffects, (svc) =>
+      Effect.sleep(Duration.millis(HANDOFF_POLL_INTERVAL_MS)).pipe(
+        Effect.andThen(svc.pollSourceOffer(state.offerId)),
+        Effect.forever,
+      ),
     ),
+  )
+  .reenter(HandoffWorkflowState.offering, HandoffWorkflowEvents.OfferPublished, ({ event }) =>
+    HandoffWorkflowState.offering({
+      offerId: event.offerId,
+      expiresAfterMs: event.expiresAfterMs,
+    }),
+  )
+  .on(HandoffWorkflowState.offering, HandoffWorkflowEvents.ConfirmStarted, ({ state, event }) =>
+    HandoffWorkflowState.confirming({
+      offerId: event.offerId,
+      requestId: event.requestId,
+      expiresAfterMs: state.expiresAfterMs,
+    }),
+  )
+  .on(HandoffWorkflowState.offering, HandoffWorkflowEvents.ConfirmSucceeded, ({ event }) =>
+    HandoffWorkflowState.remote({
+      offerId: event.offerId,
+      destinationName: event.destinationName,
+    }),
+  )
+  .on(HandoffWorkflowState.offering, HandoffWorkflowEvents.ClaimStarted, ({ event }) =>
+    HandoffWorkflowState.claiming({ offerId: event.offerId }),
+  )
+  .on(HandoffWorkflowState.offering, HandoffWorkflowEvents.OfferExpired, () =>
+    HandoffWorkflowState.idle({ notice: "expired" }),
+  )
+  .on(HandoffWorkflowState.offering, HandoffWorkflowEvents.$OfferTimedOut, () =>
+    HandoffWorkflowState.idle({ notice: "expired" }),
+  )
+  .on(HandoffWorkflowState.offering, HandoffWorkflowEvents.Reset, () =>
+    HandoffWorkflowState.idle({ notice: null }),
+  )
+  .on(HandoffWorkflowState.confirming, HandoffWorkflowEvents.ConfirmSucceeded, ({ event }) =>
+    HandoffWorkflowState.remote({
+      offerId: event.offerId,
+      destinationName: event.destinationName,
+    }),
+  )
+  .on(HandoffWorkflowState.confirming, HandoffWorkflowEvents.ConfirmFailedTransient, ({ state }) =>
+    HandoffWorkflowState.offering({
+      offerId: state.offerId,
+      expiresAfterMs: state.expiresAfterMs,
+    }),
+  )
+  .on(HandoffWorkflowState.confirming, HandoffWorkflowEvents.ConfirmFailedTerminal, () =>
+    HandoffWorkflowState.idle({ notice: null }),
+  )
+  .on(HandoffWorkflowState.confirming, HandoffWorkflowEvents.OfferExpired, () =>
+    HandoffWorkflowState.idle({ notice: "expired" }),
+  )
+  .on(HandoffWorkflowState.confirming, HandoffWorkflowEvents.Reset, () =>
+    HandoffWorkflowState.idle({ notice: null }),
+  )
+  .spawn(HandoffWorkflowState.claiming, ({ state }) =>
+    Effect.flatMap(HandoffEffects, (svc) =>
+      Effect.sleep(Duration.millis(HANDOFF_POLL_INTERVAL_MS)).pipe(
+        Effect.andThen(svc.pollDestinationClaim(state.offerId)),
+        Effect.forever,
+      ),
+    ),
+  )
+  .on(HandoffWorkflowState.claiming, HandoffWorkflowEvents.ClaimGranted, () =>
+    HandoffWorkflowState.idle({ notice: "granted" }),
+  )
+  .on(HandoffWorkflowState.claiming, HandoffWorkflowEvents.ClaimFailed, () =>
+    HandoffWorkflowState.idle({ notice: null }),
+  )
+  .on(HandoffWorkflowState.claiming, HandoffWorkflowEvents.OfferExpired, () =>
+    HandoffWorkflowState.idle({ notice: "expired" }),
+  )
+  .on(HandoffWorkflowState.claiming, HandoffWorkflowEvents.Reset, () =>
+    HandoffWorkflowState.idle({ notice: null }),
+  )
+  .on(HandoffWorkflowState.remote, HandoffWorkflowEvents.OfferPublished, ({ event }) =>
+    HandoffWorkflowState.offering({
+      offerId: event.offerId,
+      expiresAfterMs: event.expiresAfterMs,
+    }),
+  )
+  .on(HandoffWorkflowState.remote, HandoffWorkflowEvents.RemoteExited, () =>
+    HandoffWorkflowState.idle({ notice: null }),
+  )
+  .on(HandoffWorkflowState.remote, HandoffWorkflowEvents.Reset, () =>
+    HandoffWorkflowState.idle({ notice: null }),
   );
 
-const pollDestinationClaimEffect = (offerId: string): Effect.Effect<never, never, HandoffEffects> =>
-  Effect.flatMap(HandoffEffects, (svc) =>
-    Effect.sleep(Duration.millis(HANDOFF_POLL_INTERVAL_MS)).pipe(
-      Effect.andThen(svc.pollDestinationClaim(offerId)),
-      Effect.forever,
-    ),
-  );
-
-export const HandoffMachine = Machine.make({
-  id: "Handoff",
-  root: HandoffRoot,
-  events: HandoffEvents,
-  effects: {
-    sseEvents: runEventStreamEffect,
-    sourceOfferPoll: pollSourceOfferEffect,
-    destinationClaimPoll: pollDestinationClaimEffect,
-  },
-  timers: {
-    offerExpiry: (ms: number) => Duration.millis(Math.max(1, ms)),
-    sseReconnect: Duration.millis(HANDOFF_SSE_RECONNECT_MS),
-  },
-}).handle({
-  states: {
-    connection: {
-      initial: { target: "connection.disconnected" },
-      states: {
-        disconnected: {
-          on: {
-            ConnectionStarted: {
-              target: "connection.connected",
-              data: ({ event }) => ({ _tag: "connected", proof: event.proof }),
-            },
-          },
-        },
-        connected: {
-          invoke: {
-            src: "sseEvents",
-            input: ({ state }) => state.proof,
-            onDone: {
-              target: "connection.reconnecting",
-              data: ({ state }) => ({ _tag: "reconnecting", proof: state.proof }),
-            },
-            onFailure: {
-              branches: [
-                { target: "connection.disconnected" },
-                { target: "connection.reconnecting" },
-              ],
-              resolve: ({ state, error, select }) =>
-                error.fatal
-                  ? select.target("connection.disconnected")
-                  : select.target("connection.reconnecting", {
-                      data: { _tag: "reconnecting", proof: state.proof },
-                    }),
-            },
-          },
-          on: {
-            ConnectionStarted: {
-              target: "connection.connected",
-              reenter: true,
-              data: ({ event }) => ({ _tag: "connected", proof: event.proof }),
-            },
-            Reset: {
-              target: "connection.disconnected",
-            },
-          },
-        },
-        reconnecting: {
-          invoke: {
-            src: "sseReconnect",
-            onDone: {
-              target: "connection.connected",
-              data: ({ state }) => ({ _tag: "connected", proof: state.proof }),
-            },
-          },
-          on: {
-            ConnectionStarted: {
-              target: "connection.connected",
-              data: ({ event }) => ({ _tag: "connected", proof: event.proof }),
-            },
-            Reset: {
-              target: "connection.disconnected",
-            },
-          },
-        },
-      },
-    },
-    workflow: {
-      initial: {
-        target: "workflow.idle",
-        data: () => ({ _tag: "idle", notice: null }),
-      },
-      states: {
-        idle: {
-          on: {
-            OfferPublished: {
-              target: "workflow.offering",
-              data: ({ event }) => ({
-                _tag: "offering",
-                offerId: event.offerId,
-                expiresAfterMs: event.expiresAfterMs,
-              }),
-            },
-            ClaimStarted: {
-              target: "workflow.claiming",
-              data: ({ event }) => ({ _tag: "claiming", offerId: event.offerId }),
-            },
-            Reset: {
-              target: "workflow.idle",
-              data: () => ({ _tag: "idle", notice: null }),
-            },
-          },
-        },
-        offering: {
-          invoke: [
-            {
-              src: "offerExpiry",
-              input: ({ state }) => state.expiresAfterMs,
-              onDone: {
-                target: "workflow.idle",
-                data: () => ({ _tag: "idle", notice: "expired" }),
-              },
-            },
-            {
-              src: "sourceOfferPoll",
-              input: ({ state }) => state.offerId,
-            },
-          ],
-          on: {
-            OfferPublished: {
-              target: "workflow.offering",
-              reenter: true,
-              data: ({ event }) => ({
-                _tag: "offering",
-                offerId: event.offerId,
-                expiresAfterMs: event.expiresAfterMs,
-              }),
-            },
-            ConfirmStarted: {
-              target: "workflow.confirming",
-              data: ({ state, event }) => ({
-                _tag: "confirming",
-                offerId: event.offerId,
-                requestId: event.requestId,
-                expiresAfterMs: state.expiresAfterMs,
-              }),
-            },
-            ConfirmSucceeded: {
-              target: "workflow.remote",
-              data: ({ event }) => ({
-                _tag: "remote",
-                offerId: event.offerId,
-                destinationName: event.destinationName,
-              }),
-            },
-            ClaimStarted: {
-              target: "workflow.claiming",
-              data: ({ event }) => ({ _tag: "claiming", offerId: event.offerId }),
-            },
-            OfferExpired: {
-              target: "workflow.idle",
-              data: () => ({ _tag: "idle", notice: "expired" }),
-            },
-            Reset: {
-              target: "workflow.idle",
-              data: () => ({ _tag: "idle", notice: null }),
-            },
-          },
-        },
-        confirming: {
-          on: {
-            ConfirmSucceeded: {
-              target: "workflow.remote",
-              data: ({ event }) => ({
-                _tag: "remote",
-                offerId: event.offerId,
-                destinationName: event.destinationName,
-              }),
-            },
-            ConfirmFailedTransient: {
-              target: "workflow.offering",
-              data: ({ state }) => ({
-                _tag: "offering",
-                offerId: state.offerId,
-                expiresAfterMs: state.expiresAfterMs,
-              }),
-            },
-            ConfirmFailedTerminal: {
-              target: "workflow.idle",
-              data: () => ({ _tag: "idle", notice: null }),
-            },
-            OfferExpired: {
-              target: "workflow.idle",
-              data: () => ({ _tag: "idle", notice: "expired" }),
-            },
-            Reset: {
-              target: "workflow.idle",
-              data: () => ({ _tag: "idle", notice: null }),
-            },
-          },
-        },
-        claiming: {
-          invoke: {
-            src: "destinationClaimPoll",
-            input: ({ state }) => state.offerId,
-          },
-          on: {
-            ClaimGranted: {
-              target: "workflow.idle",
-              data: () => ({ _tag: "idle", notice: "granted" }),
-            },
-            ClaimFailed: {
-              target: "workflow.idle",
-              data: () => ({ _tag: "idle", notice: null }),
-            },
-            OfferExpired: {
-              target: "workflow.idle",
-              data: () => ({ _tag: "idle", notice: "expired" }),
-            },
-            Reset: {
-              target: "workflow.idle",
-              data: () => ({ _tag: "idle", notice: null }),
-            },
-          },
-        },
-        remote: {
-          on: {
-            OfferPublished: {
-              target: "workflow.offering",
-              data: ({ event }) => ({
-                _tag: "offering",
-                offerId: event.offerId,
-                expiresAfterMs: event.expiresAfterMs,
-              }),
-            },
-            RemoteExited: {
-              target: "workflow.idle",
-              data: () => ({ _tag: "idle", notice: null }),
-            },
-            Reset: {
-              target: "workflow.idle",
-              data: () => ({ _tag: "idle", notice: null }),
-            },
-          },
-        },
-      },
-    },
-  },
-});
-
-export type HandoffSnapshot = Machine.Machine.Snapshot<
-  Machine.Machine.States<typeof HandoffMachine>
->;
-export type HandoffEvent = Machine.Machine.EventInput<Machine.Machine.Event<typeof HandoffMachine>>;
+export type HandoffConnectionSnapshot = typeof HandoffConnectionState.Type;
+export type HandoffWorkflowSnapshot = typeof HandoffWorkflowState.Type;
 export type HandoffMachinePhase = "idle" | "offering" | "confirming" | "claiming" | "remote";
 export type HandoffConnectionPhase = "disconnected" | "connected" | "reconnecting";
 
-export const phaseOfSnapshot = (snapshot: HandoffSnapshot): HandoffMachinePhase => {
-  const workflowPath = snapshot.states.workflow.state.path;
-  if (workflowPath === "workflow.offering") return "offering";
-  if (workflowPath === "workflow.confirming") return "confirming";
-  if (workflowPath === "workflow.claiming") return "claiming";
-  if (workflowPath === "workflow.remote") return "remote";
-  return "idle";
-};
+export const phaseOfWorkflow = (snapshot: HandoffWorkflowSnapshot): HandoffMachinePhase =>
+  snapshot._tag;
 
-export const connectionPhaseOfSnapshot = (snapshot: HandoffSnapshot): HandoffConnectionPhase => {
-  const connectionPath = snapshot.states.connection.state.path;
-  if (connectionPath === "connection.connected") return "connected";
-  if (connectionPath === "connection.reconnecting") return "reconnecting";
-  return "disconnected";
-};
+export const connectionPhaseOf = (snapshot: HandoffConnectionSnapshot): HandoffConnectionPhase =>
+  snapshot._tag;
 
-export const noticeOfSnapshot = (snapshot: HandoffSnapshot): string | null => {
-  const workflowState = snapshot.states.workflow.state;
-  return workflowState.path === "workflow.idle" ? workflowState.value.notice : null;
-};
+export const noticeOfWorkflow = (snapshot: HandoffWorkflowSnapshot): string | null =>
+  snapshot._tag === "idle" ? snapshot.notice : null;
 
-export const claimingOfferIdOfSnapshot = (snapshot: HandoffSnapshot): string | null => {
-  const workflowState = snapshot.states.workflow.state;
-  return workflowState.path === "workflow.claiming" ? workflowState.value.offerId : null;
-};
+export const claimingOfferIdOfWorkflow = (snapshot: HandoffWorkflowSnapshot): string | null =>
+  snapshot._tag === "claiming" ? snapshot.offerId : null;
 
-export const startHandoffMachine = () => LocalMachine.start(HandoffMachine);
+export const startHandoffConnectionMachine = () => Actor.make(HandoffConnectionMachine);
+export const startHandoffWorkflowMachine = () => Actor.make(HandoffWorkflowMachine);

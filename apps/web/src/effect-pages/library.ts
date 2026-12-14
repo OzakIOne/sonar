@@ -1,35 +1,109 @@
-import { Command, Component, Mount, Query, Router, Subscription, UiSchema } from "effect/ui";
-import { Html, HtmlSubscription } from "effect/ui/html";
-import { Combobox } from "effect/ui/kit";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Layer, Option, Predicate, Schema, Stream } from "effect";
+import { Effect, FiberSet, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { AppRoute } from "../app-route.ts";
+import { h } from "sigil/dom";
+import { Event, Machine, State, useMachine, valueMachine } from "sigil/machine";
+import { component, For, Show } from "sigil/render";
+import { Router } from "sigil/router";
+import { type Accessor, computed, onCleanup, untrack, watch } from "sigil/signal";
+import { discoverRoute, libraryRoute, loginRoute } from "../app-route.ts";
+import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { facetLabel, formatTotalDuration, plural } from "../lib/format.ts";
 import { RecentSearchAction, updateRecentSearches } from "../lib/recent-searches.ts";
 import { session } from "../lib/session.ts";
 import { hasOpenDialog } from "../lib/shortcuts.ts";
-import { ApiFailure, FacetTags, fetchFailure } from "./queries.ts";
+import { matchesSearchText } from "../lib/text-filter.ts";
+import { SkeletonRows, ui } from "./page-kit.ts";
+import { ApiFailure, decodeInto, FacetTagsQuery, fetchFailure } from "./queries.ts";
 import { Track } from "./schemas.ts";
-import { trackTagsInvalidation } from "./tag-editor.ts";
 import { CollectionActions, TrackList } from "./track-list.ts";
 
 const t = createTranslator("fr");
 
-const trackPageSchema = Schema.Struct({
+const TrackPageSchema = Schema.Struct({
   items: Schema.Array(Track),
   total: Schema.Number,
 });
 
 const tracksPageSize = 50;
 
-const decodeTrackPage = (value: unknown) =>
-  Schema.decodeUnknownEffect(trackPageSchema)(value).pipe(
-    Effect.mapError(
-      (issue) => new ApiFailure({ code: "invalid_response", detail: issue.message, status: 0 }),
-    ),
-  );
+const styles = {
+  filters: css.class({
+    display: "flex",
+    alignItems: "center",
+    gap: "2",
+    flexWrap: "wrap",
+  }),
+  searchInput: css.class({
+    flex: "1",
+    minWidth: "200px",
+  }),
+  srOnly: css.class({
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    padding: "0",
+    margin: "-1px",
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+    whiteSpace: "nowrap",
+    borderWidth: "0",
+  }),
+  comboboxWrap: css.class({
+    position: "relative",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "1",
+  }),
+  dropdown: css.class({
+    position: "absolute",
+    top: "100%",
+    left: "0",
+    marginTop: "1",
+    minWidth: "240px",
+    maxHeight: "260px",
+    overflowY: "auto",
+    backgroundColor: "surfaceOverlay",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "border",
+    borderRadius: "sm",
+    boxShadow: "pop",
+    padding: "1",
+    zIndex: 30,
+  }),
+  option: css.class({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "2",
+    width: "full",
+    paddingInline: "2",
+    paddingBlock: "1.5",
+    borderRadius: "xs",
+    borderWidth: "0",
+    backgroundColor: "transparent",
+    color: "fg",
+    fontSize: "sm",
+    textAlign: "left",
+    cursor: "pointer",
+    _hover: { backgroundColor: "surface2" },
+  }),
+  recentSection: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "2",
+  }),
+  recentList: css.class({
+    listStyle: "none",
+    margin: "0",
+    padding: "0",
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "2",
+  }),
+};
 
 const sorts = [
   { value: "-addedAt", label: "library.sort.recent" },
@@ -39,180 +113,133 @@ const sorts = [
 ] as const;
 
 const SortOption = Schema.Literals(["-addedAt", "title", "artist", "-playCount"]);
+type SortOption = typeof SortOption.Type;
 
-const defaultSort = "-addedAt";
+const defaultSort: SortOption = "-addedAt";
 
-const sortValue = (value: string): typeof SortOption.Type =>
-  Option.getOrElse(Schema.decodeUnknownOption(SortOption)(value), () => "-addedAt");
-
-const TrackFilters = Schema.Struct({
-  q: Schema.optional(Schema.String),
-  sort: Schema.String,
-  tagId: Schema.optional(Schema.String),
-});
-
-type TrackFilters = typeof TrackFilters.Type;
-
-class ListTracks extends Query.InfiniteService<ListTracks>()("catalogue/ListTracks", {
-  args: {
-    q: Schema.optional(Schema.String),
-    sort: Schema.String,
-    tagId: Schema.optional(Schema.String),
-  },
-  page: trackPageSchema,
-  items: (page) => page.items,
-  key: (item) => item.id,
-  error: ApiFailure,
-  cursor: Schema.Number,
-  next: (lastPage, allPages) => {
-    const loaded = allPages.reduce((sum, page) => sum + page.items.length, 0);
-    return loaded < lastPage.total && lastPage.items.length > 0
-      ? Option.some(loaded)
-      : Option.none();
-  },
-  staleTime: "30 seconds",
-  tags: [trackTagsInvalidation],
-}) {
-  static readonly layer = this.toLayer((args, cursor) =>
-    fetchFailure(() =>
-      api.library.tracks({
-        q: args.q,
-        sort: args.sort,
-        tagId: args.tagId,
-        limit: tracksPageSize,
-        offset: Option.getOrElse(cursor, () => 0),
-      }),
-    ).pipe(Effect.flatMap(decodeTrackPage)),
-  );
-}
-
-export const LibraryPageMessage = UiSchema.TaggedEnum({
-  UpdatedQuery: { query: Schema.String, composing: Schema.Boolean },
-  CompletedSearchComposition: { query: Schema.String },
-  PressedSearchEnter: { composing: Schema.Boolean },
-  ReleasedSearchEnter: {},
-  BlurredSearchInput: {},
-  SubmittedSearch: { query: Schema.String },
-  SelectedRecentSearch: { query: Schema.String },
-  ClickedClearRecentSearches: {},
-  ChangedRecentSearchScope: { version: Schema.Number },
-  CompletedUpdateRecentSearches: {
-    version: Schema.Number,
-    terms: Schema.Array(Schema.String),
-    cleared: Schema.Boolean,
-  },
-  FailedClearRecentSearches: { version: Schema.Number },
-  SelectedSort: { sort: SortOption },
-  UpdatedTagFilterQuery: { query: Schema.String },
-  FocusedTagFilter: {},
-  BlurredTagFilter: {},
-  SelectedTagFilter: { tagId: Schema.String },
-  ClickedClearFilters: {},
-  SyncedPropQuery: {},
-  ClickedLoadMore: {},
-  ClickedRetry: {},
-  PressedFocusSearch: {},
-  CompletedFocusLibrarySearch: {},
-});
-
-const LibraryPageModel = Schema.Struct({
-  query: Schema.String,
-  lastPropQuery: Schema.String,
-  focusSearch: Schema.Boolean,
-  composing: Schema.Boolean,
-  composingEnter: Schema.Boolean,
-  recentSearches: Schema.Array(Schema.String),
-  recentSearchVersion: Schema.NullOr(Schema.Number),
-  clearRecentSearchesFailed: Schema.Boolean,
-  tagFilterQuery: Schema.String,
-  tagFilterOpen: Schema.Boolean,
-});
-
-export const FocusLibrarySearch = Mount.make(
-  "FocusLibrarySearch",
-  { args: { query: Schema.String } },
-  (node: HTMLInputElement, { query }) =>
-    Effect.sync(() => {
-      node.focus();
-      node.setSelectionRange(query.length, query.length);
-      return LibraryPageMessage.CompletedFocusLibrarySearch();
-    }),
-);
-
-const RecentSearchScope = Schema.Struct({ userId: Schema.String, version: Schema.Number });
-
-const UpdateRecentSearches = Command.make(
-  "UpdateRecentSearches",
-  { args: { scope: RecentSearchScope, action: RecentSearchAction }, mode: "queue" },
-  ({ scope, action }) =>
-    Effect.sync(() => {
-      if (!session.isCurrent(scope)) return Component.noop;
-      const terms = updateRecentSearches({
-        storage: () => globalThis.localStorage,
-        userId: scope.userId,
-        action,
-      });
-      return terms === undefined
-        ? LibraryPageMessage.FailedClearRecentSearches({ version: scope.version })
-        : LibraryPageMessage.CompletedUpdateRecentSearches({
-            version: scope.version,
-            terms,
-            cleared: action._tag === "Clear",
-          });
-    }),
-);
-
-const LibraryPageProps = Schema.Struct({
-  scope: Schema.optional(RecentSearchScope),
-  sessionPending: Schema.optional(Schema.Boolean),
-  q: Schema.optional(Schema.String),
-  sort: Schema.optional(Schema.String),
-  tagId: Schema.optional(Schema.String),
-});
+const sortValue = (value: string): SortOption =>
+  Option.getOrElse(Schema.decodeUnknownOption(SortOption)(value), () => defaultSort);
 
 const trimmed = (value: string | undefined): string | undefined =>
   value === undefined || value.trim().length === 0 ? undefined : value.trim();
 
-const effectiveQuery = (
-  model: typeof LibraryPageModel.Type,
-  props: typeof LibraryPageProps.Type,
-): string => {
-  const propQuery = trimmed(props.q) ?? "";
-  const expectedQuery = trimmed(model.query) ?? "";
-  return propQuery !== model.lastPropQuery && propQuery !== expectedQuery ? propQuery : model.query;
+const TrackFiltersSchema = Schema.Struct({
+  q: Schema.optional(Schema.String),
+  sort: SortOption,
+  tagId: Schema.optional(Schema.String),
+});
+type TrackFilters = typeof TrackFiltersSchema.Type;
+
+const fetchTrackPage = (filters: TrackFilters, offset: number) =>
+  fetchFailure(() =>
+    api.library.tracks({
+      q: filters.q,
+      sort: filters.sort,
+      tagId: filters.tagId,
+      limit: tracksPageSize,
+      offset,
+    }),
+  ).pipe(Effect.flatMap(decodeInto(TrackPageSchema)));
+
+const appendUniqueTracks = (
+  existing: ReadonlyArray<typeof Track.Type>,
+  incoming: ReadonlyArray<typeof Track.Type>,
+): ReadonlyArray<typeof Track.Type> => {
+  const seen = new Set(existing.map((item) => item.id));
+  const merged = [...existing];
+  for (const item of incoming) {
+    if (!seen.has(item.id)) {
+      seen.add(item.id);
+      merged.push(item);
+    }
+  }
+  return merged;
 };
 
-const filtersOf = (props: typeof LibraryPageProps.Type): TrackFilters => ({
-  q: trimmed(props.q),
-  sort: sortValue(props.sort ?? defaultSort),
-  tagId: trimmed(props.tagId),
+const TracksState = State({
+  Loading: { filters: TrackFiltersSchema },
+  Failed: { filters: TrackFiltersSchema, error: ApiFailure },
+  Ready: {
+    filters: TrackFiltersSchema,
+    items: Schema.Array(Track),
+    total: Schema.Number,
+  },
+  LoadingMore: {
+    filters: TrackFiltersSchema,
+    items: Schema.Array(Track),
+    total: Schema.Number,
+  },
 });
 
-const searchOf = (filters: TrackFilters) => ({
-  q: filters.q,
-  sort: filters.sort === defaultSort ? undefined : filters.sort,
-  tagId: filters.tagId,
+const TracksEvent = Event({
+  Reload: { filters: TrackFiltersSchema },
+  Retry: {},
+  LoadMore: {},
+  $Loaded: { items: Schema.Array(Track), total: Schema.Number },
+  $Failed: { error: ApiFailure },
+  $LoadedMore: { items: Schema.Array(Track), total: Schema.Number },
+  $FailedMore: {},
 });
 
-const patchFilters = ({
-  props,
-  patch,
-  history,
-}: {
-  readonly props: typeof LibraryPageProps.Type;
-  readonly patch: {
-    readonly q?: string | undefined;
-    readonly sort?: string | undefined;
-    readonly tagId?: string | undefined;
-  };
-  readonly history: "push" | "replace";
-}) =>
-  Router.patchSearch(
-    AppRoute,
-    AppRoute.Library({ search: { ...searchOf(filtersOf(props)), ...patch } }),
-    patch,
-    { history },
-  ).pipe(Command.map(() => LibraryPageMessage.SyncedPropQuery()));
+const makeTracksMachine = (initialFilters: TrackFilters) =>
+  Machine.make({
+    name: "library-tracks",
+    state: TracksState,
+    event: TracksEvent,
+    initial: TracksState.Loading({ filters: initialFilters }),
+  })
+    .reenter(TracksState.Loading, TracksEvent.Reload, ({ event }) =>
+      TracksState.Loading({ filters: event.filters }),
+    )
+    .onAny(TracksEvent.Reload, ({ event }) => TracksState.Loading({ filters: event.filters }))
+    .on(TracksState.Loading, TracksEvent.$Loaded, ({ state, event }) =>
+      TracksState.Ready({ filters: state.filters, items: event.items, total: event.total }),
+    )
+    .on(TracksState.Loading, TracksEvent.$Failed, ({ state, event }) =>
+      TracksState.Failed({ filters: state.filters, error: event.error }),
+    )
+    .on(TracksState.Failed, TracksEvent.Retry, ({ state }) =>
+      TracksState.Loading({ filters: state.filters }),
+    )
+    .on(TracksState.Ready, TracksEvent.LoadMore, ({ state }) =>
+      state.items.length < state.total
+        ? TracksState.LoadingMore({
+            filters: state.filters,
+            items: state.items,
+            total: state.total,
+          })
+        : state,
+    )
+    .on(TracksState.LoadingMore, TracksEvent.$LoadedMore, ({ state, event }) =>
+      TracksState.Ready({
+        filters: state.filters,
+        items: appendUniqueTracks(state.items, event.items),
+        total: event.total,
+      }),
+    )
+    .on(TracksState.LoadingMore, TracksEvent.$FailedMore, ({ state }) =>
+      TracksState.Ready({
+        filters: state.filters,
+        items: state.items,
+        total: state.total,
+      }),
+    )
+    .task(TracksState.Loading, ({ state }) =>
+      fetchTrackPage(state.filters, 0).pipe(
+        Effect.match({
+          onSuccess: ({ items, total }) => TracksEvent.$Loaded({ items, total }),
+          onFailure: (error) => TracksEvent.$Failed({ error }),
+        }),
+      ),
+    )
+    .task(TracksState.LoadingMore, ({ state }) =>
+      fetchTrackPage(state.filters, state.items.length).pipe(
+        Effect.match({
+          onSuccess: ({ items, total }) => TracksEvent.$LoadedMore({ items, total }),
+          onFailure: () => TracksEvent.$FailedMore,
+        }),
+      ),
+    );
 
 const metaOf = (options: { readonly total: number; readonly seconds: number | undefined }) => {
   const count = plural({
@@ -225,439 +252,622 @@ const metaOf = (options: { readonly total: number; readonly seconds: number | un
     : `${count} · ${formatTotalDuration(options.seconds)}`;
 };
 
-const skeletonRows = <Msg>(h: Html.H<Msg>) =>
-  h.div
-    .class("skeleton-list")
-    .attr("aria-hidden", "true")
-    .children(Array.from({ length: 6 }, () => h.div.class("skeleton", "skeleton-row")));
+const isEditableTarget = (target: EventTarget | null): boolean => {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+};
 
-const LibraryPageNoDeps = Html.component({
-  name: "LibraryPage",
-  restore: false,
-  props: LibraryPageProps,
-  model: LibraryPageModel,
-  message: LibraryPageMessage,
-  queries: {
-    tags: { query: FacetTags, args: () => ({}) },
-    tracks: {
-      query: ListTracks,
-      debounce: "180 millis",
-      args: ({ model, props }) => ({
-        ...filtersOf(props),
-        q: trimmed(effectiveQuery(model, props)),
-      }),
-    },
-  },
-}).make({
-  init: ({ props }) => {
-    const query = trimmed(props.q) ?? "";
-    return {
-      query,
-      lastPropQuery: query,
-      focusSearch: false,
-      composing: false,
-      composingEnter: false,
-      recentSearches: [],
-      recentSearchVersion: null,
-      clearRecentSearchesFailed: false,
-      tagFilterQuery: "",
-      tagFilterOpen: false,
+export interface LibraryPageProps {
+  readonly scope?: { readonly userId: string; readonly version: number } | undefined;
+  readonly sessionPending?: boolean | undefined;
+  readonly session?:
+    | Accessor<{
+        readonly user: { readonly id: string } | null;
+        readonly version: number;
+      }>
+    | undefined;
+  readonly q?: string | undefined;
+  readonly sort?: string | undefined;
+  readonly tagId?: string | undefined;
+}
+
+export const LibraryPage = component((props: LibraryPageProps) =>
+  Effect.gen(function* () {
+    const routerOpt = yield* Effect.serviceOption(Router);
+    const run = yield* FiberSet.makeRuntime();
+    const tagsResult = yield* FacetTagsQuery.use(() => ({}));
+
+    const initialFilters: TrackFilters = {
+      ...(trimmed(props.q) !== undefined ? { q: trimmed(props.q) } : {}),
+      sort: sortValue(props.sort ?? defaultSort),
+      ...(trimmed(props.tagId) !== undefined ? { tagId: trimmed(props.tagId) } : {}),
     };
-  },
-  update: {
-    UpdatedQuery: ($, { query, composing }) =>
-      $.evolve({ query, composing, lastPropQuery: trimmed($.props.q) ?? "" }).run(
-        patchFilters({ props: $.props, patch: { q: trimmed(query) }, history: "replace" }),
-      ),
-    CompletedSearchComposition: ($, { query }) =>
-      query === effectiveQuery($.model, $.props)
-        ? $.evolve({ composing: false })
-        : $.evolve({ query, composing: false, lastPropQuery: trimmed($.props.q) ?? "" }).run(
-            patchFilters({ props: $.props, patch: { q: trimmed(query) }, history: "replace" }),
-          ),
-    PressedSearchEnter: ($, { composing }) => $.evolve({ composingEnter: composing }),
-    ReleasedSearchEnter: ($) => $.evolve({ composingEnter: false }),
-    BlurredSearchInput: ($) => $.evolve({ composing: false, composingEnter: false }),
-    SubmittedSearch: ($, { query }) => {
-      if ($.props.sessionPending || $.model.composing || $.model.composingEnter) return $.model;
-      const scope = $.props.scope;
-      const step =
-        query === effectiveQuery($.model, $.props)
-          ? $.set($.model)
-          : $.evolve({ query, lastPropQuery: trimmed($.props.q) ?? "" }).run(
-              patchFilters({ props: $.props, patch: { q: trimmed(query) }, history: "replace" }),
-            );
-      return scope === undefined || trimmed(query) === undefined
-        ? step
-        : step.run(UpdateRecentSearches.make({ scope, action: { _tag: "Record", term: query } }));
-    },
-    SelectedRecentSearch: ($, { query }) => {
-      const scope = $.props.scope;
-      if (
-        scope === undefined ||
-        scope.version !== $.model.recentSearchVersion ||
-        !$.model.recentSearches.includes(query)
-      )
-        return $.model;
-      return $.evolve({ query, lastPropQuery: trimmed($.props.q) ?? "" })
-        .run(patchFilters({ props: $.props, patch: { q: trimmed(query) }, history: "push" }))
-        .run(UpdateRecentSearches.make({ scope, action: { _tag: "Record", term: query } }));
-    },
-    ClickedClearRecentSearches: ($) => {
-      const scope = $.props.scope;
-      return scope === undefined || scope.version !== $.model.recentSearchVersion
-        ? $.model
-        : $.run(UpdateRecentSearches.make({ scope, action: { _tag: "Clear" } }));
-    },
-    ChangedRecentSearchScope: ($, { version }) => {
-      const scope = $.props.scope;
-      return scope === undefined || scope.version !== version
-        ? $.model
-        : $.run(UpdateRecentSearches.make({ scope, action: { _tag: "Read" } }));
-    },
-    CompletedUpdateRecentSearches: ($, { version, terms, cleared }) =>
-      $.props.scope?.version !== version
-        ? $.model
-        : $.evolve({
-            recentSearchVersion: version,
-            recentSearches: terms,
-            clearRecentSearchesFailed: false,
-            focusSearch: cleared || $.model.focusSearch,
-          }),
-    FailedClearRecentSearches: ($, { version }) =>
-      $.props.scope?.version !== version ? $.model : $.evolve({ clearRecentSearchesFailed: true }),
-    SelectedSort: ($, { sort }) =>
-      $.run(patchFilters({ props: $.props, patch: { sort }, history: "push" })),
-    UpdatedTagFilterQuery: ($, { query }) =>
-      $.evolve({ tagFilterQuery: query, tagFilterOpen: true }),
-    FocusedTagFilter: ($) => $.evolve({ tagFilterOpen: true }),
-    BlurredTagFilter: ($) => $.evolve({ tagFilterOpen: false }),
-    SelectedTagFilter: ($, { tagId }) =>
-      $.evolve({ tagFilterQuery: "", tagFilterOpen: false }).run(
-        patchFilters({ props: $.props, patch: { tagId: trimmed(tagId) }, history: "push" }),
-      ),
-    ClickedClearFilters: ($) =>
-      $.evolve({
-        query: "",
-        lastPropQuery: trimmed($.props.q) ?? "",
+
+    const tracksMachine = yield* useMachine(makeTracksMachine(initialFilters));
+
+    const sessionAccessor = props.session;
+    const currentScope = (): { readonly userId: string; readonly version: number } | undefined => {
+      if (sessionAccessor === undefined) return props.scope;
+      const current = sessionAccessor();
+      return current.user === null
+        ? undefined
+        : { userId: current.user.id, version: current.version };
+    };
+    const sessionPending = (): boolean => {
+      if (sessionAccessor === undefined) return props.sessionPending === true;
+      return sessionAccessor().version === 0;
+    };
+    const initialScope = untrack(currentScope);
+    const initialRecent =
+      initialScope !== undefined && session.isCurrent(initialScope)
+        ? (updateRecentSearches({
+            storage: () => globalThis.localStorage,
+            userId: initialScope.userId,
+            action: { _tag: "Read" },
+          }) ?? [])
+        : [];
+
+    const uiMachine = valueMachine({
+      name: "library-ui",
+      schema: Schema.Struct({
+        query: Schema.String,
+        sort: SortOption,
+        tagId: Schema.String,
+        composing: Schema.Boolean,
+        composingEnter: Schema.Boolean,
+        recentSearches: Schema.Array(Schema.String),
+        clearRecentFailed: Schema.Boolean,
+        tagFilterQuery: Schema.String,
+        tagFilterOpen: Schema.Boolean,
+      }),
+      initial: {
+        query: trimmed(props.q) ?? "",
+        sort: initialFilters.sort,
+        tagId: initialFilters.tagId ?? "",
+        composing: false,
+        composingEnter: false,
+        recentSearches: initialRecent,
+        clearRecentFailed: false,
         tagFilterQuery: "",
         tagFilterOpen: false,
-      }).run(
-        patchFilters({
-          props: $.props,
-          patch: { q: undefined, tagId: undefined },
-          history: "push",
-        }),
-      ),
-    SyncedPropQuery: ($) => $.evolve({ lastPropQuery: trimmed($.props.q) ?? "" }),
-    ClickedLoadMore: ($) =>
-      moreTag($.queries.tracks) === "Available" ? $.loadMore("tracks") : $.reset("tracks"),
-    ClickedRetry: ($) => $.reset("tracks"),
-    PressedFocusSearch: ($) => $.evolve({ focusSearch: true }),
-    CompletedFocusLibrarySearch: ($) => $.evolve({ focusSearch: false }),
-  },
-  subscriptions: ({ props }) => [
-    props.scope &&
-      Subscription.make("recent-search-scope", props.scope.version, (version) =>
-        Stream.make(LibraryPageMessage.ChangedRecentSearchScope({ version })),
-      ),
-    HtmlSubscription.onDocument(
-      "keydown",
-      ({ key, defaultPrevented, modal, editable, alt, ctrl, meta, repeat }) => {
-        if (defaultPrevented || modal || editable || alt || ctrl || meta || repeat)
-          return undefined;
-        if (hasOpenDialog()) return undefined;
-        if (key === "/") return LibraryPageMessage.PressedFocusSearch();
-        return undefined;
       },
-      { preventDefault: true },
-    ),
-  ],
-  view: (h, model) => {
-    const filters = filtersOf(h.props);
-    const currentQuery = effectiveQuery(model, h.props);
-    const activeQuery = trimmed(currentQuery);
-    const tracksResult = h.queries.tracks;
-    const failure = Option.getOrNull(AsyncResult.error(tracksResult));
-    const phase = AsyncResult.isFailure(tracksResult)
-      ? failure?.status === 401
-        ? "signed-out"
-        : "error"
-      : AsyncResult.isSuccess(tracksResult)
-        ? "ready"
-        : "loading";
-    const tracks = loadedTracks(tracksResult);
-    const total = totalOf(tracksResult);
-    const more = moreTag(tracksResult);
-    const tags = AsyncResult.isSuccess(h.queries.tags) ? h.queries.tags.value.items : [];
-    const filtered = activeQuery !== undefined || filters.tagId !== undefined;
-    const seconds =
-      tracks.length === total
-        ? tracks.reduce((sum, track) => sum + track.durationMs, 0) / 1000
-        : undefined;
-    const searchInput = h.input
-      .attr("type", "search")
-      .attr("name", "q")
-      .attr("id", "library-search-input")
-      .attr("enterkeyhint", "search")
-      .class("input", "library-search")
-      .attr("placeholder", t("search.placeholder"));
-
-    return h.section.class("library").children(
-      h.header
-        .class("page-head")
-        .children(
-          h.div(
-            h.h1(t("library.title")),
-            phase === "ready" && h.p.class("page-meta").children(metaOf({ total, seconds })),
-          ),
-          phase === "ready" &&
-            CollectionActions(h, { key: "library-actions", props: { tracks: [...tracks] } }),
-        ),
-      phase === "signed-out" &&
-        h.div
-          .class("empty-state")
-          .children(
-            h.p(t("library.signedOut")),
-            h.a.attr("href", "/login").class("btn", "btn-primary").children(t("auth.signIn")),
-          ),
-      phase === "error" &&
-        h.div
-          .class("empty-state")
-          .attr("role", "alert")
-          .children(
-            h.strong(t("library.error")),
-            h.button
-              .attr("type", "button")
-              .class("btn", "btn-secondary")
-              .on("click", LibraryPageMessage.ClickedRetry())
-              .children(t("library.retry")),
-          ),
-      (phase === "ready" || phase === "loading") &&
-        h.form
-          .class("library-filters")
-          .attr("role", "search")
-          .attr("aria-label", t("library.title"))
-          .attr("method", "get")
-          .attr("action", "/library")
-          .on("submit", ({ fields }) =>
-            LibraryPageMessage.SubmittedSearch({ query: fields["q"] ?? "" }),
-          )
-          .children(
-            h.label
-              .class("visually-hidden")
-              .attr("for", "library-search-input")
-              .children(t("nav.search")),
-            (model.focusSearch
-              ? searchInput.onMount(
-                  FocusLibrarySearch({ query: currentQuery }).pipe(
-                    Mount.map(() => LibraryPageMessage.CompletedFocusLibrarySearch()),
-                  ),
-                )
-              : searchInput
-            )
-              .value(currentQuery)
-              .on("input", ({ value, composing }) =>
-                LibraryPageMessage.UpdatedQuery({ query: value, composing }),
-              )
-              .on("compositionend", ({ value }) =>
-                LibraryPageMessage.CompletedSearchComposition({ query: value }),
-              )
-              .on("keydown", ({ key, composing }) =>
-                key === "Enter" ? LibraryPageMessage.PressedSearchEnter({ composing }) : undefined,
-              )
-              .on("keyup", ({ key }) =>
-                key === "Enter" ? LibraryPageMessage.ReleasedSearchEnter() : undefined,
-              )
-              .on("blur", LibraryPageMessage.BlurredSearchInput()),
-            h.button
-              .attr("type", "submit")
-              .disabled(h.props.sessionPending === true)
-              .class("btn", "btn-secondary")
-              .children(t("library.searchSubmit")),
-            h.select
-              .attr("name", "sort")
-              .class("select")
-              .attr("aria-label", t("library.sort"))
-              .value(filters.sort)
-              .on("change", ({ value }) =>
-                LibraryPageMessage.SelectedSort({ sort: sortValue(value) }),
-              )
-              .children(
-                sorts.map((option) =>
-                  h.option
-                    .attr("value", option.value)
-                    .selected(option.value === sortValue(filters.sort))
-                    .children(t(option.label)),
-                ),
-              ),
-            Combobox(h, {
-              key: "library-tag-filter",
-              props: {
-                open: model.tagFilterOpen,
-                inputValue: model.tagFilterQuery,
-                value: filters.tagId ?? null,
-                items: tags.map((tag) => ({
-                  value: tag.id,
-                  label: `${tag.name} · ${facetLabel(tag.facet)}`,
-                })),
-                filter: "contains",
-                locale: "fr",
-                openOnInputClick: true,
-                placeholder:
-                  filters.tagId !== undefined
-                    ? (tags.find((tag) => tag.id === filters.tagId)?.name ??
-                      t("library.filterTagPlaceholder"))
-                    : t("library.filterTagPlaceholder"),
-              },
-              onEmit: {
-                RequestedOpen: () => LibraryPageMessage.FocusedTagFilter(),
-                RequestedClose: () => LibraryPageMessage.BlurredTagFilter(),
-                RequestedInputValue: ({ inputValue }) =>
-                  LibraryPageMessage.UpdatedTagFilterQuery({ query: inputValue }),
-                Picked: ({ value }) =>
-                  LibraryPageMessage.SelectedTagFilter({
-                    tagId: Predicate.isString(value) ? value : "",
-                  }),
-                Highlighted: () => undefined,
-                Settled: () => undefined,
-              },
-              view: (combobox) =>
-                combobox.inputGroup(h.div.class("library-tag-combobox")).children(
-                  combobox.input(
-                    h.input
-                      .class("input", "library-tag-input")
-                      .attr("aria-label", t("library.filterTag")),
-                  ),
-                  combobox
-                    .clear({
-                      element: h.button
-                        .attr("type", "button")
-                        .class("btn btn-ghost btn-sm")
-                        .attr("aria-label", t("library.filterTagClear")),
-                    })
-                    ?.children("×"),
-                  combobox.mounted &&
-                    combobox.positioner(h.div.class("library-tag-positioner")).children(
-                      combobox.popup(h.div.class("library-tag-dropdown")).children(
-                        combobox.listEmpty
-                          ? combobox
-                              .empty(h.div.class("muted small tag-editor-empty"))
-                              .children(t("library.filterTagEmpty"))
-                          : combobox.list(h.div).children(
-                              combobox.items.slice(0, 40).map((item) => {
-                                const tag = tags.find((candidate) => candidate.id === item.value);
-                                return combobox
-                                  .item({
-                                    element: h.div.key(item.value).class("tag-editor-option"),
-                                    value: item.value,
-                                  })
-                                  .children(
-                                    h.span
-                                      .class("tag-editor-option-name")
-                                      .children(tag?.name ?? item.label),
-                                    tag !== undefined &&
-                                      h.small.class("muted").children(facetLabel(tag.facet)),
-                                  );
-                              }),
-                            ),
-                      ),
-                    ),
-                ),
-            }),
-          ),
-      (phase === "ready" || phase === "loading") &&
-        h.props.sessionPending &&
-        h.p.attr("role", "status").class("muted").children(t("library.recentSearchesPending")),
-      (phase === "ready" || phase === "loading") &&
-        h.props.scope?.version === model.recentSearchVersion &&
-        model.recentSearches.length > 0 &&
-        h.section
-          .class("library-recent-searches")
-          .attr("aria-labelledby", "library-recent-searches-title")
-          .children(
-            h.h2.attr("id", "library-recent-searches-title").children(t("library.recentSearches")),
-            h.ul.children(
-              model.recentSearches.map((query) =>
-                h.li
-                  .key(query)
-                  .children(
-                    h.button
-                      .attr("type", "button")
-                      .class("btn", "btn-secondary")
-                      .on("click", LibraryPageMessage.SelectedRecentSearch({ query }))
-                      .children(query),
-                  ),
-              ),
-            ),
-            h.button
-              .attr("type", "button")
-              .class("btn", "btn-ghost")
-              .on("click", LibraryPageMessage.ClickedClearRecentSearches())
-              .children(t("library.clearRecentSearches")),
-            model.clearRecentSearchesFailed &&
-              h.p.attr("role", "alert").children(t("library.clearRecentSearchesFailed")),
-          ),
-      phase === "loading" && skeletonRows(h),
-      phase === "ready" &&
-        tracks.length === 0 &&
-        (filtered
-          ? h.div
-              .class("empty-state")
-              .children(
-                h.strong(t("library.noMatchTitle")),
-                activeQuery !== undefined && h.p(t("search.empty", { query: activeQuery })),
-                h.button
-                  .attr("type", "button")
-                  .class("btn", "btn-secondary")
-                  .on("click", LibraryPageMessage.ClickedClearFilters())
-                  .children(t("library.clearFilters")),
-              )
-          : h.div
-              .class("empty-state")
-              .children(
-                h.strong(t("library.emptyTitle")),
-                h.p(t("library.emptyBody")),
-                h.a
-                  .attr("href", "/discover")
-                  .class("btn", "btn-primary")
-                  .children(t("library.emptyCta")),
-              )),
-      phase === "ready" &&
-        tracks.length > 0 &&
-        TrackList(h, {
-          key: "library-tracks",
-          props: { tracks: [...tracks], label: t("library.title"), showAlbum: true },
+      events: {
+        UpdatedQuery: { query: Schema.String, composing: Schema.Boolean },
+        CompletedComposition: { query: Schema.String },
+        PressedEnter: { composing: Schema.Boolean },
+        ReleasedEnter: {},
+        BlurredSearch: {},
+        SelectedSort: { sort: SortOption },
+        UpdatedTagFilterQuery: { query: Schema.String },
+        SetTagFilterOpen: { open: Schema.Boolean },
+        SelectedTagFilter: { tagId: Schema.String },
+        ClearFilters: {},
+        SetRecentSearches: { terms: Schema.Array(Schema.String) },
+        SetClearRecentFailed: { failed: Schema.Boolean },
+      },
+      on: {
+        UpdatedQuery: (state, { query, composing }) => ({ ...state, query, composing }),
+        CompletedComposition: (state, { query }) => ({ ...state, query, composing: false }),
+        PressedEnter: (state, { composing }) => ({ ...state, composingEnter: composing }),
+        ReleasedEnter: (state) => ({ ...state, composingEnter: false }),
+        BlurredSearch: (state) => ({ ...state, composing: false, composingEnter: false }),
+        SelectedSort: (state, { sort }) => ({ ...state, sort }),
+        UpdatedTagFilterQuery: (state, { query }) => ({
+          ...state,
+          tagFilterQuery: query,
+          tagFilterOpen: true,
         }),
-      phase === "ready" &&
-        tracks.length < total &&
-        h.div.class("library-more").children(
-          h.button
-            .attr("type", "button")
-            .class("btn", "btn-secondary")
-            .disabled(more === "Loading")
-            .on("click", LibraryPageMessage.ClickedLoadMore())
-            .children(
-              more === "Loading"
-                ? t("library.loading")
-                : t("library.loadMore", { loaded: tracks.length, total }),
-            ),
-        ),
+        SetTagFilterOpen: (state, { open }) => ({ ...state, tagFilterOpen: open }),
+        SelectedTagFilter: (state, { tagId }) => ({
+          ...state,
+          tagId,
+          tagFilterQuery: "",
+          tagFilterOpen: false,
+        }),
+        ClearFilters: (state) => ({
+          ...state,
+          query: "",
+          tagId: "",
+          tagFilterQuery: "",
+          tagFilterOpen: false,
+        }),
+        SetRecentSearches: (state, { terms }) => ({
+          ...state,
+          recentSearches: terms,
+          clearRecentFailed: false,
+        }),
+        SetClearRecentFailed: (state, { failed }) => ({ ...state, clearRecentFailed: failed }),
+      },
+    });
+
+    const uiState = yield* useMachine(uiMachine);
+    const query = uiState.select((s) => s.query);
+    const sort = uiState.select((s) => s.sort);
+    const tagId = uiState.select((s) => s.tagId);
+    const recentSearches = uiState.select((s) => s.recentSearches);
+    const clearRecentFailed = uiState.select((s) => s.clearRecentFailed);
+    const tagFilterQuery = uiState.select((s) => s.tagFilterQuery);
+    const tagFilterOpen = uiState.select((s) => s.tagFilterOpen);
+
+    let recentScopeVersion =
+      initialScope !== undefined && session.isCurrent(initialScope) ? initialScope.version : -1;
+    watch(() => {
+      const scope = currentScope();
+      if (
+        scope === undefined ||
+        !session.isCurrent(scope) ||
+        scope.version === recentScopeVersion
+      ) {
+        return;
+      }
+      recentScopeVersion = scope.version;
+      const terms =
+        updateRecentSearches({
+          storage: () => globalThis.localStorage,
+          userId: scope.userId,
+          action: { _tag: "Read" },
+        }) ?? [];
+      uiState.send.SetRecentSearches({ terms });
+    });
+
+    let searchInputEl: HTMLInputElement | undefined;
+
+    const currentFilters = (overrides?: {
+      readonly q?: string | undefined;
+      readonly sort?: SortOption;
+      readonly tagId?: string | undefined;
+    }): TrackFilters => {
+      const qVal = trimmed(overrides !== undefined && "q" in overrides ? overrides.q : query());
+      const sortVal = overrides?.sort ?? sort();
+      const tagVal = trimmed(
+        overrides !== undefined && "tagId" in overrides ? overrides.tagId : tagId(),
+      );
+      return {
+        ...(qVal !== undefined ? { q: qVal } : {}),
+        sort: sortVal,
+        ...(tagVal !== undefined ? { tagId: tagVal } : {}),
+      };
+    };
+
+    const syncAndReload = (filters: TrackFilters, replace: boolean) => {
+      tracksMachine.send.Reload({ filters });
+      if (Option.isSome(routerOpt)) {
+        void run(
+          routerOpt.value.navigate(libraryRoute, {
+            search: {
+              ...(filters.q !== undefined ? { q: filters.q } : {}),
+              ...(filters.sort !== defaultSort ? { sort: filters.sort } : {}),
+              ...(filters.tagId !== undefined ? { tagId: filters.tagId } : {}),
+            },
+            replace,
+          }),
+        );
+      }
+    };
+
+    const runRecentAction = (action: typeof RecentSearchAction.Type) => {
+      const scope = currentScope();
+      if (scope === undefined || !session.isCurrent(scope)) return;
+      const terms = updateRecentSearches({
+        storage: () => globalThis.localStorage,
+        userId: scope.userId,
+        action,
+      });
+      if (terms === undefined) {
+        uiState.send.SetClearRecentFailed({ failed: true });
+      } else {
+        uiState.send.SetRecentSearches({ terms });
+        if (action._tag === "Clear" && searchInputEl !== undefined) {
+          searchInputEl.focus();
+        }
+      }
+    };
+
+    const phase = computed<"loading" | "signed-out" | "error" | "ready">(() => {
+      const s = tracksMachine.state();
+      if (s._tag === "Loading") return "loading";
+      if (s._tag === "Failed") return s.error.status === 401 ? "signed-out" : "error";
+      return "ready";
+    });
+
+    const tracks = computed<ReadonlyArray<typeof Track.Type>>(() => {
+      const s = tracksMachine.state();
+      return s._tag === "Ready" || s._tag === "LoadingMore" ? s.items : [];
+    });
+
+    const total = computed(() => {
+      const s = tracksMachine.state();
+      return s._tag === "Ready" || s._tag === "LoadingMore" ? s.total : 0;
+    });
+
+    const loadingMore = () => tracksMachine.matches("LoadingMore");
+
+    const tags = computed(() => {
+      const res = tagsResult();
+      return AsyncResult.isSuccess(res) ? res.value.items : [];
+    });
+
+    const filteredTags = computed(() => {
+      const needle = tagFilterQuery();
+      return tags()
+        .filter((tag) => matchesSearchText(`${tag.name} ${facetLabel(tag.facet)}`, needle))
+        .slice(0, 40);
+    });
+
+    const selectedTagName = computed(() => {
+      const id = tagId();
+      if (id.length === 0) return "";
+      return tags().find((tag) => tag.id === id)?.name ?? "";
+    });
+
+    const filtered = computed(
+      () => trimmed(query()) !== undefined || trimmed(tagId()) !== undefined,
     );
-  },
-});
 
-type TracksResult = AsyncResult.AsyncResult<Component.InfiniteData<typeof ListTracks>, ApiFailure>;
+    const metaText = computed(() => {
+      const list = tracks();
+      const totalCount = total();
+      const seconds =
+        list.length === totalCount
+          ? list.reduce((sum, track) => sum + track.durationMs, 0) / 1000
+          : undefined;
+      return metaOf({ total: totalCount, seconds });
+    });
 
-const loadedTracks = (result: TracksResult): ReadonlyArray<typeof Track.Type> =>
-  AsyncResult.isSuccess(result) ? result.value.items : [];
+    if (globalThis.document !== undefined) {
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (
+          event.defaultPrevented ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.repeat ||
+          isEditableTarget(event.target) ||
+          hasOpenDialog()
+        ) {
+          return;
+        }
+        if (event.key === "/" && searchInputEl !== undefined) {
+          event.preventDefault();
+          searchInputEl.focus();
+          const len = searchInputEl.value.length;
+          searchInputEl.setSelectionRange(len, len);
+        }
+      };
+      globalThis.document.addEventListener("keydown", onKeyDown);
+      onCleanup(() => globalThis.document.removeEventListener("keydown", onKeyDown));
+    }
 
-const totalOf = (result: TracksResult): number =>
-  AsyncResult.isSuccess(result) ? (result.value.pages[0]?.total ?? 0) : 0;
-
-const moreTag = (result: TracksResult): "End" | "Available" | "Loading" | "Failed" =>
-  AsyncResult.isSuccess(result) ? result.value.more._tag : "End";
-
-const libraryLayer = Layer.mergeAll(FacetTags.layer, ListTracks.layer);
-
-export const LibraryPage = LibraryPageNoDeps.pipe(Component.provide(libraryLayer));
+    return h.section(
+      { class: `library ${ui.page}` },
+      h.header(
+        { class: `page-head ${ui.pageHead}` },
+        h.div(
+          h.h1({ class: ui.pageTitle }, t("library.title")),
+          Show({
+            when: () => phase() === "ready",
+            children: () => h.p({ class: `page-meta ${ui.pageMeta}` }, metaText),
+          }),
+        ),
+        Show({
+          when: () => phase() === "ready",
+          children: () => CollectionActions({ tracks: [...tracks()] }),
+        }),
+      ),
+      Show({
+        when: () => phase() === "signed-out",
+        children: () =>
+          h.div(
+            { class: `empty-state ${ui.emptyState}` },
+            h.p(t("library.signedOut")),
+            h.a(
+              { href: loginRoute.href(), class: `btn btn-primary ${ui.btn} ${ui.btnPrimary}` },
+              t("auth.signIn"),
+            ),
+          ),
+      }),
+      Show({
+        when: () => phase() === "error",
+        children: () =>
+          h.div(
+            { class: `empty-state ${ui.emptyState}`, role: "alert" },
+            h.strong(t("library.error")),
+            h.button(
+              {
+                type: "button",
+                class: `btn btn-secondary ${ui.btn} ${ui.btnSecondary}`,
+                onClick: () => tracksMachine.send.Retry(),
+              },
+              t("library.retry"),
+            ),
+          ),
+      }),
+      Show({
+        when: () => phase() === "ready" || phase() === "loading",
+        children: () => [
+          h.form(
+            {
+              class: `library-filters ${styles.filters}`,
+              role: "search",
+              "aria-label": t("library.title"),
+              method: "get",
+              action: libraryRoute.href(),
+              onSubmit: (event) => {
+                event.preventDefault();
+                const current = uiState.value();
+                if (sessionPending() || current.composing || current.composingEnter) {
+                  return;
+                }
+                const nextQuery = searchInputEl?.value ?? current.query;
+                const nextFilters = currentFilters({ q: nextQuery });
+                syncAndReload(nextFilters, true);
+                if (trimmed(nextQuery) !== undefined) {
+                  runRecentAction({ _tag: "Record", term: nextQuery });
+                }
+              },
+            },
+            h.label(
+              { class: `visually-hidden ${styles.srOnly}`, for: "library-search-input" },
+              t("nav.search"),
+            ),
+            h.input({
+              type: "search",
+              name: "q",
+              id: "library-search-input",
+              class: `input library-search ${ui.input} ${styles.searchInput}`,
+              placeholder: t("search.placeholder"),
+              value: query,
+              ref: (el) => {
+                searchInputEl = el;
+              },
+              onInput: (event) => {
+                const nextQuery = event.currentTarget.value;
+                const composing = event instanceof InputEvent ? event.isComposing : false;
+                uiState.send.UpdatedQuery({ query: nextQuery, composing });
+                syncAndReload(currentFilters({ q: nextQuery }), true);
+              },
+              onCompositionEnd: (event) => {
+                const nextQuery = event.currentTarget.value;
+                uiState.send.CompletedComposition({ query: nextQuery });
+                syncAndReload(currentFilters({ q: nextQuery }), true);
+              },
+              onKeyDown: (event) => {
+                if (event.key === "Enter") {
+                  uiState.send.PressedEnter({ composing: event.isComposing });
+                }
+              },
+              onKeyUp: (event) => {
+                if (event.key === "Enter") uiState.send.ReleasedEnter();
+              },
+              onBlur: () => uiState.send.BlurredSearch(),
+            }),
+            h.button(
+              {
+                type: "submit",
+                disabled: sessionPending,
+                class: `btn btn-secondary ${ui.btn} ${ui.btnSecondary}`,
+              },
+              t("library.searchSubmit"),
+            ),
+            h.select(
+              {
+                name: "sort",
+                class: `select ${ui.select}`,
+                "aria-label": t("library.sort"),
+                value: sort,
+                onChange: (event) => {
+                  const nextSort = sortValue(event.currentTarget.value);
+                  uiState.send.SelectedSort({ sort: nextSort });
+                  syncAndReload(currentFilters({ sort: nextSort }), false);
+                },
+              },
+              ...sorts.map((option) => h.option({ value: option.value }, t(option.label))),
+            ),
+            h.div(
+              { class: `library-tag-combobox ${styles.comboboxWrap}` },
+              h.input({
+                type: "text",
+                role: "combobox",
+                class: `input library-tag-input ${ui.input}`,
+                "aria-label": t("library.filterTag"),
+                "aria-expanded": () => (tagFilterOpen() ? "true" : "false"),
+                "aria-controls": "library-tag-listbox",
+                placeholder: () =>
+                  selectedTagName().length > 0
+                    ? selectedTagName()
+                    : t("library.filterTagPlaceholder"),
+                value: tagFilterQuery,
+                onFocus: () => uiState.send.SetTagFilterOpen({ open: true }),
+                onInput: (event) =>
+                  uiState.send.UpdatedTagFilterQuery({ query: event.currentTarget.value }),
+                onBlur: () => uiState.send.SetTagFilterOpen({ open: false }),
+              }),
+              Show({
+                when: () => tagId().length > 0,
+                children: () =>
+                  h.button(
+                    {
+                      type: "button",
+                      class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                      "aria-label": t("library.filterTagClear"),
+                      onClick: () => {
+                        uiState.send.SelectedTagFilter({ tagId: "" });
+                        syncAndReload(currentFilters({ tagId: undefined }), false);
+                      },
+                    },
+                    "×",
+                  ),
+              }),
+              Show({
+                when: tagFilterOpen,
+                children: () =>
+                  h.div(
+                    {
+                      id: "library-tag-listbox",
+                      role: "listbox",
+                      class: `library-tag-dropdown ${styles.dropdown}`,
+                    },
+                    Show({
+                      when: () => filteredTags().length === 0,
+                      children: () =>
+                        h.div(
+                          { class: `muted small tag-editor-empty ${ui.muted}` },
+                          t("library.filterTagEmpty"),
+                        ),
+                      fallback: For({
+                        each: filteredTags,
+                        key: (tag) => tag.id,
+                        children: (tag) =>
+                          h.button(
+                            {
+                              type: "button",
+                              role: "option",
+                              class: `tag-editor-option ${styles.option}`,
+                              onMouseDown: (event) => {
+                                event.preventDefault();
+                                uiState.send.SelectedTagFilter({ tagId: tag.id });
+                                syncAndReload(currentFilters({ tagId: tag.id }), false);
+                              },
+                            },
+                            h.span({ class: "tag-editor-option-name" }, tag.name),
+                            h.small({ class: `muted ${ui.muted}` }, facetLabel(tag.facet)),
+                          ),
+                      }),
+                    }),
+                  ),
+              }),
+            ),
+          ),
+          () =>
+            sessionPending()
+              ? h.p(
+                  { role: "status", class: `muted ${ui.muted}` },
+                  t("library.recentSearchesPending"),
+                )
+              : null,
+          Show({
+            when: () => currentScope() !== undefined && recentSearches().length > 0,
+            children: () =>
+              h.section(
+                {
+                  class: `library-recent-searches ${styles.recentSection}`,
+                  "aria-labelledby": "library-recent-searches-title",
+                },
+                h.h2(
+                  { id: "library-recent-searches-title", class: ui.sectionTitle },
+                  t("library.recentSearches"),
+                ),
+                h.ul(
+                  { class: styles.recentList },
+                  For({
+                    each: recentSearches,
+                    key: (term) => term,
+                    children: (term) =>
+                      h.li(
+                        h.button(
+                          {
+                            type: "button",
+                            class: `btn btn-secondary ${ui.btn} ${ui.btnSecondary}`,
+                            onClick: () => {
+                              uiState.send.UpdatedQuery({ query: term, composing: false });
+                              syncAndReload(currentFilters({ q: term }), false);
+                              runRecentAction({ _tag: "Record", term });
+                            },
+                          },
+                          term,
+                        ),
+                      ),
+                  }),
+                ),
+                h.button(
+                  {
+                    type: "button",
+                    class: `btn btn-ghost ${ui.btn} ${ui.btnGhost}`,
+                    onClick: () => runRecentAction({ _tag: "Clear" }),
+                  },
+                  t("library.clearRecentSearches"),
+                ),
+                Show({
+                  when: clearRecentFailed,
+                  children: () =>
+                    h.p({ role: "alert", class: ui.error }, t("library.clearRecentSearchesFailed")),
+                }),
+              ),
+          }),
+        ],
+      }),
+      Show({
+        when: () => phase() === "loading",
+        children: () => SkeletonRows(6),
+      }),
+      Show({
+        when: () => phase() === "ready" && tracks().length === 0,
+        children: () =>
+          Show({
+            when: filtered,
+            children: () =>
+              h.div(
+                { class: `empty-state ${ui.emptyState}` },
+                h.strong(t("library.noMatchTitle")),
+                Show({
+                  when: () => trimmed(query()) !== undefined,
+                  children: () => h.p(() => t("search.empty", { query: trimmed(query()) ?? "" })),
+                }),
+                h.button(
+                  {
+                    type: "button",
+                    class: `btn btn-secondary ${ui.btn} ${ui.btnSecondary}`,
+                    onClick: () => {
+                      uiState.send.ClearFilters();
+                      syncAndReload(currentFilters({ q: undefined, tagId: undefined }), false);
+                    },
+                  },
+                  t("library.clearFilters"),
+                ),
+              ),
+            fallback: h.div(
+              { class: `empty-state ${ui.emptyState}` },
+              h.strong(t("library.emptyTitle")),
+              h.p(t("library.emptyBody")),
+              h.a(
+                {
+                  href: discoverRoute.href(),
+                  class: `btn btn-primary ${ui.btn} ${ui.btnPrimary}`,
+                },
+                t("library.emptyCta"),
+              ),
+            ),
+          }),
+      }),
+      Show({
+        when: () => phase() === "ready" && tracks().length > 0,
+        children: () =>
+          TrackList({
+            tracks: [...tracks()],
+            label: t("library.title"),
+            showAlbum: true,
+          }),
+      }),
+      Show({
+        when: () => phase() === "ready" && tracks().length < total(),
+        children: () =>
+          h.div(
+            { class: `library-more ${ui.libraryMore}` },
+            h.button(
+              {
+                type: "button",
+                class: `btn btn-secondary ${ui.btn} ${ui.btnSecondary}`,
+                disabled: loadingMore,
+                onClick: () => tracksMachine.send.LoadMore(),
+              },
+              () =>
+                loadingMore()
+                  ? t("library.loading")
+                  : t("library.loadMore", { loaded: tracks().length, total: total() }),
+            ),
+          ),
+      }),
+    );
+  }),
+);

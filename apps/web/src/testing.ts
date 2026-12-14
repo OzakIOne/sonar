@@ -1,5 +1,5 @@
-import { AppRoute } from "./app-route.ts";
-import { App } from "./app.ts";
+import { AppRoutes, rootRoute } from "./app-route.ts";
+import { appPages, makeAppRouterLayer, RootLayout } from "./app.ts";
 import { api } from "./lib/client.ts";
 import { resetHandoff } from "./lib/handoff.ts";
 import { focusPlaylist } from "./lib/inspector.ts";
@@ -15,19 +15,28 @@ import { toastsLayer } from "./lib/toast.ts";
 import { syncTrackNotifications } from "./lib/track-notifications.ts";
 
 export {
-  App,
-  AppRoute,
+  appPages,
+  AppRoutes,
   api,
   bootstrapSession,
   checkSleepTimer,
   flushQueueSave,
+  makeAppRouterLayer,
   notifyAuthBroadcast,
   offline,
   player,
   pluginUi,
+  RootLayout,
+  rootRoute,
   theme,
   toastsLayer,
 };
+
+export { Window } from "happy-dom";
+export { QueryClient } from "sigil/query";
+export { Router, RouterView } from "sigil/router";
+export { Scene, SceneError } from "sigil/test";
+export type { Locator as SigilLocator } from "sigil/test";
 
 export const reloadWebRuntime = async (): Promise<void> => {
   api.auth.clearCsrf();

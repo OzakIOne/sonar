@@ -1,55 +1,62 @@
-import { MachineTest } from "@typeonce/effect-machine/testing";
 import { Effect } from "effect";
+import { check } from "sigil/test";
 import { describe, expect, test } from "vitest";
 import {
-  PlayerLifecycleEvents,
-  PlayerLifecycleMachine,
   lifecyclePlayingOf,
   lifecycleStatusOf,
+  PlayerLifecycleMachine,
   startPlayerLifecycleMachine,
 } from "./player-lifecycle-machine.ts";
 
-describe("PlayerLifecycleMachine", () => {
-  test("passes MachineTest.check topology and determinism verification", async () => {
-    const report = await Effect.runPromise(MachineTest.check(PlayerLifecycleMachine));
-    expect(report.ok, MachineTest.formatCheckReport(report)).toBe(true);
+describe("PlayerLifecycleMachine (sigil/machine)", () => {
+  test("passes sigil property check", async () => {
+    await Effect.runPromise(
+      check(
+        PlayerLifecycleMachine,
+        (state) => (state._tag !== "idle" && state._tag !== "error") || state.playing === false,
+        {
+          runs: 25,
+          maxLength: 12,
+        },
+      ),
+    );
   });
 
   test("walks idle -> loading -> ready -> playing -> buffering -> paused -> error -> idle", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const ref = yield* startPlayerLifecycleMachine();
-          expect(lifecycleStatusOf(yield* ref.state)).toBe("idle");
-          expect(lifecyclePlayingOf(yield* ref.state)).toBe(false);
+          const actor = yield* startPlayerLifecycleMachine();
+          expect(lifecycleStatusOf(actor.state())).toBe("idle");
+          expect(lifecyclePlayingOf(actor.state())).toBe(false);
 
-          yield* ref.send(PlayerLifecycleEvents.LoadStarted());
-          expect(lifecycleStatusOf(yield* ref.state)).toBe("loading");
-          expect(lifecyclePlayingOf(yield* ref.state)).toBe(false);
+          actor.send.LoadStarted();
+          expect(lifecycleStatusOf(actor.state())).toBe("loading");
+          expect(lifecyclePlayingOf(actor.state())).toBe(false);
 
-          yield* ref.send(PlayerLifecycleEvents.PlaybackStarted());
-          expect(lifecycleStatusOf(yield* ref.state)).toBe("loading");
-          expect(lifecyclePlayingOf(yield* ref.state)).toBe(true);
+          actor.send.PlaybackStarted();
+          expect(lifecycleStatusOf(actor.state())).toBe("loading");
+          expect(lifecyclePlayingOf(actor.state())).toBe(true);
 
-          yield* ref.send(PlayerLifecycleEvents.BecameReady());
-          expect(lifecycleStatusOf(yield* ref.state)).toBe("ready");
-          expect(lifecyclePlayingOf(yield* ref.state)).toBe(true);
+          actor.send.BecameReady();
+          expect(lifecycleStatusOf(actor.state())).toBe("ready");
+          expect(lifecyclePlayingOf(actor.state())).toBe(true);
 
-          yield* ref.send(PlayerLifecycleEvents.LoadStarted());
-          expect(lifecycleStatusOf(yield* ref.state)).toBe("loading");
-          expect(lifecyclePlayingOf(yield* ref.state)).toBe(true);
+          actor.send.LoadStarted();
+          expect(lifecycleStatusOf(actor.state())).toBe("loading");
+          expect(lifecyclePlayingOf(actor.state())).toBe(true);
 
-          yield* ref.send(PlayerLifecycleEvents.PlaybackPaused());
-          expect(lifecycleStatusOf(yield* ref.state)).toBe("loading");
-          expect(lifecyclePlayingOf(yield* ref.state)).toBe(false);
+          actor.send.PlaybackPaused();
+          expect(lifecycleStatusOf(actor.state())).toBe("loading");
+          expect(lifecyclePlayingOf(actor.state())).toBe(false);
 
-          yield* ref.send(PlayerLifecycleEvents.PlaybackFailed());
-          expect(lifecycleStatusOf(yield* ref.state)).toBe("error");
-          expect(lifecyclePlayingOf(yield* ref.state)).toBe(false);
+          actor.send.PlaybackFailed();
+          expect(lifecycleStatusOf(actor.state())).toBe("error");
+          expect(lifecyclePlayingOf(actor.state())).toBe(false);
 
-          yield* ref.send(PlayerLifecycleEvents.Reset());
-          expect(lifecycleStatusOf(yield* ref.state)).toBe("idle");
-          expect(lifecyclePlayingOf(yield* ref.state)).toBe(false);
+          actor.send.Reset();
+          expect(lifecycleStatusOf(actor.state())).toBe("idle");
+          expect(lifecyclePlayingOf(actor.state())).toBe(false);
         }),
       ),
     );

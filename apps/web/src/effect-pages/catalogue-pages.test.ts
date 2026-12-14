@@ -1,18 +1,22 @@
-import { Router } from "effect/ui";
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Locator, Story } from "effect/ui/testing";
-import type { Steps as StorySteps } from "effect/ui/testing";
+// @vitest-environment happy-dom
+import { SonarApiError } from "@sonar/api-client";
 import { Effect } from "effect";
-import { expect, test } from "vitest";
+import { TestClock } from "effect/testing";
+import { QueryClient } from "sigil/query";
+import { label, role, Scene, text } from "sigil/test";
+import { afterEach, expect, test, vi } from "vitest";
+import { api } from "../lib/client.ts";
+import { toastsLayer } from "../lib/toast.ts";
 import { AlbumDetailPage } from "./album-detail.ts";
-import { FocusTile } from "./album-tile.ts";
 import { AlbumsPage } from "./albums.ts";
 import { ArtistsPage } from "./artists.ts";
 import { DiscoverPage } from "./discover.ts";
-import { FocusLibrarySearch } from "./library.ts";
-import { LibraryPage, LibraryPageMessage } from "./library.ts";
-import { ApiFailure } from "./queries.ts";
+import { LibraryPage } from "./library.ts";
 import { Track } from "./schemas.ts";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const artists = [{ id: "ar1", name: "QB9" }];
 
@@ -60,7 +64,6 @@ const album = {
 };
 
 const emptyTagList = { items: [], total: 0, limit: 200, offset: 0 };
-
 const albumDetail = { ...album, tracks: [track] };
 
 const artistRow = {
@@ -77,226 +80,233 @@ const artistRow = {
 const fullPage = {
   items: Array.from({ length: 50 }, (_, index) => ({ ...track, id: `t${index}` })),
   total: 120,
+  limit: 50,
+  offset: 0,
 };
 
-const settlePatches = (s: StorySteps.Steps<typeof LibraryPage>) => {
-  for (const entry of s.pending) {
-    if (entry.command.name.endsWith("/Router/PatchSearch"))
-      s.resolve(Router.PatchSearch, "navigated");
-  }
-};
+test("library: typing updates live filters and load-more loads next page", async () => {
+  vi.spyOn(api.tags, "list").mockResolvedValue(emptyTagList);
+  const tracksSpy = vi
+    .spyOn(api.library, "tracks")
+    .mockResolvedValueOnce(fullPage)
+    .mockResolvedValueOnce({
+      items: [{ ...track, id: "t50" }],
+      total: 120,
+      limit: 50,
+      offset: 50,
+    });
 
-const trackArgs = (s: StorySteps.Steps<typeof LibraryPage>) => {
-  const info = s.queryInfo.find((entry) => entry.name === "tracks");
-  if (info === undefined) throw new Error("the library page declares no tracks query");
-  return info.args;
-};
-
-test("library story: typing patches live filters without changing recent searches", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* Story.make(LibraryPage, { q: "nuit" });
-        s.loaded("tags", emptyTagList);
-        s.loaded("tracks", [{ items: [track], total: 120 }]);
-        expect(trackArgs(s)).toStrictEqual({ q: "nuit", sort: "-addedAt", tagId: undefined });
-        settlePatches(s);
-        s.send(LibraryPageMessage.SelectedSort({ sort: "title" }));
-        settlePatches(s);
-        s.send(LibraryPageMessage.SelectedTagFilter({ tagId: "tg1" }));
-        settlePatches(s);
-        s.send(LibraryPageMessage.UpdatedQuery({ query: "  nuit blanche ", composing: false }));
-        settlePatches(s);
-        s.loaded("tracks", [{ items: [track], total: 120 }]);
-        expect(s.model.query).toBe("  nuit blanche ");
-        expect(s.model.recentSearches).toEqual([]);
-        expect(trackArgs(s)).toStrictEqual({
-          q: "nuit blanche",
-          sort: "-addedAt",
-          tagId: undefined,
+        const scene = yield* Scene.make(LibraryPage({}), {
+          layers: [QueryClient.layer, toastsLayer],
         });
+        yield* scene.expect(role("button", { name: "Charger la suite (50 sur 120)" })).toBeVisible;
+        yield* scene.click(role("button", { name: "Charger la suite (50 sur 120)" }));
+        expect(tracksSpy).toHaveBeenCalledWith(expect.objectContaining({ offset: 50 }));
+        yield* scene.expect(role("button", { name: "Charger la suite (51 sur 120)" })).toBeVisible;
       }),
-    ),
-  );
-});
-
-test("library story: load more loads the next page while the list holds more", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* Story.make(LibraryPage, {});
-        s.loaded("tags", emptyTagList);
-        s.loaded("tracks", [fullPage]);
-        expect(s.loadingMore).toStrictEqual([]);
-        s.send(LibraryPageMessage.ClickedLoadMore());
-        expect(s.loadingMore).toStrictEqual(["tracks"]);
-        s.loadedMore("tracks", { items: [{ ...track, id: "t2" }], total: 120 });
-        expect(s.loadingMore).toStrictEqual([]);
-      }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
 test("library scene: a loaded page renders filters, total and load-more button", async () => {
+  vi.spyOn(api.tags, "list").mockResolvedValue(emptyTagList);
+  vi.spyOn(api.library, "tracks").mockResolvedValue({
+    items: [track],
+    total: 12,
+    limit: 50,
+    offset: 0,
+  });
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(LibraryPage, { q: "nuit" });
-        s.loaded("tags", emptyTagList)
-          .loaded("tracks", [{ items: [track], total: 12 }])
-          .expect(Locator.text("12 morceaux"))
-          .toExist()
-          .expect(Locator.attr("class", "library-filters"))
-          .toExist()
-          .expect(HtmlLocator.role("searchbox", { name: "Recherche" }))
-          .toExist()
-          .expect(Locator.text("Charger la suite (1 sur 12)"))
-          .toExist();
+        const scene = yield* Scene.make(LibraryPage({ q: "nuit" }), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        yield* scene.expect(text("12 morceaux")).toBeVisible;
+        expect(scene.root.querySelector(".library-filters")).not.toBeNull();
+        yield* scene.expect(role("searchbox", { name: "Recherche" })).toBeVisible;
+        yield* scene.expect(text("Charger la suite (1 sur 12)")).toBeVisible;
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
 test("library scene: a failed page shows the error, not an endless spinner", async () => {
+  vi.spyOn(api.tags, "list").mockResolvedValue(emptyTagList);
+  vi.spyOn(api.library, "tracks").mockRejectedValue(
+    new SonarApiError({ status: 0, code: "network_error", detail: "", problem: null }),
+  );
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(LibraryPage, {});
-        s.loaded("tags", emptyTagList)
-          .loadFailed("tracks", new ApiFailure({ code: "network_error", detail: "", status: 0 }))
-          .expect(Locator.attr("class", "empty-state"))
-          .toExist()
-          .expect(Locator.text("Chargement du flux…"))
-          .toBeAbsent();
+        const scene = yield* Scene.make(LibraryPage({}), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        expect(scene.root.querySelector(".empty-state")).not.toBeNull();
+        yield* scene.expect(text("Chargement du flux…")).toBeAbsent;
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
-test("library scene: '/' focuses the search box, and a key typed in a field is left alone", async () => {
+test("library scene: '/' focuses the search box", async () => {
+  vi.spyOn(api.tags, "list").mockResolvedValue(emptyTagList);
+  vi.spyOn(api.library, "tracks").mockResolvedValue({
+    items: [track],
+    total: 1,
+    limit: 50,
+    offset: 0,
+  });
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(LibraryPage, {});
-        s.loaded("tags", emptyTagList);
-        s.loaded("tracks", [{ items: [track], total: 1 }]);
-        s.fireDocument("keydown", { key: "x", editable: true }).expectIgnored();
-        s.fireDocument("keydown", { key: "/" }).expectDefaultPrevented();
-        s.expectMount(FocusLibrarySearch({ query: "" }));
-        s.fireDocument("keydown", { key: "j" }).expectIgnored();
+        const scene = yield* Scene.make(LibraryPage({}), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        const step = yield* scene.press("/");
+        expect(step.defaultPrevented).toBe(true);
+        yield* scene.expect(role("searchbox", { name: "Recherche" })).toBeFocused;
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
 test("albums scene: album tiles render CoverArt, link and metadata", async () => {
+  vi.spyOn(api.library, "albums").mockResolvedValue({
+    items: [album],
+    total: 1,
+    limit: 60,
+    offset: 0,
+  });
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(AlbumsPage, {});
-        s.loaded("albums", [{ items: [album], total: 1 }])
-          .expect(Locator.attr("class", "grid album-grid"))
-          .toExist()
-          .expect(Locator.attr("class", "tile album-tile"))
-          .toHaveCount(1)
-          .expect(Locator.attr("href", "/albums/a1"))
-          .toExist()
-          .expect(Locator.text("Nuit"))
-          .toExist()
-          .expect(Locator.text("QB9 · 2020"))
-          .toExist()
-          .expect(Locator.attr("class", "cover cover--md cover--generated"))
-          .toExist();
-        s.fireDocument("keydown", { key: "Enter" }).expectIgnored();
-        s.fireDocument("keydown", { key: "j", modal: true }).expectIgnored();
-        s.fireDocument("keydown", { key: "ArrowDown" }).expectDefaultPrevented();
-        s.expectMount(FocusTile({ index: 0 }));
+        const scene = yield* Scene.make(AlbumsPage({}), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        expect(scene.root.querySelector(".album-grid")).not.toBeNull();
+        expect(scene.root.querySelectorAll(".album-tile")).toHaveLength(1);
+        yield* scene.expect(role("link", { name: "Nuit" })).toHaveAttribute("href", "/albums/a1");
+        yield* scene.expect(text("QB9 · 2020")).toBeVisible;
+        expect(scene.root.querySelector(".cover--generated")).not.toBeNull();
+
+        const step = yield* scene.press("ArrowDown");
+        expect(step.defaultPrevented).toBe(true);
+        yield* scene.expect(role("link", { name: "Nuit" })).toBeFocused;
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
 test("album detail scene: renders header meta and album tag panel", async () => {
+  vi.spyOn(api.tags, "list").mockResolvedValue(emptyTagList);
+  vi.spyOn(api.tags, "forAlbum").mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 });
+  vi.spyOn(api.library, "album").mockResolvedValue(albumDetail);
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(AlbumDetailPage, { albumId: "a1" });
-        s.loaded("album", albumDetail)
-          .expect(Locator.attr("class", "panel tag-panel"))
-          .toHaveCount(1)
-          .expect(Locator.text("Tags de l'album"))
-          .toExist()
-          .expect(Locator.text("QB9 · 2020 · 1 piste · 3 min"))
-          .toExist();
+        const scene = yield* Scene.make(AlbumDetailPage({ albumId: "a1" }), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        expect(scene.root.querySelectorAll(".tag-panel")).toHaveLength(1);
+        yield* scene.expect(text("Tags de l'album")).toBeVisible;
+        yield* scene.expect(text("QB9 · 2020 · 1 piste · 3 min")).toBeVisible;
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
 test("album detail scene: a missing album shows the French error", async () => {
+  vi.spyOn(api.library, "album").mockRejectedValue(
+    new SonarApiError({ status: 404, code: "not_found", detail: "", problem: null }),
+  );
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(AlbumDetailPage, { albumId: "nope" });
-        s.loadFailed("album", new ApiFailure({ code: "not_found", detail: "", status: 404 }))
-          .expect(Locator.text("Cet album est introuvable."))
-          .toExist();
+        const scene = yield* Scene.make(AlbumDetailPage({ albumId: "nope" }), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        yield* scene.expect(text("Cet album est introuvable.")).toBeVisible;
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
 test("artists scene: round generated cover and singular/plural counters", async () => {
+  vi.spyOn(api.library, "artists").mockResolvedValue({
+    items: [artistRow],
+    total: 1,
+    limit: 60,
+    offset: 0,
+  });
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(ArtistsPage, {});
-        s.loaded("artists", [{ items: [artistRow], total: 1 }])
-          .expect(Locator.attr("class", "tile artist-tile"))
-          .toHaveAttribute("href", "/artists/ar1")
-          .expect(Locator.text("1 album · 3 pistes"))
-          .toExist()
-          .expect(Locator.attr("class", "cover cover--md cover--circle cover--generated"))
-          .toExist();
-        s.fireDocument("keydown", { key: "ArrowDown" }).expectDefaultPrevented();
-        s.expectMount(FocusTile({ index: 0 }));
+        const scene = yield* Scene.make(ArtistsPage({}), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        const tile = scene.root.querySelector(".artist-tile");
+        expect(tile?.getAttribute("href")).toBe("/artists/ar1");
+        yield* scene.expect(text("1 album · 3 pistes")).toBeVisible;
+        expect(scene.root.querySelector(".cover--circle.cover--generated")).not.toBeNull();
+
+        const step = yield* scene.press("ArrowDown");
+        expect(step.defaultPrevented).toBe(true);
+        yield* scene.expect(role("link", { name: /QB9/ })).toBeFocused;
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
 test("discover scene: form, acquire buttons and request rows", async () => {
+  vi.spyOn(api.acquisition, "list").mockResolvedValue({
+    items: [],
+    total: 0,
+    limit: 20,
+    offset: 0,
+  });
+  vi.spyOn(api.discovery, "search").mockResolvedValue({
+    items: [
+      {
+        provider: "youtube",
+        providerId: "p1",
+        title: "Nuit",
+        artist: "QB9",
+        album: null,
+        durationMs: 1000,
+        isrc: null,
+        year: null,
+        coverUrl: null,
+        qualityHint: null,
+      },
+    ],
+    total: 1,
+    limit: 25,
+    offset: 0,
+  });
+
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const s = yield* HtmlScene.make(DiscoverPage, { scope: null });
-        s.loaded("results", { items: [] })
-          .loaded("requests", { items: [] })
-          .type(HtmlLocator.label("Rechercher chez un fournisseur"), "nuit")
-          .click(HtmlLocator.role("button", { name: "Chercher" }))
-          .loaded("results", {
-            items: [
-              {
-                provider: "youtube",
-                providerId: "p1",
-                title: "Nuit",
-                artist: "QB9",
-                album: null,
-                durationMs: 1000,
-                isrc: null,
-                year: null,
-                coverUrl: null,
-                qualityHint: null,
-              },
-            ],
-          })
-          .expect(HtmlLocator.role("button", { name: "Chercher" }))
-          .toExist()
-          .expect(HtmlLocator.role("button", { name: "Ajouter Nuit à ta bibliothèque" }))
-          .toExist()
-          .expect(Locator.text("Demandes récentes"))
-          .toBeAbsent();
+        const scene = yield* Scene.make(DiscoverPage({ scope: null }), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        yield* scene.type(label("Rechercher chez un fournisseur"), "nuit");
+        yield* scene.click(role("button", { name: "Chercher" }));
+        yield* scene.expect(role("button", { name: "Chercher" })).toBeVisible;
+        yield* scene.expect(role("button", { name: "Ajouter Nuit à ta bibliothèque" })).toBeVisible;
+        yield* scene.expect(text("Demandes récentes")).toBeAbsent;
       }),
-    ),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });

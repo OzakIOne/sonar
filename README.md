@@ -27,9 +27,9 @@ pnpm --filter @sonar/server-effect server      # backend sur 127.0.0.1:8080
 pnpm --filter @sonar/web dev                   # http://localhost:3000
 ```
 
-Le client utilise Effect UI. En développement, Vite proxifie `/sonar-api` vers le backend. Pour changer le backend, renseigner `SONAR_DEV_BACKEND` ; le client garde `/sonar-api` par défaut.
+Le client utilise Sigil (SPA statique). En développement, Vite proxifie `/sonar-api` vers le backend. Pour changer le backend, renseigner `SONAR_DEV_BACKEND` ; le client garde `/sonar-api` par défaut.
 
-En développement uniquement, Effect UI DevTools inspecte l'application : bouton dans le coin bas droit (timeline des messages, modèle, chaîne causale, time travel). Le serveur MCP qui l'accompagne écoute sur `http://127.0.0.1:4785/mcp` et démarre avec `pnpm --filter @sonar/web dev` ; `.mcp.json` le déclare pour les agents qui lisent ce fichier. Ses outils `list_sessions`, `list_instances`, `get_state`, `diff_state`, `find_instances`, `dispatch` et `wait` permettent de lire et piloter la page ouverte. Le port est fixé dans `apps/web/vite.config.ts` (`DevToolsVite.plugin({ port: 4785 })`).
+En développement uniquement, le panneau `@sigil/devtools` inspecte l'application (acteurs, routeur, journal d'événements, replay). Il est monté dans `apps/web/src/main.ts` derrière `import.meta.env.DEV` et se désactive avec `VITE_SONAR_DEVTOOLS=off`. Voir [docs/devtools.md](docs/devtools.md).
 
 Production : `pnpm --filter @sonar/web build` génère le client statique et son service worker dans `apps/web/.output/public`. Servir ce répertoire avec repli sur `index.html` pour les navigations ; Docker Compose configure Caddy pour servir le client et `/api` sur la **même origine** (cookies de session). Aucun CORS n'est ouvert.
 
@@ -79,7 +79,7 @@ curl -s http://127.0.0.1:8080/health
 curl -fsS -H 'Accept: text/html' -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/login
 ```
 
-Trois services : `server` (API Effect), `web` (client Effect UI statique) et `caddy` (passerelle). Caddy sert le client et l'API sur la même origine pour les cookies de session. Seul Caddy publie un port sur `127.0.0.1`. Pour l'accès distant, utilisez Tailscale (`tailscale serve`).
+Trois services : `server` (API Effect), `web` (client Sigil statique) et `caddy` (passerelle). Caddy sert le client et l'API sur la même origine pour les cookies de session. Seul Caddy publie un port sur `127.0.0.1`. Pour l'accès distant, utilisez Tailscale (`tailscale serve`).
 
 Image vérifiée le 2026-11-27 : build Docker OK, conteneur `/health` 200, `POST /auth/setup` 201, migrations au démarrage.
 
@@ -115,7 +115,7 @@ Voir le [relevé de vérification](docs/verification.md) pour les résultats loc
 
 ```
 apps/server-effect/   backend unique (Effect, SQLite, ffmpeg)
-apps/web/             client Effect UI + Vite, service worker au build
+apps/web/             client Sigil + Vite, service worker au build
 apps/mcp/             serveur MCP pour clients LLM
 packages/api-client/  client typé du contrat OpenAPI
 packages/contract/    schémas du domaine (db, plugin)

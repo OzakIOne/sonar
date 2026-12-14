@@ -1,7 +1,9 @@
-import { Command, Component, Subscription, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Schema, Stream } from "effect";
+import { Effect, FiberSet, Predicate, type Stream } from "effect";
+import { h } from "sigil/dom";
+import { For, component } from "sigil/render";
+import { fromStream, type Accessor } from "sigil/signal";
+import { css } from "../design.ts";
 import {
   claimOffer,
   exitRemoteMode,
@@ -11,245 +13,337 @@ import {
   sendRemoteCommand,
   type HandoffState,
 } from "../lib/handoff.ts";
+import { SvgIcon, ui } from "./page-kit.ts";
 
 const t = createTranslator("fr");
 
-const HandoffOfferModel = Schema.Struct({
-  offerId: Schema.String,
-  sourcePlayerId: Schema.String,
-  sourceName: Schema.String,
-  controlVersion: Schema.Number,
-  expiresAt: Schema.String,
-});
-
-const HandoffPanelModel = Schema.Struct({
-  playerName: Schema.String,
-  phase: Schema.Literals(["idle", "offering", "confirming", "claiming", "remote"]),
-  activeOfferId: Schema.NullOr(Schema.String),
-  offers: Schema.Array(HandoffOfferModel),
-  remoteDestinationName: Schema.NullOr(Schema.String),
-  lastNotice: Schema.NullOr(Schema.String),
-  error: Schema.NullOr(Schema.String),
-});
-
-type HandoffPanelModelType = typeof HandoffPanelModel.Type;
-
-const toModel = (state: HandoffState): HandoffPanelModelType => ({
-  playerName: state.playerName,
-  phase: state.phase,
-  activeOfferId: state.activeOffer?.offerId ?? null,
-  offers: state.offers.map((offer) => ({
-    offerId: offer.offerId,
-    sourcePlayerId: offer.sourcePlayerId,
-    sourceName: offer.sourceName,
-    controlVersion: offer.controlVersion,
-    expiresAt: offer.expiresAt,
-  })),
-  remoteDestinationName: state.remoteDestinationName,
-  lastNotice: state.lastNotice,
-  error: state.error,
-});
-
-const HandoffPanelMessage = UiSchema.TaggedEnum({
-  SyncedState: { next: HandoffPanelModel },
-  ClickedClose: {},
-  ClickedPublish: {},
-  ClickedRefresh: {},
-  ClickedClaim: { offer: HandoffOfferModel },
-  ClickedRemote: { action: Schema.Literals(["play", "pause", "next", "previous"]) },
-  ClickedExitRemote: {},
-});
-
-const HandoffPanelEmits = UiSchema.TaggedEnum({
-  RequestedClose: {},
-});
-
-const HandoffPanelProps = Schema.Struct({
-  canPublish: Schema.Boolean,
-});
-
-const RefreshOffersCommand = Command.make("handoff/RefreshOffers", {}, () =>
-  Effect.promise(() => refreshOffers()).pipe(Effect.as(Component.noop)),
-);
-
-const PublishOfferCommand = Command.make("handoff/PublishOffer", {}, () =>
-  Effect.promise(() => publishOffer()).pipe(Effect.as(Component.noop)),
-);
-
-const ClaimOfferCommand = Command.make(
-  "handoff/ClaimOffer",
-  { args: { offer: HandoffOfferModel } },
-  ({ offer }) =>
-    Effect.promise(() =>
-      claimOffer({
-        state: "offered",
-        offerId: offer.offerId,
-        sourcePlayerId: offer.sourcePlayerId,
-        sourceName: offer.sourceName,
-        controlVersion: offer.controlVersion,
-        expiresAt: offer.expiresAt,
-      }),
-    ).pipe(Effect.as(Component.noop)),
-);
-
-const RemoteControlCommand = Command.make(
-  "handoff/RemoteControl",
-  { args: { action: Schema.Literals(["play", "pause", "next", "previous"]) } },
-  ({ action }) => Effect.promise(() => sendRemoteCommand(action)).pipe(Effect.as(Component.noop)),
-);
-
-const ExitRemoteCommand = Command.make("handoff/ExitRemote", {}, () =>
-  Effect.sync(() => exitRemoteMode()).pipe(Effect.as(Component.noop)),
-);
-
 const closeIcon = ["m18 6-12 12", "m6 6 12 12"];
 
-export const HandoffPanel = Html.component({
-  name: "HandoffPanel",
-  props: HandoffPanelProps,
-  model: HandoffPanelModel,
-  message: HandoffPanelMessage,
-  events: HandoffPanelEmits,
-  restore: false,
-}).make({
-  init: ($) => $.set(toModel(handoff.state())).run(RefreshOffersCommand.make()),
-  subscriptions: () => [
-    Subscription.make(
-      "handoff-state",
-      handoff
-        .changes()
-        .pipe(Stream.map((state) => HandoffPanelMessage.SyncedState({ next: toModel(state) }))),
-    ),
-  ],
-  update: ($, message) =>
-    HandoffPanelMessage.match(message, {
-      SyncedState: ({ next }) => $.set(next),
-      ClickedClose: () => $.emit(HandoffPanelEmits.RequestedClose()),
-      ClickedPublish: () => $.run(PublishOfferCommand.make()),
-      ClickedRefresh: () => $.run(RefreshOffersCommand.make()),
-      ClickedClaim: ({ offer }) => $.run(ClaimOfferCommand.make({ offer })),
-      ClickedRemote: ({ action }) => $.run(RemoteControlCommand.make({ action })),
-      ClickedExitRemote: () => $.run(ExitRemoteCommand.make()),
-    }),
-  view: (h, model) => {
-    const noticeText =
-      model.lastNotice === "granted"
-        ? t("player.devicesNoticeGranted")
-        : model.lastNotice === "transferred" && model.remoteDestinationName !== null
-          ? t("player.devicesNoticeTransferred", { device: model.remoteDestinationName })
-          : model.lastNotice === "expired"
-            ? t("player.devicesNoticeExpired")
-            : null;
-    return h.aside
-      .class("player-panel handoff-panel")
-      .attr("role", "region")
-      .attr("aria-label", t("player.devicesTitle"))
-      .children(
-        h.div.class("player-panel-head").children(
-          h.span.children(t("player.devicesTitle")),
-          h.button
-            .attr("type", "button")
-            .class("player-panel-close")
-            .attr("aria-label", t("player.closePanel"))
-            .on("click", HandoffPanelMessage.ClickedClose())
-            .children(
-              h.svg
-                .class("icon")
-                .attr("viewBox", "0 0 24 24")
-                .attr("aria-hidden", "true")
-                .children(closeIcon.map((d) => h.path.attr("d", d))),
-            ),
+const styles = {
+  panel: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "3",
+    backgroundColor: "surfaceOverlay",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "border",
+    borderRadius: "md",
+    padding: "4",
+    boxShadow: "pop",
+  }),
+  head: css.class({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "2",
+    fontWeight: "semibold",
+    fontSize: "sm",
+  }),
+  close: css.class({
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "controlSm",
+    height: "controlSm",
+    borderRadius: "sm",
+    borderWidth: "0",
+    backgroundColor: "transparent",
+    color: "fgMuted",
+    cursor: "pointer",
+    _hover: { backgroundColor: "surface2", color: "fg" },
+  }),
+  summary: css.class({
+    margin: "0",
+    fontSize: "xs",
+    color: "fgMuted",
+  }),
+  notice: css.class({
+    margin: "0",
+    fontSize: "xs",
+    color: "accent",
+  }),
+  error: css.class({
+    margin: "0",
+    fontSize: "xs",
+    color: "danger",
+  }),
+  remote: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "2",
+  }),
+  remoteTitle: css.class({
+    margin: "0",
+    fontSize: "sm",
+    fontWeight: "semibold",
+  }),
+  remoteHint: css.class({
+    margin: "0",
+    fontSize: "xs",
+    color: "fgMuted",
+  }),
+  controls: css.class({
+    display: "flex",
+    alignItems: "center",
+    gap: "2",
+    flexWrap: "wrap",
+  }),
+  actions: css.class({
+    display: "flex",
+    alignItems: "center",
+    gap: "2",
+    flexWrap: "wrap",
+  }),
+  list: css.class({
+    listStyle: "none",
+    margin: "0",
+    padding: "0",
+    display: "flex",
+    flexDirection: "column",
+    gap: "2",
+  }),
+  row: css.class({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "2",
+    paddingBlock: "1.5",
+  }),
+  source: css.class({
+    fontSize: "sm",
+    color: "fg",
+  }),
+  empty: css.class({
+    margin: "0",
+    fontSize: "sm",
+    color: "fgMuted",
+  }),
+};
+
+const read = <Value>(value: Value | Accessor<Value>): Value =>
+  Predicate.isFunction(value) ? value() : value;
+
+const noticeTextOf = (state: HandoffState): string | null => {
+  if (state.lastNotice === "granted") return t("player.devicesNoticeGranted");
+  if (state.lastNotice === "transferred" && state.remoteDestinationName !== null) {
+    return t("player.devicesNoticeTransferred", { device: state.remoteDestinationName });
+  }
+  if (state.lastNotice === "expired") return t("player.devicesNoticeExpired");
+  return null;
+};
+
+const publishLabelOf = (phase: HandoffState["phase"]): string => {
+  if (phase === "offering") return t("player.devicesPublishing");
+  if (phase === "confirming") return t("player.devicesConfirming");
+  if (phase === "claiming") return t("player.devicesClaiming");
+  return t("player.devicesPublish");
+};
+
+export interface HandoffController {
+  readonly state: () => HandoffState;
+  readonly changes: () => Stream.Stream<HandoffState>;
+  readonly refreshOffers: () => Promise<void>;
+  readonly publishOffer: () => Promise<void>;
+  readonly claimOffer: (offer: HandoffState["offers"][number]) => Promise<void>;
+  readonly sendRemoteCommand: (action: "play" | "pause" | "next" | "previous") => Promise<void>;
+  readonly exitRemoteMode: () => void;
+}
+
+const defaultController: HandoffController = {
+  state: () => handoff.state(),
+  changes: () => handoff.changes(),
+  refreshOffers: async () => {
+    await refreshOffers();
+  },
+  publishOffer: async () => {
+    await publishOffer();
+  },
+  claimOffer: async (offer) => {
+    await claimOffer(offer);
+  },
+  sendRemoteCommand: async (action) => {
+    await sendRemoteCommand(action);
+  },
+  exitRemoteMode,
+};
+
+export interface HandoffPanelProps {
+  readonly canPublish: boolean | Accessor<boolean>;
+  readonly onClose?: (() => void) | undefined;
+  readonly controller?: HandoffController | undefined;
+}
+
+export const HandoffPanel = component((props: HandoffPanelProps) =>
+  Effect.gen(function* () {
+    const controller = props.controller ?? defaultController;
+    const state = yield* fromStream(controller.changes(), controller.state());
+    const run = yield* FiberSet.makeRuntime();
+
+    yield* Effect.forkScoped(Effect.promise(() => controller.refreshOffers()));
+
+    const runRefresh = () => {
+      void run(Effect.promise(() => controller.refreshOffers()));
+    };
+
+    const runPublish = () => {
+      void run(Effect.promise(() => controller.publishOffer()));
+    };
+
+    const runRemote = (action: "play" | "pause" | "next" | "previous") => {
+      void run(Effect.promise(() => controller.sendRemoteCommand(action)));
+    };
+
+    const runClaim = (offer: HandoffState["offers"][number]) => {
+      void run(Effect.promise(() => controller.claimOffer(offer)));
+    };
+
+    return h.aside(
+      {
+        class: `player-panel handoff-panel ${styles.panel}`,
+        role: "region",
+        "aria-label": t("player.devicesTitle"),
+      },
+      h.div(
+        { class: `player-panel-head ${styles.head}` },
+        h.span(t("player.devicesTitle")),
+        h.button(
+          {
+            type: "button",
+            class: `player-panel-close ${styles.close}`,
+            "aria-label": t("player.closePanel"),
+            onClick: () => {
+              props.onClose?.();
+            },
+          },
+          SvgIcon(closeIcon),
         ),
-        h.p.class("player-panel-summary").children(model.playerName),
-        noticeText !== null
-          ? h.p.class("handoff-notice").attr("role", "status").children(noticeText)
-          : h.span.attr("hidden", ""),
-        model.error !== null
-          ? h.p.class("handoff-error").attr("role", "alert").children(t("player.devicesError"))
-          : h.span.attr("hidden", ""),
-        model.phase === "remote"
-          ? h.div.class("handoff-remote").children(
-              h.p.class("handoff-remote-title").children(
+      ),
+      h.p({ class: `player-panel-summary ${styles.summary}` }, () => state().playerName),
+      () => {
+        const notice = noticeTextOf(state());
+        return notice === null
+          ? null
+          : h.p({ class: `handoff-notice ${styles.notice}`, role: "status" }, notice);
+      },
+      () =>
+        state().error === null
+          ? null
+          : h.p(
+              { class: `handoff-error ${styles.error}`, role: "alert" },
+              t("player.devicesError"),
+            ),
+      () =>
+        state().phase === "remote"
+          ? h.div(
+              { class: `handoff-remote ${styles.remote}` },
+              h.p({ class: `handoff-remote-title ${styles.remoteTitle}` }, () =>
                 t("player.devicesRemoteTitle", {
-                  device: model.remoteDestinationName ?? "Sonar",
+                  device: state().remoteDestinationName ?? "Sonar",
                 }),
               ),
-              h.p.class("handoff-remote-hint").children(t("player.devicesRemoteHint")),
-              h.div.class("handoff-remote-controls").children(
-                h.button
-                  .attr("type", "button")
-                  .class("btn")
-                  .on("click", HandoffPanelMessage.ClickedRemote({ action: "previous" }))
-                  .children(t("player.previous")),
-                h.button
-                  .attr("type", "button")
-                  .class("btn")
-                  .on("click", HandoffPanelMessage.ClickedRemote({ action: "play" }))
-                  .children(t("player.play")),
-                h.button
-                  .attr("type", "button")
-                  .class("btn")
-                  .on("click", HandoffPanelMessage.ClickedRemote({ action: "pause" }))
-                  .children(t("player.pause")),
-                h.button
-                  .attr("type", "button")
-                  .class("btn")
-                  .on("click", HandoffPanelMessage.ClickedRemote({ action: "next" }))
-                  .children(t("player.next")),
+              h.p(
+                { class: `handoff-remote-hint ${styles.remoteHint}` },
+                t("player.devicesRemoteHint"),
               ),
-              h.button
-                .attr("type", "button")
-                .class("btn")
-                .on("click", HandoffPanelMessage.ClickedExitRemote())
-                .children(t("player.devicesRemoteExit")),
-            )
-          : h.div.class("handoff-actions").children(
-              h.button
-                .attr("type", "button")
-                .class("btn primary")
-                .attr(
-                  "disabled",
-                  !h.props.canPublish ||
-                    model.phase === "offering" ||
-                    model.phase === "confirming" ||
-                    model.phase === "claiming"
-                    ? ""
-                    : undefined,
-                )
-                .on("click", HandoffPanelMessage.ClickedPublish())
-                .children(
-                  model.phase === "offering"
-                    ? t("player.devicesPublishing")
-                    : model.phase === "confirming"
-                      ? t("player.devicesConfirming")
-                      : model.phase === "claiming"
-                        ? t("player.devicesClaiming")
-                        : t("player.devicesPublish"),
+              h.div(
+                { class: `handoff-remote-controls ${styles.controls}` },
+                h.button(
+                  {
+                    type: "button",
+                    class: `btn ${ui.btn} ${ui.btnSm}`,
+                    onClick: () => runRemote("previous"),
+                  },
+                  t("player.previous"),
                 ),
-              h.button
-                .attr("type", "button")
-                .class("btn")
-                .on("click", HandoffPanelMessage.ClickedRefresh())
-                .children(t("player.devicesRefresh")),
-            ),
-        model.offers.length === 0
-          ? h.p.class("player-panel-empty").children(t("player.devicesEmpty"))
-          : h.ul.class("handoff-list").children(
-              model.offers.map((offer) =>
-                h.li
-                  .key(offer.offerId)
-                  .class("handoff-row")
-                  .children(
-                    h.span.class("handoff-source").children(offer.sourceName),
-                    h.button
-                      .attr("type", "button")
-                      .class("btn")
-                      .attr("disabled", model.phase === "claiming" ? "" : undefined)
-                      .on("click", HandoffPanelMessage.ClickedClaim({ offer }))
-                      .children(t("player.devicesTakeOver")),
-                  ),
+                h.button(
+                  {
+                    type: "button",
+                    class: `btn ${ui.btn} ${ui.btnSm}`,
+                    onClick: () => runRemote("play"),
+                  },
+                  t("player.play"),
+                ),
+                h.button(
+                  {
+                    type: "button",
+                    class: `btn ${ui.btn} ${ui.btnSm}`,
+                    onClick: () => runRemote("pause"),
+                  },
+                  t("player.pause"),
+                ),
+                h.button(
+                  {
+                    type: "button",
+                    class: `btn ${ui.btn} ${ui.btnSm}`,
+                    onClick: () => runRemote("next"),
+                  },
+                  t("player.next"),
+                ),
+              ),
+              h.button(
+                {
+                  type: "button",
+                  class: `btn ${ui.btn} ${ui.btnSm}`,
+                  onClick: () => {
+                    controller.exitRemoteMode();
+                  },
+                },
+                t("player.devicesRemoteExit"),
+              ),
+            )
+          : h.div(
+              { class: `handoff-actions ${styles.actions}` },
+              h.button(
+                {
+                  type: "button",
+                  class: `btn primary ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+                  disabled: () => {
+                    const phase = state().phase;
+                    return (
+                      !read(props.canPublish) ||
+                      phase === "offering" ||
+                      phase === "confirming" ||
+                      phase === "claiming"
+                    );
+                  },
+                  onClick: runPublish,
+                },
+                () => publishLabelOf(state().phase),
+              ),
+              h.button(
+                {
+                  type: "button",
+                  class: `btn ${ui.btn} ${ui.btnSm}`,
+                  onClick: runRefresh,
+                },
+                t("player.devicesRefresh"),
               ),
             ),
-      );
-  },
-});
+      () =>
+        state().offers.length === 0
+          ? h.p({ class: `player-panel-empty ${styles.empty}` }, t("player.devicesEmpty"))
+          : h.ul(
+              { class: `handoff-list ${styles.list}` },
+              For({
+                each: () => state().offers,
+                key: (offer) => offer.offerId,
+                children: (offer) =>
+                  h.li(
+                    { class: `handoff-row ${styles.row}` },
+                    h.span({ class: `handoff-source ${styles.source}` }, offer.sourceName),
+                    h.button(
+                      {
+                        type: "button",
+                        class: `btn ${ui.btn} ${ui.btnSm}`,
+                        disabled: () => state().phase === "claiming",
+                        onClick: () => runClaim(offer),
+                      },
+                      t("player.devicesTakeOver"),
+                    ),
+                  ),
+              }),
+            ),
+    );
+  }),
+);

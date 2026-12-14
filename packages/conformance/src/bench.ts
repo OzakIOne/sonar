@@ -1,3 +1,4 @@
+import { Predicate } from "effect";
 import { execFile } from "node:child_process";
 import { stat, mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -26,9 +27,7 @@ const percentile = (values: ReadonlyArray<number>, ratio: number): number => {
 };
 
 const asRecord = (value: unknown): Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value))
-    : {};
+  Predicate.isObject(value) ? Object.fromEntries(Object.entries(value)) : {};
 
 const api = async (
   method: string,
@@ -55,7 +54,7 @@ const api = async (
       .find((value) => value.startsWith("sonar_session="));
     if (session !== undefined) cookie = session.split(";")[0] ?? "";
     const token = asRecord(json)["csrfToken"];
-    if (typeof token === "string") csrf = token;
+    if (Predicate.isString(token)) csrf = token;
   }
   return { status: response.status, json };
 };
@@ -80,19 +79,15 @@ const scan = async (): Promise<ScanMeasurement> => {
   const started = performance.now();
   const accepted = await api("POST", "/api/v1/library/scan", {});
   if (accepted.status !== 202) throw new Error(`scan answered ${accepted.status}`);
-  const acceptedBody = accepted.json;
-  const jobId =
-    acceptedBody !== null && typeof acceptedBody === "object" && "id" in acceptedBody
-      ? acceptedBody.id
-      : null;
-  if (typeof jobId !== "string") throw new Error("scan did not return a job id");
+  const jobId = asRecord(accepted.json)["id"];
+  if (!Predicate.isString(jobId)) throw new Error("scan did not return a job id");
   for (let attempt = 0; attempt < 3600; attempt += 1) {
     await new Promise((resolvePromise) => setTimeout(resolvePromise, 500));
     const job = await api("GET", `/api/v1/jobs/${jobId}`);
-    const body = job.json;
-    const state = body !== null && typeof body === "object" && "state" in body ? body.state : null;
+    const body = asRecord(job.json);
+    const state = body["state"];
     if (state === "succeeded") {
-      const result = asRecord(asRecord(body)["result"]);
+      const result = asRecord(body["result"]);
       const timings = result["timings"] ?? null;
       return { millis: Math.round(performance.now() - started), timings };
     }
@@ -107,9 +102,7 @@ const trackIds = async (limit: number): Promise<ReadonlyArray<string>> => {
   const response = await api("GET", `/api/v1/tracks?limit=${limit}&sort=addedAt`);
   const items = asRecord(response.json)["items"];
   if (!Array.isArray(items)) return [];
-  return items
-    .map((item) => (typeof item === "object" && item !== null && "id" in item ? item.id : null))
-    .filter((id): id is string => typeof id === "string");
+  return items.map((item) => asRecord(item)["id"]).filter(Predicate.isString);
 };
 
 const fetchFirstByte = async (trackId: string): Promise<number> => {
@@ -151,7 +144,7 @@ const stats = async (): Promise<{ tracks: number; albums: number; artists: numbe
   const body = asRecord(response.json);
   const value = (key: string): number => {
     const raw = body[key];
-    return typeof raw === "number" ? raw : 0;
+    return Predicate.isNumber(raw) ? raw : 0;
   };
   return { tracks: value("tracks"), albums: value("albums"), artists: value("artists") };
 };

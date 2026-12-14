@@ -1,3 +1,4 @@
+import { Predicate } from "effect";
 import { randomUUID } from "node:crypto";
 import { validateResponse } from "./contract.ts";
 
@@ -27,9 +28,7 @@ const MEMBERS = [
 ];
 
 const asRecord = (value: unknown): Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value))
-    : {};
+  Predicate.isObject(value) ? Object.fromEntries(Object.entries(value)) : {};
 
 const asArray = (value: unknown): ReadonlyArray<unknown> => (Array.isArray(value) ? value : []);
 

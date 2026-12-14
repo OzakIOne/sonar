@@ -1,3 +1,4 @@
+import { Predicate } from "effect";
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -24,12 +25,10 @@ let cookie = "";
 let csrf = "";
 
 const asArray = (value: unknown): ReadonlyArray<unknown> => (Array.isArray(value) ? value : []);
-const asString = (value: unknown): string => (typeof value === "string" ? value : "");
+const asString = (value: unknown): string => (Predicate.isString(value) ? value : "");
 
 const asRecord = (value: unknown): Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value))
-    : {};
+  Predicate.isObject(value) ? Object.fromEntries(Object.entries(value)) : {};
 
 const assert: (condition: unknown, message: string) => asserts condition = (condition, message) => {
   if (!condition) throw new Error(message);
@@ -76,7 +75,7 @@ const call = async (
     const session = cookies.find((value) => value.startsWith("sonar_session="));
     if (session !== undefined) cookie = session.split(";")[0] ?? "";
     const token = asRecord(json)["csrfToken"];
-    if (typeof token === "string") csrf = token;
+    if (Predicate.isString(token)) csrf = token;
   }
   return { status: response.status, headers: response.headers, json, text };
 };
@@ -153,10 +152,7 @@ await check("auth: me without cookie is 401 problem+json", async () => {
     response.headers.get("content-type")?.includes("application/problem+json") === true,
     "missing problem+json",
   );
-  assert(
-    response.json !== null && typeof response.json === "object" && "code" in response.json,
-    "missing code",
-  );
+  assert(Predicate.hasProperty(response.json, "code"), "missing code");
 });
 
 await check("auth: wrong password is 401", async () => {
@@ -344,7 +340,7 @@ await check("cover: album art is served", async () => {
   const items = asArray(body["items"]);
   assert(items.length >= 1, "no album found");
   const coverId = asRecord(items[0])["coverId"];
-  assert(typeof coverId === "string", "album has no coverId");
+  assert(Predicate.isString(coverId), "album has no coverId");
   const cover = await fetch(`${baseUrl}/api/v1/cover/album/${coverId}`, { headers: { cookie } });
   assert(cover.status === 200, `cover answered ${cover.status}`);
   assert(cover.headers.get("content-type")?.includes("image/") === true, "cover is not an image");
@@ -594,7 +590,7 @@ await check("views: invalid DSL is rejected without persisting changes", async (
     expectSchema("updateView", 422, failedPatch.json, "application/problem+json");
     const problem = asRecord(failedPatch.json);
     assert(problem["code"] === "invalid_query", "wrong view update error code");
-    assert(typeof problem["position"] === "number", "missing view error position");
+    assert(Predicate.isNumber(problem["position"]), "missing view error position");
   }
   const list = await call("GET", viewsPath);
   assert(list.status === 200, `view list answered ${list.status}`);
@@ -667,7 +663,7 @@ await check("playlists: manual, auto, hybrid, conflict and freeze", async () => 
   expectSchema("updatePlaylist", 422, invalidPatch.json, "application/problem+json");
   const problem = asRecord(invalidPatch.json);
   assert(problem["code"] === "invalid_query", "wrong playlist update error code");
-  assert(typeof problem["position"] === "number", "missing playlist error position");
+  assert(Predicate.isNumber(problem["position"]), "missing playlist error position");
 
   const stalePatch = await call("PATCH", autoPath, {
     mutate: true,

@@ -1,3 +1,4 @@
+import { Predicate } from "effect";
 import { spawn, type ChildProcess } from "node:child_process";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -36,7 +37,7 @@ const findFreePort = (): Promise<number> =>
     probe.on("error", reject);
     probe.listen(0, "127.0.0.1", () => {
       const address = probe.address();
-      if (address === null || typeof address === "string") {
+      if (address === null || Predicate.isString(address)) {
         probe.close(() => reject(new Error("Could not allocate an ephemeral port")));
         return;
       }

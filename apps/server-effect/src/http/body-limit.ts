@@ -45,7 +45,9 @@ const errorResponse = (input: {
       onNone: () => input.request.url,
       onSome: (url) => url.pathname,
     }),
-    response: problemResponse(httpError(input.status, input.code, input.detail)),
+    response: problemResponse(
+      httpError({ status: input.status, code: input.code, detail: input.detail }),
+    ),
   };
 };
 

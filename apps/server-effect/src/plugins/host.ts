@@ -92,15 +92,21 @@ export const makePluginHost = (
     run: ({ pluginId, action, user, input }) =>
       Effect.gen(function* () {
         if (user.role !== "owner") {
-          return yield* Effect.fail(httpError(403, "forbidden", "Owner only"));
+          return yield* Effect.fail(
+            httpError({ status: 403, code: "forbidden", detail: "Owner only" }),
+          );
         }
         const plugin = byId.get(pluginId);
         if (plugin === undefined) {
-          return yield* Effect.fail(httpError(404, "plugin_not_found", "Unknown plugin"));
+          return yield* Effect.fail(
+            httpError({ status: 404, code: "plugin_not_found", detail: "Unknown plugin" }),
+          );
         }
         const handler = plugin.actions[action]?.handler;
         if (handler === undefined) {
-          return yield* Effect.fail(httpError(404, "action_not_found", "Unknown plugin action"));
+          return yield* Effect.fail(
+            httpError({ status: 404, code: "action_not_found", detail: "Unknown plugin action" }),
+          );
         }
         const context: PluginContext = {
           userId: user.id,
@@ -112,11 +118,11 @@ export const makePluginHost = (
         const result = yield* Effect.tryPromise({
           try: () => serialized(pluginId, async () => handler(input, context)),
           catch: (error) =>
-            httpError(
-              500,
-              "plugin_error",
-              `Plugin ${pluginId} failed: ${error instanceof Error ? error.message : "unknown error"}`,
-            ),
+            httpError({
+              status: 500,
+              code: "plugin_error",
+              detail: `Plugin ${pluginId} failed: ${error instanceof Error ? error.message : "unknown error"}`,
+            }),
         });
         return result;
       }),

@@ -25,7 +25,11 @@ const windowParam = (params: URLSearchParams, name: string) =>
     const value = (yield* integerParam(params, name)) ?? DEFAULT_WINDOW_DAYS;
     if (value < 0 || value > MAX_WINDOW_DAYS) {
       return yield* Effect.fail(
-        httpError(422, "invalid_limit", `${name} must be an integer in 0..${MAX_WINDOW_DAYS}`),
+        httpError({
+          status: 422,
+          code: "invalid_limit",
+          detail: `${name} must be an integer in 0..${MAX_WINDOW_DAYS}`,
+        }),
       );
     }
     return value;
@@ -39,7 +43,7 @@ const followRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       const session = yield* requireUser(request, config);
-      yield* requireCsrf(request, config, session.token);
+      yield* requireCsrf({ request, config, token: session.token });
       const path = yield* artistPath;
       const follow = yield* followArtistForAccount({
         config,
@@ -60,7 +64,7 @@ const unfollowRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       const session = yield* requireUser(request, config);
-      yield* requireCsrf(request, config, session.token);
+      yield* requireCsrf({ request, config, token: session.token });
       const path = yield* artistPath;
       yield* unfollowArtistForAccount({ userId: session.user.id, artistId: path.artistId });
       return HttpServerResponse.empty({ status: 204 });

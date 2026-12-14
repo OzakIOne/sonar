@@ -63,11 +63,20 @@ export const loadLocalManifest = Effect.fn("Acquisition.loadLocalManifest")(func
   if (cached !== undefined) return cached;
   const text = yield* Effect.tryPromise({
     try: () => readFile(path, "utf8"),
-    catch: () => httpError(503, "provider_unavailable", "Local acquisition manifest is missing"),
+    catch: () =>
+      httpError({
+        status: 503,
+        code: "provider_unavailable",
+        detail: "Local acquisition manifest is missing",
+      }),
   });
   const parsed = yield* decodeManifestArray(text).pipe(
     Effect.mapError(() =>
-      httpError(503, "provider_unavailable", "Local acquisition manifest is invalid"),
+      httpError({
+        status: 503,
+        code: "provider_unavailable",
+        detail: "Local acquisition manifest is invalid",
+      }),
     ),
   );
   const entries = parsed.flatMap((item): ReadonlyArray<ManifestEntry> => {
@@ -130,7 +139,9 @@ export const fetchWithLocalProvider = Effect.fn("Acquisition.fetchWithLocalProvi
     const entries = yield* loadManifest(input.manifestPath);
     const entry = entries.find((candidate) => candidate.providerId === input.providerId);
     if (entry === undefined) {
-      return yield* Effect.fail(httpError(404, "provider_not_found", "Unknown provider item"));
+      return yield* Effect.fail(
+        httpError({ status: 404, code: "provider_not_found", detail: "Unknown provider item" }),
+      );
     }
     const fs = yield* FileSystem.FileSystem;
     yield* fs.makeDirectory(input.inboxDir, { recursive: true });
@@ -139,7 +150,11 @@ export const fetchWithLocalProvider = Effect.fn("Acquisition.fetchWithLocalProvi
     const copied = yield* Effect.result(fs.copyFile(entry.file, target));
     if (copied._tag === "Failure") {
       return yield* Effect.fail(
-        httpError(500, "import_failed", `Cannot copy ${basename(entry.file)}`),
+        httpError({
+          status: 500,
+          code: "import_failed",
+          detail: `Cannot copy ${basename(entry.file)}`,
+        }),
       );
     }
     return {
@@ -153,4 +168,4 @@ export const fetchWithLocalProvider = Effect.fn("Acquisition.fetchWithLocalProvi
 );
 
 export const unavailableProvider = (provider: ProviderName) =>
-  httpError(503, "provider_unavailable", `${provider} is not configured`);
+  httpError({ status: 503, code: "provider_unavailable", detail: `${provider} is not configured` });

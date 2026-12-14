@@ -7,7 +7,7 @@ const clauseOf = (
   sort: string | undefined,
   fallback: string,
   uniqueColumn: string,
-): string => Effect.runSync(sortClause(table, sort, fallback, uniqueColumn)).clause;
+): string => Effect.runSync(sortClause({ table, sort, fallback, uniqueColumn })).clause;
 
 describe("sort clause", () => {
   const table = {
@@ -25,14 +25,20 @@ describe("sort clause", () => {
   });
 
   test("falls back to the default sort, tie-break included", () => {
-    expect(Effect.runSync(sortClause(table, undefined, "-name", "a.id")).key).toBe("-name");
+    expect(
+      Effect.runSync(
+        sortClause({ table, sort: undefined, fallback: "-name", uniqueColumn: "a.id" }),
+      ).key,
+    ).toBe("-name");
     expect(clauseOf(table, undefined, "-name", "a.id")).toBe(
       "a.name COLLATE NOCASE DESC, a.id ASC",
     );
   });
 
   test("rejects a sort the table does not declare", () => {
-    const failure = Effect.runSync(Effect.flip(sortClause(table, "bogus", "name", "a.id")));
+    const failure = Effect.runSync(
+      Effect.flip(sortClause({ table, sort: "bogus", fallback: "name", uniqueColumn: "a.id" })),
+    );
     expect(failure).toMatchObject({ code: "invalid_sort", status: 422 });
   });
 });

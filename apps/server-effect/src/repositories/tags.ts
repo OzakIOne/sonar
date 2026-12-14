@@ -137,7 +137,9 @@ export const listTags = (input: {
     const sortKey = input.sort ?? "name";
     const clause = sorts[sortKey];
     if (clause === undefined) {
-      return yield* Effect.fail(httpError(422, "invalid_sort", `Unknown sort value: ${sortKey}`));
+      return yield* Effect.fail(
+        httpError({ status: 422, code: "invalid_sort", detail: `Unknown sort value: ${sortKey}` }),
+      );
     }
     const rows = yield* sql<TagRow>`
       ${sql.literal(tagSelect)}
@@ -178,7 +180,9 @@ const facetIdOf = (facet: string) =>
     const rows = yield* sql<{ id: string }>`SELECT id FROM facets WHERE key = ${facet}`;
     const row = rows[0];
     if (row === undefined) {
-      return yield* Effect.fail(httpError(422, "unknown_facet", `Unknown facet: ${facet}`));
+      return yield* Effect.fail(
+        httpError({ status: 422, code: "unknown_facet", detail: `Unknown facet: ${facet}` }),
+      );
     }
     return row.id;
   });
@@ -202,7 +206,11 @@ export const createTag = (input: {
           SELECT id FROM tags WHERE facet_id = ${facetId} AND slug = ${input.slug}`;
         if (existing.length > 0) {
           return yield* Effect.fail(
-            httpError(409, "slug_conflict", "Slug already used in this facet"),
+            httpError({
+              status: 409,
+              code: "slug_conflict",
+              detail: "Slug already used in this facet",
+            }),
           );
         }
         yield* sql`
@@ -214,7 +222,11 @@ export const createTag = (input: {
           }>`SELECT tag_id FROM tag_aliases WHERE alias = ${alias} COLLATE NOCASE`;
           if (duplicate.length > 0) {
             return yield* Effect.fail(
-              httpError(409, "alias_conflict", `Alias already used: ${alias}`),
+              httpError({
+                status: 409,
+                code: "alias_conflict",
+                detail: `Alias already used: ${alias}`,
+              }),
             );
           }
           yield* sql`INSERT INTO tag_aliases (tag_id, alias, created_at) VALUES (${id}, ${alias}, ${nowIso()})`;
@@ -226,7 +238,9 @@ export const createTag = (input: {
       }),
     );
     if (Option.isNone(created)) {
-      return yield* Effect.fail(httpError(500, "internal_error", "Tag vanished after creation"));
+      return yield* Effect.fail(
+        httpError({ status: 500, code: "internal_error", detail: "Tag vanished after creation" }),
+      );
     }
     return created.value;
   });
@@ -269,7 +283,9 @@ export const addAlias = (tagId: string, alias: string) =>
     const byAlias = yield* sql<{ tag_id: string }>`
       SELECT tag_id FROM tag_aliases WHERE alias = ${alias} COLLATE NOCASE`;
     if (byAlias.length > 0) {
-      return yield* Effect.fail(httpError(409, "alias_conflict", "Alias already exists"));
+      return yield* Effect.fail(
+        httpError({ status: 409, code: "alias_conflict", detail: "Alias already exists" }),
+      );
     }
     yield* sql`INSERT INTO tag_aliases (tag_id, alias, created_at) VALUES (${tagId}, ${alias}, ${nowIso()})`;
     return yield* getTag(tagId);
@@ -311,7 +327,9 @@ export const replaceParents = (tagId: string, parents: ReadonlyArray<string>) =>
         if (Option.isNone(existing)) return Option.none<Tag>();
         const cycle = yield* wouldCycle(tagId, parents);
         if (cycle) {
-          return yield* Effect.fail(httpError(409, "parent_cycle", "Parent set creates a cycle"));
+          return yield* Effect.fail(
+            httpError({ status: 409, code: "parent_cycle", detail: "Parent set creates a cycle" }),
+          );
         }
         yield* sql`DELETE FROM tag_parents WHERE child_id = ${tagId}`;
         for (const parent of parents) {
@@ -378,21 +396,21 @@ const valueOf = (row: AssertionRow): string | number | null => {
   return row.value_text;
 };
 
-const viewsOf = (
-  rows: ReadonlyArray<AssertionRow>,
-  tags: Map<string, Tag>,
-  via: { readonly type: TargetType; readonly id: string } | null,
-): ReadonlyArray<AssertionView> => {
+const viewsOf = (input: {
+  readonly rows: ReadonlyArray<AssertionRow>;
+  readonly tags: Map<string, Tag>;
+  readonly via: { readonly type: TargetType; readonly id: string } | null;
+}): ReadonlyArray<AssertionView> => {
   const views: AssertionView[] = [];
-  for (const row of rows) {
-    const tag = tags.get(row.tag_id);
+  for (const row of input.rows) {
+    const tag = input.tags.get(row.tag_id);
     if (tag === undefined) continue;
     views.push({
       tag,
       value: valueOf(row),
       source: row.source,
-      inherited: via !== null,
-      via,
+      inherited: input.via !== null,
+      via: input.via,
     });
   }
   return views;
@@ -459,7 +477,7 @@ export const effectiveAssertions = (target: TargetType, id: string) =>
 
     const tagIds = [...new Set(collected.flatMap((entry) => entry.rows.map((row) => row.tag_id)))];
     const tags = yield* loadTags(tagIds);
-    const views = collected.flatMap((entry) => viewsOf(entry.rows, tags, entry.via));
+    const views = collected.flatMap((entry) => viewsOf({ rows: entry.rows, tags, via: entry.via }));
     return applyPrecedence(views);
   });
 
@@ -476,27 +494,34 @@ const valueColumns = (tag: Tag, value: string | number | null): ValueColumns => 
   return { text: value, num: null, date: null };
 };
 
-export const replaceManualAssertions = (
-  target: TargetType,
-  id: string,
-  assertions: ReadonlyArray<{ readonly tagId: string; readonly value: string | number | null }>,
-) =>
+export const replaceManualAssertions = (input: {
+  readonly target: TargetType;
+  readonly id: string;
+  readonly assertions: ReadonlyArray<{
+    readonly tagId: string;
+    readonly value: string | number | null;
+  }>;
+}) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const table = sql.literal(assertionsTable(target));
-    const column = sql.literal(targetColumn(target));
-    const tags = yield* loadTags(assertions.map((assertion) => assertion.tagId));
-    for (const assertion of assertions) {
+    const table = sql.literal(assertionsTable(input.target));
+    const column = sql.literal(targetColumn(input.target));
+    const tags = yield* loadTags(input.assertions.map((assertion) => assertion.tagId));
+    for (const assertion of input.assertions) {
       if (!tags.has(assertion.tagId)) {
         return yield* Effect.fail(
-          httpError(422, "unknown_tag", `Tag ${assertion.tagId} does not exist`),
+          httpError({
+            status: 422,
+            code: "unknown_tag",
+            detail: `Tag ${assertion.tagId} does not exist`,
+          }),
         );
       }
     }
     yield* sql.withTransaction(
       Effect.gen(function* () {
-        yield* sql`DELETE FROM ${table} WHERE ${column} = ${id} AND source = 'manual'`;
-        for (const assertion of assertions) {
+        yield* sql`DELETE FROM ${table} WHERE ${column} = ${input.id} AND source = 'manual'`;
+        for (const assertion of input.assertions) {
           const tag = tags.get(assertion.tagId);
           if (tag === undefined) continue;
           const values = valueColumns(tag, assertion.value);
@@ -504,11 +529,11 @@ export const replaceManualAssertions = (
           yield* sql`
             INSERT OR REPLACE INTO ${table}
               (${column}, tag_id, value_text, value_num, value_date, source, confidence, created_at, updated_at)
-            VALUES (${id}, ${assertion.tagId}, ${values.text}, ${values.num}, ${values.date}, 'manual', 1, ${timestamp}, ${timestamp})`;
+            VALUES (${input.id}, ${assertion.tagId}, ${values.text}, ${values.num}, ${values.date}, 'manual', 1, ${timestamp}, ${timestamp})`;
         }
       }),
     );
-    return yield* effectiveAssertions(target, id);
+    return yield* effectiveAssertions(input.target, input.id);
   });
 
 export const facetSummary = Effect.gen(function* () {
@@ -571,7 +596,9 @@ export const bulkTag = (input: {
     const known = yield* loadTags(input.add);
     for (const tagId of input.add) {
       if (!known.has(tagId)) {
-        return yield* Effect.fail(httpError(422, "unknown_tag", `Tag ${tagId} does not exist`));
+        return yield* Effect.fail(
+          httpError({ status: 422, code: "unknown_tag", detail: `Tag ${tagId} does not exist` }),
+        );
       }
     }
     yield* sql.withTransaction(
@@ -606,19 +633,19 @@ interface BulkAssertionRow {
   readonly artist_id?: string | null;
 }
 
-const viewFrom = (
-  row: BulkAssertionRow,
-  tags: Map<string, Tag>,
-  via: { readonly type: TargetType; readonly id: string } | null,
-): AssertionView | null => {
-  const tag = tags.get(row.tag_id);
+const viewFrom = (input: {
+  readonly row: BulkAssertionRow;
+  readonly tags: Map<string, Tag>;
+  readonly via: { readonly type: TargetType; readonly id: string } | null;
+}): AssertionView | null => {
+  const tag = input.tags.get(input.row.tag_id);
   if (tag === undefined) return null;
   return {
     tag,
-    value: valueOf(row),
-    source: row.source,
-    inherited: via !== null,
-    via,
+    value: valueOf(input.row),
+    source: input.row.source,
+    inherited: input.via !== null,
+    via: input.via,
   };
 };
 
@@ -656,7 +683,7 @@ export const effectiveAssertionsForTracks = (trackIds: ReadonlyArray<string>) =>
 
     for (const row of combined) {
       const via = row.origin === "track" ? null : { type: row.origin, id: row.via_id ?? "" };
-      const view = viewFrom(row, tags, via);
+      const view = viewFrom({ row, tags, via });
       if (view !== null) result.get(row.track_id)?.push(view);
     }
     for (const [trackId, views] of result) {

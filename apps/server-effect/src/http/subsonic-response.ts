@@ -42,11 +42,16 @@ const isList = (
   value: SubsonicValue,
 ): value is ReadonlyArray<SubsonicObject> | ReadonlyArray<SubsonicScalar> => Array.isArray(value);
 
-const renderElement = (name: string, node: SubsonicObject, extraAttributes = ""): string => {
-  let attributes = extraAttributes;
+const renderElement = (input: {
+  readonly name: string;
+  readonly node: SubsonicObject;
+  readonly extraAttributes?: string;
+}): string => {
+  const name = input.name;
+  let attributes = input.extraAttributes ?? "";
   let text = "";
   const children: Array<string> = [];
-  for (const [key, value] of Object.entries(node)) {
+  for (const [key, value] of Object.entries(input.node)) {
     if (value === undefined) continue;
     if (isScalar(value)) {
       if (key === "value") text = escapeXml(value);
@@ -54,11 +59,13 @@ const renderElement = (name: string, node: SubsonicObject, extraAttributes = "")
     } else if (isList(value)) {
       for (const item of value) {
         children.push(
-          isScalar(item) ? `<${key}>${escapeXml(item)}</${key}>` : renderElement(key, item),
+          isScalar(item)
+            ? `<${key}>${escapeXml(item)}</${key}>`
+            : renderElement({ name: key, node: item }),
         );
       }
     } else {
-      children.push(renderElement(key, value));
+      children.push(renderElement({ name: key, node: value }));
     }
   }
   if (text.length === 0 && children.length === 0) return `<${name}${attributes}/>`;
@@ -85,11 +92,11 @@ const render = (input: {
   const headers = { "cache-control": "private, no-store" };
   if (input.format === "xml") {
     return HttpServerResponse.text(
-      `<?xml version="1.0" encoding="UTF-8"?>${renderElement(
-        "subsonic-response",
-        input.envelope,
-        ' xmlns="http://subsonic.org/restapi"',
-      )}`,
+      `<?xml version="1.0" encoding="UTF-8"?>${renderElement({
+        name: "subsonic-response",
+        node: input.envelope,
+        extraAttributes: ' xmlns="http://subsonic.org/restapi"',
+      })}`,
       { contentType: "application/xml; charset=utf-8", headers },
     );
   }

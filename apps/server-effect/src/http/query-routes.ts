@@ -38,7 +38,7 @@ const requireMutation = (request: HttpServerRequest.HttpServerRequest, config: S
   Effect.gen(function* () {
     const session = yield* requireUser(request, config);
     const token = sessionToken(request, config) ?? "";
-    yield* requireCsrf(request, config, token);
+    yield* requireCsrf({ request, config, token });
     return session;
   });
 
@@ -51,7 +51,9 @@ export const queryRoute = HttpRouter.add(
       const config = yield* ServerConfig;
       const session = yield* requireMutation(request, config);
       const body = yield* Schema.decodeUnknownEffect(QueryRequest)(yield* readJson(request)).pipe(
-        Effect.mapError(() => httpError(422, "invalid_body", "Invalid query request")),
+        Effect.mapError(() =>
+          httpError({ status: 422, code: "invalid_body", detail: "Invalid query request" }),
+        ),
       );
       const limit = Math.min(Math.max(body.limit ?? 200, 1), 500);
       const offset = Math.max(body.offset ?? 0, 0);
@@ -95,7 +97,11 @@ export const createViewRoute = HttpRouter.add(
       const session = yield* requireMutation(request, config);
       const body = yield* Schema.decodeUnknownEffect(CreateViewRequest)(
         yield* readJson(request),
-      ).pipe(Effect.mapError(() => httpError(422, "invalid_body", "Invalid view")));
+      ).pipe(
+        Effect.mapError(() =>
+          httpError({ status: 422, code: "invalid_body", detail: "Invalid view" }),
+        ),
+      );
       const created = yield* views.createView({
         ownerId: session.user.id,
         name: body.name,
@@ -103,7 +109,9 @@ export const createViewRoute = HttpRouter.add(
         sort: body.sort ?? null,
       });
       if (Option.isNone(created)) {
-        return yield* Effect.fail(httpError(500, "internal_error", "View not created"));
+        return yield* Effect.fail(
+          httpError({ status: 500, code: "internal_error", detail: "View not created" }),
+        );
       }
       return yield* HttpServerResponse.json(created.value, { status: 201 });
     }),
@@ -122,14 +130,22 @@ export const updateViewRoute = HttpRouter.add(
       const viewId = parts[parts.length - 1] ?? "";
       const body = yield* Schema.decodeUnknownEffect(UpdateViewRequest)(
         yield* readJson(request),
-      ).pipe(Effect.mapError(() => httpError(422, "invalid_body", "Invalid view")));
-      const updated = yield* views.updateView(session.user.id, viewId, {
+      ).pipe(
+        Effect.mapError(() =>
+          httpError({ status: 422, code: "invalid_body", detail: "Invalid view" }),
+        ),
+      );
+      const updated = yield* views.updateView({
+        ownerId: session.user.id,
+        viewId,
         name: body.name,
         query: body.query,
         sort: body.sort,
       });
       if (Option.isNone(updated)) {
-        return yield* Effect.fail(httpError(404, "view_not_found", "Unknown view"));
+        return yield* Effect.fail(
+          httpError({ status: 404, code: "view_not_found", detail: "Unknown view" }),
+        );
       }
       return yield* HttpServerResponse.json(updated.value);
     }),
@@ -147,7 +163,10 @@ export const deleteViewRoute = HttpRouter.add(
       const parts = pathParts(urlOf(request));
       const viewId = parts[parts.length - 1] ?? "";
       const removed = yield* views.deleteView(session.user.id, viewId);
-      if (!removed) return yield* Effect.fail(httpError(404, "view_not_found", "Unknown view"));
+      if (!removed)
+        return yield* Effect.fail(
+          httpError({ status: 404, code: "view_not_found", detail: "Unknown view" }),
+        );
       return HttpServerResponse.empty({ status: 204 });
     }),
   ),

@@ -55,7 +55,9 @@ export const discoverRoute = HttpRouter.add(
       const params = urlOf(request).searchParams;
       const q = textParam(params, "q");
       if (q === undefined)
-        return yield* Effect.fail(httpError(422, "invalid_body", "q is required"));
+        return yield* Effect.fail(
+          httpError({ status: 422, code: "invalid_body", detail: "q is required" }),
+        );
       const rawProviders = params.getAll("providers");
       const providers: ReadonlyArray<AcquisitionProvider> | undefined =
         rawProviders.length === 0
@@ -88,7 +90,9 @@ export const createRequestRoute = HttpRouter.add(
       const session = yield* requireOwnerSession(request, config);
       const payload = yield* readJson(request);
       const body = yield* Schema.decodeUnknownEffect(CreateRequest)(payload).pipe(
-        Effect.mapError(() => httpError(422, "invalid_body", "Invalid acquisition request")),
+        Effect.mapError(() =>
+          httpError({ status: 422, code: "invalid_body", detail: "Invalid acquisition request" }),
+        ),
       );
       const idempotencyKey = request.headers["idempotency-key"] ?? null;
       const endpoint = "/api/v1/acquisition/requests";
@@ -99,7 +103,11 @@ export const createRequestRoute = HttpRouter.add(
         if (stored._tag === "Some") {
           if (stored.value.requestHash !== requestHash) {
             return yield* Effect.fail(
-              httpError(409, "idempotency_conflict", "Idempotency key reused with another body"),
+              httpError({
+                status: 409,
+                code: "idempotency_conflict",
+                detail: "Idempotency key reused with another body",
+              }),
             );
           }
           return yield* HttpServerResponse.json(stored.value.body, { status: stored.value.status });
@@ -167,7 +175,11 @@ export const getRequestRoute = HttpRouter.add(
       const found = yield* acquisitions.getRequest(parts[parts.length - 1] ?? "");
       if (found._tag === "None") {
         return yield* Effect.fail(
-          httpError(404, "request_not_found", "Unknown acquisition request"),
+          httpError({
+            status: 404,
+            code: "request_not_found",
+            detail: "Unknown acquisition request",
+          }),
         );
       }
       return yield* HttpServerResponse.json(found.value);
@@ -190,7 +202,11 @@ export const cancelRequestRoute = HttpRouter.add(
       });
       if (outcome === null) {
         return yield* Effect.fail(
-          httpError(404, "request_not_found", "Unknown acquisition request"),
+          httpError({
+            status: 404,
+            code: "request_not_found",
+            detail: "Unknown acquisition request",
+          }),
         );
       }
       return yield* HttpServerResponse.json(outcome.request);
@@ -254,7 +270,9 @@ export const remoteStreamRoute = HttpRouter.add(
       const providerId = parts[parts.length - 1] ?? "";
       const provider = decodeProvider(parts[parts.length - 2] ?? "");
       if (Option.isNone(provider)) {
-        return yield* Effect.fail(httpError(404, "provider_not_found", "Unknown provider"));
+        return yield* Effect.fail(
+          httpError({ status: 404, code: "provider_not_found", detail: "Unknown provider" }),
+        );
       }
       const entry = yield* ensureRemoteCache({
         provider: provider.value,

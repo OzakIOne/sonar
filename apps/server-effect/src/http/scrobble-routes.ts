@@ -28,7 +28,7 @@ const requireMutation = (request: HttpServerRequest.HttpServerRequest, config: S
   Effect.gen(function* () {
     const session = yield* requireUser(request, config);
     const token = sessionToken(request, config) ?? "";
-    yield* requireCsrf(request, config, token);
+    yield* requireCsrf({ request, config, token });
     return session;
   });
 
@@ -54,9 +54,15 @@ export const createScrobbleRoute = HttpRouter.add(
       const session = yield* requireMutation(request, config);
       const body = yield* Schema.decodeUnknownEffect(ScrobbleRequest)(
         yield* readJson(request),
-      ).pipe(Effect.mapError(() => httpError(422, "invalid_body", "Invalid scrobble")));
+      ).pipe(
+        Effect.mapError(() =>
+          httpError({ status: 422, code: "invalid_body", detail: "Invalid scrobble" }),
+        ),
+      );
       if (body.durationPlayedMs < 0) {
-        return yield* Effect.fail(httpError(422, "invalid_body", "durationPlayedMs must be >= 0"));
+        return yield* Effect.fail(
+          httpError({ status: 422, code: "invalid_body", detail: "durationPlayedMs must be >= 0" }),
+        );
       }
       const play = yield* recordPlay({
         userId: session.user.id,
@@ -82,7 +88,9 @@ export const listScrobblesRoute = HttpRouter.add(
       const params = urlOf(request).searchParams;
       const sort = textParam(params, "sort") ?? "-playedAt";
       if (sort !== "playedAt" && sort !== "-playedAt") {
-        return yield* Effect.fail(httpError(422, "invalid_sort", "Unknown sort value"));
+        return yield* Effect.fail(
+          httpError({ status: 422, code: "invalid_sort", detail: "Unknown sort value" }),
+        );
       }
       const result = yield* scrobbles.listPlays({
         userId: session.user.id,
@@ -121,7 +129,9 @@ export const updateScrobblingSettingsRoute = HttpRouter.add(
       const config = yield* ServerConfig;
       const session = yield* requireMutation(request, config);
       const body = yield* Schema.decodeUnknownEffect(SettingsUpdate)(yield* readJson(request)).pipe(
-        Effect.mapError(() => httpError(422, "invalid_body", "Invalid settings")),
+        Effect.mapError(() =>
+          httpError({ status: 422, code: "invalid_body", detail: "Invalid settings" }),
+        ),
       );
       const status = yield* updateScrobblingSettings({
         userId: session.user.id,
@@ -161,7 +171,11 @@ export const lastfmFinishRoute = HttpRouter.add(
       const session = yield* requireMutation(request, config);
       const body = yield* Schema.decodeUnknownEffect(LastfmFinishRequest)(
         yield* readJson(request),
-      ).pipe(Effect.mapError(() => httpError(422, "invalid_body", "Invalid Last.fm token")));
+      ).pipe(
+        Effect.mapError(() =>
+          httpError({ status: 422, code: "invalid_body", detail: "Invalid Last.fm token" }),
+        ),
+      );
       const status = yield* lastfmFinish({
         userId: session.user.id,
         secret: config.secret,

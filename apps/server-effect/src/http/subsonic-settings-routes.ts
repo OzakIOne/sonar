@@ -15,7 +15,7 @@ const requireMutation = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const config = yield* ServerConfig;
   const session = yield* requireUser(request, config);
-  yield* requireCsrf(request, config, session.token);
+  yield* requireCsrf({ request, config, token: session.token });
   return { user: session.user, sessionToken: session.token, secret: config.secret };
 });
 

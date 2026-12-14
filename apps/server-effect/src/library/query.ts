@@ -708,7 +708,7 @@ const compileQuery = (input: { readonly query: string; readonly userId: string }
       catch: (error) =>
         error instanceof QueryError
           ? invalidQueryAt(error)
-          : httpError(422, "invalid_query", "Requête invalide"),
+          : httpError({ status: 422, code: "invalid_query", detail: "Requête invalide" }),
     });
 
     const compiled =
@@ -718,7 +718,11 @@ const compileQuery = (input: { readonly query: string; readonly userId: string }
             Effect.mapError((error) =>
               error instanceof QueryError
                 ? invalidQueryAt(error)
-                : httpError(500, "internal_error", "Erreur interne de la requête"),
+                : httpError({
+                    status: 500,
+                    code: "internal_error",
+                    detail: "Erreur interne de la requête",
+                  }),
             ),
           );
     return { parsed, ...compiled };

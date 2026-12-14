@@ -408,19 +408,19 @@ export const updateJobProgress = (id: string, progress: number) =>
     yield* sql`UPDATE jobs SET progress = ${progress} WHERE id = ${id}`;
   });
 
-export const finishJob = (
-  id: string,
-  state: "succeeded" | "failed" | "canceled",
-  result: unknown,
-  errorCode: string | null,
-) =>
+export const finishJob = (input: {
+  readonly id: string;
+  readonly state: "succeeded" | "failed" | "canceled";
+  readonly result: unknown;
+  readonly errorCode: string | null;
+}) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     yield* sql`
-      UPDATE jobs SET state = ${state}, progress = ${state === "succeeded" ? 1 : 0},
-        result = ${JSON.stringify(result)}, error_code = ${errorCode}, finished_at = ${nowIso()}
-      WHERE id = ${id}`;
-    notifyJobFinished(id);
+      UPDATE jobs SET state = ${input.state}, progress = ${input.state === "succeeded" ? 1 : 0},
+        result = ${JSON.stringify(input.result)}, error_code = ${input.errorCode}, finished_at = ${nowIso()}
+      WHERE id = ${input.id}`;
+    notifyJobFinished(input.id);
   });
 
 export const checkHealth = Effect.gen(function* () {

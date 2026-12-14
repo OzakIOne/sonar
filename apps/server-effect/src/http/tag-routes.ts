@@ -53,7 +53,7 @@ const requireMutation = (request: HttpServerRequest.HttpServerRequest, config: S
   Effect.gen(function* () {
     const session = yield* requireOwner(request, config);
     const token = sessionToken(request, config) ?? "";
-    yield* requireCsrf(request, config, token);
+    yield* requireCsrf({ request, config, token });
     return session;
   });
 
@@ -110,7 +110,11 @@ export const createTagRoute = HttpRouter.add(
       yield* requireMutation(request, config);
       const body = yield* Schema.decodeUnknownEffect(CreateTagRequest)(
         yield* readJson(request),
-      ).pipe(Effect.mapError(() => httpError(422, "invalid_body", "Invalid request body")));
+      ).pipe(
+        Effect.mapError(() =>
+          httpError({ status: 422, code: "invalid_body", detail: "Invalid request body" }),
+        ),
+      );
       const tag = yield* tags.createTag({
         facet: body.facet,
         slug: body.slug,
@@ -137,7 +141,9 @@ export const getTagRoute = HttpRouter.add(
       const tagId = parts[parts.length - 1] ?? "";
       const tag = yield* tags.getTag(tagId);
       if (Option.isNone(tag))
-        return yield* Effect.fail(httpError(404, "tag_not_found", "Unknown tag"));
+        return yield* Effect.fail(
+          httpError({ status: 404, code: "tag_not_found", detail: "Unknown tag" }),
+        );
       return yield* HttpServerResponse.json(tag.value);
     }),
   ),
@@ -155,14 +161,20 @@ export const updateTagRoute = HttpRouter.add(
       const tagId = parts[parts.length - 1] ?? "";
       const body = yield* Schema.decodeUnknownEffect(UpdateTagRequest)(
         yield* readJson(request),
-      ).pipe(Effect.mapError(() => httpError(422, "invalid_body", "Invalid request body")));
+      ).pipe(
+        Effect.mapError(() =>
+          httpError({ status: 422, code: "invalid_body", detail: "Invalid request body" }),
+        ),
+      );
       const updated = yield* tags.updateTag(tagId, {
         name: body.name,
         color: body.color,
         hidden: body.hidden,
       });
       if (Option.isNone(updated))
-        return yield* Effect.fail(httpError(404, "tag_not_found", "Unknown tag"));
+        return yield* Effect.fail(
+          httpError({ status: 404, code: "tag_not_found", detail: "Unknown tag" }),
+        );
       return yield* HttpServerResponse.json(updated.value);
     }),
   ),
@@ -179,7 +191,10 @@ export const deleteTagRoute = HttpRouter.add(
       const parts = pathParts(urlOf(request));
       const tagId = parts[parts.length - 1] ?? "";
       const removed = yield* tags.deleteTag(tagId);
-      if (!removed) return yield* Effect.fail(httpError(404, "tag_not_found", "Unknown tag"));
+      if (!removed)
+        return yield* Effect.fail(
+          httpError({ status: 404, code: "tag_not_found", detail: "Unknown tag" }),
+        );
       return HttpServerResponse.empty({ status: 204 });
     }),
   ),
@@ -196,11 +211,15 @@ export const addAliasRoute = HttpRouter.add(
       const parts = pathParts(urlOf(request));
       const tagId = parts[parts.length - 2] ?? "";
       const body = yield* Schema.decodeUnknownEffect(AliasInput)(yield* readJson(request)).pipe(
-        Effect.mapError(() => httpError(422, "invalid_body", "Invalid request body")),
+        Effect.mapError(() =>
+          httpError({ status: 422, code: "invalid_body", detail: "Invalid request body" }),
+        ),
       );
       const updated = yield* tags.addAlias(tagId, body.alias);
       if (Option.isNone(updated))
-        return yield* Effect.fail(httpError(404, "tag_not_found", "Unknown tag"));
+        return yield* Effect.fail(
+          httpError({ status: 404, code: "tag_not_found", detail: "Unknown tag" }),
+        );
       return yield* HttpServerResponse.json(updated.value, { status: 201 });
     }),
   ),
@@ -218,7 +237,10 @@ export const removeAliasRoute = HttpRouter.add(
       const alias = decodeURIComponent(parts[parts.length - 1] ?? "");
       const tagId = parts[parts.length - 3] ?? "";
       const removed = yield* tags.removeAlias(tagId, alias);
-      if (!removed) return yield* Effect.fail(httpError(404, "alias_not_found", "Unknown alias"));
+      if (!removed)
+        return yield* Effect.fail(
+          httpError({ status: 404, code: "alias_not_found", detail: "Unknown alias" }),
+        );
       return HttpServerResponse.empty({ status: 204 });
     }),
   ),
@@ -235,11 +257,15 @@ export const replaceParentsRoute = HttpRouter.add(
       const parts = pathParts(urlOf(request));
       const tagId = parts[parts.length - 2] ?? "";
       const body = yield* Schema.decodeUnknownEffect(ParentsInput)(yield* readJson(request)).pipe(
-        Effect.mapError(() => httpError(422, "invalid_body", "Invalid request body")),
+        Effect.mapError(() =>
+          httpError({ status: 422, code: "invalid_body", detail: "Invalid request body" }),
+        ),
       );
       const updated = yield* tags.replaceParents(tagId, body.parents);
       if (Option.isNone(updated))
-        return yield* Effect.fail(httpError(404, "tag_not_found", "Unknown tag"));
+        return yield* Effect.fail(
+          httpError({ status: 404, code: "tag_not_found", detail: "Unknown tag" }),
+        );
       return yield* HttpServerResponse.json(updated.value);
     }),
   ),
@@ -255,27 +281,33 @@ const assertTargetExists = (target: tags.TargetType, id: string) =>
   Effect.gen(function* () {
     const exists = yield* tags.targetExists({ target, id });
     if (!exists) {
-      return yield* Effect.fail(httpError(404, NOT_FOUND_CODE[target], `Unknown ${target}`));
+      return yield* Effect.fail(
+        httpError({ status: 404, code: NOT_FOUND_CODE[target], detail: `Unknown ${target}` }),
+      );
     }
   });
 
-const assertionTargetRoute = (method: "GET" | "PUT", path: `/${string}`, target: tags.TargetType) =>
+const assertionTargetRoute = (route: {
+  readonly method: "GET" | "PUT";
+  readonly path: `/${string}`;
+  readonly target: tags.TargetType;
+}) =>
   HttpRouter.add(
-    method,
-    path,
+    route.method,
+    route.path,
     respond(
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
         const config = yield* ServerConfig;
-        if (method === "PUT") yield* requireMutation(request, config);
+        if (route.method === "PUT") yield* requireMutation(request, config);
         else yield* requireUser(request, config);
         const parts = pathParts(urlOf(request));
         const id = parts[parts.length - 2] ?? "";
-        yield* assertTargetExists(target, id);
-        if (method === "GET") {
+        yield* assertTargetExists(route.target, id);
+        if (route.method === "GET") {
           const params = urlOf(request).searchParams;
           const includeInherited = params.get("includeInherited") !== "false";
-          const items = yield* tags.effectiveAssertions(target, id);
+          const items = yield* tags.effectiveAssertions(route.target, id);
           const filtered = includeInherited ? items : items.filter((view) => !view.inherited);
           return yield* HttpServerResponse.json({
             items: filtered,
@@ -286,15 +318,19 @@ const assertionTargetRoute = (method: "GET" | "PUT", path: `/${string}`, target:
         }
         const body = yield* Schema.decodeUnknownEffect(TagWriteRequest)(
           yield* readJson(request),
-        ).pipe(Effect.mapError(() => httpError(422, "invalid_body", "Invalid request body")));
-        const items = yield* tags.replaceManualAssertions(
-          target,
+        ).pipe(
+          Effect.mapError(() =>
+            httpError({ status: 422, code: "invalid_body", detail: "Invalid request body" }),
+          ),
+        );
+        const items = yield* tags.replaceManualAssertions({
+          target: route.target,
           id,
-          body.assertions.map((assertion) => ({
+          assertions: body.assertions.map((assertion) => ({
             tagId: assertion.tagId,
             value: assertion.value ?? null,
           })),
-        );
+        });
         return yield* HttpServerResponse.json({
           items,
           total: items.length,
@@ -305,16 +341,36 @@ const assertionTargetRoute = (method: "GET" | "PUT", path: `/${string}`, target:
     ),
   );
 
-const trackTagsRoute = assertionTargetRoute("GET", "/api/v1/tracks/:trackId/tags", "track");
-const replaceTrackTagsRoute = assertionTargetRoute("PUT", "/api/v1/tracks/:trackId/tags", "track");
-const albumTagsRoute = assertionTargetRoute("GET", "/api/v1/albums/:albumId/tags", "album");
-const replaceAlbumTagsRoute = assertionTargetRoute("PUT", "/api/v1/albums/:albumId/tags", "album");
-const artistTagsRoute = assertionTargetRoute("GET", "/api/v1/artists/:artistId/tags", "artist");
-const replaceArtistTagsRoute = assertionTargetRoute(
-  "PUT",
-  "/api/v1/artists/:artistId/tags",
-  "artist",
-);
+const trackTagsRoute = assertionTargetRoute({
+  method: "GET",
+  path: "/api/v1/tracks/:trackId/tags",
+  target: "track",
+});
+const replaceTrackTagsRoute = assertionTargetRoute({
+  method: "PUT",
+  path: "/api/v1/tracks/:trackId/tags",
+  target: "track",
+});
+const albumTagsRoute = assertionTargetRoute({
+  method: "GET",
+  path: "/api/v1/albums/:albumId/tags",
+  target: "album",
+});
+const replaceAlbumTagsRoute = assertionTargetRoute({
+  method: "PUT",
+  path: "/api/v1/albums/:albumId/tags",
+  target: "album",
+});
+const artistTagsRoute = assertionTargetRoute({
+  method: "GET",
+  path: "/api/v1/artists/:artistId/tags",
+  target: "artist",
+});
+const replaceArtistTagsRoute = assertionTargetRoute({
+  method: "PUT",
+  path: "/api/v1/artists/:artistId/tags",
+  target: "artist",
+});
 
 export const listTagTracksRoute = HttpRouter.add(
   "GET",
@@ -328,7 +384,9 @@ export const listTagTracksRoute = HttpRouter.add(
       const tagId = parts[parts.length - 2] ?? "";
       const tag = yield* tags.getTag(tagId);
       if (Option.isNone(tag)) {
-        return yield* Effect.fail(httpError(404, "tag_not_found", "Unknown tag"));
+        return yield* Effect.fail(
+          httpError({ status: 404, code: "tag_not_found", detail: "Unknown tag" }),
+        );
       }
       const params = urlOf(request).searchParams;
       const result = yield* read.listTracksForTag({
@@ -352,7 +410,9 @@ export const bulkTagRoute = HttpRouter.add(
       const config = yield* ServerConfig;
       yield* requireMutation(request, config);
       const body = yield* Schema.decodeUnknownEffect(BulkTagRequest)(yield* readJson(request)).pipe(
-        Effect.mapError(() => httpError(422, "invalid_body", "Invalid request body")),
+        Effect.mapError(() =>
+          httpError({ status: 422, code: "invalid_body", detail: "Invalid request body" }),
+        ),
       );
       const result = yield* tags.bulkTag({
         targets: body.targets,

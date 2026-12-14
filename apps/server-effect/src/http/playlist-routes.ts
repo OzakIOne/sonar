@@ -54,7 +54,7 @@ const requireMutation = (request: HttpServerRequest.HttpServerRequest, config: S
   Effect.gen(function* () {
     const session = yield* requireUser(request, config);
     const token = sessionToken(request, config) ?? "";
-    yield* requireCsrf(request, config, token);
+    yield* requireCsrf({ request, config, token });
     return session;
   });
 
@@ -70,7 +70,7 @@ const trackIdOf = (url: URL): string => {
   return parts[index + 1] ?? "";
 };
 
-const notFound = httpError(404, "playlist_not_found", "Unknown playlist");
+const notFound = httpError({ status: 404, code: "playlist_not_found", detail: "Unknown playlist" });
 
 export const listPlaylistsRoute = HttpRouter.add(
   "GET",
@@ -102,7 +102,11 @@ export const createPlaylistRoute = HttpRouter.add(
       const session = yield* requireMutation(request, config);
       const body = yield* Schema.decodeUnknownEffect(CreatePlaylistRequest)(
         yield* readJson(request),
-      ).pipe(Effect.mapError(() => httpError(422, "invalid_body", "Invalid playlist")));
+      ).pipe(
+        Effect.mapError(() =>
+          httpError({ status: 422, code: "invalid_body", detail: "Invalid playlist" }),
+        ),
+      );
       const created = yield* playlists.createPlaylist({
         ownerId: session.user.id,
         name: body.name,
@@ -119,7 +123,9 @@ export const createPlaylistRoute = HttpRouter.add(
         })),
       });
       if (Option.isNone(created)) {
-        return yield* Effect.fail(httpError(500, "internal_error", "Playlist not created"));
+        return yield* Effect.fail(
+          httpError({ status: 500, code: "internal_error", detail: "Playlist not created" }),
+        );
       }
       return yield* HttpServerResponse.json(created.value, { status: 201 });
     }),
@@ -151,7 +157,11 @@ export const updatePlaylistRoute = HttpRouter.add(
       const session = yield* requireMutation(request, config);
       const body = yield* Schema.decodeUnknownEffect(UpdatePlaylistRequest)(
         yield* readJson(request),
-      ).pipe(Effect.mapError(() => httpError(422, "invalid_body", "Invalid playlist")));
+      ).pipe(
+        Effect.mapError(() =>
+          httpError({ status: 422, code: "invalid_body", detail: "Invalid playlist" }),
+        ),
+      );
       const rawPrecondition = request.headers["if-unmodified-since"];
       const parsedPrecondition =
         rawPrecondition !== undefined ? Date.parse(rawPrecondition) : Number.NaN;
@@ -206,7 +216,9 @@ export const listItemsRoute = HttpRouter.add(
       const sort = textParam(params, "sort") ?? "position";
       const allowed = new Set(["position", "-position", "addedAt", "-addedAt"]);
       if (!allowed.has(sort)) {
-        return yield* Effect.fail(httpError(422, "invalid_sort", `Unknown sort value: ${sort}`));
+        return yield* Effect.fail(
+          httpError({ status: 422, code: "invalid_sort", detail: `Unknown sort value: ${sort}` }),
+        );
       }
       let items = [...resolved.value.items];
       if (originFilter !== undefined) items = items.filter((item) => item.origin === originFilter);
@@ -240,7 +252,9 @@ export const addItemRoute = HttpRouter.add(
       const config = yield* ServerConfig;
       const session = yield* requireMutation(request, config);
       const body = yield* Schema.decodeUnknownEffect(ItemInput)(yield* readJson(request)).pipe(
-        Effect.mapError(() => httpError(422, "invalid_body", "Invalid item")),
+        Effect.mapError(() =>
+          httpError({ status: 422, code: "invalid_body", detail: "Invalid item" }),
+        ),
       );
       const item = yield* playlists.addPlaylistItem({
         ownerId: session.user.id,
@@ -265,7 +279,11 @@ export const updateItemRoute = HttpRouter.add(
       const session = yield* requireMutation(request, config);
       const body = yield* Schema.decodeUnknownEffect(UpdateItemRequest)(
         yield* readJson(request),
-      ).pipe(Effect.mapError(() => httpError(422, "invalid_body", "Invalid item")));
+      ).pipe(
+        Effect.mapError(() =>
+          httpError({ status: 422, code: "invalid_body", detail: "Invalid item" }),
+        ),
+      );
       const item = yield* playlists.updatePlaylistItem({
         ownerId: session.user.id,
         playlistId: playlistIdOf(urlOf(request)),
@@ -287,12 +305,15 @@ export const removeItemRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       const session = yield* requireMutation(request, config);
-      const removed = yield* playlists.removePlaylistItem(
-        session.user.id,
-        playlistIdOf(urlOf(request)),
-        trackIdOf(urlOf(request)),
-      );
-      if (!removed) return yield* Effect.fail(httpError(404, "item_not_found", "Unknown item"));
+      const removed = yield* playlists.removePlaylistItem({
+        ownerId: session.user.id,
+        playlistId: playlistIdOf(urlOf(request)),
+        trackId: trackIdOf(urlOf(request)),
+      });
+      if (!removed)
+        return yield* Effect.fail(
+          httpError({ status: 404, code: "item_not_found", detail: "Unknown item" }),
+        );
       return HttpServerResponse.empty({ status: 204 });
     }),
   ),

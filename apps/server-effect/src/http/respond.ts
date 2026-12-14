@@ -43,7 +43,7 @@ export const respond = <E, R>(
       response = problemResponse(
         failure instanceof HttpError
           ? failure
-          : httpError(500, "internal_error", "Unexpected server error"),
+          : httpError({ status: 500, code: "internal_error", detail: "Unexpected server error" }),
       );
       if (!(failure instanceof HttpError)) {
         yield* Effect.logError(failure).pipe(Effect.annotateLogs({ requestId, method, path }));

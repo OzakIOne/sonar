@@ -12,8 +12,11 @@ export class HttpError extends Schema.TaggedError<HttpError, { readonly brand: u
   },
 ) {}
 
-export const httpError = (status: number, code: string, detail: string): HttpError =>
-  new HttpError({ status, code, detail });
+export const httpError = (input: {
+  readonly status: number;
+  readonly code: string;
+  readonly detail: string;
+}): HttpError => new HttpError({ status: input.status, code: input.code, detail: input.detail });
 
 export const rateLimited = (input: {
   readonly detail: string;

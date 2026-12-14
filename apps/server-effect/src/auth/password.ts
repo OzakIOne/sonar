@@ -22,7 +22,8 @@ export const hashPassword = (password: string) =>
     const salt = randomBytes(SALT_LENGTH);
     const hash = yield* Effect.tryPromise({
       try: () => derive(password, salt),
-      catch: () => httpError(500, "internal_error", "Password hashing failed"),
+      catch: () =>
+        httpError({ status: 500, code: "internal_error", detail: "Password hashing failed" }),
     });
     return `${PREFIX}$${salt.toString("base64")}$${hash.toString("base64")}`;
   });
@@ -35,7 +36,8 @@ export const verifyPassword = (password: string, stored: string) =>
     const expected = Buffer.from(hashValue, "base64");
     const actual = yield* Effect.tryPromise({
       try: () => derive(password, salt),
-      catch: () => httpError(500, "internal_error", "Password verification failed"),
+      catch: () =>
+        httpError({ status: 500, code: "internal_error", detail: "Password verification failed" }),
     });
     if (actual.length !== expected.length) return false;
     return timingSafeEqual(actual, expected);

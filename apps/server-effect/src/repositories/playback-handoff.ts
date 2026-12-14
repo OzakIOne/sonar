@@ -49,7 +49,9 @@ export const registerPlaybackPlayer = (input: {
   Effect.gen(function* () {
     const trimmed = input.name.trim();
     if (trimmed.length < 1 || trimmed.length > 80) {
-      return yield* Effect.fail(httpError(422, "invalid_body", "name must be 1-80 characters"));
+      return yield* Effect.fail(
+        httpError({ status: 422, code: "invalid_body", detail: "name must be 1-80 characters" }),
+      );
     }
     const sql = yield* SqlClient.SqlClient;
     const nowMs = yield* Clock.currentTimeMillis;
@@ -70,7 +72,11 @@ export const authenticatePlaybackPlayer = (input: {
   Effect.gen(function* () {
     if (input.proof === undefined || input.proof.length < 32) {
       return yield* Effect.fail(
-        httpError(403, "playback_player_forbidden", "Missing or invalid playback player proof"),
+        httpError({
+          status: 403,
+          code: "playback_player_forbidden",
+          detail: "Missing or invalid playback player proof",
+        }),
       );
     }
     const sql = yield* SqlClient.SqlClient;
@@ -87,11 +93,11 @@ export const authenticatePlaybackPlayer = (input: {
       player.session_id !== input.sessionId
     ) {
       return yield* Effect.fail(
-        httpError(
-          403,
-          "playback_player_forbidden",
-          "Playback player proof is not valid for this session",
-        ),
+        httpError({
+          status: 403,
+          code: "playback_player_forbidden",
+          detail: "Playback player proof is not valid for this session",
+        }),
       );
     }
     return player;
@@ -151,11 +157,11 @@ export const createPlaybackOffer = (input: {
         if (active !== undefined) {
           if (active.state === "pending") {
             return yield* Effect.fail(
-              httpError(
-                409,
-                "handoff_in_progress",
-                "A handoff request is already pending for this player",
-              ),
+              httpError({
+                status: 409,
+                code: "handoff_in_progress",
+                detail: "A handoff request is already pending for this player",
+              }),
             );
           }
           return { created: false as const, offer: toOffered(active) };
@@ -183,11 +189,14 @@ export const createPlaybackOffer = (input: {
       }),
     );
     if (result.created) {
-      publishPlaybackEvent(input.userId, {
-        type: "offer.updated",
-        offerId: result.offer.offerId,
-        state: "offered",
-        sourcePlayerId: input.player.id,
+      publishPlaybackEvent({
+        userId: input.userId,
+        event: {
+          type: "offer.updated",
+          offerId: result.offer.offerId,
+          state: "offered",
+          sourcePlayerId: input.player.id,
+        },
       });
     }
     return result;
@@ -200,7 +209,13 @@ export const getPlaybackHandoff = (input: {
 }) =>
   Effect.gen(function* () {
     if (!isUuid(input.offerId)) {
-      return yield* Effect.fail(httpError(400, "invalid_offer_id", "offerId must be a valid UUID"));
+      return yield* Effect.fail(
+        httpError({
+          status: 400,
+          code: "invalid_offer_id",
+          detail: "offerId must be a valid UUID",
+        }),
+      );
     }
     const sql = yield* SqlClient.SqlClient;
     const nowMs = yield* Clock.currentTimeMillis;
@@ -213,7 +228,9 @@ export const getPlaybackHandoff = (input: {
       LIMIT 1`;
     const row = rows[0];
     if (row === undefined || row.user_id !== input.userId || !isRetained(row, nowMs)) {
-      return yield* Effect.fail(httpError(404, "handoff_not_found", "Playback handoff not found"));
+      return yield* Effect.fail(
+        httpError({ status: 404, code: "handoff_not_found", detail: "Playback handoff not found" }),
+      );
     }
     const isSource = row.source_player_id === input.callerPlayerId;
     const isDestination = row.destination_player_id === input.callerPlayerId;
@@ -222,7 +239,11 @@ export const getPlaybackHandoff = (input: {
     if (row.state === "granted") {
       if (!isParticipant) {
         return yield* Effect.fail(
-          httpError(404, "handoff_not_found", "Playback handoff not found"),
+          httpError({
+            status: 404,
+            code: "handoff_not_found",
+            detail: "Playback handoff not found",
+          }),
         );
       }
       return toGranted(row);
@@ -231,7 +252,11 @@ export const getPlaybackHandoff = (input: {
       const allowed = row.destination_player_id !== null ? isParticipant : isSource;
       if (!allowed) {
         return yield* Effect.fail(
-          httpError(404, "handoff_not_found", "Playback handoff not found"),
+          httpError({
+            status: 404,
+            code: "handoff_not_found",
+            detail: "Playback handoff not found",
+          }),
         );
       }
       return toExpired(row);
@@ -239,7 +264,11 @@ export const getPlaybackHandoff = (input: {
     if (row.state === "pending") {
       if (!isParticipant) {
         return yield* Effect.fail(
-          httpError(404, "handoff_not_found", "Playback handoff not found"),
+          httpError({
+            status: 404,
+            code: "handoff_not_found",
+            detail: "Playback handoff not found",
+          }),
         );
       }
       return toPending(row);
@@ -255,7 +284,13 @@ export const requestPlaybackHandoff = (input: {
 }) =>
   Effect.gen(function* () {
     if (!isUuid(input.offerId)) {
-      return yield* Effect.fail(httpError(400, "invalid_offer_id", "offerId must be a valid UUID"));
+      return yield* Effect.fail(
+        httpError({
+          status: 400,
+          code: "invalid_offer_id",
+          detail: "offerId must be a valid UUID",
+        }),
+      );
     }
     const sql = yield* SqlClient.SqlClient;
     const nowMs = yield* Clock.currentTimeMillis;
@@ -271,7 +306,11 @@ export const requestPlaybackHandoff = (input: {
         const row = rows[0];
         if (row === undefined || row.user_id !== input.userId || !isRetained(row, nowMs)) {
           return yield* Effect.fail(
-            httpError(404, "handoff_not_found", "Playback handoff not found"),
+            httpError({
+              status: 404,
+              code: "handoff_not_found",
+              detail: "Playback handoff not found",
+            }),
           );
         }
         if (row.destination_player_id === input.caller.id) {
@@ -297,41 +336,57 @@ export const requestPlaybackHandoff = (input: {
             };
           }
           return yield* Effect.fail(
-            httpError(
-              409,
-              "handoff_conflict",
-              "Control version does not match the original request",
-            ),
+            httpError({
+              status: 409,
+              code: "handoff_conflict",
+              detail: "Control version does not match the original request",
+            }),
           );
         }
         if (row.source_player_id === input.caller.id) {
           return yield* Effect.fail(
-            httpError(409, "handoff_conflict", "A player cannot request its own handoff offer"),
+            httpError({
+              status: 409,
+              code: "handoff_conflict",
+              detail: "A player cannot request its own handoff offer",
+            }),
           );
         }
         if (row.state !== "offered") {
           return yield* Effect.fail(
-            httpError(409, "handoff_conflict", "Playback handoff is already claimed or completed"),
+            httpError({
+              status: 409,
+              code: "handoff_conflict",
+              detail: "Playback handoff is already claimed or completed",
+            }),
           );
         }
         if (Date.parse(row.expires_at) <= nowMs) {
           return yield* Effect.fail(
-            httpError(409, "handoff_expired", "Playback handoff offer has expired"),
+            httpError({
+              status: 409,
+              code: "handoff_expired",
+              detail: "Playback handoff offer has expired",
+            }),
           );
         }
         if (input.controlVersion !== row.control_version) {
           return yield* Effect.fail(
-            httpError(409, "handoff_conflict", "Stale control version for playback handoff"),
+            httpError({
+              status: 409,
+              code: "handoff_conflict",
+              detail: "Stale control version for playback handoff",
+            }),
           );
         }
         const sourceActive = yield* isPlayerSessionActive(row.source_player_id, nowMs);
         if (!sourceActive) {
           return yield* Effect.fail(
-            httpError(
-              409,
-              "handoff_source_unavailable",
-              "Source player session is no longer active",
-            ),
+            httpError({
+              status: 409,
+              code: "handoff_source_unavailable",
+              detail: "Source player session is no longer active",
+            }),
           );
         }
         const requestId = uuidv7();
@@ -367,17 +422,17 @@ export const requestPlaybackHandoff = (input: {
       }),
     );
     if (outcome.transitioned) {
-      publishPlaybackEvent(
-        input.userId,
-        {
+      publishPlaybackEvent({
+        userId: input.userId,
+        event: {
           type: "offer.updated",
           offerId: input.offerId,
           state: "pending",
           sourcePlayerId: outcome.sourcePlayerId,
           destinationPlayerId: input.caller.id,
         },
-        new Set([outcome.sourcePlayerId, input.caller.id]),
-      );
+        targetPlayerIds: new Set([outcome.sourcePlayerId, input.caller.id]),
+      });
     }
     return outcome.handoff;
   });
@@ -394,17 +449,21 @@ const validateSnapshotTracks = (snapshot: PlaybackSnapshot) =>
       snapshot.positionMs < 0
     ) {
       return yield* Effect.fail(
-        httpError(422, "invalid_playback_snapshot", "Playback snapshot structure is invalid"),
+        httpError({
+          status: 422,
+          code: "invalid_playback_snapshot",
+          detail: "Playback snapshot structure is invalid",
+        }),
       );
     }
     for (const trackId of snapshot.trackIds) {
       if (!isUuid(trackId)) {
         return yield* Effect.fail(
-          httpError(
-            422,
-            "invalid_playback_snapshot",
-            "Playback snapshot contains an invalid track ID",
-          ),
+          httpError({
+            status: 422,
+            code: "invalid_playback_snapshot",
+            detail: "Playback snapshot contains an invalid track ID",
+          }),
         );
       }
     }
@@ -420,11 +479,11 @@ const validateSnapshotTracks = (snapshot: PlaybackSnapshot) =>
       const row = rows[0];
       if (row === undefined) {
         return yield* Effect.fail(
-          httpError(
-            422,
-            "invalid_playback_snapshot",
-            "Playback snapshot references a missing track",
-          ),
+          httpError({
+            status: 422,
+            code: "invalid_playback_snapshot",
+            detail: "Playback snapshot references a missing track",
+          }),
         );
       }
       found.set(row.id, row.duration_ms);
@@ -433,7 +492,11 @@ const validateSnapshotTracks = (snapshot: PlaybackSnapshot) =>
     const durationMs = selectedTrackId === undefined ? null : (found.get(selectedTrackId) ?? null);
     if (durationMs !== null && snapshot.positionMs > durationMs) {
       return yield* Effect.fail(
-        httpError(422, "invalid_playback_snapshot", "Playback position exceeds track duration"),
+        httpError({
+          status: 422,
+          code: "invalid_playback_snapshot",
+          detail: "Playback position exceeds track duration",
+        }),
       );
     }
   });
@@ -448,7 +511,13 @@ export const confirmPlaybackHandoff = (input: {
 }) =>
   Effect.gen(function* () {
     if (!isUuid(input.offerId)) {
-      return yield* Effect.fail(httpError(400, "invalid_offer_id", "offerId must be a valid UUID"));
+      return yield* Effect.fail(
+        httpError({
+          status: 400,
+          code: "invalid_offer_id",
+          detail: "offerId must be a valid UUID",
+        }),
+      );
     }
     const sql = yield* SqlClient.SqlClient;
     const nowMs = yield* Clock.currentTimeMillis;
@@ -464,16 +533,20 @@ export const confirmPlaybackHandoff = (input: {
         const row = rows[0];
         if (row === undefined || row.user_id !== input.userId || !isRetained(row, nowMs)) {
           return yield* Effect.fail(
-            httpError(404, "handoff_not_found", "Playback handoff not found"),
+            httpError({
+              status: 404,
+              code: "handoff_not_found",
+              detail: "Playback handoff not found",
+            }),
           );
         }
         if (row.source_player_id !== input.caller.id) {
           return yield* Effect.fail(
-            httpError(
-              403,
-              "playback_player_forbidden",
-              "Only the source player may confirm this handoff",
-            ),
+            httpError({
+              status: 403,
+              code: "playback_player_forbidden",
+              detail: "Only the source player may confirm this handoff",
+            }),
           );
         }
         if (row.state === "granted") {
@@ -486,7 +559,11 @@ export const confirmPlaybackHandoff = (input: {
             return { transitioned: false as const, granted: toGranted(row) };
           }
           return yield* Effect.fail(
-            httpError(409, "handoff_conflict", "Handoff already granted with different parameters"),
+            httpError({
+              status: 409,
+              code: "handoff_conflict",
+              detail: "Handoff already granted with different parameters",
+            }),
           );
         }
         if (
@@ -495,16 +572,20 @@ export const confirmPlaybackHandoff = (input: {
           row.control_version !== input.controlVersion
         ) {
           return yield* Effect.fail(
-            httpError(
-              409,
-              "handoff_conflict",
-              "Handoff is not pending for the supplied request and version",
-            ),
+            httpError({
+              status: 409,
+              code: "handoff_conflict",
+              detail: "Handoff is not pending for the supplied request and version",
+            }),
           );
         }
         if (Date.parse(row.expires_at) <= nowMs) {
           return yield* Effect.fail(
-            httpError(409, "handoff_expired", "Pending handoff request has expired"),
+            httpError({
+              status: 409,
+              code: "handoff_expired",
+              detail: "Pending handoff request has expired",
+            }),
           );
         }
         const destinationActive =
@@ -512,11 +593,11 @@ export const confirmPlaybackHandoff = (input: {
           (yield* isPlayerSessionActive(row.destination_player_id, nowMs));
         if (!destinationActive) {
           return yield* Effect.fail(
-            httpError(
-              409,
-              "handoff_destination_unavailable",
-              "Destination player session is no longer active",
-            ),
+            httpError({
+              status: 409,
+              code: "handoff_destination_unavailable",
+              detail: "Destination player session is no longer active",
+            }),
           );
         }
         yield* validateSnapshotTracks(input.snapshot);
@@ -548,17 +629,20 @@ export const confirmPlaybackHandoff = (input: {
       }),
     );
     if (outcome.transitioned) {
-      publishPlaybackEvent(
-        input.userId,
-        {
+      publishPlaybackEvent({
+        userId: input.userId,
+        event: {
           type: "offer.updated",
           offerId: input.offerId,
           state: "granted",
           sourcePlayerId: outcome.granted.sourcePlayerId,
           destinationPlayerId: outcome.granted.destinationPlayerId,
         },
-        new Set([outcome.granted.sourcePlayerId, outcome.granted.destinationPlayerId]),
-      );
+        targetPlayerIds: new Set([
+          outcome.granted.sourcePlayerId,
+          outcome.granted.destinationPlayerId,
+        ]),
+      });
     }
     return outcome.granted;
   });
@@ -572,7 +656,13 @@ export const sendPlaybackRemoteCommand = (input: {
 }) =>
   Effect.gen(function* () {
     if (!isUuid(input.offerId)) {
-      return yield* Effect.fail(httpError(400, "invalid_offer_id", "offerId must be a valid UUID"));
+      return yield* Effect.fail(
+        httpError({
+          status: 400,
+          code: "invalid_offer_id",
+          detail: "offerId must be a valid UUID",
+        }),
+      );
     }
     if (
       input.action === "seek" &&
@@ -581,7 +671,11 @@ export const sendPlaybackRemoteCommand = (input: {
         input.positionMs < 0)
     ) {
       return yield* Effect.fail(
-        httpError(422, "invalid_body", "positionMs must be a non-negative integer for seek"),
+        httpError({
+          status: 422,
+          code: "invalid_body",
+          detail: "positionMs must be a non-negative integer for seek",
+        }),
       );
     }
     const sql = yield* SqlClient.SqlClient;
@@ -595,42 +689,48 @@ export const sendPlaybackRemoteCommand = (input: {
       LIMIT 1`;
     const row = rows[0];
     if (row === undefined || row.user_id !== input.userId || !isRetained(row, nowMs)) {
-      return yield* Effect.fail(httpError(404, "handoff_not_found", "Playback handoff not found"));
+      return yield* Effect.fail(
+        httpError({ status: 404, code: "handoff_not_found", detail: "Playback handoff not found" }),
+      );
     }
     if (row.source_player_id !== input.caller.id) {
       return yield* Effect.fail(
-        httpError(
-          403,
-          "playback_player_forbidden",
-          "Only the handed-off source player may send remote commands",
-        ),
+        httpError({
+          status: 403,
+          code: "playback_player_forbidden",
+          detail: "Only the handed-off source player may send remote commands",
+        }),
       );
     }
     if (row.state !== "granted" || row.destination_player_id === null) {
       return yield* Effect.fail(
-        httpError(409, "handoff_conflict", "Remote commands require a granted handoff"),
+        httpError({
+          status: 409,
+          code: "handoff_conflict",
+          detail: "Remote commands require a granted handoff",
+        }),
       );
     }
     const destinationActive = yield* isPlayerSessionActive(row.destination_player_id, nowMs);
     if (!destinationActive) {
       return yield* Effect.fail(
-        httpError(
-          409,
-          "handoff_destination_unavailable",
-          "Destination player session is no longer active",
-        ),
+        httpError({
+          status: 409,
+          code: "handoff_destination_unavailable",
+          detail: "Destination player session is no longer active",
+        }),
       );
     }
-    publishPlaybackEvent(
-      input.userId,
-      {
+    publishPlaybackEvent({
+      userId: input.userId,
+      event: {
         type: "remote.command",
         offerId: input.offerId,
         action: input.action,
         ...(input.positionMs === undefined ? {} : { positionMs: input.positionMs }),
       },
-      new Set([row.destination_player_id]),
-    );
+      targetPlayerIds: new Set([row.destination_player_id]),
+    });
     return {
       accepted: true as const,
       offerId: input.offerId,

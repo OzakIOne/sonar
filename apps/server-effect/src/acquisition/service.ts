@@ -28,7 +28,11 @@ const manifestOf = (config: ServerConfigShape): string =>
     : "/nonexistent/sonar-acquisition.json";
 
 const localUnavailable = () =>
-  httpError(503, "provider_unavailable", "Local acquisition provider is not configured");
+  httpError({
+    status: 503,
+    code: "provider_unavailable",
+    detail: "Local acquisition provider is not configured",
+  });
 
 const configuredDefaults = (config: ServerConfigShape): ReadonlyArray<ProviderName> => [
   ...(config.acquisitionManifestPath.length > 0 ? (["local"] as const) : []),
@@ -48,7 +52,11 @@ export const discover = (input: {
         if (provider === "local") continue;
         if (provider === "lidarr" && lidarrConfigured(input.config)) continue;
         return yield* Effect.fail(
-          httpError(503, "provider_unavailable", `${provider} is not configured`),
+          httpError({
+            status: 503,
+            code: "provider_unavailable",
+            detail: `${provider} is not configured`,
+          }),
         );
       }
     }
@@ -83,7 +91,9 @@ const localEntryById = (providerId: string, manifestPath: string) =>
     const entries = yield* loadLocalManifest(manifestPath);
     const entry = entries.find((candidate) => candidate.providerId === providerId);
     if (entry === undefined) {
-      return yield* Effect.fail(httpError(404, "provider_not_found", "Unknown provider item"));
+      return yield* Effect.fail(
+        httpError({ status: 404, code: "provider_not_found", detail: "Unknown provider item" }),
+      );
     }
     return entry;
   });
@@ -131,7 +141,12 @@ export const createAcquisitionRequest = (input: {
       }
       const { startJob } = yield* Effect.tryPromise({
         try: () => import("../repositories/jobs.ts"),
-        catch: () => httpError(500, "internal_error", "Cannot load the job repository"),
+        catch: () =>
+          httpError({
+            status: 500,
+            code: "internal_error",
+            detail: "Cannot load the job repository",
+          }),
       });
       const jobId = yield* startJob("acquire");
       const requestId = yield* acquisitions.insertRequest({
@@ -154,7 +169,11 @@ export const createAcquisitionRequest = (input: {
     }
     if (input.provider !== "local") {
       return yield* Effect.fail(
-        httpError(503, "provider_unavailable", `${input.provider} is not configured`),
+        httpError({
+          status: 503,
+          code: "provider_unavailable",
+          detail: `${input.provider} is not configured`,
+        }),
       );
     }
     if (input.config.acquisitionManifestPath.length === 0) {
@@ -175,7 +194,12 @@ export const createAcquisitionRequest = (input: {
     }
     const { startJob } = yield* Effect.tryPromise({
       try: () => import("../repositories/jobs.ts"),
-      catch: () => httpError(500, "internal_error", "Cannot load the job repository"),
+      catch: () =>
+        httpError({
+          status: 500,
+          code: "internal_error",
+          detail: "Cannot load the job repository",
+        }),
     });
     const jobId = yield* startJob("acquire");
     const requestId = yield* acquisitions.insertRequest({
@@ -245,12 +269,16 @@ const runLidarrRequest = (input: {
       }),
     );
     if (outcome === "canceled") {
-      yield* finishJob(input.jobId, "canceled", null, "canceled");
+      yield* finishJob({ id: input.jobId, state: "canceled", result: null, errorCode: "canceled" });
       return;
     }
     if (outcome === "timeout") {
       return yield* Effect.fail(
-        httpError(503, "provider_unavailable", "Lidarr did not import the album in time"),
+        httpError({
+          status: 503,
+          code: "provider_unavailable",
+          detail: "Lidarr did not import the album in time",
+        }),
       );
     }
     yield* acquisitions.transitionRequest(input.requestId, { status: "importing", progress: 0.6 });
@@ -261,7 +289,11 @@ const runLidarrRequest = (input: {
     });
     if (track._tag === "None") {
       return yield* Effect.fail(
-        httpError(500, "import_failed", "Lidarr import was not found in the library"),
+        httpError({
+          status: 500,
+          code: "import_failed",
+          detail: "Lidarr import was not found in the library",
+        }),
       );
     }
     yield* acquisitions.transitionRequest(input.requestId, {
@@ -269,7 +301,12 @@ const runLidarrRequest = (input: {
       progress: 1,
       trackId: track.value.id,
     });
-    yield* finishJob(input.jobId, "succeeded", { trackId: track.value.id }, null);
+    yield* finishJob({
+      id: input.jobId,
+      state: "succeeded",
+      result: { trackId: track.value.id },
+      errorCode: null,
+    });
   });
 
 export const runAcquisition = (input: {
@@ -287,7 +324,7 @@ export const runAcquisition = (input: {
         yield* acquisitions
           .transitionRequest(input.requestId, { status: "failed", errorCode: code })
           .pipe(Effect.catchTag("InvalidAcquisitionTransitionError", () => Effect.succeed(false)));
-        yield* finishJob(input.jobId, "failed", { code }, code);
+        yield* finishJob({ id: input.jobId, state: "failed", result: { code }, errorCode: code });
       });
 
     const run = Effect.gen(function* () {
@@ -295,7 +332,12 @@ export const runAcquisition = (input: {
       if (current._tag === "None") return;
       const request = current.value;
       if (request.status === "canceled") {
-        yield* finishJob(input.jobId, "canceled", null, "canceled");
+        yield* finishJob({
+          id: input.jobId,
+          state: "canceled",
+          result: null,
+          errorCode: "canceled",
+        });
         return;
       }
       if (isTerminalAcquisitionStatus(request.status)) return;
@@ -314,7 +356,12 @@ export const runAcquisition = (input: {
       }
       const entry = yield* localEntryById(request.providerId, manifestOf(input.config));
       if (yield* isCanceled(input.requestId)) {
-        yield* finishJob(input.jobId, "canceled", null, "canceled");
+        yield* finishJob({
+          id: input.jobId,
+          state: "canceled",
+          result: null,
+          errorCode: "canceled",
+        });
         return;
       }
       yield* acquisitions.transitionRequest(input.requestId, {
@@ -327,7 +374,12 @@ export const runAcquisition = (input: {
         inboxDir: input.config.inboxDir,
       });
       if (yield* isCanceled(input.requestId)) {
-        yield* finishJob(input.jobId, "canceled", null, "canceled");
+        yield* finishJob({
+          id: input.jobId,
+          state: "canceled",
+          result: null,
+          errorCode: "canceled",
+        });
         return;
       }
       yield* acquisitions.transitionRequest(input.requestId, {
@@ -338,7 +390,11 @@ export const runAcquisition = (input: {
       const track = yield* acquisitions.findTrackBySourcePath(file.path);
       if (track._tag === "None") {
         return yield* Effect.fail(
-          httpError(500, "import_failed", "Acquired file was not imported"),
+          httpError({
+            status: 500,
+            code: "import_failed",
+            detail: "Acquired file was not imported",
+          }),
         );
       }
       yield* acquisitions.transitionRequest(input.requestId, {
@@ -346,7 +402,12 @@ export const runAcquisition = (input: {
         progress: 1,
         trackId: track.value.id,
       });
-      yield* finishJob(input.jobId, "succeeded", { trackId: track.value.id }, null);
+      yield* finishJob({
+        id: input.jobId,
+        state: "succeeded",
+        result: { trackId: track.value.id },
+        errorCode: null,
+      });
     });
 
     const result = yield* Effect.result(run);
@@ -367,7 +428,12 @@ export const cancelAcquisition = (input: { readonly userId: string; readonly req
     }
     yield* acquisitions.transitionRequest(input.requestId, { status: "canceled" });
     if (request.jobId !== null) {
-      yield* finishJob(request.jobId, "canceled", null, "canceled");
+      yield* finishJob({
+        id: request.jobId,
+        state: "canceled",
+        result: null,
+        errorCode: "canceled",
+      });
     }
     const updated = yield* acquisitions.getRequest(input.requestId);
     return { changed: true, request: updated._tag === "Some" ? updated.value : request };
@@ -423,7 +489,11 @@ export const ensureRemoteCache = (input: {
     }
     if (input.provider !== "local") {
       return yield* Effect.fail(
-        httpError(503, "provider_unavailable", `${input.provider} is not configured`),
+        httpError({
+          status: 503,
+          code: "provider_unavailable",
+          detail: `${input.provider} is not configured`,
+        }),
       );
     }
     const fs = yield* FileSystem.FileSystem;
@@ -435,7 +505,11 @@ export const ensureRemoteCache = (input: {
     const copied = yield* Effect.result(fs.copyFile(entry.file, target));
     if (copied._tag === "Failure") {
       return yield* Effect.fail(
-        httpError(500, "provider_unavailable", `Cannot fetch ${basename(entry.file)}`),
+        httpError({
+          status: 500,
+          code: "provider_unavailable",
+          detail: `Cannot fetch ${basename(entry.file)}`,
+        }),
       );
     }
     const info = yield* fs.stat(target);

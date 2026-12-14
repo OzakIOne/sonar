@@ -31,7 +31,8 @@ type LidarrFollowSync =
 
 const outcome = (value: LidarrFollowSync): LidarrFollowSync => value;
 
-const artistNotFound = () => httpError(404, "artist_not_found", "Unknown artist");
+const artistNotFound = () =>
+  httpError({ status: 404, code: "artist_not_found", detail: "Unknown artist" });
 
 const syncWithLidarr = Effect.fn("ArtistFollows.syncLidarr")(function* (input: {
   readonly config: ServerConfigShape;
@@ -123,7 +124,9 @@ export const listFollowedReleases = Effect.fn("ArtistFollows.releases")(function
   readonly futureDays: number;
 }) {
   if (!lidarrConfigured(input.config)) {
-    return yield* Effect.fail(httpError(503, "provider_unavailable", "lidarr is not configured"));
+    return yield* Effect.fail(
+      httpError({ status: 503, code: "provider_unavailable", detail: "lidarr is not configured" }),
+    );
   }
   const now = yield* Clock.currentTimeMillis;
   const today = calendarDay(now);

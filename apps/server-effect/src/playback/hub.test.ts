@@ -9,20 +9,20 @@ import {
 test("disconnecting an account closes only its playback event streams", () => {
   const closed: Array<string> = [];
   const received: Array<string> = [];
-  subscribePlaybackEvents(
-    "member",
-    "member-session",
-    "member-player",
-    () => received.push("member"),
-    () => closed.push("member"),
-  );
-  const unsubscribeOwner = subscribePlaybackEvents(
-    "owner",
-    "owner-session",
-    "owner-player",
-    () => received.push("owner"),
-    () => closed.push("owner"),
-  );
+  subscribePlaybackEvents({
+    userId: "member",
+    sessionId: "member-session",
+    playerId: "member-player",
+    send: () => received.push("member"),
+    close: () => closed.push("member"),
+  });
+  const unsubscribeOwner = subscribePlaybackEvents({
+    userId: "owner",
+    sessionId: "owner-session",
+    playerId: "owner-player",
+    send: () => received.push("owner"),
+    close: () => closed.push("owner"),
+  });
 
   disconnectPlaybackUser("member");
   disconnectPlaybackUser("unknown");
@@ -31,9 +31,9 @@ test("disconnecting an account closes only its playback event streams", () => {
     offerId: "offer",
     state: "offered",
     sourcePlayerId: "player",
-  } satisfies Parameters<typeof publishPlaybackEvent>[1];
-  publishPlaybackEvent("member", event);
-  publishPlaybackEvent("owner", event);
+  } satisfies Parameters<typeof publishPlaybackEvent>[0]["event"];
+  publishPlaybackEvent({ userId: "member", event });
+  publishPlaybackEvent({ userId: "owner", event });
 
   expect(closed).toEqual(["member"]);
   expect(received).toEqual(["owner"]);
@@ -43,13 +43,13 @@ test("disconnecting an account closes only its playback event streams", () => {
 test("a password change closes the other sessions of the account and keeps the current one", () => {
   const closed: Array<string> = [];
   const subscribe = (input: { readonly userId: string; readonly sessionId: string }) =>
-    subscribePlaybackEvents(
-      input.userId,
-      input.sessionId,
-      `${input.sessionId}-player`,
-      () => undefined,
-      () => closed.push(`${input.userId}/${input.sessionId}`),
-    );
+    subscribePlaybackEvents({
+      userId: input.userId,
+      sessionId: input.sessionId,
+      playerId: `${input.sessionId}-player`,
+      send: () => undefined,
+      close: () => closed.push(`${input.userId}/${input.sessionId}`),
+    });
   const unsubscribeCurrent = subscribe({ userId: "lea", sessionId: "current" });
   subscribe({ userId: "lea", sessionId: "stolen" });
   const unsubscribeOwner = subscribe({ userId: "owner", sessionId: "owner-session" });

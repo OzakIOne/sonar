@@ -44,12 +44,16 @@ const createShareRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       const session = yield* requireUser(request, config);
-      yield* requireCsrf(request, config, session.token);
+      yield* requireCsrf({ request, config, token: session.token });
       const raw = yield* request.json.pipe(
-        Effect.mapError(() => httpError(400, "invalid_json", "Invalid JSON body")),
+        Effect.mapError(() =>
+          httpError({ status: 400, code: "invalid_json", detail: "Invalid JSON body" }),
+        ),
       );
       const body = yield* Schema.decodeUnknownEffect(CreateShareBody)(raw).pipe(
-        Effect.mapError(() => httpError(422, "invalid_body", "Invalid share link payload")),
+        Effect.mapError(() =>
+          httpError({ status: 422, code: "invalid_body", detail: "Invalid share link payload" }),
+        ),
       );
       if (
         body.expiresInDays !== undefined &&
@@ -59,7 +63,11 @@ const createShareRoute = HttpRouter.add(
           body.expiresInDays > 365)
       ) {
         return yield* Effect.fail(
-          httpError(422, "invalid_body", "expiresInDays must be an integer between 1 and 365"),
+          httpError({
+            status: 422,
+            code: "invalid_body",
+            detail: "expiresInDays must be an integer between 1 and 365",
+          }),
         );
       }
       const created = yield* createShareLink({
@@ -69,7 +77,9 @@ const createShareRoute = HttpRouter.add(
         ...(body.expiresInDays === undefined ? {} : { expiresInDays: body.expiresInDays }),
       });
       if (created === null) {
-        return yield* Effect.fail(httpError(404, "not_found", "Share target not found"));
+        return yield* Effect.fail(
+          httpError({ status: 404, code: "not_found", detail: "Share target not found" }),
+        );
       }
       return yield* HttpServerResponse.json(created, { status: 201 });
     }),
@@ -84,11 +94,13 @@ const deleteShareRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       const session = yield* requireUser(request, config);
-      yield* requireCsrf(request, config, session.token);
+      yield* requireCsrf({ request, config, token: session.token });
       const { shareId } = yield* shareIdPath;
       const deleted = yield* deleteShareLink({ userId: session.user.id, shareId });
       if (!deleted) {
-        return yield* Effect.fail(httpError(404, "not_found", "Unknown share link"));
+        return yield* Effect.fail(
+          httpError({ status: 404, code: "not_found", detail: "Unknown share link" }),
+        );
       }
       return HttpServerResponse.empty({ status: 204 });
     }),
@@ -103,7 +115,9 @@ const getPublicShareRoute = HttpRouter.add(
       const { token } = yield* tokenPath;
       const resolved = yield* resolvePublicShare(token);
       if (resolved === null) {
-        return yield* Effect.fail(httpError(404, "not_found", "Unknown or expired share link"));
+        return yield* Effect.fail(
+          httpError({ status: 404, code: "not_found", detail: "Unknown or expired share link" }),
+        );
       }
       return yield* HttpServerResponse.json(resolved);
     }),

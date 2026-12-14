@@ -41,7 +41,7 @@ const toFolder = (row: FolderRow): PlaylistFolder => ({
 });
 
 export const playlistFolderNotFound = () =>
-  httpError(404, "playlist_folder_not_found", "Unknown playlist folder");
+  httpError({ status: 404, code: "playlist_folder_not_found", detail: "Unknown playlist folder" });
 
 export const getFolder = Effect.fn("PlaylistFolders.get")(function* (input: {
   readonly ownerId: string;
@@ -99,7 +99,9 @@ export const createFolder = Effect.fn("PlaylistFolders.create")(function* (input
       ${timestamp}, ${timestamp}`;
   const created = yield* getFolder({ ownerId: input.ownerId, folderId: id });
   if (Option.isNone(created)) {
-    return yield* Effect.fail(httpError(500, "internal_error", "Playlist folder not created"));
+    return yield* Effect.fail(
+      httpError({ status: 500, code: "internal_error", detail: "Playlist folder not created" }),
+    );
   }
   return created.value;
 });

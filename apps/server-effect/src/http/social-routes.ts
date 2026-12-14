@@ -19,7 +19,7 @@ const SocialRecipient = Schema.Struct({
   recipientUsername: Schema.String.check(Schema.isBetweenLength(1, 64)),
 });
 
-const notFound = () => httpError(404, "not_found", "Not found");
+const notFound = () => httpError({ status: 404, code: "not_found", detail: "Not found" });
 
 const toProblem = (
   error: SocialNotFound | SocialForbidden | RoomQueueConflict | RoomQueueRejected,
@@ -28,11 +28,15 @@ const toProblem = (
     case "SocialNotFound":
       return notFound();
     case "SocialForbidden":
-      return httpError(403, "forbidden", "Only the host can claim the next entry");
+      return httpError({
+        status: 403,
+        code: "forbidden",
+        detail: "Only the host can claim the next entry",
+      });
     case "RoomQueueConflict":
-      return httpError(409, error.reason, "Queue edit not applied");
+      return httpError({ status: 409, code: error.reason, detail: "Queue edit not applied" });
     case "RoomQueueRejected":
-      return httpError(422, error.reason, "Queue edit rejected");
+      return httpError({ status: 422, code: error.reason, detail: "Queue edit rejected" });
   }
 };
 
@@ -41,7 +45,11 @@ const privateRoute = <E, R>(effect: Effect.Effect<HttpServerResponse.HttpServerR
     effect.pipe(
       Effect.catchDefect((defect) =>
         Effect.logError(defect).pipe(
-          Effect.andThen(Effect.fail(httpError(500, "internal_error", "Unexpected server error"))),
+          Effect.andThen(
+            Effect.fail(
+              httpError({ status: 500, code: "internal_error", detail: "Unexpected server error" }),
+            ),
+          ),
         ),
       ),
     ),
@@ -62,7 +70,7 @@ const authenticatedMutation = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const config = yield* ServerConfig;
   const session = yield* requireUser(request, config);
-  yield* requireCsrf(request, config, session.token);
+  yield* requireCsrf({ request, config, token: session.token });
   return { request, userId: session.user.id };
 });
 
@@ -89,7 +97,9 @@ const decodeBody = <S extends Schema.Decoder<unknown, never>>(
 ) =>
   request.json.pipe(
     Effect.flatMap((raw) => Schema.decodeUnknownEffect(schema, { onExcessProperty: "error" })(raw)),
-    Effect.mapError(() => httpError(400, "invalid_request", "Invalid request body")),
+    Effect.mapError(() =>
+      httpError({ status: 400, code: "invalid_request", detail: "Invalid request body" }),
+    ),
   );
 
 const pageOf = (request: HttpServerRequest.HttpServerRequest) =>
@@ -156,7 +166,11 @@ const mutateRoomRoute = HttpRouter.add(
         caller.request.headers["idempotency-key"],
       ).pipe(
         Effect.mapError(() =>
-          httpError(400, "invalid_request", "Idempotency-Key must be a lowercase UUIDv4"),
+          httpError({
+            status: 400,
+            code: "invalid_request",
+            detail: "Idempotency-Key must be a lowercase UUIDv4",
+          }),
         ),
       );
       const rooms = yield* SocialRooms;

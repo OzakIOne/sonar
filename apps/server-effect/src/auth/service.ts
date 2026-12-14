@@ -39,14 +39,26 @@ export const validatePassword = (
   password: string,
 ): Effect.Effect<void, ReturnType<typeof httpError>> =>
   password.length < 1 || password.length > 256
-    ? Effect.fail(httpError(422, "invalid_body", "password must be 1-256 characters"))
+    ? Effect.fail(
+        httpError({
+          status: 422,
+          code: "invalid_body",
+          detail: "password must be 1-256 characters",
+        }),
+      )
     : Effect.void;
 
 export const validateDisplayName = (
   displayName: string,
 ): Effect.Effect<void, ReturnType<typeof httpError>> =>
   displayName.length < 1 || displayName.length > 128
-    ? Effect.fail(httpError(422, "invalid_body", "displayName must be 1-128 characters"))
+    ? Effect.fail(
+        httpError({
+          status: 422,
+          code: "invalid_body",
+          detail: "displayName must be 1-128 characters",
+        }),
+      )
     : Effect.void;
 
 export const validateCredentials = (
@@ -54,11 +66,17 @@ export const validateCredentials = (
   password: string,
 ): Effect.Effect<void, ReturnType<typeof httpError>> => {
   if (username.length < 1 || username.length > 64) {
-    return Effect.fail(httpError(422, "invalid_body", "username must be 1-64 characters"));
+    return Effect.fail(
+      httpError({ status: 422, code: "invalid_body", detail: "username must be 1-64 characters" }),
+    );
   }
   if (username.trim() !== username) {
     return Effect.fail(
-      httpError(422, "invalid_body", "username must not start or end with whitespace"),
+      httpError({
+        status: 422,
+        code: "invalid_body",
+        detail: "username must not start or end with whitespace",
+      }),
     );
   }
   return validatePassword(password);
@@ -106,12 +124,16 @@ export const requireSession = Effect.fn("Auth.requireSession")(function* (
   token: string | undefined,
 ) {
   if (token === undefined) {
-    return yield* Effect.fail(httpError(401, "unauthenticated", "Session cookie required"));
+    return yield* Effect.fail(
+      httpError({ status: 401, code: "unauthenticated", detail: "Session cookie required" }),
+    );
   }
   const tokenHash = hashToken(token);
   const found = yield* sessions.findSessionWithUser(tokenHash, nowIso());
   if (Option.isNone(found)) {
-    return yield* Effect.fail(httpError(401, "unauthenticated", "Session expired or unknown"));
+    return yield* Effect.fail(
+      httpError({ status: 401, code: "unauthenticated", detail: "Session expired or unknown" }),
+    );
   }
   return { user: found.value.user, session: found.value.session, token };
 });
@@ -125,7 +147,9 @@ export const setupAccount = Effect.fn("Auth.setupAccount")(function* (input: {
 }) {
   const total = yield* users.countUsers;
   if (total > 0) {
-    return yield* Effect.fail(httpError(409, "already_setup", "Owner account already exists"));
+    return yield* Effect.fail(
+      httpError({ status: 409, code: "already_setup", detail: "Owner account already exists" }),
+    );
   }
   yield* validateCredentials(input.username, input.password);
   const passwordHash = yield* hashPassword(input.password);
@@ -142,7 +166,9 @@ export const setupAccount = Effect.fn("Auth.setupAccount")(function* (input: {
   const session = yield* openSession({ userId: id, userAgent: input.userAgent, ip: input.ip });
   const record = yield* users.findUserById(id);
   if (Option.isNone(record)) {
-    return yield* Effect.fail(httpError(500, "internal_error", "User vanished after creation"));
+    return yield* Effect.fail(
+      httpError({ status: 500, code: "internal_error", detail: "User vanished after creation" }),
+    );
   }
   return { user: toPublicUser(record.value), token: session.token };
 });
@@ -179,7 +205,11 @@ export const loginAccount = Effect.fn("Auth.loginAccount")(function* (input: {
     );
   if (Option.isNone(record)) {
     return yield* Effect.fail(
-      httpError(401, "invalid_credentials", "Invalid username or password"),
+      httpError({
+        status: 401,
+        code: "invalid_credentials",
+        detail: "Invalid username or password",
+      }),
     );
   }
   const verifiedHash = record.value.password_hash;
@@ -189,7 +219,11 @@ export const loginAccount = Effect.fn("Auth.loginAccount")(function* (input: {
       const current = yield* users.findUserById(record.value.id);
       if (Option.isNone(current) || current.value.password_hash !== verifiedHash) {
         return yield* Effect.fail(
-          httpError(401, "invalid_credentials", "Invalid username or password"),
+          httpError({
+            status: 401,
+            code: "invalid_credentials",
+            detail: "Invalid username or password",
+          }),
         );
       }
       yield* users.updateLastSeen(record.value.id, nowIso());
@@ -231,7 +265,11 @@ const newPasswordHash = Effect.fn("Auth.newPasswordHash")(function* (input: {
   if (input.newPassword === undefined) return undefined;
   if (input.currentPassword === undefined) {
     return yield* Effect.fail(
-      httpError(422, "invalid_body", "currentPassword is required to change the password"),
+      httpError({
+        status: 422,
+        code: "invalid_body",
+        detail: "currentPassword is required to change the password",
+      }),
     );
   }
   yield* validatePassword(input.newPassword);
@@ -255,7 +293,13 @@ const newPasswordHash = Effect.fn("Auth.newPasswordHash")(function* (input: {
       ),
     );
   if (Option.isNone(valid)) {
-    return yield* Effect.fail(httpError(401, "invalid_credentials", "Current password is invalid"));
+    return yield* Effect.fail(
+      httpError({
+        status: 401,
+        code: "invalid_credentials",
+        detail: "Current password is invalid",
+      }),
+    );
   }
   return yield* hashPassword(input.newPassword);
 });
@@ -297,7 +341,9 @@ export const changeProfile = Effect.fn("Auth.changeProfile")(function* (input: {
   }
   const record = yield* users.findUserById(userId);
   if (Option.isNone(record)) {
-    return yield* Effect.fail(httpError(500, "internal_error", "User vanished after update"));
+    return yield* Effect.fail(
+      httpError({ status: 500, code: "internal_error", detail: "User vanished after update" }),
+    );
   }
   return toPublicUser(record.value);
 });

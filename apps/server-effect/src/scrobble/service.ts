@@ -76,7 +76,9 @@ export const updateScrobblingSettings = (input: {
   Effect.gen(function* () {
     if (input.listenbrainzToken !== null && input.listenbrainzToken !== undefined) {
       if (input.listenbrainzToken.trim().length === 0) {
-        return yield* Effect.fail(httpError(422, "invalid_body", "Token must not be empty"));
+        return yield* Effect.fail(
+          httpError({ status: 422, code: "invalid_body", detail: "Token must not be empty" }),
+        );
       }
       yield* scrobbles.writeSettings(input.userId, {
         lastfm: input.enabled,
@@ -116,7 +118,9 @@ export const recordScrobble = (input: {
   Effect.gen(function* () {
     const track = yield* scrobbles.getTrackInfo(input.trackId);
     if (track._tag === "None") {
-      return yield* Effect.fail(httpError(404, "track_not_found", "Unknown track"));
+      return yield* Effect.fail(
+        httpError({ status: 404, code: "track_not_found", detail: "Unknown track" }),
+      );
     }
     const threshold = Math.min(240_000, Math.floor(track.value.durationMs / 2));
     const play = yield* scrobbles.insertPlay({
@@ -128,7 +132,11 @@ export const recordScrobble = (input: {
     });
     if (input.durationPlayedMs < threshold) {
       return yield* Effect.fail(
-        httpError(422, "below_threshold", "Play did not reach the scrobble threshold"),
+        httpError({
+          status: 422,
+          code: "below_threshold",
+          detail: "Play did not reach the scrobble threshold",
+        }),
       );
     }
     const settings = yield* scrobbles.readSettings(input.userId);
@@ -204,7 +212,11 @@ export const lastfmAuthorizeUrl = (input: {
     const { apiKey, sharedSecret } = input;
     if (apiKey === undefined || sharedSecret === undefined) {
       return yield* Effect.fail(
-        httpError(503, "lastfm_not_configured", "Last.fm API keys are missing"),
+        httpError({
+          status: 503,
+          code: "lastfm_not_configured",
+          detail: "Last.fm API keys are missing",
+        }),
       );
     }
     const body = yield* lastfmCall({
@@ -213,11 +225,21 @@ export const lastfmAuthorizeUrl = (input: {
       sharedSecret,
       schema: LastfmTokenPayload,
     }).pipe(
-      Effect.mapError(() => httpError(502, "lastfm_unavailable", "Last.fm did not return a token")),
+      Effect.mapError(() =>
+        httpError({
+          status: 502,
+          code: "lastfm_unavailable",
+          detail: "Last.fm did not return a token",
+        }),
+      ),
     );
     if (body.token.length === 0) {
       return yield* Effect.fail(
-        httpError(502, "lastfm_unavailable", "Last.fm returned an empty token"),
+        httpError({
+          status: 502,
+          code: "lastfm_unavailable",
+          detail: "Last.fm returned an empty token",
+        }),
       );
     }
     return { url: `https://www.last.fm/api/auth/?api_key=${apiKey}&token=${body.token}` };
@@ -234,7 +256,11 @@ export const lastfmFinish = (input: {
     const { apiKey, sharedSecret } = input;
     if (apiKey === undefined || sharedSecret === undefined) {
       return yield* Effect.fail(
-        httpError(503, "lastfm_not_configured", "Last.fm API keys are missing"),
+        httpError({
+          status: 503,
+          code: "lastfm_not_configured",
+          detail: "Last.fm API keys are missing",
+        }),
       );
     }
     const body = yield* lastfmCall({
@@ -244,12 +270,20 @@ export const lastfmFinish = (input: {
       schema: LastfmSessionPayload,
     }).pipe(
       Effect.mapError(() =>
-        httpError(502, "lastfm_unavailable", "Last.fm session exchange failed"),
+        httpError({
+          status: 502,
+          code: "lastfm_unavailable",
+          detail: "Last.fm session exchange failed",
+        }),
       ),
     );
     if (body.session.key.length === 0) {
       return yield* Effect.fail(
-        httpError(502, "lastfm_unavailable", "Last.fm returned no session"),
+        httpError({
+          status: 502,
+          code: "lastfm_unavailable",
+          detail: "Last.fm returned no session",
+        }),
       );
     }
     yield* scrobbles.writeSettings(input.userId, {

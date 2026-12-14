@@ -55,33 +55,42 @@ const cookieOptions = (config: ServerConfigShape) => {
   };
 };
 
-const withSession = (
-  response: HttpServerResponse.HttpServerResponse,
-  config: ServerConfigShape,
-  token: string,
-) =>
+const withSession = (input: {
+  readonly response: HttpServerResponse.HttpServerResponse;
+  readonly config: ServerConfigShape;
+  readonly token: string;
+}) =>
   Effect.gen(function* () {
-    const csrfToken = deriveCsrfToken(config.secret, token);
-    const base = cookieOptions(config);
+    const csrfToken = deriveCsrfToken(input.config.secret, input.token);
+    const base = cookieOptions(input.config);
     const withSessionCookie = yield* HttpServerResponse.setCookie(
-      response,
-      config.sessionCookie,
-      token,
+      input.response,
+      input.config.sessionCookie,
+      input.token,
       {
         httpOnly: true,
         ...base,
-        maxAge: Duration.millis(config.sessionTtlMs),
+        maxAge: Duration.millis(input.config.sessionTtlMs),
       },
     );
-    return yield* HttpServerResponse.setCookie(withSessionCookie, config.csrfCookie, csrfToken, {
-      httpOnly: false,
-      ...base,
-    });
+    return yield* HttpServerResponse.setCookie(
+      withSessionCookie,
+      input.config.csrfCookie,
+      csrfToken,
+      {
+        httpOnly: false,
+        ...base,
+      },
+    );
   });
 
-const meResponse = (user: PublicUser, token: string, config: ServerConfigShape) => ({
-  user,
-  csrfToken: deriveCsrfToken(config.secret, token),
+const meResponse = (input: {
+  readonly user: PublicUser;
+  readonly token: string;
+  readonly config: ServerConfigShape;
+}) => ({
+  user: input.user,
+  csrfToken: deriveCsrfToken(input.config.secret, input.token),
 });
 
 export const statusRoute = HttpRouter.add(
@@ -103,10 +112,18 @@ export const setupRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       const payload = yield* request.json.pipe(
-        Effect.mapError(() => httpError(400, "invalid_body", "Body must be valid JSON")),
+        Effect.mapError(() =>
+          httpError({ status: 400, code: "invalid_body", detail: "Body must be valid JSON" }),
+        ),
       );
       const body = yield* Schema.decodeUnknownEffect(SetupRequest)(payload).pipe(
-        Effect.mapError(() => httpError(422, "invalid_body", "username and password are required")),
+        Effect.mapError(() =>
+          httpError({
+            status: 422,
+            code: "invalid_body",
+            detail: "username and password are required",
+          }),
+        ),
       );
       const result = yield* setupAccount({
         username: body.username,
@@ -116,10 +133,10 @@ export const setupRoute = HttpRouter.add(
         ip: Option.getOrNull(request.remoteAddress),
       });
       const response = HttpServerResponse.jsonUnsafe(
-        meResponse(result.user, result.token, config),
+        meResponse({ user: result.user, token: result.token, config }),
         { status: 201 },
       );
-      return yield* withSession(response, config, result.token);
+      return yield* withSession({ response, config, token: result.token });
     }),
   ),
 );
@@ -132,10 +149,18 @@ export const loginRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       const payload = yield* request.json.pipe(
-        Effect.mapError(() => httpError(400, "invalid_body", "Body must be valid JSON")),
+        Effect.mapError(() =>
+          httpError({ status: 400, code: "invalid_body", detail: "Body must be valid JSON" }),
+        ),
       );
       const body = yield* Schema.decodeUnknownEffect(LoginRequest)(payload).pipe(
-        Effect.mapError(() => httpError(422, "invalid_body", "username and password are required")),
+        Effect.mapError(() =>
+          httpError({
+            status: 422,
+            code: "invalid_body",
+            detail: "username and password are required",
+          }),
+        ),
       );
       const result = yield* loginAccount({
         username: body.username,
@@ -143,8 +168,10 @@ export const loginRoute = HttpRouter.add(
         userAgent: request.headers["user-agent"] ?? null,
         ip: Option.getOrNull(request.remoteAddress),
       });
-      const response = HttpServerResponse.jsonUnsafe(meResponse(result.user, result.token, config));
-      return yield* withSession(response, config, result.token);
+      const response = HttpServerResponse.jsonUnsafe(
+        meResponse({ user: result.user, token: result.token, config }),
+      );
+      return yield* withSession({ response, config, token: result.token });
     }),
   ),
 );
@@ -158,10 +185,12 @@ export const meRoute = HttpRouter.add(
       const config = yield* ServerConfig;
       const token = sessionToken(request, config);
       if (token === undefined) {
-        return yield* Effect.fail(httpError(401, "unauthenticated", "Session cookie required"));
+        return yield* Effect.fail(
+          httpError({ status: 401, code: "unauthenticated", detail: "Session cookie required" }),
+        );
       }
       const user = yield* readMe(token);
-      return yield* HttpServerResponse.json(meResponse(user, token, config));
+      return yield* HttpServerResponse.json(meResponse({ user, token, config }));
     }),
   ),
 );
@@ -175,15 +204,21 @@ export const updateMeRoute = HttpRouter.add(
       const config = yield* ServerConfig;
       const token = sessionToken(request, config);
       if (token === undefined) {
-        return yield* Effect.fail(httpError(401, "unauthenticated", "Session cookie required"));
+        return yield* Effect.fail(
+          httpError({ status: 401, code: "unauthenticated", detail: "Session cookie required" }),
+        );
       }
       yield* requireSession(token);
-      yield* requireCsrf(request, config, token);
+      yield* requireCsrf({ request, config, token });
       const payload = yield* request.json.pipe(
-        Effect.mapError(() => httpError(400, "invalid_body", "Body must be valid JSON")),
+        Effect.mapError(() =>
+          httpError({ status: 400, code: "invalid_body", detail: "Body must be valid JSON" }),
+        ),
       );
       const body = yield* Schema.decodeUnknownEffect(UpdateMeRequest)(payload).pipe(
-        Effect.mapError(() => httpError(422, "invalid_body", "Invalid profile update")),
+        Effect.mapError(() =>
+          httpError({ status: 422, code: "invalid_body", detail: "Invalid profile update" }),
+        ),
       );
       const user = yield* changeProfile({
         token,
@@ -192,7 +227,7 @@ export const updateMeRoute = HttpRouter.add(
         currentPassword: body.currentPassword,
         newPassword: body.newPassword,
       });
-      return yield* HttpServerResponse.json(meResponse(user, token, config));
+      return yield* HttpServerResponse.json(meResponse({ user, token, config }));
     }),
   ),
 );
@@ -226,10 +261,14 @@ const readBody = <S extends Schema.Decoder<unknown, never>>(
 ) =>
   Effect.gen(function* () {
     const payload = yield* request.json.pipe(
-      Effect.mapError(() => httpError(400, "invalid_body", "Body must be valid JSON")),
+      Effect.mapError(() =>
+        httpError({ status: 400, code: "invalid_body", detail: "Body must be valid JSON" }),
+      ),
     );
     return yield* Schema.decodeUnknownEffect(schema)(payload, { onExcessProperty: "error" }).pipe(
-      Effect.mapError(() => httpError(422, "invalid_body", "Invalid account payload")),
+      Effect.mapError(() =>
+        httpError({ status: 422, code: "invalid_body", detail: "Invalid account payload" }),
+      ),
     );
   });
 
@@ -290,10 +329,12 @@ export const logoutRoute = HttpRouter.add(
       const config = yield* ServerConfig;
       const token = sessionToken(request, config);
       if (token === undefined) {
-        return yield* Effect.fail(httpError(401, "unauthenticated", "Session cookie required"));
+        return yield* Effect.fail(
+          httpError({ status: 401, code: "unauthenticated", detail: "Session cookie required" }),
+        );
       }
       yield* requireSession(token);
-      yield* requireCsrf(request, config, token);
+      yield* requireCsrf({ request, config, token });
       yield* logoutSession(token);
       return yield* HttpServerResponse.expireCookie(
         HttpServerResponse.empty({ status: 204 }),

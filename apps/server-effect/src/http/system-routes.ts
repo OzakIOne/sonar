@@ -24,14 +24,23 @@ const findContractPath = (configured: string | undefined): string => {
 
 const readContractUncached = Effect.fn("System.readContract")(function* (path: string) {
   const fs = yield* FileSystem.FileSystem;
-  const text = yield* fs
-    .readFileString(path)
-    .pipe(
-      Effect.mapError(() => httpError(500, "internal_error", "Cannot read the frozen contract")),
-    );
+  const text = yield* fs.readFileString(path).pipe(
+    Effect.mapError(() =>
+      httpError({
+        status: 500,
+        code: "internal_error",
+        detail: "Cannot read the frozen contract",
+      }),
+    ),
+  );
   return yield* Effect.try({
     try: () => parse(text) as unknown,
-    catch: () => httpError(500, "internal_error", "Cannot parse the frozen contract"),
+    catch: () =>
+      httpError({
+        status: 500,
+        code: "internal_error",
+        detail: "Cannot parse the frozen contract",
+      }),
   });
 });
 

@@ -185,18 +185,20 @@ const normalize = (value: string): string =>
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 
-export const sortClause = (
-  table: Record<string, string>,
-  sort: string | undefined,
-  fallback: string,
-  uniqueColumn: string,
-) => {
-  const key = sort ?? fallback;
-  const clause = Object.hasOwn(table, key) ? table[key] : undefined;
+export const sortClause = (input: {
+  readonly table: Record<string, string>;
+  readonly sort: string | undefined;
+  readonly fallback: string;
+  readonly uniqueColumn: string;
+}) => {
+  const key = input.sort ?? input.fallback;
+  const clause = Object.hasOwn(input.table, key) ? input.table[key] : undefined;
   if (clause === undefined) {
-    return Effect.fail(httpError(422, "invalid_sort", `Unknown sort value: ${key}`));
+    return Effect.fail(
+      httpError({ status: 422, code: "invalid_sort", detail: `Unknown sort value: ${key}` }),
+    );
   }
-  return Effect.succeed({ key, clause: withTieBreak(clause, uniqueColumn) });
+  return Effect.succeed({ key, clause: withTieBreak(clause, input.uniqueColumn) });
 };
 
 const toArtist = (row: ArtistRow): ArtistDto => ({
@@ -225,39 +227,39 @@ const toAlbum = (row: AlbumRow, artists: ReadonlyArray<ArtistRefDto>): AlbumDto 
   artists,
 });
 
-const toTrack = (
-  row: TrackRow,
-  artists: ReadonlyArray<ArtistRefDto>,
-  tags: ReadonlyArray<AssertionView>,
-  version: string | null,
-): TrackDto => ({
-  id: row.id,
-  title: row.title,
-  albumId: row.album_id,
-  albumTitle: row.album_title,
-  coverId: row.cover_id,
-  artists,
-  trackNo: row.track_no,
-  discNo: row.disc_no,
-  durationMs: row.duration_ms,
-  addedAt: row.added_at,
-  releaseDate: row.release_date,
-  isrc: row.isrc,
-  mbid: row.mbid,
-  path: row.path,
-  format: row.format,
-  bitRate: row.bit_rate,
-  sampleRate: row.sample_rate,
-  channels: row.channels,
-  loudnessLufs: row.loudness_lufs,
-  loudnessPeakDb: row.loudness_peak_db,
-  sizeBytes: row.size_bytes ?? 0,
-  explicit: row.explicit === 1,
-  favorite: row.favorite === 1,
-  playCount: row.play_count,
-  lastPlayedAt: row.last_played_at,
-  tags,
-  version: version ?? row.version,
+const toTrack = (input: {
+  readonly row: TrackRow;
+  readonly artists: ReadonlyArray<ArtistRefDto>;
+  readonly tags: ReadonlyArray<AssertionView>;
+  readonly version: string | null;
+}): TrackDto => ({
+  id: input.row.id,
+  title: input.row.title,
+  albumId: input.row.album_id,
+  albumTitle: input.row.album_title,
+  coverId: input.row.cover_id,
+  artists: input.artists,
+  trackNo: input.row.track_no,
+  discNo: input.row.disc_no,
+  durationMs: input.row.duration_ms,
+  addedAt: input.row.added_at,
+  releaseDate: input.row.release_date,
+  isrc: input.row.isrc,
+  mbid: input.row.mbid,
+  path: input.row.path,
+  format: input.row.format,
+  bitRate: input.row.bit_rate,
+  sampleRate: input.row.sample_rate,
+  channels: input.row.channels,
+  loudnessLufs: input.row.loudness_lufs,
+  loudnessPeakDb: input.row.loudness_peak_db,
+  sizeBytes: input.row.size_bytes ?? 0,
+  explicit: input.row.explicit === 1,
+  favorite: input.row.favorite === 1,
+  playCount: input.row.play_count,
+  lastPlayedAt: input.row.last_played_at,
+  tags: input.tags,
+  version: input.version ?? input.row.version,
 });
 
 const artistsForAlbums = (albumIds: ReadonlyArray<string>) =>
@@ -373,7 +375,12 @@ export const listArtists = (input: {
 }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const { key, clause } = yield* sortClause(ARTIST_SORTS, input.sort, "name", "a.id");
+    const { key, clause } = yield* sortClause({
+      table: ARTIST_SORTS,
+      sort: input.sort,
+      fallback: "name",
+      uniqueColumn: "a.id",
+    });
     const needsCountsForSort =
       key === "trackCount" ||
       key === "-trackCount" ||
@@ -461,7 +468,9 @@ export const getArtist = (artistId: string) =>
       FROM artists a WHERE a.id = ${artistId}`;
     const row = rows[0];
     if (row === undefined) {
-      return yield* Effect.fail(httpError(404, "artist_not_found", "Unknown artist"));
+      return yield* Effect.fail(
+        httpError({ status: 404, code: "artist_not_found", detail: "Unknown artist" }),
+      );
     }
     return toArtist(row);
   });
@@ -477,7 +486,12 @@ export const listAlbums = (input: {
 }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const { key, clause } = yield* sortClause(ALBUM_SORTS, input.sort, "-addedAt", "al.id");
+    const { key, clause } = yield* sortClause({
+      table: ALBUM_SORTS,
+      sort: input.sort,
+      fallback: "-addedAt",
+      uniqueColumn: "al.id",
+    });
     const needsDurationForSort = key === "durationMs" || key === "-durationMs";
     const conditions: Array<string> = [];
     const params: Array<unknown> = [];
@@ -603,7 +617,9 @@ export const getAlbum = (albumId: string, userId: string) =>
   Effect.gen(function* () {
     const row = yield* loadAlbum(albumId);
     if (row === undefined) {
-      return yield* Effect.fail(httpError(404, "album_not_found", "Unknown album"));
+      return yield* Effect.fail(
+        httpError({ status: 404, code: "album_not_found", detail: "Unknown album" }),
+      );
     }
     const artists = yield* artistsForAlbums([row.id]);
     const tracks = yield* queryTracks({
@@ -637,7 +653,12 @@ const queryTracks = (input: {
     const sorting =
       input.albumOrder === true
         ? { key: "albumOrder", clause: withTieBreak("t.disc_no ASC, t.track_no ASC", "t.id") }
-        : yield* sortClause(TRACK_SORTS, input.sort, "-addedAt", "t.id");
+        : yield* sortClause({
+            table: TRACK_SORTS,
+            sort: input.sort,
+            fallback: "-addedAt",
+            uniqueColumn: "t.id",
+          });
     const { clause } = sorting;
     const fts = input.q === undefined ? null : ftsQuery(input.q) || null;
     if (input.q !== undefined && fts === null) {
@@ -708,7 +729,12 @@ const queryTracks = (input: {
     return {
       items: rows.map((row) => {
         const trackTags = effectiveTags.get(row.id) ?? [];
-        return toTrack(row, artists.get(row.id) ?? [], trackTags, effectiveVersionOf(trackTags));
+        return toTrack({
+          row,
+          artists: artists.get(row.id) ?? [],
+          tags: trackTags,
+          version: effectiveVersionOf(trackTags),
+        });
       }),
       total: totalCount,
       limit: input.limit,
@@ -732,7 +758,9 @@ export const getTrack = (trackId: string, userId: string) =>
     const items = yield* tracksByIds([trackId], userId);
     const found = items[0];
     if (found === undefined) {
-      return yield* Effect.fail(httpError(404, "track_not_found", "Unknown track"));
+      return yield* Effect.fail(
+        httpError({ status: 404, code: "track_not_found", detail: "Unknown track" }),
+      );
     }
     return found;
   });
@@ -849,12 +877,12 @@ export const tracksByIds = (ids: ReadonlyArray<string>, userId: string) =>
     const byId = new Map(
       rows.map((row) => [
         row.id,
-        toTrack(
+        toTrack({
           row,
-          artists.get(row.id) ?? [],
-          effectiveTags.get(row.id) ?? [],
-          effectiveVersionOf(effectiveTags.get(row.id) ?? []),
-        ),
+          artists: artists.get(row.id) ?? [],
+          tags: effectiveTags.get(row.id) ?? [],
+          version: effectiveVersionOf(effectiveTags.get(row.id) ?? []),
+        }),
       ]),
     );
     return ids.flatMap((id) => {

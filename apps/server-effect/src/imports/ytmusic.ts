@@ -40,7 +40,11 @@ const parseDocument = (text: string) =>
   Effect.gen(function* () {
     const raw = yield* decodeDocumentRaw(text).pipe(
       Effect.mapError(() =>
-        httpError(422, "invalid_import_format", "Export must be valid JSON with a playlists array"),
+        httpError({
+          status: 422,
+          code: "invalid_import_format",
+          detail: "Export must be valid JSON with a playlists array",
+        }),
       ),
     );
     const playlists: ExportPlaylist[] = [];
@@ -131,7 +135,12 @@ export const runYtmusicImport = (input: {
       yield* imports.updateImport(input.importId, { status: "running" });
       const text = yield* Effect.tryPromise({
         try: () => readFile(input.path, "utf8"),
-        catch: () => httpError(422, "import_source_missing", "Import file is not readable"),
+        catch: () =>
+          httpError({
+            status: 422,
+            code: "import_source_missing",
+            detail: "Import file is not readable",
+          }),
       });
       const playlists = yield* parseDocument(text);
       const legacyTag = yield* findOrCreateCustomTag({
@@ -207,7 +216,9 @@ export const runYtmusicImport = (input: {
     const result = yield* Effect.result(run);
     if (result._tag === "Failure") {
       yield* imports.updateImport(input.importId, { status: "failed" });
-      return yield* Effect.fail(httpError(422, "import_failed", "YouTube Music import failed"));
+      return yield* Effect.fail(
+        httpError({ status: 422, code: "import_failed", detail: "YouTube Music import failed" }),
+      );
     }
     return result.success;
   });

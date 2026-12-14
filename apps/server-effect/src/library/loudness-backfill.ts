@@ -93,10 +93,15 @@ export const backfillLoudness = Effect.fn("Library.backfillLoudness")(function* 
   };
 
   if (result._tag === "Failure") {
-    yield* library.finishJob(jobId, "failed", summary, "loudness_backfill_failed");
+    yield* library.finishJob({
+      id: jobId,
+      state: "failed",
+      result: summary,
+      errorCode: "loudness_backfill_failed",
+    });
     return yield* Effect.fail(result.failure);
   }
 
-  yield* library.finishJob(jobId, "succeeded", summary, null);
+  yield* library.finishJob({ id: jobId, state: "succeeded", result: summary, errorCode: null });
   return summary;
 });

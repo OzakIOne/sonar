@@ -19,7 +19,9 @@ export const requireUser = (
   Effect.gen(function* () {
     const token = sessionToken(request, config);
     if (token === undefined) {
-      return yield* Effect.fail(httpError(401, "unauthenticated", "Session cookie required"));
+      return yield* Effect.fail(
+        httpError({ status: 401, code: "unauthenticated", detail: "Session cookie required" }),
+      );
     }
     const session = yield* requireSession(token);
     return { ...session, token };
@@ -32,22 +34,28 @@ export const requireOwner = (
   Effect.gen(function* () {
     const session = yield* requireUser(request, config);
     if (session.user.role !== "owner") {
-      return yield* Effect.fail(httpError(403, "forbidden", "Owner only"));
+      return yield* Effect.fail(
+        httpError({ status: 403, code: "forbidden", detail: "Owner only" }),
+      );
     }
     return session;
   });
 
-export const requireCsrf = (
-  request: HttpServerRequest.HttpServerRequest,
-  config: ServerConfigShape,
-  token: string,
-) =>
+export const requireCsrf = (input: {
+  readonly request: HttpServerRequest.HttpServerRequest;
+  readonly config: ServerConfigShape;
+  readonly token: string;
+}) =>
   Effect.gen(function* () {
-    const expected = deriveCsrfToken(config.secret, token);
-    const received = request.headers[config.csrfHeader];
+    const expected = deriveCsrfToken(input.config.secret, input.token);
+    const received = input.request.headers[input.config.csrfHeader];
     if (!csrfMatches(expected, received)) {
       return yield* Effect.fail(
-        httpError(403, "csrf_missing", "X-Sonar-CSRF header is missing or invalid"),
+        httpError({
+          status: 403,
+          code: "csrf_missing",
+          detail: "X-Sonar-CSRF header is missing or invalid",
+        }),
       );
     }
   });
@@ -58,7 +66,7 @@ export const requireOwnerSession = (
 ) =>
   Effect.gen(function* () {
     const session = yield* requireOwner(request, config);
-    yield* requireCsrf(request, config, session.token);
+    yield* requireCsrf({ request, config, token: session.token });
     return session;
   });
 
@@ -91,6 +99,6 @@ export const requireOwnerMutation = (
       return { kind: "api-token" } satisfies MutationActor;
     }
     const session = yield* requireOwner(request, config);
-    yield* requireCsrf(request, config, session.token);
+    yield* requireCsrf({ request, config, token: session.token });
     return { kind: "session", user: session.user, token: session.token } satisfies MutationActor;
   });

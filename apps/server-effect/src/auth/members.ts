@@ -13,11 +13,17 @@ import { validateCredentials, validateDisplayName, validatePassword } from "./se
 const requireMember = Effect.fn("Members.requireMember")(function* (userId: string) {
   const record = yield* users.findUserById(userId);
   if (Option.isNone(record)) {
-    return yield* Effect.fail(httpError(404, "user_not_found", "Unknown account"));
+    return yield* Effect.fail(
+      httpError({ status: 404, code: "user_not_found", detail: "Unknown account" }),
+    );
   }
   if (record.value.role !== "member") {
     return yield* Effect.fail(
-      httpError(409, "owner_protected", "The owner account is not managed by this route"),
+      httpError({
+        status: 409,
+        code: "owner_protected",
+        detail: "The owner account is not managed by this route",
+      }),
     );
   }
   return record.value;
@@ -26,7 +32,9 @@ const requireMember = Effect.fn("Members.requireMember")(function* (userId: stri
 const readListedUser = Effect.fn("Members.readListedUser")(function* (userId: string) {
   const listed = yield* users.findListedUser(userId);
   if (Option.isNone(listed)) {
-    return yield* Effect.fail(httpError(500, "internal_error", "Account vanished after write"));
+    return yield* Effect.fail(
+      httpError({ status: 500, code: "internal_error", detail: "Account vanished after write" }),
+    );
   }
   return listed.value;
 });
@@ -56,7 +64,9 @@ export const createMember = Effect.fn("Members.create")(function* (input: {
     createdAt: nowIso(),
   });
   if (!inserted) {
-    return yield* Effect.fail(httpError(409, "username_taken", "Username is already used"));
+    return yield* Effect.fail(
+      httpError({ status: 409, code: "username_taken", detail: "Username is already used" }),
+    );
   }
   return yield* readListedUser(id);
 });
@@ -68,7 +78,11 @@ export const updateMember = Effect.fn("Members.update")(function* (input: {
 }) {
   if (input.displayName === undefined && input.password === undefined) {
     return yield* Effect.fail(
-      httpError(422, "invalid_body", "displayName or password is required"),
+      httpError({
+        status: 422,
+        code: "invalid_body",
+        detail: "displayName or password is required",
+      }),
     );
   }
   if (input.displayName !== undefined) yield* validateDisplayName(input.displayName);

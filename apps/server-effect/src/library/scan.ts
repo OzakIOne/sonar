@@ -578,9 +578,19 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
 
     const result = yield* Effect.result(run);
     if (Result.isSuccess(result)) {
-      yield* library.finishJob(jobId, "succeeded", result.success, null);
+      yield* library.finishJob({
+        id: jobId,
+        state: "succeeded",
+        result: result.success,
+        errorCode: null,
+      });
       return result.success;
     }
-    yield* library.finishJob(jobId, "failed", { message: String(result.failure) }, "scan_failed");
+    yield* library.finishJob({
+      id: jobId,
+      state: "failed",
+      result: { message: String(result.failure) },
+      errorCode: "scan_failed",
+    });
     return yield* Effect.fail(result.failure);
   });

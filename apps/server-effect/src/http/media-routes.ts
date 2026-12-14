@@ -24,7 +24,9 @@ const requireUser = (request: HttpServerRequest.HttpServerRequest, config: Serve
   Effect.gen(function* () {
     const token = request.cookies[config.sessionCookie];
     if (token === undefined) {
-      return yield* Effect.fail(httpError(401, "unauthenticated", "Session cookie required"));
+      return yield* Effect.fail(
+        httpError({ status: 401, code: "unauthenticated", detail: "Session cookie required" }),
+      );
     }
     return yield* requireSession(token);
   });
@@ -40,7 +42,9 @@ const bitrateParam = (params: URLSearchParams) =>
     if (raw === null) return 256;
     const value = Number(raw);
     if (!Number.isInteger(value) || value < 64 || value > 320) {
-      return yield* Effect.fail(httpError(422, "invalid_format", "maxBitrate must be 64..320"));
+      return yield* Effect.fail(
+        httpError({ status: 422, code: "invalid_format", detail: "maxBitrate must be 64..320" }),
+      );
     }
     return value;
   });
@@ -57,13 +61,19 @@ const streamRoute = HttpRouter.add(
       const params = url.searchParams;
       const track = yield* media.getTrackMedia(trackIdOf(url));
       if (OptionIsNone(track)) {
-        return yield* Effect.fail(httpError(404, "track_not_found", "Unknown track"));
+        return yield* Effect.fail(
+          httpError({ status: 404, code: "track_not_found", detail: "Unknown track" }),
+        );
       }
       const t = track.value;
       const requested = params.get("format") ?? "original";
       if (requested !== "original" && requested !== "aac" && requested !== "opus") {
         return yield* Effect.fail(
-          httpError(422, "invalid_format", "format must be original, aac or opus"),
+          httpError({
+            status: 422,
+            code: "invalid_format",
+            detail: "format must be original, aac or opus",
+          }),
         );
       }
 
@@ -116,7 +126,9 @@ const downloadRoute = HttpRouter.add(
       const url = urlOf(request);
       const track = yield* media.getTrackMedia(trackIdOf(url));
       if (OptionIsNone(track)) {
-        return yield* Effect.fail(httpError(404, "track_not_found", "Unknown track"));
+        return yield* Effect.fail(
+          httpError({ status: 404, code: "track_not_found", detail: "Unknown track" }),
+        );
       }
       const t = track.value;
       return yield* serveFile({
@@ -146,18 +158,29 @@ const coverRoute = HttpRouter.add(
       const coverId = parts[parts.length - 1] ?? "";
       if (kind !== "album") {
         return yield* Effect.fail(
-          httpError(404, "cover_not_found", "Only album covers are available"),
+          httpError({
+            status: 404,
+            code: "cover_not_found",
+            detail: "Only album covers are available",
+          }),
         );
       }
       const blob = yield* media.findBlob(coverId);
       if (OptionIsNone(blob)) {
-        return yield* Effect.fail(httpError(404, "cover_not_found", "Unknown cover"));
+        return yield* Effect.fail(
+          httpError({ status: 404, code: "cover_not_found", detail: "Unknown cover" }),
+        );
       }
       const value = blob.value;
       if ((request.headers["accept"] ?? "").includes("application/json")) {
         const dimensions = yield* Effect.tryPromise({
           try: () => coverDimensions(value.path, config.ffprobePath),
-          catch: () => httpError(500, "internal_error", "Cannot read cover dimensions"),
+          catch: () =>
+            httpError({
+              status: 500,
+              code: "internal_error",
+              detail: "Cannot read cover dimensions",
+            }),
         });
         return yield* HttpServerResponse.json({
           id: value.id,

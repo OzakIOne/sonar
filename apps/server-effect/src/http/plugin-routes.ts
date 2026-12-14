@@ -48,14 +48,16 @@ export const runPluginActionRoute = HttpRouter.add(
       const config = yield* ServerConfig;
       const session = yield* requireUser(request, config);
       const token = sessionToken(request, config) ?? "";
-      yield* requireCsrf(request, config, token);
+      yield* requireCsrf({ request, config, token });
       const parts = urlOf(request)
         .pathname.split("/")
         .filter((part) => part.length > 0);
       const pluginId = parts[3] ?? "";
       const action = parts[5] ?? "";
       const body = yield* Schema.decodeUnknownEffect(ActionRequest)(yield* readJson(request)).pipe(
-        Effect.mapError(() => httpError(422, "invalid_body", "Invalid plugin action input")),
+        Effect.mapError(() =>
+          httpError({ status: 422, code: "invalid_body", detail: "Invalid plugin action input" }),
+        ),
       );
       const host = yield* PluginHost;
       const result = yield* host.run({

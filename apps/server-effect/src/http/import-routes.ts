@@ -30,12 +30,21 @@ const resolveImportPath = (config: ServerConfigShape, raw: string) =>
     const target = resolve(raw);
     if (!withinImportRoot(root, target)) {
       return yield* Effect.fail(
-        httpError(422, "import_path_forbidden", "Import path must live under SONAR_IMPORT_DIR"),
+        httpError({
+          status: 422,
+          code: "import_path_forbidden",
+          detail: "Import path must live under SONAR_IMPORT_DIR",
+        }),
       );
     }
     const actual = yield* Effect.tryPromise({
       try: () => realpath(target),
-      catch: () => httpError(422, "import_source_missing", "Import file is not readable"),
+      catch: () =>
+        httpError({
+          status: 422,
+          code: "import_source_missing",
+          detail: "Import file is not readable",
+        }),
     });
     const realRootResult = yield* Effect.result(
       Effect.tryPromise({
@@ -46,7 +55,11 @@ const resolveImportPath = (config: ServerConfigShape, raw: string) =>
     const realRoot = realRootResult._tag === "Success" ? realRootResult.success : root;
     if (!withinImportRoot(realRoot, actual)) {
       return yield* Effect.fail(
-        httpError(422, "import_path_forbidden", "Import path escapes SONAR_IMPORT_DIR"),
+        httpError({
+          status: 422,
+          code: "import_path_forbidden",
+          detail: "Import path escapes SONAR_IMPORT_DIR",
+        }),
       );
     }
     return actual;
@@ -66,27 +79,37 @@ export const startImportRoute = HttpRouter.add(
       const config = yield* ServerConfig;
       const session = yield* requireOwnerSession(request, config);
       const body = yield* Schema.decodeUnknownEffect(ImportRequest)(yield* readJson(request)).pipe(
-        Effect.mapError(() => httpError(400, "invalid_body", "Invalid import request")),
+        Effect.mapError(() =>
+          httpError({ status: 400, code: "invalid_body", detail: "Invalid import request" }),
+        ),
       );
       if (body.headers !== undefined && body.takeoutPath !== undefined) {
         return yield* Effect.fail(
-          httpError(400, "invalid_body", "Send headers or takeoutPath, not both"),
+          httpError({
+            status: 400,
+            code: "invalid_body",
+            detail: "Send headers or takeoutPath, not both",
+          }),
         );
       }
       if (body.headers !== undefined) {
         return yield* Effect.fail(
-          httpError(
-            422,
-            "import_requires_export",
-            "Network import is not implemented; provide a Takeout export",
-          ),
+          httpError({
+            status: 422,
+            code: "import_requires_export",
+            detail: "Network import is not implemented; provide a Takeout export",
+          }),
         );
       }
       const rawPath =
         body.takeoutPath ?? (config.ytmusicImportPath.length > 0 ? config.ytmusicImportPath : null);
       if (rawPath === null || rawPath.length === 0) {
         return yield* Effect.fail(
-          httpError(422, "import_source_missing", "No import source configured"),
+          httpError({
+            status: 422,
+            code: "import_source_missing",
+            detail: "No import source configured",
+          }),
         );
       }
       const path = yield* resolveImportPath(config, rawPath);
@@ -98,7 +121,12 @@ export const startImportRoute = HttpRouter.add(
           const result = yield* Effect.result(
             runYtmusicImport({ importId, path, userId: session.user.id }),
           );
-          yield* finishJob(jobId, result._tag === "Success" ? "succeeded" : "failed", result, null);
+          yield* finishJob({
+            id: jobId,
+            state: result._tag === "Success" ? "succeeded" : "failed",
+            result,
+            errorCode: null,
+          });
         }),
       );
       return yield* HttpServerResponse.json({ importId, jobId }, { status: 202 });
@@ -138,7 +166,9 @@ export const getImportRoute = HttpRouter.add(
         .filter((part) => part.length > 0);
       const found = yield* imports.getImport(parts[parts.length - 1] ?? "");
       if (found._tag === "None") {
-        return yield* Effect.fail(httpError(404, "import_not_found", "Unknown import"));
+        return yield* Effect.fail(
+          httpError({ status: 404, code: "import_not_found", detail: "Unknown import" }),
+        );
       }
       return yield* HttpServerResponse.json(found.value);
     }),

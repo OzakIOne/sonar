@@ -8,7 +8,11 @@ export const limitParam = (params: URLSearchParams) =>
     const value = Number(raw);
     if (!Number.isInteger(value) || value < 1 || value > 200) {
       return yield* Effect.fail(
-        httpError(422, "invalid_limit", "limit must be an integer in 1..200"),
+        httpError({
+          status: 422,
+          code: "invalid_limit",
+          detail: "limit must be an integer in 1..200",
+        }),
       );
     }
     return value;
@@ -21,7 +25,11 @@ export const offsetParam = (params: URLSearchParams) =>
     const value = Number(raw);
     if (!Number.isInteger(value) || value < 0) {
       return yield* Effect.fail(
-        httpError(422, "invalid_limit", "offset must be a non-negative integer"),
+        httpError({
+          status: 422,
+          code: "invalid_limit",
+          detail: "offset must be a non-negative integer",
+        }),
       );
     }
     return value;
@@ -38,7 +46,9 @@ export const integerParam = (params: URLSearchParams, name: string) =>
     if (raw === null) return undefined;
     const value = Number(raw);
     if (!Number.isInteger(value)) {
-      return yield* Effect.fail(httpError(422, "invalid_limit", `${name} must be an integer`));
+      return yield* Effect.fail(
+        httpError({ status: 422, code: "invalid_limit", detail: `${name} must be an integer` }),
+      );
     }
     return value;
   });

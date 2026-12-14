@@ -48,7 +48,9 @@ export const getJobRoute = HttpRouter.add(
       yield* requireOwner(request, config);
       const job = yield* jobs.getJob(pathParam(urlOf(request)));
       if (Option.isNone(job)) {
-        return yield* Effect.fail(httpError(404, "job_not_found", "Unknown job"));
+        return yield* Effect.fail(
+          httpError({ status: 404, code: "job_not_found", detail: "Unknown job" }),
+        );
       }
       return yield* HttpServerResponse.json(job.value);
     }),
@@ -69,7 +71,9 @@ const waitForJob = Effect.fn("Jobs.waitForJob")(function* (jobId: string) {
     }
     const remaining = deadline - Date.now();
     if (remaining <= 0) {
-      return yield* Effect.fail(httpError(504, "scan_timeout", "Scan did not finish in time"));
+      return yield* Effect.fail(
+        httpError({ status: 504, code: "scan_timeout", detail: "Scan did not finish in time" }),
+      );
     }
     yield* waitForJobSignal(jobId, Math.min(250, remaining));
   }
@@ -92,13 +96,19 @@ export const scanRoute = HttpRouter.add(
           ? payload.success
           : {};
       const body = yield* Schema.decodeUnknownEffect(ScanRequest)(bodyInput).pipe(
-        Effect.mapError(() => httpError(400, "invalid_body", "Invalid scan request")),
+        Effect.mapError(() =>
+          httpError({ status: 400, code: "invalid_body", detail: "Invalid scan request" }),
+        ),
       );
 
       const running = yield* jobs.findRunningScan;
       if (Option.isSome(running)) {
         return yield* Effect.fail(
-          httpError(409, "scan_already_running", "A library scan is already running"),
+          httpError({
+            status: 409,
+            code: "scan_already_running",
+            detail: "A library scan is already running",
+          }),
         );
       }
 
@@ -112,7 +122,9 @@ export const scanRoute = HttpRouter.add(
 
       const job = yield* jobs.getJob(jobId);
       if (Option.isNone(job)) {
-        return yield* Effect.fail(httpError(500, "internal_error", "Job vanished after creation"));
+        return yield* Effect.fail(
+          httpError({ status: 500, code: "internal_error", detail: "Job vanished after creation" }),
+        );
       }
       return yield* HttpServerResponse.json(job.value, { status: 202 });
     }),

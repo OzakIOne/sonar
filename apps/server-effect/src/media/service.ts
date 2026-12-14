@@ -26,12 +26,12 @@ const runFfmpeg = (ffmpegPath: string, args: ReadonlyArray<string>): Promise<voi
     });
   });
 
-export const transcodeEtag = (
-  contentHash: string,
-  format: TranscodeFormat,
-  bitrate: number,
-): string =>
-  `"${createHash("sha256").update(`${contentHash}-${format}-${bitrate}`).digest("hex").slice(0, 32)}"`;
+export const transcodeEtag = (input: {
+  readonly contentHash: string;
+  readonly format: TranscodeFormat;
+  readonly bitrate: number;
+}): string =>
+  `"${createHash("sha256").update(`${input.contentHash}-${input.format}-${input.bitrate}`).digest("hex").slice(0, 32)}"`;
 
 const temporaryOf = (target: string): string => {
   const dot = target.lastIndexOf(".");
@@ -115,7 +115,11 @@ export const ensureTranscode = Effect.fn("Media.ensureTranscode")(function* (inp
       path: target,
       size: Number(info.size),
       contentType: MIME[input.format],
-      etag: transcodeEtag(input.contentHash, input.format, input.bitrate),
+      etag: transcodeEtag({
+        contentHash: input.contentHash,
+        format: input.format,
+        bitrate: input.bitrate,
+      }),
     };
   }
 
@@ -139,7 +143,12 @@ export const ensureTranscode = Effect.fn("Media.ensureTranscode")(function* (inp
             temporary,
           ]),
         ),
-      catch: () => httpError(500, "transcode_failed", "ffmpeg could not transcode the track"),
+      catch: () =>
+        httpError({
+          status: 500,
+          code: "transcode_failed",
+          detail: "ffmpeg could not transcode the track",
+        }),
     }),
   );
   if (Result.isFailure(transcoded)) {
@@ -155,7 +164,11 @@ export const ensureTranscode = Effect.fn("Media.ensureTranscode")(function* (inp
     path: target,
     size: Number(info.size),
     contentType: MIME[input.format],
-    etag: transcodeEtag(input.contentHash, input.format, input.bitrate),
+    etag: transcodeEtag({
+      contentHash: input.contentHash,
+      format: input.format,
+      bitrate: input.bitrate,
+    }),
   };
 });
 
@@ -254,7 +267,12 @@ export const ensureResizedCover = Effect.fn("Media.ensureResizedCover")(function
             "1",
             temporary,
           ]),
-        catch: () => httpError(500, "transcode_failed", "ffmpeg could not resize the cover"),
+        catch: () =>
+          httpError({
+            status: 500,
+            code: "transcode_failed",
+            detail: "ffmpeg could not resize the cover",
+          }),
       }),
     );
     if (Result.isFailure(resized)) {

@@ -198,14 +198,17 @@ const trackFavoriteRoute = (method: "PUT" | "DELETE") =>
         const request = yield* HttpServerRequest.HttpServerRequest;
         const config = yield* ServerConfig;
         const session = yield* requireUser(request, config);
-        yield* requireCsrf(request, config, session.token);
+        yield* requireCsrf({ request, config, token: session.token });
         const { trackId } = yield* trackFavoritePath;
         const exists = yield* setTrackFavorite({
           userId: session.user.id,
           trackId,
           favorite: method === "PUT",
         });
-        if (!exists) return yield* Effect.fail(httpError(404, "track_not_found", "Unknown track"));
+        if (!exists)
+          return yield* Effect.fail(
+            httpError({ status: 404, code: "track_not_found", detail: "Unknown track" }),
+          );
         return HttpServerResponse.empty({ status: 204 });
       }),
     ),
@@ -224,11 +227,19 @@ const similarTracksRoute = HttpRouter.add(
       const rawLimit = yield* integerParam(params, "limit");
       const limit = rawLimit ?? 20;
       if (limit < 1 || limit > 50) {
-        return yield* Effect.fail(httpError(422, "invalid_body", "limit must be between 1 and 50"));
+        return yield* Effect.fail(
+          httpError({
+            status: 422,
+            code: "invalid_body",
+            detail: "limit must be between 1 and 50",
+          }),
+        );
       }
       const result = yield* listSimilarTracks({ trackId, userId: session.user.id, limit });
       if (result === null) {
-        return yield* Effect.fail(httpError(404, "track_not_found", "Unknown track"));
+        return yield* Effect.fail(
+          httpError({ status: 404, code: "track_not_found", detail: "Unknown track" }),
+        );
       }
       return yield* HttpServerResponse.json(result);
     }),
@@ -246,7 +257,9 @@ const trackLyricsRoute = HttpRouter.add(
       const { trackId } = yield* trackFavoritePath;
       const lyrics = yield* getTrackLyrics({ trackId, offline: config.lyricsOffline });
       if (lyrics === null) {
-        return yield* Effect.fail(httpError(404, "track_not_found", "Unknown track"));
+        return yield* Effect.fail(
+          httpError({ status: 404, code: "track_not_found", detail: "Unknown track" }),
+        );
       }
       return yield* HttpServerResponse.json(lyrics);
     }),
@@ -266,11 +279,15 @@ export const searchRoute = HttpRouter.add(
       const params = urlOf(request).searchParams;
       const q = textParam(params, "q");
       if (q === undefined) {
-        return yield* Effect.fail(httpError(422, "invalid_body", "q is required"));
+        return yield* Effect.fail(
+          httpError({ status: 422, code: "invalid_body", detail: "q is required" }),
+        );
       }
       const rawTypes = params.getAll("types");
       const parsedTypes = yield* Schema.decodeUnknownEffect(SearchTypes)(rawTypes).pipe(
-        Effect.mapError(() => httpError(422, "invalid_body", "unknown search type")),
+        Effect.mapError(() =>
+          httpError({ status: 422, code: "invalid_body", detail: "unknown search type" }),
+        ),
       );
       const limit = yield* limitParam(params);
       const offset = yield* offsetParam(params);

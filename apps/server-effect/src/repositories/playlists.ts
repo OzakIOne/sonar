@@ -87,27 +87,31 @@ const storedItems = (playlistId: string) =>
     return rows;
   });
 
-const ruleTracks = (rule: string, sortHint: string, ownerId: string) =>
+const ruleTracks = (input: {
+  readonly rule: string;
+  readonly sortHint: string;
+  readonly ownerId: string;
+}) =>
   Effect.gen(function* () {
-    const query = sortHint === "manual" ? rule : `${rule} sort:${sortHint}`;
-    const result = yield* runQuery({ query, limit: 500, offset: 0, userId: ownerId });
+    const query = input.sortHint === "manual" ? input.rule : `${input.rule} sort:${input.sortHint}`;
+    const result = yield* runQuery({ query, limit: 500, offset: 0, userId: input.ownerId });
     return result.items;
   });
 
-const detailFor = (
-  tracks: ReadonlyArray<TrackDto>,
-  overrides: ReadonlyMap<string, StoredItemRow>,
-  fallback: { readonly addedAt: string; readonly addedBy: string | null },
-): ReadonlyArray<PlaylistItemDetail> =>
-  tracks.flatMap((track, index) => {
-    const stored = overrides.get(track.id);
+const detailFor = (input: {
+  readonly tracks: ReadonlyArray<TrackDto>;
+  readonly overrides: ReadonlyMap<string, StoredItemRow>;
+  readonly fallback: { readonly addedAt: string; readonly addedBy: string | null };
+}): ReadonlyArray<PlaylistItemDetail> =>
+  input.tracks.flatMap((track, index) => {
+    const stored = input.overrides.get(track.id);
     return [
       {
         trackId: track.id,
         position: stored?.position ?? index,
         origin: stored?.origin ?? "manual",
-        addedAt: stored?.added_at ?? fallback.addedAt,
-        addedBy: stored?.added_by ?? fallback.addedBy,
+        addedAt: stored?.added_at ?? input.fallback.addedAt,
+        addedBy: stored?.added_by ?? input.fallback.addedBy,
         track,
       },
     ];
@@ -124,11 +128,19 @@ const resolve = (row: PlaylistRow) =>
         manual.map((item) => item.track_id),
         row.owner_id,
       );
-      const details = detailFor(tracks, byId, { addedAt: row.created_at, addedBy: row.owner_id });
+      const details = detailFor({
+        tracks,
+        overrides: byId,
+        fallback: { addedAt: row.created_at, addedBy: row.owner_id },
+      });
       return { ...base, items: details };
     }
 
-    const tracks = yield* ruleTracks(row.rule, row.sort_hint, row.owner_id);
+    const tracks = yield* ruleTracks({
+      rule: row.rule,
+      sortHint: row.sort_hint,
+      ownerId: row.owner_id,
+    });
     const items = yield* storedItems(row.id);
     const pins = items.filter((item) => item.origin === "pin");
     const exclusions = new Set(
@@ -136,18 +148,20 @@ const resolve = (row: PlaylistRow) =>
     );
     const pinIds = new Set(pins.map((item) => item.track_id));
     const autoTracks = tracks.filter((track) => !exclusions.has(track.id) && !pinIds.has(track.id));
-    const autoDetails = detailFor(autoTracks, new Map(), {
-      addedAt: row.updated_at,
-      addedBy: row.owner_id,
+    const autoDetails = detailFor({
+      tracks: autoTracks,
+      overrides: new Map(),
+      fallback: { addedAt: row.updated_at, addedBy: row.owner_id },
     });
     const pinById = new Map(pins.map((item) => [item.track_id, item]));
     const pinTracks = yield* tracksByIds(
       pins.map((item) => item.track_id),
       row.owner_id,
     );
-    const pinDetails = detailFor(pinTracks, pinById, {
-      addedAt: row.updated_at,
-      addedBy: row.owner_id,
+    const pinDetails = detailFor({
+      tracks: pinTracks,
+      overrides: pinById,
+      fallback: { addedAt: row.updated_at, addedBy: row.owner_id },
     });
     return { ...base, items: [...pinDetails, ...autoDetails] };
   });
@@ -301,7 +315,9 @@ export const listPlaylists = (input: {
     const countsFirst = sortKey === "itemCount" || sortKey === "-itemCount";
     const clause = countsFirst ? "updated_at DESC" : sorts[sortKey];
     if (clause === undefined) {
-      return yield* Effect.fail(httpError(422, "invalid_sort", `Unknown sort value: ${sortKey}`));
+      return yield* Effect.fail(
+        httpError({ status: 422, code: "invalid_sort", detail: `Unknown sort value: ${sortKey}` }),
+      );
     }
     if (!countsFirst) {
       const pageRows = yield* sql<PlaylistRow>`
@@ -350,14 +366,22 @@ const assertRule = (mode: PlaylistMode, rule: string | null) => {
   if (mode === "manual") {
     if (rule !== null && rule.length > 0) {
       return Effect.fail(
-        httpError(422, "invalid_playlist_mode", "A manual playlist cannot carry a rule"),
+        httpError({
+          status: 422,
+          code: "invalid_playlist_mode",
+          detail: "A manual playlist cannot carry a rule",
+        }),
       );
     }
     return Effect.void;
   }
   if (rule === null || rule.trim().length === 0) {
     return Effect.fail(
-      httpError(422, "invalid_playlist_mode", "Auto and hybrid playlists require a rule"),
+      httpError({
+        status: 422,
+        code: "invalid_playlist_mode",
+        detail: "Auto and hybrid playlists require a rule",
+      }),
     );
   }
   return Effect.void;
@@ -384,7 +408,11 @@ export const createPlaylist = (input: {
       for (const item of input.items) {
         if (item.origin !== "manual") {
           return yield* Effect.fail(
-            httpError(422, "invalid_playlist_mode", "Manual playlists only accept manual items"),
+            httpError({
+              status: 422,
+              code: "invalid_playlist_mode",
+              detail: "Manual playlists only accept manual items",
+            }),
           );
         }
       }
@@ -440,7 +468,11 @@ export const updatePlaylist = (input: {
             Math.floor(currentMs / 1000) > Math.floor(input.ifUnmodifiedSinceMs / 1000)
           ) {
             return yield* Effect.fail(
-              httpError(409, "stale_write", "Playlist was modified after If-Unmodified-Since"),
+              httpError({
+                status: 409,
+                code: "stale_write",
+                detail: "Playlist was modified after If-Unmodified-Since",
+              }),
             );
           }
         }
@@ -489,19 +521,27 @@ const ensureTrack = (trackId: string) =>
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<{ id: string }>`SELECT id FROM tracks WHERE id = ${trackId}`;
     if (rows.length === 0) {
-      return yield* Effect.fail(httpError(404, "track_not_found", "Unknown track"));
+      return yield* Effect.fail(
+        httpError({ status: 404, code: "track_not_found", detail: "Unknown track" }),
+      );
     }
   });
 
-const conflicting = (playlistId: string, trackId: string, origin: ItemOrigin) =>
+const conflicting = (input: {
+  readonly playlistId: string;
+  readonly trackId: string;
+  readonly origin: ItemOrigin;
+}) =>
   Effect.gen(function* () {
-    if (origin === "manual") return;
-    const opposite = origin === "pin" ? "exclusion" : "pin";
+    if (input.origin === "manual") return;
+    const opposite = input.origin === "pin" ? "exclusion" : "pin";
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<{ origin: string }>`
-      SELECT origin FROM playlist_items WHERE playlist_id = ${playlistId} AND track_id = ${trackId} AND origin = ${opposite}`;
+      SELECT origin FROM playlist_items WHERE playlist_id = ${input.playlistId} AND track_id = ${input.trackId} AND origin = ${opposite}`;
     if (rows.length > 0) {
-      return yield* Effect.fail(httpError(409, "conflicting_item", "Pin and exclusion collide"));
+      return yield* Effect.fail(
+        httpError({ status: 409, code: "conflicting_item", detail: "Pin and exclusion collide" }),
+      );
     }
   });
 
@@ -517,11 +557,15 @@ export const addPlaylistItem = (input: {
     if (Option.isNone(row)) return Option.none<PlaylistItemDetail>();
     if (row.value.mode === "manual" && input.origin !== "manual") {
       return yield* Effect.fail(
-        httpError(422, "invalid_playlist_mode", "Manual playlists only accept manual items"),
+        httpError({
+          status: 422,
+          code: "invalid_playlist_mode",
+          detail: "Manual playlists only accept manual items",
+        }),
       );
     }
     yield* ensureTrack(input.trackId);
-    yield* conflicting(input.playlistId, input.trackId, input.origin);
+    yield* conflicting(input);
     const sql = yield* SqlClient.SqlClient;
     const position =
       input.position ??
@@ -559,10 +603,18 @@ export const updatePlaylistItem = (input: {
     if (input.origin !== null) {
       if (row.value.mode === "manual" && input.origin !== "manual") {
         return yield* Effect.fail(
-          httpError(422, "invalid_playlist_mode", "Manual playlists only accept manual items"),
+          httpError({
+            status: 422,
+            code: "invalid_playlist_mode",
+            detail: "Manual playlists only accept manual items",
+          }),
         );
       }
-      yield* conflicting(input.playlistId, input.trackId, input.origin);
+      yield* conflicting({
+        playlistId: input.playlistId,
+        trackId: input.trackId,
+        origin: input.origin,
+      });
     }
     const sql = yield* SqlClient.SqlClient;
     const current = yield* sql<StoredItemRow>`
@@ -571,7 +623,11 @@ export const updatePlaylistItem = (input: {
     const existing = current[0];
     if (existing === undefined) {
       return yield* Effect.fail(
-        httpError(404, "item_not_found", "Track is not stored in this playlist"),
+        httpError({
+          status: 404,
+          code: "item_not_found",
+          detail: "Track is not stored in this playlist",
+        }),
       );
     }
     yield* sql`
@@ -591,15 +647,19 @@ export const updatePlaylistItem = (input: {
     } satisfies PlaylistItemDetail);
   });
 
-export const removePlaylistItem = (ownerId: string, playlistId: string, trackId: string) =>
+export const removePlaylistItem = (input: {
+  readonly ownerId: string;
+  readonly playlistId: string;
+  readonly trackId: string;
+}) =>
   Effect.gen(function* () {
-    const row = yield* playlistById(ownerId, playlistId);
+    const row = yield* playlistById(input.ownerId, input.playlistId);
     if (Option.isNone(row)) return false;
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<{ track_id: string }>`
-      SELECT track_id FROM playlist_items WHERE playlist_id = ${playlistId} AND track_id = ${trackId}`;
+      SELECT track_id FROM playlist_items WHERE playlist_id = ${input.playlistId} AND track_id = ${input.trackId}`;
     if (rows.length === 0) return false;
-    yield* sql`DELETE FROM playlist_items WHERE playlist_id = ${playlistId} AND track_id = ${trackId}`;
+    yield* sql`DELETE FROM playlist_items WHERE playlist_id = ${input.playlistId} AND track_id = ${input.trackId}`;
     return true;
   });
 

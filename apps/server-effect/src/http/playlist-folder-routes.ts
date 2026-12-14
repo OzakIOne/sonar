@@ -28,10 +28,14 @@ const readBody = <S extends Schema.Decoder<unknown, never>>(
 ) =>
   Effect.gen(function* () {
     const payload = yield* request.json.pipe(
-      Effect.mapError(() => httpError(400, "invalid_body", "Body must be valid JSON")),
+      Effect.mapError(() =>
+        httpError({ status: 400, code: "invalid_body", detail: "Body must be valid JSON" }),
+      ),
     );
     return yield* Schema.decodeUnknownEffect(schema)(payload, { onExcessProperty: "error" }).pipe(
-      Effect.mapError(() => httpError(422, "invalid_body", "Invalid playlist folder")),
+      Effect.mapError(() =>
+        httpError({ status: 422, code: "invalid_body", detail: "Invalid playlist folder" }),
+      ),
     );
   });
 
@@ -46,7 +50,7 @@ const mutatingUser = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const config = yield* ServerConfig;
   const session = yield* requireUser(request, config);
-  yield* requireCsrf(request, config, sessionToken(request, config) ?? "");
+  yield* requireCsrf({ request, config, token: sessionToken(request, config) ?? "" });
   return { request, userId: session.user.id };
 });
 
@@ -112,7 +116,9 @@ const updateFolderRoute = HttpRouter.add(
       const { request, userId } = yield* mutatingUser;
       const body = yield* readBody(request, UpdateFolderRequest);
       if (body.name === undefined && body.position === undefined) {
-        return yield* Effect.fail(httpError(422, "invalid_body", "Nothing to update"));
+        return yield* Effect.fail(
+          httpError({ status: 422, code: "invalid_body", detail: "Nothing to update" }),
+        );
       }
       const folder = yield* folders
         .updateFolder({

@@ -3,7 +3,10 @@ import { parseBuffer, parseFile, type IAudioMetadata } from "music-metadata";
 import { Effect, Schema } from "effect";
 import { hashBuffer, hashFile } from "./hash.ts";
 
-export class MetadataError extends Schema.TaggedError<MetadataError>()("MetadataError", {
+export class MetadataError extends Schema.TaggedError<
+  MetadataError,
+  { readonly brand: unique symbol }
+>()("MetadataError", {
   path: Schema.String,
   message: Schema.String,
 }) {}

@@ -7,9 +7,12 @@ import type { TrackMetadata } from "./types.ts";
 
 const execFileAsync = promisify(execFile);
 
-export class TagError extends Schema.TaggedError<TagError>()("TagError", {
-  message: Schema.String,
-}) {}
+export class TagError extends Schema.TaggedError<TagError, { readonly brand: unique symbol }>()(
+  "TagError",
+  {
+    message: Schema.String,
+  },
+) {}
 
 type Container = "vorbis" | "id3" | "mp4";
 

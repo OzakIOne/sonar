@@ -24,9 +24,12 @@ import type {
   TrackMetadata,
 } from "./types.ts";
 
-export class MediaError extends Schema.TaggedError<MediaError>()("MediaError", {
-  message: Schema.String,
-}) {}
+export class MediaError extends Schema.TaggedError<MediaError, { readonly brand: unique symbol }>()(
+  "MediaError",
+  {
+    message: Schema.String,
+  },
+) {}
 
 type Db = DownloadDbShape;
 type Ctx = HttpClient;

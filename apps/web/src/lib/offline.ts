@@ -9,18 +9,18 @@ import { offlinePlaybackLocked } from "./offline-access.ts";
 const CACHE_NAME = "sonar-offline-v1";
 const META_KEY = "sonar-offline-meta";
 
-export class OfflineLockedError extends Schema.TaggedError<OfflineLockedError>()(
-  "sonar/web/OfflineLockedError",
-  {},
-) {}
+export class OfflineLockedError extends Schema.TaggedError<
+  OfflineLockedError,
+  { readonly brand: unique symbol }
+>()("sonar/web/OfflineLockedError", {}) {}
 
-export class OfflineDownloadError extends Schema.TaggedError<OfflineDownloadError>()(
-  "sonar/web/OfflineDownloadError",
-  {
-    status: Schema.Number,
-    detail: Schema.String,
-  },
-) {}
+export class OfflineDownloadError extends Schema.TaggedError<
+  OfflineDownloadError,
+  { readonly brand: unique symbol }
+>()("sonar/web/OfflineDownloadError", {
+  status: Schema.Number,
+  detail: Schema.String,
+}) {}
 
 export type OfflineError = OfflineLockedError | OfflineDownloadError;
 

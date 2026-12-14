@@ -8,12 +8,12 @@ import { HttpClient } from "./http-client.ts";
 import { sweepStalePartials } from "./media.ts";
 import type { StreamripConfig } from "./types.ts";
 
-export class RuntimeFailure extends Schema.TaggedError<RuntimeFailure>()(
-  "streamrip/RuntimeFailure",
-  {
-    message: Schema.String,
-  },
-) {}
+export class RuntimeFailure extends Schema.TaggedError<
+  RuntimeFailure,
+  { readonly brand: unique symbol }
+>()("streamrip/RuntimeFailure", {
+  message: Schema.String,
+}) {}
 
 export type RuntimeServices = DownloadDb | HttpClient | ClientRegistry;
 

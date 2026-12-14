@@ -5,13 +5,13 @@ import * as scrobbles from "../repositories/scrobbles.ts";
 import { decryptSecret } from "./crypto.ts";
 import { lastfmSignature } from "./service.ts";
 
-class ScrobbleDeliveryError extends Schema.TaggedError<ScrobbleDeliveryError>()(
-  "ScrobbleDeliveryError",
-  {
-    service: Schema.Literals(["lastfm", "listenbrainz"]),
-    message: Schema.String,
-  },
-) {}
+class ScrobbleDeliveryError extends Schema.TaggedError<
+  ScrobbleDeliveryError,
+  { readonly brand: unique symbol }
+>()("ScrobbleDeliveryError", {
+  service: Schema.Literals(["lastfm", "listenbrainz"]),
+  message: Schema.String,
+}) {}
 
 const LastfmErrorBody = Schema.Struct({ error: Schema.Number });
 const decodeLastfmError = Schema.decodeUnknownOption(LastfmErrorBody);

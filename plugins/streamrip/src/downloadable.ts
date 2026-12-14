@@ -41,7 +41,10 @@ export interface Downloadable {
   ) => Effect.Effect<void, DownloadError, HttpClient>;
 }
 
-export class DownloadError extends Schema.TaggedError<DownloadError>()("DownloadError", {
+export class DownloadError extends Schema.TaggedError<
+  DownloadError,
+  { readonly brand: unique symbol }
+>()("DownloadError", {
   source: Schema.String,
   message: Schema.String,
 }) {}

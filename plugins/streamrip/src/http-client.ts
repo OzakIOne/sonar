@@ -103,7 +103,10 @@ export interface HttpClientShape {
   ) => Effect.Effect<number, HttpClientError>;
 }
 
-export class HttpClientError extends Schema.TaggedError<HttpClientError>()("HttpClientError", {
+export class HttpClientError extends Schema.TaggedError<
+  HttpClientError,
+  { readonly brand: unique symbol }
+>()("HttpClientError", {
   url: Schema.String,
   status: Schema.Number,
   message: Schema.String,

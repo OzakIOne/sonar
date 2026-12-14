@@ -12,7 +12,10 @@ const execFileAsync = promisify(execFile);
 const COVER_RANK: Record<CoverSize, number> = { thumbnail: 0, small: 1, large: 2, original: 3 };
 const COVER_FILE = "cover.jpg";
 
-export class ArtworkError extends Schema.TaggedError<ArtworkError>()("ArtworkError", {
+export class ArtworkError extends Schema.TaggedError<
+  ArtworkError,
+  { readonly brand: unique symbol }
+>()("ArtworkError", {
   message: Schema.String,
 }) {}
 

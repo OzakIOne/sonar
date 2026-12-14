@@ -37,7 +37,10 @@ import type {
   TrackMetadata,
 } from "./types.ts";
 
-export class ClientError extends Schema.TaggedError<ClientError>()("ClientError", {
+export class ClientError extends Schema.TaggedError<
+  ClientError,
+  { readonly brand: unique symbol }
+>()("ClientError", {
   source: Schema.String,
   message: Schema.String,
 }) {}

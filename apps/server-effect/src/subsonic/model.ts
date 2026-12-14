@@ -24,7 +24,10 @@ export const SubsonicErrorCode = {
   notFound: 70,
 } satisfies Record<string, typeof SubsonicErrorCodeSchema.Type>;
 
-export class SubsonicError extends Schema.TaggedError<SubsonicError>()("SubsonicError", {
+export class SubsonicError extends Schema.TaggedError<
+  SubsonicError,
+  { readonly brand: unique symbol }
+>()("SubsonicError", {
   code: SubsonicErrorCodeSchema,
   message: Schema.String,
 }) {}

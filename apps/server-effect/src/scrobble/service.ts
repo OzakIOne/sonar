@@ -14,7 +14,10 @@ export interface ScrobblingStatus {
   readonly lastDeliveredAt: string | null;
 }
 
-class LastfmApiError extends Schema.TaggedError<LastfmApiError>()("LastfmApiError", {
+class LastfmApiError extends Schema.TaggedError<
+  LastfmApiError,
+  { readonly brand: unique symbol }
+>()("LastfmApiError", {
   message: Schema.String,
 }) {}
 

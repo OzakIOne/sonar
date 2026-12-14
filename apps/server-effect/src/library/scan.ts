@@ -10,10 +10,13 @@ import * as library from "../repositories/library.ts";
 import { probeAudioWithHash, type TrackProbe } from "./metadata.ts";
 import { isInside, managedTrackPath } from "./paths.ts";
 
-export class ScanError extends Schema.TaggedError<ScanError>()("ScanError", {
-  message: Schema.String,
-  path: Schema.String,
-}) {}
+export class ScanError extends Schema.TaggedError<ScanError, { readonly brand: unique symbol }>()(
+  "ScanError",
+  {
+    message: Schema.String,
+    path: Schema.String,
+  },
+) {}
 
 export interface ScanSummary {
   readonly jobId: string;

@@ -8,7 +8,10 @@ import { QueryResult } from "./schemas.ts";
 
 const t = createTranslator("fr");
 
-export class QueryFailure extends Schema.TaggedError<QueryFailure>()("sonar/web/QueryFailure", {
+export class QueryFailure extends Schema.TaggedError<
+  QueryFailure,
+  { readonly brand: unique symbol }
+>()("sonar/web/QueryFailure", {
   code: Schema.String,
   detail: Schema.String,
   status: Schema.Number,

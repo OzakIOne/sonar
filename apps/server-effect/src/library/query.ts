@@ -6,10 +6,13 @@ import { httpError, invalidQueryAt } from "../http/problem.ts";
 import { tracksByIds, type TrackDto } from "./read.ts";
 import { primaryArtistName, withTieBreak } from "./sort-sql.ts";
 
-export class QueryError extends Schema.TaggedError<QueryError>()("QueryError", {
-  message: Schema.String,
-  position: Schema.Number,
-}) {}
+export class QueryError extends Schema.TaggedError<QueryError, { readonly brand: unique symbol }>()(
+  "QueryError",
+  {
+    message: Schema.String,
+    position: Schema.Number,
+  },
+) {}
 
 const FACETS = new Set([
   "genre",

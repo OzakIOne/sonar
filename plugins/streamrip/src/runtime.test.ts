@@ -7,7 +7,9 @@ import { DownloadDb } from "./database.ts";
 import { withRuntime } from "./runtime.ts";
 import { defaultConfig, type StreamripConfig } from "./types.ts";
 
-class Boom extends Schema.TaggedError<Boom>()("Test/Boom", { message: Schema.String }) {}
+class Boom extends Schema.TaggedError<Boom, { readonly brand: unique symbol }>()("Test/Boom", {
+  message: Schema.String,
+}) {}
 
 const configFor = (folder: string): StreamripConfig => ({
   ...defaultConfig(folder),

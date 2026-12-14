@@ -8,7 +8,10 @@ import type { Codec } from "./types.ts";
 
 const execFileAsync = promisify(execFile);
 
-export class ConversionError extends Schema.TaggedError<ConversionError>()("ConversionError", {
+export class ConversionError extends Schema.TaggedError<
+  ConversionError,
+  { readonly brand: unique symbol }
+>()("ConversionError", {
   message: Schema.String,
 }) {}
 

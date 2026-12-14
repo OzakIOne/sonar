@@ -1,7 +1,10 @@
 import { Clock, Effect, Schema } from "effect";
 import { HttpClient, HttpClientError } from "./http-client.ts";
 
-export class SpooferError extends Schema.TaggedError<SpooferError>()("SpooferError", {
+export class SpooferError extends Schema.TaggedError<
+  SpooferError,
+  { readonly brand: unique symbol }
+>()("SpooferError", {
   message: Schema.String,
 }) {}
 

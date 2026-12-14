@@ -5,7 +5,10 @@ const ACCOUNT_LIMIT = 10;
 const ADDRESS_LIMIT = 30;
 const MAX_KEYS = 1000;
 
-export class LoginRateLimited extends Schema.TaggedError<LoginRateLimited>()("LoginRateLimited", {
+export class LoginRateLimited extends Schema.TaggedError<
+  LoginRateLimited,
+  { readonly brand: unique symbol }
+>()("LoginRateLimited", {
   retryAfterSeconds: Schema.Number,
 }) {}
 

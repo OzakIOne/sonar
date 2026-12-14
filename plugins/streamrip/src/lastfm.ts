@@ -3,7 +3,10 @@ import { HttpClient, isRetryableStatus, type HttpClientError } from "./http-clie
 import { makeClient, type SourceClient } from "./clients.ts";
 import type { SearchResultItem, Source, StreamripConfig } from "./types.ts";
 
-export class LastfmError extends Schema.TaggedError<LastfmError>()("LastfmError", {
+export class LastfmError extends Schema.TaggedError<
+  LastfmError,
+  { readonly brand: unique symbol }
+>()("LastfmError", {
   message: Schema.String,
 }) {}
 

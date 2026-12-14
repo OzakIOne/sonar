@@ -218,14 +218,20 @@ const mediaIdPattern = /^[A-Za-z0-9_-]+$/;
 
 const isProviderMediaId = (id: string): boolean => mediaIdPattern.test(id);
 
-class ConfigLoadError extends Schema.TaggedError<ConfigLoadError>()("streamrip/ConfigLoadError", {
+class ConfigLoadError extends Schema.TaggedError<
+  ConfigLoadError,
+  { readonly brand: unique symbol }
+>()("streamrip/ConfigLoadError", {
   message: Schema.String,
 }) {}
 
-class StorageError extends Schema.TaggedError<StorageError>()("streamrip/StorageError", {
-  operation: Schema.String,
-  message: Schema.String,
-}) {}
+class StorageError extends Schema.TaggedError<StorageError, { readonly brand: unique symbol }>()(
+  "streamrip/StorageError",
+  {
+    operation: Schema.String,
+    message: Schema.String,
+  },
+) {}
 
 const readConfig = Effect.fn("streamrip.readConfig")(function* (context: PluginContext) {
   const raw = yield* Effect.tryPromise({

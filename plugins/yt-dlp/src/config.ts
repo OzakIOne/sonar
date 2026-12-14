@@ -44,7 +44,10 @@ export const DEFAULT_CONFIG: YtdlpConfig = {
   retries: 3,
 };
 
-export class ConfigError extends Schema.TaggedError<ConfigError>()("yt-dlp/ConfigError", {
+export class ConfigError extends Schema.TaggedError<
+  ConfigError,
+  { readonly brand: unique symbol }
+>()("yt-dlp/ConfigError", {
   message: Schema.String,
 }) {}
 

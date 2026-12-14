@@ -2,9 +2,12 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { Effect, Schema } from "effect";
 
-export class HashError extends Schema.TaggedError<HashError>()("HashError", {
-  message: Schema.String,
-}) {}
+export class HashError extends Schema.TaggedError<HashError, { readonly brand: unique symbol }>()(
+  "HashError",
+  {
+    message: Schema.String,
+  },
+) {}
 
 const HASH_STREAM_HIGH_WATER_MARK = 512 * 1024;
 

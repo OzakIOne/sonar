@@ -11,7 +11,10 @@ export const DownloadKey = Schema.Struct({
 });
 export type DownloadKey = typeof DownloadKey.Type;
 
-export class DownloadDbError extends Schema.TaggedError<DownloadDbError>()("DownloadDbError", {
+export class DownloadDbError extends Schema.TaggedError<
+  DownloadDbError,
+  { readonly brand: unique symbol }
+>()("DownloadDbError", {
   operation: Schema.String,
   message: Schema.String,
 }) {}

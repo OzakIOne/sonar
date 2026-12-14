@@ -1,12 +1,12 @@
 import { Config, ConfigProvider, Context, Effect, Layer, Option, Result, Schema } from "effect";
 import { IpInterface, IpNetwork } from "effect/net";
 
-export class ServerConfigError extends Schema.TaggedError<ServerConfigError>()(
-  "ServerConfigError",
-  {
-    message: Schema.String,
-  },
-) {}
+export class ServerConfigError extends Schema.TaggedError<
+  ServerConfigError,
+  { readonly brand: unique symbol }
+>()("ServerConfigError", {
+  message: Schema.String,
+}) {}
 
 export interface ServerConfigShape {
   readonly secret: string;

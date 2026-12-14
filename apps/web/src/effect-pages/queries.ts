@@ -4,11 +4,14 @@ import { Effect, Layer, Option, Schema } from "effect";
 import { api } from "../lib/client.ts";
 import * as contract from "./schemas.ts";
 
-export class ApiFailure extends Schema.TaggedError<ApiFailure>()("sonar/web/ApiFailure", {
-  code: Schema.String,
-  detail: Schema.String,
-  status: Schema.Number,
-}) {}
+export class ApiFailure extends Schema.TaggedError<ApiFailure, { readonly brand: unique symbol }>()(
+  "sonar/web/ApiFailure",
+  {
+    code: Schema.String,
+    detail: Schema.String,
+    status: Schema.Number,
+  },
+) {}
 
 export const fetchFailure = <Value>(task: () => Promise<Value>): Effect.Effect<Value, ApiFailure> =>
   Effect.tryPromise({ try: task, catch: apiFailure });

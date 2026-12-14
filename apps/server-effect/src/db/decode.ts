@@ -1,6 +1,9 @@
 import { Effect, Option, Schema } from "effect";
 
-export class RowDecodeError extends Schema.TaggedError<RowDecodeError>()("RowDecodeError", {
+export class RowDecodeError extends Schema.TaggedError<
+  RowDecodeError,
+  { readonly brand: unique symbol }
+>()("RowDecodeError", {
   message: Schema.String,
 }) {}
 

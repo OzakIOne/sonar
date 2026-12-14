@@ -2,13 +2,13 @@ import type { AcquisitionStatus } from "@sonar/contract/domain";
 import { Machine } from "@typeonce/effect-machine";
 import { Effect, Schema } from "effect";
 
-export class InvalidAcquisitionTransitionError extends Schema.TaggedError<InvalidAcquisitionTransitionError>()(
-  "InvalidAcquisitionTransitionError",
-  {
-    from: Schema.String,
-    to: Schema.String,
-  },
-) {}
+export class InvalidAcquisitionTransitionError extends Schema.TaggedError<
+  InvalidAcquisitionTransitionError,
+  { readonly brand: unique symbol }
+>()("InvalidAcquisitionTransitionError", {
+  from: Schema.String,
+  to: Schema.String,
+}) {}
 
 export const AcquisitionLifecycleRoot = Machine.state({
   states: {

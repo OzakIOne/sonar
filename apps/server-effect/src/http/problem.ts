@@ -1,13 +1,16 @@
 import { HttpServerResponse } from "effect/http";
 import { Schema } from "effect";
 
-export class HttpError extends Schema.TaggedError<HttpError>()("HttpError", {
-  status: Schema.Number,
-  code: Schema.String,
-  detail: Schema.String,
-  position: Schema.optionalKey(Schema.Number),
-  retryAfterSeconds: Schema.optionalKey(Schema.Number),
-}) {}
+export class HttpError extends Schema.TaggedError<HttpError, { readonly brand: unique symbol }>()(
+  "HttpError",
+  {
+    status: Schema.Number,
+    code: Schema.String,
+    detail: Schema.String,
+    position: Schema.optionalKey(Schema.Number),
+    retryAfterSeconds: Schema.optionalKey(Schema.Number),
+  },
+) {}
 
 export const httpError = (status: number, code: string, detail: string): HttpError =>
   new HttpError({ status, code, detail });

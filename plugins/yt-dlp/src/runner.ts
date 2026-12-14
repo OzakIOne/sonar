@@ -3,7 +3,10 @@ import { closeSync, openSync } from "node:fs";
 import { Effect, Schema } from "effect";
 import { childEnvironment, pythonProjectDir, uvBinary } from "./config.ts";
 
-export class RunnerError extends Schema.TaggedError<RunnerError>()("yt-dlp/RunnerError", {
+export class RunnerError extends Schema.TaggedError<
+  RunnerError,
+  { readonly brand: unique symbol }
+>()("yt-dlp/RunnerError", {
   code: Schema.String,
   message: Schema.String,
 }) {}

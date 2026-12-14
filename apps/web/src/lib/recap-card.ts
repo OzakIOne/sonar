@@ -19,7 +19,10 @@ const colors = {
   warm: "rgb(232 180 92 / 30%)",
 };
 
-class RecapCardError extends Schema.TaggedError<RecapCardError>()("sonar/web/RecapCardError", {
+class RecapCardError extends Schema.TaggedError<
+  RecapCardError,
+  { readonly brand: unique symbol }
+>()("sonar/web/RecapCardError", {
   reason: Schema.String,
 }) {}
 

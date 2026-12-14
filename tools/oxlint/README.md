@@ -35,16 +35,26 @@ refuses to start on any other version, so upgrading Oxlint means upgrading
 
 ## Type-aware rules
 
-`effect-tsgo.json` extends the `correctness` preset and switches five rules
+`effect-tsgo.json` extends the `correctness` preset and switches two rules
 off:
 
 | Rule | Hits today | Why off |
 | --- | --- | --- |
 | `unstable-api-usage` | 2912 | Reports the `@stability` annotations Effect 4.2 puts on its own API |
 | `experimental-api-usage` | 1 | Same, for APIs Effect marks experimental |
-| `schema-class-missing-brand` | 21 | Real finding, deferred to [S9-004](../../docs/tickets/S9-004-effect-tsgo-regles-desactivees.md) |
-| `missing-return-yield-star` | 5 | Real finding, same ticket |
-| `any-unknown-in-error-context` | 17 | Real finding, same ticket |
+
+Three rules are raised from the preset's `warn` to `error`, with no hits left
+after [S9-004](../../docs/tickets/S9-004-effect-tsgo-regles-desactivees.md):
+
+| Rule | What it asks for |
+| --- | --- |
+| `schema-class-missing-brand` | `Schema.TaggedError<Self, { readonly brand: unique symbol }>()`, so two errors with the same fields stay distinct types |
+| `missing-return-yield-star` | `return yield* Effect.fail(...)` when a branch ends in an Effect that never succeeds |
+| `any-unknown-in-error-context` | A named error type, never `unknown`, in an Effect error channel: wrap a caught cause in a `Schema.TaggedError` with `cause: Schema.Defect()`, or keep the error type generic in helpers |
+
+These rules run in `pnpm lint:effect:tsgo` and in the `lint+typecheck` step of
+`pnpm check`, which loads `.oxlintrc.check.json`. `pnpm lint` loads only
+`.oxlintrc.json` and does not run them.
 
 The `effect-native` preset stays out of the gate. It is a style profile: 5809
 hits over 360 files, mostly `prefer-effect-string` and `prefer-effect-array`.

@@ -3,8 +3,8 @@
   "rules": {
     "effecttsgo/unstable-api-usage": "off",
     "effecttsgo/experimental-api-usage": "off",
-    "effecttsgo/schema-class-missing-brand": "off",
-    "effecttsgo/missing-return-yield-star": "off",
-    "effecttsgo/any-unknown-in-error-context": "off"
+    "effecttsgo/schema-class-missing-brand": "error",
+    "effecttsgo/missing-return-yield-star": "error",
+    "effecttsgo/any-unknown-in-error-context": "error"
   }
 }

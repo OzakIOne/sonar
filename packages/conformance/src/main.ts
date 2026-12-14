@@ -2,7 +2,7 @@ import { Predicate } from "effect";
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { loadContract, validateResponse } from "./contract.ts";
+import { loadContract, type ResponseValidation, validateResponse } from "./contract.ts";
 import { runSocialChecks } from "./social.ts";
 
 const baseUrl = process.env["SONAR_BASE_URL"];
@@ -38,6 +38,8 @@ const deepEqual = (left: unknown, right: unknown): boolean =>
   JSON.stringify(left) === JSON.stringify(right);
 
 interface CallOptions {
+  readonly method: string;
+  readonly path: string;
   readonly body?: unknown;
   readonly mutate?: boolean;
   readonly headers?: Readonly<Record<string, string>>;
@@ -50,19 +52,15 @@ interface CallResult {
   readonly text: string;
 }
 
-const call = async (
-  method: string,
-  path: string,
-  options: CallOptions = {},
-): Promise<CallResult> => {
+const call = async (options: CallOptions): Promise<CallResult> => {
   const headers: Record<string, string> = {};
   if (options.headers !== undefined) Object.assign(headers, options.headers);
   if (cookie.length > 0) headers["cookie"] = cookie;
   if (options.mutate === true && csrf.length > 0) headers["x-sonar-csrf"] = csrf;
   if (options.body !== undefined) headers["content-type"] = "application/json";
-  const init: RequestInit = { method, headers };
+  const init: RequestInit = { method: options.method, headers };
   if (options.body !== undefined) init.body = JSON.stringify(options.body);
-  const response = await fetch(`${baseUrl}${path}`, init);
+  const response = await fetch(`${baseUrl}${options.path}`, init);
   const text = await response.text();
   let json: unknown = null;
   try {
@@ -70,7 +68,7 @@ const call = async (
   } catch {
     json = null;
   }
-  if (path === "/api/v1/auth/setup" || path === "/api/v1/auth/login") {
+  if (options.path === "/api/v1/auth/setup" || options.path === "/api/v1/auth/login") {
     const cookies = response.headers.getSetCookie();
     const session = cookies.find((value) => value.startsWith("sonar_session="));
     if (session !== undefined) cookie = session.split(";")[0] ?? "";
@@ -80,20 +78,17 @@ const call = async (
   return { status: response.status, headers: response.headers, json, text };
 };
 
-const expectSchema = (
-  operationId: string,
-  status: number,
-  body: unknown,
-  contentType?: string,
-): void => {
-  const validation = validateResponse(operationId, status, body, contentType);
+const expectSchema = (expected: ResponseValidation): void => {
+  const validation = validateResponse(expected);
   switch (validation.kind) {
     case "valid":
       return;
     case "missing_schema":
       throw new Error(validation.message);
     case "invalid":
-      throw new Error(`${operationId} ${status} schema: ${validation.errors.join("; ")}`);
+      throw new Error(
+        `${expected.operationId} ${expected.status} schema: ${validation.errors.join("; ")}`,
+      );
     default: {
       const _exhaustive: never = validation;
       return _exhaustive;
@@ -113,20 +108,22 @@ const check = async (name: string, run: () => Promise<void>): Promise<void> => {
 };
 
 const setupSession = async (): Promise<void> => {
-  const status = await call("GET", "/api/v1/auth/status");
+  const status = await call({ method: "GET", path: "/api/v1/auth/status" });
   assert(status.status === 200, "auth status must answer 200");
   assert(
     asRecord(status.json)["setupRequired"] === true,
     "server is not fresh: run conformance against a new database",
   );
-  const setup = await call("POST", "/api/v1/auth/setup", {
+  const setup = await call({
+    method: "POST",
+    path: "/api/v1/auth/setup",
     body: { username: "conformance", password: "conformance-password" },
   });
   assert(setup.status === 201, `setup answered ${setup.status}`);
 };
 
 await check("contract: served document equals the frozen file", async () => {
-  const response = await call("GET", "/openapi.json");
+  const response = await call({ method: "GET", path: "/openapi.json" });
   assert(response.status === 200, `openapi answered ${response.status}`);
   assert(deepEqual(response.json, loadContract()), "served contract differs from the frozen file");
 });
@@ -136,7 +133,9 @@ await check("auth: fresh server requires setup", async () => {
 });
 
 await check("auth: setup is single-use", async () => {
-  const again = await call("POST", "/api/v1/auth/setup", {
+  const again = await call({
+    method: "POST",
+    path: "/api/v1/auth/setup",
     body: { username: "other", password: "another-password" },
   });
   assert(again.status === 409, `second setup answered ${again.status}`);
@@ -145,7 +144,7 @@ await check("auth: setup is single-use", async () => {
 await check("auth: me without cookie is 401 problem+json", async () => {
   const saved = cookie;
   cookie = "";
-  const response = await call("GET", "/api/v1/auth/me");
+  const response = await call({ method: "GET", path: "/api/v1/auth/me" });
   cookie = saved;
   assert(response.status === 401, `me answered ${response.status}`);
   assert(
@@ -156,7 +155,9 @@ await check("auth: me without cookie is 401 problem+json", async () => {
 });
 
 await check("auth: wrong password is 401", async () => {
-  const response = await call("POST", "/api/v1/auth/login", {
+  const response = await call({
+    method: "POST",
+    path: "/api/v1/auth/login",
     body: { username: "conformance", password: "wrong" },
   });
   assert(response.status === 401, `login answered ${response.status}`);
@@ -165,22 +166,22 @@ await check("auth: wrong password is 401", async () => {
 await check("auth: csrf is required on mutations", async () => {
   const saved = csrf;
   csrf = "";
-  const response = await call("POST", "/api/v1/auth/logout", { mutate: true });
+  const response = await call({ method: "POST", path: "/api/v1/auth/logout", mutate: true });
   csrf = saved;
   assert(response.status === 403, `logout without csrf answered ${response.status}`);
 });
 
 await check("library: scan imports the fixtures", async () => {
-  const scan = await call("POST", "/api/v1/library/scan?wait=true", { mutate: true });
+  const scan = await call({ method: "POST", path: "/api/v1/library/scan?wait=true", mutate: true });
   assert(scan.status === 200, `scan answered ${scan.status}`);
   const job = asRecord(scan.json);
   assert(job["state"] === "succeeded", "scan job did not succeed");
 });
 
 await check("library: stats match the fixtures", async () => {
-  const response = await call("GET", "/api/v1/library/stats");
+  const response = await call({ method: "GET", path: "/api/v1/library/stats" });
   assert(response.status === 200, `stats answered ${response.status}`);
-  expectSchema("getLibraryStats", 200, response.json);
+  expectSchema({ operationId: "getLibraryStats", status: 200, body: response.json });
   const stats = asRecord(response.json);
   assert(stats["tracks"] === 12, `tracks=${String(stats["tracks"])}`);
   assert(stats["albums"] === 3, `albums=${String(stats["albums"])}`);
@@ -188,9 +189,9 @@ await check("library: stats match the fixtures", async () => {
 });
 
 await check("library: export carries rich metadata", async () => {
-  const exported = await call("GET", "/api/v1/library/export");
+  const exported = await call({ method: "GET", path: "/api/v1/library/export" });
   assert(exported.status === 200, `export answered ${exported.status}`);
-  expectSchema("exportLibrary", 200, exported.json);
+  expectSchema({ operationId: "exportLibrary", status: 200, body: exported.json });
   const body = asRecord(exported.json);
   assert(Number(body["version"]) === 1, "unexpected export version");
   assert(asArray(body["tracks"]).length === 12, "export track count mismatch");
@@ -198,100 +199,129 @@ await check("library: export carries rich metadata", async () => {
 });
 
 await check("library: pagination is stable", async () => {
-  const response = await call("GET", "/api/v1/tracks?limit=5&offset=5&sort=title");
+  const response = await call({
+    method: "GET",
+    path: "/api/v1/tracks?limit=5&offset=5&sort=title",
+  });
   assert(response.status === 200, `tracks answered ${response.status}`);
-  expectSchema("listTracks", 200, response.json);
+  expectSchema({ operationId: "listTracks", status: 200, body: response.json });
   const body = asRecord(response.json);
   assert(body["total"] === 12, `total=${String(body["total"])}`);
   assert(Array.isArray(body["items"]) && body["items"].length === 5, "expected 5 items");
 });
 
 await check("library: invalid sort is 422", async () => {
-  const response = await call("GET", "/api/v1/tracks?sort=bogus");
+  const response = await call({ method: "GET", path: "/api/v1/tracks?sort=bogus" });
   assert(response.status === 422, `sort answered ${response.status}`);
   const body = asRecord(response.json);
   assert(body["code"] === "invalid_sort", `code=${String(body["code"])}`);
 });
 
 await check("library: limit above 200 is 422", async () => {
-  const response = await call("GET", "/api/v1/tracks?limit=500");
+  const response = await call({ method: "GET", path: "/api/v1/tracks?limit=500" });
   assert(response.status === 422, `limit answered ${response.status}`);
 });
 
 await check("library: unknown track is 404 problem+json", async () => {
-  const response = await call("GET", "/api/v1/tracks/00000000-0000-7000-8000-000000000999");
+  const response = await call({
+    method: "GET",
+    path: "/api/v1/tracks/00000000-0000-7000-8000-000000000999",
+  });
   assert(response.status === 404, `missing track answered ${response.status}`);
-  expectSchema("getTrack", 404, response.json, "application/problem+json");
+  expectSchema({
+    operationId: "getTrack",
+    status: 404,
+    body: response.json,
+    contentType: "application/problem+json",
+  });
 });
 
 await check("search: accent insensitive across types", async () => {
-  const response = await call("GET", "/api/v1/search?q=etienne");
+  const response = await call({ method: "GET", path: "/api/v1/search?q=etienne" });
   assert(response.status === 200, `search answered ${response.status}`);
-  expectSchema("search", 200, response.json);
+  expectSchema({ operationId: "search", status: 200, body: response.json });
   const body = asRecord(response.json);
   const artists = asRecord(body["artists"]);
   assert(Number(artists["total"]) >= 1, "accent-insensitive artist search failed");
 });
 
 await check("artists: overview aggregates the local library", async () => {
-  const artists = await call("GET", "/api/v1/artists?sort=-trackCount&limit=1");
+  const artists = await call({ method: "GET", path: "/api/v1/artists?sort=-trackCount&limit=1" });
   const artistId = asString(asRecord(asArray(asRecord(artists.json)["items"])[0])["id"]);
   assert(artistId.length > 0, "no artist in the fixtures");
-  const response = await call("GET", `/api/v1/artists/${artistId}/overview`);
+  const response = await call({ method: "GET", path: `/api/v1/artists/${artistId}/overview` });
   assert(response.status === 200, `overview answered ${response.status}`);
-  expectSchema("getArtistOverview", 200, response.json);
+  expectSchema({ operationId: "getArtistOverview", status: 200, body: response.json });
   const body = asRecord(response.json);
   assert(body["followed"] === false, "fresh account already follows the artist");
   const stats = asRecord(body["stats"]);
   assert(Number(stats["trackCount"]) >= 1, "overview has no track");
   assert(Number(stats["playCount"]) === 0, "fresh account has listens");
-  const missing = await call(
-    "GET",
-    "/api/v1/artists/00000000-0000-7000-8000-000000000999/overview",
-  );
+  const missing = await call({
+    method: "GET",
+    path: "/api/v1/artists/00000000-0000-7000-8000-000000000999/overview",
+  });
   assert(missing.status === 404, `missing artist overview answered ${missing.status}`);
-  expectSchema("getArtistOverview", 404, missing.json, "application/problem+json");
+  expectSchema({
+    operationId: "getArtistOverview",
+    status: 404,
+    body: missing.json,
+    contentType: "application/problem+json",
+  });
 });
 
 await check("artists: follow, list, unfollow and releases without Lidarr", async () => {
-  const artists = await call("GET", "/api/v1/artists?limit=1");
+  const artists = await call({ method: "GET", path: "/api/v1/artists?limit=1" });
   const artistId = asString(asRecord(asArray(asRecord(artists.json)["items"])[0])["id"]);
-  const noCsrf = await call("PUT", `/api/v1/artists/${artistId}/follow`);
+  const noCsrf = await call({ method: "PUT", path: `/api/v1/artists/${artistId}/follow` });
   assert(noCsrf.status === 403, `follow without csrf answered ${noCsrf.status}`);
-  const followed = await call("PUT", `/api/v1/artists/${artistId}/follow`, { mutate: true });
+  const followed = await call({
+    method: "PUT",
+    path: `/api/v1/artists/${artistId}/follow`,
+    mutate: true,
+  });
   assert(followed.status === 200, `follow answered ${followed.status}`);
-  expectSchema("followArtist", 200, followed.json);
+  expectSchema({ operationId: "followArtist", status: 200, body: followed.json });
   assert(asRecord(followed.json)["lidarr"] === "not_configured", "test backend has Lidarr");
-  const list = await call("GET", "/api/v1/artist-follows");
+  const list = await call({ method: "GET", path: "/api/v1/artist-follows" });
   assert(list.status === 200, `follow list answered ${list.status}`);
-  expectSchema("listArtistFollows", 200, list.json);
+  expectSchema({ operationId: "listArtistFollows", status: 200, body: list.json });
   assert(asRecord(list.json)["total"] === 1, "followed artist is not listed");
-  const releases = await call("GET", "/api/v1/artist-follows/releases");
+  const releases = await call({ method: "GET", path: "/api/v1/artist-follows/releases" });
   assert(releases.status === 503, `releases answered ${releases.status}`);
-  expectSchema("listFollowedReleases", 503, releases.json, "application/problem+json");
+  expectSchema({
+    operationId: "listFollowedReleases",
+    status: 503,
+    body: releases.json,
+    contentType: "application/problem+json",
+  });
   assert(asRecord(releases.json)["code"] === "provider_unavailable", "unexpected releases code");
-  const removed = await call("DELETE", `/api/v1/artists/${artistId}/follow`, { mutate: true });
+  const removed = await call({
+    method: "DELETE",
+    path: `/api/v1/artists/${artistId}/follow`,
+    mutate: true,
+  });
   assert(removed.status === 204, `unfollow answered ${removed.status}`);
-  const after = await call("GET", "/api/v1/artist-follows");
+  const after = await call({ method: "GET", path: "/api/v1/artist-follows" });
   assert(asRecord(after.json)["total"] === 0, "unfollowed artist is still listed");
 });
 
 let trackId = "";
 
 await check("stream: range, HEAD, 304 and 416", async () => {
-  const list = await call("GET", "/api/v1/tracks?limit=1");
+  const list = await call({ method: "GET", path: "/api/v1/tracks?limit=1" });
   const items = asArray(asRecord(list.json)["items"]);
   assert(items.length === 1, "no track to stream");
   const first = asRecord(items[0]);
   trackId = String(first["id"]);
-  expectSchema("getTrack", 200, first);
+  expectSchema({ operationId: "getTrack", status: 200, body: first });
 
-  const full = await call("GET", `/api/v1/stream/${trackId}`);
+  const full = await call({ method: "GET", path: `/api/v1/stream/${trackId}` });
   assert(full.status === 200, `stream answered ${full.status}`);
   const etag = full.headers.get("etag");
   assert(etag !== null, "missing etag");
 
-  const partial = await call("GET", `/api/v1/stream/${trackId}`);
+  const partial = await call({ method: "GET", path: `/api/v1/stream/${trackId}` });
   assert(partial.status === 200, "second stream failed");
 
   const ranged = await fetch(`${baseUrl}/api/v1/stream/${trackId}`, {
@@ -335,7 +365,7 @@ await check("stream: transcode produces audio/mp4", async () => {
 });
 
 await check("cover: album art is served", async () => {
-  const albums = await call("GET", "/api/v1/albums?q=nuit");
+  const albums = await call({ method: "GET", path: "/api/v1/albums?q=nuit" });
   const body = asRecord(albums.json);
   const items = asArray(body["items"]);
   assert(items.length >= 1, "no album found");
@@ -350,20 +380,24 @@ let albumId = "";
 let secondTrackId = "";
 
 await check("tags: create, alias and parent substitution", async () => {
-  const tracks = await call("GET", "/api/v1/tracks?limit=2");
+  const tracks = await call({ method: "GET", path: "/api/v1/tracks?limit=2" });
   const trackItems = asArray(asRecord(tracks.json)["items"]);
   albumId = asString(asRecord(trackItems[0])["albumId"]);
   secondTrackId = asString(asRecord(trackItems[1])["id"]);
 
-  const rap = await call("POST", "/api/v1/tags", {
+  const rap = await call({
+    method: "POST",
+    path: "/api/v1/tags",
     mutate: true,
     body: { facet: "genre", slug: "rap", name: "Rap" },
   });
   assert(rap.status === 201, `create rap answered ${rap.status}`);
-  expectSchema("createTag", 201, rap.json);
+  expectSchema({ operationId: "createTag", status: 201, body: rap.json });
   const rapId = String(asRecord(rap.json)["id"]);
 
-  const rapFr = await call("POST", "/api/v1/tags", {
+  const rapFr = await call({
+    method: "POST",
+    path: "/api/v1/tags",
     mutate: true,
     body: {
       facet: "genre",
@@ -376,10 +410,12 @@ await check("tags: create, alias and parent substitution", async () => {
   assert(rapFr.status === 201, `create rap-fr answered ${rapFr.status}`);
   const rapFrId = String(asRecord(rapFr.json)["id"]);
 
-  const byAlias = await call("GET", "/api/v1/tags?q=rapfrancais");
+  const byAlias = await call({ method: "GET", path: "/api/v1/tags?q=rapfrancais" });
   assert(Number(asRecord(byAlias.json)["total"]) === 1, "alias lookup failed");
 
-  const cycle = await call("PUT", `/api/v1/tags/${rapId}/parents`, {
+  const cycle = await call({
+    method: "PUT",
+    path: `/api/v1/tags/${rapId}/parents`,
     mutate: true,
     body: { parents: [rapFrId] },
   });
@@ -388,7 +424,7 @@ await check("tags: create, alias and parent substitution", async () => {
 });
 
 await check("tags: precedence between track and album assertions", async () => {
-  const rap = await call("GET", "/api/v1/tags?facet=genre&q=rap");
+  const rap = await call({ method: "GET", path: "/api/v1/tags?facet=genre&q=rap" });
   const rapItems = asArray(asRecord(rap.json)["items"]);
   const rapId = asString(
     asRecord(rapItems.find((item) => asRecord(item)["slug"] === "rap") ?? {})["id"],
@@ -397,18 +433,24 @@ await check("tags: precedence between track and album assertions", async () => {
     asRecord(rapItems.find((item) => asRecord(item)["slug"] === "rap-fr") ?? {})["id"],
   );
 
-  const energyLow = await call("POST", "/api/v1/tags", {
+  const energyLow = await call({
+    method: "POST",
+    path: "/api/v1/tags",
     mutate: true,
     body: { facet: "energie", slug: "energie-3", name: "3" },
   });
-  const energyHigh = await call("POST", "/api/v1/tags", {
+  const energyHigh = await call({
+    method: "POST",
+    path: "/api/v1/tags",
     mutate: true,
     body: { facet: "energie", slug: "energie-5", name: "5" },
   });
   const lowId = String(asRecord(energyLow.json)["id"]);
   const highId = String(asRecord(energyHigh.json)["id"]);
 
-  const albumTags = await call("PUT", `/api/v1/albums/${albumId}/tags`, {
+  const albumTags = await call({
+    method: "PUT",
+    path: `/api/v1/albums/${albumId}/tags`,
     mutate: true,
     body: {
       assertions: [
@@ -418,9 +460,11 @@ await check("tags: precedence between track and album assertions", async () => {
     },
   });
   assert(albumTags.status === 200, `album tags answered ${albumTags.status}`);
-  expectSchema("replaceAlbumTags", 200, albumTags.json);
+  expectSchema({ operationId: "replaceAlbumTags", status: 200, body: albumTags.json });
 
-  const trackTags = await call("PUT", `/api/v1/tracks/${trackId}/tags`, {
+  const trackTags = await call({
+    method: "PUT",
+    path: `/api/v1/tracks/${trackId}/tags`,
     mutate: true,
     body: {
       assertions: [
@@ -430,11 +474,11 @@ await check("tags: precedence between track and album assertions", async () => {
     },
   });
   assert(trackTags.status === 200, `track tags answered ${trackTags.status}`);
-  expectSchema("replaceTrackTags", 200, trackTags.json);
+  expectSchema({ operationId: "replaceTrackTags", status: 200, body: trackTags.json });
 
-  const effective = await call("GET", `/api/v1/tracks/${trackId}/tags`);
+  const effective = await call({ method: "GET", path: `/api/v1/tracks/${trackId}/tags` });
   const effectiveBody = asRecord(effective.json);
-  expectSchema("getTrackTags", 200, effectiveBody);
+  expectSchema({ operationId: "getTrackTags", status: 200, body: effectiveBody });
   const views = asArray(effectiveBody["items"]).map(asRecord);
   const energies = views.filter((view) => asRecord(view["tag"])["facet"] === "energie");
   assert(energies.length === 1, `expected one effective energie, got ${energies.length}`);
@@ -444,37 +488,43 @@ await check("tags: precedence between track and album assertions", async () => {
     .map((view) => asRecord(view["tag"])["slug"]);
   assert(genres.includes("rap-fr") && genres.includes("rap"), "multi-valued inheritance failed");
 
-  const users = await call("GET", "/api/v1/users");
+  const users = await call({ method: "GET", path: "/api/v1/users" });
   assert(users.status === 200, `users answered ${users.status}`);
-  expectSchema("listUsers", 200, users.json);
+  expectSchema({ operationId: "listUsers", status: 200, body: users.json });
   assert(Number(asRecord(users.json)["total"]) === 1, "expected the single owner account");
 
-  const tagTracks = await call("GET", `/api/v1/tags/${rapFrId}/tracks`);
+  const tagTracks = await call({ method: "GET", path: `/api/v1/tags/${rapFrId}/tracks` });
   assert(tagTracks.status === 200, `tag tracks answered ${tagTracks.status}`);
-  expectSchema("listTagTracks", 200, tagTracks.json);
+  expectSchema({ operationId: "listTagTracks", status: 200, body: tagTracks.json });
   assert(Number(asRecord(tagTracks.json)["total"]) >= 1, "tag tracks returned nothing");
 });
 
 await check("query: DSL applies precedence and parents", async () => {
-  const high = await call("POST", "/api/v1/query", {
+  const high = await call({
+    method: "POST",
+    path: "/api/v1/query",
     mutate: true,
     body: { query: "energie>=4" },
   });
   assert(high.status === 200, `query answered ${high.status}`);
-  expectSchema("runQuery", 200, high.json);
+  expectSchema({ operationId: "runQuery", status: 200, body: high.json });
   const highItems = asArray(asRecord(high.json)["items"]).map(asRecord);
   assert(
     !highItems.some((item) => String(item["id"]) === trackId),
     "track precedence ignored by query",
   );
 
-  const rap = await call("POST", "/api/v1/query", {
+  const rap = await call({
+    method: "POST",
+    path: "/api/v1/query",
     mutate: true,
     body: { query: "genre:rap" },
   });
   assert(Number(asRecord(rap.json)["total"]) >= 1, "parent substitution failed in query");
 
-  const invalid = await call("POST", "/api/v1/query", {
+  const invalid = await call({
+    method: "POST",
+    path: "/api/v1/query",
     mutate: true,
     body: { query: "bogus:1" },
   });
@@ -493,29 +543,44 @@ await check("favorites: authenticated mutations and the DSL share state", async 
     const savedCookie = cookie;
     cookie = "";
     try {
-      const anonymous = await call(method, favoritePath, { mutate: true });
+      const anonymous = await call({ method, path: favoritePath, mutate: true });
       assert(anonymous.status === 401, `${method} without session answered ${anonymous.status}`);
-      expectSchema(operationId, 401, anonymous.json, "application/problem+json");
+      expectSchema({
+        operationId,
+        status: 401,
+        body: anonymous.json,
+        contentType: "application/problem+json",
+      });
     } finally {
       cookie = savedCookie;
     }
-    const noCsrf = await call(method, favoritePath);
+    const noCsrf = await call({ method, path: favoritePath });
     assert(noCsrf.status === 403, `${method} without CSRF answered ${noCsrf.status}`);
-    expectSchema(operationId, 403, noCsrf.json, "application/problem+json");
-    const missing = await call(
+    expectSchema({
+      operationId,
+      status: 403,
+      body: noCsrf.json,
+      contentType: "application/problem+json",
+    });
+    const missing = await call({
       method,
-      "/api/v1/tracks/00000000-0000-7000-8000-000000000000/favorite",
-      { mutate: true },
-    );
+      path: "/api/v1/tracks/00000000-0000-7000-8000-000000000000/favorite",
+      mutate: true,
+    });
     assert(missing.status === 404, `${method} for missing track answered ${missing.status}`);
-    expectSchema(operationId, 404, missing.json, "application/problem+json");
+    expectSchema({
+      operationId,
+      status: 404,
+      body: missing.json,
+      contentType: "application/problem+json",
+    });
     assert(asRecord(missing.json)["code"] === "track_not_found", "wrong missing track code");
   }
 
   const assertTrack = async (favorite: boolean) => {
-    const response = await call("GET", trackPath);
+    const response = await call({ method: "GET", path: trackPath });
     assert(response.status === 200, `track answered ${response.status}`);
-    expectSchema("getTrack", 200, response.json);
+    expectSchema({ operationId: "getTrack", status: 200, body: response.json });
     const directives = response.headers
       .get("cache-control")
       ?.split(",")
@@ -528,18 +593,20 @@ await check("favorites: authenticated mutations and the DSL share state", async 
   for (const favorite of [true, false]) {
     const method = favorite ? "PUT" : "DELETE";
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const mutation = await call(method, favoritePath, { mutate: true });
+      const mutation = await call({ method, path: favoritePath, mutate: true });
       assert(mutation.status === 204, `${method} favorite answered ${mutation.status}`);
       assert(mutation.text === "", `${method} favorite returned a body`);
     }
     await assertTrack(favorite);
     for (const negated of [false, true]) {
-      const result = await call("POST", "/api/v1/query", {
+      const result = await call({
+        method: "POST",
+        path: "/api/v1/query",
         mutate: true,
         body: { query: negated ? "-special:favorite" : "special:favorite" },
       });
       assert(result.status === 200, `favorite query answered ${result.status}`);
-      expectSchema("runQuery", 200, result.json);
+      expectSchema({ operationId: "runQuery", status: 200, body: result.json });
       const items = asArray(asRecord(result.json)["items"]).map(asRecord);
       const match = items.find((item) => item["id"] === trackId);
       if (favorite === negated) {
@@ -552,12 +619,19 @@ await check("favorites: authenticated mutations and the DSL share state", async 
 });
 
 await check("query: downloaded is rejected at its predicate position", async () => {
-  const response = await call("POST", "/api/v1/query", {
+  const response = await call({
+    method: "POST",
+    path: "/api/v1/query",
     mutate: true,
     body: { query: "genre:rap special:downloaded" },
   });
   assert(response.status === 422, `downloaded query answered ${response.status}`);
-  expectSchema("runQuery", 422, response.json, "application/problem+json");
+  expectSchema({
+    operationId: "runQuery",
+    status: 422,
+    body: response.json,
+    contentType: "application/problem+json",
+  });
   const problem = asRecord(response.json);
   assert(problem["code"] === "invalid_query", "wrong downloaded query error code");
   assert(problem["position"] === 10, "wrong downloaded query position");
@@ -565,89 +639,125 @@ await check("query: downloaded is rejected at its predicate position", async () 
 
 await check("views: invalid DSL is rejected without persisting changes", async () => {
   const viewsPath = "/api/v1/views";
-  const rejected = await call("POST", viewsPath, {
+  const rejected = await call({
+    method: "POST",
+    path: viewsPath,
     mutate: true,
     body: { name: "Invalid view", query: "special:downloaded" },
   });
   assert(rejected.status === 422, `invalid view creation answered ${rejected.status}`);
-  expectSchema("createView", 422, rejected.json, "application/problem+json");
+  expectSchema({
+    operationId: "createView",
+    status: 422,
+    body: rejected.json,
+    contentType: "application/problem+json",
+  });
   const problem = asRecord(rejected.json);
   assert(problem["code"] === "invalid_query" && problem["position"] === 0, "wrong view error");
 
-  const created = await call("POST", viewsPath, {
+  const created = await call({
+    method: "POST",
+    path: viewsPath,
     mutate: true,
     body: { name: "Conformance favorite view", query: "special:favorite" },
   });
   assert(created.status === 201, `valid view creation answered ${created.status}`);
-  expectSchema("createView", 201, created.json);
+  expectSchema({ operationId: "createView", status: 201, body: created.json });
   const id = asString(asRecord(created.json)["id"]);
   for (const query of ["-special:downloaded", "special:favorite OR", "limit:12junk"]) {
-    const failedPatch = await call("PATCH", `${viewsPath}/${id}`, {
+    const failedPatch = await call({
+      method: "PATCH",
+      path: `${viewsPath}/${id}`,
       mutate: true,
       body: { name: "Invalid replacement", query },
     });
     assert(failedPatch.status === 422, `invalid view update answered ${failedPatch.status}`);
-    expectSchema("updateView", 422, failedPatch.json, "application/problem+json");
+    expectSchema({
+      operationId: "updateView",
+      status: 422,
+      body: failedPatch.json,
+      contentType: "application/problem+json",
+    });
     const problem = asRecord(failedPatch.json);
     assert(problem["code"] === "invalid_query", "wrong view update error code");
     assert(Predicate.isNumber(problem["position"]), "missing view error position");
   }
-  const list = await call("GET", viewsPath);
+  const list = await call({ method: "GET", path: viewsPath });
   assert(list.status === 200, `view list answered ${list.status}`);
-  expectSchema("listViews", 200, list.json);
+  expectSchema({ operationId: "listViews", status: 200, body: list.json });
   const items = asArray(asRecord(list.json)["items"]).map(asRecord);
   assert(!items.some((item) => item["name"] === "Invalid view"), "invalid view was persisted");
   const current = items.find((item) => item["id"] === id);
   assert(current?.["name"] === "Conformance favorite view", "invalid update changed the name");
   assert(current["query"] === "special:favorite", "invalid update changed the query");
-  const removed = await call("DELETE", `${viewsPath}/${id}`, { mutate: true });
+  const removed = await call({ method: "DELETE", path: `${viewsPath}/${id}`, mutate: true });
   assert(removed.status === 204, `view deletion answered ${removed.status}`);
 });
 
 await check("playlists: manual, auto, hybrid, conflict and freeze", async () => {
-  const manual = await call("POST", "/api/v1/playlists", {
+  const manual = await call({
+    method: "POST",
+    path: "/api/v1/playlists",
     mutate: true,
     body: { name: "Conformance manuelle", items: [{ trackId }, { trackId: secondTrackId }] },
   });
   assert(manual.status === 201, `manual playlist answered ${manual.status}`);
-  expectSchema("createPlaylist", 201, manual.json);
+  expectSchema({ operationId: "createPlaylist", status: 201, body: manual.json });
   assert(Number(asRecord(manual.json)["itemCount"]) === 2, "manual item count");
 
-  const auto = await call("POST", "/api/v1/playlists", {
+  const auto = await call({
+    method: "POST",
+    path: "/api/v1/playlists",
     mutate: true,
     body: { name: "Conformance auto", mode: "auto", rule: "genre:rap-fr" },
   });
   assert(auto.status === 201, `auto playlist answered ${auto.status}`);
   const autoId = String(asRecord(auto.json)["id"]);
-  const resolvedAuto = await call("POST", `/api/v1/playlists/${autoId}/resolve`, { mutate: true });
+  const resolvedAuto = await call({
+    method: "POST",
+    path: `/api/v1/playlists/${autoId}/resolve`,
+    mutate: true,
+  });
   assert(resolvedAuto.status === 200, `resolve answered ${resolvedAuto.status}`);
-  expectSchema("resolvePlaylist", 200, resolvedAuto.json);
+  expectSchema({ operationId: "resolvePlaylist", status: 200, body: resolvedAuto.json });
   assert(Number(asRecord(resolvedAuto.json)["itemCount"]) === 1, "auto rule resolution");
 
-  const hybrid = await call("POST", "/api/v1/playlists", {
+  const hybrid = await call({
+    method: "POST",
+    path: "/api/v1/playlists",
     mutate: true,
     body: { name: "Conformance hybride", mode: "hybrid", rule: "genre:rap" },
   });
   const hybridId = String(asRecord(hybrid.json)["id"]);
-  const pinned = await call("POST", `/api/v1/playlists/${hybridId}/items`, {
+  const pinned = await call({
+    method: "POST",
+    path: `/api/v1/playlists/${hybridId}/items`,
     mutate: true,
     body: { trackId: secondTrackId, origin: "pin" },
   });
   assert(pinned.status === 201, `pin answered ${pinned.status}`);
-  const conflict = await call("POST", `/api/v1/playlists/${hybridId}/items`, {
+  const conflict = await call({
+    method: "POST",
+    path: `/api/v1/playlists/${hybridId}/items`,
     mutate: true,
     body: { trackId: secondTrackId, origin: "exclusion" },
   });
   assert(conflict.status === 409, `conflict answered ${conflict.status}`);
   assert(asRecord(conflict.json)["code"] === "conflicting_item", "wrong conflict code");
 
-  const frozen = await call("POST", `/api/v1/playlists/${hybridId}/freeze`, { mutate: true });
+  const frozen = await call({
+    method: "POST",
+    path: `/api/v1/playlists/${hybridId}/freeze`,
+    mutate: true,
+  });
   assert(frozen.status === 200, `freeze answered ${frozen.status}`);
-  expectSchema("freezePlaylist", 200, frozen.json);
+  expectSchema({ operationId: "freezePlaylist", status: 200, body: frozen.json });
   assert(asRecord(frozen.json)["mode"] === "manual", "freeze did not switch mode");
   assert(asRecord(frozen.json)["rule"] === null, "freeze did not clear rule");
 
-  const invalidRule = await call("POST", "/api/v1/playlists", {
+  const invalidRule = await call({
+    method: "POST",
+    path: "/api/v1/playlists",
     mutate: true,
     body: { name: "Conformance cassée", mode: "auto", rule: "bogus:1" },
   });
@@ -655,42 +765,58 @@ await check("playlists: manual, auto, hybrid, conflict and freeze", async () => 
   assert(asRecord(invalidRule.json)["code"] === "invalid_query", "wrong rule error code");
 
   const autoPath = `/api/v1/playlists/${autoId}`;
-  const invalidPatch = await call("PATCH", autoPath, {
+  const invalidPatch = await call({
+    method: "PATCH",
+    path: autoPath,
     mutate: true,
     body: { name: "Invalid rule replacement", rule: "genre:rap-fr OR" },
   });
   assert(invalidPatch.status === 422, `invalid playlist update answered ${invalidPatch.status}`);
-  expectSchema("updatePlaylist", 422, invalidPatch.json, "application/problem+json");
+  expectSchema({
+    operationId: "updatePlaylist",
+    status: 422,
+    body: invalidPatch.json,
+    contentType: "application/problem+json",
+  });
   const problem = asRecord(invalidPatch.json);
   assert(problem["code"] === "invalid_query", "wrong playlist update error code");
   assert(Predicate.isNumber(problem["position"]), "missing playlist error position");
 
-  const stalePatch = await call("PATCH", autoPath, {
+  const stalePatch = await call({
+    method: "PATCH",
+    path: autoPath,
     mutate: true,
     headers: { "if-unmodified-since": "Sat, 01 Jan 2000 00:00:00 GMT" },
     body: { name: "Stale replacement", rule: "genre:rap" },
   });
   assert(stalePatch.status === 409, `stale playlist update answered ${stalePatch.status}`);
-  expectSchema("updatePlaylist", 409, stalePatch.json, "application/problem+json");
+  expectSchema({
+    operationId: "updatePlaylist",
+    status: 409,
+    body: stalePatch.json,
+    contentType: "application/problem+json",
+  });
   assert(asRecord(stalePatch.json)["code"] === "stale_write", "wrong stale playlist error code");
 
-  const current = await call("GET", autoPath);
+  const current = await call({ method: "GET", path: autoPath });
   assert(current.status === 200, `playlist readback answered ${current.status}`);
-  expectSchema("getPlaylist", 200, current.json);
+  expectSchema({ operationId: "getPlaylist", status: 200, body: current.json });
   assert(asRecord(current.json)["name"] === "Conformance auto", "rejected patch changed the name");
   assert(asRecord(current.json)["rule"] === "genre:rap-fr", "rejected patch changed the rule");
 
-  const listed = await call("GET", "/api/v1/playlists");
-  expectSchema("listPlaylists", 200, listed.json);
+  const listed = await call({ method: "GET", path: "/api/v1/playlists" });
+  expectSchema({ operationId: "listPlaylists", status: 200, body: listed.json });
   assert(Number(asRecord(listed.json)["total"]) === 3, "playlist list total");
 });
 
 await check("playlists: a fractional position moves only the selected manual item", async () => {
-  const tracks = await call("GET", "/api/v1/tracks?limit=3");
+  const tracks = await call({ method: "GET", path: "/api/v1/tracks?limit=3" });
   const ids = asArray(asRecord(tracks.json)["items"]).map((item) => asString(asRecord(item)["id"]));
   const [first, second, moved] = ids;
   assert(first !== undefined && second !== undefined && moved !== undefined, "need three tracks");
-  const created = await call("POST", "/api/v1/playlists", {
+  const created = await call({
+    method: "POST",
+    path: "/api/v1/playlists",
     mutate: true,
     body: {
       name: "Conformance ordre manuel",
@@ -700,24 +826,26 @@ await check("playlists: a fractional position moves only the selected manual ite
   assert(created.status === 201, `playlist answered ${created.status}`);
   const id = encodeURIComponent(asString(asRecord(created.json)["id"]));
   const endpoint = `/api/v1/playlists/${id}`;
-  const before = await call("GET", `${endpoint}/items`);
+  const before = await call({ method: "GET", path: `${endpoint}/items` });
   assert(before.status === 200, `playlist items answered ${before.status}`);
   const original = asArray(asRecord(before.json)["items"]).map(asRecord);
-  const updated = await call("PATCH", `${endpoint}/items/${encodeURIComponent(moved)}`, {
+  const updated = await call({
+    method: "PATCH",
+    path: `${endpoint}/items/${encodeURIComponent(moved)}`,
     mutate: true,
     body: { position: 0.5 },
   });
   assert(updated.status === 200, `item patch answered ${updated.status}`);
-  expectSchema("updatePlaylistItem", 200, updated.json);
+  expectSchema({ operationId: "updatePlaylistItem", status: 200, body: updated.json });
   const changed = asRecord(updated.json);
   assert(changed["trackId"] === moved && changed["position"] === 0.5, "fractional write lost");
 
-  const items = await call("GET", `${endpoint}/items`);
+  const items = await call({ method: "GET", path: `${endpoint}/items` });
   assert(items.status === 200, `item readback answered ${items.status}`);
-  expectSchema("listPlaylistItems", 200, items.json);
-  const resolved = await call("POST", `${endpoint}/resolve`, { mutate: true });
+  expectSchema({ operationId: "listPlaylistItems", status: 200, body: items.json });
+  const resolved = await call({ method: "POST", path: `${endpoint}/resolve`, mutate: true });
   assert(resolved.status === 200, `playlist resolve answered ${resolved.status}`);
-  expectSchema("resolvePlaylist", 200, resolved.json);
+  expectSchema({ operationId: "resolvePlaylist", status: 200, body: resolved.json });
   for (const result of [items, resolved]) {
     const ordered = asArray(asRecord(result.json)["items"]).map(asRecord);
     assert(
@@ -737,13 +865,16 @@ await check("playlists: a fractional position moves only the selected manual ite
       );
     }
   }
-  const removed = await call("DELETE", endpoint, { mutate: true });
+  const removed = await call({ method: "DELETE", path: endpoint, mutate: true });
   assert(removed.status === 204, `playlist deletion answered ${removed.status}`);
 });
 
 const waitForAcquisition = async (requestId: string): Promise<Record<string, unknown>> => {
   for (let attempt = 0; attempt < 100; attempt += 1) {
-    const response = await call("GET", `/api/v1/acquisition/requests/${requestId}`);
+    const response = await call({
+      method: "GET",
+      path: `/api/v1/acquisition/requests/${requestId}`,
+    });
     const body = asRecord(response.json);
     const status = body["status"];
     if (status === "done" || status === "failed" || status === "canceled") return body;
@@ -753,21 +884,29 @@ const waitForAcquisition = async (requestId: string): Promise<Record<string, unk
 };
 
 await check("playlists: exclusion is accepted and removed from resolution", async () => {
-  const created = await call("POST", "/api/v1/playlists", {
+  const created = await call({
+    method: "POST",
+    path: "/api/v1/playlists",
     mutate: true,
     body: { name: "Exclusion conformance", mode: "auto", rule: "sort:title", sortHint: "manual" },
   });
   assert(created.status === 201, `playlist answered ${created.status}`);
   const playlistId = asString(asRecord(created.json)["id"]);
 
-  const excluded = await call("POST", `/api/v1/playlists/${playlistId}/items`, {
+  const excluded = await call({
+    method: "POST",
+    path: `/api/v1/playlists/${playlistId}/items`,
     mutate: true,
     body: { trackId, origin: "exclusion" },
   });
   assert(excluded.status === 201, `exclusion answered ${excluded.status}`);
   assert(asRecord(excluded.json)["origin"] === "exclusion", "wrong origin");
 
-  const resolved = await call("POST", `/api/v1/playlists/${playlistId}/resolve`, { mutate: true });
+  const resolved = await call({
+    method: "POST",
+    path: `/api/v1/playlists/${playlistId}/resolve`,
+    mutate: true,
+  });
   assert(resolved.status === 200, `resolve answered ${resolved.status}`);
   const ids = asArray(asRecord(resolved.json)["items"]).map((item) =>
     asString(asRecord(item)["trackId"]),
@@ -776,77 +915,112 @@ await check("playlists: exclusion is accepted and removed from resolution", asyn
 });
 
 await check("playlist folders: lifecycle, move and delete back to the root", async () => {
-  const created = await call("POST", "/api/v1/playlist-folders", {
+  const created = await call({
+    method: "POST",
+    path: "/api/v1/playlist-folders",
     mutate: true,
     body: { name: "  Conformance folder  " },
   });
   assert(created.status === 201, `folder creation answered ${created.status}`);
-  expectSchema("createPlaylistFolder", 201, created.json);
+  expectSchema({ operationId: "createPlaylistFolder", status: 201, body: created.json });
   const folder = asRecord(created.json);
   assert(folder["name"] === "Conformance folder", "folder name was not trimmed");
   const folderId = asString(folder["id"]);
   const folderPath = `/api/v1/playlist-folders/${folderId}`;
 
-  const first = await call("POST", "/api/v1/playlist-folders", {
+  const first = await call({
+    method: "POST",
+    path: "/api/v1/playlist-folders",
     mutate: true,
     body: { name: "First folder", position: Number(folder["position"]) - 1 },
   });
-  expectSchema("createPlaylistFolder", 201, first.json);
-  const listed = await call("GET", "/api/v1/playlist-folders");
+  expectSchema({ operationId: "createPlaylistFolder", status: 201, body: first.json });
+  const listed = await call({ method: "GET", path: "/api/v1/playlist-folders" });
   assert(listed.status === 200, `folder list answered ${listed.status}`);
-  expectSchema("listPlaylistFolders", 200, listed.json);
+  expectSchema({ operationId: "listPlaylistFolders", status: 200, body: listed.json });
   const names = asArray(asRecord(listed.json)["items"]).map((item) =>
     asString(asRecord(item)["name"]),
   );
   assert(deepEqual(names, ["First folder", "Conformance folder"]), `folder order ${names.join()}`);
 
-  const renamed = await call("PATCH", folderPath, { mutate: true, body: { name: "Renamed" } });
+  const renamed = await call({
+    method: "PATCH",
+    path: folderPath,
+    mutate: true,
+    body: { name: "Renamed" },
+  });
   assert(renamed.status === 200, `folder rename answered ${renamed.status}`);
-  expectSchema("updatePlaylistFolder", 200, renamed.json);
-  const blank = await call("PATCH", folderPath, { mutate: true, body: { name: "   " } });
+  expectSchema({ operationId: "updatePlaylistFolder", status: 200, body: renamed.json });
+  const blank = await call({
+    method: "PATCH",
+    path: folderPath,
+    mutate: true,
+    body: { name: "   " },
+  });
   assert(blank.status === 422, `blank folder name answered ${blank.status}`);
-  expectSchema("updatePlaylistFolder", 422, blank.json, "application/problem+json");
+  expectSchema({
+    operationId: "updatePlaylistFolder",
+    status: 422,
+    body: blank.json,
+    contentType: "application/problem+json",
+  });
 
-  const manual = await call("POST", "/api/v1/playlists", {
+  const manual = await call({
+    method: "POST",
+    path: "/api/v1/playlists",
     mutate: true,
     body: { name: "Folder manual", folderId, items: [{ trackId }] },
   });
   assert(manual.status === 201, `filed playlist answered ${manual.status}`);
-  expectSchema("createPlaylist", 201, manual.json);
+  expectSchema({ operationId: "createPlaylist", status: 201, body: manual.json });
   assert(asRecord(manual.json)["folderId"] === folderId, "playlist was not filed");
-  const auto = await call("POST", "/api/v1/playlists", {
+  const auto = await call({
+    method: "POST",
+    path: "/api/v1/playlists",
     mutate: true,
     body: { name: "Folder auto", mode: "auto", rule: "sort:title" },
   });
   const autoPath = `/api/v1/playlists/${asString(asRecord(auto.json)["id"])}`;
-  const moved = await call("PATCH", autoPath, { mutate: true, body: { folderId } });
+  const moved = await call({ method: "PATCH", path: autoPath, mutate: true, body: { folderId } });
   assert(moved.status === 200, `playlist move answered ${moved.status}`);
-  expectSchema("updatePlaylist", 200, moved.json);
-  const unknown = await call("PATCH", autoPath, {
+  expectSchema({ operationId: "updatePlaylist", status: 200, body: moved.json });
+  const unknown = await call({
+    method: "PATCH",
+    path: autoPath,
     mutate: true,
     body: { folderId: "01900000-0000-7000-8000-000000000000" },
   });
   assert(unknown.status === 404, `unknown folder answered ${unknown.status}`);
-  expectSchema("updatePlaylist", 404, unknown.json, "application/problem+json");
+  expectSchema({
+    operationId: "updatePlaylist",
+    status: 404,
+    body: unknown.json,
+    contentType: "application/problem+json",
+  });
   assert(asRecord(unknown.json)["code"] === "playlist_folder_not_found", "wrong folder code");
 
-  const counted = await call("GET", folderPath);
-  expectSchema("getPlaylistFolder", 200, counted.json);
+  const counted = await call({ method: "GET", path: folderPath });
+  expectSchema({ operationId: "getPlaylistFolder", status: 200, body: counted.json });
   assert(asRecord(counted.json)["playlistCount"] === 2, "folder playlist count");
 
-  const removed = await call("DELETE", folderPath, { mutate: true });
+  const removed = await call({ method: "DELETE", path: folderPath, mutate: true });
   assert(removed.status === 204, `folder deletion answered ${removed.status}`);
-  const gone = await call("GET", folderPath);
+  const gone = await call({ method: "GET", path: folderPath });
   assert(gone.status === 404, `deleted folder answered ${gone.status}`);
-  expectSchema("getPlaylistFolder", 404, gone.json, "application/problem+json");
+  expectSchema({
+    operationId: "getPlaylistFolder",
+    status: 404,
+    body: gone.json,
+    contentType: "application/problem+json",
+  });
   const manualPath = `/api/v1/playlists/${asString(asRecord(manual.json)["id"])}`;
   for (const path of [manualPath, autoPath]) {
-    const playlist = await call("GET", path);
+    const playlist = await call({ method: "GET", path });
     assert(playlist.status === 200, `playlist ${path} did not survive its folder`);
-    expectSchema("getPlaylist", 200, playlist.json);
+    expectSchema({ operationId: "getPlaylist", status: 200, body: playlist.json });
     assert(asRecord(playlist.json)["folderId"] === null, "playlist was not moved to the root");
   }
-  const items = await call("GET", `${manualPath}/items`);
+  const items = await call({ method: "GET", path: `${manualPath}/items` });
   const itemIds = asArray(asRecord(items.json)["items"]).map((item) =>
     asString(asRecord(item)["trackId"]),
   );
@@ -857,44 +1031,51 @@ await check("playlist folders: lifecycle, move and delete back to the root", asy
     autoPath,
     `/api/v1/playlist-folders/${asString(asRecord(first.json)["id"])}`,
   ]) {
-    const cleanup = await call("DELETE", path, { mutate: true });
+    const cleanup = await call({ method: "DELETE", path, mutate: true });
     assert(cleanup.status === 204, `cleanup of ${path} answered ${cleanup.status}`);
   }
 });
 
 await check("query and sorting reject hostile input with 422", async () => {
-  const numeric = await call("POST", "/api/v1/query", {
+  const numeric = await call({
+    method: "POST",
+    path: "/api/v1/query",
     mutate: true,
     body: { query: "bpm>abc" },
   });
   assert(numeric.status === 422, `numeric query answered ${numeric.status}`);
   assert(asRecord(numeric.json)["code"] === "invalid_query", "wrong numeric error code");
 
-  const prototypeSort = await call("GET", "/api/v1/tracks?sort=toString");
+  const prototypeSort = await call({ method: "GET", path: "/api/v1/tracks?sort=toString" });
   assert(prototypeSort.status === 422, `prototype sort answered ${prototypeSort.status}`);
   assert(asRecord(prototypeSort.json)["code"] === "invalid_sort", "wrong sort error code");
 
-  const punctuation = await call("GET", "/api/v1/tracks?q=%21%21%21");
+  const punctuation = await call({ method: "GET", path: "/api/v1/tracks?q=%21%21%21" });
   assert(punctuation.status === 200, `punctuation query answered ${punctuation.status}`);
   assert(Number(asRecord(punctuation.json)["total"]) === 0, "punctuation query returned rows");
 });
 
 await check("acquisition: local discovery and explicit request", async () => {
-  const discover = await call("GET", "/api/v1/discover/search?q=conformance");
+  const discover = await call({ method: "GET", path: "/api/v1/discover/search?q=conformance" });
   assert(discover.status === 200, `discover answered ${discover.status}`);
-  expectSchema("discoverSearch", 200, discover.json);
+  expectSchema({ operationId: "discoverSearch", status: 200, body: discover.json });
   const items = asArray(asRecord(discover.json)["items"]).map(asRecord);
   assert(items.length >= 2, `expected two provider results, got ${items.length}`);
 
-  const unavailable = await call("GET", "/api/v1/discover/search?q=conformance&providers=qobuz");
+  const unavailable = await call({
+    method: "GET",
+    path: "/api/v1/discover/search?q=conformance&providers=qobuz",
+  });
   assert(unavailable.status === 503, `qobuz discovery answered ${unavailable.status}`);
 
-  const created = await call("POST", "/api/v1/acquisition/requests", {
+  const created = await call({
+    method: "POST",
+    path: "/api/v1/acquisition/requests",
     mutate: true,
     body: { provider: "local", providerId: "conformance-acq-1" },
   });
   assert(created.status === 202, `acquisition answered ${created.status}`);
-  expectSchema("createAcquisitionRequest", 202, created.json);
+  expectSchema({ operationId: "createAcquisitionRequest", status: 202, body: created.json });
   const requestId = asString(asRecord(created.json)["requestId"]);
   assert(requestId.length > 0, "missing request id");
 
@@ -903,7 +1084,9 @@ await check("acquisition: local discovery and explicit request", async () => {
   const acquiredTrack = asString(finished["trackId"]);
   assert(acquiredTrack.length > 0, "acquisition did not produce a track");
 
-  const duplicate = await call("POST", "/api/v1/acquisition/requests", {
+  const duplicate = await call({
+    method: "POST",
+    path: "/api/v1/acquisition/requests",
     mutate: true,
     body: { provider: "local", providerId: "conformance-acq-1" },
   });
@@ -917,7 +1100,9 @@ await check("acquisition: local discovery and explicit request", async () => {
 
 await check("acquisition: idempotency and ephemeral cache", async () => {
   const idempotent = { "Idempotency-Key": "conformance-idem" };
-  const first = await call("POST", "/api/v1/acquisition/requests", {
+  const first = await call({
+    method: "POST",
+    path: "/api/v1/acquisition/requests",
     mutate: true,
     headers: idempotent,
     body: { provider: "local", providerId: "conformance-acq-2" },
@@ -926,9 +1111,11 @@ await check("acquisition: idempotency and ephemeral cache", async () => {
   const requestId = asString(asRecord(first.json)["requestId"]);
   await waitForAcquisition(requestId);
 
-  const before = await call("GET", "/api/v1/acquisition/requests");
+  const before = await call({ method: "GET", path: "/api/v1/acquisition/requests" });
   const beforeTotal = Number(asRecord(before.json)["total"]);
-  const replay = await call("POST", "/api/v1/acquisition/requests", {
+  const replay = await call({
+    method: "POST",
+    path: "/api/v1/acquisition/requests",
     mutate: true,
     headers: idempotent,
     body: { provider: "local", providerId: "conformance-acq-2" },
@@ -938,13 +1125,15 @@ await check("acquisition: idempotency and ephemeral cache", async () => {
     String(asRecord(replay.json)["requestId"]) === requestId,
     "idempotent replay changed request",
   );
-  const afterList = await call("GET", "/api/v1/acquisition/requests");
+  const afterList = await call({ method: "GET", path: "/api/v1/acquisition/requests" });
   assert(
     Number(asRecord(afterList.json)["total"]) === beforeTotal,
     "idempotent replay created a second request",
   );
 
-  const conflict = await call("POST", "/api/v1/acquisition/requests", {
+  const conflict = await call({
+    method: "POST",
+    path: "/api/v1/acquisition/requests",
     mutate: true,
     headers: { "Idempotency-Key": "conformance-idem" },
     body: { provider: "local", providerId: "conformance-acq-1" },
@@ -961,25 +1150,30 @@ await check("acquisition: idempotency and ephemeral cache", async () => {
   assert(remote.status === 200, `remote stream answered ${remote.status}`);
   assert((await remote.arrayBuffer()).byteLength > 0, "remote stream was empty");
 
-  const cache = await call("GET", "/api/v1/cache");
+  const cache = await call({ method: "GET", path: "/api/v1/cache" });
   assert(cache.status === 200, `cache answered ${cache.status}`);
-  expectSchema("listCache", 200, cache.json);
+  expectSchema({ operationId: "listCache", status: 200, body: cache.json });
   assert(asArray(asRecord(cache.json)["items"]).length >= 1, "cache is empty after remote stream");
 
-  const cleared = await call("DELETE", "/api/v1/cache", { mutate: true });
+  const cleared = await call({ method: "DELETE", path: "/api/v1/cache", mutate: true });
   assert(cleared.status === 200, `cache purge answered ${cleared.status}`);
-  const after = await call("GET", "/api/v1/cache");
+  const after = await call({ method: "GET", path: "/api/v1/cache" });
   assert(asArray(asRecord(after.json)["items"]).length === 0, "cache not cleared");
 });
 
 await check("weekly mix: private response and empty history", async () => {
   const anonymous = await fetch(`${baseUrl}/api/v1/mixes/weekly`);
   assert(anonymous.status === 401, `anonymous weekly mix answered ${anonymous.status}`);
-  expectSchema("getWeeklyMix", 401, await anonymous.json(), "application/problem+json");
+  expectSchema({
+    operationId: "getWeeklyMix",
+    status: 401,
+    body: await anonymous.json(),
+    contentType: "application/problem+json",
+  });
 
-  const result = await call("GET", "/api/v1/mixes/weekly");
+  const result = await call({ method: "GET", path: "/api/v1/mixes/weekly" });
   assert(result.status === 200, `weekly mix answered ${result.status}`);
-  expectSchema("getWeeklyMix", 200, result.json);
+  expectSchema({ operationId: "getWeeklyMix", status: 200, body: result.json });
   const directives = result.headers
     .get("cache-control")
     ?.split(",")
@@ -1001,7 +1195,9 @@ await check("weekly mix: private response and empty history", async () => {
 });
 
 await check("scrobble: threshold, settings and pending outbox", async () => {
-  const below = await call("POST", "/api/v1/scrobbles", {
+  const below = await call({
+    method: "POST",
+    path: "/api/v1/scrobbles",
     mutate: true,
     body: {
       trackId,
@@ -1013,18 +1209,22 @@ await check("scrobble: threshold, settings and pending outbox", async () => {
   assert(below.status === 422, `below threshold answered ${below.status}`);
   assert(asRecord(below.json)["code"] === "below_threshold", "wrong threshold code");
 
-  const settings = await call("PATCH", "/api/v1/settings/scrobbling", {
+  const settings = await call({
+    method: "PATCH",
+    path: "/api/v1/settings/scrobbling",
     mutate: true,
     body: { enabled: true, listenbrainzToken: "conformance-listenbrainz-token" },
   });
   assert(settings.status === 200, `settings answered ${settings.status}`);
-  expectSchema("updateScrobblingSettings", 200, settings.json);
+  expectSchema({ operationId: "updateScrobblingSettings", status: 200, body: settings.json });
   assert(
     !JSON.stringify(settings.json).includes("conformance-listenbrainz-token"),
     "settings echoed the token",
   );
 
-  const reached = await call("POST", "/api/v1/scrobbles", {
+  const reached = await call({
+    method: "POST",
+    path: "/api/v1/scrobbles",
     mutate: true,
     body: {
       trackId,
@@ -1034,42 +1234,48 @@ await check("scrobble: threshold, settings and pending outbox", async () => {
     },
   });
   assert(reached.status === 201, `scrobble answered ${reached.status}`);
-  expectSchema("createScrobble", 201, reached.json);
+  expectSchema({ operationId: "createScrobble", status: 201, body: reached.json });
 
-  const status = await call("GET", "/api/v1/settings/scrobbling");
-  expectSchema("getScrobblingSettings", 200, status.json);
+  const status = await call({ method: "GET", path: "/api/v1/settings/scrobbling" });
+  expectSchema({ operationId: "getScrobblingSettings", status: 200, body: status.json });
   assert(
     Number(asRecord(status.json)["pendingScrobbles"]) >= 1,
     "offline delivery should leave the scrobble pending",
   );
 
-  const lastfmStart = await call("POST", "/api/v1/lastfm/auth/start", { mutate: true });
+  const lastfmStart = await call({
+    method: "POST",
+    path: "/api/v1/lastfm/auth/start",
+    mutate: true,
+  });
   assert(lastfmStart.status === 503, `lastfm start answered ${lastfmStart.status}`);
   assert(asRecord(lastfmStart.json)["code"] === "lastfm_not_configured", "wrong lastfm error code");
 });
 
 await check("import: YouTube Music export resolves and reports", async () => {
-  const playlistsBefore = await call("GET", "/api/v1/playlists");
+  const playlistsBefore = await call({ method: "GET", path: "/api/v1/playlists" });
   const beforeTotal = Number(asRecord(playlistsBefore.json)["total"]);
 
   const exportPath = resolve(import.meta.dirname, "../fixtures/import/ytmusic-export.json");
-  const started = await call("POST", "/api/v1/imports/ytmusic", {
+  const started = await call({
+    method: "POST",
+    path: "/api/v1/imports/ytmusic",
     mutate: true,
     body: { takeoutPath: exportPath },
   });
   assert(started.status === 202, `import answered ${started.status}`);
-  expectSchema("importYtmusic", 202, started.json);
+  expectSchema({ operationId: "importYtmusic", status: 202, body: started.json });
   const importId = asString(asRecord(started.json)["importId"]);
 
   let report: Record<string, unknown> = {};
   for (let attempt = 0; attempt < 100; attempt += 1) {
-    const response = await call("GET", `/api/v1/imports/${importId}`);
+    const response = await call({ method: "GET", path: `/api/v1/imports/${importId}` });
     report = asRecord(response.json);
     const status = report["status"];
     if (status === "succeeded" || status === "failed") break;
     await new Promise((resolvePromise) => setTimeout(resolvePromise, 100));
   }
-  expectSchema("getImport", 200, report);
+  expectSchema({ operationId: "getImport", status: 200, body: report });
   assert(report["status"] === "succeeded", `import ended as ${String(report["status"])}`);
   const stats = asRecord(report["stats"]);
   assert(Number(stats["resolved"]) >= 2, `resolved=${String(stats["resolved"])}`);
@@ -1078,7 +1284,7 @@ await check("import: YouTube Music export resolves and reports", async () => {
   assert(unresolved.length >= 1, "unresolved list is empty");
   assert(asString(asRecord(unresolved[0])["reason"]).length > 0, "missing unresolved reason");
 
-  const playlistsAfter = await call("GET", "/api/v1/playlists");
+  const playlistsAfter = await call({ method: "GET", path: "/api/v1/playlists" });
   assert(
     Number(asRecord(playlistsAfter.json)["total"]) === beforeTotal + 1,
     "import did not create exactly one playlist",
@@ -1086,23 +1292,26 @@ await check("import: YouTube Music export resolves and reports", async () => {
 });
 
 await check("plugins: list is exposed", async () => {
-  const plugins = await call("GET", "/api/v1/plugins");
+  const plugins = await call({ method: "GET", path: "/api/v1/plugins" });
   assert(plugins.status === 200, `plugins answered ${plugins.status}`);
-  expectSchema("listPlugins", 200, plugins.json);
+  expectSchema({ operationId: "listPlugins", status: 200, body: plugins.json });
   assert(Array.isArray(asRecord(plugins.json)["items"]), "plugins items missing");
 });
 
 await check("jobs: scan job is queryable", async () => {
-  const list = await call("GET", "/api/v1/jobs");
+  const list = await call({ method: "GET", path: "/api/v1/jobs" });
   assert(list.status === 200, `jobs answered ${list.status}`);
-  expectSchema("listJobs", 200, list.json);
+  expectSchema({ operationId: "listJobs", status: 200, body: list.json });
   const body = asRecord(list.json);
   assert(Number(body["total"]) >= 1, "no job recorded");
   const items = asArray(body["items"]);
   const jobId = asRecord(items[0])["id"];
-  const one = await call("GET", `/api/v1/jobs/${String(jobId)}`);
+  const one = await call({ method: "GET", path: `/api/v1/jobs/${String(jobId)}` });
   assert(one.status === 200, `job answered ${one.status}`);
-  const missing = await call("GET", "/api/v1/jobs/00000000-0000-7000-8000-000000000999");
+  const missing = await call({
+    method: "GET",
+    path: "/api/v1/jobs/00000000-0000-7000-8000-000000000999",
+  });
   assert(missing.status === 404, `unknown job answered ${missing.status}`);
 });
 
@@ -1126,7 +1335,11 @@ const withSession = async (session: SavedSession, run: () => Promise<void>): Pro
 const signIn = async (username: string, password: string): Promise<SavedSession> => {
   let session: SavedSession = { cookie: "", csrf: "" };
   await withSession({ cookie: "", csrf: "" }, async () => {
-    const login = await call("POST", "/api/v1/auth/login", { body: { username, password } });
+    const login = await call({
+      method: "POST",
+      path: "/api/v1/auth/login",
+      body: { username, password },
+    });
     assert(login.status === 200, `login of ${username} answered ${login.status}`);
     session = { cookie, csrf };
   });
@@ -1143,42 +1356,58 @@ const memberCredentials = { username: "conformance-member", password: "member-pa
 let memberId = "";
 
 await check("family: the owner creates a member, a duplicate is 409", async () => {
-  const created = await call("POST", "/api/v1/users", {
+  const created = await call({
+    method: "POST",
+    path: "/api/v1/users",
     mutate: true,
     body: { ...memberCredentials, displayName: "Membre" },
   });
   assert(created.status === 201, `member creation answered ${created.status}`);
-  expectSchema("createUser", 201, created.json);
+  expectSchema({ operationId: "createUser", status: 201, body: created.json });
   const body = asRecord(created.json);
   assert(body["role"] === "member", "created account is not a member");
   memberId = asString(body["id"]);
 
-  const duplicate = await call("POST", "/api/v1/users", {
+  const duplicate = await call({
+    method: "POST",
+    path: "/api/v1/users",
     mutate: true,
     body: { username: "CONFORMANCE-MEMBER", password: "other-password" },
   });
   assert(duplicate.status === 409, `duplicate answered ${duplicate.status}`);
-  expectSchema("createUser", 409, duplicate.json, "application/problem+json");
+  expectSchema({
+    operationId: "createUser",
+    status: 409,
+    body: duplicate.json,
+    contentType: "application/problem+json",
+  });
   assert(asRecord(duplicate.json)["code"] === "username_taken", "wrong duplicate code");
 
-  const invalid = await call("POST", "/api/v1/users", {
+  const invalid = await call({
+    method: "POST",
+    path: "/api/v1/users",
     mutate: true,
     body: { username: "", password: "x" },
   });
   assert(invalid.status === 422, `invalid member answered ${invalid.status}`);
-  expectSchema("createUser", 422, invalid.json, "application/problem+json");
+  expectSchema({
+    operationId: "createUser",
+    status: 422,
+    body: invalid.json,
+    contentType: "application/problem+json",
+  });
 
-  const users = await call("GET", "/api/v1/users");
-  expectSchema("listUsers", 200, users.json);
+  const users = await call({ method: "GET", path: "/api/v1/users" });
+  expectSchema({ operationId: "listUsers", status: 200, body: users.json });
   assert(Number(asRecord(users.json)["total"]) === 2, "member missing from the account list");
 });
 
 await check("family: a member is refused admin reads and keeps its own data", async () => {
-  const jobs = await call("GET", "/api/v1/jobs?limit=1");
+  const jobs = await call({ method: "GET", path: "/api/v1/jobs?limit=1" });
   const jobId = asString(asRecord(asArray(asRecord(jobs.json)["items"])[0])["id"]);
-  const requests = await call("GET", "/api/v1/acquisition/requests?limit=1");
+  const requests = await call({ method: "GET", path: "/api/v1/acquisition/requests?limit=1" });
   const requestId = asString(asRecord(asArray(asRecord(requests.json)["items"])[0])["id"]);
-  const imports = await call("GET", "/api/v1/imports?limit=1");
+  const imports = await call({ method: "GET", path: "/api/v1/imports?limit=1" });
   const importId = asString(asRecord(asArray(asRecord(imports.json)["items"])[0])["id"]);
   assert(jobId.length > 0 && requestId.length > 0 && importId.length > 0, "no admin data seeded");
   const adminReads = [
@@ -1195,41 +1424,52 @@ await check("family: a member is refused admin reads and keeps its own data", as
   const member = await signIn(memberCredentials.username, memberCredentials.password);
   await withSession(member, async () => {
     for (const read of adminReads) {
-      const refused = await call("GET", read.path);
+      const refused = await call({ method: "GET", path: read.path });
       assert(refused.status === 403, `${read.path} answered ${refused.status} to a member`);
-      expectSchema(read.operationId, 403, refused.json, "application/problem+json");
+      expectSchema({
+        operationId: read.operationId,
+        status: 403,
+        body: refused.json,
+        contentType: "application/problem+json",
+      });
       for (const secret of [jobId, requestId, importId]) {
         assert(!refused.text.includes(secret), `${read.path} leaked data in its refusal`);
       }
     }
-    const tracks = await call("GET", "/api/v1/tracks?limit=1");
+    const tracks = await call({ method: "GET", path: "/api/v1/tracks?limit=1" });
     assert(tracks.status === 200, `member tracks answered ${tracks.status}`);
-    expectSchema("listTracks", 200, tracks.json);
+    expectSchema({ operationId: "listTracks", status: 200, body: tracks.json });
     const stream = await fetch(`${baseUrl}/api/v1/stream/${trackId}`, { headers: { cookie } });
     assert(stream.status === 200, `member stream answered ${stream.status}`);
     await stream.arrayBuffer();
-    const favorite = await call("PUT", `/api/v1/tracks/${trackId}/favorite`, { mutate: true });
+    const favorite = await call({
+      method: "PUT",
+      path: `/api/v1/tracks/${trackId}/favorite`,
+      mutate: true,
+    });
     assert(favorite.status === 204, `member favorite answered ${favorite.status}`);
-    const playlists = await call("GET", "/api/v1/playlists");
+    const playlists = await call({ method: "GET", path: "/api/v1/playlists" });
     assert(Number(asRecord(playlists.json)["total"]) === 0, "member sees owner playlists");
-    const views = await call("GET", "/api/v1/views");
+    const views = await call({ method: "GET", path: "/api/v1/views" });
     assert(Number(asRecord(views.json)["total"]) === 0, "member sees owner views");
-    const stats = await call("GET", "/api/v1/library/stats");
-    expectSchema("getLibraryStats", 200, stats.json);
+    const stats = await call({ method: "GET", path: "/api/v1/library/stats" });
+    expectSchema({ operationId: "getLibraryStats", status: 200, body: stats.json });
     assert(asRecord(stats.json)["playlists"] === 0, "member stats count owner playlists");
-    const plays = await call("GET", "/api/v1/scrobbles");
+    const plays = await call({ method: "GET", path: "/api/v1/scrobbles" });
     assert(Number(asRecord(plays.json)["total"]) === 0, "member sees owner plays");
   });
-  const ownerTrack = await call("GET", `/api/v1/tracks/${trackId}`);
+  const ownerTrack = await call({ method: "GET", path: `/api/v1/tracks/${trackId}` });
   assert(asRecord(ownerTrack.json)["favorite"] === false, "member favorite leaked to the owner");
   await withSession({ cookie: "", csrf: "" }, async () => {
-    const anonymous = await call("GET", "/api/v1/jobs");
+    const anonymous = await call({ method: "GET", path: "/api/v1/jobs" });
     assert(anonymous.status === 401, `anonymous jobs answered ${anonymous.status}`);
   });
 });
 
 await check("family: a member cannot read or use the owner's playlist folders", async () => {
-  const ownerFolder = await call("POST", "/api/v1/playlist-folders", {
+  const ownerFolder = await call({
+    method: "POST",
+    path: "/api/v1/playlist-folders",
     mutate: true,
     body: { name: "Owner only" },
   });
@@ -1237,20 +1477,32 @@ await check("family: a member cannot read or use the owner's playlist folders", 
   const folderPath = `/api/v1/playlist-folders/${asString(asRecord(ownerFolder.json)["id"])}`;
   const member = await signIn(memberCredentials.username, memberCredentials.password);
   await withSession(member, async () => {
-    const listed = await call("GET", "/api/v1/playlist-folders");
-    expectSchema("listPlaylistFolders", 200, listed.json);
+    const listed = await call({ method: "GET", path: "/api/v1/playlist-folders" });
+    expectSchema({ operationId: "listPlaylistFolders", status: 200, body: listed.json });
     assert(Number(asRecord(listed.json)["total"]) === 0, "member sees owner folders");
-    const read = await call("GET", folderPath);
+    const read = await call({ method: "GET", path: folderPath });
     assert(read.status === 404, `owner folder answered ${read.status} to a member`);
-    expectSchema("getPlaylistFolder", 404, read.json, "application/problem+json");
-    const playlist = await call("POST", "/api/v1/playlists", {
+    expectSchema({
+      operationId: "getPlaylistFolder",
+      status: 404,
+      body: read.json,
+      contentType: "application/problem+json",
+    });
+    const playlist = await call({
+      method: "POST",
+      path: "/api/v1/playlists",
       mutate: true,
       body: { name: "Member playlist", folderId: asString(asRecord(ownerFolder.json)["id"]) },
     });
     assert(playlist.status === 404, `filing into owner folder answered ${playlist.status}`);
-    expectSchema("createPlaylist", 404, playlist.json, "application/problem+json");
+    expectSchema({
+      operationId: "createPlaylist",
+      status: 404,
+      body: playlist.json,
+      contentType: "application/problem+json",
+    });
   });
-  const removed = await call("DELETE", folderPath, { mutate: true });
+  const removed = await call({ method: "DELETE", path: folderPath, mutate: true });
   assert(removed.status === 204, `owner folder cleanup answered ${removed.status}`);
 });
 
@@ -1258,20 +1510,22 @@ await check("family: a password reset revokes the member session", async () => {
   const member = await signIn(memberCredentials.username, memberCredentials.password);
   let subsonicPassword = "";
   await withSession(member, async () => {
-    const rotated = await call("PUT", "/api/v1/settings/subsonic", { mutate: true });
+    const rotated = await call({ method: "PUT", path: "/api/v1/settings/subsonic", mutate: true });
     assert(rotated.status === 200, `member subsonic password answered ${rotated.status}`);
     subsonicPassword = asString(asRecord(rotated.json)["password"]);
   });
   const before = await subsonicEnvelope(`ping.view?f=json&apiKey=${subsonicPassword}`);
   assert(before["status"] === "ok", "member subsonic password does not authenticate");
-  const reset = await call("PATCH", `/api/v1/users/${memberId}`, {
+  const reset = await call({
+    method: "PATCH",
+    path: `/api/v1/users/${memberId}`,
     mutate: true,
     body: { password: "member-password-2" },
   });
   assert(reset.status === 200, `password reset answered ${reset.status}`);
-  expectSchema("updateUser", 200, reset.json);
+  expectSchema({ operationId: "updateUser", status: 200, body: reset.json });
   await withSession(member, async () => {
-    const me = await call("GET", "/api/v1/auth/me");
+    const me = await call({ method: "GET", path: "/api/v1/auth/me" });
     assert(me.status === 401, `revoked member session answered ${me.status}`);
   });
   const after = await subsonicEnvelope(`ping.view?f=json&apiKey=${subsonicPassword}`);
@@ -1281,23 +1535,37 @@ await check("family: a password reset revokes the member session", async () => {
 
 await check("family: deleting a member revokes it and the owner is protected", async () => {
   const member = await signIn(memberCredentials.username, "member-password-2");
-  const me = await call("GET", "/api/v1/auth/me");
+  const me = await call({ method: "GET", path: "/api/v1/auth/me" });
   const ownerId = asString(asRecord(asRecord(me.json)["user"])["id"]);
-  const ownerTarget = await call("DELETE", `/api/v1/users/${ownerId}`, { mutate: true });
+  const ownerTarget = await call({
+    method: "DELETE",
+    path: `/api/v1/users/${ownerId}`,
+    mutate: true,
+  });
   assert(ownerTarget.status === 409, `owner deletion answered ${ownerTarget.status}`);
-  expectSchema("deleteUser", 409, ownerTarget.json, "application/problem+json");
+  expectSchema({
+    operationId: "deleteUser",
+    status: 409,
+    body: ownerTarget.json,
+    contentType: "application/problem+json",
+  });
   assert(asRecord(ownerTarget.json)["code"] === "owner_protected", "wrong owner code");
 
-  const deleted = await call("DELETE", `/api/v1/users/${memberId}`, { mutate: true });
+  const deleted = await call({ method: "DELETE", path: `/api/v1/users/${memberId}`, mutate: true });
   assert(deleted.status === 204, `member deletion answered ${deleted.status}`);
   await withSession(member, async () => {
-    const revoked = await call("GET", "/api/v1/auth/me");
+    const revoked = await call({ method: "GET", path: "/api/v1/auth/me" });
     assert(revoked.status === 401, `deleted member session answered ${revoked.status}`);
   });
-  const missing = await call("DELETE", `/api/v1/users/${memberId}`, { mutate: true });
+  const missing = await call({ method: "DELETE", path: `/api/v1/users/${memberId}`, mutate: true });
   assert(missing.status === 404, `second deletion answered ${missing.status}`);
-  expectSchema("deleteUser", 404, missing.json, "application/problem+json");
-  const users = await call("GET", "/api/v1/users");
+  expectSchema({
+    operationId: "deleteUser",
+    status: 404,
+    body: missing.json,
+    contentType: "application/problem+json",
+  });
+  const users = await call({ method: "GET", path: "/api/v1/users" });
   assert(Number(asRecord(users.json)["total"]) === 1, "deleted member is still listed");
 });
 
@@ -1308,18 +1576,18 @@ await runSocialChecks({
 });
 
 await check("subsonic: password, authentication modes, browse and stream", async () => {
-  const empty = await call("GET", "/api/v1/settings/subsonic");
+  const empty = await call({ method: "GET", path: "/api/v1/settings/subsonic" });
   assert(empty.status === 200, `subsonic settings answered ${empty.status}`);
-  expectSchema("getSubsonicSettings", 200, empty.json);
+  expectSchema({ operationId: "getSubsonicSettings", status: 200, body: empty.json });
   assert(asRecord(empty.json)["configured"] === false, "fresh account already configured");
 
-  const rotated = await call("PUT", "/api/v1/settings/subsonic", { mutate: true });
+  const rotated = await call({ method: "PUT", path: "/api/v1/settings/subsonic", mutate: true });
   assert(rotated.status === 200, `subsonic rotate answered ${rotated.status}`);
-  expectSchema("rotateSubsonicPassword", 200, rotated.json);
+  expectSchema({ operationId: "rotateSubsonicPassword", status: 200, body: rotated.json });
   const password = asString(asRecord(rotated.json)["password"]);
   const username = asString(asRecord(rotated.json)["username"]);
-  const status = await call("GET", "/api/v1/settings/subsonic");
-  expectSchema("getSubsonicSettings", 200, status.json);
+  const status = await call({ method: "GET", path: "/api/v1/settings/subsonic" });
+  expectSchema({ operationId: "getSubsonicSettings", status: 200, body: status.json });
   assert(!status.text.includes(password), "subsonic settings echoed the password");
 
   const salt = "conformance";
@@ -1418,16 +1686,16 @@ await check("subsonic: password, authentication modes, browse and stream", async
   assert(range.status === 206, `subsonic stream range answered ${range.status}`);
   assert((await range.arrayBuffer()).byteLength === 100, "subsonic stream range length is wrong");
 
-  const revoked = await call("DELETE", "/api/v1/settings/subsonic", { mutate: true });
+  const revoked = await call({ method: "DELETE", path: "/api/v1/settings/subsonic", mutate: true });
   assert(revoked.status === 204, `subsonic revoke answered ${revoked.status}`);
   const after = await subsonicEnvelope(`ping.view?f=json&apiKey=${password}`);
   assert(asRecord(after["error"])["code"] === 44, "revoked API key is not error 44");
 });
 
 await check("auth: logout revokes the session", async () => {
-  const logout = await call("POST", "/api/v1/auth/logout", { mutate: true });
+  const logout = await call({ method: "POST", path: "/api/v1/auth/logout", mutate: true });
   assert(logout.status === 204, `logout answered ${logout.status}`);
-  const me = await call("GET", "/api/v1/auth/me");
+  const me = await call({ method: "GET", path: "/api/v1/auth/me" });
   assert(me.status === 401, `me after logout answered ${me.status}`);
 });
 

@@ -29,11 +29,15 @@ const percentile = (values: ReadonlyArray<number>, ratio: number): number => {
 const asRecord = (value: unknown): Record<string, unknown> =>
   Predicate.isObject(value) ? Object.fromEntries(Object.entries(value)) : {};
 
-const api = async (
-  method: string,
-  path: string,
-  body?: unknown,
-): Promise<{ status: number; json: unknown }> => {
+const api = async ({
+  method,
+  path,
+  body,
+}: {
+  readonly method: string;
+  readonly path: string;
+  readonly body?: unknown;
+}): Promise<{ status: number; json: unknown }> => {
   const headers: Record<string, string> = {};
   if (cookie.length > 0) headers["cookie"] = cookie;
   if (method !== "GET" && csrf.length > 0) headers["x-sonar-csrf"] = csrf;
@@ -60,13 +64,21 @@ const api = async (
 };
 
 const authenticate = async (): Promise<boolean> => {
-  const status = await api("GET", "/api/v1/auth/status");
+  const status = await api({ method: "GET", path: "/api/v1/auth/status" });
   const fresh = asRecord(status.json)["setupRequired"] === true;
   if (fresh) {
-    const setup = await api("POST", "/api/v1/auth/setup", { username, password });
+    const setup = await api({
+      method: "POST",
+      path: "/api/v1/auth/setup",
+      body: { username, password },
+    });
     return setup.status === 201;
   }
-  const login = await api("POST", "/api/v1/auth/login", { username, password });
+  const login = await api({
+    method: "POST",
+    path: "/api/v1/auth/login",
+    body: { username, password },
+  });
   return login.status === 200;
 };
 
@@ -77,13 +89,13 @@ interface ScanMeasurement {
 
 const scan = async (): Promise<ScanMeasurement> => {
   const started = performance.now();
-  const accepted = await api("POST", "/api/v1/library/scan", {});
+  const accepted = await api({ method: "POST", path: "/api/v1/library/scan", body: {} });
   if (accepted.status !== 202) throw new Error(`scan answered ${accepted.status}`);
   const jobId = asRecord(accepted.json)["id"];
   if (!Predicate.isString(jobId)) throw new Error("scan did not return a job id");
   for (let attempt = 0; attempt < 3600; attempt += 1) {
     await new Promise((resolvePromise) => setTimeout(resolvePromise, 500));
-    const job = await api("GET", `/api/v1/jobs/${jobId}`);
+    const job = await api({ method: "GET", path: `/api/v1/jobs/${jobId}` });
     const body = asRecord(job.json);
     const state = body["state"];
     if (state === "succeeded") {
@@ -99,7 +111,7 @@ const scan = async (): Promise<ScanMeasurement> => {
 };
 
 const trackIds = async (limit: number): Promise<ReadonlyArray<string>> => {
-  const response = await api("GET", `/api/v1/tracks?limit=${limit}&sort=addedAt`);
+  const response = await api({ method: "GET", path: `/api/v1/tracks?limit=${limit}&sort=addedAt` });
   const items = asRecord(response.json)["items"];
   if (!Array.isArray(items)) return [];
   return items.map((item) => asRecord(item)["id"]).filter(Predicate.isString);
@@ -140,7 +152,7 @@ const processRssKb = async (): Promise<number | null> => {
 };
 
 const stats = async (): Promise<{ tracks: number; albums: number; artists: number }> => {
-  const response = await api("GET", "/api/v1/library/stats");
+  const response = await api({ method: "GET", path: "/api/v1/library/stats" });
   const body = asRecord(response.json);
   const value = (key: string): number => {
     const raw = body[key];
@@ -166,7 +178,7 @@ const main = async (): Promise<void> => {
   for (let index = 0; index < 60; index += 1) {
     const path = index % 2 === 0 ? "/api/v1/tracks?limit=50" : "/api/v1/search?q=track";
     const started = performance.now();
-    await api("GET", path);
+    await api({ method: "GET", path });
     apiLatencies.push(performance.now() - started);
   }
 

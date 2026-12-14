@@ -122,11 +122,15 @@ const resolveRef = (
   return Predicate.isObject(current) ? { target: current, pointer } : undefined;
 };
 
-const pointerOf = (
-  operationId: string,
-  status: number,
-  contentType: string,
-): string | undefined => {
+const pointerOf = ({
+  operationId,
+  status,
+  contentType,
+}: {
+  readonly operationId: string;
+  readonly status: number;
+  readonly contentType: string;
+}): string | undefined => {
   const operation = operations().find((candidate) => candidate.operationId === operationId);
   if (operation === undefined) return undefined;
   const paths = contract["paths"];
@@ -162,13 +166,20 @@ export type ValidationResult =
   | { readonly kind: "valid" }
   | { readonly kind: "invalid"; readonly errors: ReadonlyArray<string> };
 
-export const validateResponse = (
-  operationId: string,
-  status: number,
-  body: unknown,
+export interface ResponseValidation {
+  readonly operationId: string;
+  readonly status: number;
+  readonly body: unknown;
+  readonly contentType?: string | undefined;
+}
+
+export const validateResponse = ({
+  operationId,
+  status,
+  body,
   contentType = "application/json",
-): ValidationResult => {
-  const pointer = pointerOf(operationId, status, contentType);
+}: ResponseValidation): ValidationResult => {
+  const pointer = pointerOf({ operationId, status, contentType });
   if (pointer === undefined) {
     return {
       kind: "missing_schema",

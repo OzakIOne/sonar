@@ -32,7 +32,14 @@ const expectNotFound = async (response: Response) => {
   expect(response.status).toBe(404);
   const problem = await readJsonObject(response);
   expect(problem["code"]).toBe("not_found");
-  expect(validateResponse("getRoom", 404, problem, "application/problem+json").kind).toBe("valid");
+  expect(
+    validateResponse({
+      operationId: "getRoom",
+      status: 404,
+      body: problem,
+      contentType: "application/problem+json",
+    }).kind,
+  ).toBe("valid");
 };
 
 const createRoom = async (recipientUsername = "guest") => {
@@ -41,7 +48,7 @@ const createRoom = async (recipientUsername = "guest") => {
   );
   expect(response.status).toBe(201);
   const body = await readJsonObject(response);
-  expect(validateResponse("createRoom", 201, body).kind).toBe("valid");
+  expect(validateResponse({ operationId: "createRoom", status: 201, body }).kind).toBe("valid");
   return { roomId: String(body["roomId"]), invitationId: String(body["invitationId"]) };
 };
 
@@ -60,7 +67,7 @@ const readRoom = async (roomId: string, actor: Actor) => {
   const response = await send(request("GET", `/api/v1/rooms/${roomId}`, { actor }));
   expect(response.status).toBe(200);
   const body = await readJsonObject(response);
-  expect(validateResponse("getRoom", 200, body).kind).toBe("valid");
+  expect(validateResponse({ operationId: "getRoom", status: 200, body }).kind).toBe("valid");
   const queue = asStrictRecordArray(body["queue"]).map((entry) => ({
     entryId: String(entry["entryId"]),
     trackId: String(entry["trackId"]),
@@ -95,7 +102,7 @@ const listRooms = async (actor: Actor) => {
   const response = await send(request("GET", "/api/v1/rooms", { actor }));
   expect(response.status).toBe(200);
   const body = await readJsonObject(response);
-  expect(validateResponse("listMyRooms", 200, body).kind).toBe("valid");
+  expect(validateResponse({ operationId: "listMyRooms", status: 200, body }).kind).toBe("valid");
   return { total: Number(body["total"]), items: asStrictRecordArray(body["items"]) };
 };
 
@@ -114,7 +121,9 @@ describe("P5 room HTTP contract with host, guest and third account", () => {
     );
     expect(preview.status).toBe(200);
     const previewBody = await readJsonObject(preview);
-    expect(validateResponse("getRoomInvitation", 200, previewBody).kind).toBe("valid");
+    expect(
+      validateResponse({ operationId: "getRoomInvitation", status: 200, body: previewBody }).kind,
+    ).toBe("valid");
     expect(asRecord(previewBody["inviter"])).toEqual({
       id: harness.host.userId,
       displayName: "Hôte",
@@ -134,7 +143,9 @@ describe("P5 room HTTP contract with host, guest and third account", () => {
     );
     expect(accepted.status).toBe(200);
     const joined = await readJsonObject(accepted);
-    expect(validateResponse("acceptRoomInvitation", 200, joined).kind).toBe("valid");
+    expect(
+      validateResponse({ operationId: "acceptRoomInvitation", status: 200, body: joined }).kind,
+    ).toBe("valid");
     expect(joined).toEqual({ roomId: room.roomId });
     const again = await send(
       request("PUT", `/api/v1/room-invitations/${room.invitationId}/acceptance`, {
@@ -381,9 +392,14 @@ describe("P5 room HTTP contract with host, guest and third account", () => {
     const loser = responses.find((response) => response.status === 409);
     const problem = await readJsonObject(loser ?? new Response("{}"));
     expect(problem["code"]).toBe("room_queue_stale");
-    expect(validateResponse("mutateRoomQueue", 409, problem, "application/problem+json").kind).toBe(
-      "valid",
-    );
+    expect(
+      validateResponse({
+        operationId: "mutateRoomQueue",
+        status: 409,
+        body: problem,
+        contentType: "application/problem+json",
+      }).kind,
+    ).toBe("valid");
     const current = await readRoom(room.roomId, harness.guest);
     expect(current.version).toBe(2);
     expect(current.queue).toHaveLength(1);
@@ -420,9 +436,14 @@ describe("P5 room HTTP contract with host, guest and third account", () => {
       key,
     );
     const problem = await expectProblem(reused, 409, "idempotency_key_reused");
-    expect(validateResponse("mutateRoomQueue", 409, problem, "application/problem+json").kind).toBe(
-      "valid",
-    );
+    expect(
+      validateResponse({
+        operationId: "mutateRoomQueue",
+        status: 409,
+        body: problem,
+        contentType: "application/problem+json",
+      }).kind,
+    ).toBe("valid");
     const otherAccount = await edit(room.roomId, harness.host, body, key);
     await expectProblem(otherAccount, 409, "room_queue_stale");
     expect((await readRoom(room.roomId, harness.host)).queue).toHaveLength(2);
@@ -464,9 +485,14 @@ describe("P5 room HTTP contract with host, guest and third account", () => {
       409,
       "room_queue_version_exhausted",
     );
-    expect(validateResponse("mutateRoomQueue", 409, problem, "application/problem+json").kind).toBe(
-      "valid",
-    );
+    expect(
+      validateResponse({
+        operationId: "mutateRoomQueue",
+        status: 409,
+        body: problem,
+        contentType: "application/problem+json",
+      }).kind,
+    ).toBe("valid");
     expect((await readRoom(room.roomId, harness.host)).queue).toEqual([]);
   });
 
@@ -507,7 +533,12 @@ describe("P5 room HTTP contract with host, guest and third account", () => {
       );
       if (status === 422) {
         expect(
-          validateResponse("mutateRoomQueue", 422, problem, "application/problem+json").kind,
+          validateResponse({
+            operationId: "mutateRoomQueue",
+            status: 422,
+            body: problem,
+            contentType: "application/problem+json",
+          }).kind,
         ).toBe("valid");
       }
     }
@@ -555,9 +586,14 @@ describe("P5 room HTTP contract with host, guest and third account", () => {
       409,
       "room_queue_full",
     );
-    expect(validateResponse("mutateRoomQueue", 409, problem, "application/problem+json").kind).toBe(
-      "valid",
-    );
+    expect(
+      validateResponse({
+        operationId: "mutateRoomQueue",
+        status: 409,
+        body: problem,
+        contentType: "application/problem+json",
+      }).kind,
+    ).toBe("valid");
     expect(await readRoom(room.roomId, harness.guest)).toEqual(full);
   });
 

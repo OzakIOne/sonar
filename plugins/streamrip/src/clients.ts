@@ -1,4 +1,4 @@
-import { Clock, Context, Effect, Layer, Result, Schema } from "effect";
+import { Clock, Context, Effect, Layer, Predicate, Result, Schema } from "effect";
 import { HttpClient, HttpClientError, type QueryValue } from "./http-client.ts";
 import {
   albumFromDeezer,
@@ -124,15 +124,13 @@ const TIDAL_CLIENT_SECRET = Buffer.from(
   "base64",
 ).toString("latin1");
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const asRecord = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {});
+const asRecord = (value: unknown): Record<string, unknown> =>
+  Predicate.isObject(value) ? value : {};
 
 const asArray = (value: unknown): ReadonlyArray<unknown> => (Array.isArray(value) ? value : []);
 
 const text = (value: unknown): string =>
-  typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
+  Predicate.isString(value) ? value : Predicate.isNumber(value) ? String(value) : "";
 
 const itemsOf = (value: unknown): ReadonlyArray<Record<string, unknown>> =>
   asArray(asRecord(value)["items"] ?? value).map((entry) => {
@@ -149,7 +147,7 @@ const dataOf = (body: Record<string, unknown>): ReadonlyArray<Record<string, unk
 
 const nextLinkOf = (body: Record<string, unknown>, field: "next" | "next_href"): string | null => {
   const link = body[field];
-  return typeof link === "string" && link.length > 0 ? link : null;
+  return Predicate.isString(link) && link.length > 0 ? link : null;
 };
 
 const offsetsOf = (total: number, page: number): ReadonlyArray<number> | null => {
@@ -402,7 +400,7 @@ const makeQobuzClient = (config: StreamripConfig): SourceClient => {
         request_sig: makeRequestSig(id, formatId, timestamp, secret),
       });
       const url = response["url"];
-      if (typeof url !== "string") {
+      if (!Predicate.isString(url)) {
         const restrictions = asArray(response["restrictions"]).map(asRecord);
         const code = text(restrictions[0]?.["code"]);
         return yield* Effect.fail(
@@ -551,7 +549,7 @@ const makeTidalClient = (config: StreamripConfig): SourceClient => {
     });
     const record = asRecord(body);
     const accessToken = record["access_token"];
-    if (typeof accessToken !== "string") {
+    if (!Predicate.isString(accessToken)) {
       return yield* Effect.fail(fail("No access_token in refresh response"));
     }
     session.accessToken = accessToken;
@@ -586,7 +584,7 @@ const makeTidalClient = (config: StreamripConfig): SourceClient => {
       .pipe(Effect.mapError((error) => fail(`Tidal session check failed: ${error.message}`)));
     const record = asRecord(body);
     const status = record["status"];
-    if (typeof status === "number" && status !== 200) {
+    if (Predicate.isNumber(status) && status !== 200) {
       return yield* Effect.fail(fail(`Tidal login failed with status ${status}`));
     }
     const userId = text(record["userId"]);
@@ -699,7 +697,7 @@ const makeTidalClient = (config: StreamripConfig): SourceClient => {
         assetpresentation: "FULL",
       });
       const encoded = response["manifest"];
-      if (typeof encoded !== "string") {
+      if (!Predicate.isString(encoded)) {
         const userMessage = text(response["userMessage"]);
         return yield* Effect.fail(
           fail(userMessage.length > 0 ? userMessage : `No playback manifest for track ${id}`),
@@ -708,7 +706,7 @@ const makeTidalClient = (config: StreamripConfig): SourceClient => {
       const manifest = parseManifest(encoded);
       if (manifest === null) return null;
       const url = asArray(manifest["urls"])[0];
-      if (typeof url !== "string") {
+      if (!Predicate.isString(url)) {
         return yield* Effect.fail(fail(`No playback URL for track ${id}`));
       }
       const encryptionKey =
@@ -926,9 +924,9 @@ const makeDeezerClient = (config: StreamripConfig): SourceClient => {
       ];
       const fallback = asRecord(result["FALLBACK"])["SNG_ID"];
       const fallbackId =
-        typeof fallback === "number" || typeof fallback === "string" ? text(fallback) : "";
+        Predicate.isNumber(fallback) || Predicate.isString(fallback) ? text(fallback) : "";
 
-      if (typeof trackToken !== "string" || sizes.every((size) => size === 0)) {
+      if (!Predicate.isString(trackToken) || sizes.every((size) => size === 0)) {
         if (allowFallback && fallbackId.length > 0 && fallbackId !== id) {
           return yield* resolveDownloadable(fallbackId, quality, false);
         }
@@ -975,7 +973,7 @@ const makeDeezerClient = (config: StreamripConfig): SourceClient => {
       }
       const source = asRecord(asArray(asRecord(asArray(entry["media"])[0])["sources"])[0]);
       const url = source["url"];
-      if (typeof url !== "string") {
+      if (!Predicate.isString(url)) {
         return yield* Effect.fail(fail("No download URL"));
       }
       return createDeezerDownloadable(url, {
@@ -1075,7 +1073,7 @@ const getCustomSoundcloudId = (response: Record<string, unknown>): string => {
       return info["protocol"] === "hls" && info["mime_type"] === "audio/mpeg";
     }) ?? transcodings.find((entry) => format(entry)["protocol"] === "progressive");
   const url = chosen?.["url"];
-  return typeof url === "string" ? `${itemId}|${url}` : `${itemId}|${SOUNDCLOUD_NON_STREAMABLE}`;
+  return Predicate.isString(url) ? `${itemId}|${url}` : `${itemId}|${SOUNDCLOUD_NON_STREAMABLE}`;
 };
 
 const refreshSoundcloudTokens = Effect.gen(function* () {
@@ -1208,7 +1206,7 @@ const makeSoundcloudClient = (config: StreamripConfig): SourceClient => {
     Effect.gen(function* () {
       const response = yield* request(`tracks/${itemId}/download`);
       const redirect = response["redirectUri"];
-      if (typeof redirect !== "string") {
+      if (!Predicate.isString(redirect)) {
         return yield* Effect.fail(fail("No redirect URI"));
       }
       return createSoundcloudOriginalDownloadable(redirect);
@@ -1232,12 +1230,12 @@ const makeSoundcloudClient = (config: StreamripConfig): SourceClient => {
         );
       })();
       const transcodingUrl = chosen?.["url"];
-      if (typeof transcodingUrl !== "string") {
+      if (!Predicate.isString(transcodingUrl)) {
         return yield* Effect.fail(fail("No stream URL"));
       }
       const stream = yield* request(transcodingUrl);
       const url = stream["url"];
-      if (typeof url !== "string") {
+      if (!Predicate.isString(url)) {
         return yield* Effect.fail(fail("No final stream URL"));
       }
       return url.includes("m3u8")
@@ -1337,7 +1335,7 @@ const makeSoundcloudClient = (config: StreamripConfig): SourceClient => {
         if (downloadInfo.startsWith("http")) {
           const stream = yield* request(downloadInfo);
           const url = stream["url"];
-          if (typeof url === "string") {
+          if (Predicate.isString(url)) {
             return url.includes("m3u8")
               ? createSoundcloudHlsDownloadable(url)
               : createBasicDownloadable(url, "mp3", "soundcloud");

@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Predicate, Schema } from "effect";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
@@ -32,9 +32,6 @@ export const defaultDbPath = (): string => join(pluginDataFolder(), "downloads.d
 
 export const defaultDownloadsFolder = (): string => join(pluginDataFolder(), "downloads");
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 const objectSections: ReadonlyArray<string> = [
   "conversion",
   "artwork",
@@ -51,11 +48,11 @@ const objectSections: ReadonlyArray<string> = [
 
 const mistypedSections = (raw: Record<string, unknown>): ReadonlyArray<string> =>
   objectSections
-    .filter((name) => raw[name] !== undefined && !isRecord(raw[name]))
+    .filter((name) => raw[name] !== undefined && !Predicate.isObject(raw[name]))
     .map((name) => `config.${name} must be an object`);
 
 const mergeSection = <A extends object>(fallback: A, raw: unknown): A =>
-  isRecord(raw) ? { ...fallback, ...raw } : fallback;
+  Predicate.isObject(raw) ? { ...fallback, ...raw } : fallback;
 
 const credentialSkeletons = {
   qobuz: defaultQobuzCredentials,
@@ -76,7 +73,7 @@ const summarize = (error: unknown): string =>
     .join(" ");
 
 export const decodeConfigResult = (raw: unknown, downloadsFolder: string): ConfigDecodeResult => {
-  if (!isRecord(raw)) {
+  if (!Predicate.isObject(raw)) {
     return { ok: false, message: "the file has no `config` object" };
   }
   const mistyped = mistypedSections(raw);
@@ -112,7 +109,7 @@ export const effectiveQuality = (
   source: Source,
   override?: number,
 ): number => {
-  if (typeof override === "number") return override;
+  if (override !== undefined) return override;
   const credentials = config[source];
   if (credentials?.quality !== undefined) return credentials.quality;
   return config.defaultQuality;

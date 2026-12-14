@@ -57,7 +57,7 @@ const removeQuietly = (path: string, recursive: boolean): Effect.Effect<void> =>
 
 const losslessFormat = (samplingRate?: number, bitDepth?: number): string | null => {
   const filters: string[] = [];
-  if (typeof samplingRate === "number" && samplingRate > 0) {
+  if (samplingRate !== undefined && samplingRate > 0) {
     const rates = SAMPLING_RATES.filter((rate) => rate <= samplingRate);
     if (rates.length > 0) filters.push(`sample_rates=${rates.join("|")}`);
   }

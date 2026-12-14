@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { Predicate } from "effect";
 import { spawnSync } from "node:child_process";
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
@@ -63,9 +64,6 @@ export interface CliActions {
   readonly login: PluginActionHandler;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
@@ -84,7 +82,8 @@ const writeConfigFile = async (path: string, config: StreamripConfig): Promise<v
   await writeFile(path, `${JSON.stringify({ config }, null, 2)}\n`);
 };
 
-const isMissingFile = (error: unknown): boolean => isRecord(error) && error["code"] === "ENOENT";
+const isMissingFile = (error: unknown): boolean =>
+  Predicate.isObject(error) && error["code"] === "ENOENT";
 
 const readConfigText = async (path: string): Promise<string | null> => {
   try {
@@ -109,7 +108,7 @@ const readConfigFile = async (path: string): Promise<ConfigDecodeResult> => {
     return { ok: false, message: `invalid JSON (${messageOf(error)})` };
   }
   return decodeConfigResult(
-    isRecord(parsed) ? parsed["config"] : undefined,
+    Predicate.isObject(parsed) ? parsed["config"] : undefined,
     downloadsFolderDefault(),
   );
 };
@@ -152,7 +151,7 @@ const makeStorage = (input: {
   read: async () => ({ config: input.readConfig }),
   write: async (value) => {
     if (!input.persist) return;
-    const stored = isRecord(value) ? value["config"] : value;
+    const stored = Predicate.isObject(value) ? value["config"] : value;
     const decoded = decodeConfigResult(stored, input.readConfig.downloadsFolder);
     if (!decoded.ok) {
       throw new Error(`Refusing to write an invalid config to ${input.path}: ${decoded.message}`);
@@ -170,14 +169,14 @@ const makeContext = (storage: PluginStorage, streams: CliStreams): PluginContext
 });
 
 const isFailure = (value: unknown): boolean =>
-  isRecord(value) &&
-  (typeof value["error"] === "string" ||
+  Predicate.isObject(value) &&
+  (Predicate.isString(value["error"]) ||
     value["status"] === "failed" ||
     (Array.isArray(value["results"]) &&
-      value["results"].some((item) => isRecord(item) && item["status"] === "failed")));
+      value["results"].some((item) => Predicate.isObject(item) && item["status"] === "failed")));
 
 const databaseOutput = (op: string, result: unknown): unknown => {
-  if (typeof result === "number") return { removed: result };
+  if (Predicate.isNumber(result)) return { removed: result };
   if (result !== undefined && result !== null) return result;
   if (op === "clear-downloads" || op === "clear-failed") return { cleared: true };
   if (op === "remove-failed") return { removed: 0 };
@@ -260,7 +259,7 @@ const parseLimit = (raw: string | undefined): number => {
 };
 
 const stringValue = (value: string | boolean | undefined): string | undefined =>
-  typeof value === "string" ? value : undefined;
+  Predicate.isString(value) ? value : undefined;
 
 const envValue = (name: string): string | undefined => {
   const value = process.env[name];
@@ -403,7 +402,7 @@ export const runCli = async (
   const rawQuality = values.quality;
   let quality: number | undefined;
   if (rawQuality !== undefined) {
-    const parsedQuality = typeof rawQuality === "string" ? parseQuality(rawQuality) : null;
+    const parsedQuality = Predicate.isString(rawQuality) ? parseQuality(rawQuality) : null;
     if (parsedQuality === null) {
       return fail(
         `Invalid --quality ${JSON.stringify(String(rawQuality))}: expected an integer from 0 to ${maxQuality}`,
@@ -494,8 +493,8 @@ export const runCli = async (
       );
       if (first) {
         const item = Array.isArray(result) ? result[0] : undefined;
-        const hitId = isRecord(item) ? item["id"] : undefined;
-        if (typeof hitId !== "string") return fail("no search result to download");
+        const hitId = Predicate.isObject(item) ? item["id"] : undefined;
+        if (!Predicate.isString(hitId)) return fail("no search result to download");
         const downloaded = await actions.id(
           {
             source,
@@ -537,7 +536,9 @@ export const runCli = async (
       const result = await actions.repair({}, context);
       print(result);
       if (isFailure(result)) return 1;
-      return isRecord(result) && typeof result["remaining"] === "number" && result["remaining"] > 0
+      return Predicate.isObject(result) &&
+        Predicate.isNumber(result["remaining"]) &&
+        result["remaining"] > 0
         ? 1
         : 0;
     }
@@ -607,7 +608,7 @@ export const runCli = async (
         } catch {
           return fail("rip config set expects valid JSON");
         }
-        if (!isRecord(patch)) return fail("rip config set expects a JSON object");
+        if (!Predicate.isObject(patch)) return fail("rip config set expects a JSON object");
         const result = await actions.config({ patch }, context);
         print(result);
         return isFailure(result) ? 1 : 0;
@@ -623,7 +624,7 @@ export const runCli = async (
       if (!built.ok) return fail(built.error);
       const result = await actions.login({ source, credentials: built.credentials }, context);
       print(result);
-      return isRecord(result) && result["loggedIn"] === true ? 0 : 1;
+      return Predicate.isObject(result) && result["loggedIn"] === true ? 0 : 1;
     }
     case "sources": {
       const result = await actions.sources({}, context);

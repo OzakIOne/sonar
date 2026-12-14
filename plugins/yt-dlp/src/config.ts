@@ -1,6 +1,6 @@
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Effect, Schema } from "effect";
+import { Effect, Predicate, Schema } from "effect";
 import type { PluginContext } from "../../../packages/contract/src/plugin.ts";
 
 export const AUDIO_FORMATS = ["best", "flac", "m4a", "mp3", "opus", "ogg", "wav"] as const;
@@ -103,13 +103,10 @@ export const childEnvironment = (): NodeJS.ProcessEnv => {
   return environment;
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 export const decodeConfig = (raw: unknown): YtdlpConfig | null => {
-  if (!isRecord(raw)) return null;
+  if (!Predicate.isObject(raw)) return null;
   const inner = raw["config"];
-  if (!isRecord(inner)) return null;
+  if (!Predicate.isObject(inner)) return null;
   const decoded = Schema.decodeUnknownOption(Config)(inner);
   return decoded._tag === "Some" ? decoded.value : null;
 };

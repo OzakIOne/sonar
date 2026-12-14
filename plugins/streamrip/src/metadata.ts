@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Predicate } from "effect";
 import { ClientError } from "./clients.ts";
 import type {
   AlbumInfo,
@@ -15,27 +15,24 @@ import type {
 
 const TIDAL_COVER_URL = "https://resources.tidal.com/images/{uuid}/{width}x{height}.jpg";
 
-const isIndexable = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 const unknownArray = (value: unknown): ReadonlyArray<unknown> =>
   Array.isArray(value) ? value : [];
 
 const safeGet = (obj: unknown, ...keys: ReadonlyArray<string>): unknown => {
   let current: unknown = obj;
   for (const key of keys) {
-    if (!isIndexable(current)) return undefined;
+    if (!Predicate.isObject(current)) return undefined;
     current = current[key];
   }
   return current;
 };
 
 const asString = (value: unknown, fallback = ""): string =>
-  typeof value === "string" ? value : fallback;
+  Predicate.isString(value) ? value : fallback;
 
 const asId = (value: unknown): string | null => {
-  if (typeof value === "string") return value.length > 0 ? value : null;
-  if (typeof value === "number") return Number.isSafeInteger(value) ? String(value) : null;
+  if (Predicate.isString(value)) return value.length > 0 ? value : null;
+  if (Predicate.isNumber(value)) return Number.isSafeInteger(value) ? String(value) : null;
   return null;
 };
 
@@ -63,16 +60,16 @@ const idsFrom = (items: ReadonlyArray<unknown>): ReadonlyArray<string> =>
   });
 
 const asNumber = (value: unknown, fallback = 0): number =>
-  typeof value === "number" ? value : fallback;
+  Predicate.isNumber(value) ? value : fallback;
 
 const asBool = (value: unknown, fallback = false): boolean =>
-  typeof value === "boolean" ? value : fallback;
+  Predicate.isBoolean(value) ? value : fallback;
 
 const asStringOrNull = (value: unknown): string | null =>
-  typeof value === "string" ? value : null;
+  Predicate.isString(value) ? value : null;
 
 const asNumberOrNull = (value: unknown): number | null =>
-  typeof value === "number" ? value : null;
+  Predicate.isNumber(value) ? value : null;
 
 const getQualityId = (bitDepth: number | null, samplingRate: number | null): number => {
   if (bitDepth === null || samplingRate === null) return 1;
@@ -113,7 +110,7 @@ const splitGenres = (...sources: ReadonlyArray<string>): ReadonlyArray<string> =
 ];
 
 const isBooklet = (value: unknown): value is Record<string, unknown> =>
-  isIndexable(value) && value["type"] === "booklet" && typeof value["url"] === "string";
+  Predicate.isObject(value) && value["type"] === "booklet" && Predicate.isString(value["url"]);
 
 const parseQobuzBooklets = (resp: unknown): ReadonlyArray<{ url: string; name: string }> =>
   unknownArray(safeGet(resp, "goodies"))
@@ -125,7 +122,7 @@ const parseQobuzBooklets = (resp: unknown): ReadonlyArray<{ url: string; name: s
 
 export const coversFromQobuz = (resp: unknown): ReadonlyArray<CoverEntry> => {
   const img = safeGet(resp, "image");
-  if (!isIndexable(img)) return [];
+  if (!Predicate.isObject(img)) return [];
   const large = asString(img["large"]);
   const index = large.lastIndexOf("600");
   const original = index === -1 ? large : `${large.slice(0, index)}org${large.slice(index + 3)}`;
@@ -145,7 +142,7 @@ export const coversFromDeezer = (resp: unknown): ReadonlyArray<CoverEntry> => [
 ];
 
 const labelName = (value: unknown): string | null =>
-  isIndexable(value) ? asStringOrNull(value["name"]) : asStringOrNull(value);
+  Predicate.isObject(value) ? asStringOrNull(value["name"]) : asStringOrNull(value);
 
 const TIDAL_COVERS: ReadonlyArray<{ readonly size: CoverSize; readonly width: number }> = [
   { size: "thumbnail", width: 160 },
@@ -328,7 +325,7 @@ const requireAlbum = (
   resp: unknown,
 ): Effect.Effect<Record<string, unknown>, ClientError> => {
   const album = safeGet(resp, "album");
-  return isIndexable(album)
+  return Predicate.isObject(album)
     ? Effect.succeed(album)
     : Effect.fail(new ClientError({ source, message: "missing album object in track response" }));
 };
@@ -562,7 +559,7 @@ export const searchResultsFromPages = (
     if (Array.isArray(direct)) return direct;
     const nestedKey = `${mediaType}s`;
     const nested = safeGet(page, nestedKey);
-    if (isIndexable(nested)) {
+    if (Predicate.isObject(nested)) {
       const nestedItems = nested["items"];
       if (Array.isArray(nestedItems)) return nestedItems;
     }

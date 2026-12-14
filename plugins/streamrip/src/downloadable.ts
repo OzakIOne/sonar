@@ -1,4 +1,4 @@
-import { Clock, Effect, Schema } from "effect";
+import { Clock, Effect, Predicate, Schema } from "effect";
 import { createHash, createDecipheriv, createCipheriv, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -50,7 +50,7 @@ export class DownloadError extends Schema.TaggedError<
 }) {}
 
 const asRecord = (value: unknown): Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value) ? { ...value } : {};
+  Predicate.isObject(value) ? { ...value } : {};
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -176,7 +176,7 @@ export const createDeezerDownloadable = (
               return yield* Effect.fail(
                 new DownloadError({
                   source: "deezer",
-                  message: typeof errMsg === "string" ? errMsg : JSON.stringify(errMsg),
+                  message: Predicate.isString(errMsg) ? errMsg : JSON.stringify(errMsg),
                 }),
               );
             }

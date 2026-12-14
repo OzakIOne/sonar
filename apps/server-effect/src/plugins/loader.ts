@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { Option, Schema } from "effect";
+import { Option, Predicate, Schema } from "effect";
 import { makePluginHost, type LoadedPlugin, type PluginHostShape } from "./host.ts";
 import type {
   PluginActionHandler,
@@ -75,9 +75,6 @@ const decodeActionInfo = Schema.decodeUnknownOption(PluginActionInfoSchema);
 const decodeThemeManifest = Schema.decodeUnknownOption(PluginThemeManifestSchema);
 const decodeUiManifest = Schema.decodeUnknownOption(PluginUiManifestSchema);
 const decodeStorageJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const sanitizeTokens = (raw: Readonly<Record<string, string>>): Record<string, string> => {
   const safe: Record<string, string> = {};
@@ -241,21 +238,22 @@ const createStorage = (dataDir: string, pluginId: string): PluginStorage => {
 };
 
 const normalizeModule = (imported: unknown): PluginModule => {
-  const candidate = isRecord(imported) && "default" in imported ? imported["default"] : imported;
-  if (!isRecord(candidate)) throw new Error("plugin module must export an object");
+  const candidate =
+    Predicate.isObject(imported) && "default" in imported ? imported["default"] : imported;
+  if (!Predicate.isObject(candidate)) throw new Error("plugin module must export an object");
   const actions: Record<string, PluginActionHandler> = {};
-  if (isRecord(candidate["actions"])) {
+  if (Predicate.isObject(candidate["actions"])) {
     for (const [name, handler] of Object.entries(candidate["actions"])) {
-      if (typeof handler === "function") {
+      if (Predicate.isFunction(handler)) {
         actions[name] = (input, context) => handler(input, context);
       }
     }
   }
   const hooks: Partial<Record<PluginEventName, PluginHookHandler>> = {};
-  if (isRecord(candidate["hooks"])) {
+  if (Predicate.isObject(candidate["hooks"])) {
     for (const event of EVENTS) {
       const hook = candidate["hooks"][event];
-      if (typeof hook === "function") {
+      if (Predicate.isFunction(hook)) {
         hooks[event] = async (payload, context) => {
           await hook(payload, context);
         };

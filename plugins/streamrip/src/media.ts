@@ -1,4 +1,4 @@
-import { Effect, Ref, Schema, TxSemaphore } from "effect";
+import { Effect, Predicate, Ref, Schema, TxSemaphore } from "effect";
 import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { makeClient, type SourceClient } from "./clients.ts";
@@ -68,12 +68,7 @@ const ESSENCE_RE = /^([^\u0028\u0029\u005B\u005D]+)/;
 const RESOLVE_CHUNK_SIZE = 10;
 
 const readArtistName = (response: unknown): string | null =>
-  typeof response === "object" &&
-  response !== null &&
-  "name" in response &&
-  typeof response.name === "string"
-    ? response.name
-    : null;
+  Predicate.isObject(response) && Predicate.isString(response["name"]) ? response["name"] : null;
 
 const extensionOf = (path: string): string => extname(path).slice(1);
 

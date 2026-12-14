@@ -65,6 +65,8 @@ export {
   PlaylistItemDetail,
   PlaylistItemList,
   PlaylistItemOrigin,
+  PlaylistFolder,
+  PlaylistFolderList,
   PlaylistList,
   PlaylistMode,
   PlaylistResolveResult,

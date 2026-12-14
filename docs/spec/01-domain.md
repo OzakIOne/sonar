@@ -57,7 +57,13 @@ Lecture d'une entité : `{tag, value, source, inherited: bool, via: {type, id} |
 
 ### Playlist
 
-`id, ownerId, name, description, mode (manual|auto|hybrid), rule (string DSL | null), frozen, coverId, itemCount, durationMs, createdAt, updatedAt, sortHint`
+`id, ownerId, name, description, mode (manual|auto|hybrid), rule (string DSL | null), frozen, coverId, itemCount, durationMs, createdAt, updatedAt, sortHint, folderId (Uuid | null)`
+
+### PlaylistFolder
+
+`id, ownerId, name, position (REAL), playlistCount, createdAt, updatedAt`
+
+Un niveau ; le supprimer ramène ses playlists à la racine ([P9](features/P9-playlist-folders.md)).
 
 ### PlaylistItem
 

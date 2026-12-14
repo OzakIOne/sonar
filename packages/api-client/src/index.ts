@@ -32,6 +32,8 @@ export type ArtistOverview = Schemas["ArtistOverview"];
 export type ArtistFollow = Schemas["ArtistFollow"];
 export type FollowedReleases = Schemas["FollowedReleases"];
 export type PlaylistList = Schemas["PlaylistList"];
+export type PlaylistFolder = Schemas["PlaylistFolder"];
+export type PlaylistFolderList = Schemas["PlaylistFolderList"];
 export type TagList = Schemas["TagList"];
 export type Me = Schemas["Me"];
 export type SavedView = Schemas["SavedView"];
@@ -551,6 +553,7 @@ export const createClient = (options: ClientOptions) => {
       mode?: "manual" | "auto" | "hybrid";
       rule?: string | null;
       sortHint?: string;
+      folderId?: string | null;
       items?: ReadonlyArray<{ trackId: string; position?: number; origin?: string }>;
     }) => requestJson(ApiSchemas.Playlist, { method: "POST", path: "/api/v1/playlists", body }),
     update: (playlistId: string, body: Schemas["UpdatePlaylistRequest"]) =>
@@ -601,6 +604,34 @@ export const createClient = (options: ClientOptions) => {
         method: "POST",
         path: `/api/v1/playlists/${segment(playlistId)}/freeze`,
       }),
+  };
+
+  const playlistFolders = {
+    list: (query?: Query) =>
+      requestJson(ApiSchemas.PlaylistFolderList, {
+        method: "GET",
+        path: "/api/v1/playlist-folders",
+        query,
+      }),
+    get: (folderId: string) =>
+      requestJson(ApiSchemas.PlaylistFolder, {
+        method: "GET",
+        path: `/api/v1/playlist-folders/${segment(folderId)}`,
+      }),
+    create: (body: Schemas["CreatePlaylistFolderRequest"]) =>
+      requestJson(ApiSchemas.PlaylistFolder, {
+        method: "POST",
+        path: "/api/v1/playlist-folders",
+        body,
+      }),
+    update: (folderId: string, body: Schemas["UpdatePlaylistFolderRequest"]) =>
+      requestJson(ApiSchemas.PlaylistFolder, {
+        method: "PATCH",
+        path: `/api/v1/playlist-folders/${segment(folderId)}`,
+        body,
+      }),
+    remove: (folderId: string) =>
+      requestVoid({ method: "DELETE", path: `/api/v1/playlist-folders/${segment(folderId)}` }),
   };
 
   const views = {
@@ -821,6 +852,7 @@ export const createClient = (options: ClientOptions) => {
     library,
     tags,
     playlists,
+    playlistFolders,
     views,
     scrobbles,
     subsonic,

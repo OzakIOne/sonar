@@ -801,7 +801,7 @@ export interface paths {
         put?: never;
         /**
          * Create a playlist.
-         * @description A playlist in `auto` or `hybrid` mode requires `rule`; otherwise 422 `invalid_playlist_mode`.
+         * @description A playlist in `auto` or `hybrid` mode requires `rule`; otherwise 422 `invalid_playlist_mode`. A `folderId` that is unknown or owned by another account answers 404 `playlist_folder_not_found`.
          */
         post: operations["createPlaylist"];
         delete?: never;
@@ -830,7 +830,7 @@ export interface paths {
         head?: never;
         /**
          * Update a playlist.
-         * @description Partial update. Switching to `auto` or `hybrid` requires a `rule`. An invalid replacement rule answers 422 without updating metadata. Metadata edits may leave an invalid stored rule unchanged; counts are then zero. A stale `If-Unmodified-Since` answers 409 `stale_write`.
+         * @description Partial update. Switching to `auto` or `hybrid` requires a `rule`. An invalid replacement rule answers 422 without updating metadata. Metadata edits may leave an invalid stored rule unchanged; counts are then zero. A stale `If-Unmodified-Since` answers 409 `stale_write`. `folderId` moves the playlist into one of the caller's folders, or to the root with null; an unknown or foreign folder answers 404 `playlist_folder_not_found`.
          */
         patch: operations["updatePlaylist"];
         trace?: never;
@@ -918,6 +918,55 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlist-folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List playlist folders.
+         * @description Returns the current user's playlist folders ordered by `position`, then `createdAt`, then `id`. Folders are private to their owner and hold playlists only, never other folders.
+         */
+        get: operations["listPlaylistFolders"];
+        put?: never;
+        /**
+         * Create a playlist folder.
+         * @description The name is trimmed and must keep 1 to 200 characters, otherwise 422 `invalid_body`. Without `position` the folder is placed after the last one.
+         */
+        post: operations["createPlaylistFolder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlist-folders/{folderId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one playlist folder.
+         * @description Another account's folder answers 404 `playlist_folder_not_found`.
+         */
+        get: operations["getPlaylistFolder"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a playlist folder.
+         * @description Never deletes a playlist. The folder's playlists move back to the root (`folderId: null`) with their content, rule, mode and `updatedAt` unchanged.
+         */
+        delete: operations["deletePlaylistFolder"];
+        options?: never;
+        head?: never;
+        /** Rename or reposition a playlist folder. */
+        patch: operations["updatePlaylistFolder"];
         trace?: never;
     };
     "/api/v1/views": {
@@ -2524,6 +2573,19 @@ export interface components {
             updatedAt: components["schemas"]["Timestamp"];
             /** @description Persisted ordering hint; `manual` keeps stored positions, a sort expression such as `-addedAt` orders auto and hybrid resolution. */
             sortHint: string;
+            /** @description Folder holding the playlist, or null at the root. Always sent by servers implementing 1.3.0. */
+            folderId?: components["schemas"]["Uuid"] | null;
+        };
+        PlaylistFolder: {
+            id: components["schemas"]["Uuid"];
+            ownerId: components["schemas"]["Uuid"];
+            name: string;
+            /** @description Ordering key among the owner's folders; ties fall back to `createdAt` then `id`. */
+            position: number;
+            /** @description Computed number of playlists in the folder. */
+            playlistCount: number;
+            createdAt: components["schemas"]["Timestamp"];
+            updatedAt: components["schemas"]["Timestamp"];
         };
         PlaylistItem: {
             trackId: components["schemas"]["Uuid"];
@@ -2865,6 +2927,8 @@ export interface components {
             coverId?: components["schemas"]["Uuid"] | null;
             sortHint?: string;
             items?: components["schemas"]["PlaylistItemInput"][];
+            /** @description Folder to place the playlist in; null for the root. Another account's or an unknown folder answers 404 `playlist_folder_not_found`. */
+            folderId?: components["schemas"]["Uuid"] | null;
         };
         UpdatePlaylistRequest: {
             name?: string;
@@ -2874,6 +2938,16 @@ export interface components {
             rule?: string | null;
             coverId?: components["schemas"]["Uuid"] | null;
             sortHint?: string;
+            /** @description Folder to place the playlist in; null for the root. Another account's or an unknown folder answers 404 `playlist_folder_not_found`. */
+            folderId?: components["schemas"]["Uuid"] | null;
+        };
+        CreatePlaylistFolderRequest: {
+            name: string;
+            position?: number;
+        };
+        UpdatePlaylistFolderRequest: {
+            name?: string;
+            position?: number;
         };
         UpdatePlaylistItemRequest: {
             position?: number;
@@ -2949,6 +3023,9 @@ export interface components {
         };
         PlaylistList: components["schemas"]["List"] & {
             items: components["schemas"]["Playlist"][];
+        };
+        PlaylistFolderList: components["schemas"]["List"] & {
+            items: components["schemas"]["PlaylistFolder"][];
         };
         PlaylistItemList: components["schemas"]["List"] & {
             items: components["schemas"]["PlaylistItemDetail"][];
@@ -3085,7 +3162,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description Unknown resource or unknown route. `code=not_found` unless a specific code applies, such as `track_not_found`, `album_not_found`, `artist_not_found`, `tag_not_found`, `playlist_not_found`, `job_not_found` or `user_not_found`. */
+        /** @description Unknown resource or unknown route. `code=not_found` unless a specific code applies, such as `track_not_found`, `album_not_found`, `artist_not_found`, `tag_not_found`, `playlist_not_found`, `playlist_folder_not_found`, `job_not_found` or `user_not_found`. */
         NotFound: {
             headers: {
                 [name: string]: unknown;
@@ -3342,6 +3419,7 @@ export interface components {
         TrackIdParam: components["schemas"]["Uuid"];
         TagIdParam: components["schemas"]["Uuid"];
         PlaylistIdParam: components["schemas"]["Uuid"];
+        FolderIdParam: components["schemas"]["Uuid"];
         UserIdParam: components["schemas"]["Uuid"];
         ViewIdParam: components["schemas"]["Uuid"];
         JobIdParam: components["schemas"]["Uuid"];
@@ -4972,6 +5050,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             413: components["responses"]["PayloadTooLarge"];
             422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
@@ -5273,6 +5352,160 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listPlaylistFolders: {
+        parameters: {
+            query?: {
+                /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Zero-based offset into the filtered result. */
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Playlist folder list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistFolderList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createPlaylistFolder: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePlaylistFolderRequest"];
+            };
+        };
+        responses: {
+            /** @description Playlist folder created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistFolder"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getPlaylistFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folderId: components["parameters"]["FolderIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Playlist folder. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistFolder"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    deletePlaylistFolder: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                folderId: components["parameters"]["FolderIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Playlist folder deleted; its playlists are at the root. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    updatePlaylistFolder: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                folderId: components["parameters"]["FolderIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePlaylistFolderRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated playlist folder. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistFolder"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
             422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];

@@ -40,6 +40,7 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Précédence | `precedence` | Piste > album > artiste pour les facettes scalaires ; union pour les facettes multi-valuées. |
 | Tag effectif | `effective tags` | Union (dédupliquée) des assertions piste, album, artiste, plus les parents substitués. |
 | Playlist | `playlist` | Ensemble ordonné de pistes, possédé par un utilisateur. |
+| Dossier de playlists | `playlist folder` | Groupe privé sans sous-dossier ; le supprimer garde ses playlists. |
 | Propriétaire | `owner` | Compte unique créé au setup. Administre le serveur et gère les membres ; il ne peut être ni supprimé ni modifié par la gestion des comptes. |
 | Membre | `member` | Compte créé par le propriétaire. Lit la bibliothèque et gère uniquement ses favoris, écoutes, playlists et vues. |
 | Compte famille | `family account` | Compte membre du même serveur, géré dans Réglages → Famille. Pas d'inscription publique. |

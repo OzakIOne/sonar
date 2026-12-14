@@ -18,7 +18,8 @@ EXPECTED = %w[
   /api/v1/albums/{albumId}/tags /api/v1/artists/{artistId}/tags /api/v1/tags/bulk
   /api/v1/playlists /api/v1/playlists/{playlistId} /api/v1/playlists/{playlistId}/items
   /api/v1/playlists/{playlistId}/items/{trackId} /api/v1/playlists/{playlistId}/resolve
-  /api/v1/playlists/{playlistId}/freeze /api/v1/views /api/v1/views/{viewId} /api/v1/query
+  /api/v1/playlists/{playlistId}/freeze /api/v1/playlist-folders /api/v1/playlist-folders/{folderId}
+  /api/v1/views /api/v1/views/{viewId} /api/v1/query
   /api/v1/stream/{trackId} /api/v1/download/{trackId} /api/v1/cover/{kind}/{coverId}
   /api/v1/mixes/weekly /api/v1/discover/search /api/v1/acquisition/requests /api/v1/acquisition/requests/{requestId}
   /api/v1/acquisition/requests/{requestId}/cancel /api/v1/stream/remote/{provider}/{providerId}

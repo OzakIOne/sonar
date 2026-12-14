@@ -496,6 +496,17 @@ export const Playlist = Schema.Struct({
   createdAt: Timestamp,
   updatedAt: Timestamp,
   sortHint: Schema.String,
+  folderId: Schema.optionalKey(Schema.NullOr(Uuid)),
+});
+
+export const PlaylistFolder = Schema.Struct({
+  id: Uuid,
+  ownerId: Uuid,
+  name: Schema.String,
+  position: Schema.Number,
+  playlistCount: Schema.Number,
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
 });
 
 export const PlaylistItem = Schema.Struct({
@@ -744,6 +755,7 @@ export const TagList = ListOf(Tag);
 export const FacetList = ListOf(Facet);
 export const AssertionViewList = ListOf(AssertionView);
 export const PlaylistList = ListOf(Playlist);
+export const PlaylistFolderList = ListOf(PlaylistFolder);
 export const PlaylistItemList = ListOf(PlaylistItemDetail);
 export const SavedViewList = ListOf(SavedView);
 export const PluginList = ListOf(PluginInfo);
@@ -912,6 +924,7 @@ type _OpenApiChecks = RequireAllTrue<
     AssertCompatible<typeof Facet.Type, OpenApiSchemas["Facet"]>,
     AssertCompatible<typeof AssertionView.Type, OpenApiSchemas["AssertionView"]>,
     AssertCompatible<typeof Playlist.Type, OpenApiSchemas["Playlist"]>,
+    AssertCompatible<typeof PlaylistFolder.Type, OpenApiSchemas["PlaylistFolder"]>,
     AssertCompatible<typeof PlaylistItem.Type, OpenApiSchemas["PlaylistItem"]>,
     AssertCompatible<typeof PlaylistItemDetail.Type, OpenApiSchemas["PlaylistItemDetail"]>,
     AssertCompatible<typeof PlaylistResolveResult.Type, OpenApiSchemas["PlaylistResolveResult"]>,

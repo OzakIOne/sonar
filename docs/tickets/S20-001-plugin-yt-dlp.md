@@ -56,5 +56,5 @@ Suites au dernier passage : `uv run pytest` 31 tests, `vitest plugins/yt-dlp app
 ## Hors périmètre
 
 - Le remplacement du fournisseur d'acquisition ou de Lidarr.
-- Un écran dédié dans `apps/web` : `/plugins/yt-dlp` suffit.
 - Le téléchargement d'une playlist par défaut, les DRM et les comptes payants au-delà d'un fichier de cookies.
+- Le panneau dédié et ses options d'interface sont livrés par [S20-002](S20-002-plugin-yt-dlp-ui.md).

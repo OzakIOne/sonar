@@ -4,11 +4,13 @@ Télécharger l'audio d'une URL que [yt-dlp](https://github.com/yt-dlp/yt-dlp) s
 
 ## Parcours
 
-- J'ouvre `/plugins/yt-dlp` et lance `doctor`. La première réponse peut prendre une minute (téléchargement de l'interpréteur et de yt-dlp) ; elle indique les versions de Python et de yt-dlp, le chemin de `ffmpeg` et `ready`.
-- Je cherche un morceau avec `search`, ou je colle une URL dans `download`. `info` me donne titre, artiste, album, durée et URL avant de télécharger.
-- `download` répond immédiatement avec un `jobId`. `jobs` montre l'avancement en octets et en vitesse ; je peux annuler une tâche en cours.
+- J'ouvre `/plugins/yt-dlp` : le panneau dédié expose les téléchargements, les réglages par défaut et le diagnostic sans écrire de JSON. Le lanceur d'actions brut reste disponible pour `info` et `search`.
+- Je clique sur « Vérifier l'installation » (`doctor`). La première réponse peut prendre une minute (téléchargement de l'interpréteur et de yt-dlp) ; elle indique les versions de Python et de yt-dlp, le chemin de `ffmpeg` et `ready`.
+- Je colle une URL et choisis le format audio (`best`, `flac`, `m4a`, `mp3`, `opus`, `ogg` ou `wav`), l'intégration de la pochette, l'écriture des métadonnées et le téléchargement de la playlist entière.
+- `download` répond immédiatement avec un `jobId`. `jobs` montre l'avancement en octets et en vitesse, se rafraîchit toutes les deux secondes tant qu'une tâche tourne, signale une tâche bloquée et permet de l'annuler.
 - Le fichier apparaît dans l'inbox une fois complet, déjà balisé. Au scan suivant il entre dans la bibliothèque avec son artiste, son album et sa pochette.
-- Quand la valeur par défaut ne me convient pas, je change le codec, la concurrence ou les cookies par `config`, sans redémarrer le serveur.
+- Le formulaire de réglages par défaut expose les huit clés de `config` (format, playlist, pochette, métadonnées, concurrence, tentatives, proxy, cookies). Les enregistrer met à jour les valeurs du formulaire de téléchargement sans redémarrer le serveur.
+- Les actions `info` et `search` restent accessibles par le lanceur JSON pour normaliser une URL ou chercher des candidats avant de télécharger.
 
 ## Règles et erreurs
 
@@ -18,12 +20,13 @@ Télécharger l'audio d'une URL que [yt-dlp](https://github.com/yt-dlp/yt-dlp) s
 - Au-delà de `concurrency` téléchargements actifs, `download` refuse avec `busy` et ne met rien en file.
 - Une tâche vivante mais muette depuis longtemps reste `running` avec `stalled: true` : elle libère son créneau pour ne pas bloquer tout nouveau téléchargement, et `cancel` refuse de la signaler, car un pid silencieux peut déjà appartenir à un autre processus.
 - Une playlist demandée continue après une entrée indisponible et son résultat liste les fichiers réellement écrits.
-- `uv` absent, entrée invalide, codec inconnu et échec de yt-dlp remontent un message et un code stable ; le téléchargement et le post-traitement se font dans le dossier de la tâche, donc un échec ne laisse rien dans l'inbox.
+- `uv` absent, entrée invalide, codec inconnu et échec de yt-dlp remontent un message et un code stable ; le panneau affiche ce message tel quel. Le téléchargement et le post-traitement se font dans le dossier de la tâche, donc un échec ne laisse rien dans l'inbox.
 - Seul le fichier fini est déplacé dans l'inbox ; le plugin ne supprime jamais un fichier de la bibliothèque.
 
 ## Hors périmètre
 
 - Remplacer le fournisseur `acquisition` ou Lidarr : le plugin reste un outil de téléchargement manuel.
-- Télécharger une playlist entière par défaut, choisir un format par morceau dans l'interface, ou écrire de nouveaux écrans.
+- Choisir les pistes ou un format par entrée à l'intérieur d'une playlist : `playlist` télécharge la playlist entière avec le format choisi pour le téléchargement.
 - Modifier `packages/contract`, l'OpenAPI ou le schéma SQL.
 - Résoudre les cookies, les DRM ou les comptes payants autrement que par un fichier de cookies fourni par l'utilisateur.
+- Un aperçu `info` ou `search` dédié dans le panneau : ces actions restent accessibles par le lanceur JSON.

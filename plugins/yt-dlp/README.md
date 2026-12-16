@@ -34,6 +34,17 @@ L'action construit l'environnement Python au premier appel et répond `{ python,
 
 Les actions passent par `POST /api/v1/plugins/yt-dlp/actions/{action}` avec une session de propriétaire et un jeton CSRF. Un champ absent retombe sur la configuration persistée.
 
+## Interface web
+
+`/plugins/yt-dlp`, réservé au propriétaire, remplace le formulaire JSON par un panneau dédié au-dessus du lanceur d'actions brut :
+
+- **Télécharger de l'audio** : URL, format (`best`, `flac`, `m4a`, `mp3`, `opus`, `ogg`, `wav`), pochette, métadonnées et playlist entière ;
+- **Réglages par défaut** : les huit clés de configuration ci-dessous, enregistrées par `config` ; les champs proxy et cookies vides sont effacés, et le formulaire de téléchargement reprend les valeurs enregistrées ;
+- **Téléchargements** : état, avancement en pourcentage (ou message ou fichier en cours), blocage, fichiers et erreur ; rafraîchissement automatique toutes les deux secondes tant qu'une tâche tourne, annulation par `cancel` ;
+- **Diagnostic** : bouton `doctor` et affichage de `python`, `yt-dlp`, `ffmpeg` et `ready`.
+
+Les actions `info` et `search` restent disponibles dans le panneau « Lancer une action » avec leur entrée JSON.
+
 ## Où arrivent les fichiers
 
 `SONAR_INBOX_DIR`, ou `./data/inbox` comme le serveur (voir `apps/server-effect/src/auth/server-config.ts`). yt-dlp écrit `<titre> [<id>].<ext>` ; `embedMetadata` écrit titre, artiste (repli sur l'uploadeur) et album (repli sur le titre de playlist), `embedThumbnail` ajoute la pochette convertie en JPEG.

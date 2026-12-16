@@ -141,6 +141,7 @@ Un plugin peut fournir **des thèmes complets** et **modifier l'interface** sans
 ### Panneau générique
 
 - `/plugins` liste les plugins, `/plugins/<id>` permet d'exécuter n'importe quelle action avec un input JSON.
+- `/plugins/yt-dlp` ajoute au-dessus un panneau dédié pour le téléchargement, les réglages, les tâches et le diagnostic ; les actions brutes restent accessibles dessous.
 
 ## Exemples fournis
 

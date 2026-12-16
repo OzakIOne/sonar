@@ -96,6 +96,29 @@ describe("yt-dlp plugin as loaded by sonar", () => {
     expect(result).toMatchObject({ code: "not_found" });
   });
 
+  test("accepts the full configuration patch shape used by the web panel", async () => {
+    const { host } = await loadYtDlp();
+    const patch = {
+      audioFormat: "mp3",
+      playlist: false,
+      embedMetadata: false,
+      embedThumbnail: true,
+      concurrency: 2,
+      cookieFile: null,
+      proxy: null,
+      retries: 5,
+    };
+    const saved = await Effect.runPromise(
+      host.run({
+        pluginId: "yt-dlp",
+        action: "config",
+        user: owner,
+        input: { patch },
+      }),
+    );
+    expect(saved).toMatchObject({ config: patch });
+  });
+
   test("stores a configuration patch and reads it back", async () => {
     const { host } = await loadYtDlp();
     const patched = await Effect.runPromise(

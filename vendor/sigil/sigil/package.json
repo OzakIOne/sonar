@@ -1,0 +1,124 @@
+{
+  "name": "sigil",
+  "version": "0.0.0",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "./signal": "./src/signal/index.ts",
+    "./machine": "./src/machine/index.ts",
+    "./render": "./src/render/index.ts",
+    "./dom": "./src/dom/index.ts",
+    "./host": "./src/host/index.ts",
+    "./tree": "./src/tree/index.ts",
+    "./router": "./src/router/index.ts",
+    "./diagnostics": "./src/diagnostics/index.ts",
+    "./live": "./src/live/index.ts",
+    "./query": "./src/query/index.ts",
+    "./server": "./src/server/index.ts",
+    "./outbox": "./src/outbox/index.ts",
+    "./online": "./src/online/index.ts",
+    "./log": "./src/log/index.ts",
+    "./devtools": "./src/devtools/index.ts",
+    "./hmr": "./src/hmr/index.ts",
+    "./replay": "./src/replay/index.ts",
+    "./webmcp": "./src/webmcp/index.ts",
+    "./test": "./src/test/index.ts",
+    "./port": "./src/port/index.ts",
+    "./fn": "./src/fn/index.ts"
+  },
+  "peerDependencies": {
+    "effect": "4.2.0"
+  },
+  "sideEffects": false,
+  "dependencies": {},
+  "publishConfig": {
+    "exports": {
+      "./signal": {
+        "types": "./dist/signal/index.d.ts",
+        "default": "./dist/signal/index.js"
+      },
+      "./machine": {
+        "types": "./dist/machine/index.d.ts",
+        "default": "./dist/machine/index.js"
+      },
+      "./render": {
+        "types": "./dist/render/index.d.ts",
+        "default": "./dist/render/index.js"
+      },
+      "./dom": {
+        "types": "./dist/dom/index.d.ts",
+        "default": "./dist/dom/index.js"
+      },
+      "./host": {
+        "types": "./dist/host/index.d.ts",
+        "default": "./dist/host/index.js"
+      },
+      "./tree": {
+        "types": "./dist/tree/index.d.ts",
+        "default": "./dist/tree/index.js"
+      },
+      "./router": {
+        "types": "./dist/router/index.d.ts",
+        "default": "./dist/router/index.js"
+      },
+      "./diagnostics": {
+        "types": "./dist/diagnostics/index.d.ts",
+        "default": "./dist/diagnostics/index.js"
+      },
+      "./live": {
+        "types": "./dist/live/index.d.ts",
+        "default": "./dist/live/index.js"
+      },
+      "./query": {
+        "types": "./dist/query/index.d.ts",
+        "default": "./dist/query/index.js"
+      },
+      "./server": {
+        "types": "./dist/server/index.d.ts",
+        "default": "./dist/server/index.js"
+      },
+      "./outbox": {
+        "types": "./dist/outbox/index.d.ts",
+        "default": "./dist/outbox/index.js"
+      },
+      "./online": {
+        "types": "./dist/online/index.d.ts",
+        "default": "./dist/online/index.js"
+      },
+      "./log": {
+        "types": "./dist/log/index.d.ts",
+        "default": "./dist/log/index.js"
+      },
+      "./devtools": {
+        "types": "./dist/devtools/index.d.ts",
+        "default": "./dist/devtools/index.js"
+      },
+      "./hmr": {
+        "types": "./dist/hmr/index.d.ts",
+        "default": "./dist/hmr/index.js"
+      },
+      "./replay": {
+        "types": "./dist/replay/index.d.ts",
+        "default": "./dist/replay/index.js"
+      },
+      "./webmcp": {
+        "types": "./dist/webmcp/index.d.ts",
+        "default": "./dist/webmcp/index.js"
+      },
+      "./test": {
+        "types": "./dist/test/index.d.ts",
+        "default": "./dist/test/index.js"
+      },
+      "./port": {
+        "types": "./dist/port/index.d.ts",
+        "default": "./dist/port/index.js"
+      },
+      "./fn": {
+        "types": "./dist/fn/index.d.ts",
+        "default": "./dist/fn/index.js"
+      }
+    }
+  }
+}

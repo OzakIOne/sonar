@@ -15,19 +15,19 @@
   },
   "dependencies": {
     "@effect/platform-browser": "4.2.0",
-    "@sigil/devtools": "github:neolectron/sigil#84bb3b8cc2f3542a7956614ca5e8c3bb706a02fd&path:packages/devtools",
-    "@sigil/kit": "github:neolectron/sigil#84bb3b8cc2f3542a7956614ca5e8c3bb706a02fd&path:packages/kit",
-    "@sigil/style": "github:neolectron/sigil#84bb3b8cc2f3542a7956614ca5e8c3bb706a02fd&path:packages/style",
+    "@sigil/devtools": "workspace:*",
+    "@sigil/kit": "workspace:*",
+    "@sigil/style": "workspace:*",
     "@sonar/api-client": "workspace:*",
     "@sonar/i18n": "workspace:*",
     "effect": "4.2.0",
-    "sigil": "github:neolectron/sigil#84bb3b8cc2f3542a7956614ca5e8c3bb706a02fd&path:packages/sigil"
+    "sigil": "workspace:*"
   },
   "devDependencies": {
     "@effect/platform-node": "4.2.0",
-    "@sigil/vite": "github:neolectron/sigil#84bb3b8cc2f3542a7956614ca5e8c3bb706a02fd&path:packages/vite",
+    "@sigil/vite": "workspace:*",
     "@types/node": "^26.6.11",
     "happy-dom": "21.0.4",
-    "vite": "^8.4.1"
+    "vite": "8.3.8"
   }
 }

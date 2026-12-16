@@ -1,0 +1,40 @@
+{
+  "name": "@sigil/design",
+  "version": "0.0.0",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./terminal": "./src/terminal.ts"
+  },
+  "dependencies": {
+    "@sigil/style": "workspace:*",
+    "yumcss": "0.2.1"
+  },
+  "sideEffects": false,
+  "peerDependencies": {
+    "@sigil/terminal": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@sigil/terminal": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@sigil/terminal": "workspace:*"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./terminal": {
+        "types": "./dist/terminal.d.ts",
+        "default": "./dist/terminal.js"
+      }
+    }
+  }
+}

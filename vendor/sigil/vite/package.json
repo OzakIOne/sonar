@@ -1,0 +1,34 @@
+{
+  "name": "@sigil/vite",
+  "version": "0.0.0",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./template": {
+      "types": "./src/template.d.ts"
+    }
+  },
+  "dependencies": {
+    "@sigil/style": "workspace:*",
+    "oxc-parser": "0.148.0",
+    "yumcss": "0.2.1"
+  },
+  "peerDependencies": {
+    "vite": "8.3.8"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./template": {
+        "types": "./dist/template.d.ts"
+      }
+    }
+  }
+}

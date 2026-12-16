@@ -10,6 +10,7 @@
     "**/routeTree.gen.ts",
     "test-results/**",
     "playwright-report/**",
-    "apps/web/public/sw.js"
+    "apps/web/public/sw.js",
+    "vendor/sigil/**"
   ]
 }

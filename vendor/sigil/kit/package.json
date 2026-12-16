@@ -1,0 +1,26 @@
+{
+  "name": "@sigil/kit",
+  "version": "0.0.0",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "sigil": "workspace:*"
+  },
+  "peerDependencies": {
+    "effect": "4.2.0"
+  },
+  "sideEffects": false,
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  }
+}

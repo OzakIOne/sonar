@@ -16,7 +16,7 @@ Migrer l'intégralité de `apps/web` de `effect/ui` + `@typeonce/effect-machine`
 
 ## Critères d'acceptation
 
-1. `apps/web/package.json` installe `sigil`, `@sigil/kit`, `@sigil/style`, `@sigil/vite`, `@sigil/devtools` épinglés sur le commit SHA `84bb3b8cc2f3542a7956614ca5e8c3bb706a02fd`, et retire `@effect/ui-devtools` et `@typeonce/effect-machine`.
+1. `apps/web/package.json` installe `sigil`, `@sigil/kit`, `@sigil/style`, `@sigil/vite`, `@sigil/devtools` épinglés sur le commit SHA `1570db03bc062b9e942a3a55be0c0e3abcaa0a90`, et retire `@effect/ui-devtools` et `@typeonce/effect-machine`.
 2. `apps/web/src/design.ts` définit le preset `@sigil/style` complet (tokens, 7 thèmes, media queries, globals) compilé par `sigil({ style: css })` dans `apps/web/vite.config.ts`, et `apps/web/src/styles/` est supprimé.
 3. Les machines client (`connectivity-machine.ts`, `handoff-machine.ts`, `player-lifecycle-machine.ts`) et `machine-runtime.ts` tournent sur `sigil/machine`.
 4. Le routeur (`app-route.ts`), le shell (`app.ts`), le point d'entrée (`main.ts`), tous les composants et toutes les pages utilisent `sigil/dom`, `sigil/render`, `sigil/router`, `sigil/machine`, `sigil/query`, `@sigil/kit` et `@sigil/style` sans aucune importation de `effect/ui`.

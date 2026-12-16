@@ -1,0 +1,50 @@
+{
+  "name": "@sigil/style",
+  "version": "0.0.0",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./terminal": "./src/terminal.ts",
+    "./native": "./src/native.ts",
+    "./canvas": "./src/canvas.ts"
+  },
+  "dependencies": {
+    "yumcss": "0.2.1"
+  },
+  "peerDependencies": {
+    "vite": "8.3.8",
+    "@sigil/terminal": "workspace:*"
+  },
+  "sideEffects": false,
+  "peerDependenciesMeta": {
+    "@sigil/terminal": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@sigil/terminal": "workspace:*"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./terminal": {
+        "types": "./dist/terminal.d.ts",
+        "default": "./dist/terminal.js"
+      },
+      "./native": {
+        "types": "./dist/native.d.ts",
+        "default": "./dist/native.js"
+      },
+      "./canvas": {
+        "types": "./dist/canvas.d.ts",
+        "default": "./dist/canvas.js"
+      }
+    }
+  }
+}

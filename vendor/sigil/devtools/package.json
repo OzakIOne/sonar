@@ -1,0 +1,35 @@
+{
+  "name": "@sigil/devtools",
+  "version": "0.0.0",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./panel": "./src/panel.ts"
+  },
+  "dependencies": {
+    "@sigil/design": "workspace:*",
+    "@sigil/kit": "workspace:*",
+    "@sigil/style": "workspace:*",
+    "sigil": "workspace:*",
+    "yumcss": "0.2.1"
+  },
+  "peerDependencies": {
+    "effect": "4.2.0"
+  },
+  "sideEffects": false,
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./panel": {
+        "types": "./dist/panel.d.ts",
+        "default": "./dist/panel.js"
+      }
+    }
+  }
+}

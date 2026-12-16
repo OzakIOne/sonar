@@ -2,6 +2,7 @@ packages:
   - apps/*
   - packages/*
   - plugins/*
+  - vendor/sigil/*
 minimumReleaseAgeExclude:
   - "@effect/sql-sqlite-node@4.1.7"
   - effect@4.1.7
@@ -22,12 +23,5 @@ minimumReleaseAgeExclude:
   - "@effect/platform-browser@4.2.0"
   - "@effect/vitest@4.2.0"
 blockExoticSubdeps: false
-overrides:
-  sigil: "github:neolectron/sigil#84bb3b8cc2f3542a7956614ca5e8c3bb706a02fd&path:packages/sigil"
-  "@sigil/kit": "github:neolectron/sigil#84bb3b8cc2f3542a7956614ca5e8c3bb706a02fd&path:packages/kit"
-  "@sigil/style": "github:neolectron/sigil#84bb3b8cc2f3542a7956614ca5e8c3bb706a02fd&path:packages/style"
-  "@sigil/vite": "github:neolectron/sigil#84bb3b8cc2f3542a7956614ca5e8c3bb706a02fd&path:packages/vite"
-  "@sigil/devtools": "github:neolectron/sigil#84bb3b8cc2f3542a7956614ca5e8c3bb706a02fd&path:packages/devtools"
-  "@sigil/design": "github:neolectron/sigil#84bb3b8cc2f3542a7956614ca5e8c3bb706a02fd&path:packages/design"
 allowBuilds:
   "@ast-grep/cli": true

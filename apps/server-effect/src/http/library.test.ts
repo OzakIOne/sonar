@@ -141,6 +141,34 @@ describe("library read API", () => {
     expect((await readJsonObject(punctuation))["total"]).toBe(0);
   });
 
+  test("hides missing tracks from library lists while keeping direct access", async () => {
+    await Effect.runPromise(
+      Effect.provide(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          yield* sql`INSERT INTO tracks (id, title, album_id, duration_ms, path, format, missing, added_at, updated_at)
+            VALUES ('00000000-0000-7000-8000-000000000300', 'Disparue',
+              '00000000-0000-7000-8000-000000000010', 1000, '/tmp/missing.flac', 'flac', 1,
+              '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`;
+        }),
+        databaseLayer({ filename: app.filename }),
+      ),
+    );
+
+    const list = await app.handle(request("GET", "/api/v1/tracks", { cookie: app.cookie }));
+    const body = await readJsonObject(list);
+    expect(body["total"]).toBe(2);
+    expect(asRecords(body["items"]).map((item) => item["title"])).not.toContain("Disparue");
+
+    const direct = await app.handle(
+      request("GET", "/api/v1/tracks/00000000-0000-7000-8000-000000000300", {
+        cookie: app.cookie,
+      }),
+    );
+    expect(direct.status).toBe(200);
+    expect((await readJsonObject(direct))["title"]).toBe("Disparue");
+  });
+
   test("reads one track and reports unknown ids", async () => {
     const found = await app.handle(
       request("GET", "/api/v1/tracks/00000000-0000-7000-8000-000000000101", {

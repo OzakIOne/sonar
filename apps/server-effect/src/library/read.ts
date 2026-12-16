@@ -665,7 +665,7 @@ const queryTracks = (input: {
     if (input.q !== undefined && fts === null) {
       return { items: [], total: 0, limit: input.limit, offset: input.offset };
     }
-    const conditions: Array<string> = [];
+    const conditions: Array<string> = ["t.missing = 0"];
     const whereParams: Array<SqlParameter> = [];
     if (input.trackId !== undefined) {
       conditions.push("t.id = ?");
@@ -837,9 +837,9 @@ export const libraryStats = Effect.fn("Library.stats")(function* (userId: string
     last_scan_at: string | null;
   }>`
     SELECT
-      (SELECT COUNT(*) FROM tracks) AS tracks,
-      (SELECT COALESCE(SUM(size_bytes), 0) FROM tracks) AS bytes,
-      (SELECT COALESCE(SUM(duration_ms), 0) FROM tracks) AS duration,
+      (SELECT COUNT(*) FROM tracks WHERE missing = 0) AS tracks,
+      (SELECT COALESCE(SUM(size_bytes), 0) FROM tracks WHERE missing = 0) AS bytes,
+      (SELECT COALESCE(SUM(duration_ms), 0) FROM tracks WHERE missing = 0) AS duration,
       (SELECT COUNT(*) FROM albums) AS albums,
       (SELECT COUNT(*) FROM artists) AS artists,
       (SELECT COUNT(*) FROM tags) AS tags,

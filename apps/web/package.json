@@ -15,17 +15,17 @@
   },
   "dependencies": {
     "@effect/platform-browser": "4.2.0",
-    "@sigil/devtools": "github:neolectron/sigil#756f666de0c501d12f3df645979938a969c368f8&path:packages/devtools",
-    "@sigil/kit": "github:neolectron/sigil#756f666de0c501d12f3df645979938a969c368f8&path:packages/kit",
-    "@sigil/style": "github:neolectron/sigil#756f666de0c501d12f3df645979938a969c368f8&path:packages/style",
+    "@sigil/devtools": "github:neolectron/sigil#84bb3b8cc2f3542a7956614ca5e8c3bb706a02fd&path:packages/devtools",
+    "@sigil/kit": "github:neolectron/sigil#84bb3b8cc2f3542a7956614ca5e8c3bb706a02fd&path:packages/kit",
+    "@sigil/style": "github:neolectron/sigil#84bb3b8cc2f3542a7956614ca5e8c3bb706a02fd&path:packages/style",
     "@sonar/api-client": "workspace:*",
     "@sonar/i18n": "workspace:*",
     "effect": "4.2.0",
-    "sigil": "github:neolectron/sigil#756f666de0c501d12f3df645979938a969c368f8&path:packages/sigil"
+    "sigil": "github:neolectron/sigil#84bb3b8cc2f3542a7956614ca5e8c3bb706a02fd&path:packages/sigil"
   },
   "devDependencies": {
     "@effect/platform-node": "4.2.0",
-    "@sigil/vite": "github:neolectron/sigil#756f666de0c501d12f3df645979938a969c368f8&path:packages/vite",
+    "@sigil/vite": "github:neolectron/sigil#84bb3b8cc2f3542a7956614ca5e8c3bb706a02fd&path:packages/vite",
     "@types/node": "^26.6.11",
     "happy-dom": "21.0.4",
     "vite": "^8.4.1"

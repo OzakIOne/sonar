@@ -10,7 +10,7 @@ Remplacer `effect/ui`, `@effect/ui-devtools`, `@typeonce/effect-machine` (côté
 
 ### Inclus
 
-- Installation de `sigil`, `@sigil/kit`, `@sigil/style`, `@sigil/vite`, `@sigil/devtools` (SHA `756f666de0c501d12f3df645979938a969c368f8`), `@effect/platform-browser@4.2.0` et `happy-dom` (devDependency pour les tests `sigil/test`).
+- Installation de `sigil`, `@sigil/kit`, `@sigil/style`, `@sigil/vite`, `@sigil/devtools` (SHA `84bb3b8cc2f3542a7956614ca5e8c3bb706a02fd`), `@effect/platform-browser@4.2.0` et `happy-dom` (devDependency pour les tests `sigil/test`).
 - Configuration Vite (`apps/web/vite.config.ts`) avec `sigil({ style: css })` en mode SPA (sortie `.output/public`, service worker préservé, proxy dev `/sonar-api/`, `/share/`, `/health`, `/version` préservé).
 - Design system typé (`apps/web/src/design.ts`) couvrant les tokens sémantiques, les 7 thèmes (`[data-theme=...]`), les media queries (`pointer: coarse`, `max-width: 760px`, `forced-colors: active`), les animations et les globals.
 - Migration des 3 machines client (`connectivity-machine.ts`, `handoff-machine.ts`, `player-lifecycle-machine.ts`) et de `machine-runtime.ts` vers `sigil/machine`.

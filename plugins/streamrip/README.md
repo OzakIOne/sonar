@@ -30,6 +30,17 @@ The plugin stores its configuration in Sonar plugin storage (`state.json`) and i
 
 `mediaType` is one of `track`, `album`, `playlist`, `artist`, `label`. `source` is one of `qobuz`, `tidal`, `deezer`, `soundcloud`.
 
+## Interface web
+
+`/plugins/streamrip`, réservé au propriétaire, ajoute au-dessus du lanceur d'actions brut un panneau dédié :
+
+- **Télécharger de la musique** : une ou plusieurs URL (une par ligne), qualité `0` à `4` et codec en surcharge, source Last.fm et source de repli ; le dernier résultat liste les fichiers écrits et les échecs ;
+- **Réglages par défaut** : dossier de téléchargement, qualité et codec de conversion, pochette, filtres d'album, sources Last.fm, concurrence, connexions et requêtes par minute ; les réglages masqués et les secrets ne sont pas renvoyés au formulaire ;
+- **Sources & connexion** : vérifie l'état des quatre fournisseurs, puis enregistre des identifiants après validation ; laisser les champs vides vérifie les identifiants déjà enregistrés, et les secrets sont effacés du formulaire après succès ;
+- **Historique & réparation** : compte les téléchargements enregistrés, les échecs et la quarantaine, et relance `repair`.
+
+Les autres actions (`file`, `id`, `lastfm`, `search`, `resolve`, `database` avec `clear-downloads`/`clear-failed`/`remove-failed`) restent disponibles dans le lanceur d'actions JSON.
+
 ## CLI
 
 ```bash

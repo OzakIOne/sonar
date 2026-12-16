@@ -9,6 +9,7 @@ import { pluginsRoute } from "../app-route.ts";
 import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { ListeningStats } from "./listening-stats.ts";
+import { StreamripPanel } from "./streamrip-plugin.ts";
 import { YtDlpPanel } from "./yt-dlp-plugin.ts";
 import { EmptyState, LinkButton, LoadError, PageHead, SkeletonRows, ui } from "./page-kit.ts";
 import { ApiFailure, PluginListQuery, fetchFailure, sonarKeys } from "./queries.ts";
@@ -216,6 +217,7 @@ export const PluginDetailPage = component((props: { readonly pluginId: string })
               }),
             }),
             ...(props.pluginId === "yt-dlp" ? [YtDlpPanel()] : []),
+            ...(props.pluginId === "streamrip" ? [StreamripPanel()] : []),
             h.div(
               { class: `panel plugin-form ${ui.card} ${styles.form}` },
               h.h2({ class: ui.sectionTitle }, t("plugins.run.title")),

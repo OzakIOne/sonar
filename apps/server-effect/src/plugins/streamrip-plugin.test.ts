@@ -77,6 +77,39 @@ describe("streamrip plugin as loaded by sonar", () => {
     });
   });
 
+  test("accepts the full configuration patch shape used by the web panel", async () => {
+    const { host } = await loadStreamrip();
+    const patch = {
+      downloadsFolder: "/music/new",
+      defaultQuality: 4,
+      conversion: { enabled: true, codec: "flac", samplingRate: 48000, bitDepth: 24 },
+      artwork: {
+        embed: false,
+        embedSize: "large",
+        embedMaxWidth: -1,
+        saveArtwork: true,
+        savedMaxWidth: -1,
+      },
+      filters: {
+        extras: true,
+        repeats: false,
+        nonAlbums: false,
+        features: false,
+        nonStudioAlbums: false,
+        nonRemaster: false,
+      },
+      lastfm: { source: "", fallbackSource: "" },
+      concurrency: true,
+      maxConnections: 6,
+      requestsPerMinute: 60,
+      lowerQualityIfNotAvailable: true,
+    };
+    const result = await Effect.runPromise(
+      host.run({ pluginId: "streamrip", action: "config", user: owner, input: { patch } }),
+    );
+    expect(result).toMatchObject({ config: patch });
+  });
+
   test("runs the database action against the configured path", async () => {
     const { host, root } = await loadStreamrip();
     const databasePath = join(root, "state", "downloads.db");

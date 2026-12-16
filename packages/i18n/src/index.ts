@@ -28,6 +28,7 @@ import { socialCatalog } from "./catalogs/social.ts";
 import { releasesCatalog } from "./catalogs/releases.ts";
 import { videosCatalog } from "./catalogs/videos.ts";
 import { ytdlpCatalog } from "./catalogs/ytdlp.ts";
+import { streamripCatalog } from "./catalogs/streamrip.ts";
 import type { Locale } from "./define-catalog.ts";
 
 export type { Locale } from "./define-catalog.ts";
@@ -64,6 +65,7 @@ export const catalogs = {
     ...releasesCatalog.fr,
     ...videosCatalog.fr,
     ...ytdlpCatalog.fr,
+    ...streamripCatalog.fr,
   },
   en: {
     ...navCatalog.en,
@@ -96,6 +98,7 @@ export const catalogs = {
     ...releasesCatalog.en,
     ...videosCatalog.en,
     ...ytdlpCatalog.en,
+    ...streamripCatalog.en,
   },
 };
 

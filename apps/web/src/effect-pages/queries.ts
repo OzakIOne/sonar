@@ -78,6 +78,7 @@ export const sonarKeys = Route.keys<{
   blends: void;
   videos: void;
   ytdlp: void;
+  streamrip: void;
 }>();
 
 const EmptyArg = Schema.Struct({});

@@ -30,6 +30,7 @@ import {
   rootRoute,
   settingsRoute,
   tagsRoute,
+  videosRoute,
 } from "./app-route.ts";
 
 const makeRouterLayer = () =>
@@ -39,6 +40,7 @@ const makeRouterLayer = () =>
       Route.page(rootRoute, () => null),
       Route.page(homeRoute, () => null),
       Route.page(libraryRoute, () => null),
+      Route.page(videosRoute, () => null),
       Route.page(albumsRoute, () => null),
       Route.page(albumRoute, () => null),
       Route.page(artistsRoute, () => null),
@@ -69,6 +71,7 @@ const makeRouterLayer = () =>
 const routes = [
   ["/", homeRoute],
   ["/library", libraryRoute],
+  ["/videos", videosRoute],
   ["/albums", albumsRoute],
   ["/albums/album-1", albumRoute],
   ["/artists", artistsRoute],

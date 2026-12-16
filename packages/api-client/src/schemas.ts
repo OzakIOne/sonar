@@ -69,6 +69,7 @@ export const RELEASE_TYPES = [
   "live",
 ] as const;
 export const TRACK_FORMATS = ["flac", "m4a", "mp3", "opus", "ogg", "wav"] as const;
+export const VIDEO_FORMATS = ["mp4", "webm", "mkv", "mov", "m4v"] as const;
 export const PLAY_SOURCES = ["web", "pwa", "api"] as const;
 export const COVER_KINDS = ["album", "artist", "playlist"] as const;
 export const HEALTH_STATUSES = ["ok", "degraded"] as const;
@@ -91,6 +92,7 @@ export const AcquisitionStatus = Schema.Literals(ACQUISITION_STATUSES);
 export const AcquisitionErrorCode = Schema.Literals(ACQUISITION_ERROR_CODES);
 export const ReleaseType = Schema.Literals(RELEASE_TYPES);
 export const TrackFormat = Schema.Literals(TRACK_FORMATS);
+export const VideoFormat = Schema.Literals(VIDEO_FORMATS);
 export const PlaySource = Schema.Literals(PLAY_SOURCES);
 export const CoverKind = Schema.Literals(COVER_KINDS);
 export const HealthStatus = Schema.Literals(HEALTH_STATUSES);
@@ -218,6 +220,18 @@ export const Track = Schema.Struct({
   lastPlayedAt: Schema.NullOr(Timestamp),
   tags: Schema.mutable(Schema.Array(AssertionView)),
   version: Schema.optionalKey(Schema.NullOr(VersionFacet)),
+});
+
+export const Video = Schema.Struct({
+  id: Uuid,
+  title: Schema.String,
+  durationMs: Schema.Number,
+  width: Schema.Number,
+  height: Schema.Number,
+  format: VideoFormat,
+  sizeBytes: Schema.Number,
+  addedAt: Timestamp,
+  path: Schema.String,
 });
 
 export const LyricLine = Schema.Struct({
@@ -751,6 +765,7 @@ export const UserList = ListOf(User);
 export const ArtistList = ListOf(Artist);
 export const AlbumList = ListOf(Album);
 export const TrackList = ListOf(Track);
+export const VideoList = ListOf(Video);
 export const TagList = ListOf(Tag);
 export const FacetList = ListOf(Facet);
 export const AssertionViewList = ListOf(AssertionView);
@@ -921,6 +936,9 @@ type _OpenApiChecks = RequireAllTrue<
     AssertCompatible<typeof AlbumDetail.Type, OpenApiSchemas["AlbumDetail"]>,
     AssertCompatible<typeof WeeklyMix.Type, OpenApiSchemas["WeeklyMix"]>,
     AssertCompatible<typeof Track.Type, OpenApiSchemas["Track"]>,
+    AssertCompatible<typeof Video.Type, OpenApiSchemas["Video"]>,
+    AssertCompatible<typeof TrackList.Type, OpenApiSchemas["TrackList"]>,
+    AssertCompatible<typeof VideoList.Type, OpenApiSchemas["VideoList"]>,
     AssertCompatible<typeof Tag.Type, OpenApiSchemas["Tag"]>,
     AssertCompatible<typeof Facet.Type, OpenApiSchemas["Facet"]>,
     AssertCompatible<typeof AssertionView.Type, OpenApiSchemas["AssertionView"]>,

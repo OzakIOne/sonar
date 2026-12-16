@@ -27,6 +27,11 @@ export const libraryRoute = Route.make(rootRoute, {
   meta: () => ({ title: `${t("nav.library")} · sonar` }),
 });
 
+export const videosRoute = Route.make(rootRoute, {
+  path: "videos",
+  meta: () => ({ title: `${t("nav.videos")} · sonar` }),
+});
+
 export const albumsRoute = Route.make(rootRoute, {
   path: "albums",
   search: {
@@ -175,6 +180,7 @@ export const AppRoutes = {
   root: rootRoute,
   home: homeRoute,
   library: libraryRoute,
+  videos: videosRoute,
   albums: albumsRoute,
   album: albumRoute,
   artists: artistsRoute,

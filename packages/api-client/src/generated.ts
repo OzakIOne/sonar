@@ -216,6 +216,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List imported video clips.
+         * @description Returns video clips imported from the inbox, newest first. Files marked missing are hidden.
+         */
+        get: operations["listVideos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/videos/{videoId}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream a video clip with byte ranges.
+         * @description Serves the original video file. Answers 206 for a satisfiable `Range`, 200 otherwise, and 304 for a matching `If-None-Match`. The client player handles playback from the original container.
+         */
+        get: operations["streamVideo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        /** Read video stream headers without a body. */
+        head: operations["headVideo"];
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/artists": {
         parameters: {
             query?: never;
@@ -2208,6 +2249,8 @@ export interface components {
         /** @enum {string} */
         TrackFormat: "flac" | "m4a" | "mp3" | "opus" | "ogg" | "wav";
         /** @enum {string} */
+        VideoFormat: "mp4" | "webm" | "mkv" | "mov" | "m4v";
+        /** @enum {string} */
         PlaySource: "web" | "pwa" | "api";
         /**
          * @description Owner kind of a cover reference. Tracks reuse their album cover and have no own cover id.
@@ -2416,6 +2459,18 @@ export interface components {
             weekStart: components["schemas"]["Timestamp"];
             /** @enum {unknown} */
             reason: "insufficient_signal" | "no_candidate";
+        };
+        Video: {
+            id: components["schemas"]["Uuid"];
+            title: string;
+            durationMs: number;
+            width: number;
+            height: number;
+            format: components["schemas"]["VideoFormat"];
+            sizeBytes: number;
+            addedAt: components["schemas"]["Timestamp"];
+            /** @description Server-managed path of the original clip. Informational only. */
+            path: string;
         };
         Track: {
             id: components["schemas"]["Uuid"];
@@ -3011,6 +3066,9 @@ export interface components {
         TrackList: components["schemas"]["List"] & {
             items: components["schemas"]["Track"][];
         };
+        VideoList: components["schemas"]["List"] & {
+            items: components["schemas"]["Video"][];
+        };
         TagList: components["schemas"]["List"] & {
             items: components["schemas"]["Tag"][];
         };
@@ -3313,6 +3371,63 @@ export interface components {
             };
             content?: never;
         };
+        /** @description Full video clip body, `200` when no satisfiable range was requested. */
+        VideoFull: {
+            headers: {
+                /** @description Range support advertisement. */
+                "Accept-Ranges"?: "bytes";
+                /** @description Strong validator over the original clip. */
+                ETag?: string;
+                /** @description Streams are private and revalidated on every play. */
+                "Cache-Control"?: string;
+                /** @description Body length in bytes. */
+                "Content-Length"?: number;
+                /** @description Concrete video media type from the stored format. */
+                "Content-Type"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "video/*": string;
+            };
+        };
+        /** @description Partial video clip body for a satisfiable `Range`. */
+        VideoPartial: {
+            headers: {
+                /** @description Range support advertisement. */
+                "Accept-Ranges"?: "bytes";
+                /** @description Served range in `bytes start-end/total` form. */
+                "Content-Range"?: string;
+                /** @description Strong validator over the original clip. */
+                ETag?: string;
+                /** @description Streams are private and revalidated on every play. */
+                "Cache-Control"?: string;
+                /** @description Body length in bytes. */
+                "Content-Length"?: number;
+                /** @description Concrete video media type from the stored format. */
+                "Content-Type"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "video/*": string;
+            };
+        };
+        /** @description Video stream headers only, empty body. */
+        VideoHead: {
+            headers: {
+                /** @description Range support advertisement. */
+                "Accept-Ranges"?: "bytes";
+                /** @description Strong validator over the original clip. */
+                ETag?: string;
+                /** @description Streams are private and revalidated on every play. */
+                "Cache-Control"?: string;
+                /** @description Length the corresponding GET would send. */
+                "Content-Length"?: number;
+                /** @description Concrete video media type from the stored format. */
+                "Content-Type"?: string;
+                [name: string]: unknown;
+            };
+            content?: never;
+        };
         /** @description Full original file as an attachment. */
         DownloadFull: {
             headers: {
@@ -3417,6 +3532,7 @@ export interface components {
         ArtistIdParam: components["schemas"]["Uuid"];
         AlbumIdParam: components["schemas"]["Uuid"];
         TrackIdParam: components["schemas"]["Uuid"];
+        VideoIdParam: components["schemas"]["Uuid"];
         TagIdParam: components["schemas"]["Uuid"];
         PlaylistIdParam: components["schemas"]["Uuid"];
         FolderIdParam: components["schemas"]["Uuid"];
@@ -3832,6 +3948,90 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             413: components["responses"]["PayloadTooLarge"];
             422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listVideos: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive substring match on the clip title. */
+                q?: string;
+                /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Zero-based offset into the filtered result. */
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Video clip list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    streamVideo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Single byte range, for example `bytes=0-1023`. A satisfiable range answers 206.
+                 * @example bytes=0-1023
+                 */
+                Range?: components["parameters"]["RangeHeader"];
+                /** @description Previously returned strong ETag. A matching value answers 304 with no body. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatch"];
+            };
+            path: {
+                videoId: components["parameters"]["VideoIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["VideoFull"];
+            206: components["responses"]["VideoPartial"];
+            304: components["responses"]["NotModified"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            416: components["responses"]["RangeNotSatisfiable"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    headVideo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Single byte range, for example `bytes=0-1023`. A satisfiable range answers 206.
+                 * @example bytes=0-1023
+                 */
+                Range?: components["parameters"]["RangeHeader"];
+            };
+            path: {
+                videoId: components["parameters"]["VideoIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["VideoHead"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
         };

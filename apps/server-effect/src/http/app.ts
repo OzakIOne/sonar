@@ -7,6 +7,7 @@ import { databaseLayer } from "../db/database.ts";
 import { authRoutes } from "./auth-routes.ts";
 import { libraryRoutes } from "./library-routes.ts";
 import { mediaRoutes } from "./media-routes.ts";
+import { videoRoutes } from "./video-routes.ts";
 import { tagRoutes } from "./tag-routes.ts";
 import { queryRoutes } from "./query-routes.ts";
 import { playlistFolderRoutes } from "./playlist-folder-routes.ts";
@@ -71,7 +72,7 @@ export const makeAppLayer = (_options: AppOptions) =>
     Layer.merge(
       Layer.merge(authRoutes, Layer.merge(libraryRoutes, followRoutes)),
       Layer.merge(
-        Layer.merge(mediaRoutes, tagRoutes),
+        Layer.merge(mediaRoutes, Layer.merge(videoRoutes, tagRoutes)),
         Layer.merge(
           Layer.merge(
             Layer.merge(queryRoutes, Layer.merge(playlistRoutes, playlistFolderRoutes)),

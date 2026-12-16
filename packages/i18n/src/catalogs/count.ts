@@ -4,6 +4,8 @@ export const countCatalog = defineCatalog({
   fr: {
     "count.tracks.one": "{count} piste",
     "count.tracks.other": "{count} pistes",
+    "count.clips.one": "{count} clip",
+    "count.clips.other": "{count} clips",
     "count.albums.one": "{count} album",
     "count.albums.other": "{count} albums",
     "count.artists.one": "{count} artiste",
@@ -22,6 +24,8 @@ export const countCatalog = defineCatalog({
   en: {
     "count.tracks.one": "{count} track",
     "count.tracks.other": "{count} tracks",
+    "count.clips.one": "{count} clip",
+    "count.clips.other": "{count} clips",
     "count.albums.one": "{count} album",
     "count.albums.other": "{count} albums",
     "count.artists.one": "{count} artist",

@@ -33,6 +33,7 @@ import {
   rootRoute,
   settingsRoute,
   tagsRoute,
+  videosRoute,
 } from "./app-route.ts";
 import { css } from "./design.ts";
 import { CommandPalette, requestOpenCommandPalette } from "./effect-pages/command-palette.ts";
@@ -366,6 +367,7 @@ export const RootLayout = component(() =>
           Link({ to: albumsRoute, class: styles.navLink, children: t("nav.albums") }),
           Link({ to: artistsRoute, class: styles.navLink, children: t("nav.artists") }),
           Link({ to: playlistsRoute, class: styles.navLink, children: t("nav.playlists") }),
+          Link({ to: videosRoute, class: styles.navLink, children: t("nav.videos") }),
         ),
         h.div(
           {
@@ -486,6 +488,7 @@ export const RootLayout = component(() =>
           Link({ to: historyRoute, class: styles.navLink, children: t("nav.history") }),
           Link({ to: albumsRoute, class: styles.navLink, children: t("nav.albums") }),
           Link({ to: artistsRoute, class: styles.navLink, children: t("nav.artists") }),
+          Link({ to: videosRoute, class: styles.navLink, children: t("nav.videos") }),
           Link({ to: tagsRoute, class: styles.navLink, children: t("nav.tags") }),
           Link({ to: queryRoute, class: styles.navLink, children: t("nav.queries") }),
           Link({ to: roomsRoute, class: styles.navLink, children: t("nav.rooms") }),
@@ -584,6 +587,13 @@ export const appPages = [
         tagId: search.tagId,
         session: current,
       });
+    }),
+  ),
+  Route.page(
+    videosRoute,
+    Route.lazy(async () => {
+      const mod = await import("./effect-pages/videos.ts");
+      return { default: () => mod.VideosPage() };
     }),
   ),
   Route.page(

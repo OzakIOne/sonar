@@ -76,6 +76,7 @@ export const sonarKeys = Route.keys<{
   plugins: void;
   rooms: void;
   blends: void;
+  videos: void;
 }>();
 
 const EmptyArg = Schema.Struct({});

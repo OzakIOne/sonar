@@ -58,6 +58,30 @@ const makeAudio = async (
   ]);
 };
 
+const makeVideo = async (path: string, title: string): Promise<void> => {
+  await exec("ffmpeg", [
+    "-v",
+    "quiet",
+    "-f",
+    "lavfi",
+    "-i",
+    "sine=frequency=440:duration=0.4",
+    "-f",
+    "lavfi",
+    "-i",
+    "color=c=blue:s=64x48:d=0.4",
+    "-shortest",
+    "-c:v",
+    "mpeg4",
+    "-c:a",
+    "aac",
+    "-metadata",
+    `title=${title}`,
+    "-y",
+    path,
+  ]);
+};
+
 const base = join(tmpdir(), `sonar-scan-${randomUUID()}`);
 
 beforeAll(async () => {
@@ -258,5 +282,69 @@ describe("library scan", () => {
     expect(result.jobs.every((job) => job.state === "succeeded")).toBe(true);
     expect(result.inode).toBeGreaterThan(0n);
     expect(result.hardlinked).toBe(true);
+  });
+
+  test("scans video clips and marks removed files missing", async () => {
+    const inboxDir = join(base, "video-inbox");
+    const libraryDir = join(base, "video-library");
+    const filename = join(base, "video.db");
+    const { mkdir } = await import("node:fs/promises");
+    await mkdir(inboxDir, { recursive: true });
+    const source = join(inboxDir, "Clip test.mp4");
+    await makeVideo(source, "Clip test");
+
+    await Effect.runPromise(Effect.provide(runMigrations, databaseLayer({ filename })));
+
+    const result = await Effect.runPromise(
+      Effect.provide(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const sql = yield* SqlClient.SqlClient;
+          const first = yield* scanLibrary();
+          const rows = yield* sql<{
+            id: string;
+            title: string;
+            duration_ms: number;
+            width: number;
+            height: number;
+            format: string;
+            path: string;
+            missing: number;
+          }>`
+            SELECT id, title, duration_ms, width, height, format, path, missing
+            FROM videos`;
+          yield* fs.remove(source);
+          const second = yield* scanLibrary();
+          const after = yield* sql<{ missing: number }>`SELECT missing FROM videos`;
+          return { first, rows, second, after };
+        }),
+        Layer.mergeAll(
+          databaseLayer({ filename }),
+          serverConfigLayer({ inboxDir, libraryDir }),
+          NodeFileSystem.layer,
+        ),
+      ),
+    );
+
+    expect(result.first.videos).toMatchObject({
+      scanned: 1,
+      added: 1,
+      updated: 0,
+      unchanged: 0,
+      duplicates: 0,
+      missing: 0,
+      restored: 0,
+    });
+    expect(result.rows[0]).toMatchObject({
+      title: "Clip test",
+      width: 64,
+      height: 48,
+      format: "mp4",
+      missing: 0,
+    });
+    expect(result.rows[0]?.duration_ms).toBeGreaterThan(0);
+    expect(result.rows[0]?.path).toContain("/Videos/Clip test.mp4");
+    expect(result.second.videos).toMatchObject({ scanned: 0, missing: 1 });
+    expect(result.after[0]?.missing).toBe(1);
   });
 });

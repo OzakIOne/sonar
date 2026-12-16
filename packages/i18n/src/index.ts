@@ -26,6 +26,7 @@ import { recapCatalog } from "./catalogs/recap.ts";
 import { familyCatalog } from "./catalogs/family.ts";
 import { socialCatalog } from "./catalogs/social.ts";
 import { releasesCatalog } from "./catalogs/releases.ts";
+import { videosCatalog } from "./catalogs/videos.ts";
 import type { Locale } from "./define-catalog.ts";
 
 export type { Locale } from "./define-catalog.ts";
@@ -60,6 +61,7 @@ export const catalogs = {
     ...familyCatalog.fr,
     ...socialCatalog.fr,
     ...releasesCatalog.fr,
+    ...videosCatalog.fr,
   },
   en: {
     ...navCatalog.en,
@@ -90,6 +92,7 @@ export const catalogs = {
     ...familyCatalog.en,
     ...socialCatalog.en,
     ...releasesCatalog.en,
+    ...videosCatalog.en,
   },
 };
 

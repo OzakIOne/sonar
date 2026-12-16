@@ -9,6 +9,7 @@ import { storeCover } from "../media/service.ts";
 import * as library from "../repositories/library.ts";
 import { probeAudioWithHash, type TrackProbe } from "./metadata.ts";
 import { isInside, managedTrackPath } from "./paths.ts";
+import { scanVideos, type VideoScanSummary } from "./video-scan.ts";
 
 export class ScanError extends Schema.TaggedError<ScanError, { readonly brand: unique symbol }>()(
   "ScanError",
@@ -36,6 +37,7 @@ export interface ScanSummary {
   readonly missing: number;
   readonly restored: number;
   readonly loudnessPending: number;
+  readonly videos: VideoScanSummary;
 }
 
 interface DiscoveredFile {
@@ -555,6 +557,7 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
 
       const missingMillis = Math.round(performance.now() - missingStartedAt);
       const loudnessPending = yield* library.countTracksWithoutLoudness;
+      const videoSummary = yield* scanVideos(options);
       return {
         jobId,
         timings: {
@@ -573,6 +576,7 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
         missing: stale.length,
         restored: restored.length,
         loudnessPending,
+        videos: videoSummary,
       } satisfies ScanSummary;
     });
 

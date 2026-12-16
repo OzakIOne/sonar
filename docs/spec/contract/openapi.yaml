@@ -387,6 +387,67 @@ paths:
         "422": { $ref: "#/components/responses/UnprocessableEntity" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/videos:
+    get:
+      tags: [Library]
+      operationId: listVideos
+      summary: List imported video clips.
+      description: >
+        Returns video clips imported from the inbox, newest first. Files marked
+        missing are hidden.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Case-insensitive substring match on the clip title.
+          schema: { type: string, minLength: 1 }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Video clip list.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VideoList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/videos/{videoId}/stream:
+    get:
+      tags: [Playback]
+      operationId: streamVideo
+      summary: Stream a video clip with byte ranges.
+      description: >
+        Serves the original video file. Answers 206 for a satisfiable `Range`,
+        200 otherwise, and 304 for a matching `If-None-Match`. The client
+        player handles playback from the original container.
+      parameters:
+        - $ref: "#/components/parameters/VideoIdParam"
+        - $ref: "#/components/parameters/RangeHeader"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "304": { $ref: "#/components/responses/NotModified" }
+        "200": { $ref: "#/components/responses/VideoFull" }
+        "206": { $ref: "#/components/responses/VideoPartial" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    head:
+      tags: [Playback]
+      operationId: headVideo
+      summary: Read video stream headers without a body.
+      parameters:
+        - $ref: "#/components/parameters/VideoIdParam"
+        - $ref: "#/components/parameters/RangeHeader"
+      responses:
+        "200": { $ref: "#/components/responses/VideoHead" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
   /api/v1/artists:
     get:
       tags: [Library]
@@ -3387,6 +3448,11 @@ components:
       in: path
       required: true
       schema: { $ref: "#/components/schemas/Uuid" }
+    VideoIdParam:
+      name: videoId
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Uuid" }
     TagIdParam:
       name: tagId
       in: path
@@ -3583,6 +3649,69 @@ components:
         Content-Type:
           description: Concrete audio media type negotiated from `format`.
           schema: { type: string, example: "audio/mp4" }
+    VideoFull:
+      description: Full video clip body, `200` when no satisfiable range was requested.
+      headers:
+        Accept-Ranges:
+          description: Range support advertisement.
+          schema: { type: string, enum: ["bytes"] }
+        ETag:
+          description: Strong validator over the original clip.
+          schema: { type: string }
+        Cache-Control:
+          description: Streams are private and revalidated on every play.
+          schema: { type: string, example: "private, max-age=0" }
+        Content-Length:
+          description: Body length in bytes.
+          schema: { type: integer, minimum: 0 }
+        Content-Type:
+          description: Concrete video media type from the stored format.
+          schema: { type: string, example: "video/mp4" }
+      content:
+        video/*:
+          schema: { type: string, format: binary }
+    VideoPartial:
+      description: Partial video clip body for a satisfiable `Range`.
+      headers:
+        Accept-Ranges:
+          description: Range support advertisement.
+          schema: { type: string, enum: ["bytes"] }
+        Content-Range:
+          description: Served range in `bytes start-end/total` form.
+          schema: { type: string, example: "bytes 0-1023/1048576" }
+        ETag:
+          description: Strong validator over the original clip.
+          schema: { type: string }
+        Cache-Control:
+          description: Streams are private and revalidated on every play.
+          schema: { type: string, example: "private, max-age=0" }
+        Content-Length:
+          description: Body length in bytes.
+          schema: { type: integer, minimum: 0 }
+        Content-Type:
+          description: Concrete video media type from the stored format.
+          schema: { type: string, example: "video/mp4" }
+      content:
+        video/*:
+          schema: { type: string, format: binary }
+    VideoHead:
+      description: Video stream headers only, empty body.
+      headers:
+        Accept-Ranges:
+          description: Range support advertisement.
+          schema: { type: string, enum: ["bytes"] }
+        ETag:
+          description: Strong validator over the original clip.
+          schema: { type: string }
+        Cache-Control:
+          description: Streams are private and revalidated on every play.
+          schema: { type: string, example: "private, max-age=0" }
+        Content-Length:
+          description: Length the corresponding GET would send.
+          schema: { type: integer, minimum: 0 }
+        Content-Type:
+          description: Concrete video media type from the stored format.
+          schema: { type: string, example: "video/mp4" }
     DownloadFull:
       description: Full original file as an attachment.
       headers:
@@ -4096,6 +4225,9 @@ components:
     TrackFormat:
       type: string
       enum: ["flac", "m4a", "mp3", "opus", "ogg", "wav"]
+    VideoFormat:
+      type: string
+      enum: ["mp4", "webm", "mkv", "mov", "m4v"]
     PlaySource:
       type: string
       enum: ["web", "pwa", "api"]
@@ -4467,6 +4599,22 @@ components:
         state: { const: empty }
         weekStart: { $ref: '#/components/schemas/Timestamp' }
         reason: { enum: [insufficient_signal, no_candidate] }
+    Video:
+      type: object
+      required: [id, title, durationMs, width, height, format, sizeBytes, addedAt, path]
+      additionalProperties: false
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        title: { type: string }
+        durationMs: { type: integer, minimum: 0 }
+        width: { type: integer, minimum: 0 }
+        height: { type: integer, minimum: 0 }
+        format: { $ref: "#/components/schemas/VideoFormat" }
+        sizeBytes: { type: integer, minimum: 0 }
+        addedAt: { $ref: "#/components/schemas/Timestamp" }
+        path:
+          type: string
+          description: Server-managed path of the original clip. Informational only.
     Track:
       type: object
       required: [id, title, albumId, albumTitle, coverId, artists, trackNo, discNo, durationMs, addedAt, releaseDate, isrc, mbid, path, format, bitRate, sampleRate, channels, sizeBytes, explicit, favorite, playCount, lastPlayedAt, tags]
@@ -5471,6 +5619,15 @@ components:
             items:
               type: array
               items: { $ref: "#/components/schemas/Track" }
+    VideoList:
+      allOf:
+        - { $ref: "#/components/schemas/List" }
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/Video" }
     TagList:
       allOf:
         - { $ref: "#/components/schemas/List" }

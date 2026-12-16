@@ -5,6 +5,8 @@ import * as ApiSchemas from "./schemas.ts";
 type Schemas = components["schemas"];
 export type User = Schemas["User"];
 export type Track = Schemas["Track"];
+export type Video = Schemas["Video"];
+export type VideoList = Schemas["VideoList"];
 export type Album = Schemas["Album"];
 export type AlbumDetail = Schemas["AlbumDetail"];
 export type Artist = Schemas["Artist"];
@@ -279,6 +281,8 @@ export const createClient = (options: ClientOptions) => {
   const library = {
     tracks: (query?: Query) =>
       requestJson(ApiSchemas.TrackList, { method: "GET", path: "/api/v1/tracks", query }),
+    videos: (query?: Query) =>
+      requestJson(ApiSchemas.VideoList, { method: "GET", path: "/api/v1/videos", query }),
     track: (trackId: string, signal?: AbortSignal) =>
       requestJson(ApiSchemas.Track, {
         method: "GET",
@@ -777,6 +781,7 @@ export const createClient = (options: ClientOptions) => {
     stream: (trackId: string, query?: { format?: string; maxBitrate?: number }) =>
       `${baseUrl}/api/v1/stream/${segment(trackId)}${queryString(query)}`,
     download: (trackId: string) => `${baseUrl}/api/v1/download/${segment(trackId)}`,
+    videoStream: (videoId: string) => `${baseUrl}/api/v1/videos/${segment(videoId)}/stream`,
     cover: (kind: CoverKind, coverId: string) =>
       `${baseUrl}/api/v1/cover/${segment(kind)}/${segment(coverId)}`,
     remoteStream: (provider: AcquisitionProvider, providerId: string) =>

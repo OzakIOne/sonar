@@ -118,4 +118,7 @@ export {
   Uuid,
   Version,
   VersionFacet,
+  Video,
+  VideoFormat,
+  VideoList,
 } from "@sonar/api-client/schemas";

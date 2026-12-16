@@ -42,6 +42,7 @@ describe("initial migration", () => {
       [11, "performance_indexes"],
       [12, "artist_follows"],
       [13, "playlist_folders"],
+      [14, "videos"],
     ]);
     expect(result.facets.map((facet) => facet.key)).toEqual([
       "bpm",
@@ -98,6 +99,7 @@ describe("initial migration", () => {
       [11, "performance_indexes"],
       [12, "artist_follows"],
       [13, "playlist_folders"],
+      [14, "videos"],
     ]);
     expect(result.views).toEqual([{ query: "special:downloaded" }]);
     expect(result.playlists).toEqual([{ rule: "-special:downloaded" }]);
@@ -128,6 +130,7 @@ describe("initial migration", () => {
       [11, "performance_indexes"],
       [12, "artist_follows"],
       [13, "playlist_folders"],
+      [14, "videos"],
     ]);
     expect(result.columns).toEqual(expect.arrayContaining(["loudness_lufs", "loudness_peak_db"]));
   });
@@ -178,6 +181,7 @@ describe("initial migration", () => {
       [11, "performance_indexes"],
       [12, "artist_follows"],
       [13, "playlist_folders"],
+      [14, "videos"],
     ]);
     expect(result.again).toEqual([]);
     expect(result.after).toEqual(result.before);
@@ -247,6 +251,7 @@ describe("initial migration", () => {
       [11, "performance_indexes"],
       [12, "artist_follows"],
       [13, "playlist_folders"],
+      [14, "videos"],
     ]);
     expect(result.tables).toEqual(stateTables);
     expect(result.shareColumns).toContain("description");
@@ -298,7 +303,10 @@ describe("initial migration", () => {
         return { applied, playlists, folders, violations };
       }).pipe(Effect.provide(databaseLayer({ filename: ":memory:" }))),
     );
-    expect(result.applied).toEqual([[13, "playlist_folders"]]);
+    expect(result.applied).toEqual([
+      [13, "playlist_folders"],
+      [14, "videos"],
+    ]);
     expect(result.playlists).toEqual([
       { id: "auto", folder_id: null, updated_at: "2026-01-01T00:00:00Z" },
       { id: "manual", folder_id: null, updated_at: "2026-01-01T00:00:00Z" },
@@ -307,7 +315,7 @@ describe("initial migration", () => {
     expect(result.violations).toEqual([]);
   });
 
-  test("rolls migrations 13 then 12 back without losing playlists, then reapplies them", async () => {
+  test("rolls migrations 14, 13 then 12 back without losing playlists, then reapplies them", async () => {
     const result = await Effect.runPromise(
       Effect.gen(function* () {
         yield* runMigrations;
@@ -322,9 +330,11 @@ describe("initial migration", () => {
           VALUES ('folder', 'owner', 'Soirées', 1, ${at}, ${at})`;
         yield* sql`INSERT INTO playlists (id, owner_id, name, mode, folder_id, created_at, updated_at)
           VALUES ('playlist', 'owner', 'Mine', 'manual', 'folder', ${at}, ${at})`;
+        yield* sql`INSERT INTO videos (id, title, duration_ms, width, height, path, format, size_bytes, added_at, updated_at)
+          VALUES ('video', 'Clip', 1000, 640, 360, '/lib/Videos/Clip.mp4', 'mp4', 10, ${at}, ${at})`;
         const schemaObjects = sql<{ name: string }>`
           SELECT name FROM sqlite_master
-          WHERE name IN ('playlist_folders', 'playlist_folders_owner_order', 'playlists_folder',
+          WHERE name IN ('videos', 'playlist_folders', 'playlist_folders_owner_order', 'playlists_folder',
             'artist_follows', 'artist_follows_artist', 'artist_follows_user_created')
           ORDER BY name`;
         const playlistColumns = sql<{
@@ -332,9 +342,11 @@ describe("initial migration", () => {
         }>`SELECT name FROM pragma_table_info('playlists')`;
         const first = yield* rollbackLatestMigration();
         const afterFirst = yield* schemaObjects;
-        const columnsAfterFirst = yield* playlistColumns;
         const second = yield* rollbackLatestMigration();
         const afterSecond = yield* schemaObjects;
+        const columnsAfterSecond = yield* playlistColumns;
+        const third = yield* rollbackLatestMigration();
+        const afterThird = yield* schemaObjects;
         const refused = yield* Effect.flip(rollbackLatestMigration());
         const playlists = yield* sql`SELECT id, name FROM playlists`;
         const reapplied = yield* runMigrations;
@@ -342,9 +354,11 @@ describe("initial migration", () => {
         return {
           first,
           afterFirst: afterFirst.map((row) => row.name),
-          columnsAfterFirst: columnsAfterFirst.map((row) => row.name),
           second,
           afterSecond: afterSecond.map((row) => row.name),
+          columnsAfterSecond: columnsAfterSecond.map((row) => row.name),
+          third,
+          afterThird: afterThird.map((row) => row.name),
           refused,
           playlists,
           reapplied,
@@ -353,15 +367,17 @@ describe("initial migration", () => {
         };
       }).pipe(Effect.provide(databaseLayer({ filename: ":memory:" }))),
     );
-    expect(result.first).toBe("13_playlist_folders");
-    expect(result.afterFirst).toEqual([
+    expect(result.first).toBe("14_videos");
+    expect(result.afterFirst).not.toContain("videos");
+    expect(result.second).toBe("13_playlist_folders");
+    expect(result.afterSecond).toEqual([
       "artist_follows",
       "artist_follows_artist",
       "artist_follows_user_created",
     ]);
-    expect(result.columnsAfterFirst).not.toContain("folder_id");
-    expect(result.second).toBe("12_artist_follows");
-    expect(result.afterSecond).toEqual([]);
+    expect(result.columnsAfterSecond).not.toContain("folder_id");
+    expect(result.third).toBe("12_artist_follows");
+    expect(result.afterThird).toEqual([]);
     expect(result.refused).toMatchObject({
       _tag: "RollbackUnavailable",
       migration: "11_performance_indexes",
@@ -370,8 +386,9 @@ describe("initial migration", () => {
     expect(result.reapplied).toEqual([
       [12, "artist_follows"],
       [13, "playlist_folders"],
+      [14, "videos"],
     ]);
-    expect(result.restored).toHaveLength(6);
+    expect(result.restored).toHaveLength(7);
     expect(result.violations).toEqual([]);
   });
 });

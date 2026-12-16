@@ -40,6 +40,15 @@ export const managedTrackPath = (input: {
   );
 };
 
+export const managedVideoPath = (input: {
+  readonly libraryDir: string;
+  readonly title: string;
+  readonly sourcePath: string;
+}): string => {
+  const extension = extname(input.sourcePath).toLowerCase();
+  return join(input.libraryDir, "Videos", `${sanitizeSegment(input.title)}${extension}`);
+};
+
 export const uniquePath = (path: string, taken: (candidate: string) => boolean): string => {
   if (!taken(path)) return path;
   const extension = extname(path);

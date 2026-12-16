@@ -1,4 +1,9 @@
-import { AUDIO_MIME_BY_FORMAT, type TrackFormat } from "@sonar/contract/domain";
+import {
+  AUDIO_MIME_BY_FORMAT,
+  type TrackFormat,
+  type VideoFormat,
+  VIDEO_MIME_BY_FORMAT,
+} from "@sonar/contract/domain";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { Effect, FileSystem, Option, Result, Schema } from "effect";
@@ -15,8 +20,14 @@ const MIME: Record<TranscodeFormat, string> = { aac: "audio/mp4", opus: "audio/o
 const isTrackFormat = (format: string): format is TrackFormat =>
   Object.hasOwn(AUDIO_MIME_BY_FORMAT, format);
 
+const isVideoFormat = (format: string): format is VideoFormat =>
+  Object.hasOwn(VIDEO_MIME_BY_FORMAT, format);
+
 export const originalContentType = (format: string): string =>
   isTrackFormat(format) ? AUDIO_MIME_BY_FORMAT[format] : "application/octet-stream";
+
+export const originalVideoContentType = (format: string): string =>
+  isVideoFormat(format) ? VIDEO_MIME_BY_FORMAT[format] : "application/octet-stream";
 
 const runFfmpeg = (ffmpegPath: string, args: ReadonlyArray<string>): Promise<void> =>
   new Promise((resolve, reject) => {

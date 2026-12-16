@@ -100,6 +100,17 @@ export const AUDIO_MIME_BY_FORMAT: Readonly<Record<TrackFormat, string>> = {
   wav: "audio/wav",
 };
 
+export const VIDEO_FORMATS = ["mp4", "webm", "mkv", "mov", "m4v"] as const;
+export type VideoFormat = (typeof VIDEO_FORMATS)[number];
+
+export const VIDEO_MIME_BY_FORMAT: Readonly<Record<VideoFormat, string>> = {
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mkv: "video/x-matroska",
+  mov: "video/quicktime",
+  m4v: "video/x-m4v",
+};
+
 export const PLAY_SOURCES = ["web", "pwa", "api"] as const;
 export type PlaySource = (typeof PLAY_SOURCES)[number];
 

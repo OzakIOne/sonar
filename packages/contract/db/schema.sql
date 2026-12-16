@@ -122,6 +122,27 @@ CREATE INDEX tracks_release ON tracks (release_date);
 CREATE INDEX tracks_hash ON tracks (content_hash);
 CREATE INDEX tracks_source ON tracks (source_path);
 
+CREATE TABLE videos (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  duration_ms INTEGER NOT NULL,
+  width INTEGER NOT NULL DEFAULT 0,
+  height INTEGER NOT NULL DEFAULT 0,
+  path TEXT NOT NULL UNIQUE,
+  source_path TEXT,
+  source_mtime INTEGER,
+  source_size INTEGER,
+  content_hash TEXT,
+  missing INTEGER NOT NULL DEFAULT 0,
+  format TEXT NOT NULL CHECK (format IN ('mp4', 'webm', 'mkv', 'mov', 'm4v')),
+  size_bytes INTEGER,
+  added_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX videos_added ON videos (missing, added_at DESC, id);
+CREATE INDEX videos_hash ON videos (content_hash);
+CREATE INDEX videos_source ON videos (source_path);
+
 CREATE TABLE track_artists (
   track_id TEXT NOT NULL REFERENCES tracks (id) ON DELETE CASCADE,
   artist_id TEXT NOT NULL REFERENCES artists (id) ON DELETE CASCADE,

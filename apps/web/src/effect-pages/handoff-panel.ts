@@ -3,7 +3,6 @@ import { Effect, FiberSet, Predicate, type Stream } from "effect";
 import { h } from "sigil/dom";
 import { For, component } from "sigil/render";
 import { fromStream, type Accessor } from "sigil/signal";
-import { css } from "../design.ts";
 import {
   claimOffer,
   exitRemoteMode,
@@ -18,108 +17,6 @@ import { SvgIcon, ui } from "./page-kit.ts";
 const t = createTranslator("fr");
 
 const closeIcon = ["m18 6-12 12", "m6 6 12 12"];
-
-const styles = {
-  panel: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "3",
-    backgroundColor: "surfaceOverlay",
-    borderWidth: "1px",
-    borderStyle: "solid",
-    borderColor: "border",
-    borderRadius: "md",
-    padding: "4",
-    boxShadow: "pop",
-  }),
-  head: css.class({
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: "2",
-    fontWeight: "semibold",
-    fontSize: "sm",
-  }),
-  close: css.class({
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    width: "controlSm",
-    height: "controlSm",
-    borderRadius: "sm",
-    borderWidth: "0",
-    backgroundColor: "transparent",
-    color: "fgMuted",
-    cursor: "pointer",
-    _hover: { backgroundColor: "surface2", color: "fg" },
-  }),
-  summary: css.class({
-    margin: "0",
-    fontSize: "xs",
-    color: "fgMuted",
-  }),
-  notice: css.class({
-    margin: "0",
-    fontSize: "xs",
-    color: "accent",
-  }),
-  error: css.class({
-    margin: "0",
-    fontSize: "xs",
-    color: "danger",
-  }),
-  remote: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "2",
-  }),
-  remoteTitle: css.class({
-    margin: "0",
-    fontSize: "sm",
-    fontWeight: "semibold",
-  }),
-  remoteHint: css.class({
-    margin: "0",
-    fontSize: "xs",
-    color: "fgMuted",
-  }),
-  controls: css.class({
-    display: "flex",
-    alignItems: "center",
-    gap: "2",
-    flexWrap: "wrap",
-  }),
-  actions: css.class({
-    display: "flex",
-    alignItems: "center",
-    gap: "2",
-    flexWrap: "wrap",
-  }),
-  list: css.class({
-    listStyle: "none",
-    margin: "0",
-    padding: "0",
-    display: "flex",
-    flexDirection: "column",
-    gap: "2",
-  }),
-  row: css.class({
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: "2",
-    paddingBlock: "1.5",
-  }),
-  source: css.class({
-    fontSize: "sm",
-    color: "fg",
-  }),
-  empty: css.class({
-    margin: "0",
-    fontSize: "sm",
-    color: "fgMuted",
-  }),
-};
 
 const read = <Value>(value: Value | Accessor<Value>): Value =>
   Predicate.isFunction(value) ? value() : value;
@@ -200,17 +97,17 @@ export const HandoffPanel = component((props: HandoffPanelProps) =>
 
     return h.aside(
       {
-        class: `player-panel handoff-panel ${styles.panel}`,
+        class: `player-panel handoff-panel`,
         role: "region",
         "aria-label": t("player.devicesTitle"),
       },
       h.div(
-        { class: `player-panel-head ${styles.head}` },
+        { class: `player-panel-head` },
         h.span(t("player.devicesTitle")),
         h.button(
           {
             type: "button",
-            class: `player-panel-close ${styles.close}`,
+            class: `player-panel-close`,
             "aria-label": t("player.closePanel"),
             onClick: () => {
               props.onClose?.();
@@ -219,35 +116,27 @@ export const HandoffPanel = component((props: HandoffPanelProps) =>
           SvgIcon(closeIcon),
         ),
       ),
-      h.p({ class: `player-panel-summary ${styles.summary}` }, () => state().playerName),
+      h.p({ class: `player-panel-summary` }, () => state().playerName),
       () => {
         const notice = noticeTextOf(state());
-        return notice === null
-          ? null
-          : h.p({ class: `handoff-notice ${styles.notice}`, role: "status" }, notice);
+        return notice === null ? null : h.p({ class: `handoff-notice`, role: "status" }, notice);
       },
       () =>
         state().error === null
           ? null
-          : h.p(
-              { class: `handoff-error ${styles.error}`, role: "alert" },
-              t("player.devicesError"),
-            ),
+          : h.p({ class: `handoff-error`, role: "alert" }, t("player.devicesError")),
       () =>
         state().phase === "remote"
           ? h.div(
-              { class: `handoff-remote ${styles.remote}` },
-              h.p({ class: `handoff-remote-title ${styles.remoteTitle}` }, () =>
+              { class: `handoff-remote` },
+              h.p({ class: `handoff-remote-title` }, () =>
                 t("player.devicesRemoteTitle", {
                   device: state().remoteDestinationName ?? "Sonar",
                 }),
               ),
-              h.p(
-                { class: `handoff-remote-hint ${styles.remoteHint}` },
-                t("player.devicesRemoteHint"),
-              ),
+              h.p({ class: `handoff-remote-hint` }, t("player.devicesRemoteHint")),
               h.div(
-                { class: `handoff-remote-controls ${styles.controls}` },
+                { class: `handoff-remote-controls` },
                 h.button(
                   {
                     type: "button",
@@ -293,7 +182,7 @@ export const HandoffPanel = component((props: HandoffPanelProps) =>
               ),
             )
           : h.div(
-              { class: `handoff-actions ${styles.actions}` },
+              { class: `handoff-actions` },
               h.button(
                 {
                   type: "button",
@@ -322,16 +211,16 @@ export const HandoffPanel = component((props: HandoffPanelProps) =>
             ),
       () =>
         state().offers.length === 0
-          ? h.p({ class: `player-panel-empty ${styles.empty}` }, t("player.devicesEmpty"))
+          ? h.p({ class: `player-panel-empty` }, t("player.devicesEmpty"))
           : h.ul(
-              { class: `handoff-list ${styles.list}` },
+              { class: `handoff-list` },
               For({
                 each: () => state().offers,
                 key: (offer) => offer.offerId,
                 children: (offer) =>
                   h.li(
-                    { class: `handoff-row ${styles.row}` },
-                    h.span({ class: `handoff-source ${styles.source}` }, offer.sourceName),
+                    { class: `handoff-row` },
+                    h.span({ class: `handoff-source` }, offer.sourceName),
                     h.button(
                       {
                         type: "button",

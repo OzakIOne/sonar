@@ -6,7 +6,6 @@ import { useMachine, valueMachine } from "sigil/machine";
 import { For, Show, component } from "sigil/render";
 import { type Accessor, computed, fromStream, onCleanup, watch } from "sigil/signal";
 import { albumRoute, artistRoute, queueRoute, roomRoute } from "../app-route.ts";
-import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import type { CompactTrack } from "../lib/compact-track.ts";
 import { countLabel, formatDuration, formatTotalDuration } from "../lib/format.ts";
@@ -103,225 +102,6 @@ const closeIcon = ["m18 6-12 12", "m6 6 12 12"];
 const addToPlaylistIcon = ["M3 6h12", "M3 12h12", "M3 18h7", "M18 13v8", "M14 17h8"];
 const chevronDownIcon = ["m6 9 6 6 6-6"];
 const errorIcon = ["M12 8v5", "M12 16h.01", "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"];
-
-const styles = {
-  bar: css.class({
-    position: "relative",
-    display: "grid",
-    gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr)",
-    alignItems: "center",
-    gap: "4",
-    minHeight: "player",
-    paddingInline: "4",
-    paddingBlock: "2",
-    backgroundColor: "surface1",
-    borderTopWidth: "1px",
-    borderTopStyle: "solid",
-    borderTopColor: "borderSubtle",
-  }),
-  idle: css.class({
-    position: "fixed",
-    right: "4",
-    bottom: "4",
-    display: "flex",
-    alignItems: "center",
-    gap: "2",
-    zIndex: 25,
-  }),
-  btn: css.class({
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: "1",
-    minWidth: "controlSm",
-    height: "controlSm",
-    paddingInline: "1.5",
-    borderRadius: "sm",
-    borderWidth: "0",
-    backgroundColor: "transparent",
-    color: "fgMuted",
-    cursor: "pointer",
-    _hover: { backgroundColor: "surface2", color: "fg" },
-  }),
-  btnActive: css.class({
-    color: "accent",
-    backgroundColor: "accentSoft",
-  }),
-  btnPlay: css.class({
-    width: "controlMd",
-    height: "controlMd",
-    borderRadius: "full",
-    backgroundColor: "accent",
-    color: "accentFg",
-    _hover: { backgroundColor: "accentHover", color: "accentFg" },
-  }),
-  btnError: css.class({
-    backgroundColor: "danger",
-    color: "accentFg",
-  }),
-  now: css.class({
-    display: "flex",
-    alignItems: "center",
-    gap: "3",
-    minWidth: "0",
-  }),
-  meta: css.class({
-    display: "flex",
-    flexDirection: "column",
-    minWidth: "0",
-    flex: "1",
-  }),
-  title: css.class({
-    fontSize: "sm",
-    fontWeight: "medium",
-    color: "fg",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  }),
-  byline: css.class({
-    display: "flex",
-    alignItems: "center",
-    gap: "1",
-    fontSize: "xs",
-    color: "fgMuted",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  }),
-  center: css.class({
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    gap: "1.5",
-    minWidth: "0",
-  }),
-  transport: css.class({
-    display: "flex",
-    alignItems: "center",
-    gap: "1.5",
-  }),
-  timeline: css.class({
-    display: "flex",
-    alignItems: "center",
-    gap: "2",
-    width: "full",
-  }),
-  time: css.class({
-    fontFamily: "mono",
-    fontSize: "2xs",
-    color: "fgMuted",
-    backgroundColor: "transparent",
-    borderWidth: "0",
-    padding: "0",
-    cursor: "pointer",
-  }),
-  seekBar: css.class({
-    position: "relative",
-    flex: "1",
-    height: "16px",
-    display: "flex",
-    alignItems: "center",
-  }),
-  side: css.class({
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "flex-end",
-    gap: "1.5",
-  }),
-  volumeGroup: css.class({
-    display: "flex",
-    alignItems: "center",
-    gap: "1.5",
-  }),
-  panel: css.class({
-    position: "fixed",
-    right: "4",
-    bottom: "84px",
-    width: "min(420px, calc(100vw - 32px))",
-    maxHeight: "65dvh",
-    overflowY: "auto",
-    display: "flex",
-    flexDirection: "column",
-    gap: "3",
-    padding: "4",
-    borderRadius: "md",
-    backgroundColor: "surfaceOverlay",
-    borderWidth: "1px",
-    borderStyle: "solid",
-    borderColor: "border",
-    boxShadow: "pop",
-    zIndex: 40,
-  }),
-  panelHead: css.class({
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: "2",
-    fontWeight: "semibold",
-    fontSize: "sm",
-  }),
-  panelList: css.class({
-    listStyle: "none",
-    margin: "0",
-    padding: "0",
-    display: "flex",
-    flexDirection: "column",
-    gap: "1",
-  }),
-  panelRow: css.class({
-    display: "flex",
-    alignItems: "center",
-    gap: "2",
-    paddingBlock: "1",
-  }),
-  panelTitle: css.class({
-    flex: "1",
-    minWidth: "0",
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "flex-start",
-    backgroundColor: "transparent",
-    borderWidth: "0",
-    padding: "0",
-    textAlign: "left",
-    cursor: "pointer",
-  }),
-  shortcutColumns: css.class({
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-    gap: "4",
-  }),
-  shortcutDl: css.class({
-    display: "grid",
-    gridTemplateColumns: "auto 1fr",
-    columnGap: "3",
-    rowGap: "1.5",
-    margin: "0",
-    alignItems: "center",
-  }),
-  kbd: css.class({
-    display: "inline-flex",
-    alignItems: "center",
-    paddingInline: "1.5",
-    paddingBlock: "0.5",
-    borderRadius: "xs",
-    borderWidth: "1px",
-    borderStyle: "solid",
-    borderColor: "border",
-    backgroundColor: "surface2",
-    fontFamily: "mono",
-    fontSize: "2xs",
-  }),
-  visuallyHidden: css.class({
-    position: "absolute",
-    width: "1px",
-    height: "1px",
-    overflow: "hidden",
-    clipPath: "inset(50%)",
-    whiteSpace: "nowrap",
-  }),
-};
 
 interface ArtistLink {
   readonly id: string;
@@ -470,7 +250,7 @@ const isEditableTarget = (target: EventTarget | null): boolean => {
 };
 
 const keyCaps = (combo: ReadonlyArray<string>) =>
-  combo.map((cap) => h.kbd({ class: `kbd ${styles.kbd}` }, capLabel(cap)));
+  combo.map((cap) => h.kbd({ class: `kbd` }, capLabel(cap)));
 
 const shortcutPair = (shortcut: Shortcut) => [
   h.div(
@@ -493,9 +273,9 @@ const goPair = (shortcut: (typeof goShortcuts)[number]) => [
   h.div(
     { class: "shortcut-row" },
     h.dt(
-      h.kbd({ class: `kbd ${styles.kbd}` }, "G"),
+      h.kbd({ class: `kbd` }, "G"),
       h.span({ class: "shortcut-then" }, t("player.help.then")),
-      h.kbd({ class: `kbd ${styles.kbd}` }, shortcut.key.toUpperCase()),
+      h.kbd({ class: `kbd` }, shortcut.key.toUpperCase()),
     ),
     h.dd(t("player.help.go", { place: t(shortcut.place) })),
   ),
@@ -503,12 +283,12 @@ const goPair = (shortcut: (typeof goShortcuts)[number]) => [
 
 const helpContent = (overrides: ShortcutOverrides) =>
   h.div(
-    { class: `shortcut-columns ${styles.shortcutColumns}` },
+    { class: `shortcut-columns` },
     h.section(
       { class: "shortcut-group" },
       h.h3({ class: "shortcut-group-title" }, t("player.help.playback")),
       h.dl(
-        { class: styles.shortcutDl },
+        { class: "shortcut-dl" },
         ...PlayerShortcutAction.literals.flatMap((action) => {
           const chord = playerChord(overrides, action);
           return chord === null
@@ -527,7 +307,7 @@ const helpContent = (overrides: ShortcutOverrides) =>
         { class: "shortcut-group" },
         h.h3({ class: "shortcut-group-title" }, t("player.help.navigation")),
         h.dl(
-          { class: styles.shortcutDl },
+          { class: "shortcut-dl" },
           ...navigationShortcuts.flatMap((shortcut) => shortcutPair(shortcut)),
           ...goShortcuts.flatMap((shortcut) => goPair(shortcut)),
         ),
@@ -536,7 +316,7 @@ const helpContent = (overrides: ShortcutOverrides) =>
         { class: "shortcut-group" },
         h.h3({ class: "shortcut-group-title" }, t("player.help.lists")),
         h.dl(
-          { class: styles.shortcutDl },
+          { class: "shortcut-dl" },
           ...listShortcuts.flatMap((shortcut) => shortcutPair(shortcut)),
         ),
       ),
@@ -808,19 +588,19 @@ export const PlayerBar = component((props: PlayerBarProps) =>
     const helpDialog = (floating: boolean) =>
       h.div(
         {
-          class: `player-panel player-panel--help ${styles.panel}`,
+          class: `player-panel player-panel--help`,
           style: floating ? { position: "fixed", bottom: "var(--space-3)" } : {},
           role: "dialog",
           "aria-label": t("player.shortcutsTitle"),
           "data-via": () => uiState.value().panelVia,
         },
         h.div(
-          { class: `player-panel-head ${styles.panelHead}` },
+          { class: `player-panel-head` },
           h.span(t("player.shortcutsTitle")),
           h.button(
             {
               type: "button",
-              class: `player-panel-close ${styles.btn}`,
+              class: `player-panel-close`,
               "aria-label": t("player.closePanel"),
               onClick: () => uiState.send.ClosePanel(),
             },
@@ -835,13 +615,13 @@ export const PlayerBar = component((props: PlayerBarProps) =>
     return () => {
       if (!hasTrack()) {
         return h.div(
-          { class: `player-idle ${styles.idle}` },
+          { class: `player-idle` },
           h.button(
             {
               type: "button",
               class: [
-                `player-btn player-idle-devices ${styles.btn}`,
-                () => uiState.value().panel === "devices" && `active ${styles.btnActive}`,
+                `player-btn player-idle-devices`,
+                () => uiState.value().panel === "devices" && `active`,
               ],
               "aria-expanded": () => (uiState.value().panel === "devices" ? "true" : "false"),
               "aria-label": t("player.devices"),
@@ -890,10 +670,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
           ? h.button(
               {
                 type: "button",
-                class: [
-                  `player-btn player-btn--play player-btn--error ${styles.btn} ${styles.btnPlay} ${styles.btnError}`,
-                  extra,
-                ],
+                class: [`player-btn player-btn--play player-btn--error`, extra],
                 "aria-label": t("player.retry"),
                 title: t("player.retry"),
                 onClick: () => {
@@ -906,7 +683,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
               {
                 type: "button",
                 class: [
-                  `player-btn player-btn--play ${styles.btn} ${styles.btnPlay}`,
+                  `player-btn player-btn--play`,
                   () => snap().status === "loading" && "loading",
                   extra,
                 ],
@@ -924,7 +701,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
         h.button(
           {
             type: "button",
-            class: [`player-btn player-btn--step ${styles.btn}`, extra],
+            class: [`player-btn player-btn--step`, extra],
             "aria-disabled": () => (hasNext() ? "false" : "true"),
             "aria-label": nextLabel,
             "aria-keyshortcuts": () => ariaShortcut("next"),
@@ -938,14 +715,11 @@ export const PlayerBar = component((props: PlayerBarProps) =>
 
       const makeTransport = () =>
         h.div(
-          { class: `player-transport ${styles.transport}` },
+          { class: `player-transport` },
           h.button(
             {
               type: "button",
-              class: [
-                `player-btn player-btn--mode ${styles.btn}`,
-                () => snap().shuffle && `active ${styles.btnActive}`,
-              ],
+              class: [`player-btn player-btn--mode`, () => snap().shuffle && `active`],
               "aria-pressed": () => (snap().shuffle ? "true" : "false"),
               "aria-label": t("player.shuffle"),
               "aria-keyshortcuts": () => ariaShortcut("shuffle"),
@@ -959,7 +733,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
           h.button(
             {
               type: "button",
-              class: `player-btn player-btn--step ${styles.btn}`,
+              class: `player-btn player-btn--step`,
               "aria-label": t("player.previous"),
               "aria-keyshortcuts": () => ariaShortcut("previous"),
               title: t("player.previous"),
@@ -972,7 +746,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
           h.button(
             {
               type: "button",
-              class: `player-btn player-btn--skip ${styles.btn}`,
+              class: `player-btn player-btn--skip`,
               "aria-label": t("player.seekBack"),
               title: t("player.seekBack"),
               onClick: () => {
@@ -985,7 +759,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
           h.button(
             {
               type: "button",
-              class: `player-btn player-btn--skip ${styles.btn}`,
+              class: `player-btn player-btn--skip`,
               "aria-label": t("player.seekForward"),
               title: t("player.seekForward"),
               onClick: () => {
@@ -998,10 +772,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
           h.button(
             {
               type: "button",
-              class: [
-                `player-btn player-btn--mode ${styles.btn}`,
-                () => snap().repeat !== "off" && `active ${styles.btnActive}`,
-              ],
+              class: [`player-btn player-btn--mode`, () => snap().repeat !== "off" && `active`],
               "aria-pressed": () => (snap().repeat !== "off" ? "true" : "false"),
               "aria-label": () => repeatLabel(snap().repeat),
               "aria-keyshortcuts": () => ariaShortcut("repeat"),
@@ -1020,10 +791,10 @@ export const PlayerBar = component((props: PlayerBarProps) =>
 
       const makeTimeline = () =>
         h.div(
-          { class: `player-timeline ${styles.timeline}` },
-          h.span({ class: `player-time ${styles.time}` }, () => formatDuration(shown())),
+          { class: `player-timeline` },
+          h.span({ class: `player-time` }, () => formatDuration(shown())),
           h.div(
-            { class: `player-seek-bar ${styles.seekBar}` },
+            { class: `player-seek-bar` },
             h.div(
               { class: "player-seek-track", "aria-hidden": "true" },
               h.div({
@@ -1068,7 +839,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
           h.button(
             {
               type: "button",
-              class: `player-time player-time--duration ${styles.time}`,
+              class: `player-time player-time--duration`,
               "aria-label": () =>
                 uiState.value().showRemaining ? t("player.elapsed") : t("player.remaining"),
               title: () =>
@@ -1086,10 +857,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
         h.button(
           {
             type: "button",
-            class: [
-              `player-btn player-btn--rate ${styles.btn}`,
-              () => snap().rate !== 1 && `active ${styles.btnActive}`,
-            ],
+            class: [`player-btn player-btn--rate`, () => snap().rate !== 1 && `active`],
             "aria-label": () => t("player.rateValue", { value: rateNumber(snap().rate) }),
             "aria-keyshortcuts": () => ariaShortcut("rate"),
             title: t("player.rate"),
@@ -1102,14 +870,11 @@ export const PlayerBar = component((props: PlayerBarProps) =>
 
       const makeVolumeGroup = () =>
         h.div(
-          { class: `player-volume-group ${styles.volumeGroup}` },
+          { class: `player-volume-group` },
           h.button(
             {
               type: "button",
-              class: [
-                `player-btn ${styles.btn}`,
-                () => snap().muted && `active ${styles.btnActive}`,
-              ],
+              class: [`player-btn`, () => snap().muted && `active`],
               "aria-pressed": () => (snap().muted ? "true" : "false"),
               "aria-label": () => (snap().muted ? t("player.unmute") : t("player.mute")),
               "aria-keyshortcuts": () => ariaShortcut("mute"),
@@ -1144,10 +909,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
         h.button(
           {
             type: "button",
-            class: [
-              `player-btn ${styles.btn}`,
-              () => uiState.value().playlistPicker !== null && `active ${styles.btnActive}`,
-            ],
+            class: [`player-btn`, () => uiState.value().playlistPicker !== null && `active`],
             "aria-haspopup": "dialog",
             "aria-expanded": () => (uiState.value().playlistPicker !== null ? "true" : "false"),
             "aria-label": t("track.menu.addToPlaylist"),
@@ -1166,7 +928,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
         );
 
       return h.footer(
-        { class: `player ${styles.bar}` },
+        { class: `player` },
         () => {
           const failover = snap().offlineFailover;
           if (failover === "none") return null;
@@ -1191,7 +953,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
         },
         h.span(
           {
-            class: `visually-hidden ${styles.visuallyHidden}`,
+            class: `visually-hidden`,
             role: "status",
             "aria-live": "polite",
           },
@@ -1222,7 +984,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
             priority: "eager",
           });
           return h.div(
-            { class: `player-now ${styles.now}` },
+            { class: `player-now` },
             album === null
               ? h.span({ class: "player-cover" }, cover)
               : h.a(
@@ -1236,22 +998,19 @@ export const PlayerBar = component((props: PlayerBarProps) =>
                   cover,
                 ),
             h.div(
-              { class: `player-meta ${styles.meta}` },
+              { class: `player-meta` },
               album === null
-                ? h.span(
-                    { class: `player-title ${styles.title}`, title: active.title },
-                    active.title,
-                  )
+                ? h.span({ class: `player-title`, title: active.title }, active.title)
                 : h.a(
                     {
-                      class: `player-title ${styles.title}`,
+                      class: `player-title`,
                       href: album,
                       title: active.title,
                     },
                     active.title,
                   ),
               h.div(
-                { class: `player-byline ${styles.byline}` },
+                { class: `player-byline` },
                 ...active.artists.flatMap((artist, index) => [
                   index > 0 ? h.span({ class: "player-sep", "aria-hidden": "true" }, "·") : null,
                   h.a(
@@ -1295,17 +1054,14 @@ export const PlayerBar = component((props: PlayerBarProps) =>
             makeAddToPlaylistButton(),
           );
         },
-        h.div({ class: `player-center ${styles.center}` }, makeTransport(), makeTimeline()),
+        h.div({ class: `player-center` }, makeTransport(), makeTimeline()),
         h.div(
-          { class: `player-side ${styles.side}` },
+          { class: `player-side` },
           makeRateButton(),
           h.button(
             {
               type: "button",
-              class: [
-                `player-btn ${styles.btn}`,
-                () => uiState.value().panel === "queue" && `active ${styles.btnActive}`,
-              ],
+              class: [`player-btn`, () => uiState.value().panel === "queue" && `active`],
               "aria-expanded": () => (uiState.value().panel === "queue" ? "true" : "false"),
               "aria-label": queueLabel,
               "aria-keyshortcuts": () => ariaShortcut("queue"),
@@ -1320,10 +1076,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
           h.button(
             {
               type: "button",
-              class: [
-                `player-btn ${styles.btn}`,
-                () => uiState.value().panel === "lyrics" && `active ${styles.btnActive}`,
-              ],
+              class: [`player-btn`, () => uiState.value().panel === "lyrics" && `active`],
               "aria-expanded": () => (uiState.value().panel === "lyrics" ? "true" : "false"),
               "aria-label": t("player.lyrics"),
               title: t("player.lyrics"),
@@ -1334,10 +1087,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
           h.button(
             {
               type: "button",
-              class: [
-                `player-btn ${styles.btn}`,
-                () => uiState.value().panel === "devices" && `active ${styles.btnActive}`,
-              ],
+              class: [`player-btn`, () => uiState.value().panel === "devices" && `active`],
               "aria-expanded": () => (uiState.value().panel === "devices" ? "true" : "false"),
               "aria-label": t("player.devices"),
               title: t("player.devices"),
@@ -1349,8 +1099,8 @@ export const PlayerBar = component((props: PlayerBarProps) =>
             {
               type: "button",
               class: [
-                `player-btn player-btn--help ${styles.btn}`,
-                () => uiState.value().panel === "help" && `active ${styles.btnActive}`,
+                `player-btn player-btn--help`,
+                () => uiState.value().panel === "help" && `active`,
               ],
               "aria-expanded": () => (uiState.value().panel === "help" ? "true" : "false"),
               "aria-label": t("player.shortcutsTitle"),
@@ -1418,14 +1168,14 @@ export const PlayerBar = component((props: PlayerBarProps) =>
             return h.div(
               { class: "player-sheet-dialog" },
               h.div({
-                class: `player-sheet-backdrop ${ui.dialogBackdrop}`,
+                class: "player-sheet-backdrop",
                 onClick: () => uiState.send.CloseSheet(),
               }),
               h.div(
                 { class: "player-sheet-viewport" },
                 h.div(
                   {
-                    class: `player-sheet ${ui.dialogContent}`,
+                    class: "player-sheet",
                     role: "dialog",
                     "aria-label": t("player.nowPlaying"),
                   },
@@ -1435,7 +1185,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
                     h.button(
                       {
                         type: "button",
-                        class: `player-btn ${styles.btn}`,
+                        class: `player-btn`,
                         "aria-label": t("player.closeNowPlaying"),
                         onClick: () => uiState.send.CloseSheet(),
                       },
@@ -1444,7 +1194,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
                     h.h2({ class: "player-sheet-title" }, t("player.nowPlaying")),
                     h.a(
                       {
-                        class: `player-btn ${styles.btn}`,
+                        class: `player-btn`,
                         href: queueRoute.href(),
                         "aria-label": t("player.openQueue"),
                         onClick: () => uiState.send.CloseSheet(),
@@ -1502,7 +1252,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
                     h.button(
                       {
                         type: "button",
-                        class: `player-btn ${styles.btn}`,
+                        class: `player-btn`,
                         "aria-expanded": () =>
                           uiState.value().panel === "devices" ? "true" : "false",
                         "aria-label": t("player.devices"),
@@ -1526,18 +1276,18 @@ export const PlayerBar = component((props: PlayerBarProps) =>
           children: () =>
             h.div(
               {
-                class: `player-panel player-panel--queue ${styles.panel}`,
+                class: `player-panel player-panel--queue`,
                 role: "dialog",
                 "aria-label": t("player.upNext"),
                 "data-via": () => uiState.value().panelVia,
               },
               h.div(
-                { class: `player-panel-head ${styles.panelHead}` },
+                { class: `player-panel-head` },
                 h.span(t("player.upNext")),
                 h.button(
                   {
                     type: "button",
-                    class: `player-panel-close ${styles.btn}`,
+                    class: `player-panel-close`,
                     "aria-label": t("player.closePanel"),
                     onClick: () => uiState.send.ClosePanel(),
                   },
@@ -1552,17 +1302,17 @@ export const PlayerBar = component((props: PlayerBarProps) =>
                 snap().upNext.length === 0
                   ? h.p({ class: "player-panel-empty" }, t("queue.empty"))
                   : h.ol(
-                      { class: `player-panel-list ${styles.panelList}` },
+                      { class: `player-panel-list` },
                       For({
                         each: () => snap().upNext,
                         key: (entry) => `${entry.trackId}:${entry.position}`,
                         children: (entry) =>
                           h.li(
-                            { class: `player-panel-row ${styles.panelRow}` },
+                            { class: `player-panel-row` },
                             h.button(
                               {
                                 type: "button",
-                                class: `player-panel-title ${styles.panelTitle}`,
+                                class: `player-panel-title`,
                                 "aria-label": t("player.skipTo", { title: entry.title }),
                                 onClick: () => {
                                   uiState.send.ClosePanel();
@@ -1579,7 +1329,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
                             h.button(
                               {
                                 type: "button",
-                                class: `player-panel-remove ${styles.btn}`,
+                                class: `player-panel-remove`,
                                 "aria-label": t("player.removeFromQueue", { title: entry.title }),
                                 onClick: () => {
                                   removeAt(entry.position);

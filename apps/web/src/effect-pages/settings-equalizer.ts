@@ -43,60 +43,6 @@ const styles = {
     gap: "2",
     flexWrap: "wrap",
   }),
-  rack: css.class({
-    display: "flex",
-    gap: "2",
-    alignItems: "stretch",
-  }),
-  gutter: css.class({
-    display: "flex",
-    flexDirection: "column",
-    justifyContent: "space-between",
-    fontSize: "2xs",
-    color: "fgMuted",
-    paddingBlock: "2",
-  }),
-  board: css.class({
-    flex: "1",
-    display: "flex",
-    flexDirection: "column",
-    gap: "1",
-  }),
-  values: css.class({
-    display: "grid",
-    gridTemplateColumns: "repeat(10, 1fr)",
-    textAlign: "center",
-    fontSize: "2xs",
-    fontFamily: "mono",
-    color: "fgMuted",
-  }),
-  stage: css.class({
-    position: "relative",
-    height: "180px",
-  }),
-  svg: css.class({
-    width: "full",
-    height: "full",
-    display: "block",
-  }),
-  faders: css.class({
-    position: "absolute",
-    inset: "0",
-    display: "grid",
-    gridTemplateColumns: "repeat(10, 1fr)",
-  }),
-  fader: css.class({
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-  }),
-  labels: css.class({
-    display: "grid",
-    gridTemplateColumns: "repeat(10, 1fr)",
-    textAlign: "center",
-    fontSize: "2xs",
-    color: "fgMuted",
-  }),
 };
 
 const presetLabel = (preset: typeof EqualizerPresetName.Type): string => {
@@ -192,32 +138,32 @@ export const SettingsEqualizer = component(() =>
       ),
       h.div(
         {
-          class: `settings-eq-rack ${styles.rack}`,
+          class: "settings-eq-rack",
           "data-disabled": () => (state().enabled ? undefined : "true"),
           "data-renderer": "svg",
         },
         h.div(
-          { class: `settings-eq-gutter ${styles.gutter}`, "aria-hidden": "true" },
+          { class: "settings-eq-gutter", "aria-hidden": "true" },
           h.span("+12 dB"),
           h.span("0 dB"),
           h.span("-12 dB"),
         ),
         h.div(
-          { class: `settings-eq-board ${styles.board}` },
+          { class: "settings-eq-board" },
           h.div(
-            { class: `settings-eq-values ${styles.values}` },
+            { class: "settings-eq-values" },
             ...EQUALIZER_FREQUENCIES.map((_, index) =>
               h.span({ class: "settings-eq-value" }, () => formatGainDb(state().bands[index] ?? 0)),
             ),
           ),
           h.div(
-            { class: `settings-eq-stage ${styles.stage}` },
+            { class: "settings-eq-stage" },
             () => {
               const geom = svgGeometry();
               return h.el(
                 "svg",
                 {
-                  class: `settings-eq-canvas settings-eq-svg ${styles.svg}`,
+                  class: "settings-eq-canvas settings-eq-svg",
                   "aria-hidden": "true",
                   viewBox: `0 0 ${geom.width} ${geom.height}`,
                   preserveAspectRatio: "none",
@@ -254,12 +200,12 @@ export const SettingsEqualizer = component(() =>
               );
             },
             h.div(
-              { class: `settings-eq-faders ${styles.faders}` },
+              { class: "settings-eq-faders" },
               ...EQUALIZER_FREQUENCIES.map((frequency, index) => {
                 const freqLabel = formatFrequency(frequency);
                 const id = `equalizer-band-${frequency}`;
                 return h.div(
-                  { class: `settings-eq-fader ${styles.fader}` },
+                  { class: "settings-eq-fader" },
                   h.input({
                     class: "settings-eq-slider",
                     id,
@@ -286,7 +232,7 @@ export const SettingsEqualizer = component(() =>
             ),
           ),
           h.div(
-            { class: `settings-eq-labels ${styles.labels}` },
+            { class: "settings-eq-labels" },
             ...EQUALIZER_FREQUENCIES.map((frequency) =>
               h.label(
                 { class: "settings-eq-freq", for: `equalizer-band-${frequency}` },

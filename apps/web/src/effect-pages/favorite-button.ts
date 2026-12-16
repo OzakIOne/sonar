@@ -4,7 +4,6 @@ import { h } from "sigil/dom";
 import { Event, Machine, State, useMachine } from "sigil/machine";
 import { Query } from "sigil/query";
 import { component } from "sigil/render";
-import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { ApiFailure, fetchFailure, sonarKeys } from "./queries.ts";
 
@@ -51,33 +50,6 @@ const FavEvent = Event({
   $Saved: { favorited: Schema.Boolean },
   $Failed: {},
 });
-
-const styles = {
-  btn: css.class({
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    width: "controlSm",
-    height: "controlSm",
-    padding: "0",
-    borderRadius: "sm",
-    borderWidth: "0",
-    backgroundColor: "transparent",
-    color: "fgMuted",
-    cursor: "pointer",
-    _hover: { color: "fg", backgroundColor: "surface2" },
-    _disabled: { opacity: 0.5, cursor: "not-allowed" },
-  }),
-  active: css.class({
-    color: "accent",
-    _hover: { color: "accentHover" },
-  }),
-  icon: css.class({
-    width: "iconMd",
-    height: "iconMd",
-    flexShrink: 0,
-  }),
-};
 
 const HEART_PATH =
   "M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 1 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8Z";
@@ -128,7 +100,7 @@ export const FavoriteButton = component((props: FavoriteButtonProps) =>
     return h.button(
       {
         type: "button",
-        class: ["player-btn", styles.btn, () => shown() && `active ${styles.active}`],
+        class: ["player-btn", () => shown() && "active"],
         "aria-label": label,
         "aria-pressed": () => (shown() ? "true" : "false"),
         "aria-busy": () => (busy() ? "true" : undefined),
@@ -145,7 +117,7 @@ export const FavoriteButton = component((props: FavoriteButtonProps) =>
       h.el(
         "svg",
         {
-          class: `icon ${styles.icon}`,
+          class: "icon",
           "aria-hidden": "true",
           viewBox: "0 0 24 24",
           fill: () => (shown() ? "currentColor" : "none"),

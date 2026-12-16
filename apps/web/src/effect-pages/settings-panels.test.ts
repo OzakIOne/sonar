@@ -57,6 +57,13 @@ test("SettingsEqualizer: renders bands, toggles state, applies presets, adjusts 
         );
         expect(scene.root.querySelector('[data-renderer="svg"]')).not.toBeNull();
         expect(scene.root.querySelector("svg")).not.toBeNull();
+        expect(
+          scene.root.querySelectorAll(".settings-eq-stage .settings-eq-faders input[type='range']")
+            .length,
+        ).toBe(EQUALIZER_FREQUENCIES.length);
+        expect(scene.root.querySelectorAll(".settings-eq-labels .settings-eq-freq").length).toBe(
+          EQUALIZER_FREQUENCIES.length,
+        );
 
         yield* scene.click(role("button", { name: t("settings.equalizer.enable") }));
         expect(toggleSpy).toHaveBeenCalledWith(true);

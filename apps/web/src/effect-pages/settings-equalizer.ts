@@ -1,10 +1,18 @@
 import { createTranslator } from "@sonar/i18n";
-import { Effect } from "effect";
+import { Effect, Schema, Stream } from "effect";
 import { h } from "sigil/dom";
-import { Show, component } from "sigil/render";
+import { useMachine, valueMachine } from "sigil/machine";
+import { For, Show, component } from "sigil/render";
 import { computed, fromStream } from "sigil/signal";
 import { css } from "../design.ts";
 import { buildSvgEqGeometry } from "../lib/equalizer-curve.ts";
+import {
+  MAX_EQUALIZER_PROFILE_NAME,
+  deleteEqualizerProfile,
+  equalizerProfiles,
+  saveEqualizerProfile,
+  syncEqualizerProfiles,
+} from "../lib/equalizer-profiles.ts";
 import {
   BUILTIN_EQUALIZER_PRESETS,
   EQUALIZER_FREQUENCIES,
@@ -21,9 +29,10 @@ import {
   player,
   resetEqualizer,
   setEqualizerBand,
+  setEqualizerBands,
   setEqualizerEnabled,
 } from "../lib/player.ts";
-import { ui } from "./page-kit.ts";
+import { ToggleSwitch, ui } from "./page-kit.ts";
 
 const t = createTranslator("fr");
 
@@ -43,6 +52,66 @@ const styles = {
     gap: "2",
     flexWrap: "wrap",
   }),
+  profiles: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "2",
+  }),
+  profileForm: css.class({
+    display: "flex",
+    alignItems: "center",
+    gap: "2",
+    flexWrap: "wrap",
+  }),
+  profileInput: css.class({
+    flex: "1",
+    minWidth: "180px",
+  }),
+  profileList: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "1",
+  }),
+  profileRow: css.class({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "2",
+    paddingInline: "2",
+    paddingBlock: "1.5",
+    borderRadius: "sm",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "borderSubtle",
+    backgroundColor: "surface2",
+  }),
+};
+
+const ProfileFormError = Schema.Literals(["empty", "limit"]);
+
+const profileFormMachine = valueMachine({
+  name: "settings-equalizer-profile-form",
+  schema: Schema.Struct({
+    name: Schema.String,
+    error: Schema.NullOr(ProfileFormError),
+  }),
+  initial: { name: "", error: null },
+  events: {
+    UpdateName: { name: Schema.String },
+    Clear: {},
+    Rejected: { error: ProfileFormError },
+  },
+  on: {
+    UpdateName: (state, { name }) => ({ ...state, name, error: null }),
+    Clear: () => ({ name: "", error: null }),
+    Rejected: (state, { error }) => ({ ...state, error }),
+  },
+});
+
+const profileErrorText = (error: typeof ProfileFormError.Type | null): string => {
+  if (error === "empty") return t("settings.equalizer.profile.error.empty");
+  if (error === "limit") return t("settings.equalizer.profile.error.limit");
+  return "";
 };
 
 const presetLabel = (preset: typeof EqualizerPresetName.Type): string => {
@@ -68,6 +137,12 @@ const isBuiltinPreset = (value: string): value is BuiltinEqualizerPreset =>
 export const SettingsEqualizer = component(() =>
   Effect.gen(function* () {
     const state = yield* fromStream(player.equalizerChanges(), player.equalizer());
+    const profiles = yield* fromStream(equalizerProfiles.changes, equalizerProfiles.get());
+    const profileForm = yield* useMachine(profileFormMachine);
+    const profileName = profileForm.select((current) => current.name);
+    const profileError = profileForm.select((current) => current.error);
+
+    yield* Effect.forkScoped(Stream.runDrain(syncEqualizerProfiles));
 
     const preset = computed(() => detectEqualizerPreset(state().bands));
     const svgGeometry = computed(() =>
@@ -93,15 +168,13 @@ export const SettingsEqualizer = component(() =>
             state().enabled ? t("settings.equalizer.on") : t("settings.equalizer.off"),
           ),
         ),
-        h.button(
-          {
-            class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
-            type: "button",
-            onClick: () => setEqualizerEnabled(!state().enabled),
-          },
-          () =>
+        ToggleSwitch({
+          checked: () => state().enabled,
+          label: () =>
             state().enabled ? t("settings.equalizer.disable") : t("settings.equalizer.enable"),
-        ),
+          describedBy: "equalizer-title",
+          onChange: (next) => setEqualizerEnabled(next),
+        }),
       ),
       h.div(
         { class: "settings-eq-toolbar" },
@@ -135,6 +208,95 @@ export const SettingsEqualizer = component(() =>
             t("settings.equalizer.reset"),
           ),
         ),
+      ),
+      h.div(
+        { class: `settings-eq-profiles ${styles.profiles}` },
+        h.span({ class: `muted ${ui.muted}` }, t("settings.equalizer.profiles")),
+        h.form(
+          {
+            class: `inline-form ${styles.profileForm}`,
+            onSubmit: (event) => {
+              event.preventDefault();
+              const result = saveEqualizerProfile({
+                name: profileName(),
+                bands: state().bands,
+              });
+              if (result.kind === "saved") {
+                profileForm.send.Clear();
+                return;
+              }
+              profileForm.send.Rejected({
+                error: result.kind === "invalid-name" ? "empty" : "limit",
+              });
+            },
+          },
+          h.label(
+            { class: "visually-hidden", for: "equalizer-profile-name" },
+            t("settings.equalizer.profile.name"),
+          ),
+          h.input({
+            id: "equalizer-profile-name",
+            class: `input ${ui.input} ${styles.profileInput}`,
+            type: "text",
+            autocomplete: "off",
+            maxlength: MAX_EQUALIZER_PROFILE_NAME,
+            placeholder: t("settings.equalizer.profile.placeholder"),
+            value: profileName,
+            onInput: (event) => profileForm.send.UpdateName({ name: event.currentTarget.value }),
+          }),
+          h.button(
+            {
+              class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+              type: "submit",
+            },
+            t("settings.equalizer.profile.save"),
+          ),
+        ),
+        Show({
+          when: () => profileError() !== null,
+          children: () =>
+            h.p({ class: `field-error ${ui.error}`, role: "alert" }, () =>
+              profileErrorText(profileError()),
+            ),
+        }),
+        Show({
+          when: () => profiles().length === 0,
+          children: () => h.small({ class: ui.muted }, t("settings.equalizer.profile.empty")),
+          fallback: () =>
+            h.div(
+              { class: `settings-eq-profile-list ${styles.profileList}`, role: "list" },
+              For({
+                each: profiles,
+                key: (profile) => profile.id,
+                children: (profile) =>
+                  h.div(
+                    { class: `settings-eq-profile-row ${styles.profileRow}`, role: "listitem" },
+                    h.button(
+                      {
+                        type: "button",
+                        class: `link ${ui.link}`,
+                        "aria-label": t("settings.equalizer.profile.applyAction", {
+                          name: profile.name,
+                        }),
+                        onClick: () => setEqualizerBands(profile.bands),
+                      },
+                      profile.name,
+                    ),
+                    h.button(
+                      {
+                        type: "button",
+                        class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                        "aria-label": t("settings.equalizer.profile.deleteAction", {
+                          name: profile.name,
+                        }),
+                        onClick: () => deleteEqualizerProfile(profile.id),
+                      },
+                      t("settings.equalizer.profile.delete"),
+                    ),
+                  ),
+              }),
+            ),
+        }),
       ),
       h.div(
         {

@@ -2,7 +2,7 @@
 
 ## Objectif
 
-Permettre à l'utilisateur d'ajuster la réponse en fréquence du lecteur via un égaliseur graphique à 10 bandes dans **Réglages → Lecture**, avec préréglages intégrés et persistance locale.
+Permettre à l'utilisateur d'ajuster la réponse en fréquence du lecteur via un égaliseur graphique à 10 bandes dans **Réglages → Lecture**, avec préréglages intégrés, profils personnalisés sauvegardés et persistance locale.
 
 ## Règles métier
 
@@ -13,14 +13,17 @@ Permettre à l'utilisateur d'ajuster la réponse en fréquence du lecteur via un
 - Préréglages disponibles : **Plat** (`flat`), **Basses** (`bass`), **Voix** (`vocal`), **Aigus** (`treble`), **Écoute nocturne** (`night`), plus détection automatique **Personnalisé** (`custom`) dès qu'une bande est modifiée manuellement.
 - Un bouton **Réinitialiser** remet toutes les bandes à `0` dB.
 - L'état (`enabled`, `bands`) est persisté dans `localStorage` (`sonar.player.equalizer`) et survit au rechargement.
+- **Profils enregistrés** : un formulaire **Nom du profil** + **Enregistrer le profil** sauvegarde les 10 bandes courantes dans `localStorage` (`sonar.player.equalizer-profiles`), sous la forme d'une liste de `{ id, name, bands }`. Les noms sont coupés aux espaces superflus et limités à 60 caractères ; un nom déjà utilisé remplace les bandes du profil existant (comparaison insensible à la casse). Au plus 20 profils ; au-delà, un message d'erreur s'affiche sans rien écraser.
+- Chaque profil enregistré peut être appliqué (remplace les bandes, sans changer `enabled`) ou supprimé. Les profils survivent au rechargement et se synchronisent entre onglets via l'événement `storage`.
 
 ## Hors périmètre
 
 - Synchronisation serveur des profils d'égaliseur.
-- Préréglages nommés personnalisés par l'utilisateur.
+- Renommage d'un profil enregistré (le recréer avec le nouveau nom suffit).
 - Égaliseur paramétrique (Q et fréquence libres).
 
 ## Erreurs attendues
 
 - Valeurs corrompues ou hors bornes dans `localStorage` : ignorées ou bornées silencieusement à `[-12, +12]` dB, repli sur l'état plat désactivé.
+- Profils corrompus, sans nom, en double ou hors bornes : ignorés ou normalisés silencieusement (bornes `[-12, +12]` dB, 20 profils maximum), jamais d'erreur bloquante.
 - `AudioContext` absent ou en échec : le réglage reste modifiable et persisté sans exception, la lecture `<audio>` continue normalement.

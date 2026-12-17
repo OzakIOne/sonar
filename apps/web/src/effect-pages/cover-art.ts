@@ -72,6 +72,9 @@ const sizeStyle = (size: "sm" | "md" | "lg"): string => {
   }
 };
 
+const fallbackClasses = (classes: ReadonlyArray<string | false>): string =>
+  [...classes, "cover--generated", styles.generated].join(" ");
+
 export const CoverArt = component((props: CoverArtProps) => {
   const size = props.size ?? "md";
   const isRound = props.rounded === true || props.shape === "round";
@@ -102,17 +105,33 @@ export const CoverArt = component((props: CoverArtProps) => {
       alt: props.alt ?? "",
       width: dimension,
       height: dimension,
+      onError: (event: Event) => {
+        const doc = globalThis.document;
+        const target = event.currentTarget;
+        if (doc === undefined || !(target instanceof HTMLImageElement)) return;
+        const replacement = doc.createElement("div");
+        replacement.className = fallbackClasses(classes);
+        replacement.style.setProperty("--cover-hue", hue);
+        replacement.setAttribute("data-initial", initialOf(props.title));
+        if (props.smart === true) replacement.setAttribute("data-variant", "auto");
+        if (props.alt === undefined) {
+          replacement.setAttribute("aria-hidden", "true");
+        } else {
+          replacement.setAttribute("role", "img");
+          replacement.setAttribute("aria-label", props.alt);
+        }
+        target.replaceWith(replacement);
+      },
       ...(priority === "lazy" ? { loading: "lazy" } : {}),
       ...(priority === "high" ? { fetchpriority: "high" } : {}),
       decoding: "async",
     });
   }
 
-  const initial = initialOf(props.title);
   return h.div({
-    class: [...classes, "cover--generated", styles.generated],
+    class: fallbackClasses(classes),
     style: { "--cover-hue": hue },
-    "data-initial": initial,
+    "data-initial": initialOf(props.title),
     ...(props.smart === true ? { "data-variant": "auto" } : {}),
     ...(props.alt === undefined
       ? { "aria-hidden": "true" }

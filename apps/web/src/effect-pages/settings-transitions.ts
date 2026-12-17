@@ -5,7 +5,7 @@ import { component } from "sigil/render";
 import { computed, fromStream } from "sigil/signal";
 import { css } from "../design.ts";
 import { player, setCrossfadeSeconds, setGapless } from "../lib/player.ts";
-import { ui } from "./page-kit.ts";
+import { ToggleSwitch, ui } from "./page-kit.ts";
 
 const t = createTranslator("fr");
 
@@ -49,17 +49,15 @@ export const SettingsTransitions = component(() =>
               : t("settings.transitions.gaplessOff"),
           ),
         ),
-        h.button(
-          {
-            class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
-            type: "button",
-            onClick: () => setGapless(!current().gapless),
-          },
-          () =>
+        ToggleSwitch({
+          checked: () => current().gapless,
+          label: () =>
             current().gapless
               ? t("settings.transitions.disable")
               : t("settings.transitions.enable"),
-        ),
+          describedBy: "transitions-title",
+          onChange: (next) => setGapless(next),
+        }),
       ),
       h.div(
         { class: `row ${ui.rowBetween}` },

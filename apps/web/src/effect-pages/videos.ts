@@ -9,7 +9,7 @@ import { computed } from "sigil/signal";
 import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { countLabel, formatDuration } from "../lib/format.ts";
-import { EmptyState, LoadError, PageHead, SkeletonRows, ui } from "./page-kit.ts";
+import { EmptyState, LoadError, SkeletonRows, ui } from "./page-kit.ts";
 import { type ApiFailure, decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
 import { Video, VideoList } from "./schemas.ts";
 
@@ -142,10 +142,6 @@ export const VideosPage = component(() =>
 
     return h.section(
       { class: `videos ${ui.page}` },
-      PageHead({
-        title: t("videos.title"),
-        meta: () => countLabel({ count: videos().length, noun: "clips" }),
-      }),
       Show({
         when: () => failure() !== undefined,
         children: () => LoadError({ message: t("videos.loadFailed"), onRetry }),
@@ -180,7 +176,13 @@ export const VideosPage = component(() =>
               }),
               h.div(
                 { class: `panel ${ui.card} ${ui.stack}` },
-                h.h2({ class: ui.sectionTitle }, t("videos.listTitle")),
+                h.div(
+                  { class: ui.rowBetween },
+                  h.h2({ class: ui.sectionTitle }, t("videos.listTitle")),
+                  h.span({ class: `muted ${ui.muted}` }, () =>
+                    countLabel({ count: videos().length, noun: "clips" }),
+                  ),
+                ),
                 h.div(
                   {
                     class: styles.list,

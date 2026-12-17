@@ -19,7 +19,7 @@ beforeEach(async () => {
   app = await mountSonarApp(backend, { url: "/login" });
   await app.signIn();
   await app.goto("/library");
-  const search = HtmlLocator.role("searchbox");
+  const search = HtmlLocator.role("searchbox", { name: "Recherche" });
   await app.waitFor(() => Effect.runPromise(app.play().expect(search).toExist()));
   await Effect.runPromise(app.play().type(search, "nuit"));
   await app.waitFor(() =>

@@ -12,10 +12,10 @@ test("précharge 2 pistes d'avance et démarre la suivante hors ligne sans requ�
   await page.getByRole("link", { name: "Réglages" }).first().click();
   const panel = page.getByRole("region", { name: "Précharger la suite" });
   await expect(panel).toBeVisible();
-  await expect(panel.getByRole("status")).toHaveText("3 pistes d'avance");
+  await expect(panel.getByRole("status")).toHaveText("3 pistes ou 5 minutes d'avance");
 
-  const slider = panel.getByLabel("Fenêtre de préchargement");
-  await slider.fill("2");
+  await panel.getByLabel("Minutes d'avance").fill("0");
+  await panel.getByLabel("Pistes d'avance").fill("2");
   await expect(panel.getByRole("status")).toHaveText("2 pistes d'avance");
 
   await page.reload();

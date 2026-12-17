@@ -135,7 +135,7 @@ test(
       await createMember(hostApp, guest);
 
       await hostApp.goto("/library");
-      const search = HtmlLocator.role("searchbox");
+      const search = HtmlLocator.role("searchbox", { name: "Recherche" });
       await hostApp.waitFor(() => Effect.runPromise(hostApp.play().expect(search).toExist()));
       await Effect.runPromise(appTypeAndPlay(hostApp, "nuit", "Lire Nuit Blanche (Remix)"));
       const hostPlayer = Locator.className("player");
@@ -539,7 +539,7 @@ test(
 
 const appTypeAndPlay = (app: AppSession, query: string, playName: string) =>
   Effect.gen(function* () {
-    yield* app.play().type(HtmlLocator.role("searchbox"), query);
+    yield* app.play().type(HtmlLocator.role("searchbox", { name: "Recherche" }), query);
     yield* Effect.promise(() =>
       app.waitFor(() =>
         Effect.runPromise(

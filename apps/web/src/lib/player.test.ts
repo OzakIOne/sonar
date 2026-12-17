@@ -1481,7 +1481,7 @@ test("preload populates sonar-preload-v1, resolves preload before offline before
 
   const storage = memoryStorage();
   const reloaded = await reload(storage);
-  reloaded.setPreloadAhead({ unit: "tracks", value: 2 });
+  reloaded.setPreloadAhead({ tracks: 2, minutes: 0 });
   reloaded.playQueue({ tracks: [track("a", "A"), track("b", "B"), track("c", "C")], start: 0 });
 
   await vi.waitFor(() => {
@@ -1562,7 +1562,7 @@ test("offline failover switches to local blob preserving position, pauses when a
   vi.stubGlobal("window", fakeWindow);
   const storage = memoryStorage();
   const reloaded = await reload(storage);
-  reloaded.setPreloadAhead({ unit: "tracks", value: 0 });
+  reloaded.setPreloadAhead({ tracks: 0, minutes: 0 });
   reloaded.playQueue({ tracks: [track("a", "A"), track("b", "B")], start: 0 });
   await vi.waitFor(() => expect(created[0]?.src).toContain("/stream/a"));
 
@@ -1669,7 +1669,7 @@ test("fully buffered track stays on source on offline, partial waiting fails ove
   vi.stubGlobal("window", fakeWindow);
   const storage = memoryStorage();
   const reloaded = await reload(storage);
-  reloaded.setPreloadAhead({ unit: "tracks", value: 0 });
+  reloaded.setPreloadAhead({ tracks: 0, minutes: 0 });
   reloaded.playQueue({ tracks: [track("a", "A"), track("b", "B")], start: 0 });
   await vi.waitFor(() => expect(created[0]?.src).toContain("/stream/a"));
 

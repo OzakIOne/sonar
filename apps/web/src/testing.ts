@@ -1,6 +1,7 @@
 import { AppRoutes, rootRoute } from "./app-route.ts";
 import { appPages, makeAppRouterLayer, RootLayout } from "./app.ts";
 import { api } from "./lib/client.ts";
+import { reloadEqualizerProfilesFromStorage } from "./lib/equalizer-profiles.ts";
 import { resetHandoff } from "./lib/handoff.ts";
 import { focusPlaylist } from "./lib/inspector.ts";
 import { resetOfflineAccess } from "./lib/offline-access.ts";
@@ -47,6 +48,7 @@ export const reloadWebRuntime = async (): Promise<void> => {
   resetSession();
   reloadPlayerFromStorage();
   reloadPlayerShortcutsFromStorage();
+  reloadEqualizerProfilesFromStorage();
   reloadPluginUiFromStorage();
   reloadThemeFromStorage();
   syncTrackNotifications();

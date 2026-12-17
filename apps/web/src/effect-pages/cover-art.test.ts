@@ -1,5 +1,8 @@
+// @vitest-environment happy-dom
 import { Effect } from "effect";
+import { TestClock } from "effect/testing";
 import { h } from "sigil/dom";
+import { Scene } from "sigil/test";
 import { renderToString } from "sigil/tree";
 import { describe, expect, test } from "vitest";
 import { CoverArt, type CoverArtOptions, coverHue } from "./cover-art.ts";
@@ -104,6 +107,35 @@ describe("CoverArt", () => {
     expect(html).toContain('role="img"');
     expect(html).toContain('aria-label="Sans titre"');
     expect(html).toContain('data-initial="♪"');
+  });
+
+  test("falls back to the generated cover when the image fails to load", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const scene = yield* Scene.make(
+            CoverArt({
+              kind: "album",
+              id: "al1",
+              coverId: "missing",
+              title: "Lumière",
+              alt: "Lumière",
+            }),
+          );
+          expect(scene.root.querySelector("img")).not.toBeNull();
+
+          yield* scene.run(
+            Effect.sync(() => {
+              scene.root.querySelector("img")?.dispatchEvent(new Event("error"));
+            }),
+          );
+
+          expect(scene.root.querySelector("img")).toBeNull();
+          expect(scene.root.querySelector(".cover--generated")).not.toBeNull();
+          expect(scene.root.querySelector('[data-initial="L"]')).not.toBeNull();
+        }),
+      ).pipe(Effect.provide(TestClock.layer())),
+    );
   });
 
   test("renders multiple items sharing the same album cover without key collisions", async () => {

@@ -37,8 +37,8 @@ export const AUTOPLAY_KEY = "sonar.player.autoplay";
 export const PRELOAD_KEY = "sonar.player.preload";
 
 export const MAX_CROSSFADE_SECONDS = 12;
-const MAX_PRELOAD_TRACKS = 10;
-const MAX_PRELOAD_MINUTES = 60;
+export const MAX_PRELOAD_TRACKS = 10;
+export const MAX_PRELOAD_MINUTES = 60;
 export const MAX_NORMAL_VOLUME = 1;
 export const MAX_BOOSTED_VOLUME = 2;
 export const QUEUE_SAVE_DELAY_MS = 1000;
@@ -208,13 +208,13 @@ export const persistQueue = (state: RestoredQueue): void => {
   );
 };
 
-export const PreloadUnitSchema = Schema.Union([
-  Schema.Literal("tracks"),
-  Schema.Literal("minutes"),
-]);
-export type PreloadUnit = typeof PreloadUnitSchema.Type;
+export const PreloadAheadSchema = Schema.Struct({
+  tracks: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: MAX_PRELOAD_TRACKS })),
+  minutes: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: MAX_PRELOAD_MINUTES })),
+});
+export type PreloadAhead = typeof PreloadAheadSchema.Type;
 
-export const PreloadAheadSchema = Schema.Union([
+const LegacyPreloadAheadSchema = Schema.Union([
   Schema.Struct({
     unit: Schema.Literal("tracks"),
     value: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: MAX_PRELOAD_TRACKS })),
@@ -224,29 +224,37 @@ export const PreloadAheadSchema = Schema.Union([
     value: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: MAX_PRELOAD_MINUTES })),
   }),
 ]);
-export type PreloadAhead = typeof PreloadAheadSchema.Type;
 
-export const DEFAULT_PRELOAD_AHEAD: PreloadAhead = { unit: "tracks", value: 3 };
+export const DEFAULT_PRELOAD_AHEAD: PreloadAhead = { tracks: 3, minutes: 5 };
 
-const PreloadAheadJson = Schema.fromJsonString(PreloadAheadSchema);
+const PreloadAheadJson = Schema.fromJsonString(
+  Schema.Union([PreloadAheadSchema, LegacyPreloadAheadSchema]),
+);
 const decodePreloadAheadJson = Schema.decodeUnknownOption(PreloadAheadJson);
-const encodePreloadAheadJson = Schema.encodeSync(PreloadAheadJson);
-
-export const maxPreloadValueFor = (unit: PreloadUnit): number =>
-  unit === "minutes" ? MAX_PRELOAD_MINUTES : MAX_PRELOAD_TRACKS;
+const encodePreloadAheadJson = Schema.encodeSync(Schema.fromJsonString(PreloadAheadSchema));
 
 export const clampPreloadAhead = (input: PreloadAhead): PreloadAhead => {
-  const max = maxPreloadValueFor(input.unit);
-  if (!Number.isFinite(input.value)) return DEFAULT_PRELOAD_AHEAD;
-  const clamped = Math.min(max, Math.max(0, Math.round(input.value)));
-  return input.unit === "minutes"
-    ? { unit: "minutes", value: clamped }
-    : { unit: "tracks", value: clamped };
+  if (!Number.isFinite(input.tracks) || !Number.isFinite(input.minutes)) {
+    return DEFAULT_PRELOAD_AHEAD;
+  }
+  return {
+    tracks: Math.min(MAX_PRELOAD_TRACKS, Math.max(0, Math.round(input.tracks))),
+    minutes: Math.min(MAX_PRELOAD_MINUTES, Math.max(0, Math.round(input.minutes))),
+  };
 };
 
 export const decodePreloadAhead = (raw: string | null): PreloadAhead => {
   if (raw === null) return DEFAULT_PRELOAD_AHEAD;
-  return Option.getOrElse(decodePreloadAheadJson(raw), () => DEFAULT_PRELOAD_AHEAD);
+  const decoded = decodePreloadAheadJson(raw);
+  if (Option.isNone(decoded)) return DEFAULT_PRELOAD_AHEAD;
+  const value = decoded.value;
+  if ("unit" in value) {
+    return {
+      tracks: value.unit === "tracks" ? value.value : 0,
+      minutes: value.unit === "minutes" ? value.value : 0,
+    };
+  }
+  return value;
 };
 
 export const storedPreloadAhead = (): PreloadAhead => decodePreloadAhead(storedValue(PRELOAD_KEY));

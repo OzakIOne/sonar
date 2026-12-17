@@ -54,7 +54,7 @@ test("les réglages audio survivent à un rechargement réel et mettent à jour 
       Effect.gen(function* () {
         yield* app
           .play()
-          .click(Locator.inside(eqPanel, HtmlLocator.role("button", { name: "Activer" })));
+          .click(Locator.inside(eqPanel, HtmlLocator.role("switch", { name: "Activer" })));
         yield* app.play().change(preset, "bass");
         yield* app.play().type(band32, "8");
         yield* app.play().expect(band32).toHaveAttribute("aria-valuetext", "32 Hz : +8 dB");
@@ -70,7 +70,7 @@ test("les réglages audio survivent à un rechargement réel et mettent à jour 
         yield* app
           .play()
           .click(
-            Locator.inside(transitionsPanel, HtmlLocator.role("button", { name: "Désactiver" })),
+            Locator.inside(transitionsPanel, HtmlLocator.role("switch", { name: "Désactiver" })),
           );
         const crossfade = Locator.inside(
           transitionsPanel,

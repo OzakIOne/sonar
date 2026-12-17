@@ -6,7 +6,7 @@ import { fromStream } from "sigil/signal";
 import { css } from "../design.ts";
 import { pluginUi, setPluginUiEnabled } from "../lib/plugin-ui.ts";
 import { selectTheme, theme, type ThemeDescriptor } from "../lib/theme.ts";
-import { ui } from "./page-kit.ts";
+import { ToggleSwitch, ui } from "./page-kit.ts";
 
 const t = createTranslator("fr");
 
@@ -153,19 +153,14 @@ export const SettingsAppearance = component(() =>
                       .join(" — "),
                   ),
                 ),
-                h.button(
-                  {
-                    type: "button",
-                    class: entry.enabled
-                      ? `btn ${ui.btn} ${ui.btnSecondary}`
-                      : `btn primary ${ui.btn} ${ui.btnPrimary}`,
-                    "aria-pressed": entry.enabled ? "true" : "false",
-                    onClick: () => setPluginUiEnabled(entry.pluginId, !entry.enabled),
-                  },
-                  entry.enabled
-                    ? t("settings.appearance.uiPluginDisable")
-                    : t("settings.appearance.uiPluginEnable"),
-                ),
+                ToggleSwitch({
+                  checked: () => entry.enabled,
+                  label: () =>
+                    entry.enabled
+                      ? t("settings.appearance.uiPluginDisable")
+                      : t("settings.appearance.uiPluginEnable"),
+                  onChange: (next) => setPluginUiEnabled(entry.pluginId, next),
+                }),
               );
             }),
           );

@@ -130,7 +130,7 @@ test("la touche active, l'aide et le contrôle changent ensemble et survivent au
       .click(
         Locator.inside(
           shortcutsSection,
-          HtmlLocator.role("button", { name: `Désactiver le raccourci : ${muteAction}` }),
+          HtmlLocator.role("switch", { name: `Désactiver le raccourci : ${muteAction}` }),
         ),
       ),
   );
@@ -148,6 +148,18 @@ test("la touche active, l'aide et le contrôle changent ensemble et survivent au
   await Effect.runPromise(app.play().expect(muteHelpRow).toBeAbsent());
   await pressGlobal(app, "Escape");
   await app.waitFor(() => Effect.runPromise(app.play().expect(help).toBeAbsent()));
+
+  await Effect.runPromise(
+    app
+      .play()
+      .click(
+        Locator.inside(
+          shortcutsSection,
+          HtmlLocator.role("switch", { name: `Activer le raccourci : ${muteAction}` }),
+        ),
+      ),
+  );
+  await Effect.runPromise(app.play().expect(muteButton).toHaveAttribute("aria-keyshortcuts", "M"));
 
   const nextButton = nth(
     Locator.inside(playerBar, HtmlLocator.role("button", { name: /^Suivant/ })),

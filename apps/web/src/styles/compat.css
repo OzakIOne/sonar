@@ -84,7 +84,7 @@
 .player .cover--circle {
   border-radius: 50%;
 }
-.player .cover--generated {
+.cover.cover--generated {
   --hue: var(--cover-hue, 230);
   position: relative;
   overflow: hidden;
@@ -94,13 +94,13 @@
     radial-gradient(90% 80% at 88% 92%, oklch(0.48 0.13 calc(var(--hue) + 55)) 0%, transparent 66%),
     oklch(0.27 0.05 calc(var(--hue) + 25));
 }
-.player .cover--generated[data-variant="auto"] {
+.cover.cover--generated[data-variant="auto"] {
   background:
     radial-gradient(120% 90% at 82% 88%, oklch(0.66 0.14 var(--hue)) 0%, transparent 62%),
     radial-gradient(90% 80% at 12% 8%, oklch(0.48 0.13 calc(var(--hue) + 55)) 0%, transparent 66%),
     oklch(0.27 0.05 calc(var(--hue) + 25));
 }
-.player .cover--generated::after {
+.cover.cover--generated::after {
   content: attr(data-initial);
   content: attr(data-initial) / "";
   position: absolute;
@@ -110,7 +110,7 @@
   font: var(--weight-bold) clamp(14px, 38cqi, 72px) / 1 var(--font-sans);
   letter-spacing: -0.04em;
 }
-.player .cover--circle.cover--generated::after {
+.cover.cover--circle.cover--generated::after {
   left: 50%;
   bottom: 50%;
   transform: translate(-50%, 50%);
@@ -129,4 +129,66 @@
 
 .player:has(.player-sheet-dialog) {
   z-index: 60;
+}
+
+.eq {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  pointer-events: none;
+}
+.eq i {
+  display: block;
+  width: 2px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: currentColor;
+  animation: sonar-eq 700ms ease-in-out infinite alternate;
+}
+.eq i:nth-child(2) {
+  height: 11px;
+  animation-delay: 120ms;
+}
+.eq i:nth-child(3) {
+  height: 6px;
+  animation-delay: 240ms;
+}
+.eq[data-playing="false"] i {
+  animation-play-state: paused;
+  opacity: 0.6;
+}
+.track-art .eq,
+.home-track-cover .eq {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgb(0 0 0 / 55%);
+  color: var(--fg);
+}
+.track-art .eq i,
+.home-track-cover .eq i {
+  width: 3px;
+  height: 10px;
+}
+.track-art .eq i:nth-child(2),
+.home-track-cover .eq i:nth-child(2) {
+  height: 14px;
+}
+.track-art .eq i:nth-child(3),
+.home-track-cover .eq i:nth-child(3) {
+  height: 8px;
+}
+@keyframes sonar-eq {
+  from {
+    transform: scaleY(0.45);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eq i {
+    animation: none;
+  }
 }

@@ -38,6 +38,7 @@ import {
 import { css } from "./design.ts";
 import { CommandPalette, requestOpenCommandPalette } from "./effect-pages/command-palette.ts";
 import { ContextMenu } from "./effect-pages/context-menu.ts";
+import { GlobalSearch } from "./effect-pages/global-search.ts";
 import { useTitle } from "./effect-pages/head.ts";
 import { HomePage } from "./effect-pages/home.ts";
 import { LibraryPage } from "./effect-pages/library.ts";
@@ -67,20 +68,21 @@ const styles = {
   console: css.class({
     display: "grid",
     gridTemplateColumns: "196px minmax(0, 1fr) auto",
-    gridTemplateRows: "minmax(0, 1fr) auto",
-    minHeight: "100dvh",
+    gridTemplateRows: "auto minmax(0, 1fr) auto",
+    height: "100dvh",
+    overflow: "hidden",
     mobile: {
       gridTemplateColumns: "minmax(0, 1fr)",
-      gridTemplateRows: "auto minmax(0, 1fr) auto",
     },
   }),
   rail: css.class({
     gridColumn: "1",
-    gridRow: "1",
+    gridRow: "1 / span 2",
     display: "flex",
     flexDirection: "column",
     gap: "3",
     padding: "4",
+    minHeight: "0",
     backgroundColor: "surface1",
     borderRightWidth: "1px",
     borderRightStyle: "solid",
@@ -170,24 +172,31 @@ const styles = {
     borderTopColor: "borderSubtle",
     fontSize: "xs",
   }),
-  mobileHeader: css.class({
-    display: "none",
+  topbar: css.class({
+    gridColumn: "2 / -1",
+    gridRow: "1",
+    display: "flex",
     alignItems: "center",
-    justifyContent: "space-between",
+    gap: "4",
     height: "header",
-    paddingInline: "4",
+    paddingInline: "6",
     backgroundColor: "surface1",
     borderBottomWidth: "1px",
     borderBottomStyle: "solid",
     borderBottomColor: "borderSubtle",
-    mobile: { display: "flex" },
+    mobile: { gridColumn: "1 / -1", gap: "3", paddingInline: "4" },
+  }),
+  topbarBrand: css.class({
+    display: "none",
+    mobile: { display: "inline-flex" },
   }),
   main: css.class({
     gridColumn: "2",
-    gridRow: "1",
+    gridRow: "2",
     padding: "6",
     overflowY: "auto",
     minWidth: "0",
+    minHeight: "0",
     mobile: { gridColumn: "1", gridRow: "2", padding: "4" },
   }),
   loginMain: css.class({
@@ -198,8 +207,9 @@ const styles = {
   }),
   inspector: css.class({
     gridColumn: "3",
-    gridRow: "1",
+    gridRow: "2",
     width: "inspector",
+    minHeight: "0",
     backgroundColor: "surface1",
     borderLeftWidth: "1px",
     borderLeftStyle: "solid",
@@ -231,12 +241,12 @@ const styles = {
   }),
   dock: css.class({
     gridColumn: "1 / -1",
-    gridRow: "2",
+    gridRow: "3",
     minWidth: "0",
     position: "sticky",
     bottom: "0",
     zIndex: 20,
-    mobile: { gridRow: "3", zIndex: 30 },
+    mobile: { zIndex: 30 },
   }),
   tabs: css.class({
     display: "none",
@@ -419,18 +429,14 @@ export const RootLayout = component(() =>
       ),
     );
 
-    const mobileHeader = h.header(
-      { class: `mobile-header ${styles.mobileHeader}` },
-      Link({ to: homeRoute, class: `brand ${styles.brand}`, children: "sonar" }),
-      h.button(
-        {
-          type: "button",
-          class: `btn btn-ghost btn-icon ${ui.btn} ${ui.btnGhost} ${ui.btnIcon}`,
-          "aria-label": t("nav.searchAction"),
-          onClick: () => requestOpenCommandPalette(),
-        },
-        SvgIcon(searchIcon),
-      ),
+    const topbar = h.header(
+      { class: `topbar ${styles.topbar}` },
+      Link({
+        to: homeRoute,
+        class: `brand topbar-brand ${styles.brand} ${styles.topbarBrand}`,
+        children: "sonar",
+      }),
+      GlobalSearch(),
     );
 
     const tabs = h.nav(
@@ -518,8 +524,8 @@ export const RootLayout = component(() =>
                 "data-inspector": () =>
                   playlistId() === null ? "none" : inspectorCollapsed() ? "closed" : "open",
               },
-              mobileHeader,
               railNav,
+              topbar,
               h.main({ class: `main ${styles.main}` }, Outlet()),
               Show({
                 when: playlistId,

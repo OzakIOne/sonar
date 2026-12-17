@@ -5,7 +5,7 @@ import { component } from "sigil/render";
 import { fromStream } from "sigil/signal";
 import { css } from "../design.ts";
 import { player, setVolumeBoost } from "../lib/player.ts";
-import { ui } from "./page-kit.ts";
+import { ToggleSwitch, ui } from "./page-kit.ts";
 
 const t = createTranslator("fr");
 
@@ -14,33 +14,6 @@ const styles = {
     display: "flex",
     flexDirection: "column",
     gap: "0.5",
-  }),
-  switchBtn: css.class({
-    position: "relative",
-    display: "inline-flex",
-    alignItems: "center",
-    width: "40px",
-    height: "22px",
-    padding: "2px",
-    borderRadius: "full",
-    borderWidth: "1px",
-    borderStyle: "solid",
-    borderColor: "border",
-    backgroundColor: "surface3",
-    cursor: "pointer",
-    flexShrink: 0,
-  }),
-  switchOn: css.class({
-    backgroundColor: "accent",
-    borderColor: "accent",
-    justifyContent: "flex-end",
-  }),
-  thumb: css.class({
-    display: "block",
-    width: "16px",
-    height: "16px",
-    borderRadius: "full",
-    backgroundColor: "fg",
   }),
 };
 
@@ -63,19 +36,13 @@ export const SettingsVolumeBoost = component(() =>
             enabled() ? t("settings.volumeBoost.on") : t("settings.volumeBoost.off"),
           ),
         ),
-        h.button(
-          {
-            type: "button",
-            role: "switch",
-            class: ["ui-switch", styles.switchBtn, () => (enabled() ? styles.switchOn : undefined)],
-            "aria-checked": () => (enabled() ? "true" : "false"),
-            "aria-label": () =>
-              enabled() ? t("settings.volumeBoost.disable") : t("settings.volumeBoost.enable"),
-            "aria-describedby": "volume-boost-title",
-            onClick: () => setVolumeBoost(!enabled()),
-          },
-          h.span({ class: `ui-switch-thumb ${styles.thumb}` }),
-        ),
+        ToggleSwitch({
+          checked: enabled,
+          label: () =>
+            enabled() ? t("settings.volumeBoost.disable") : t("settings.volumeBoost.enable"),
+          describedBy: "volume-boost-title",
+          onChange: (next) => setVolumeBoost(next),
+        }),
       ),
     );
   }),

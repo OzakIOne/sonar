@@ -1,13 +1,13 @@
 import { createTranslator } from "@sonar/i18n";
-import { Effect, Option, Schema } from "effect";
+import { Effect } from "effect";
 import { h } from "sigil/dom";
 import { component } from "sigil/render";
 import { computed, fromStream } from "sigil/signal";
 import { css } from "../design.ts";
 import {
-  PreloadUnitSchema,
+  MAX_PRELOAD_MINUTES,
+  MAX_PRELOAD_TRACKS,
   clampPreloadAhead,
-  maxPreloadValueFor,
   type PreloadAhead,
 } from "../lib/player-storage.ts";
 import { player, setPreloadAhead } from "../lib/player.ts";
@@ -23,26 +23,71 @@ const styles = {
   }),
 };
 
-const decodePreloadUnit = Schema.decodeUnknownOption(PreloadUnitSchema);
+const tracksLabel = (count: number): string =>
+  count === 1
+    ? t("settings.preload.tracksCountOne")
+    : t("settings.preload.tracksCountMany", { count: String(count) });
+
+const minutesLabel = (count: number): string =>
+  count === 1
+    ? t("settings.preload.minutesCountOne")
+    : t("settings.preload.minutesCountMany", { count: String(count) });
 
 const formatPreloadStatus = (setting: PreloadAhead): string => {
-  if (setting.value <= 0) return t("settings.preload.off");
-  if (setting.unit === "minutes") {
-    return setting.value === 1
+  if (setting.tracks <= 0 && setting.minutes <= 0) return t("settings.preload.off");
+  if (setting.tracks <= 0) {
+    return setting.minutes === 1
       ? t("settings.preload.minutesOne")
-      : t("settings.preload.minutesMany", { count: String(setting.value) });
+      : t("settings.preload.minutesMany", { count: String(setting.minutes) });
   }
-  return setting.value === 1
-    ? t("settings.preload.tracksOne")
-    : t("settings.preload.tracksMany", { count: String(setting.value) });
+  if (setting.minutes <= 0) {
+    return setting.tracks === 1
+      ? t("settings.preload.tracksOne")
+      : t("settings.preload.tracksMany", { count: String(setting.tracks) });
+  }
+  return t("settings.preload.combined", {
+    tracks: tracksLabel(setting.tracks),
+    minutes: minutesLabel(setting.minutes),
+  });
 };
 
 export const SettingsPreload = component(() =>
   Effect.gen(function* () {
     const current = yield* fromStream(player.preloadAheadChanges(), player.preloadAhead());
 
-    const max = computed(() => maxPreloadValueFor(current().unit));
     const statusText = computed(() => formatPreloadStatus(current()));
+
+    const update = (patch: Partial<PreloadAhead>) => {
+      setPreloadAhead(clampPreloadAhead({ ...current(), ...patch }));
+    };
+
+    const slider = (options: {
+      readonly id: string;
+      readonly label: string;
+      readonly max: number;
+      readonly value: () => number;
+      readonly valueText: () => string;
+      readonly onChange: (value: number) => void;
+    }) =>
+      h.div(
+        { class: `row ${ui.rowBetween}` },
+        h.div({ class: `title ${styles.titleCol}` }, h.label({ for: options.id }, options.label)),
+        h.input({
+          id: options.id,
+          type: "range",
+          min: "0",
+          max: String(options.max),
+          step: "1",
+          "aria-label": options.label,
+          "aria-valuetext": options.valueText,
+          value: () => String(options.value()),
+          onInput: (event) => {
+            const parsed = Number(event.currentTarget.value);
+            if (!Number.isFinite(parsed)) return;
+            options.onChange(parsed);
+          },
+        }),
+      );
 
     return h.section(
       {
@@ -51,51 +96,23 @@ export const SettingsPreload = component(() =>
       },
       h.h3({ id: "preload-title" }, t("settings.preload.title")),
       h.p({ class: `muted ${ui.muted}` }, t("settings.preload.hint")),
-      h.div(
-        { class: `row ${ui.rowBetween}` },
-        h.div(
-          { class: `title ${styles.titleCol}` },
-          h.label({ for: "preload-unit" }, t("settings.preload.unitLabel")),
-        ),
-        h.select(
-          {
-            class: `input ${ui.select}`,
-            id: "preload-unit",
-            "aria-label": t("settings.preload.unitLabel"),
-            value: () => current().unit,
-            onChange: (event) => {
-              const unit = decodePreloadUnit(event.currentTarget.value);
-              if (Option.isNone(unit)) return;
-              setPreloadAhead(clampPreloadAhead({ unit: unit.value, value: current().value }));
-            },
-          },
-          h.option({ value: "tracks" }, t("settings.preload.unit.tracks")),
-          h.option({ value: "minutes" }, t("settings.preload.unit.minutes")),
-        ),
-      ),
-      h.div(
-        { class: `row ${ui.rowBetween}` },
-        h.div(
-          { class: `title ${styles.titleCol}` },
-          h.label({ for: "preload-value" }, t("settings.preload.valueLabel")),
-          h.small({ class: ui.muted, role: "status" }, statusText),
-        ),
-        h.input({
-          id: "preload-value",
-          type: "range",
-          min: "0",
-          max: () => String(max()),
-          step: "1",
-          "aria-label": t("settings.preload.valueLabel"),
-          "aria-valuetext": statusText,
-          value: () => String(current().value),
-          onInput: (event) => {
-            const parsed = Number(event.currentTarget.value);
-            if (!Number.isFinite(parsed)) return;
-            setPreloadAhead(clampPreloadAhead({ unit: current().unit, value: parsed }));
-          },
-        }),
-      ),
+      h.small({ class: ui.muted, role: "status" }, statusText),
+      slider({
+        id: "preload-tracks",
+        label: t("settings.preload.tracksLabel"),
+        max: MAX_PRELOAD_TRACKS,
+        value: () => current().tracks,
+        valueText: () => tracksLabel(current().tracks),
+        onChange: (tracks) => update({ tracks }),
+      }),
+      slider({
+        id: "preload-minutes",
+        label: t("settings.preload.minutesLabel"),
+        max: MAX_PRELOAD_MINUTES,
+        value: () => current().minutes,
+        valueText: () => minutesLabel(current().minutes),
+        onChange: (minutes) => update({ minutes }),
+      }),
     );
   }),
 );

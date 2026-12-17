@@ -55,6 +55,9 @@ test("videos page lists clips, selects one and shows the player", async () => {
         const scene = yield* Scene.make(VideosPage(), {
           layers: [QueryClient.layer, toastsLayer, testRouterLayer],
         });
+        yield* scene.expect(role("heading", { name: "Clips" })).toBeAbsent;
+        yield* scene.expect(role("heading", { name: "Tous les clips" })).toBeVisible;
+        yield* scene.expect(text("2 clips")).toBeVisible;
         yield* scene.expect(role("heading", { name: "Clip un" })).toBeVisible;
         yield* scene.expect(role("button", { name: "Lire le clip Clip deux" })).toBeVisible;
         yield* scene.click(role("button", { name: "Lire le clip Clip deux" }));

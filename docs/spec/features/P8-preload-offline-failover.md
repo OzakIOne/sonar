@@ -15,9 +15,9 @@ Le lecteur ne prépare aujourd'hui qu'une seule piste (double platine, spec P3) 
 
 ### Fenêtre de préchargement
 
-- **Réglage** `preloadAhead` dans **Réglages → Lecture**, persisté en `localStorage` sous `sonar.player.preload` (JSON `{ "unit": "tracks" | "minutes", "value": number }`). Défaut `{ "unit": "tracks", "value": 3 }` ; `value: 0` désactive. Bornes : pistes `0..10`, minutes `0..60`.
+- **Réglage** `preloadAhead` dans **Réglages → Lecture**, persisté en `localStorage` sous `sonar.player.preload` (JSON `{ "tracks": number, "minutes": number }`). Défaut `{ "tracks": 3, "minutes": 5 }` ; `tracks: 0` et `minutes: 0` désactivent. Bornes : pistes `0..10`, minutes `0..60`. L'ancien format `{ "unit": "tracks" | "minutes", "value": number }` est migré en seuil équivalent sur son unité, l'autre seuil à `0`.
 - **Cache dédié** : le préchargement remplit `sonar-preload-v1` (Cache Storage), distinct de `sonar-offline-v1`. Une entrée par URL `GET /api/v1/download/{trackId}`. La nature, l'éviction et le cycle de vie de ce cache sont fixés par [ADR-0023](../../adr/0023-preload-cache-prive.md).
-- **Fenêtre calculée** depuis la position dans la file : les `N` pistes suivantes naturelles, ou les pistes suivantes jusqu'à couvrir `N` minutes de durée cumulée. Jamais au-delà de la fin de la file, jamais une piste déjà présente en Hors-ligne (le cache hors-ligne suffit, aucune copie).
+- **Fenêtre calculée** depuis la position dans la file avec une condition OU : les pistes suivantes sont retenues tant que le nombre de pistes d'avance est inférieur au seuil `tracks` ou que la durée cumulée reste inférieure au seuil `minutes`. La fenêtre couvre donc au moins l'un et l'autre des deux seuils actifs. Jamais au-delà de la fin de la file, jamais une piste déjà présente en Hors-ligne (le cache hors-ligne suffit, aucune copie).
 - **Concurrence 1** : un seul préchargement à la fois, en série. Toute action manuelle (piste suivante/précédente, saut, nouvelle file, réordonnancement, changement de compte) invalide la génération en cours et abandonne ce qui reste.
 - **Budget** : au plus la fenêtre + 2 entrées ; les entrées sorties de la fenêtre sont évincées de la plus ancienne à la plus récente.
 - **Résolution d'URL** : préchargement, puis Hors-ligne, puis flux HTTP. Une piste servie depuis le préchargement ne fait aucune requête réseau au démarrage.

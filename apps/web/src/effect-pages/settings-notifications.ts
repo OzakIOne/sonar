@@ -11,7 +11,7 @@ import {
   enableTrackNotifications,
   trackNotifications,
 } from "../lib/track-notifications.ts";
-import { ui } from "./page-kit.ts";
+import { ToggleSwitch, ui } from "./page-kit.ts";
 
 const t = createTranslator("fr");
 
@@ -20,34 +20,6 @@ const styles = {
     display: "flex",
     flexDirection: "column",
     gap: "0.5",
-  }),
-  switchBtn: css.class({
-    position: "relative",
-    display: "inline-flex",
-    alignItems: "center",
-    width: "40px",
-    height: "22px",
-    padding: "2px",
-    borderRadius: "full",
-    borderWidth: "1px",
-    borderStyle: "solid",
-    borderColor: "border",
-    backgroundColor: "surface3",
-    cursor: "pointer",
-    flexShrink: 0,
-    _disabled: { opacity: 0.5, cursor: "not-allowed" },
-  }),
-  switchOn: css.class({
-    backgroundColor: "accent",
-    borderColor: "accent",
-    justifyContent: "flex-end",
-  }),
-  thumb: css.class({
-    display: "block",
-    width: "16px",
-    height: "16px",
-    borderRadius: "full",
-    backgroundColor: "fg",
   }),
 };
 
@@ -92,26 +64,16 @@ export const SettingsNotifications = component(() =>
           h.span(t("settings.notifications.hint")),
           h.small({ class: ui.muted, role: "status" }, () => statusText(current())),
         ),
-        h.button(
-          {
-            type: "button",
-            role: "switch",
-            class: [
-              "ui-switch",
-              styles.switchBtn,
-              () => (current().enabled ? styles.switchOn : undefined),
-            ],
-            disabled: () => unavailable() || toggle.running(),
-            "aria-checked": () => (current().enabled ? "true" : "false"),
-            "aria-label": () =>
-              current().enabled
-                ? t("settings.notifications.disable")
-                : t("settings.notifications.enable"),
-            "aria-describedby": "track-notifications-title",
-            onClick: () => toggle.run(!current().enabled),
-          },
-          h.span({ class: `ui-switch-thumb ${styles.thumb}` }),
-        ),
+        ToggleSwitch({
+          checked: () => current().enabled,
+          label: () =>
+            current().enabled
+              ? t("settings.notifications.disable")
+              : t("settings.notifications.enable"),
+          describedBy: "track-notifications-title",
+          disabled: () => unavailable() || toggle.running(),
+          onChange: (next) => toggle.run(next),
+        }),
       ),
     );
   }),

@@ -12,7 +12,8 @@ test("bascule hors-ligne : boucle la piste courante avec bannière sans copie lo
   await page.getByRole("link", { name: "Réglages" }).first().click();
   const preloadPanel = page.getByRole("region", { name: "Précharger la suite" });
   await expect(preloadPanel).toBeVisible();
-  await preloadPanel.getByLabel("Fenêtre de préchargement").fill("0");
+  await preloadPanel.getByLabel("Pistes d'avance").fill("0");
+  await preloadPanel.getByLabel("Minutes d'avance").fill("0");
   await expect(preloadPanel.getByRole("status")).toHaveText("Désactivé (0)");
 
   await page.getByRole("link", { name: "Morceaux" }).first().click();

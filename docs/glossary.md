@@ -90,7 +90,7 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Radio internet | `internet radio station` | Adresse de flux radio partagée par le serveur, gérée par le propriétaire et lue directement par les clients Subsonic. |
 | Lecture en cours | `now playing` | Piste annoncée par un client Subsonic (`scrobble` sans soumission), gardée en mémoire jusqu'à la fin prévue de la piste, visible du seul compte qui écoute. |
 | Inventaire Subsonic | `subsonic inventory` | Tableau du contrat Subsonic qui donne à chaque méthode un statut : implémentée, vide ou refusée avec un code. Un test le compare aux méthodes servies. |
-| Préchargement à l'avance | `preloadAhead` | Fenêtre des pistes suivantes — en nombre de pistes ou en minutes — dont les octets audio sont gardés localement avant la fin de la piste active. Réglage client, `0` le désactive. |
+| Préchargement à l'avance | `preloadAhead` | Fenêtre des pistes suivantes — seuils en pistes ou minutes — dont les octets audio sont gardés localement. Réglage client, `0` le désactive. |
 | Cache de préchargement | `preload cache` | Cache éphémère et borné (`sonar-preload-v1`) alimenté par le préchargement. Distinct du Hors-ligne, jamais listé, purgé à la déconnexion. |
 | Bascule hors-ligne | `offline failover` | Passage automatique de la lecture aux octets locaux (Hors-ligne ou préchargement) quand le réseau tombe, avec bouclage de la piste courante si aucune piste suivante n'est locale. |
 | Machine d'état | `state machine` | Graphe fini d'états et de transitions qui possède un flux concurrent : minuteurs, annulation, protocole multi-étapes. Réservée aux flux qui ont au moins deux de ces traits, jamais à un booléen. |

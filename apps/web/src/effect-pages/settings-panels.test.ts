@@ -10,6 +10,7 @@ import {
   defaultEqualizerState,
   formatFrequency,
 } from "../lib/equalizer.ts";
+import { reloadEqualizerProfilesFromStorage } from "../lib/equalizer-profiles.ts";
 import {
   PlayerShortcutAction,
   playerShortcutLabel,
@@ -65,7 +66,7 @@ test("SettingsEqualizer: renders bands, toggles state, applies presets, adjusts 
           EQUALIZER_FREQUENCIES.length,
         );
 
-        yield* scene.click(role("button", { name: t("settings.equalizer.enable") }));
+        yield* scene.click(role("switch", { name: t("settings.equalizer.enable") }));
         expect(toggleSpy).toHaveBeenCalledWith(true);
 
         yield* scene.select(presetSelect, "vocal");
@@ -79,6 +80,52 @@ test("SettingsEqualizer: renders bands, toggles state, applies presets, adjusts 
       }),
     ).pipe(Effect.provide(TestClock.layer())),
   );
+});
+
+test("SettingsEqualizer: saves, applies and deletes a custom profile", async () => {
+  globalThis.localStorage.clear();
+  reloadEqualizerProfilesFromStorage();
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        vi.spyOn(playerLib.player, "equalizer").mockReturnValue(defaultEqualizerState);
+        vi.spyOn(playerLib.player, "equalizerChanges").mockReturnValue(
+          Stream.make(defaultEqualizerState),
+        );
+        const bandsSpy = vi.spyOn(playerLib, "setEqualizerBands").mockImplementation(() => {});
+
+        const scene = yield* Scene.make(SettingsEqualizer());
+        const nameInput = label(t("settings.equalizer.profile.name"));
+
+        yield* scene.expect(text(t("settings.equalizer.profile.empty"))).toBeVisible;
+
+        yield* scene.type(nameInput, "Casque");
+        yield* scene.click(role("button", { name: t("settings.equalizer.profile.save") }));
+        yield* scene.expect(text("Casque")).toBeVisible;
+        yield* scene.expect(nameInput).toHaveValue("");
+
+        yield* scene.click(
+          role("button", {
+            name: t("settings.equalizer.profile.applyAction", { name: "Casque" }),
+          }),
+        );
+        expect(bandsSpy).toHaveBeenCalledWith(defaultEqualizerState.bands);
+
+        yield* scene.click(
+          role("button", {
+            name: t("settings.equalizer.profile.deleteAction", { name: "Casque" }),
+          }),
+        );
+        yield* scene.expect(text(t("settings.equalizer.profile.empty"))).toBeVisible;
+
+        yield* scene.type(nameInput, "   ");
+        yield* scene.click(role("button", { name: t("settings.equalizer.profile.save") }));
+        yield* scene.expect(text(t("settings.equalizer.profile.error.empty"))).toBeVisible;
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+  globalThis.localStorage.clear();
+  reloadEqualizerProfilesFromStorage();
 });
 
 test("SettingsSleepTimer: validates minutes, arms timed and track-end timers, and cancels", async () => {
@@ -130,7 +177,7 @@ test("SettingsShortcuts: lists all actions, captures keys, reports issues, disab
         const editMute = role("button", {
           name: t("settings.shortcuts.editAction", { action: muteLabel }),
         });
-        const disableMute = role("button", {
+        const disableMute = role("switch", {
           name: t("settings.shortcuts.disableAction", { action: muteLabel }),
         });
         const captureInput = label(t("settings.shortcuts.capture", { action: muteLabel }));
@@ -153,12 +200,33 @@ test("SettingsShortcuts: lists all actions, captures keys, reports issues, disab
         expect(xStep.defaultPrevented).toBe(true);
         yield* scene.expect(captureInput).toBeAbsent;
 
+        const enableMute = role("switch", {
+          name: t("settings.shortcuts.enableAction", { action: muteLabel }),
+        });
+        const resetMute = role("button", {
+          name: t("settings.shortcuts.resetAction", { action: muteLabel }),
+        });
+
+        yield* scene.expect(resetMute).toBeVisible;
+        yield* scene.click(resetMute);
+        yield* scene.expect(resetMute).toBeAbsent;
+        yield* scene.expect(disableMute).toBeVisible;
+
         yield* scene.click(disableMute);
         yield* scene.expect(text(t("settings.shortcuts.off"))).toBeVisible;
-        yield* scene.expect(disableMute).toBeDisabled;
+        yield* scene.expect(disableMute).toBeAbsent;
+        yield* scene.expect(enableMute).toBeVisible;
 
+        yield* scene.click(enableMute);
+        yield* scene.expect(text(t("settings.shortcuts.off"))).toBeAbsent;
+        yield* scene.expect(enableMute).toBeAbsent;
+        yield* scene.expect(disableMute).toBeVisible;
+
+        yield* scene.click(disableMute);
+        yield* scene.expect(enableMute).toBeVisible;
         yield* scene.click(role("button", { name: t("settings.shortcuts.restore") }));
-        yield* scene.expect(disableMute).toBeEnabled;
+        yield* scene.expect(disableMute).toBeVisible;
+        yield* scene.expect(enableMute).toBeAbsent;
       }),
     ).pipe(Effect.provide(TestClock.layer())),
   );
@@ -182,7 +250,7 @@ test("SettingsTransitions: toggles gapless playback and adjusts crossfade", asyn
         yield* scene.expect(text(t("settings.transitions.crossfadeOff"))).toBeVisible;
         yield* scene.expect(slider).toHaveValue("0");
 
-        yield* scene.click(role("button", { name: t("settings.transitions.enable") }));
+        yield* scene.click(role("switch", { name: t("settings.transitions.enable") }));
         expect(gaplessSpy).toHaveBeenCalledWith(true);
       }),
     ).pipe(Effect.provide(TestClock.layer())),
@@ -292,25 +360,53 @@ test("SettingsVolumeBoost: toggles volume boost", async () => {
   );
 });
 
-test("SettingsPreload: changes unit and formats status", async () => {
+test("SettingsPreload: adjusts both OR thresholds and formats status", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        vi.spyOn(playerLib.player, "preloadAhead").mockReturnValue({ unit: "tracks", value: 3 });
+        vi.spyOn(playerLib.player, "preloadAhead").mockReturnValue({ tracks: 3, minutes: 5 });
         vi.spyOn(playerLib.player, "preloadAheadChanges").mockReturnValue(
-          Stream.make({ unit: "tracks" as const, value: 3 }),
+          Stream.make({ tracks: 3, minutes: 5 }),
         );
         const spy = vi.spyOn(playerLib, "setPreloadAhead").mockImplementation(() => {});
 
         const scene = yield* Scene.make(SettingsPreload());
-        const unitSelect = label(t("settings.preload.unitLabel"));
 
-        yield* scene
-          .expect(role("status"))
-          .toHaveText(t("settings.preload.tracksMany", { count: "3" }));
+        yield* scene.expect(role("status")).toHaveText(
+          t("settings.preload.combined", {
+            tracks: t("settings.preload.tracksCountMany", { count: "3" }),
+            minutes: t("settings.preload.minutesCountMany", { count: "5" }),
+          }),
+        );
+        yield* scene.expect(label(t("settings.preload.tracksLabel"))).toHaveValue("3");
+        yield* scene.expect(label(t("settings.preload.minutesLabel"))).toHaveValue("5");
 
-        yield* scene.select(unitSelect, "minutes");
-        expect(spy).toHaveBeenCalledWith({ unit: "minutes", value: 3 });
+        const tracksInput = scene.root.querySelector("#preload-tracks");
+        const minutesInput = scene.root.querySelector("#preload-minutes");
+        expect(tracksInput).toBeInstanceOf(HTMLInputElement);
+        expect(minutesInput).toBeInstanceOf(HTMLInputElement);
+        if (
+          !(tracksInput instanceof HTMLInputElement) ||
+          !(minutesInput instanceof HTMLInputElement)
+        ) {
+          return;
+        }
+
+        yield* scene.run(
+          Effect.sync(() => {
+            tracksInput.value = "2";
+            tracksInput.dispatchEvent(new Event("input", { bubbles: true }));
+          }),
+        );
+        expect(spy).toHaveBeenCalledWith({ tracks: 2, minutes: 5 });
+
+        yield* scene.run(
+          Effect.sync(() => {
+            minutesInput.value = "0";
+            minutesInput.dispatchEvent(new Event("input", { bubbles: true }));
+          }),
+        );
+        expect(spy).toHaveBeenCalledWith({ tracks: 3, minutes: 0 });
       }),
     ).pipe(Effect.provide(TestClock.layer())),
   );

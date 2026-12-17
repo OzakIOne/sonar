@@ -13,7 +13,7 @@ Ticket du lot P1 de l'[issue #1](https://github.com/OzakIOne/sonar/issues/1). Le
 
 - Aucune notification n'est envoyée au rechargement sur une file restaurée en pause, lors d'une pause/reprise de la même piste, d'un déplacement dans la piste ou d'une répétition de la même piste.
 - Si la permission du navigateur est révoquée ultérieurement, aucune notification n'est envoyée et les réglages affichent l'état refusé.
-- Si l'API `Notification` est absente ou si le stockage local est indisponible, l'application reste fonctionnelle sans erreur ; le bouton d'activation est désactivé quand l'API est absente ou refusée.
+- Si l'API `Notification` est absente ou si le stockage local est indisponible, l'application reste fonctionnelle sans erreur ; l'interrupteur est désactivé quand l'API est absente ou refusée.
 
 ## Hors périmètre
 

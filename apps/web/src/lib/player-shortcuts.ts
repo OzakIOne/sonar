@@ -68,6 +68,14 @@ export type ShortcutOverrides = typeof Overrides.Type;
 export const playerChord = (overrides: ShortcutOverrides, action: PlayerShortcutAction) =>
   overrides[action] === undefined ? defaults[action] : overrides[action];
 
+export const isDefaultPlayerShortcut = (
+  overrides: ShortcutOverrides,
+  action: PlayerShortcutAction,
+): boolean => {
+  const chord = playerChord(overrides, action);
+  return chord !== null && sameChord(chord, defaults[action]);
+};
+
 const conflictOf = (options: {
   readonly overrides: ShortcutOverrides;
   readonly action: PlayerShortcutAction;
@@ -139,6 +147,20 @@ export const reloadPlayerShortcutsFromStorage = (): void => {
 export const restorePlayerShortcuts = (): void => save({});
 export const disablePlayerShortcut = (action: PlayerShortcutAction): void =>
   save({ ...currentOverrides(), [action]: null });
+
+type EnableResult =
+  | { readonly kind: "enabled" }
+  | { readonly kind: "conflict"; readonly action: PlayerShortcutAction };
+
+export const enablePlayerShortcut = (action: PlayerShortcutAction): EnableResult => {
+  const overrides = currentOverrides();
+  const conflict = conflictOf({ overrides, action, chord: defaults[action] });
+  if (conflict !== undefined) return { kind: "conflict", action: conflict };
+  const next = { ...overrides };
+  delete next[action];
+  save(next);
+  return { kind: "enabled" };
+};
 
 export const ShortcutPress = Schema.Struct({
   key: Schema.String,

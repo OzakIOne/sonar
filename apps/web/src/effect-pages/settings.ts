@@ -13,7 +13,7 @@ import { api } from "../lib/client.ts";
 import { session, signOut } from "../lib/session.ts";
 import { hasAnySetting, visibleSettingsItems } from "../lib/settings-search.ts";
 import { showToast } from "../lib/toast.ts";
-import { LoadError, PageHead, SkeletonRows, SvgIcon, ui } from "./page-kit.ts";
+import { LoadError, PageHead, SkeletonRows, SvgIcon, ToggleSwitch, ui } from "./page-kit.ts";
 import { PluginSlot } from "./plugin-slots.ts";
 import { ScrobblingSettingsQuery, decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
 import { SettingsAppearance } from "./settings-appearance.ts";
@@ -713,33 +713,22 @@ export const SettingsPage = component(() =>
                                 { class: `title ${styles.titleCol}` },
                                 h.span(t("settings.scrobbling.toggle")),
                                 h.small({ class: ui.muted }, t("settings.scrobbling.toggleHint")),
-                              ),
-                              h.div(
-                                { class: ui.row },
-                                h.span(
-                                  {
-                                    class: `chip ${ui.badge}`,
-                                    "data-kind": current.enabled === true ? "gen" : "ctx",
-                                  },
+                                h.small({ class: ui.muted, role: "status" }, () =>
                                   current.enabled === true
                                     ? t("settings.scrobbling.on")
                                     : t("settings.scrobbling.off"),
                                 ),
-                                h.button(
-                                  {
-                                    class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
-                                    type: "button",
-                                    disabled: savingScrobbling,
-                                    onClick: () =>
-                                      scrobbling.send.ToggleEnabled({
-                                        nextEnabled: !current.enabled,
-                                      }),
-                                  },
+                              ),
+                              ToggleSwitch({
+                                checked: () => current.enabled === true,
+                                label: () =>
                                   current.enabled === true
                                     ? t("settings.scrobbling.disable")
                                     : t("settings.scrobbling.enable"),
-                                ),
-                              ),
+                                disabled: savingScrobbling,
+                                onChange: (next) =>
+                                  scrobbling.send.ToggleEnabled({ nextEnabled: next }),
+                              }),
                             ),
                             h.div(
                               { class: `row ${ui.rowBetween}` },

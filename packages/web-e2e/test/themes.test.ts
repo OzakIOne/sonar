@@ -95,7 +95,7 @@ test("bascule de thème intégré persistée après rechargement + thème et enc
       .click(
         Locator.inside(
           Locator.className("theme-ui-plugin-list"),
-          HtmlLocator.role("button", { name: "Désactiver" }),
+          HtmlLocator.role("switch", { name: "Désactiver" }),
         ),
       ),
   );

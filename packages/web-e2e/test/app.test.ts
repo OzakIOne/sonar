@@ -62,7 +62,9 @@ test("bibliothèque, recherche et lecture", async () => {
     ),
   );
 
-  await Effect.runPromise(app.play().type(HtmlLocator.role("searchbox"), "nuit"));
+  await Effect.runPromise(
+    app.play().type(HtmlLocator.role("searchbox", { name: "Recherche" }), "nuit"),
+  );
   await app.waitFor(() =>
     Effect.runPromise(app.play().expect(Locator.text("2 morceaux")).toExist()),
   );
@@ -395,7 +397,7 @@ test("la déconnexion revient à la connexion sans données de session", async (
 
 test("la bibliothèque garde le focus et l'URL quand on tape une recherche", async () => {
   await app.goto("/library");
-  const search = HtmlLocator.role("searchbox");
+  const search = HtmlLocator.role("searchbox", { name: "Recherche" });
   await app.waitFor(() => Effect.runPromise(app.play().expect(search).toExist()));
   await Effect.runPromise(
     Effect.gen(function* () {

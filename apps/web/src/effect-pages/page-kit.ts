@@ -227,6 +227,48 @@ export const ui = {
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   }),
+  switch: css.class({
+    position: "relative",
+    display: "inline-flex",
+    alignItems: "center",
+    width: "44px",
+    height: "26px",
+    padding: "3px",
+    borderRadius: "full",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "borderStrong",
+    backgroundColor: "surface3",
+    cursor: "pointer",
+    flexShrink: 0,
+    transitionProperty: "background-color, border-color",
+    transitionDuration: "160ms",
+    transitionTimingFunction: "ease",
+    _hover: { borderColor: "fgMuted" },
+    _disabled: { opacity: 0.5, cursor: "not-allowed" },
+    reducedMotion: { transitionDuration: "0ms" },
+  }),
+  switchOn: css.class({
+    backgroundColor: "success",
+    borderColor: "success",
+    _hover: { backgroundColor: "success", borderColor: "success", opacity: 0.9 },
+  }),
+  switchThumb: css.class({
+    display: "block",
+    width: "18px",
+    height: "18px",
+    borderRadius: "full",
+    backgroundColor: "fg",
+    boxShadow: "s1",
+    transitionProperty: "transform, background-color",
+    transitionDuration: "180ms",
+    transitionTimingFunction: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+    reducedMotion: { transitionDuration: "0ms" },
+  }),
+  switchThumbOn: css.class({
+    transform: "translateX(18px)",
+    backgroundColor: "surface1",
+  }),
   emptyState: css.class({
     display: "flex",
     flexDirection: "column",
@@ -430,6 +472,35 @@ export const LoadMoreButton = (options: {
           ? t("library.loading")
           : t("library.loadMore", { loaded: options.loaded(), total: options.total() }),
     ),
+  );
+
+export const ToggleSwitch = (options: {
+  readonly checked: () => boolean;
+  readonly label: () => string;
+  readonly describedBy?: string | undefined;
+  readonly disabled?: (() => boolean) | undefined;
+  readonly onChange: (checked: boolean) => void;
+}) =>
+  h.button(
+    {
+      type: "button",
+      role: "switch",
+      class: [
+        `ui-switch ${ui.switch}`,
+        () => (options.checked() ? `ui-switch-on ${ui.switchOn}` : undefined),
+      ],
+      ...(options.disabled === undefined ? {} : { disabled: options.disabled }),
+      "aria-checked": () => (options.checked() ? "true" : "false"),
+      "aria-label": options.label,
+      "aria-describedby": options.describedBy,
+      onClick: () => options.onChange(!options.checked()),
+    },
+    h.span({
+      class: [
+        `ui-switch-thumb ${ui.switchThumb}`,
+        () => (options.checked() ? `ui-switch-thumb-on ${ui.switchThumbOn}` : undefined),
+      ],
+    }),
   );
 
 export const SvgIcon = (paths: ReadonlyArray<string>, filled = false) =>

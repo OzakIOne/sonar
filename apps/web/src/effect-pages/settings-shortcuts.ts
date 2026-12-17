@@ -9,14 +9,16 @@ import {
   PlayerShortcutAction,
   assignPlayerShortcut,
   disablePlayerShortcut,
+  enablePlayerShortcut,
   keepsBrowserDefault,
+  isDefaultPlayerShortcut,
   playerChord,
   playerShortcutLabel,
   playerShortcutPreferences,
   restorePlayerShortcuts,
   shortcutCaps,
 } from "../lib/player-shortcuts.ts";
-import { ui } from "./page-kit.ts";
+import { ToggleSwitch, ui } from "./page-kit.ts";
 
 const t = createTranslator("fr");
 const editId = (action: PlayerShortcutAction) => `shortcut-edit-${action}`;
@@ -111,6 +113,18 @@ export const SettingsShortcuts = component(() =>
     );
     const capture = yield* useMachine(captureMachine);
 
+    const restoreDefault = (action: PlayerShortcutAction) => {
+      capture.send.Clear();
+      const result = enablePlayerShortcut(action);
+      if (result.kind === "conflict") {
+        capture.send.Edit({ action });
+        capture.send.Reject({ action, issue: result });
+        queueMicrotask(() => focusById(captureId));
+        return;
+      }
+      focusById(editId(action));
+    };
+
     return h.section(
       {
         class: `panel settings-subpanel ${ui.card} ${ui.stack}`,
@@ -154,20 +168,35 @@ export const SettingsShortcuts = component(() =>
                   },
                   t("settings.shortcuts.edit"),
                 ),
-                h.button(
-                  {
-                    class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
-                    type: "button",
-                    "aria-label": t("settings.shortcuts.disableAction", { action: label }),
-                    disabled: () => chord() === null,
-                    onClick: () => {
-                      capture.send.Clear();
-                      disablePlayerShortcut(action);
-                      focusById(editId(action));
-                    },
+                Show({
+                  when: () => chord() !== null && !isDefaultPlayerShortcut(overrides(), action),
+                  children: () =>
+                    h.button(
+                      {
+                        class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                        type: "button",
+                        "aria-label": t("settings.shortcuts.resetAction", { action: label }),
+                        onClick: () => restoreDefault(action),
+                      },
+                      t("settings.shortcuts.reset"),
+                    ),
+                }),
+                ToggleSwitch({
+                  checked: () => chord() !== null,
+                  label: () =>
+                    chord() !== null
+                      ? t("settings.shortcuts.disableAction", { action: label })
+                      : t("settings.shortcuts.enableAction", { action: label }),
+                  onChange: (enabled) => {
+                    if (enabled) {
+                      restoreDefault(action);
+                      return;
+                    }
+                    capture.send.Clear();
+                    disablePlayerShortcut(action);
+                    focusById(editId(action));
                   },
-                  t("settings.shortcuts.disable"),
-                ),
+                }),
               ),
             ),
             Show({

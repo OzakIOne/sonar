@@ -207,7 +207,11 @@ const write = (update: (state: PlayerState) => PlayerState, offlineUrl?: string)
 let lastPreloadSignature = "";
 
 const syncPreloadWindow = (state: PlayerState): void => {
-  if (offlinePlaybackLocked() || state.preloadAhead.value <= 0 || state.queue.length === 0) {
+  if (
+    offlinePlaybackLocked() ||
+    (state.preloadAhead.tracks <= 0 && state.preloadAhead.minutes <= 0) ||
+    state.queue.length === 0
+  ) {
     if (lastPreloadSignature !== "") {
       lastPreloadSignature = "";
       void preload.ensure([]);
@@ -1830,6 +1834,10 @@ export const setEqualizerBand = (index: number, gainDb: number): void => {
 
 export const applyEqualizerPreset = (preset: BuiltinEqualizerPreset): void => {
   updateEqualizer({ ...read().equalizer, bands: [...EQUALIZER_PRESETS[preset]] });
+};
+
+export const setEqualizerBands = (bands: ReadonlyArray<number>): void => {
+  updateEqualizer({ ...read().equalizer, bands: normalizeEqualizerBands(bands) });
 };
 
 export const resetEqualizer = (): void => {

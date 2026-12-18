@@ -11,8 +11,8 @@
     "rip": "node src/cli.ts"
   },
   "dependencies": {
-    "@effect/sql-sqlite-node": "4.2.0",
+    "@effect/sql-sqlite-node": "4.2.1",
     "@sonar/contract": "workspace:*",
-    "effect": "4.2.0"
+    "effect": "4.2.1"
   }
 }

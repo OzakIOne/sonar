@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@sigil/style": "workspace:*",
-    "yumcss": "0.2.1"
+    "yumcss": "0.2.2"
   },
   "sideEffects": false,
   "peerDependencies": {

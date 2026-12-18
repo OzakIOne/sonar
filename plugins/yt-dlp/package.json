@@ -7,6 +7,6 @@
     "typecheck": "effect-tsgo tsrs --noEmit -p ../tsconfig.json"
   },
   "dependencies": {
-    "effect": "4.2.0"
+    "effect": "4.2.1"
   }
 }

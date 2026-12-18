@@ -14,10 +14,10 @@
     "@sigil/kit": "workspace:*",
     "@sigil/style": "workspace:*",
     "sigil": "workspace:*",
-    "yumcss": "0.2.1"
+    "yumcss": "0.2.2"
   },
   "peerDependencies": {
-    "effect": "4.2.0"
+    "effect": "4.2.1"
   },
   "sideEffects": false,
   "publishConfig": {

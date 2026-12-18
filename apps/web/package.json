@@ -14,20 +14,20 @@
     "typecheck": "effect-tsgo tsrs --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@effect/platform-browser": "4.2.0",
+    "@effect/platform-browser": "4.2.1",
     "@sigil/devtools": "workspace:*",
     "@sigil/kit": "workspace:*",
     "@sigil/style": "workspace:*",
     "@sonar/api-client": "workspace:*",
     "@sonar/i18n": "workspace:*",
-    "effect": "4.2.0",
+    "effect": "4.2.1",
     "sigil": "workspace:*"
   },
   "devDependencies": {
-    "@effect/platform-node": "4.2.0",
+    "@effect/platform-node": "4.2.1",
     "@sigil/vite": "workspace:*",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "happy-dom": "21.0.4",
-    "vite": "8.3.8"
+    "vite": "8.4.4"
   }
 }

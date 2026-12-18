@@ -330,6 +330,9 @@ describe("remote search", () => {
     expect(deezer.calls).toHaveLength(1);
     await get(app, "q=daft&provider=deezer&types=artist&limit=3");
     expect(deezer.calls).toHaveLength(2);
+    await get(app, "q=%21%21%21&provider=deezer&types=artist");
+    await get(app, "q=%3F%3F%3F&provider=deezer&types=artist");
+    expect(deezer.calls).toHaveLength(4);
   });
 
   test("answers 503 provider_disabled for a provider left out of the configuration", async () => {

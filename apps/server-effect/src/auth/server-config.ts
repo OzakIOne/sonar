@@ -88,6 +88,12 @@ const parsePublicOrigin = (raw: string): Option.Option<string> => {
   return isBareOrigin ? Option.some(url.origin) : Option.none();
 };
 
+const parseSearchProviders = (raw: string): ReadonlyArray<string> =>
+  raw
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+
 const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
   Effect.gen(function* () {
     const nodeEnv = yield* Config.String("NODE_ENV").pipe(Config.withDefault("development"));
@@ -236,12 +242,11 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
       lidarrMetadataProfileId: yield* Config.Int("SONAR_LIDARR_METADATA_PROFILE_ID").pipe(
         Config.withDefault(0),
       ),
-      searchProviders: (yield* Config.String("SONAR_SEARCH_PROVIDERS").pipe(
-        Config.withDefault("deezer,musicbrainz"),
-      ))
-        .split(",")
-        .map((entry) => entry.trim())
-        .filter((entry) => entry.length > 0),
+      searchProviders: parseSearchProviders(
+        yield* Config.String("SONAR_SEARCH_PROVIDERS").pipe(
+          Config.withDefault("deezer,musicbrainz"),
+        ),
+      ),
       deezerApiUrl: (yield* Config.String("SONAR_DEEZER_API_URL").pipe(
         Config.withDefault("https://api.deezer.com"),
       )).replace(/\/+$/, ""),
@@ -307,8 +312,13 @@ export const loadServerConfig = (
       (entry): entry is [string, string] => entry[1] !== undefined,
     ),
   );
+  const explicitProviders = env["SONAR_SEARCH_PROVIDERS"];
+  const searchOverride =
+    explicitProviders === undefined
+      ? {}
+      : { searchProviders: parseSearchProviders(explicitProviders) };
   return Effect.provideService(
-    loadFromProvider(overrides),
+    loadFromProvider({ ...searchOverride, ...overrides }),
     ConfigProvider.ConfigProvider,
     ConfigProvider.fromEnv({ env }),
   );

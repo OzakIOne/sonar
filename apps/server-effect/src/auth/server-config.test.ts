@@ -106,3 +106,21 @@ describe("server config max body bytes", () => {
     }
   });
 });
+
+describe("server config search providers", () => {
+  test("queries Deezer and MusicBrainz by default", async () => {
+    vi.stubEnv("SONAR_SEARCH_PROVIDERS", undefined);
+    const config = await Effect.runPromise(loadServerConfig());
+    expect(config.searchProviders).toEqual(["deezer", "musicbrainz"]);
+  });
+
+  test("an empty value turns every third-party search off", async () => {
+    vi.stubEnv("SONAR_SEARCH_PROVIDERS", "");
+    expect((await Effect.runPromise(loadServerConfig())).searchProviders).toEqual([]);
+  });
+
+  test("keeps only the listed providers", async () => {
+    vi.stubEnv("SONAR_SEARCH_PROVIDERS", " musicbrainz , ");
+    expect((await Effect.runPromise(loadServerConfig())).searchProviders).toEqual(["musicbrainz"]);
+  });
+});

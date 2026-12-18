@@ -115,9 +115,15 @@ export const deezerProvider = (input: { readonly apiUrl: string }): SearchProvid
     search: (search) =>
       Effect.all(
         {
-          tracks: wants(search.types, "track") ? tracks(search) : Effect.succeed([]),
-          albums: wants(search.types, "album") ? albums(search) : Effect.succeed([]),
-          artists: wants(search.types, "artist") ? artists(search) : Effect.succeed([]),
+          tracks: wants({ types: search.types, type: "track" })
+            ? tracks(search)
+            : Effect.succeed([]),
+          albums: wants({ types: search.types, type: "album" })
+            ? albums(search)
+            : Effect.succeed([]),
+          artists: wants({ types: search.types, type: "artist" })
+            ? artists(search)
+            : Effect.succeed([]),
         },
         { concurrency: "unbounded" },
       ),

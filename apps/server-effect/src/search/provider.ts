@@ -88,5 +88,7 @@ export const fetchJson = <S extends Schema.Top>(input: {
     );
   });
 
-export const wants = (types: ReadonlyArray<RemoteSearchType>, type: RemoteSearchType): boolean =>
-  types.length === 0 || types.includes(type);
+export const wants = (input: {
+  readonly types: ReadonlyArray<RemoteSearchType>;
+  readonly type: RemoteSearchType;
+}): boolean => input.types.length === 0 || input.types.includes(input.type);

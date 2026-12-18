@@ -2,7 +2,6 @@ import { Clock, Context, Effect, Layer, Ref } from "effect";
 import { lidarrConfigured } from "../acquisition/lidarr.ts";
 import { ServerConfig } from "../auth/server-config.ts";
 import { httpError, type HttpError } from "../http/problem.ts";
-import { foldText } from "../library/search.ts";
 import { ownedAlbumIds, ownedArtistIds, ownedTrackIds } from "../library/ownership.ts";
 import { PluginHost } from "../plugins/host.ts";
 import { deezerProvider } from "./deezer.ts";
@@ -28,7 +27,12 @@ interface RemoteQuery extends RemoteSearchInput {
 }
 
 const cacheKey = (query: RemoteQuery): string =>
-  JSON.stringify([query.provider, foldText(query.query), [...query.types].sort(), query.limit]);
+  JSON.stringify([
+    query.provider,
+    query.query.trim().replace(/\s+/g, " ").toLowerCase(),
+    [...query.types].sort(),
+    query.limit,
+  ]);
 
 const keepFresh = (input: {
   readonly cache: ReadonlyMap<string, CacheEntry>;

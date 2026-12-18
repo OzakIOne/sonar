@@ -1,0 +1,19 @@
+id: server-sql-stays-in-data-layer
+language: TypeScript
+message: SQL text belongs in apps/server-effect/src/repositories/ (or db/ for migrations, library/ for the read model and query compiler). Call a repository function from here instead.
+severity: error
+files:
+  - "apps/server-effect/src/**/*.ts"
+ignores:
+  - "apps/server-effect/src/repositories/**"
+  - "apps/server-effect/src/db/**"
+  - "apps/server-effect/src/library/**"
+  - "apps/server-effect/src/**/*.test.ts"
+  - "apps/server-effect/src/testing.ts"
+  - "apps/server-effect/src/**/test/**"
+  - "apps/server-effect/src/**/*test-helpers.ts"
+rule:
+  any:
+    - kind: call_expression
+      regex: "^(yield\\*\\s*)?sql\\s*(<[^`]*>)?\\s*`"
+    - pattern: sql.unsafe($$$ARGS)

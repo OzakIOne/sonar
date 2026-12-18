@@ -137,3 +137,47 @@ export const listImports = (input: {
       offset: input.offset,
     };
   });
+
+const candidateLimit = 2;
+
+export const trackIdsByIsrc = (isrc: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ id: string }>`
+      SELECT id FROM tracks WHERE isrc = ${isrc} LIMIT ${candidateLimit}`;
+    return rows.map((row) => row.id);
+  });
+
+export const trackIdsByTitleAndArtist = (input: {
+  readonly title: string;
+  readonly artist: string;
+}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ id: string }>`
+      SELECT t.id FROM tracks t
+      WHERE t.title = ${input.title} COLLATE NOCASE
+        AND EXISTS (
+          SELECT 1 FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
+          WHERE ta.track_id = t.id AND a.name = ${input.artist} COLLATE NOCASE
+        )
+      LIMIT ${candidateLimit}`;
+    return rows.map((row) => row.id);
+  });
+
+export const customTagIdBySlug = (slug: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ id: string }>`
+      SELECT t.id FROM tags t JOIN facets f ON f.id = t.facet_id
+      WHERE f.key = 'custom' AND t.slug = ${slug}`;
+    return Option.fromUndefinedOr(rows[0]?.id);
+  });
+
+export const assertImportTag = (input: { readonly trackId: string; readonly tagId: string }) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      INSERT OR IGNORE INTO track_tags (track_id, tag_id, source, confidence, created_at, updated_at)
+      VALUES (${input.trackId}, ${input.tagId}, 'import', 1, ${nowIso()}, ${nowIso()})`;
+  });

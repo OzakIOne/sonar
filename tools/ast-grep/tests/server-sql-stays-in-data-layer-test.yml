@@ -1,0 +1,13 @@
+id: server-sql-stays-in-data-layer
+valid:
+  - |
+    const ids = yield* imports.trackIdsByIsrc(isrc);
+  - |
+    yield* sql.withTransaction(program);
+invalid:
+  - |
+    yield* sql`DELETE FROM tracks`;
+  - |
+    const rows = yield* sql<{ id: string }>`SELECT id FROM tracks`;
+  - |
+    yield* sql.unsafe("SELECT 1");

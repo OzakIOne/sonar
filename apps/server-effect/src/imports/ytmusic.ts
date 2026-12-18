@@ -1,8 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { Effect, Option, Schema } from "effect";
-import { SqlClient } from "effect/sql";
 import { httpError } from "../http/problem.ts";
-import { nowIso } from "../ids.ts";
 import * as imports from "../repositories/imports.ts";
 import { createPlaylist } from "../repositories/playlists.ts";
 import { createTag } from "../repositories/tags.ts";
@@ -62,31 +60,27 @@ const parseDocument = (text: string) =>
     return playlists;
   });
 
+type Resolution =
+  | { readonly kind: "found"; readonly id: string }
+  | { readonly kind: "ambiguous" }
+  | { readonly kind: "missing" };
+
+const resolutionOf = (candidates: ReadonlyArray<string>): Resolution => {
+  const [first] = candidates;
+  if (first === undefined) return { kind: "missing" };
+  if (candidates.length > 1) return { kind: "ambiguous" };
+  return { kind: "found", id: first };
+};
+
 const findResolved = (track: ExportTrack) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
     if (track.isrc !== null && track.isrc !== undefined) {
-      const byIsrc = yield* sql<{ id: string }>`
-        SELECT id FROM tracks WHERE isrc = ${track.isrc} LIMIT 2`;
-      const [first] = byIsrc;
-      if (byIsrc.length === 1 && first !== undefined)
-        return { kind: "found" as const, id: first.id };
-      if (byIsrc.length > 1) return { kind: "ambiguous" as const };
+      const byIsrc = resolutionOf(yield* imports.trackIdsByIsrc(track.isrc));
+      if (byIsrc.kind !== "missing") return byIsrc;
     }
-    const byTitleArtist = yield* sql<{ id: string }>`
-      SELECT t.id FROM tracks t
-      WHERE t.title = ${track.title} COLLATE NOCASE
-        AND EXISTS (
-          SELECT 1 FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
-          WHERE ta.track_id = t.id AND a.name = ${track.artist} COLLATE NOCASE
-        )
-      LIMIT 2`;
-    const [first] = byTitleArtist;
-    if (byTitleArtist.length === 1 && first !== undefined) {
-      return { kind: "found" as const, id: first.id };
-    }
-    if (byTitleArtist.length > 1) return { kind: "ambiguous" as const };
-    return { kind: "missing" as const };
+    return resolutionOf(
+      yield* imports.trackIdsByTitleAndArtist({ title: track.title, artist: track.artist }),
+    );
   });
 
 const slugify = (value: string): string =>
@@ -100,11 +94,8 @@ const slugify = (value: string): string =>
 
 const findOrCreateCustomTag = (input: { readonly slug: string; readonly name: string }) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<{ id: string }>`
-      SELECT t.id FROM tags t JOIN facets f ON f.id = t.facet_id
-      WHERE f.key = 'custom' AND t.slug = ${input.slug}`;
-    if (rows[0] !== undefined) return rows[0].id;
+    const existing = yield* imports.customTagIdBySlug(input.slug);
+    if (Option.isSome(existing)) return existing.value;
     const created = yield* createTag({
       facet: "custom",
       slug: input.slug,
@@ -115,14 +106,6 @@ const findOrCreateCustomTag = (input: { readonly slug: string; readonly name: st
       aliases: [],
     });
     return created.id;
-  });
-
-const assertImportTag = (trackId: string, tagId: string) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    yield* sql`
-      INSERT OR IGNORE INTO track_tags (track_id, tag_id, source, confidence, created_at, updated_at)
-      VALUES (${trackId}, ${tagId}, 'import', 1, ${nowIso()}, ${nowIso()})`;
   });
 
 export const runYtmusicImport = (input: {
@@ -173,7 +156,7 @@ export const runYtmusicImport = (input: {
           }
           resolvedCount += 1;
           if (!resolvedIds.includes(resolution.id)) resolvedIds.push(resolution.id);
-          yield* assertImportTag(resolution.id, legacyTag);
+          yield* imports.assertImportTag({ trackId: resolution.id, tagId: legacyTag });
         }
 
         const playlistTag = yield* findOrCreateCustomTag({
@@ -181,7 +164,7 @@ export const runYtmusicImport = (input: {
           name: `Legacy playlist: ${playlist.name}`,
         });
         for (const trackId of resolvedIds) {
-          yield* assertImportTag(trackId, playlistTag);
+          yield* imports.assertImportTag({ trackId, tagId: playlistTag });
         }
 
         yield* createPlaylist({

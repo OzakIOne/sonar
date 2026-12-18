@@ -1298,48 +1298,48 @@ export const PlayerBar = component((props: PlayerBarProps) =>
                 const current = snap();
                 return `${countLabel({ count: Math.max(0, current.queueLength - current.currentIndex), noun: "tracks" })} · ${formatTotalDuration(current.queueRemainingMs / 1000)}`;
               }),
-              () =>
-                snap().upNext.length === 0
-                  ? h.p({ class: "player-panel-empty" }, t("queue.empty"))
-                  : h.ol(
-                      { class: `player-panel-list` },
-                      For({
-                        each: () => snap().upNext,
-                        key: (entry) => `${entry.trackId}:${entry.position}`,
-                        children: (entry) =>
-                          h.li(
-                            { class: `player-panel-row` },
-                            h.button(
-                              {
-                                type: "button",
-                                class: `player-panel-title`,
-                                "aria-label": t("player.skipTo", { title: entry.title }),
-                                onClick: () => {
-                                  uiState.send.ClosePanel();
-                                  jumpTo(entry.position);
-                                },
+              Show({
+                when: () => snap().upNext.length > 0,
+                fallback: h.p({ class: "player-panel-empty" }, t("queue.empty")),
+                children: () =>
+                  h.ol(
+                    { class: `player-panel-list` },
+                    For({
+                      each: () => snap().upNext,
+                      key: (entry) => `${entry.trackId}:${entry.position}`,
+                      children: (entry) =>
+                        h.li(
+                          { class: `player-panel-row` },
+                          h.button(
+                            {
+                              type: "button",
+                              class: `player-panel-title`,
+                              "aria-label": t("player.skipTo", { title: entry.title }),
+                              onClick: () => {
+                                uiState.send.ClosePanel();
+                                jumpTo(entry.position);
                               },
-                              h.span(entry.title),
-                              h.small(entry.artists),
-                            ),
-                            h.span(
-                              { class: "player-panel-time" },
-                              formatDuration(entry.durationMs / 1000),
-                            ),
-                            h.button(
-                              {
-                                type: "button",
-                                class: `player-panel-remove`,
-                                "aria-label": t("player.removeFromQueue", { title: entry.title }),
-                                onClick: () => {
-                                  removeAt(entry.position);
-                                },
-                              },
-                              SvgIcon(closeIcon),
-                            ),
+                            },
+                            h.span(entry.title),
+                            h.small(entry.artists),
                           ),
-                      }),
-                    ),
+                          h.span(
+                            { class: "player-panel-time" },
+                            formatDuration(entry.durationMs / 1000),
+                          ),
+                          h.button(
+                            {
+                              type: "button",
+                              class: `player-panel-remove`,
+                              "aria-label": t("player.removeFromQueue", { title: entry.title }),
+                              onClick: () => removeAt(entry.position),
+                            },
+                            SvgIcon(closeIcon),
+                          ),
+                        ),
+                    }),
+                  ),
+              }),
               h.a({ class: "player-panel-link", href: queueRoute.href() }, t("player.fullQueue")),
             ),
         }),

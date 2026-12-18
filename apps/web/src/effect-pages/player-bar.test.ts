@@ -6,7 +6,7 @@ import { Outlet, Route, Router } from "sigil/router";
 import { Scene, role, text } from "sigil/test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { rootRoute } from "../app-route.ts";
-import { clearQueue, playQueue, player, setVolume, setVolumeBoost } from "../lib/player.ts";
+import { clearQueue, playQueue, player, seekTo, setVolume, setVolumeBoost } from "../lib/player.ts";
 import { hasInteractiveFocus } from "../lib/shortcuts.ts";
 import { toastsLayer } from "../lib/toast.ts";
 import { PlayerBar } from "./player-bar.ts";
@@ -150,6 +150,23 @@ test("player bar: queue panel removes a row and jumps to one", async () => {
       yield* scene.click(role("button", { name: "Lire Deuxième" }));
       expect(player.current()?.id).toBe("t2");
       yield* scene.expect(role("dialog", { name: "À suivre" })).toBeAbsent;
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
+  );
+});
+
+test("player bar: queue panel keeps its list and scroll while the track plays", async () => {
+  playQueue({ tracks: [trackOne, trackTwo, trackThree], start: 0 });
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(PlayerBar({}), {
+        layers: [QueryClient.layer, toastsLayer, testRouterLayer],
+      });
+      yield* scene.click(role("button", { name: /File d'attente/ }));
+      const list = scene.root.querySelector(".player-panel-list");
+      yield* scene.run(Effect.sync(() => seekTo(42)));
+      yield* scene.run(Effect.sync(() => seekTo(43)));
+      expect(player.state().position).toBe(43);
+      expect(scene.root.querySelector(".player-panel-list")).toBe(list);
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });

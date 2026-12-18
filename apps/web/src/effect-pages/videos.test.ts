@@ -4,7 +4,7 @@ import { TestClock } from "effect/testing";
 import { QueryClient } from "sigil/query";
 import { Outlet, Route, Router } from "sigil/router";
 import { Scene, role, text } from "sigil/test";
-import { afterEach, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { rootRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
 import { toastsLayer } from "../lib/toast.ts";
@@ -60,8 +60,14 @@ test("videos page lists clips, selects one and shows the player", async () => {
         yield* scene.expect(text("2 clips")).toBeVisible;
         yield* scene.expect(role("heading", { name: "Clip un" })).toBeVisible;
         yield* scene.expect(role("button", { name: "Lire le clip Clip deux" })).toBeVisible;
+        const current = () =>
+          [...scene.root.querySelectorAll('[aria-current="true"]')].map((item) =>
+            item.getAttribute("aria-label"),
+          );
+        expect(current()).toEqual(["Lire le clip Clip un"]);
         yield* scene.click(role("button", { name: "Lire le clip Clip deux" }));
         yield* scene.expect(role("heading", { name: "Clip deux" })).toBeVisible;
+        expect(current()).toEqual(["Lire le clip Clip deux"]);
       }),
     ).pipe(Effect.provide(TestClock.layer())),
   );

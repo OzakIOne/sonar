@@ -133,6 +133,8 @@ describe("CoverArt", () => {
           expect(scene.root.querySelector("img")).toBeNull();
           expect(scene.root.querySelector(".cover--generated")).not.toBeNull();
           expect(scene.root.querySelector('[data-initial="L"]')).not.toBeNull();
+          const generated = scene.root.querySelector(".cover--generated");
+          expect(generated?.classList.contains("false")).toBe(false);
         }),
       ).pipe(Effect.provide(TestClock.layer())),
     );

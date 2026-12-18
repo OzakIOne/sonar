@@ -195,10 +195,21 @@ test("queue: shift-click selects a range and Fin de file moves it as one block",
         }),
       );
       yield* scene.expect(text("3 pistes sélectionnées")).toBeVisible;
+      const bar = () => scene.root.querySelector(".queue-selection-bar");
+      const selectedTitles = () =>
+        [...scene.root.querySelectorAll('[aria-selected="true"]')].map((row) =>
+          row.getAttribute("data-queue-title"),
+        );
+      expect(bar()?.hasAttribute("data-selected")).toBe(true);
+      expect(selectedTitles()).toEqual(["Un", "Deux", "Trois"]);
 
       yield* scene.click(role("button", { name: "Fin de file" }));
       expect(orderIds()).toEqual(["t0", "t4", "t5", "t1", "t2", "t3"]);
       yield* scene.expect(text("3 pistes déplacées.")).toBeVisible;
+
+      yield* scene.click(role("button", { name: "Désélectionner" }));
+      expect(bar()?.hasAttribute("data-selected")).toBe(false);
+      expect(selectedTitles()).toEqual([]);
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });

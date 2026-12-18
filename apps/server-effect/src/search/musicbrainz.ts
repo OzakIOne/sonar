@@ -113,6 +113,7 @@ export const musicbrainzProvider = (input: {
           }).toString()}`,
           headers: { "user-agent": input.userAgent },
           schema: request.schema,
+          throttleRetry: { times: 2, delayMs: Math.max(input.intervalMs, 1) * 2 },
         }),
       );
 

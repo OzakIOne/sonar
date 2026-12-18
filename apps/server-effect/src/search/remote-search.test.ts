@@ -188,15 +188,17 @@ describe("remote search", () => {
   let deezer: FakeService;
   let musicbrainz: FakeService;
   let deezerBody: (path: string) => { readonly status: number; readonly body: string };
+  let musicbrainzBody: (path: string) => { readonly status: number; readonly body: string };
   const apps: Array<TestApp> = [];
 
   beforeEach(async () => {
     deezerBody = (path) => ({ status: 200, body: JSON.stringify(deezerPayloads[path] ?? {}) });
     deezer = await startFake((path) => deezerBody(path));
-    musicbrainz = await startFake((path) => ({
+    musicbrainzBody = (path) => ({
       status: 200,
       body: JSON.stringify(musicbrainzPayloads[path] ?? {}),
-    }));
+    });
+    musicbrainz = await startFake((path) => musicbrainzBody(path));
   });
 
   afterEach(async () => {
@@ -320,6 +322,28 @@ describe("remote search", () => {
     const response = await get(app, "q=homework&provider=musicbrainz");
     expect(response.status).toBe(200);
     expect(Date.now() - started).toBeGreaterThanOrEqual(300);
+  });
+
+  test("retries a MusicBrainz request it was throttled on", async () => {
+    const app = await open({});
+    const answer = musicbrainzBody;
+    const throttled = new Set<string>();
+    musicbrainzBody = (path) => {
+      if (throttled.has(path)) return answer(path);
+      throttled.add(path);
+      return { status: 503, body: "{}" };
+    };
+    const response = await get(app, "q=homework&provider=musicbrainz&types=album");
+    expect(response.status).toBe(200);
+    expect(musicbrainz.calls).toHaveLength(2);
+  });
+
+  test("gives up on MusicBrainz after repeated throttling", async () => {
+    const app = await open({});
+    musicbrainzBody = () => ({ status: 503, body: "{}" });
+    const response = await get(app, "q=homework&provider=musicbrainz&types=album");
+    expect(response.status).toBe(503);
+    expect(musicbrainz.calls).toHaveLength(3);
   });
 
   test("serves a repeated search from the cache", async () => {

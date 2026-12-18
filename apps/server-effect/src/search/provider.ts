@@ -61,22 +61,41 @@ export interface SearchProvider {
 export const providerUnavailable = (detail: string) =>
   httpError({ status: 503, code: "provider_unavailable", detail });
 
+interface ThrottleRetry {
+  readonly times: number;
+  readonly delayMs: number;
+}
+
+const THROTTLED_STATUSES: ReadonlyArray<number> = [429, 503];
+
 export const fetchJson = <S extends Schema.Top>(input: {
   readonly label: string;
   readonly url: string;
   readonly headers: Readonly<Record<string, string>>;
   readonly schema: S;
+  readonly throttleRetry?: ThrottleRetry;
 }): Effect.Effect<S["Type"], HttpError, S["DecodingServices"]> =>
   Effect.gen(function* () {
     const unreachable = () => providerUnavailable(`${input.label} is unreachable`);
-    const response = yield* Effect.tryPromise({
-      try: () =>
-        fetch(input.url, {
-          headers: { accept: "application/json", ...input.headers },
-          signal: AbortSignal.timeout(TIMEOUT_MS),
-        }),
-      catch: unreachable,
-    });
+    const request = (remaining: number): Effect.Effect<Response, HttpError> =>
+      Effect.gen(function* () {
+        const response = yield* Effect.tryPromise({
+          try: (signal) =>
+            fetch(input.url, {
+              headers: { accept: "application/json", ...input.headers },
+              signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]),
+            }),
+          catch: unreachable,
+        });
+        if (remaining === 0 || !THROTTLED_STATUSES.includes(response.status)) return response;
+        yield* Effect.tryPromise({
+          try: () => response.body?.cancel() ?? Promise.resolve(),
+          catch: unreachable,
+        });
+        yield* Effect.sleep(input.throttleRetry?.delayMs ?? 0);
+        return yield* request(remaining - 1);
+      });
+    const response = yield* request(input.throttleRetry?.times ?? 0);
     if (!response.ok) {
       return yield* Effect.fail(
         providerUnavailable(`${input.label} returned HTTP ${response.status}`),

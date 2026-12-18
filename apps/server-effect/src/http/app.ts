@@ -6,6 +6,8 @@ import { ServerConfig, serverConfigLayer, type ServerConfigShape } from "../auth
 import { databaseLayer } from "../db/database.ts";
 import { authRoutes } from "./auth-routes.ts";
 import { libraryRoutes } from "./library-routes.ts";
+import { remoteSearchRoute } from "./search-routes.ts";
+import { RemoteSearch } from "../search/remote-search.ts";
 import { mediaRoutes } from "./media-routes.ts";
 import { videoRoutes } from "./video-routes.ts";
 import { tagRoutes } from "./tag-routes.ts";
@@ -70,6 +72,7 @@ export interface AppOptions {
 const appLayer = Layer.mergeAll(
   authRoutes,
   libraryRoutes,
+  remoteSearchRoute,
   followRoutes,
   mediaRoutes,
   videoRoutes,
@@ -96,10 +99,16 @@ const appLayer = Layer.mergeAll(
 export const appServicesLayer = (options: AppOptions) => {
   const database = databaseLayer({ filename: options.filename });
   const secretOption = options.secret === undefined ? {} : { secret: options.secret };
+  const config = serverConfigLayer({
+    ...options.config,
+    databasePath: options.filename,
+    ...secretOption,
+  });
   return Layer.mergeAll(
     database,
     Layer.merge(SocialRooms.layer, TasteBlends.layer).pipe(Layer.provide(database)),
-    serverConfigLayer({ ...options.config, databasePath: options.filename, ...secretOption }),
+    config,
+    RemoteSearch.layer.pipe(Layer.provide(config)),
     NodeHttpPlatform.layer,
     NodeFileSystem.layer,
     NodeHttpClient.layerNodeHttp,

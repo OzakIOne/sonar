@@ -36,7 +36,7 @@ Je tape « daft punk » dans la barre de recherche et je valide. La page **Reche
 ## Erreurs et états
 
 - `q` absent ou vide : `422 invalid_body`. `provider` inconnu ou `types` inconnu : `422 invalid_body`. `limit` hors bornes : `422 invalid_limit`.
-- Fournisseur absent de `SONAR_SEARCH_PROVIDERS` : `503 provider_unavailable` ; le web affiche « Ce service est désactivé sur ce serveur. »
+- Fournisseur absent de `SONAR_SEARCH_PROVIDERS` : `503 provider_disabled` ; le web affiche « Ce service est désactivé sur ce serveur. »
 - Service injoignable, en erreur HTTP, hors délai (8 s) ou réponse indécodable : `503 provider_unavailable` ; le web affiche « Service indisponible pour le moment. »
 - Sans session : `401`.
 

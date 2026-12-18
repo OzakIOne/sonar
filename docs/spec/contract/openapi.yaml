@@ -916,6 +916,53 @@ paths:
         "422": { $ref: "#/components/responses/UnprocessableEntity" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/search/remote:
+    get:
+      tags: [Library]
+      operationId: searchRemote
+      summary: Search one third-party catalogue.
+      description: >
+        Queries one metadata service (Deezer or MusicBrainz) and marks each result
+        already in the library (`ownedId`) and how to acquire it (`acquisition`).
+        Results are cached for ten minutes per provider, query, types and limit.
+        A provider left out of `SONAR_SEARCH_PROVIDERS` answers `503` with
+        `code=provider_disabled`; an unreachable, failing, slow or undecodable
+        service answers `503` with `code=provider_unavailable`.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Free-text query sent to the provider.
+          schema: { type: string, minLength: 1 }
+        - name: provider
+          in: query
+          required: true
+          schema: { $ref: "#/components/schemas/SearchProviderName" }
+        - name: types
+          in: query
+          required: false
+          description: Types to search. Defaults to all three.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: { type: string, enum: ["track", "album", "artist"] }
+        - name: limit
+          in: query
+          required: false
+          description: Results per type, 1 to 50. Defaults to 10.
+          schema: { type: integer, minimum: 1, maximum: 50, default: 10 }
+      responses:
+        "200":
+          description: Provider results per type.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RemoteSearchResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+        "503": { $ref: "#/components/responses/ProviderUnavailable" }
   /api/v1/facets:
     get:
       tags: [Tags]
@@ -3576,7 +3623,9 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
     ProviderUnavailable:
-      description: The required provider is not configured or did not answer. `code=provider_unavailable`.
+      description: >
+        The required provider is not configured or did not answer (`code=provider_unavailable`),
+        or the server turned it off (`code=provider_disabled`).
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
@@ -5333,6 +5382,89 @@ components:
       properties:
         type: { type: string, enum: ["track", "album", "artist", "tag"] }
         id: { $ref: "#/components/schemas/Uuid" }
+    SearchProviderName:
+      type: string
+      description: Third-party catalogue searched by `GET /search/remote`.
+      enum: ["deezer", "musicbrainz"]
+    RemoteAcquisition:
+      type: object
+      description: >
+        How to acquire a remote result. `streamrip`: run the streamrip plugin's
+        `download` action with `urls: [reference]`. `lidarr`: create an
+        acquisition request with `provider=lidarr` and `providerId=reference`
+        (a MusicBrainz release-group id). Owner only.
+      required: [via, reference]
+      properties:
+        via: { type: string, enum: ["streamrip", "lidarr"] }
+        reference: { type: string }
+    RemoteTrack:
+      type: object
+      required: [provider, providerId, title, artists, album, durationMs, isrc, url, coverUrl, ownedId, acquisition]
+      properties:
+        provider: { $ref: "#/components/schemas/SearchProviderName" }
+        providerId: { type: string }
+        title: { type: string }
+        artists: { type: array, items: { type: string } }
+        album: { type: [string, "null"] }
+        durationMs: { type: [integer, "null"], minimum: 0 }
+        isrc: { type: [string, "null"] }
+        url: { type: string, description: Public page on the provider. }
+        coverUrl: { type: [string, "null"] }
+        ownedId:
+          description: Library track matched by ISRC, else by normalized title and main artist.
+          oneOf:
+            - { $ref: "#/components/schemas/Uuid" }
+            - { type: "null" }
+        acquisition:
+          oneOf:
+            - { $ref: "#/components/schemas/RemoteAcquisition" }
+            - { type: "null" }
+    RemoteAlbum:
+      type: object
+      required: [provider, providerId, title, artists, year, releaseType, trackCount, url, coverUrl, ownedId, acquisition]
+      properties:
+        provider: { $ref: "#/components/schemas/SearchProviderName" }
+        providerId: { type: string }
+        title: { type: string }
+        artists: { type: array, items: { type: string } }
+        year: { type: [integer, "null"] }
+        releaseType: { type: [string, "null"] }
+        trackCount: { type: [integer, "null"], minimum: 0 }
+        url: { type: string, description: Public page on the provider. }
+        coverUrl: { type: [string, "null"] }
+        ownedId:
+          description: Library album with the same normalized title and a shared artist.
+          oneOf:
+            - { $ref: "#/components/schemas/Uuid" }
+            - { type: "null" }
+        acquisition:
+          oneOf:
+            - { $ref: "#/components/schemas/RemoteAcquisition" }
+            - { type: "null" }
+    RemoteArtist:
+      type: object
+      required: [provider, providerId, name, disambiguation, url, imageUrl, ownedId]
+      properties:
+        provider: { $ref: "#/components/schemas/SearchProviderName" }
+        providerId: { type: string }
+        name: { type: string }
+        disambiguation: { type: [string, "null"] }
+        url: { type: string, description: Public page on the provider. }
+        imageUrl: { type: [string, "null"] }
+        ownedId:
+          description: Library artist with the same normalized name.
+          oneOf:
+            - { $ref: "#/components/schemas/Uuid" }
+            - { type: "null" }
+    RemoteSearchResponse:
+      type: object
+      required: [query, provider, tracks, albums, artists]
+      properties:
+        query: { type: string }
+        provider: { $ref: "#/components/schemas/SearchProviderName" }
+        tracks: { type: array, items: { $ref: "#/components/schemas/RemoteTrack" } }
+        albums: { type: array, items: { $ref: "#/components/schemas/RemoteAlbum" } }
+        artists: { type: array, items: { $ref: "#/components/schemas/RemoteArtist" } }
     QueryRequest:
       type: object
       description: >

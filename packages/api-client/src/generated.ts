@@ -599,6 +599,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/search/remote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search one third-party catalogue.
+         * @description Queries one metadata service (Deezer or MusicBrainz) and marks each result already in the library (`ownedId`) and how to acquire it (`acquisition`). Results are cached for ten minutes per provider, query, types and limit. A provider left out of `SONAR_SEARCH_PROVIDERS` answers `503` with `code=provider_disabled`; an unreachable, failing, slow or undecodable service answers `503` with `code=provider_unavailable`.
+         */
+        get: operations["searchRemote"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/facets": {
         parameters: {
             query?: never;
@@ -2920,6 +2940,65 @@ export interface components {
             type: "track" | "album" | "artist" | "tag";
             id: components["schemas"]["Uuid"];
         };
+        /**
+         * @description Third-party catalogue searched by `GET /search/remote`.
+         * @enum {string}
+         */
+        SearchProviderName: "deezer" | "musicbrainz";
+        /** @description How to acquire a remote result. `streamrip`: run the streamrip plugin's `download` action with `urls: [reference]`. `lidarr`: create an acquisition request with `provider=lidarr` and `providerId=reference` (a MusicBrainz release-group id). Owner only. */
+        RemoteAcquisition: {
+            /** @enum {string} */
+            via: "streamrip" | "lidarr";
+            reference: string;
+        };
+        RemoteTrack: {
+            provider: components["schemas"]["SearchProviderName"];
+            providerId: string;
+            title: string;
+            artists: string[];
+            album: string | null;
+            durationMs: number | null;
+            isrc: string | null;
+            /** @description Public page on the provider. */
+            url: string;
+            coverUrl: string | null;
+            /** @description Library track matched by ISRC, else by normalized title and main artist. */
+            ownedId: components["schemas"]["Uuid"] | null;
+            acquisition: components["schemas"]["RemoteAcquisition"] | null;
+        };
+        RemoteAlbum: {
+            provider: components["schemas"]["SearchProviderName"];
+            providerId: string;
+            title: string;
+            artists: string[];
+            year: number | null;
+            releaseType: string | null;
+            trackCount: number | null;
+            /** @description Public page on the provider. */
+            url: string;
+            coverUrl: string | null;
+            /** @description Library album with the same normalized title and a shared artist. */
+            ownedId: components["schemas"]["Uuid"] | null;
+            acquisition: components["schemas"]["RemoteAcquisition"] | null;
+        };
+        RemoteArtist: {
+            provider: components["schemas"]["SearchProviderName"];
+            providerId: string;
+            name: string;
+            disambiguation: string | null;
+            /** @description Public page on the provider. */
+            url: string;
+            imageUrl: string | null;
+            /** @description Library artist with the same normalized name. */
+            ownedId: components["schemas"]["Uuid"] | null;
+        };
+        RemoteSearchResponse: {
+            query: string;
+            provider: components["schemas"]["SearchProviderName"];
+            tracks: components["schemas"]["RemoteTrack"][];
+            albums: components["schemas"]["RemoteAlbum"][];
+            artists: components["schemas"]["RemoteArtist"][];
+        };
         /** @description Textual DSL from domain §4 plus optional pagination overrides. `limit` and `offset` override the DSL `limit:` directive; sorting stays in the DSL `sort:` directive. Allowed range is the §4 range (1-500). */
         QueryRequest: {
             query: string;
@@ -4649,6 +4728,39 @@ export interface operations {
             422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
+        };
+    };
+    searchRemote: {
+        parameters: {
+            query: {
+                /** @description Free-text query sent to the provider. */
+                q: string;
+                provider: components["schemas"]["SearchProviderName"];
+                /** @description Types to search. Defaults to all three. */
+                types?: ("track" | "album" | "artist")[];
+                /** @description Results per type, 1 to 50. Defaults to 10. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Provider results per type. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteSearchResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+            503: components["responses"]["ProviderUnavailable"];
         };
     };
     listFacets: {

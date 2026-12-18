@@ -13,7 +13,7 @@ EXPECTED = %w[
   /api/v1/artist-follows /api/v1/artist-follows/releases
   /api/v1/tracks /api/v1/tracks/{trackId} /api/v1/tracks/{trackId}/favorite /api/v1/tracks/{trackId}/similar /api/v1/tracks/{trackId}/lyrics
   /api/v1/videos /api/v1/videos/{videoId}/stream
-  /api/v1/search /api/v1/facets /api/v1/tags
+  /api/v1/search /api/v1/search/remote /api/v1/facets /api/v1/tags
   /api/v1/tags/{tagId} /api/v1/tags/{tagId}/aliases /api/v1/tags/{tagId}/aliases/{alias}
   /api/v1/tags/{tagId}/parents /api/v1/tags/{tagId}/tracks /api/v1/tracks/{trackId}/tags
   /api/v1/albums/{albumId}/tags /api/v1/artists/{artistId}/tags /api/v1/tags/bulk

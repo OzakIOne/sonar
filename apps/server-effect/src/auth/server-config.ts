@@ -29,6 +29,11 @@ export interface ServerConfigShape {
   readonly lidarrRootFolder: string;
   readonly lidarrQualityProfileId: number;
   readonly lidarrMetadataProfileId: number;
+  readonly searchProviders: ReadonlyArray<string>;
+  readonly deezerApiUrl: string;
+  readonly musicbrainzApiUrl: string;
+  readonly musicbrainzContact: string;
+  readonly musicbrainzIntervalMs: number;
   readonly lastfmApiKey: string | undefined;
   readonly lastfmSharedSecret: string | undefined;
   readonly scrobbleOffline: boolean;
@@ -231,6 +236,22 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
       lidarrMetadataProfileId: yield* Config.Int("SONAR_LIDARR_METADATA_PROFILE_ID").pipe(
         Config.withDefault(0),
       ),
+      searchProviders: (yield* Config.String("SONAR_SEARCH_PROVIDERS").pipe(
+        Config.withDefault("deezer,musicbrainz"),
+      ))
+        .split(",")
+        .map((entry) => entry.trim())
+        .filter((entry) => entry.length > 0),
+      deezerApiUrl: (yield* Config.String("SONAR_DEEZER_API_URL").pipe(
+        Config.withDefault("https://api.deezer.com"),
+      )).replace(/\/+$/, ""),
+      musicbrainzApiUrl: (yield* Config.String("SONAR_MUSICBRAINZ_API_URL").pipe(
+        Config.withDefault("https://musicbrainz.org/ws/2"),
+      )).replace(/\/+$/, ""),
+      musicbrainzContact: yield* Config.String("SONAR_MUSICBRAINZ_CONTACT").pipe(
+        Config.withDefault(""),
+      ),
+      musicbrainzIntervalMs: 1000,
       lastfmApiKey:
         (yield* optionalString("SONAR_LASTFM_API_KEY")) ??
         (yield* optionalString("LASTFM_API_KEY")),

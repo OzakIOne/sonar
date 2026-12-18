@@ -57,4 +57,23 @@ describe("App shell (sigil)", () => {
       ).pipe(Effect.provide(TestClock.layer())),
     );
   });
+  test("follows a plain in-app anchor without reloading the page", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const scene = yield* makeScene("/missing");
+          yield* scene.expect(role("navigation", { name: "Navigation principale" })).toBeVisible;
+          const anchor = document.createElement("a");
+          anchor.href = "/queue";
+          document.body.append(anchor);
+          const click = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+          anchor.dispatchEvent(click);
+          anchor.remove();
+
+          expect(click.defaultPrevented).toBe(true);
+          yield* scene.expectUrl("/queue");
+        }),
+      ).pipe(Effect.provide(TestClock.layer())),
+    );
+  });
 });

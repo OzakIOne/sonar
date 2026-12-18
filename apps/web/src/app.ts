@@ -41,6 +41,7 @@ import { ContextMenu } from "./effect-pages/context-menu.ts";
 import { GlobalSearch } from "./effect-pages/global-search.ts";
 import { useTitle } from "./effect-pages/head.ts";
 import { HomePage } from "./effect-pages/home.ts";
+import { InternalLinks } from "./effect-pages/internal-links.ts";
 import { LibraryPage } from "./effect-pages/library.ts";
 import { LoginPage } from "./effect-pages/login.ts";
 import { NavigationGuard } from "./effect-pages/navigation-guard.ts";
@@ -507,6 +508,7 @@ export const RootLayout = component(() =>
 
     return h.div(
       { class: `shell ${styles.shell}` },
+      InternalLinks(),
       Show({
         when: isLogin,
         children: () =>

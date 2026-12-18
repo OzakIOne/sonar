@@ -71,7 +71,7 @@ test("confirmer une composition IME Chromium ne valide pas la recherche récente
   await page.goto("/login");
   await signIn(page);
   await page.goto("/library");
-  const search = page.getByRole("searchbox", { name: "Recherche" });
+  const search = page.getByRole("searchbox", { name: "Recherche", exact: true });
   const recent = page.getByRole("region", { name: "Recherches récentes" });
   const terms = recent.getByRole("list").getByRole("button");
   const query = () => new URL(page.url()).searchParams.get("q");

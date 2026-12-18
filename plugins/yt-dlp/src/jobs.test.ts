@@ -15,18 +15,18 @@ const originalDataDir = process.env["SONAR_DATA_DIR"];
 const originalUv = process.env["SONAR_YTDLP_UV"];
 const roots: string[] = [];
 const helpers: Array<number> = [];
+let inboxDir = "";
 
 beforeEach(async () => {
   const root = await mkdtemp(join(tmpdir(), "sonar-ytdlp-jobs-"));
   roots.push(root);
   process.env["SONAR_DATA_DIR"] = root;
-  process.env["SONAR_INBOX_DIR"] = join(root, "inbox");
+  inboxDir = join(root, "inbox");
 });
 
 afterEach(async () => {
   if (originalDataDir === undefined) delete process.env["SONAR_DATA_DIR"];
   else process.env["SONAR_DATA_DIR"] = originalDataDir;
-  delete process.env["SONAR_INBOX_DIR"];
   if (originalUv === undefined) delete process.env["SONAR_YTDLP_UV"];
   else process.env["SONAR_YTDLP_UV"] = originalUv;
   for (const pid of helpers.splice(0)) {
@@ -198,7 +198,7 @@ describe("yt-dlp jobs", () => {
     expect(views[0]).toMatchObject({ id: "silent", state: "running", stalled: true });
 
     await fakeUv("exit 0\n");
-    const started = await Effect.runPromise(startJob({ request, concurrency: 1 }));
+    const started = await Effect.runPromise(startJob({ request, concurrency: 1, inboxDir }));
     expect(started.jobId).toHaveLength(36);
   });
 
@@ -228,7 +228,7 @@ describe("yt-dlp jobs", () => {
     await fakeUv(
       ["for last do :; done", "sleep 30 &", 'echo $! > "$last/child.pid"', "wait", ""].join("\n"),
     );
-    const started = await Effect.runPromise(startJob({ request, concurrency: 1 }));
+    const started = await Effect.runPromise(startJob({ request, concurrency: 1, inboxDir }));
     const childPidFile = join(root, "plugins", "yt-dlp", "jobs", started.jobId, "child.pid");
 
     const readChildPid = async (): Promise<string> =>
@@ -260,7 +260,7 @@ describe("yt-dlp jobs", () => {
       ].join("\n"),
     );
 
-    const started = await Effect.runPromise(startJob({ request, concurrency: 1 }));
+    const started = await Effect.runPromise(startJob({ request, concurrency: 1, inboxDir }));
     await waitFor(async () => {
       const views = await Effect.runPromise(listJobs());
       return views.some((view) => view.id === started.jobId && view.state === "done");
@@ -302,6 +302,7 @@ describe("yt-dlp jobs", () => {
       userId: "test",
       username: "test",
       role: "owner",
+      inboxDir,
       requestLibraryScan: async () => {
         scans += 1;
       },
@@ -315,8 +316,10 @@ describe("yt-dlp jobs", () => {
 
   test("refuses a second download while the first one runs", async () => {
     await fakeUv("exec sleep 30\n");
-    const first = await Effect.runPromise(startJob({ request, concurrency: 1 }));
-    const failure = await Effect.runPromise(Effect.flip(startJob({ request, concurrency: 1 })));
+    const first = await Effect.runPromise(startJob({ request, concurrency: 1, inboxDir }));
+    const failure = await Effect.runPromise(
+      Effect.flip(startJob({ request, concurrency: 1, inboxDir })),
+    );
     expect(failure.code).toBe("busy");
     await Effect.runPromise(cancelJob(first.jobId));
   });

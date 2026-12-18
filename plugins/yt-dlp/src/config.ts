@@ -58,9 +58,6 @@ const configured = (name: string): string | undefined => {
 
 export const dataRoot = (): string => resolve(configured("SONAR_DATA_DIR") ?? "./data");
 
-export const defaultInboxDir = (): string =>
-  resolve(configured("SONAR_INBOX_DIR") ?? "./data/inbox");
-
 export const pluginDataFolder = (): string => join(dataRoot(), "plugins", "yt-dlp");
 
 export const pythonProjectDir = (): string => fileURLToPath(new URL("../python", import.meta.url));

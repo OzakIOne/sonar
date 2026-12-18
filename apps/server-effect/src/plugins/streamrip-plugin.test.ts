@@ -36,6 +36,7 @@ const owner = {
 };
 
 const requestLibraryScan = () => Promise.resolve();
+const inboxDir = "/srv/sonar/inbox";
 
 const loadStreamrip = async () => {
   const root = await mkdtemp(join(tmpdir(), `sonar-streamrip-${randomUUID()}-`));
@@ -77,6 +78,7 @@ describe("streamrip plugin as loaded by sonar", () => {
         action: "config",
         user: owner,
         requestLibraryScan,
+        inboxDir,
         input: null,
       }),
     );
@@ -118,6 +120,7 @@ describe("streamrip plugin as loaded by sonar", () => {
         action: "config",
         user: owner,
         requestLibraryScan,
+        inboxDir,
         input: { patch },
       }),
     );
@@ -133,6 +136,7 @@ describe("streamrip plugin as loaded by sonar", () => {
         action: "config",
         user: owner,
         requestLibraryScan,
+        inboxDir,
         input: { patch: { database: { path: databasePath } } },
       }),
     );
@@ -142,6 +146,7 @@ describe("streamrip plugin as loaded by sonar", () => {
         action: "database",
         user: owner,
         requestLibraryScan,
+        inboxDir,
         input: { op: "list" },
       }),
     );
@@ -156,6 +161,7 @@ describe("streamrip plugin as loaded by sonar", () => {
         action: "download",
         user: owner,
         requestLibraryScan,
+        inboxDir,
         input: { url: "not a url" },
       }),
     );
@@ -171,6 +177,7 @@ describe("streamrip plugin as loaded by sonar", () => {
           action: "config",
           user: { ...owner, role: "member" },
           requestLibraryScan,
+          inboxDir,
           input: null,
         }),
       ),
@@ -184,6 +191,7 @@ describe("streamrip plugin as loaded by sonar", () => {
           action: "nope",
           user: owner,
           requestLibraryScan,
+          inboxDir,
           input: null,
         }),
       ),

@@ -8,7 +8,6 @@ import type {
 import {
   ConfigPatch,
   DEFAULT_CONFIG,
-  defaultInboxDir,
   mergeConfig,
   pythonProjectDir,
   readConfig,
@@ -69,7 +68,7 @@ const runAction = <Value, Failure>(program: Effect.Effect<Value, Failure>): Prom
     ),
   );
 
-const doctorAction: PluginActionHandler = () =>
+const doctorAction: PluginActionHandler = (_input, context) =>
   runAction(
     Effect.gen(function* () {
       const raw = yield* runRequest({ command: "doctor", input: {}, timeoutMs: 300_000 });
@@ -79,7 +78,7 @@ const doctorAction: PluginActionHandler = () =>
         uv: uvBinary(),
         venvDir: venvDir(),
         pythonDir: pythonProjectDir(),
-        inboxDir: defaultInboxDir(),
+        inboxDir: context.inboxDir,
       };
     }),
   );
@@ -149,7 +148,11 @@ const downloadAction: PluginActionHandler = (input, context) => {
       const request = jobRequest(config, parsed);
       const decoded = parse(JobRequest, request);
       if (decoded === null) return yield* Effect.fail(protocolFailure());
-      const started = yield* startJob({ request: decoded, concurrency: config.concurrency });
+      const started = yield* startJob({
+        request: decoded,
+        concurrency: config.concurrency,
+        inboxDir: context.inboxDir,
+      });
       context.log("yt-dlp download " + started.jobId + " started for " + parsed.url);
       yield* Effect.forkDetach(scanWhenJobDone({ context, jobId: started.jobId }));
       return started;

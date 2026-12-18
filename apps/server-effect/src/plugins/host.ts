@@ -46,6 +46,7 @@ export interface PluginHostShape {
     };
     readonly input: PluginJson;
     readonly requestLibraryScan: () => Promise<void>;
+    readonly inboxDir: string;
   }) => Effect.Effect<PluginJson, HttpError>;
   readonly emit: (event: PluginEventName, payload: PluginJson) => Effect.Effect<void>;
 }
@@ -91,7 +92,7 @@ export const makePluginHost = (
           : {}),
         ...(plugin.ui !== undefined ? { ui: plugin.ui } : {}),
       })),
-    run: ({ pluginId, action, user, input, requestLibraryScan }) =>
+    run: ({ pluginId, action, user, input, requestLibraryScan, inboxDir }) =>
       Effect.gen(function* () {
         if (user.role !== "owner") {
           return yield* Effect.fail(
@@ -115,6 +116,7 @@ export const makePluginHost = (
           username: user.username,
           role: user.role,
           requestLibraryScan,
+          inboxDir,
           storage: plugin.storage,
           log: (message) => logger(`[plugin ${pluginId}] ${message}`),
         };

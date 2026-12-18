@@ -14,6 +14,7 @@ const recordingContext = (requestLibraryScan: () => Promise<void>) => {
     username: "test",
     role: "owner",
     requestLibraryScan,
+    inboxDir: "/srv/sonar/inbox",
   };
   return { context, logs };
 };

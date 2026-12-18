@@ -34,6 +34,7 @@ const owner = {
 };
 
 const requestLibraryScan = () => Promise.resolve();
+const inboxDir = "/srv/sonar/inbox";
 
 const loadYtDlp = async () => {
   const root = await mkdtemp(join(tmpdir(), "sonar-ytdlp-" + randomUUID() + "-"));
@@ -72,6 +73,7 @@ describe("yt-dlp plugin as loaded by sonar", () => {
         action: "config",
         user: owner,
         requestLibraryScan,
+        inboxDir,
         input: {},
       }),
     );
@@ -86,6 +88,7 @@ describe("yt-dlp plugin as loaded by sonar", () => {
         action: "config",
         user: owner,
         requestLibraryScan,
+        inboxDir,
         input: { patch: { concurrency: 0 } },
       }),
     );
@@ -100,6 +103,7 @@ describe("yt-dlp plugin as loaded by sonar", () => {
         action: "cancel",
         user: owner,
         requestLibraryScan,
+        inboxDir,
         input: { jobId: "not-a-uuid" },
       }),
     );
@@ -124,6 +128,7 @@ describe("yt-dlp plugin as loaded by sonar", () => {
         action: "config",
         user: owner,
         requestLibraryScan,
+        inboxDir,
         input: { patch },
       }),
     );
@@ -138,6 +143,7 @@ describe("yt-dlp plugin as loaded by sonar", () => {
         action: "config",
         user: owner,
         requestLibraryScan,
+        inboxDir,
         input: { patch: { audioFormat: "opus", concurrency: 2 } },
       }),
     );
@@ -149,6 +155,7 @@ describe("yt-dlp plugin as loaded by sonar", () => {
         action: "config",
         user: owner,
         requestLibraryScan,
+        inboxDir,
         input: {},
       }),
     );

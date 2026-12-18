@@ -4,7 +4,7 @@ import type { Dirent } from "node:fs";
 import { mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Effect, Option, Schema } from "effect";
-import { defaultInboxDir, jobsRoot, uvBinary } from "./config.ts";
+import { jobsRoot, uvBinary } from "./config.ts";
 import {
   JobRecord,
   JobResult,
@@ -189,6 +189,7 @@ const uvAvailable = async (): Promise<boolean> =>
 const startJobImpl = async (input: {
   readonly request: JobRequest;
   readonly concurrency: number;
+  readonly inboxDir: string;
 }): Promise<{ readonly jobId: string }> => {
   if (!(await uvAvailable())) {
     throw new RunnerError({
@@ -208,7 +209,7 @@ const startJobImpl = async (input: {
   }
   const jobId = randomUUID();
   const directory = join(jobsRoot(), jobId);
-  const inboxDir = defaultInboxDir();
+  const inboxDir = input.inboxDir;
   await mkdir(directory, { recursive: true });
   await writeJson(join(directory, "request.json"), { input: input.request, inboxDir });
   const startedAt = new Date().toISOString();
@@ -267,6 +268,7 @@ const waitForJobEnd = async (input: {
 export const startJob = Effect.fn("yt-dlp.startJob")(function* (input: {
   readonly request: JobRequest;
   readonly concurrency: number;
+  readonly inboxDir: string;
 }) {
   return yield* Effect.tryPromise({ try: () => startJobImpl(input), catch: toError });
 });

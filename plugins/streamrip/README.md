@@ -10,7 +10,7 @@ The plugin is discovered from `SONAR_PLUGINS_DIR` (default `./plugins`). Sonar r
 
 The plugin stores its configuration in Sonar plugin storage (`state.json`) and its download database in `data/plugins/streamrip/downloads.db`.
 
-Downloads land in `SONAR_INBOX_DIR` by default (else `${SONAR_DATA_DIR}/inbox`), and every download that writes at least one file asks Sonar for an incremental library scan, so new albums appear without a manual scan. A `downloadsFolder` saved in the config before this default keeps winning: clear it, or point it at the inbox, to get automatic imports.
+Downloads land in the server's effective inbox by default (`context.inboxDir`: `SONAR_INBOX_DIR` when set, else the path chosen in Settings → Library, else `./data/inbox`), and every download that writes at least one file asks Sonar for an incremental library scan, so new albums appear without a manual scan. A `downloadsFolder` saved in the config before this default keeps winning: clear it, or point it at the inbox, to get automatic imports.
 
 ## Actions
 

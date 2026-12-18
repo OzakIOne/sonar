@@ -79,6 +79,7 @@ const makeContext = (initial: PluginJson = null) => {
     username: "test",
     role: "owner",
     requestLibraryScan: () => Promise.resolve(),
+    inboxDir: "/srv/sonar/inbox",
   };
   return { context, read: async () => stored };
 };
@@ -235,6 +236,7 @@ describe("streamrip actions never let a storage failure escape", () => {
       username: "test",
       role: "owner",
       requestLibraryScan: () => Promise.resolve(),
+      inboxDir: "/srv/sonar/inbox",
     };
 
     expect(await plugin.actions.sources({}, context)).toMatchObject({
@@ -262,6 +264,7 @@ describe("streamrip actions never let a storage failure escape", () => {
       username: "test",
       role: "owner",
       requestLibraryScan: () => Promise.resolve(),
+      inboxDir: "/srv/sonar/inbox",
     };
 
     expect(await plugin.actions.config({ quality: 2 }, context)).toMatchObject({
@@ -326,6 +329,7 @@ describe("rip file json input", () => {
         { path: "urls.txt" },
         {
           ...context,
+          inboxDir: "/srv/sonar/inbox",
           requestLibraryScan: async () => {
             scans += 1;
           },

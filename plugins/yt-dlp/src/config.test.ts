@@ -5,7 +5,6 @@ import {
   childEnvironment,
   dataRoot,
   decodeConfig,
-  defaultInboxDir,
   mergeConfig,
   pluginDataFolder,
   pythonInstallDir,
@@ -14,12 +13,10 @@ import {
 } from "./config.ts";
 
 const originalDataDir = process.env["SONAR_DATA_DIR"];
-const originalInbox = process.env["SONAR_INBOX_DIR"];
 const originalXdg = process.env["XDG_DATA_HOME"];
 
 beforeEach(() => {
   delete process.env["SONAR_DATA_DIR"];
-  delete process.env["SONAR_INBOX_DIR"];
   delete process.env["XDG_DATA_HOME"];
 });
 
@@ -29,7 +26,6 @@ afterEach(() => {
     else process.env[name] = value;
   };
   restore("SONAR_DATA_DIR", originalDataDir);
-  restore("SONAR_INBOX_DIR", originalInbox);
   restore("XDG_DATA_HOME", originalXdg);
 });
 
@@ -82,12 +78,5 @@ describe("yt-dlp config", () => {
 
   test("falls back to the server's own defaults", () => {
     expect(dataRoot()).toBe(resolve("./data"));
-    expect(defaultInboxDir()).toBe(resolve("./data/inbox"));
-  });
-
-  test("honours SONAR_INBOX_DIR over the default inbox", () => {
-    process.env["SONAR_DATA_DIR"] = "/srv/sonar";
-    process.env["SONAR_INBOX_DIR"] = "/music/incoming";
-    expect(defaultInboxDir()).toBe("/music/incoming");
   });
 });

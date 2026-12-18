@@ -20,7 +20,7 @@
     },
     {
       "name": "download",
-      "description": "Start a background download into SONAR_INBOX_DIR; the next library scan ingests it. Input: { url, audioFormat?, playlist?, embedMetadata?, embedThumbnail? }. Returns { jobId }."
+      "description": "Start a background download into the Sonar inbox, then request a library scan once it is done. Input: { url, audioFormat?, playlist?, embedMetadata?, embedThumbnail? }. Returns { jobId }."
     },
     {
       "name": "jobs",

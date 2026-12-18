@@ -75,7 +75,8 @@ Un hook qui lève une erreur est journalisé et n'interrompt pas la requête.
 ### Contexte
 
 - `userId`, `username`, `role` (actions) ;
-- `requestLibraryScan()` (actions) : lance un scan incrémental de l'inbox en arrière-plan, après le scan en cours s'il y en a un ; un plugin qui écrit des fichiers dans `SONAR_INBOX_DIR` l'appelle une fois ses fichiers en place, pour que la bibliothèque les voie sans scan manuel ;
+- `inboxDir` (actions) : chemin absolu de l'inbox effective (`SONAR_INBOX_DIR`, sinon le réglage **Bibliothèque**, sinon `./data/inbox`) ; un téléchargeur y écrit ses fichiers au lieu de lire l'environnement ;
+- `requestLibraryScan()` (actions) : lance un scan incrémental de l'inbox en arrière-plan, après le scan en cours s'il y en a un ; un plugin qui écrit des fichiers dans l'inbox l'appelle une fois ses fichiers en place, pour que la bibliothèque les voie sans scan manuel ;
 - `storage.read()` / `storage.write(value)` : JSON persistant dans `${SONAR_DATA_DIR}/plugins/<id>/state.json` ; l'écriture passe par un temporaire unique puis un `rename`, et les actions comme les hooks d'un même plugin s'exécutent en série, si bien qu'un `read` puis `write` ne perd pas la modification d'un autre appel ;
 - `log(message)`.
 

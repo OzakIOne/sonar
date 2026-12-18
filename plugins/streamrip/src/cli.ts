@@ -12,7 +12,12 @@ import type {
   PluginStorage,
 } from "../../../packages/contract/src/plugin.ts";
 import plugin from "../plugin.ts";
-import { decodeConfigResult, maxQuality, type ConfigDecodeResult } from "./config.ts";
+import {
+  decodeConfigResult,
+  defaultDownloadsFolder,
+  maxQuality,
+  type ConfigDecodeResult,
+} from "./config.ts";
 import { asJsonArray, asJsonObject } from "./json.ts";
 import { pluginJsonOf } from "./plugin-json.ts";
 import { defaultConfig, defaultSearchLimit, type StreamripConfig } from "./types.ts";
@@ -176,6 +181,7 @@ const makeContext = (storage: PluginStorage, streams: CliStreams): PluginContext
   username: "cli",
   role: "owner",
   requestLibraryScan: () => Promise.resolve(),
+  inboxDir: defaultDownloadsFolder(),
 });
 
 const isFailure = (value: PluginJson): boolean => {

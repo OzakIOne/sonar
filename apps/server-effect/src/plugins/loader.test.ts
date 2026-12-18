@@ -51,6 +51,7 @@ const user = {
 };
 
 const requestLibraryScan = () => Promise.resolve();
+const inboxDir = "/srv/sonar/inbox";
 
 describe("plugin loader", () => {
   test("loads a plugin, runs actions and fires hooks", async () => {
@@ -63,13 +64,27 @@ describe("plugin loader", () => {
     expect(host.list()[0]).toMatchObject({ id: "counter", enabled: true });
 
     const before = await Effect.runPromise(
-      host.run({ pluginId: "counter", action: "summary", user, requestLibraryScan, input: null }),
+      host.run({
+        pluginId: "counter",
+        action: "summary",
+        user,
+        requestLibraryScan,
+        inboxDir,
+        input: null,
+      }),
     );
     expect(before).toEqual({ plays: 0 });
 
     await Effect.runPromise(host.emit("play.recorded", { trackId: "t1" }));
     const after = await Effect.runPromise(
-      host.run({ pluginId: "counter", action: "summary", user, requestLibraryScan, input: null }),
+      host.run({
+        pluginId: "counter",
+        action: "summary",
+        user,
+        requestLibraryScan,
+        inboxDir,
+        input: null,
+      }),
     );
     expect(after).toEqual({ plays: 1 });
   });
@@ -82,14 +97,28 @@ describe("plugin loader", () => {
 
     const missing = await Effect.runPromise(
       Effect.result(
-        host.run({ pluginId: "nope", action: "summary", user, requestLibraryScan, input: null }),
+        host.run({
+          pluginId: "nope",
+          action: "summary",
+          user,
+          requestLibraryScan,
+          inboxDir,
+          input: null,
+        }),
       ),
     );
     expect(missing._tag).toBe("Failure");
 
     const action = await Effect.runPromise(
       Effect.result(
-        host.run({ pluginId: "counter", action: "nope", user, requestLibraryScan, input: null }),
+        host.run({
+          pluginId: "counter",
+          action: "nope",
+          user,
+          requestLibraryScan,
+          inboxDir,
+          input: null,
+        }),
       ),
     );
     expect(action._tag).toBe("Failure");

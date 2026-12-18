@@ -8,7 +8,7 @@ import type {
   PluginModule,
 } from "../../packages/contract/src/plugin.ts";
 import { ClientRegistry, makeClient } from "./src/clients.ts";
-import { decodeConfigResult, defaultDbPath, defaultDownloadsFolder } from "./src/config.ts";
+import { decodeConfigResult, defaultDbPath } from "./src/config.ts";
 import { DownloadDb } from "./src/database.ts";
 import {
   failure,
@@ -235,8 +235,8 @@ const readConfig = Effect.fn("streamrip.readConfig")(function* (context: PluginC
     catch: (error) => new StorageError({ operation: "readConfig", message: messageOf(error) }),
   });
   const stored = isRecord(raw) ? raw["config"] : undefined;
-  if (stored === undefined) return defaultConfig(defaultDownloadsFolder());
-  const decoded = decodeConfigResult(stored, defaultDownloadsFolder());
+  if (stored === undefined) return defaultConfig(context.inboxDir);
+  const decoded = decodeConfigResult(stored, context.inboxDir);
   if (!decoded.ok) {
     return yield* Effect.fail(
       new ConfigLoadError({ message: `Invalid stored config: ${decoded.message}` }),

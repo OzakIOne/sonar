@@ -47,7 +47,7 @@ Les actions `info` et `search` restent disponibles dans le panneau « Lancer une
 
 ## Où arrivent les fichiers
 
-`SONAR_INBOX_DIR`, ou `./data/inbox` comme le serveur (voir `apps/server-effect/src/auth/server-config.ts`). yt-dlp écrit `<titre> [<id>].<ext>` ; `embedMetadata` écrit titre, artiste (repli sur l'uploadeur) et album (repli sur le titre de playlist), `embedThumbnail` ajoute la pochette convertie en JPEG.
+L'inbox effective du serveur, transmise par `context.inboxDir` : `SONAR_INBOX_DIR` si elle est définie, sinon le chemin choisi dans **Réglages → Bibliothèque**, sinon `./data/inbox`. yt-dlp écrit `<titre> [<id>].<ext>` ; `embedMetadata` écrit titre, artiste (repli sur l'uploadeur) et album (repli sur le titre de playlist), `embedThumbnail` ajoute la pochette convertie en JPEG.
 
 yt-dlp télécharge et post-traite dans `<jobDir>/staging`, puis déplace le fichier fini dans l'inbox : un scan concurrent ne voit jamais un téléchargement en cours. Le dossier de staging est supprimé à la fin de la tâche.
 

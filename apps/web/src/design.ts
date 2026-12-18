@@ -491,6 +491,7 @@ export const preset = define.preset(
     conditions: {
       ...presetConditions,
       _current: '&[aria-current="true"]',
+      _parentChecked: '[aria-checked="true"] > &',
       _light: '[data-theme="sonar-light"] &',
       _oled: '[data-theme="oled"] &',
       _catppuccin: '[data-theme="catppuccin-mocha"] &',
@@ -550,6 +551,13 @@ export const preset = define.preset(
     globals: {
       "*, *::before, *::after": {
         boxSizing: "border-box",
+      },
+      "[hidden]": {
+        display: "none !important",
+      },
+      "main.main": {
+        position: "relative",
+        scrollbarGutter: "stable",
       },
       ":root": {
         colorScheme: "dark",

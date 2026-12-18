@@ -90,6 +90,9 @@ export const ui = {
     gridTemplateColumns: "repeat(auto-fill, minmax(156px, 1fr))",
     gap: "4",
   }),
+  tileGrid: css.class({
+    marginInline: "-8px",
+  }),
   btn: css.class({
     display: "inline-flex",
     alignItems: "center",
@@ -97,6 +100,7 @@ export const ui = {
     gap: "2",
     minHeight: "controlMd",
     paddingInline: "3",
+    whiteSpace: "nowrap",
     borderRadius: "sm",
     borderWidth: "1px",
     borderStyle: "solid",
@@ -245,13 +249,9 @@ export const ui = {
     transitionDuration: "160ms",
     transitionTimingFunction: "ease",
     _hover: { borderColor: "fgMuted" },
+    _checked: { backgroundColor: "success", borderColor: "success" },
     _disabled: { opacity: 0.5, cursor: "not-allowed" },
     reducedMotion: { transitionDuration: "0ms" },
-  }),
-  switchOn: css.class({
-    backgroundColor: "success",
-    borderColor: "success",
-    _hover: { backgroundColor: "success", borderColor: "success", opacity: 0.9 },
   }),
   switchThumb: css.class({
     display: "block",
@@ -263,11 +263,8 @@ export const ui = {
     transitionProperty: "transform, background-color",
     transitionDuration: "180ms",
     transitionTimingFunction: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+    _parentChecked: { transform: "translateX(18px)", backgroundColor: "surface1" },
     reducedMotion: { transitionDuration: "0ms" },
-  }),
-  switchThumbOn: css.class({
-    transform: "translateX(18px)",
-    backgroundColor: "surface1",
   }),
   emptyState: css.class({
     display: "flex",
@@ -422,7 +419,7 @@ export const SkeletonRows = (count = 6) =>
 
 export const SkeletonTiles = (count = 8) =>
   h.div(
-    { class: `grid ${ui.grid}`, "aria-hidden": "true" },
+    { class: `grid ${ui.grid} ${ui.tileGrid}`, "aria-hidden": "true" },
     ...Array.from({ length: count }, () =>
       h.div(
         { class: "skeleton-tile-group" },
@@ -485,10 +482,7 @@ export const ToggleSwitch = (options: {
     {
       type: "button",
       role: "switch",
-      class: [
-        `ui-switch ${ui.switch}`,
-        () => (options.checked() ? `ui-switch-on ${ui.switchOn}` : undefined),
-      ],
+      class: `ui-switch ${ui.switch}`,
       ...(options.disabled === undefined ? {} : { disabled: options.disabled }),
       "aria-checked": () => (options.checked() ? "true" : "false"),
       "aria-label": options.label,
@@ -496,10 +490,7 @@ export const ToggleSwitch = (options: {
       onClick: () => options.onChange(!options.checked()),
     },
     h.span({
-      class: [
-        `ui-switch-thumb ${ui.switchThumb}`,
-        () => (options.checked() ? `ui-switch-thumb-on ${ui.switchThumbOn}` : undefined),
-      ],
+      class: `ui-switch-thumb ${ui.switchThumb}`,
     }),
   );
 

@@ -363,7 +363,7 @@ export const ArtistsPage = component(
                 children: () => EmptyState({ text: t("artists.filterEmpty") }),
                 fallback: [
                   h.div(
-                    { class: `grid artist-grid ${ui.grid}` },
+                    { class: `grid artist-grid ${ui.grid} ${ui.tileGrid}` },
                     For({
                       each: visible,
                       key: (artist) => artist.id,

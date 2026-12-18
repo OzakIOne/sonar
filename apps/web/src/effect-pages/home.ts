@@ -84,6 +84,7 @@ const styles = {
     display: "grid",
     gridTemplateColumns: "repeat(auto-fill, minmax(156px, 1fr))",
     gap: "4",
+    marginInline: "-8px",
   }),
   tracks: css.class({
     display: "grid",

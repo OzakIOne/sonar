@@ -37,12 +37,8 @@ const styles = {
     display: "flex",
     flexDirection: "column",
     gap: "2",
-    padding: "3",
+    padding: "2",
     borderRadius: "md",
-    backgroundColor: "surface1",
-    borderWidth: "1px",
-    borderStyle: "solid",
-    borderColor: "borderSubtle",
     textDecoration: "none",
     color: "fg",
     _hover: { backgroundColor: "surface2" },
@@ -612,7 +608,10 @@ export const PlaylistsPage = component(() =>
             hidden: () => !expanded(),
           },
           input.playlists.length > 0
-            ? h.div({ class: `grid playlist-grid ${ui.grid}` }, ...input.playlists.map(card))
+            ? h.div(
+                { class: `grid playlist-grid ${ui.grid} ${ui.tileGrid}` },
+                ...input.playlists.map(card),
+              )
             : null,
           folder.playlistCount === 0
             ? h.p({ class: `muted ${ui.muted}` }, t("playlist.folder.empty"))
@@ -666,7 +665,10 @@ export const PlaylistsPage = component(() =>
                 )
               : null,
             rootPlaylists.length > 0
-              ? h.div({ class: `grid playlist-grid ${ui.grid}` }, ...rootPlaylists.map(card))
+              ? h.div(
+                  { class: `grid playlist-grid ${ui.grid} ${ui.tileGrid}` },
+                  ...rootPlaylists.map(card),
+                )
               : null,
             LoadMoreButton({
               loaded: () => value.items.length,

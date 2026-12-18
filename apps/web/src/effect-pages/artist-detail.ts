@@ -246,7 +246,7 @@ export const ArtistDetailPage = component((props: { readonly artistId: string })
         children: () => [
           h.h2({ class: ui.sectionTitle }, title),
           h.div(
-            { class: `grid album-grid ${ui.grid}` },
+            { class: `grid album-grid ${ui.grid} ${ui.tileGrid}` },
             For({
               each: albums,
               key: (album) => album.id,

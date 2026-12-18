@@ -395,7 +395,7 @@ export const AlbumsPage = component(
                 children: () => EmptyState({ text: t("albums.filterEmpty") }),
                 fallback: [
                   h.div(
-                    { class: `grid album-grid ${ui.grid}` },
+                    { class: `grid album-grid ${ui.grid} ${ui.tileGrid}` },
                     For({
                       each: visible,
                       key: (album) => album.id,

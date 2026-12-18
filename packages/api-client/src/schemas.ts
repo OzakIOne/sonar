@@ -780,8 +780,14 @@ export const DiscoverResultList = ListOf(DiscoverResult);
 export const PlayList = ListOf(Play);
 export const ImportList = ListOf(ImportReport);
 
+export const SearchTopResult = Schema.Struct({
+  type: Schema.Literals(["track", "album", "artist", "tag"]),
+  id: Uuid,
+});
+
 export const SearchResponse = Schema.Struct({
   query: Schema.String,
+  topResult: Schema.NullOr(SearchTopResult),
   tracks: TrackList,
   albums: AlbumList,
   artists: ArtistList,

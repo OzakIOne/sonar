@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect";
 import { SqlClient } from "effect/sql";
+import { dropSearchIndex } from "./search-index.ts";
 
 export class RollbackUnavailable extends Schema.TaggedError<
   RollbackUnavailable,
@@ -35,6 +36,7 @@ const rollbacks = new Map([
   ["12_artist_follows", dropArtistFollows],
   ["13_playlist_folders", dropPlaylistFolders],
   ["14_videos", dropVideos],
+  ["15_search_index", dropSearchIndex],
 ]);
 
 export const rollbackLatestMigration = Effect.fn("Migrations.rollbackLatest")(function* () {

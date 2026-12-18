@@ -2,6 +2,7 @@ import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig } from "../auth/server-config.ts";
 import * as read from "../library/read.ts";
+import { searchLibrary } from "../library/search.ts";
 import { getArtistOverview } from "../library/artist-overview.ts";
 import { exportLibrary } from "../library/export.ts";
 import { getTrackLyrics } from "../library/lyrics.ts";
@@ -288,7 +289,7 @@ export const searchRoute = HttpRouter.add(
       );
       const limit = yield* limitParam(params);
       const offset = yield* offsetParam(params);
-      const result = yield* read.search({
+      const result = yield* searchLibrary({
         q,
         types: parsedTypes,
         limit,

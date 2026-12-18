@@ -671,3 +671,43 @@ CREATE TABLE IF NOT EXISTS artist_follows (
 );
 CREATE INDEX IF NOT EXISTS artist_follows_artist ON artist_follows (artist_id);
 CREATE INDEX IF NOT EXISTS artist_follows_user_created ON artist_follows (user_id, created_at DESC);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS albums_fts USING fts5 (title, artists, tokenize = 'unicode61 remove_diacritics 2');
+CREATE VIRTUAL TABLE IF NOT EXISTS artists_fts USING fts5 (name, tokenize = 'unicode61 remove_diacritics 2');
+
+CREATE TRIGGER IF NOT EXISTS albums_fts_insert AFTER INSERT ON albums BEGIN
+  INSERT INTO albums_fts (rowid, title, artists) VALUES (new.rowid, new.title, coalesce((SELECT group_concat(a.name, ' ') FROM album_artists aa JOIN artists a ON a.id = aa.artist_id WHERE aa.album_id = new.id), ''));
+END;
+
+CREATE TRIGGER IF NOT EXISTS albums_fts_delete AFTER DELETE ON albums BEGIN
+  DELETE FROM albums_fts WHERE rowid = old.rowid;
+END;
+
+CREATE TRIGGER IF NOT EXISTS albums_fts_update AFTER UPDATE OF title ON albums BEGIN
+  UPDATE albums_fts SET title = new.title WHERE rowid = new.rowid;
+END;
+
+CREATE TRIGGER IF NOT EXISTS album_artists_fts_insert AFTER INSERT ON album_artists BEGIN
+  UPDATE albums_fts SET artists = coalesce((SELECT group_concat(a.name, ' ') FROM album_artists aa JOIN artists a ON a.id = aa.artist_id WHERE aa.album_id = new.album_id), '')
+  WHERE rowid = (SELECT rowid FROM albums WHERE id = new.album_id);
+END;
+
+CREATE TRIGGER IF NOT EXISTS album_artists_fts_delete AFTER DELETE ON album_artists BEGIN
+  UPDATE albums_fts SET artists = coalesce((SELECT group_concat(a.name, ' ') FROM album_artists aa JOIN artists a ON a.id = aa.artist_id WHERE aa.album_id = old.album_id), '')
+  WHERE rowid = (SELECT rowid FROM albums WHERE id = old.album_id);
+END;
+
+CREATE TRIGGER IF NOT EXISTS artists_fts_insert AFTER INSERT ON artists BEGIN
+  INSERT INTO artists_fts (rowid, name) VALUES (new.rowid, new.name);
+END;
+
+CREATE TRIGGER IF NOT EXISTS artists_fts_delete AFTER DELETE ON artists BEGIN
+  DELETE FROM artists_fts WHERE rowid = old.rowid;
+END;
+
+CREATE TRIGGER IF NOT EXISTS artists_fts_update AFTER UPDATE OF name ON artists BEGIN
+  UPDATE artists_fts SET name = new.name WHERE rowid = new.rowid;
+  UPDATE albums_fts
+  SET artists = coalesce((SELECT group_concat(a.name, ' ') FROM album_artists aa JOIN artists a ON a.id = aa.artist_id WHERE aa.album_id = (SELECT al.id FROM albums al WHERE al.rowid = albums_fts.rowid)), '')
+  WHERE rowid IN (SELECT al.rowid FROM albums al JOIN album_artists aa ON aa.album_id = al.id WHERE aa.artist_id = new.id);
+END;

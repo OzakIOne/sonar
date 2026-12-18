@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { SCHEMA_PATH } from "@sonar/contract";
 import { Effect } from "effect";
 import { SqlClient } from "effect/sql";
+import { createSearchIndex } from "./search-index.ts";
 import { splitStatements } from "./split-statements.ts";
 
 // The schema file is static: read once at module load so the migration effect only needs SqlClient.
@@ -377,4 +378,5 @@ export const migrations = {
   "12_artist_follows": artistFollows,
   "13_playlist_folders": playlistFolders,
   "14_videos": videos,
+  "15_search_index": createSearchIndex,
 };

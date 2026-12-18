@@ -158,6 +158,8 @@ export const listTags = (input: {
     const total = yield* sql<{ total: number }>`
       SELECT COUNT(*) AS total FROM tags t JOIN facets f ON f.id = t.facet_id
       WHERE (${input.facet ?? null} IS NULL OR f.key = ${input.facet ?? null})
+        AND (${input.hidden === undefined ? null : input.hidden ? 1 : 0} IS NULL
+             OR t.hidden = ${input.hidden === undefined ? null : input.hidden ? 1 : 0})
         AND (${input.parentId ?? null} IS NULL OR EXISTS (
           SELECT 1 FROM tag_parents p WHERE p.parent_id = ${input.parentId ?? null} AND p.child_id = t.id))
         AND (${input.q ?? null} IS NULL OR

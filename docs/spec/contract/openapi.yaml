@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Sonar API
-  version: 1.3.0
+  version: 1.4.0
   summary: Frozen HTTP contract for the Sonar self-hosted music server.
   description: >
     Frozen contract for sonar, the self-hosted music application. Every
@@ -892,7 +892,7 @@ paths:
         - name: q
           in: query
           required: true
-          description: Free-text query, matched case- and accent-insensitively.
+          description: Free-text query, matched case- and accent-insensitively; the last word matches as a prefix.
           schema: { type: string, minLength: 1 }
         - name: types
           in: query
@@ -5309,14 +5309,30 @@ components:
             - { type: "null" }
     SearchResponse:
       type: object
-      description: One paginated sub-list per type. `limit` and `offset` apply to each sub-list.
-      required: [query, tracks, albums, artists, tags]
+      description: >
+        One paginated sub-list per type. `limit` and `offset` apply to each sub-list.
+        Without `sort`, each sub-list is ranked by full-text relevance.
+      required: [query, topResult, tracks, albums, artists, tags]
       properties:
         query: { type: string }
+        topResult:
+          description: >
+            Best match: an artist whose name equals the query, else an album whose
+            title equals it, else the first track, album, artist or tag. Null when
+            nothing matches.
+          oneOf:
+            - { $ref: "#/components/schemas/SearchTopResult" }
+            - { type: "null" }
         tracks: { $ref: "#/components/schemas/TrackList" }
         albums: { $ref: "#/components/schemas/AlbumList" }
         artists: { $ref: "#/components/schemas/ArtistList" }
         tags: { $ref: "#/components/schemas/TagList" }
+    SearchTopResult:
+      type: object
+      required: [type, id]
+      properties:
+        type: { type: string, enum: ["track", "album", "artist", "tag"] }
+        id: { $ref: "#/components/schemas/Uuid" }
     QueryRequest:
       type: object
       description: >

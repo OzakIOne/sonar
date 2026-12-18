@@ -24,6 +24,7 @@ const makeRouterLayer = () =>
 
 const emptySearch = {
   query: "",
+  topResult: null,
   tracks: { items: [], total: 0, limit: 8, offset: 0 },
   albums: { items: [], total: 0, limit: 8, offset: 0 },
   artists: { items: [], total: 0, limit: 8, offset: 0 },

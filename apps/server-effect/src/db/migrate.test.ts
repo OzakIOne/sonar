@@ -43,6 +43,7 @@ describe("initial migration", () => {
       [12, "artist_follows"],
       [13, "playlist_folders"],
       [14, "videos"],
+      [15, "search_index"],
     ]);
     expect(result.facets.map((facet) => facet.key)).toEqual([
       "bpm",
@@ -100,6 +101,7 @@ describe("initial migration", () => {
       [12, "artist_follows"],
       [13, "playlist_folders"],
       [14, "videos"],
+      [15, "search_index"],
     ]);
     expect(result.views).toEqual([{ query: "special:downloaded" }]);
     expect(result.playlists).toEqual([{ rule: "-special:downloaded" }]);
@@ -131,6 +133,7 @@ describe("initial migration", () => {
       [12, "artist_follows"],
       [13, "playlist_folders"],
       [14, "videos"],
+      [15, "search_index"],
     ]);
     expect(result.columns).toEqual(expect.arrayContaining(["loudness_lufs", "loudness_peak_db"]));
   });
@@ -182,6 +185,7 @@ describe("initial migration", () => {
       [12, "artist_follows"],
       [13, "playlist_folders"],
       [14, "videos"],
+      [15, "search_index"],
     ]);
     expect(result.again).toEqual([]);
     expect(result.after).toEqual(result.before);
@@ -252,6 +256,7 @@ describe("initial migration", () => {
       [12, "artist_follows"],
       [13, "playlist_folders"],
       [14, "videos"],
+      [15, "search_index"],
     ]);
     expect(result.tables).toEqual(stateTables);
     expect(result.shareColumns).toContain("description");
@@ -306,6 +311,7 @@ describe("initial migration", () => {
     expect(result.applied).toEqual([
       [13, "playlist_folders"],
       [14, "videos"],
+      [15, "search_index"],
     ]);
     expect(result.playlists).toEqual([
       { id: "auto", folder_id: null, updated_at: "2026-01-01T00:00:00Z" },
@@ -315,7 +321,7 @@ describe("initial migration", () => {
     expect(result.violations).toEqual([]);
   });
 
-  test("rolls migrations 14, 13 then 12 back without losing playlists, then reapplies them", async () => {
+  test("rolls migrations 15, 14, 13 then 12 back without losing playlists, then reapplies them", async () => {
     const result = await Effect.runPromise(
       Effect.gen(function* () {
         yield* runMigrations;
@@ -340,6 +346,7 @@ describe("initial migration", () => {
         const playlistColumns = sql<{
           name: string;
         }>`SELECT name FROM pragma_table_info('playlists')`;
+        const searchIndex = yield* rollbackLatestMigration();
         const first = yield* rollbackLatestMigration();
         const afterFirst = yield* schemaObjects;
         const second = yield* rollbackLatestMigration();
@@ -352,6 +359,7 @@ describe("initial migration", () => {
         const reapplied = yield* runMigrations;
         const violations = yield* sql`PRAGMA foreign_key_check`;
         return {
+          searchIndex,
           first,
           afterFirst: afterFirst.map((row) => row.name),
           second,
@@ -367,6 +375,7 @@ describe("initial migration", () => {
         };
       }).pipe(Effect.provide(databaseLayer({ filename: ":memory:" }))),
     );
+    expect(result.searchIndex).toBe("15_search_index");
     expect(result.first).toBe("14_videos");
     expect(result.afterFirst).not.toContain("videos");
     expect(result.second).toBe("13_playlist_folders");
@@ -387,8 +396,43 @@ describe("initial migration", () => {
       [12, "artist_follows"],
       [13, "playlist_folders"],
       [14, "videos"],
+      [15, "search_index"],
     ]);
     expect(result.restored).toHaveLength(7);
     expect(result.violations).toEqual([]);
+  });
+
+  test("indexes existing albums and artists, then drops and rebuilds the search index", async () => {
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* runMigrations;
+        const sql = yield* SqlClient.SqlClient;
+        const at = "2026-01-01T00:00:00Z";
+        const searchObjects = sql<{ name: string }>`
+          SELECT name FROM sqlite_master WHERE name IN ('albums_fts', 'artists_fts') ORDER BY name`;
+        const rolledBack = yield* rollbackLatestMigration();
+        const afterRollback = (yield* searchObjects).map((row) => row.name);
+        yield* sql`INSERT INTO artists (id, name, sort_name, added_at, updated_at)
+          VALUES ('artist', 'Beyoncé', 'Beyonce', ${at}, ${at})`;
+        yield* sql`INSERT INTO albums (id, title, sort_title, added_at, updated_at)
+          VALUES ('album', 'Renaissance', 'Renaissance', ${at}, ${at})`;
+        yield* sql`INSERT INTO album_artists (album_id, artist_id, position) VALUES ('album', 'artist', 0)`;
+        const reapplied = yield* runMigrations;
+        const albums = yield* sql<{ title: string }>`
+          SELECT title FROM albums_fts WHERE albums_fts MATCH 'beyonce'`;
+        yield* sql`UPDATE artists SET name = 'Queen Bey' WHERE id = 'artist'`;
+        const renamed = yield* sql<{ title: string }>`
+          SELECT title FROM albums_fts WHERE albums_fts MATCH 'artists : queen'`;
+        const artists = yield* sql<{ name: string }>`
+          SELECT name FROM artists_fts WHERE artists_fts MATCH 'queen'`;
+        return { rolledBack, afterRollback, reapplied, albums, renamed, artists };
+      }).pipe(Effect.provide(databaseLayer({ filename: ":memory:" }))),
+    );
+    expect(result.rolledBack).toBe("15_search_index");
+    expect(result.afterRollback).toEqual([]);
+    expect(result.reapplied).toEqual([[15, "search_index"]]);
+    expect(result.albums).toEqual([{ title: "Renaissance" }]);
+    expect(result.renamed).toEqual([{ title: "Renaissance" }]);
+    expect(result.artists).toEqual([{ name: "Queen Bey" }]);
   });
 });

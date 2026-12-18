@@ -1,6 +1,6 @@
 export const fileLengthBaseline: Readonly<Record<string, number>> = {
   "apps/server-effect/src/library/query.ts": 804,
-  "apps/server-effect/src/library/read.ts": 968,
+  "apps/server-effect/src/library/read.ts": 876,
   "apps/web/src/app.ts": 844,
   "apps/web/src/effect-pages/library.ts": 872,
   "apps/web/src/effect-pages/player-bar.ts": 1383,

@@ -2905,13 +2905,20 @@ export interface components {
             /** @description Completion time of the last successful scan; null before the first scan. */
             lastScanAt: components["schemas"]["Timestamp"] | null;
         };
-        /** @description One paginated sub-list per type. `limit` and `offset` apply to each sub-list. */
+        /** @description One paginated sub-list per type. `limit` and `offset` apply to each sub-list. Without `sort`, each sub-list is ranked by full-text relevance. */
         SearchResponse: {
             query: string;
+            /** @description Best match: an artist whose name equals the query, else an album whose title equals it, else the first track, album, artist or tag. Null when nothing matches. */
+            topResult: components["schemas"]["SearchTopResult"] | null;
             tracks: components["schemas"]["TrackList"];
             albums: components["schemas"]["AlbumList"];
             artists: components["schemas"]["ArtistList"];
             tags: components["schemas"]["TagList"];
+        };
+        SearchTopResult: {
+            /** @enum {string} */
+            type: "track" | "album" | "artist" | "tag";
+            id: components["schemas"]["Uuid"];
         };
         /** @description Textual DSL from domain §4 plus optional pagination overrides. `limit` and `offset` override the DSL `limit:` directive; sorting stays in the DSL `sort:` directive. Allowed range is the §4 range (1-500). */
         QueryRequest: {
@@ -4613,7 +4620,7 @@ export interface operations {
     search: {
         parameters: {
             query: {
-                /** @description Free-text query, matched case- and accent-insensitively. */
+                /** @description Free-text query, matched case- and accent-insensitively; the last word matches as a prefix. */
                 q: string;
                 /** @description Types to search. Defaults to all four. */
                 types?: ("track" | "album" | "artist" | "tag")[];

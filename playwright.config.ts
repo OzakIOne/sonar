@@ -29,7 +29,7 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      command: `pnpm --filter @sonar/web dev --port ${webPort} --strictPort --bypass-lock`,
+      command: `pnpm --filter @sonar/web dev --port ${webPort} --strictPort`,
       env: { SONAR_DEV_BACKEND: backendUrl, VITE_SONAR_DEVTOOLS: "off" },
       url: `${webUrl}/login`,
       reuseExistingServer: false,

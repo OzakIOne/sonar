@@ -163,3 +163,21 @@ export const movedInPlayOrder = (input: {
   });
   return { queue, order: identityOrder(queue.length), cursor };
 };
+
+export type TrackEndOutcome =
+  | { readonly kind: "stop" }
+  | { readonly kind: "restart" }
+  | { readonly kind: "move"; readonly cursor: number };
+
+export const trackEndOutcome = (input: {
+  readonly model: QueueModel;
+  readonly repeat: RepeatMode;
+}): TrackEndOutcome => {
+  const length = input.model.order.length;
+  if (length === 0) return { kind: "stop" };
+  if (input.repeat === "one") return { kind: "restart" };
+  if (input.model.cursor + 1 < length) return { kind: "move", cursor: input.model.cursor + 1 };
+  if (input.repeat !== "all") return { kind: "stop" };
+  if (length === 1) return { kind: "restart" };
+  return { kind: "move", cursor: 0 };
+};

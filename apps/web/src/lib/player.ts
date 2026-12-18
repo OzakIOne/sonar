@@ -89,9 +89,11 @@ import {
   startingOrder,
   steppedCursor,
   trackAtCursor,
+  trackEndOutcome,
   type QueueEdit,
   type QueueModel,
 } from "./queue-model.ts";
+import { fallbackFadeVolumes, trackDurationSeconds, transitionPlan } from "./deck-transition.ts";
 import { notifyTrackChange } from "./track-notifications.ts";
 
 export type { PreloadAhead, QueueSnapshot, RepeatMode };
@@ -126,7 +128,6 @@ export interface PlayerState {
   readonly scrobbled: boolean;
 }
 
-const PRELOAD_LEAD_SECONDS = 15;
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
 const scrobbleThreshold = (track: CompactTrack): number => Math.min(240, track.durationMs / 2000);
@@ -653,11 +654,11 @@ const nextNaturalTrack = (state: PlayerState): CompactTrack | null => {
   return trackAtCursor({ model: state, cursor });
 };
 
-const trackDurationSeconds = (element: HTMLAudioElement, track: CompactTrack | null): number => {
-  if (Number.isFinite(element.duration) && element.duration > 0) return element.duration;
-  if (track !== null && track.durationMs > 0) return track.durationMs / 1000;
-  return 0;
-};
+const elementDurationSeconds = (element: HTMLAudioElement, track: CompactTrack | null): number =>
+  trackDurationSeconds({
+    elementDuration: element.duration,
+    trackDurationMs: track?.durationMs ?? null,
+  });
 
 export const advance = (): AdvanceResult => {
   if (expireSleepTimer()) return "stopped";
@@ -672,7 +673,6 @@ export const advance = (): AdvanceResult => {
     return "stopped";
   }
   const state = read();
-  if (state.order.length === 0) return "stopped";
   const before = currentTrackOf(state)?.id ?? null;
   const move = (cursor: number): AdvanceResult => {
     const target = state.queue[state.order[cursor] ?? -1] ?? null;
@@ -695,20 +695,14 @@ export const advance = (): AdvanceResult => {
     }
     return "changed";
   };
-  if (state.repeat === "one") {
+  const outcome = trackEndOutcome({ model: state, repeat: state.repeat });
+  if (outcome.kind === "move") return move(outcome.cursor);
+  if (outcome.kind === "restart") {
     restart();
     return "restart";
   }
-  if (state.cursor + 1 < state.order.length) return move(state.cursor + 1);
-  if (state.repeat !== "all") {
-    stop();
-    return "stopped";
-  }
-  if (state.order.length === 1) {
-    restart();
-    return "restart";
-  }
-  return move(0);
+  if (state.order.length > 0) stop();
+  return "stopped";
 };
 
 const metadata = (track: CompactTrack): MediaMetadata => {
@@ -751,7 +745,7 @@ const isNetworkSource = (deck: AudioDeck): boolean =>
   deck.sourceUrl !== undefined && !deck.sourceUrl.startsWith("blob:");
 
 const isFullyBuffered = (element: HTMLAudioElement, track: CompactTrack | null): boolean => {
-  const duration = trackDurationSeconds(element, track);
+  const duration = elementDurationSeconds(element, track);
   if (duration <= 0) return false;
   return bufferedEnd(element) >= duration - 0.5;
 };
@@ -1133,15 +1127,18 @@ const promoteStandby = ({
     } else {
       const startedAt = Date.now();
       const durationMs = Math.max(50, fadeDuration * 1000);
-      const outScale = Math.min(1, outgoingGain);
-      const inScale = Math.min(1, incomingGain);
       incoming.element.volume = 0;
       crossfadeFallbackTimer = setInterval(() => {
         const live = read();
-        const base = live.muted ? 0 : Math.min(MAX_NORMAL_VOLUME, Math.max(0, live.volume));
-        const progress = Math.min(1, (Date.now() - startedAt) / durationMs);
-        previous.element.volume = Math.max(0, base * outScale * (1 - progress));
-        incoming.element.volume = Math.min(MAX_NORMAL_VOLUME, base * inScale * progress);
+        const volumes = fallbackFadeVolumes({
+          volume: live.volume,
+          muted: live.muted,
+          outgoingGain,
+          incomingGain,
+          progress: (Date.now() - startedAt) / durationMs,
+        });
+        previous.element.volume = volumes.outgoing;
+        incoming.element.volume = volumes.incoming;
       }, 50);
     }
     void incoming.element.play().catch(() => markPlaying(false));
@@ -1167,30 +1164,18 @@ const maybeHandleTransition = (deck: AudioDeck): void => {
     clearStandby();
     return;
   }
-  const duration = trackDurationSeconds(deck.element, currentTrackOf(state));
-  if (duration <= 0) return;
-  const remaining = duration - deck.element.currentTime;
-  const realRemaining = remaining / Math.max(0.25, state.rate);
-  const leadWindow = Math.max(PRELOAD_LEAD_SECONDS, state.crossfadeSeconds + 3);
-  if (
-    realRemaining <= leadWindow &&
-    standbyDeck?.trackId !== nextTrack.id &&
-    preloadingTrackId !== nextTrack.id
-  ) {
-    preloadNext(nextTrack);
-  }
-  if (
-    state.crossfadeSeconds > 0 &&
-    standbyDeck !== undefined &&
-    standbyDeck.trackId === nextTrack.id &&
-    standbyDeck.ready &&
-    realRemaining > 0
-  ) {
-    const maxFade = Math.min(state.crossfadeSeconds, duration / 2 / Math.max(0.25, state.rate));
-    if (maxFade > 0 && realRemaining <= maxFade) {
-      const fadeDuration = Math.min(maxFade, realRemaining);
-      promoteStandby({ nextTrack, nextCursor, fadeDuration });
-    }
+  const plan = transitionPlan({
+    durationSeconds: elementDurationSeconds(deck.element, currentTrackOf(state)),
+    currentTime: deck.element.currentTime,
+    rate: state.rate,
+    crossfadeSeconds: state.crossfadeSeconds,
+    standbyHoldsNext: standbyDeck?.trackId === nextTrack.id,
+    standbyReady: standbyDeck?.ready === true,
+    preloadingNext: preloadingTrackId === nextTrack.id,
+  });
+  if (plan.preload) preloadNext(nextTrack);
+  if (plan.fadeDuration !== null) {
+    promoteStandby({ nextTrack, nextCursor, fadeDuration: plan.fadeDuration });
   }
 };
 

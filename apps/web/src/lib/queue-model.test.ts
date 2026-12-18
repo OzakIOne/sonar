@@ -10,6 +10,7 @@ import {
   reshuffled,
   startingOrder,
   steppedCursor,
+  trackEndOutcome,
   type QueueModel,
 } from "./queue-model.ts";
 
@@ -153,5 +154,21 @@ describe("ordering", () => {
   test("rejects out-of-range or no-op moves", () => {
     expect(movedInPlayOrder({ model: abc, shuffle: false, from: 1, to: 1 })).toBeNull();
     expect(movedInPlayOrder({ model: abc, shuffle: false, from: 0, to: 3 })).toBeNull();
+  });
+});
+
+describe("track end", () => {
+  test("follows repeat mode at the end of the queue", () => {
+    const last = { ...abc, cursor: 2 };
+    expect(trackEndOutcome({ model: abc, repeat: "off" })).toEqual({ kind: "move", cursor: 2 });
+    expect(trackEndOutcome({ model: abc, repeat: "one" })).toEqual({ kind: "restart" });
+    expect(trackEndOutcome({ model: last, repeat: "off" })).toEqual({ kind: "stop" });
+    expect(trackEndOutcome({ model: last, repeat: "all" })).toEqual({ kind: "move", cursor: 0 });
+    expect(trackEndOutcome({ model: empty, repeat: "all" })).toEqual({ kind: "stop" });
+  });
+
+  test("restarts a single track on repeat all", () => {
+    const single: QueueModel = { queue: [track("a")], order: [0], cursor: 0 };
+    expect(trackEndOutcome({ model: single, repeat: "all" })).toEqual({ kind: "restart" });
   });
 });

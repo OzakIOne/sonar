@@ -30,7 +30,8 @@ const pluginDataFolder = (): string => join(dataRoot(), "plugins", "streamrip");
 
 export const defaultDbPath = (): string => join(pluginDataFolder(), "downloads.db");
 
-export const defaultDownloadsFolder = (): string => join(pluginDataFolder(), "downloads");
+export const defaultDownloadsFolder = (): string =>
+  configured("SONAR_INBOX_DIR") ?? join(dataRoot(), "inbox");
 
 const objectSections: ReadonlyArray<string> = [
   "conversion",

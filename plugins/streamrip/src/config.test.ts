@@ -155,10 +155,23 @@ describe("decodeConfigResult", () => {
 });
 
 describe("default data paths", () => {
-  it("puts the database and the downloads folder under SONAR_DATA_DIR", () => {
-    withEnv({ SONAR_DATA_DIR: "/tmp/sonar-data", XDG_DATA_HOME: "/tmp/ignored" }, () => {
-      expect(defaultDbPath()).toBe("/tmp/sonar-data/plugins/streamrip/downloads.db");
-      expect(defaultDownloadsFolder()).toBe("/tmp/sonar-data/plugins/streamrip/downloads");
+  it("puts the database and the inbox under SONAR_DATA_DIR", () => {
+    withEnv(
+      {
+        SONAR_DATA_DIR: "/tmp/sonar-data",
+        SONAR_INBOX_DIR: undefined,
+        XDG_DATA_HOME: "/tmp/ignored",
+      },
+      () => {
+        expect(defaultDbPath()).toBe("/tmp/sonar-data/plugins/streamrip/downloads.db");
+        expect(defaultDownloadsFolder()).toBe("/tmp/sonar-data/inbox");
+      },
+    );
+  });
+
+  it("downloads into SONAR_INBOX_DIR so the library scan imports the files", () => {
+    withEnv({ SONAR_DATA_DIR: "/tmp/sonar-data", SONAR_INBOX_DIR: "/srv/inbox" }, () => {
+      expect(defaultDownloadsFolder()).toBe("/srv/inbox");
     });
   });
 
@@ -166,11 +179,12 @@ describe("default data paths", () => {
     withEnv({ SONAR_DATA_DIR: undefined, XDG_DATA_HOME: "/tmp/xdg-data" }, () => {
       expect(defaultDbPath()).toBe("/tmp/xdg-data/sonar/plugins/streamrip/downloads.db");
     });
-    withEnv({ SONAR_DATA_DIR: undefined, XDG_DATA_HOME: undefined }, () => {
-      expect(defaultDownloadsFolder()).toBe(
-        join(homedir(), ".local", "share", "sonar", "plugins", "streamrip", "downloads"),
-      );
-    });
+    withEnv(
+      { SONAR_DATA_DIR: undefined, SONAR_INBOX_DIR: undefined, XDG_DATA_HOME: undefined },
+      () => {
+        expect(defaultDownloadsFolder()).toBe(join(homedir(), ".local", "share", "sonar", "inbox"));
+      },
+    );
   });
 
   it("never writes inside the source tree", () => {

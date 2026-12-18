@@ -3,7 +3,6 @@ import { Schema } from "effect";
 const TOP_TRACKS = 5;
 const TOP_ARTISTS = 5;
 export const MIN_RECAP_YEAR = 2000;
-const YEAR_PATTERN = /^\d{4}$/;
 
 const RecapTrack = Schema.Struct({
   trackId: Schema.String,
@@ -61,12 +60,12 @@ const byCountThenName = (
 ): number => right[1] - left[1] || collator.compare(left[0], right[0]);
 
 export const recapYearOf = (options: {
-  readonly requested: string | undefined;
+  readonly requested: number | undefined;
   readonly now: Date;
 }): number => {
   const current = options.now.getFullYear();
-  if (options.requested === undefined || !YEAR_PATTERN.test(options.requested)) return current;
-  const requested = Number(options.requested);
+  const requested = options.requested;
+  if (requested === undefined || !Number.isInteger(requested)) return current;
   return requested >= MIN_RECAP_YEAR && requested <= current ? requested : current;
 };
 

@@ -122,6 +122,19 @@ describe("Sonar navigation (sigil/router)", () => {
     expect(match.search).toEqual({ q: "été", sort: "title", tagId: "nuit" });
   });
 
+  it("round-trips a recap year as a plain number", async () => {
+    const href = recapRoute.href({ search: { year: 2024 } });
+    expect(href).toBe("/recap?year=2024");
+    const parsed = await Effect.runPromise(
+      Effect.gen(function* () {
+        const router = yield* Router;
+        return [router.parse(href), router.parse("/recap?year=2024.5")] as const;
+      }).pipe(Effect.provide(makeRouterLayer())),
+    );
+    expect(Option.getOrThrow(parsed[0]).search).toEqual({ year: 2024 });
+    expect(Option.getOrThrow(parsed[1]).search).toEqual({});
+  });
+
   it("returns None for unknown paths", async () => {
     const parsed = await Effect.runPromise(
       Effect.gen(function* () {

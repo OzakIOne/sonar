@@ -91,13 +91,11 @@ test("buildRecap returns an empty recap for a year without plays", () => {
 
 test("recapYearOf falls back to the current year for missing or out-of-range values", () => {
   const now = new Date(2026, 11, 4);
-  expect(recapYearOf({ requested: "2024", now })).toBe(2024);
+  expect(recapYearOf({ requested: 2024, now })).toBe(2024);
   expect(recapYearOf({ requested: undefined, now })).toBe(2026);
-  expect(recapYearOf({ requested: "2027", now })).toBe(2026);
-  expect(recapYearOf({ requested: "1999", now })).toBe(2026);
-  expect(recapYearOf({ requested: "2025.5", now })).toBe(2026);
-  expect(recapYearOf({ requested: " 2024 ", now })).toBe(2026);
-  expect(recapYearOf({ requested: "0x7E8", now })).toBe(2026);
+  expect(recapYearOf({ requested: 2027, now })).toBe(2026);
+  expect(recapYearOf({ requested: 1999, now })).toBe(2026);
+  expect(recapYearOf({ requested: 2025.5, now })).toBe(2026);
 });
 
 test("recapRange covers the local year with an inclusive end", () => {

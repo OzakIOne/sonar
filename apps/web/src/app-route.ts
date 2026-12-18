@@ -140,7 +140,7 @@ export const blendRoute = Route.make(rootRoute, {
 export const recapRoute = Route.make(rootRoute, {
   path: "recap",
   search: {
-    year: OptionalString,
+    year: Schema.optional(Schema.Int),
   },
   meta: () => ({ title: `${t("recap.entry")} · sonar` }),
 });

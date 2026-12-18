@@ -7,7 +7,7 @@ export const fileLengthBaseline: Readonly<Record<string, number>> = {
   "apps/web/src/effect-pages/playlist-detail.ts": 1229,
   "apps/web/src/effect-pages/settings-family.ts": 914,
   "apps/web/src/effect-pages/settings.ts": 967,
-  "apps/web/src/effect-pages/streamrip-plugin.ts": 975,
+  "apps/web/src/effect-pages/streamrip-plugin.ts": 973,
   "apps/web/src/effect-pages/tags.ts": 1090,
   "apps/web/src/effect-pages/track-list.ts": 1222,
   "apps/web/src/effect-pages/yt-dlp-plugin.ts": 891,

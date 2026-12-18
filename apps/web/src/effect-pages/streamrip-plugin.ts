@@ -145,9 +145,6 @@ const styles = {
   statusOn: css.class({
     color: "success",
   }),
-  statusOff: css.class({
-    color: "fgMuted",
-  }),
   dbSection: css.class({
     display: "flex",
     flexDirection: "column",
@@ -791,12 +788,13 @@ export const StreamripPanel = component(() =>
               },
               h.span(sourceLabel(status.source)),
               h.span(
-                {
-                  class: `badge ${ui.badge} ${status.loggedIn ? styles.statusOn : styles.statusOff}`,
-                },
-                status.loggedIn
-                  ? t("streamrip.sources.connected")
-                  : t("streamrip.sources.disconnected"),
+                { class: `badge ${ui.badge}` },
+                h.span(
+                  { class: status.loggedIn ? styles.statusOn : undefined },
+                  status.loggedIn
+                    ? t("streamrip.sources.connected")
+                    : t("streamrip.sources.disconnected"),
+                ),
               ),
             ),
         }),

@@ -39,8 +39,10 @@ const styles = {
     width: "8px",
     height: "8px",
     borderRadius: "full",
-    backgroundColor: "success",
     flexShrink: 0,
+  }),
+  dotLocal: css.class({
+    backgroundColor: "success",
   }),
   dotRemote: css.class({
     backgroundColor: "accent",
@@ -220,7 +222,10 @@ export const ServerSwitcher = component(() =>
           class: [
             "server-dot",
             styles.dot,
-            () => activeRemote() !== undefined && `server-dot--remote ${styles.dotRemote}`,
+            () =>
+              activeRemote() === undefined
+                ? styles.dotLocal
+                : `server-dot--remote ${styles.dotRemote}`,
           ],
           "aria-hidden": "true",
         }),

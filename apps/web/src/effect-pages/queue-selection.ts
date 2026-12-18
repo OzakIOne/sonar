@@ -25,10 +25,7 @@ const styles = {
     borderWidth: "1px",
     borderStyle: "solid",
     borderColor: "borderSubtle",
-  }),
-  barActive: css.class({
-    backgroundColor: "accentSoft",
-    borderColor: "accentMuted",
+    _selected: { backgroundColor: "surface2", borderColor: "accentMuted" },
   }),
   count: css.class({
     flex: "1",
@@ -127,7 +124,8 @@ export const QueueSelectionBar = component((props: QueueSelectionBarProps) => {
   });
   return h.div(
     {
-      class: [`queue-selection-bar ${styles.bar}`, () => props.count() > 0 && styles.barActive],
+      class: `queue-selection-bar ${styles.bar}`,
+      "data-selected": () => (props.count() > 0 ? "" : undefined),
       role: "toolbar",
       "aria-label": () =>
         props.count() > 0 ? selectionLabel(props.count()) : t("queue.selectAll"),

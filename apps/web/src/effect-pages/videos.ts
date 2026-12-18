@@ -66,10 +66,7 @@ const styles = {
     textAlign: "left",
     cursor: "pointer",
     _hover: { backgroundColor: "surface2" },
-  }),
-  active: css.class({
-    backgroundColor: "surface2",
-    borderColor: "accent",
+    _current: { backgroundColor: "accentSoft", borderColor: "accentMuted" },
   }),
   title: css.class({
     fontSize: "sm",
@@ -157,7 +154,7 @@ export const VideosPage = component(() =>
             }
             return h.div(
               { class: styles.layout },
-              h.div({ class: `panel ${ui.card} ${styles.stage}` }, () => {
+              h.div({ class: `panel ${ui.card}` }, () => {
                 const active = selected();
                 if (active === null) return null;
                 return h.div(
@@ -196,10 +193,8 @@ export const VideosPage = component(() =>
                       h.button(
                         {
                           type: "button",
-                          class: [
-                            styles.item,
-                            () => (selected()?.id === video.id ? styles.active : undefined),
-                          ],
+                          class: styles.item,
+                          "aria-current": () => (selected()?.id === video.id ? "true" : undefined),
                           "aria-label": t("videos.playLabel", { title: video.title }),
                           onClick: () => uiState.send.Select({ id: video.id }),
                         },

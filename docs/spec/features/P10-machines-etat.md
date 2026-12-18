@@ -33,7 +33,7 @@ Le projet décrit aujourd'hui ses flux concurrents par des unions de chaînes et
 - Les tests portent sur le comportement public du module, jamais sur la forme interne d'un snapshot.
 - Tout délai passe par `TestClock`. Un test qui attend réellement est refusé en revue.
 - Chaque machine a un test qui fait échouer une transition interdite et un test qui vérifie que l'état terminal est absorbant.
-- Les suites de conformité et les specs E2E existantes restent vertes : `pnpm conformance`, `apps/web/e2e/device-handoff.spec.ts`, `apps/web/e2e/offline-failover.spec.ts`.
+- Les suites de conformité et les specs E2E existantes restent vertes : `pnpm conformance`, `packages/web-e2e/test/device-handoff.test.ts`, `packages/web-e2e/test/offline-failover.test.ts`.
 
 ### Versions et sortie
 

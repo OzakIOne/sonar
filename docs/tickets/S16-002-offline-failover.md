@@ -33,5 +33,5 @@ Détecter la perte de réseau pendant la lecture, continuer avec les octets loca
 ## Commande de vérification
 
 ```bash
-pnpm lint && pnpm typecheck && pnpm test apps/web/src/lib/connectivity.test.ts apps/web/src/lib/player.test.ts && pnpm exec playwright test apps/web/e2e/offline-failover.spec.ts
+pnpm lint && pnpm typecheck && pnpm test apps/web/src/lib/connectivity.test.ts apps/web/src/lib/player.test.ts && pnpm test packages/web-e2e/test/offline-failover.test.ts
 ```

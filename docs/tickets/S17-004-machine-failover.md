@@ -34,5 +34,5 @@ Donner à la spec P8 un graphe explicite : époques de connectivité, piste joua
 ## Commande de vérification
 
 ```bash
-pnpm lint && pnpm typecheck && pnpm test apps/web/src/lib/connectivity-machine.test.ts apps/web/src/lib/player.test.ts && pnpm exec playwright test apps/web/e2e/offline-failover.spec.ts apps/web/e2e/preload.spec.ts && pnpm fmt:check
+pnpm lint && pnpm typecheck && pnpm test apps/web/src/lib/connectivity-machine.test.ts apps/web/src/lib/player.test.ts && pnpm test packages/web-e2e/test/offline-failover.test.ts packages/web-e2e/test/preload.test.ts && pnpm fmt:check
 ```

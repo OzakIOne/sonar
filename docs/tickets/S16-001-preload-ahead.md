@@ -33,5 +33,5 @@ Réglage **Précharger la suite** dans **Réglages → Lecture** et fenêtre gli
 ## Commande de vérification
 
 ```bash
-pnpm lint && pnpm typecheck && pnpm test apps/web/src/lib/preload.test.ts apps/web/src/lib/preload-window.test.ts apps/web/src/lib/player.test.ts apps/web/src/effect-pages/settings-panels.test.ts && pnpm exec playwright test apps/web/e2e/preload.spec.ts
+pnpm lint && pnpm typecheck && pnpm test apps/web/src/lib/preload.test.ts apps/web/src/lib/preload-window.test.ts apps/web/src/lib/player.test.ts apps/web/src/effect-pages/settings-panels.test.ts && pnpm test packages/web-e2e/test/preload.test.ts
 ```

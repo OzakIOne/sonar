@@ -182,14 +182,3 @@ export const PluginListQuery = Query.make({
   keys: () => [sonarKeys("plugins")],
   staleTime: 0,
 });
-
-export const ListeningSummaryQuery = Query.make({
-  name: "sonar/ListeningSummary",
-  arg: EmptyArg,
-  lookup: () =>
-    fetchFailure(() => api.plugins.action({ pluginId: "listening-stats", action: "summary" })).pipe(
-      Effect.flatMap((response) => decodeInto(contract.ListeningSummary)(response.result)),
-    ),
-  keys: () => [sonarKeys("plugins")],
-  staleTime: 0,
-});

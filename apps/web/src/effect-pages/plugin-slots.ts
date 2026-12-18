@@ -5,9 +5,9 @@ import { Event, Machine, State, useMachine } from "sigil/machine";
 import { component, For, Show } from "sigil/render";
 import { computed, fromStream } from "sigil/signal";
 import { css } from "../design.ts";
-import { api } from "../lib/client.ts";
 import { pluginUi, slotsFor, type PluginUiSlotName } from "../lib/plugin-ui.ts";
 import { ui } from "./page-kit.ts";
+import { runPluginAction } from "./plugin-action.ts";
 
 const t = createTranslator("fr");
 
@@ -95,13 +95,11 @@ export const PluginSlot = component((props: PluginSlotProps) =>
         SlotState.Running({ pluginId: event.pluginId, action: event.action }),
       )
       .task(SlotState.Running, ({ state }) =>
-        Effect.tryPromise(() =>
-          api.plugins.action({
-            pluginId: state.pluginId,
-            action: state.action,
-            input: props.trackId === undefined ? {} : { trackId: props.trackId },
-          }),
-        ).pipe(
+        runPluginAction({
+          pluginId: state.pluginId,
+          action: state.action,
+          input: props.trackId === undefined ? {} : { trackId: props.trackId },
+        }).pipe(
           Effect.match({
             onSuccess: () => SlotEvent.$Succeeded,
             onFailure: () => SlotEvent.$Failed,

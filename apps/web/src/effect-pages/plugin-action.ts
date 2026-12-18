@@ -28,6 +28,19 @@ export const decodePluginResult =
       ),
     );
 
+export const runPluginAction = (options: {
+  readonly pluginId: string;
+  readonly action: string;
+  readonly input?: Schema.Json | undefined;
+}) =>
+  fetchFailure(() =>
+    api.plugins.action({
+      pluginId: options.pluginId,
+      action: options.action,
+      input: options.input,
+    }),
+  );
+
 export const pluginActionClient =
   (pluginId: string) =>
   <Decoded extends Schema.Top>(options: {
@@ -35,9 +48,9 @@ export const pluginActionClient =
     readonly action: string;
     readonly input?: Schema.Json;
   }) =>
-    fetchFailure(() =>
-      api.plugins.action({ pluginId, action: options.action, input: options.input ?? {} }),
-    ).pipe(Effect.flatMap((response) => decodePluginResult(options.schema)(response.result)));
+    runPluginAction({ pluginId, action: options.action, input: options.input ?? {} }).pipe(
+      Effect.flatMap((response) => decodePluginResult(options.schema)(response.result)),
+    );
 
 export const failureDetail = (error: ApiFailure): string =>
   error.detail.length > 0 ? error.detail : error.code;

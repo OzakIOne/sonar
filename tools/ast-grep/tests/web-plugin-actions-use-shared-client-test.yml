@@ -1,0 +1,11 @@
+id: web-plugin-actions-use-shared-client
+valid:
+  - |
+    const run = pluginActionClient("streamrip");
+  - |
+    yield* runPluginAction({ pluginId, action: "reset" });
+invalid:
+  - |
+    api.plugins.action({ pluginId: "listening-stats", action: "summary" });
+  - |
+    fetchFailure(() => api.plugins.action({ pluginId, action }));

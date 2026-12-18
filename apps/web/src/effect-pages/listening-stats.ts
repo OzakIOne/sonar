@@ -4,15 +4,26 @@ import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
 import { useMachine, valueMachine } from "sigil/machine";
 import { Show, component } from "sigil/render";
+import { Query } from "sigil/query";
 import { computed } from "sigil/signal";
 import { pluginsRoute } from "../app-route.ts";
 import { css } from "../design.ts";
-import { api } from "../lib/client.ts";
 import { showToast } from "../lib/toast.ts";
 import { LinkButton, LoadError, PageHead, SkeletonRows, ui } from "./page-kit.ts";
-import { ListeningSummaryQuery, fetchFailure, sonarKeys } from "./queries.ts";
+import { pluginActionClient, runPluginAction } from "./plugin-action.ts";
+import { sonarKeys } from "./queries.ts";
+import { ListeningSummary } from "./schemas.ts";
 
 const t = createTranslator("fr");
+
+const ListeningSummaryQuery = Query.make({
+  name: "sonar/ListeningSummary",
+  arg: Schema.Struct({}),
+  lookup: () =>
+    pluginActionClient("listening-stats")({ schema: ListeningSummary, action: "summary" }),
+  keys: () => [sonarKeys("plugins")],
+  staleTime: 0,
+});
 
 const styles = {
   mono: css.class({
@@ -41,9 +52,7 @@ const resetMachine = valueMachine({
     run: () =>
       Effect.gen(function* () {
         const reactivity = yield* Reactivity.Reactivity;
-        yield* fetchFailure(() =>
-          api.plugins.action({ pluginId: "listening-stats", action: "reset" }),
-        ).pipe(
+        yield* runPluginAction({ pluginId: "listening-stats", action: "reset" }).pipe(
           Effect.tap(() => reactivity.invalidate([sonarKeys("plugins")])),
           Effect.catch(() =>
             showToast({ message: t("plugins.stats.resetFailed"), tone: "danger" }),

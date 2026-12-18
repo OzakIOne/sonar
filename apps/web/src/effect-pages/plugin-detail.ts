@@ -7,13 +7,13 @@ import { Show, component } from "sigil/render";
 import { computed } from "sigil/signal";
 import { pluginsRoute } from "../app-route.ts";
 import { css } from "../design.ts";
-import { api } from "../lib/client.ts";
 import { ListeningStats } from "./listening-stats.ts";
 import { StreamripPanel } from "./streamrip-plugin.ts";
 import { YtDlpPanel } from "./yt-dlp-plugin.ts";
 import { EmptyState, LinkButton, LoadError, PageHead, SkeletonRows, ui } from "./page-kit.ts";
-import { ApiFailure, PluginListQuery, fetchFailure, sonarKeys } from "./queries.ts";
+import { ApiFailure, PluginListQuery, sonarKeys } from "./queries.ts";
 import type { PluginInfo } from "./schemas.ts";
+import { runPluginAction } from "./plugin-action.ts";
 
 const t = createTranslator("fr");
 const DEFAULT_INPUT = "{}";
@@ -110,9 +110,11 @@ const pluginDetailMachine = Machine.make({
                   () => new ApiFailure({ code: "invalid_json", detail: "", status: 0 }),
                 ),
               );
-        const response = yield* fetchFailure(() =>
-          api.plugins.action({ pluginId: state.pluginId, action: state.action, input: parsed }),
-        );
+        const response = yield* runPluginAction({
+          pluginId: state.pluginId,
+          action: state.action,
+          input: parsed,
+        });
         return JSON.stringify(response.result, null, 2);
       }),
     {

@@ -1,0 +1,11 @@
+id: web-plugin-actions-use-shared-client
+language: TypeScript
+message: Call a plugin action through apps/web/src/effect-pages/plugin-action.ts (pluginActionClient or runPluginAction) so failures decode one way.
+severity: error
+files:
+  - "apps/web/src/**/*.ts"
+ignores:
+  - "apps/web/src/effect-pages/plugin-action.ts"
+  - "apps/web/src/**/*.test.ts"
+rule:
+  pattern: api.plugins.action($$$ARGS)

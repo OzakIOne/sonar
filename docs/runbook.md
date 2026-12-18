@@ -12,7 +12,8 @@
 | --- | --- | --- |
 | `SONAR_SECRET` | clé des sessions, du CSRF et du chiffrement des tokens | **à définir** |
 | `SONAR_DB_PATH` | base SQLite | `./data/sonar.db` |
-| `SONAR_INBOX_DIR` / `SONAR_LIBRARY_DIR` | import / arbre géré (même volume) | `./data/inbox`, `./data/library` |
+| `SONAR_INBOX_DIR` / `SONAR_LIBRARY_DIR` | import / arbre géré (même volume) ; définie, elle fige le champ de **Réglages → Bibliothèque** | `$SONAR_DATA_DIR/inbox`, `$SONAR_DATA_DIR/library` |
+| `SONAR_LIBRARY_FOLDERS` | dossiers de bibliothèque indexés sur place, séparés par `:` (`;` sous Windows) ; définie, elle fige la liste | vide (réglable dans l'interface) |
 | `SONAR_CACHE_DIR` | transcodes, pochettes, cache éphémère | `./data/cache` |
 | `SONAR_TRANSCODE_CACHE_BYTES` | plafond du cache de transcode | 2 GiB |
 | `SONAR_ACQUISITION_MANIFEST` | manifeste du provider local | vide |
@@ -65,6 +66,17 @@ Le mot de passe Subsonic circule dans l'URL (`p`, `apiKey`) ou sous forme de jet
 Changer `SONAR_SECRET` rend tous les mots de passe Subsonic illisibles : chaque compte doit en générer un nouveau. Changer son mot de passe de connexion (profil) ou le faire réinitialiser par le propriétaire révoque le mot de passe Subsonic et la clé `apiKey` : reconfigurez ensuite chaque client Subsonic avec un nouveau mot de passe généré dans les réglages.
 
 La surface couvre les 87 méthodes Subsonic 1.16.1 et OpenSubsonic (66 implémentées, 4 vides, 17 refusées avec code documenté). Les radios internet sont gérées uniquement par le propriétaire (URL `http`/`https` sans identifiants, jamais contactées par le serveur). L'administration des comptes membres (`getUsers`, `createUser`, `updateUser`, `deleteUser`, `changePassword`) et `startScan` sont réservés au propriétaire ; le compte propriétaire n'est jamais modifiable par `/rest`. Les écoutes en cours (`getNowPlaying`), étoiles, notes, files sauvegardées, signets et partages sont strictement isolés par compte.
+
+## Dossiers de bibliothèque sur plusieurs disques
+
+Réglages → Bibliothèque liste l'inbox, l'arbre géré et les dossiers indexés sur place
+([ADR-0031](adr/0031-dossiers-de-bibliotheque.md)). Sonar lit ces dossiers sans jamais y écrire ; un
+disque absent rend ses pistes manquantes (masquées) jusqu'au prochain scan après son retour.
+
+- Hors Docker : saisir le chemin absolu (`F:\Musique`, `/Volumes/Disque/Musique`, `/mnt/g/Musique`).
+- Docker : monter chaque disque en lecture seule (`/mnt/f/Musique:/music/f:ro` dans `compose.yaml`),
+  puis ajouter `/music/f` dans l'interface.
+- Lancer un scan après l'enregistrement.
 
 ## Sauvegarde
 

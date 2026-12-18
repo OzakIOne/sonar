@@ -213,8 +213,8 @@ si mode = hybrid :
 - Recherche distante : `GET /discover/search?q=&providers=qobuz,deezer,youtube&limit=`. Chaque résultat : `{provider, providerId, title, artist, album, durationMs, isrc, year, coverUrl, qualityHint}`.
 - Demande : `POST /acquisition/requests` `{provider, providerId, query?}` → 202 `{requestId, jobId}`.
 - Machine à états : `queued → resolving → downloading → importing → done`, échec terminal `failed` avec `errorCode` (`provider_unavailable, not_found, quality_rejected, duplicate, import_failed, canceled`). `canceled` possible depuis `queued|resolving|downloading`.
-- Import : fichier → inbox → hardlink vers l'arbre géré → métadonnées → tags `import` → `trackId` retourné. Si la piste existe déjà (ISRC ou MBID ou hash audio), `errorCode=duplicate` avec `trackId` existant et 200 au lieu de 202.
-- L'acquisition automatique n'existe pas : aucun job n'est créé sans `POST` explicite.
+- Import : fichier → inbox → hardlink vers l'arbre géré → métadonnées → tags `import` → `trackId`. Dossier de bibliothèque : lu sur place, jamais écrit. Doublon (ISRC, MBID, hash audio) : `errorCode=duplicate`, `trackId` existant, 200 au lieu de 202.
+- Pas d'acquisition automatique : aucun job sans `POST` explicite.
 - Le serveur ne journalise jamais le contenu des fichiers ; uniquement provider/id/statut.
 
 ## 8. Jobs

@@ -4,11 +4,12 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 
 | Terme | Identifiant code | Définition |
 | --- | --- | --- |
-| Bibliothèque | `library` | Ensemble des pistes possédées et indexées. Une seule par serveur. |
+| Bibliothèque | `library` | Pistes possédées et indexées ; une seule par serveur. |
 | Arbre géré | `managed tree` | Rangement canonique `/library/<AlbumArtist>/<Year> - <Album>/<NN> <Title>.<ext>`. |
-| Inbox | `inbox` | Dossier d'arrivée des fichiers téléchargés, avant import. Jamais consulté par le client. |
-| Piste | `track` | Un fichier audio possédé, avec ses métadonnées. |
-| Minuteur de sommeil | `sleepTimer` | Réglage local à usage unique qui met le lecteur en pause après une durée ou à la prochaine fin naturelle d'une piste, sans modifier la file. |
+| Inbox | `inbox` | Dossier d'arrivée des téléchargements avant import, jamais lu par le client. |
+| Dossier de bibliothèque | `library folder` | Dossier lu sur place, jamais écrit. |
+| Piste | `track` | Fichier audio possédé et ses métadonnées. |
+| Minuteur de sommeil | `sleepTimer` | Réglage local à usage unique : pause après une durée ou à la fin naturelle d'une piste, sans modifier la file. |
 | Raccourci du lecteur | `playerShortcut` | Touche ou combinaison avec Alt associée à une action du lecteur. Le profil du navigateur peut la modifier ou la désactiver sans désactiver le contrôle visible. |
 | Égaliseur | `equalizer` | Banque locale de 10 filtres biquad (32 Hz à 16 kHz, ±12 dB) activable dans les réglages de lecture. |
 | Enchaînement sans coupure | `gapless` | Préchargement de la piste suivante sur une seconde platine `<audio>` pour éviter le silence d'attente au changement de piste. |

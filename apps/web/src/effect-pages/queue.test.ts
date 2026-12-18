@@ -167,3 +167,87 @@ test("queue: play next, play, remove and clear update player state", async () =>
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });
+
+const populateLongQueue = () => {
+  playQueue({
+    tracks: ["Zéro", "Un", "Deux", "Trois", "Quatre", "Cinq"].map((title, index) =>
+      makeTrack({ id: `t${index}`, title }),
+    ),
+    start: 0,
+  });
+};
+
+const orderIds = () => player.state().order.map((pos) => player.state().queue[pos]?.id);
+
+const shiftClick = (element: Element | null) => {
+  element?.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+};
+
+test("queue: shift-click selects a range and Fin de file moves it as one block", async () => {
+  populateLongQueue();
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(QueuePage());
+      yield* scene.click(role("checkbox", { name: "Sélectionner Un" }));
+      yield* scene.run(
+        Effect.sync(() => {
+          shiftClick(scene.root.querySelector('[aria-label="Sélectionner Trois"]'));
+        }),
+      );
+      yield* scene.expect(text("3 pistes sélectionnées")).toBeVisible;
+
+      yield* scene.click(role("button", { name: "Fin de file" }));
+      expect(orderIds()).toEqual(["t0", "t4", "t5", "t1", "t2", "t3"]);
+      yield* scene.expect(text("3 pistes déplacées.")).toBeVisible;
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
+  );
+});
+
+test("queue: x toggles the focused row, Lire ensuite and Retirer act on the selection", async () => {
+  populateLongQueue();
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(QueuePage());
+      yield* scene.run(
+        Effect.sync(() => {
+          for (const title of ["Quatre", "Cinq"]) {
+            scene.root
+              .querySelector(`[data-queue-title="${title}"]`)
+              ?.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true }));
+          }
+        }),
+      );
+      yield* scene.expect(text("2 pistes sélectionnées")).toBeVisible;
+      yield* scene.click(role("button", { name: "Lire ensuite" }));
+      expect(orderIds()).toEqual(["t0", "t4", "t5", "t1", "t2", "t3"]);
+
+      yield* scene.click(role("checkbox", { name: "Tout sélectionner" }));
+      yield* scene.expect(text("5 pistes sélectionnées")).toBeVisible;
+      yield* scene.click(role("button", { name: "Retirer" }));
+      expect(orderIds()).toEqual(["t0"]);
+      yield* scene.expect(text("5 pistes retirées de la file.")).toBeVisible;
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
+  );
+});
+
+test("queue: dragging a selected row drops the whole selection", async () => {
+  populateLongQueue();
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(QueuePage());
+      yield* scene.click(role("checkbox", { name: "Sélectionner Un" }));
+      yield* scene.click(role("checkbox", { name: "Sélectionner Deux" }));
+      yield* scene.run(
+        Effect.sync(() => {
+          const source = scene.root.querySelector('[data-queue-title="Un"]');
+          const target = scene.root.querySelector('[data-queue-title="Cinq"]');
+          source?.dispatchEvent(new DragEvent("dragstart", { bubbles: true }));
+          target?.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true }));
+          target?.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true }));
+        }),
+      );
+      expect(orderIds()).toEqual(["t0", "t3", "t4", "t5", "t1", "t2"]);
+      yield* scene.expect(text("2 pistes déplacées.")).toBeVisible;
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
+  );
+});

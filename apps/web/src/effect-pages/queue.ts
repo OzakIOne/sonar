@@ -1,30 +1,33 @@
 import { createTranslator } from "@sonar/i18n";
-import { Effect, FiberSet, Option, Schema, Stream } from "effect";
+import { Effect, FiberSet, Option, Stream } from "effect";
 import { h } from "sigil/dom";
-import { valueMachine, useMachine } from "sigil/machine";
+import { useMachine } from "sigil/machine";
 import { For, component } from "sigil/render";
 import { computed, fromStream, watch } from "sigil/signal";
 import { libraryRoute } from "../app-route.ts";
-import { css } from "../design.ts";
-import { countLabel, formatDuration, formatTotalDuration } from "../lib/format.ts";
+import { countLabel, formatDuration, formatTotalDuration, plural } from "../lib/format.ts";
 import {
   clearQueue,
   cycleRepeat,
   jumpTo,
   move,
+  moveBlock,
   moveToNext,
   player,
   removeAt,
+  removeMany,
   restoreQueue,
   snapshotQueue,
   toggleShuffle,
-  type PlayerState,
   type RepeatMode,
 } from "../lib/player.ts";
 import { matchesSearchText } from "../lib/text-filter.ts";
 import { Toasts } from "../lib/toast.ts";
 import { CoverArt } from "./cover-art.ts";
 import { SvgIcon, ui } from "./page-kit.ts";
+import { QueueSelectionBar, showDragGhost, toggledSelection } from "./queue-selection.ts";
+import { queueUiMachine, sameModel, snapshotOf, type QueueRow } from "./queue-state.ts";
+import { queueStyles as styles } from "./queue-styles.ts";
 
 const t = createTranslator("fr");
 
@@ -32,214 +35,12 @@ const arrowUpIcon = ["m18 15-6-6-6 6"];
 const arrowDownIcon = ["m6 9 6 6 6-6"];
 const closeIcon = ["m18 6-12 12", "m6 6 12 12"];
 
-const styles = {
-  section: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "3",
-  }),
-  sectionTitle: css.class({
-    margin: "0",
-    fontSize: "sm",
-    fontWeight: "semibold",
-    color: "fgMuted",
-    textTransform: "uppercase",
-    letterSpacing: "0.04em",
-  }),
-  list: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "1",
-  }),
-  row: css.class({
-    display: "flex",
-    alignItems: "center",
-    gap: "3",
-    paddingInline: "3",
-    paddingBlock: "2",
-    borderRadius: "sm",
-    backgroundColor: "surface1",
-    borderWidth: "1px",
-    borderStyle: "solid",
-    borderColor: "borderSubtle",
-    _hover: { backgroundColor: "surface2" },
-  }),
-  rowCurrent: css.class({
-    borderColor: "accentMuted",
-    backgroundColor: "accentSoft",
-  }),
-  rowHistory: css.class({
-    opacity: 0.7,
-  }),
-  playBtn: css.class({
-    flex: "1",
-    minWidth: "0",
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "flex-start",
-    gap: "0.5",
-    backgroundColor: "transparent",
-    borderWidth: "0",
-    padding: "0",
-    textAlign: "left",
-    cursor: "pointer",
-  }),
-  rowTitle: css.class({
-    fontSize: "sm",
-    fontWeight: "medium",
-    color: "fg",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    maxWidth: "full",
-  }),
-  rowArtists: css.class({
-    fontSize: "xs",
-    color: "fgMuted",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    maxWidth: "full",
-  }),
-  mono: css.class({
-    fontFamily: "mono",
-    fontSize: "xs",
-    color: "fgMuted",
-    flexShrink: 0,
-  }),
-  actions: css.class({
-    display: "flex",
-    alignItems: "center",
-    gap: "1",
-    flexShrink: 0,
-  }),
-  toggleActive: css.class({
-    borderColor: "accent",
-    color: "accent",
-    backgroundColor: "accentSoft",
-  }),
-  visuallyHidden: css.class({
-    position: "absolute",
-    width: "1px",
-    height: "1px",
-    overflow: "hidden",
-    clipPath: "inset(50%)",
-    whiteSpace: "nowrap",
-  }),
-};
-
-export interface QueueRow {
-  readonly key: string;
-  readonly orderIndex: number;
-  readonly position: number;
-  readonly trackId: string;
-  readonly title: string;
-  readonly artists: string;
-  readonly albumId: string | null;
-  readonly albumTitle: string | null;
-  readonly coverId: string | null;
-  readonly durationMs: number;
-}
-
-interface QueueSnapshot {
-  readonly rows: ReadonlyArray<QueueRow>;
-  readonly cursor: number;
-  readonly playing: boolean;
-  readonly shuffle: boolean;
-  readonly repeat: RepeatMode;
-}
-
-const queueRows = (state: PlayerState): ReadonlyArray<QueueRow> => {
-  const seen = new Map<string, number>();
-  return state.order.flatMap((position, orderIndex) => {
-    const track = state.queue[position];
-    if (track === undefined) return [];
-    const occurrence = seen.get(track.id) ?? 0;
-    seen.set(track.id, occurrence + 1);
-    return [
-      {
-        key: `${track.id}:${occurrence}`,
-        orderIndex,
-        position,
-        trackId: track.id,
-        title: track.title,
-        artists: track.artists.map((artist) => artist.name).join(" · "),
-        albumId: track.albumId.length > 0 ? track.albumId : null,
-        albumTitle: track.albumTitle ?? null,
-        coverId: track.coverId,
-        durationMs: track.durationMs,
-      },
-    ];
-  });
-};
-
-const snapshotOf = (state: PlayerState): QueueSnapshot => ({
-  rows: queueRows(state),
-  cursor: state.cursor,
-  playing: state.playing,
-  shuffle: state.shuffle,
-  repeat: state.repeat,
-});
-
-const sameModel = (before: PlayerState, after: PlayerState): boolean =>
-  before.queue === after.queue &&
-  before.order === after.order &&
-  before.cursor === after.cursor &&
-  before.playing === after.playing &&
-  before.shuffle === after.shuffle &&
-  before.repeat === after.repeat;
-
 const repeatLabel = (mode: RepeatMode): string =>
   mode === "one"
     ? t("player.repeatOne")
     : mode === "all"
       ? t("player.repeatAll")
       : t("player.repeatOff");
-
-const FocusTarget = Schema.NullOr(
-  Schema.Struct({
-    key: Schema.String,
-    orderIndex: Schema.Number,
-  }),
-);
-
-const QueueUiState = Schema.Struct({
-  filter: Schema.String,
-  announcement: Schema.String,
-  focusTarget: FocusTarget,
-  draggingIndex: Schema.NullOr(Schema.Number),
-});
-
-const queueUiMachine = valueMachine({
-  name: "queue-page",
-  schema: QueueUiState,
-  initial: () => ({
-    filter: "",
-    announcement: "",
-    focusTarget: null,
-    draggingIndex: null,
-  }),
-  events: {
-    SetFilter: { filter: Schema.String },
-    Announce: { announcement: Schema.String, focusTarget: FocusTarget },
-    ClearFocus: {},
-    Reset: {},
-    StartDrag: { index: Schema.Number },
-    EndDrag: {},
-  },
-  on: {
-    SetFilter: (state, { filter }) => ({ ...state, filter }),
-    Announce: (state, { announcement, focusTarget }) => ({
-      ...state,
-      announcement,
-      focusTarget,
-    }),
-    ClearFocus: (state) => ({ ...state, focusTarget: null }),
-    Reset: () => ({ filter: "", announcement: "", focusTarget: null, draggingIndex: null }),
-    StartDrag: (state, { index }) => ({ ...state, draggingIndex: index }),
-    EndDrag: (state) => ({ ...state, draggingIndex: null }),
-  },
-});
 
 const coverOf = (row: QueueRow) =>
   CoverArt({
@@ -301,6 +102,93 @@ export const QueuePage = component(() =>
       const slice = current.cursor > 0 ? current.rows.slice(0, current.cursor) : [];
       return slice.filter(matchesRow);
     });
+
+    const selection = computed(() => {
+      const chosen = new Set(uiState.value().selected);
+      return upNext().filter((row) => chosen.has(row.key));
+    });
+    const isSelected = (key: string): boolean => uiState.value().selected.includes(key);
+    const clearSelection = () => uiState.send.Select({ selected: [], anchor: null });
+
+    const selectRow = (row: QueueRow, extend: boolean) => {
+      uiState.send.Select(
+        toggledSelection({
+          visibleKeys: upNext().map((visible) => visible.key),
+          current: {
+            selected: selection().map((chosen) => chosen.key),
+            anchor: uiState.value().anchor,
+          },
+          key: row.key,
+          extend,
+        }),
+      );
+    };
+
+    const toggleAll = () => {
+      if (selection().length === upNext().length) {
+        clearSelection();
+        return;
+      }
+      uiState.send.Select({ selected: upNext().map((row) => row.key), anchor: null });
+    };
+
+    const moveRows = (input: {
+      readonly from: ReadonlyArray<number>;
+      readonly target: number;
+      readonly side: "before" | "after";
+    }) => {
+      if (input.from.length === 0 || input.from.includes(input.target)) return;
+      uiState.send.Announce({
+        announcement: plural({
+          count: input.from.length,
+          one: "queue.bulk.moved.one",
+          other: "queue.bulk.moved.other",
+        }),
+        focusTarget: null,
+      });
+      moveBlock(input);
+    };
+
+    const moveSelectionNext = () => {
+      moveRows({
+        from: selection().map((row) => row.orderIndex),
+        target: snapshot().cursor,
+        side: "after",
+      });
+    };
+
+    const moveSelectionToEnd = () => {
+      const from = selection().map((row) => row.orderIndex);
+      const rest = snapshot().rows.filter((row) => !from.includes(row.orderIndex));
+      const last = rest.at(-1);
+      if (last === undefined) return;
+      moveRows({ from, target: last.orderIndex, side: "after" });
+    };
+
+    const removeSelection = () => {
+      const rows = selection();
+      if (rows.length === 0) return;
+      clearSelection();
+      uiState.send.Announce({
+        announcement: plural({
+          count: rows.length,
+          one: "queue.bulk.removed.one",
+          other: "queue.bulk.removed.other",
+        }),
+        focusTarget: null,
+      });
+      removeMany(rows.map((row) => row.position));
+    };
+
+    const dragSource = (row: QueueRow): ReadonlyArray<number> =>
+      isSelected(row.key) ? selection().map((chosen) => chosen.orderIndex) : [row.orderIndex];
+
+    const dropSide = (event: DragEvent): "before" | "after" => {
+      const target = event.currentTarget;
+      if (!(target instanceof HTMLElement)) return "after";
+      const box = target.getBoundingClientRect();
+      return event.clientY < box.top + box.height / 2 ? "before" : "after";
+    };
 
     const handleMove = (options: {
       readonly from: number;
@@ -390,11 +278,16 @@ export const QueuePage = component(() =>
         SvgIcon(closeIcon),
       );
 
-    const playNextButton = (row: QueueRow) =>
+    const playNextButton = (row: QueueRow, hidden: () => boolean = () => false) =>
       h.button(
         {
           type: "button",
-          class: `btn btn-ghost btn-sm queue-play-next ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+          class: [
+            `btn btn-ghost btn-sm queue-play-next ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+            () => hidden() && styles.placeholder,
+          ],
+          "aria-hidden": () => (hidden() ? "true" : "false"),
+          tabindex: () => (hidden() ? "-1" : "0"),
           "aria-label": t("queue.playNextLabel", { title: row.title }),
           onClick: () => handlePlayNext(row.orderIndex, row.title),
         },
@@ -526,10 +419,11 @@ export const QueuePage = component(() =>
                     { class: `queue-list ${styles.list}`, role: "list" },
                     h.div(
                       {
-                        class: `row queue-row queue-row--current selected ${styles.row} ${styles.rowCurrent}`,
+                        class: `row queue-row queue-row--current selected ${styles.row}`,
                         role: "listitem",
                         "aria-current": "true",
                       },
+                      h.span({ class: styles.lead, "aria-hidden": "true" }),
                       coverOf(current),
                       playButton(current),
                       h.span(
@@ -578,6 +472,15 @@ export const QueuePage = component(() =>
                     },
                     () => t("queue.upNext", { count: upNext().length }),
                   ),
+                  QueueSelectionBar({
+                    count: () => selection().length,
+                    total: () => upNext().length,
+                    onToggleAll: toggleAll,
+                    onPlayNext: moveSelectionNext,
+                    onMoveToEnd: moveSelectionToEnd,
+                    onRemove: removeSelection,
+                    onClear: clearSelection,
+                  }),
                   h.div(
                     { class: `queue-list ${styles.list}`, role: "list" },
                     For({
@@ -586,12 +489,25 @@ export const QueuePage = component(() =>
                       children: (row, index) => {
                         const canMoveUp = () => row.orderIndex > snapshot().cursor + 1;
                         const canMoveDown = () => row.orderIndex < snapshot().rows.length - 1;
+                        const dropHere = (side: "before" | "after") => () => {
+                          const target = uiState.value().dropTarget;
+                          return target?.key === row.key && target.side === side;
+                        };
                         return h.el(
                           "div",
                           {
-                            class: `row queue-row ${styles.row}`,
+                            class: [
+                              `row queue-row ${styles.row}`,
+                              () => isSelected(row.key) && "queue-row--checked",
+                              () =>
+                                uiState.value().dragging.includes(row.orderIndex) &&
+                                styles.rowDragging,
+                              () => dropHere("before")() && styles.dropBefore,
+                              () => dropHere("after")() && styles.dropAfter,
+                            ],
                             role: "listitem",
                             tabindex: "0",
+                            "aria-selected": () => (isSelected(row.key) ? "true" : "false"),
                             draggable: () => (filterActive() ? "false" : "true"),
                             "data-queue-order": String(row.orderIndex),
                             "data-queue-key": row.key,
@@ -599,32 +515,38 @@ export const QueuePage = component(() =>
                             ref: (el: HTMLDivElement) => {
                               rowElements.set(row.key, el);
                             },
-                            onDragStart: () => {
-                              if (!filterActive()) {
-                                uiState.send.StartDrag({ index: row.orderIndex });
-                              }
+                            onDragStart: (event: DragEvent) => {
+                              if (filterActive()) return;
+                              const from = dragSource(row);
+                              showDragGhost(event, from.length);
+                              uiState.send.StartDrag({ from });
                             },
                             onDragOver: (event: DragEvent) => {
-                              if (!filterActive()) event.preventDefault();
+                              if (filterActive()) return;
+                              event.preventDefault();
+                              uiState.send.DragOver({ key: row.key, side: dropSide(event) });
                             },
                             onDrop: (event: DragEvent) => {
                               event.preventDefault();
-                              const from = uiState.value().draggingIndex;
+                              const from = uiState.value().dragging;
                               uiState.send.EndDrag();
-                              if (from !== null && from !== row.orderIndex) {
-                                handleMove({
-                                  from,
-                                  to: row.orderIndex,
-                                  key: row.key,
-                                  title: row.title,
-                                  keepFocus: false,
-                                });
-                              }
+                              moveRows({ from, target: row.orderIndex, side: dropSide(event) });
                             },
                             onDragEnd: () => {
                               uiState.send.EndDrag();
                             },
                             onKeyDown: (event: KeyboardEvent) => {
+                              if (event.target !== event.currentTarget) return;
+                              if (event.key === "x" && !event.altKey && !event.metaKey) {
+                                event.preventDefault();
+                                selectRow(row, event.shiftKey);
+                                return;
+                              }
+                              if (event.key === "Escape" && selection().length > 0) {
+                                event.preventDefault();
+                                clearSelection();
+                                return;
+                              }
                               if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
                                 return;
                               if (event.key === "ArrowUp") {
@@ -648,8 +570,18 @@ export const QueuePage = component(() =>
                               }
                             },
                           },
-                          h.span({ class: `mono muted queue-index ${styles.mono}` }, () =>
-                            String(index() + 1),
+                          h.span(
+                            { class: styles.lead },
+                            h.input({
+                              type: "checkbox",
+                              class: "queue-row-check",
+                              "aria-label": t("queue.select", { title: row.title }),
+                              checked: () => isSelected(row.key),
+                              onClick: (event: MouseEvent) => selectRow(row, event.shiftKey),
+                            }),
+                            h.span({ class: `mono muted queue-index ${styles.mono}` }, () =>
+                              String(index() + 1),
+                            ),
                           ),
                           coverOf(row),
                           playButton(row),
@@ -659,7 +591,7 @@ export const QueuePage = component(() =>
                           ),
                           h.div(
                             { class: `queue-row-actions ${styles.actions}` },
-                            () => (canMoveUp() ? playNextButton(row) : null),
+                            playNextButton(row, () => !canMoveUp()),
                             h.button(
                               {
                                 type: "button",
@@ -729,6 +661,7 @@ export const QueuePage = component(() =>
                             class: `row queue-row queue-row--history ${styles.row} ${styles.rowHistory}`,
                             role: "listitem",
                           },
+                          h.span({ class: styles.lead, "aria-hidden": "true" }),
                           coverOf(row),
                           playButton(row),
                           h.span(

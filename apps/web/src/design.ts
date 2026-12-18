@@ -490,6 +490,7 @@ export const preset = define.preset(
     strict: false,
     conditions: {
       ...presetConditions,
+      _current: '&[aria-current="true"]',
       _light: '[data-theme="sonar-light"] &',
       _oled: '[data-theme="oled"] &',
       _catppuccin: '[data-theme="catppuccin-mocha"] &',

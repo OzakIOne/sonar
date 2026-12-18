@@ -1,12 +1,8 @@
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Stream from "effect/Stream";
-import {
-  AUTOPLAY_SIMILAR_LIMIT,
-  autoplaySeeds,
-  freshCandidates,
-  shouldExtendQueue,
-} from "./autoplay.ts";
+import { createAutoplayExtender } from "./autoplay-extender.ts";
+import { shouldExtendQueue } from "./autoplay.ts";
 import { api } from "./client.ts";
 import { compactTrack, type CompactTrack, type PlayableTrack } from "./compact-track.ts";
 import { connectivity } from "./connectivity.ts";
@@ -216,7 +212,7 @@ const write = (update: (state: PlayerState) => PlayerState, offlineUrl?: string)
     scheduleQueueSave();
   }
   syncAudio(offlineUrl);
-  maybeExtendQueue(after);
+  autoplay.maybeExtend(after);
   syncPreloadWindow(after);
 };
 
@@ -248,19 +244,6 @@ const syncPreloadWindow = (state: PlayerState): void => {
   void preload.ensure(windowTracks);
 };
 
-let autoplayAttempt: { readonly queue: ReadonlyArray<CompactTrack>; readonly tail: string } | null =
-  null;
-let autoplayInFlight = false;
-
-const playOrderIds = (state: PlayerState): ReadonlyArray<string> =>
-  state.order.flatMap((index) => {
-    const track = state.queue[index];
-    return track === undefined ? [] : [track.id];
-  });
-
-const tailOf = (state: PlayerState): string | undefined =>
-  state.queue[state.order[state.order.length - 1] ?? -1]?.id;
-
 const wantsMoreTracks = (state: PlayerState): boolean =>
   shouldExtendQueue({
     enabled: state.autoplay,
@@ -281,44 +264,12 @@ const appendAutoplayTracks = (tracks: ReadonlyArray<PlayableTrack>): void => {
   });
 };
 
-const extendQueue = async (seeds: ReadonlyArray<string>, tail: string): Promise<void> => {
-  for (const seed of seeds) {
-    const similar = await api.library
-      .similarTracks(seed, { limit: AUTOPLAY_SIMILAR_LIMIT })
-      .catch(() => null);
-    if (similar === null) return;
-    const state = read();
-    if (!wantsMoreTracks(state) || tailOf(state) !== tail) {
-      autoplayAttempt = null;
-      return;
-    }
-    const fresh = freshCandidates({
-      queuedIds: new Set(state.queue.map((track) => track.id)),
-      candidates: similar.items,
-    });
-    if (fresh.length === 0) continue;
-    appendAutoplayTracks(fresh);
-    return;
-  }
-};
-
-const maybeExtendQueue = (state: PlayerState): void => {
-  if (roomPlayback !== null || autoplayInFlight || !wantsMoreTracks(state)) return;
-  const tail = tailOf(state);
-  if (tail === undefined) return;
-  if (
-    autoplayAttempt !== null &&
-    autoplayAttempt.queue === state.queue &&
-    autoplayAttempt.tail === tail
-  )
-    return;
-  autoplayAttempt = { queue: state.queue, tail };
-  autoplayInFlight = true;
-  void extendQueue(autoplaySeeds(playOrderIds(state)), tail).finally(() => {
-    autoplayInFlight = false;
-    maybeExtendQueue(read());
-  });
-};
+const autoplay = createAutoplayExtender({
+  read: () => read(),
+  wantsMoreTracks,
+  blocked: () => roomPlayback !== null,
+  append: appendAutoplayTracks,
+});
 
 const at = ({
   state,
@@ -1915,8 +1866,7 @@ export const reloadPlayerFromStorage = (): void => {
   preloadGeneration += 1;
   preloadingTrackId = null;
   lastPreloadSignature = "";
-  autoplayAttempt = null;
-  autoplayInFlight = false;
+  autoplay.reset();
   soughtToEnd = false;
   pausedAtDeadline = false;
   offlinePlaybackId = null;

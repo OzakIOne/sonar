@@ -73,7 +73,7 @@ const sizeStyle = (size: "sm" | "md" | "lg"): string => {
 };
 
 const fallbackClasses = (classes: ReadonlyArray<string | false>): string =>
-  [...classes, "cover--generated", styles.generated].join(" ");
+  [...classes, "cover--generated", styles.generated].filter(Boolean).join(" ");
 
 export const CoverArt = component((props: CoverArtProps) => {
   const size = props.size ?? "md";

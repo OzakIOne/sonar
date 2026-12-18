@@ -6,6 +6,7 @@ import { component } from "sigil/render";
 import { Router } from "sigil/router";
 import { onCleanup, watch, type Accessor } from "sigil/signal";
 import { ConfirmDialog } from "./confirm-dialog.ts";
+import { InternalLinks } from "./internal-links.ts";
 
 const t = createTranslator("fr");
 
@@ -107,6 +108,7 @@ export const NavigationGuard = component(() =>
 
     return h.div(
       { class: "nav-guard" },
+      InternalLinks(),
       ConfirmDialog({
         open: () => handle.matches("Confirming"),
         title: t("ui.unsaved.title"),

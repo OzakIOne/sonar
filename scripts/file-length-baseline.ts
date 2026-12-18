@@ -1,0 +1,18 @@
+export const fileLengthBaseline: Readonly<Record<string, number>> = {
+  "apps/server-effect/src/library/query.ts": 804,
+  "apps/server-effect/src/library/read.ts": 968,
+  "apps/web/src/app.ts": 844,
+  "apps/web/src/effect-pages/library.ts": 873,
+  "apps/web/src/effect-pages/player-bar.ts": 1383,
+  "apps/web/src/effect-pages/playlist-detail.ts": 1229,
+  "apps/web/src/effect-pages/settings-family.ts": 914,
+  "apps/web/src/effect-pages/settings.ts": 967,
+  "apps/web/src/effect-pages/streamrip-plugin.ts": 975,
+  "apps/web/src/effect-pages/tags.ts": 1090,
+  "apps/web/src/effect-pages/track-list.ts": 1222,
+  "apps/web/src/effect-pages/yt-dlp-plugin.ts": 891,
+  "apps/web/src/lib/player.ts": 1890,
+  "plugins/streamrip/plugin.ts": 1034,
+  "plugins/streamrip/src/clients.ts": 1451,
+  "plugins/streamrip/src/media.ts": 903,
+};

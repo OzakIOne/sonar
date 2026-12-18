@@ -1,6 +1,6 @@
 # Ticket S23-002 — Recherche tiers Deezer et MusicBrainz côté serveur
 
-Statut : à faire.
+Statut : fait. Vérifié par `pnpm check` et `pnpm conformance` (59/59).
 
 ## Objectif
 

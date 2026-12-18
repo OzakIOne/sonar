@@ -1,6 +1,6 @@
 # Ticket S23-003 — Page de recherche unifiée côté web
 
-Statut : à faire.
+Statut : fait. Vérifié par `pnpm check` et `pnpm conformance` (59/59).
 
 ## Objectif
 

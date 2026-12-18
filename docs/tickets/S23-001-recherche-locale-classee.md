@@ -1,6 +1,6 @@
 # Ticket S23-001 — Recherche locale classée, par préfixe et avec les tags
 
-Statut : à faire.
+Statut : fait. Vérifié par `pnpm check` et `pnpm conformance` (59/59).
 
 ## Objectif
 

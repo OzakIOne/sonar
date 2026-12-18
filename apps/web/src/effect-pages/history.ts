@@ -12,6 +12,7 @@ import { LinkButton, PageHead, SkeletonRows, ui } from "./page-kit.ts";
 import { fetchFailure, trackOrMissing } from "./queries.ts";
 import { Track } from "./schemas.ts";
 import { TrackList } from "./track-list.ts";
+import { TrackSelectionBar, useTrackSelection } from "./track-selection.ts";
 
 const t = createTranslator("fr");
 
@@ -209,6 +210,7 @@ export const HistoryPage = component(() =>
       );
 
     const handle = yield* useMachine(machine);
+    const selection = yield* useTrackSelection();
 
     const days = computed(() => {
       const current = handle.state();
@@ -281,6 +283,7 @@ export const HistoryPage = component(() =>
               label: dayLabel(day.label),
               showAlbum: true,
               listShortcuts: false,
+              selection,
             }),
           ),
       }),
@@ -300,6 +303,7 @@ export const HistoryPage = component(() =>
               ),
             )
           : null,
+      TrackSelectionBar({ selection, tracks: () => days().flatMap((day) => day.tracks) }),
     );
   }),
 );

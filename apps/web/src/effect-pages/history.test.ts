@@ -90,6 +90,13 @@ test("history renders plays grouped under today and yesterday", async () => {
       yield* scene.expect(role("heading", { name: "Aujourd'hui" })).toBeVisible;
       yield* scene.expect(role("heading", { name: "Hier" })).toBeVisible;
       yield* scene.expect(role("button", { name: "Charger plus" })).toBeAbsent;
+
+      yield* scene.click(role("checkbox", { name: "Sélectionner Nuit Blanche" }));
+      yield* scene.click(role("checkbox", { name: "Sélectionner Hier soir" }));
+      yield* scene.expect(role("region", { name: "2 pistes sélectionnées" })).toBeVisible;
+      expect(scene.root.querySelectorAll(".bulk-bar")).toHaveLength(1);
+      yield* scene.click(role("button", { name: "Désélectionner" }));
+      yield* scene.expect(role("region", { name: "2 pistes sélectionnées" })).toBeAbsent;
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });

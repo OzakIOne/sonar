@@ -27,6 +27,12 @@ import { PlaylistPicker } from "./playlist-picker.ts";
 import { fetchFailure } from "./queries.ts";
 import type { Track as TrackSchema } from "./schemas.ts";
 import { TagEditor } from "./tag-editor.ts";
+import {
+  TrackSelectionBar,
+  type TrackSelection,
+  toggleTrackCheck,
+  useTrackSelection,
+} from "./track-selection.ts";
 
 const t = createTranslator("fr");
 
@@ -43,31 +49,6 @@ const styles = {
     flexDirection: "column",
     gap: "2",
     position: "relative",
-  }),
-  bulkBar: css.class({
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: "3",
-    flexWrap: "wrap",
-    paddingInline: "3",
-    paddingBlock: "2",
-    borderRadius: "md",
-    backgroundColor: "accentSoft",
-    borderWidth: "1px",
-    borderStyle: "solid",
-    borderColor: "accentMuted",
-  }),
-  bulkCount: css.class({
-    fontSize: "sm",
-    fontWeight: "semibold",
-    color: "fg",
-  }),
-  bulkActions: css.class({
-    display: "flex",
-    alignItems: "center",
-    gap: "2",
-    flexWrap: "wrap",
   }),
   list: css.class({
     display: "flex",
@@ -252,11 +233,8 @@ const visibleTags = (track: Track) => {
 const TrackListState = Schema.Struct({
   menuTrackId: Schema.String,
   playlistTrackId: Schema.String,
-  bulkPlaylistOpen: Schema.Boolean,
   taggingTrackId: Schema.String,
   selected: Schema.Number,
-  checkedIds: Schema.Array(Schema.String),
-  anchorIndex: Schema.Number,
   focusRequested: Schema.Boolean,
 });
 
@@ -266,11 +244,8 @@ const trackListMachine = valueMachine({
   initial: () => ({
     menuTrackId: "",
     playlistTrackId: "",
-    bulkPlaylistOpen: false,
     taggingTrackId: "",
     selected: -1,
-    checkedIds: [],
-    anchorIndex: -1,
     focusRequested: false,
   }),
   events: {
@@ -279,12 +254,9 @@ const trackListMachine = valueMachine({
     ToggleMenu: { trackId: Schema.String },
     CloseMenu: {},
     OpenPlaylist: { trackId: Schema.String },
-    OpenBulkPlaylist: {},
     ClosePlaylist: {},
     OpenTagging: { trackId: Schema.String },
     CloseTagging: {},
-    SetChecked: { checkedIds: Schema.Array(Schema.String), anchorIndex: Schema.Number },
-    ClearSelection: {},
   },
   on: {
     Select: (state, { index, focus }) => ({
@@ -302,35 +274,14 @@ const trackListMachine = valueMachine({
       ...state,
       menuTrackId: "",
       playlistTrackId: trackId,
-      bulkPlaylistOpen: false,
     }),
-    OpenBulkPlaylist: (state) => ({
-      ...state,
-      menuTrackId: "",
-      playlistTrackId: "",
-      bulkPlaylistOpen: true,
-    }),
-    ClosePlaylist: (state) => ({
-      ...state,
-      playlistTrackId: "",
-      bulkPlaylistOpen: false,
-    }),
+    ClosePlaylist: (state) => ({ ...state, playlistTrackId: "" }),
     OpenTagging: (state, { trackId }) => ({
       ...state,
       menuTrackId: "",
       taggingTrackId: trackId,
     }),
     CloseTagging: (state) => ({ ...state, taggingTrackId: "" }),
-    SetChecked: (state, { checkedIds, anchorIndex }) => ({
-      ...state,
-      checkedIds,
-      anchorIndex,
-    }),
-    ClearSelection: (state) => ({
-      ...state,
-      checkedIds: [],
-      anchorIndex: -1,
-    }),
   },
 });
 
@@ -340,11 +291,13 @@ export interface TrackListProps {
   readonly showAlbum: boolean;
   readonly listShortcuts?: boolean | undefined;
   readonly onPlay?: ((tracks: ReadonlyArray<Track>, start: number) => void) | undefined;
+  readonly selection?: TrackSelection | undefined;
 }
 
 export const TrackList = component((props: TrackListProps) =>
   Effect.gen(function* () {
     const state = yield* useMachine(trackListMachine);
+    const selection = props.selection ?? (yield* useTrackSelection());
     const playingState = yield* fromStream(nowPlaying(), {
       trackId: player.current()?.id ?? null,
       playing: player.state().playing,
@@ -388,19 +341,19 @@ export const TrackList = component((props: TrackListProps) =>
         }
         if (
           event.key === "Escape" &&
-          current.checkedIds.length > 0 &&
+          selection.value().checkedIds.length > 0 &&
           !event.defaultPrevented &&
           !hasOpenDialog()
         ) {
           event.preventDefault();
-          state.send.ClearSelection();
+          selection.send.Clear();
           return;
         }
         if (
           props.listShortcuts === false ||
           current.menuTrackId !== "" ||
           current.playlistTrackId !== "" ||
-          current.bulkPlaylistOpen
+          selection.value().playlistOpen
         ) {
           return;
         }
@@ -452,26 +405,8 @@ export const TrackList = component((props: TrackListProps) =>
       else playQueue({ tracks: list, start: index });
     };
 
-    const toggleCheck = (index: number, shift: boolean) => {
-      const list = tracks();
-      const track = list[index];
-      if (track === undefined) return;
-      const current = state.value();
-      const nextSet = new Set(current.checkedIds);
-      if (shift && current.anchorIndex >= 0 && current.anchorIndex < list.length) {
-        const start = Math.min(current.anchorIndex, index);
-        const end = Math.max(current.anchorIndex, index);
-        for (let cursor = start; cursor <= end; cursor += 1) {
-          const item = list[cursor];
-          if (item !== undefined) nextSet.add(item.id);
-        }
-        state.send.SetChecked({ checkedIds: [...nextSet], anchorIndex: index });
-        return;
-      }
-      if (nextSet.has(track.id)) nextSet.delete(track.id);
-      else nextSet.add(track.id);
-      state.send.SetChecked({ checkedIds: [...nextSet], anchorIndex: index });
-    };
+    const toggleCheck = (index: number, shift: boolean) =>
+      toggleTrackCheck({ selection, tracks: tracks(), index, shift });
 
     const runRadio = (track: Track) => {
       void run(
@@ -534,7 +469,7 @@ export const TrackList = component((props: TrackListProps) =>
     };
 
     const checkedTrackIds = computed(() => {
-      const ids = state.value().checkedIds;
+      const ids = selection.value().checkedIds;
       if (ids.length === 0) return [];
       const set = new Set(ids);
       return tracks()
@@ -542,115 +477,14 @@ export const TrackList = component((props: TrackListProps) =>
         .map((track) => track.id);
     });
 
-    const bulkTitle = computed(() =>
-      plural({
-        count: checkedTrackIds().length,
-        one: "track.bulk.count.one",
-        other: "track.bulk.count.other",
-      }),
-    );
-
     const playlistTrack = computed(() => {
       const id = state.value().playlistTrackId;
       return id === "" ? undefined : tracks().find((track) => track.id === id);
     });
 
-    const pickerOpen = computed(() => {
-      const current = state.value();
-      return current.bulkPlaylistOpen
-        ? checkedTrackIds().length > 0
-        : playlistTrack() !== undefined;
-    });
-
     return h.div(
       { class: `track-list-host ${styles.host}` },
-      Show({
-        when: () => checkedTrackIds().length > 0,
-        children: () =>
-          h.div(
-            {
-              class: `bulk-bar ${styles.bulkBar}`,
-              role: "region",
-              "aria-label": bulkTitle,
-            },
-            h.span({ class: `bulk-bar-count ${styles.bulkCount}` }, bulkTitle),
-            h.div(
-              { class: `bulk-bar-actions ${styles.bulkActions}` },
-              h.button(
-                {
-                  type: "button",
-                  class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
-                  onClick: () => {
-                    const set = new Set(state.value().checkedIds);
-                    const checked = tracks().filter((track) => set.has(track.id));
-                    if (checked.length === 0) return;
-                    state.send.ClearSelection();
-                    playQueue({ tracks: checked, start: 0 });
-                  },
-                },
-                t("track.bulk.playNow"),
-              ),
-              h.button(
-                {
-                  type: "button",
-                  class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
-                  onClick: () => {
-                    const set = new Set(state.value().checkedIds);
-                    const checked = tracks().filter((track) => set.has(track.id));
-                    if (checked.length === 0) return;
-                    state.send.ClearSelection();
-                    for (const track of checked) enqueue(track);
-                    notify(
-                      plural({
-                        count: checked.length,
-                        one: "track.toast.queuedMany.one",
-                        other: "track.toast.queuedMany.other",
-                      }),
-                      "success",
-                    );
-                  },
-                },
-                t("track.bulk.enqueue"),
-              ),
-              h.button(
-                {
-                  type: "button",
-                  class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
-                  onClick: () => {
-                    if (checkedTrackIds().length > 0) state.send.OpenBulkPlaylist();
-                  },
-                },
-                t("track.bulk.playlist"),
-              ),
-              Show({
-                when: () => checkedTrackIds().length < tracks().length,
-                children: () =>
-                  h.button(
-                    {
-                      type: "button",
-                      class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
-                      onClick: () => {
-                        const list = tracks();
-                        state.send.SetChecked({
-                          checkedIds: list.map((track) => track.id),
-                          anchorIndex: list.length > 0 ? 0 : -1,
-                        });
-                      },
-                    },
-                    t("track.bulk.selectAll"),
-                  ),
-              }),
-              h.button(
-                {
-                  type: "button",
-                  class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
-                  onClick: () => state.send.ClearSelection(),
-                },
-                t("track.bulk.clear"),
-              ),
-            ),
-          ),
-      }),
+      props.selection === undefined ? TrackSelectionBar({ selection, tracks }) : null,
       h.div(
         {
           class: [
@@ -674,7 +508,7 @@ export const TrackList = component((props: TrackListProps) =>
             const firstArtist = track.artists[0];
 
             const isCurrent = () => playingState().trackId === track.id;
-            const isChecked = () => state.value().checkedIds.includes(track.id);
+            const isChecked = () => selection.value().checkedIds.includes(track.id);
             const isMenuOpen = () => state.value().menuTrackId === track.id;
             const isTagging = () => state.value().taggingTrackId === track.id;
             const isOffline = () => offlineIds().includes(track.id);
@@ -993,16 +827,13 @@ export const TrackList = component((props: TrackListProps) =>
         }),
       ),
       Show({
-        when: pickerOpen,
+        when: () => playlistTrack() !== undefined,
         children: () => {
-          const isBulk = state.value().bulkPlaylistOpen;
-          const ids = checkedTrackIds();
           const chosen = playlistTrack();
           return PlaylistPicker({
-            trackId: isBulk ? (ids[0] ?? "") : (chosen?.id ?? ""),
-            ...(isBulk ? { trackIds: ids } : {}),
-            title: isBulk ? bulkTitle() : (chosen?.title ?? ""),
-            open: pickerOpen,
+            trackId: chosen?.id ?? "",
+            title: chosen?.title ?? "",
+            open: () => playlistTrack() !== undefined,
             onClose: () => state.send.ClosePlaylist(),
           });
         },

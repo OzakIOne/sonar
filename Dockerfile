@@ -15,10 +15,15 @@ COPY packages/conformance/package.json packages/conformance/
 COPY packages/contract/package.json packages/contract/
 COPY packages/i18n/package.json packages/i18n/
 COPY packages/web-e2e/package.json packages/web-e2e/
+COPY plugins/streamrip/package.json plugins/streamrip/
+COPY plugins/yt-dlp/package.json plugins/yt-dlp/
 
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
   pnpm config set store-dir /pnpm/store \
-  && pnpm install --prod --frozen-lockfile --filter "@sonar/server-effect..."
+  && pnpm install --prod --frozen-lockfile \
+    --filter "@sonar/server-effect..." \
+    --filter "@sonar/plugin-streamrip..." \
+    --filter "@sonar/plugin-yt-dlp..."
 
 FROM node:24-bookworm-slim AS runtime
 
@@ -35,10 +40,13 @@ RUN mkdir -p /data && chown node:node /data
 COPY --from=deps /app/package.json /app/pnpm-workspace.yaml ./
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/apps/server-effect/node_modules ./apps/server-effect/node_modules
+COPY --from=deps /app/plugins/streamrip/node_modules ./plugins/streamrip/node_modules
+COPY --from=deps /app/plugins/yt-dlp/node_modules ./plugins/yt-dlp/node_modules
 
 COPY --chmod=u=rwX,go=rX packages/contract packages/contract
 COPY --chmod=u=rwX,go=rX apps/server-effect apps/server-effect
 COPY --chmod=u=rwX,go=rX docs/spec/contract docs/spec/contract
+COPY --chmod=u=rwX,go=rX plugins plugins
 
 ENV NODE_ENV=production \
     SONAR_HOST=0.0.0.0 \
@@ -47,7 +55,8 @@ ENV NODE_ENV=production \
     SONAR_DB_PATH=/data/sonar.db \
     SONAR_INBOX_DIR=/data/inbox \
     SONAR_LIBRARY_DIR=/data/library \
-    SONAR_CACHE_DIR=/data/cache
+    SONAR_CACHE_DIR=/data/cache \
+    SONAR_PLUGINS_DIR=/app/plugins
 
 USER node
 

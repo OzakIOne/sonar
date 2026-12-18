@@ -150,11 +150,15 @@ Un plugin peut fournir **des thèmes complets** et **modifier l'interface** sans
 - `plugins/streamrip/` : téléchargeur Qobuz, Tidal, Deezer et SoundCloud. Actions `download`, `file`, `id`, `search`, `lastfm`, `resolve`, `repair`, `sources`, `config`, `login`, `database`, `downloaded` et `failed`, plus un CLI `rip` équivalent et un panneau dédié sur `/plugins/streamrip` : voir [plugins/streamrip/README.md](../plugins/streamrip/README.md).
 - `plugins/yt-dlp/` : téléchargeur YouTube et autres sites via yt-dlp, dont le code Python vit derrière uv. Actions `doctor`, `info`, `search`, `download`, `jobs`, `cancel` et `config` : voir [plugins/yt-dlp/README.md](../plugins/yt-dlp/README.md).
 
+## Dans l'image Docker
+
+L'image serveur embarque `plugins/` et les dépendances de `streamrip` et `yt-dlp` dans `/app/plugins`, avec `SONAR_PLUGINS_DIR=/app/plugins`. Ajouter ou modifier un plugin demande donc de reconstruire l'image (`docker compose up -d --build`). Monter un dossier `plugins` de l'hôte par-dessus masquerait les dépendances installées dans l'image.
+
 ## Plugins écrits dans un autre langage
 
 Un plugin peut déléguer à un autre langage dès qu'il garde un adaptateur TypeScript pour les actions. `plugins/yt-dlp/` en est l'exemple : le paquet Python est déclaré par un `pyproject.toml` et figé par `uv.lock`, et `uv run --frozen --no-dev` installe l'interpréteur et les dépendances dans `$SONAR_DATA_DIR/plugins/<id>/`.
 
-- `SONAR_DATA_DIR/plugins/<id>/venv` : environnement Python, hors du dépôt. Le dossier du plugin, lui, est souvent monté en lecture seule (`compose.yaml` monte `./plugins:/app/plugins:ro`), donc rien d'installable n'y est écrit.
+- `SONAR_DATA_DIR/plugins/<id>/venv` : environnement Python, hors du dépôt. Le dossier du plugin, lui, peut être en lecture seule (l'image le copie dans `/app/plugins`), donc rien d'installable n'y est écrit.
 - `SONAR_DATA_DIR/plugins/<id>/uv-cache` et `.../python` : cache uv et interpréteur téléchargé.
 - Le premier appel demande du réseau vers PyPI ; les suivants sont locaux.
 - L'image serveur embarque `uv`, pas de Python applicatif : l'interpréteur vient du lock.

@@ -8,6 +8,8 @@ node_modules
 .env
 .env.*
 data
+plugins/*/data
+plugins/*/python/.venv
 tmp
 report
 coverage
@@ -23,3 +25,4 @@ packages/conformance/report
 *.db
 *.db-wal
 *.db-shm
+plugins/tsconfig.json

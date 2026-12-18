@@ -58,7 +58,6 @@ import {
   persistPreloadAhead,
   persistQueue,
   persistSleepTimer,
-  shuffledOrder,
   storedAutoplay,
   storedCrossfadeSeconds,
   storedEqualizer,
@@ -78,6 +77,21 @@ import {
   type RepeatMode,
 } from "./player-storage.ts";
 import { minuteMs, SleepMinutes, SleepTimer, sleepTimerOff } from "./sleep-timer.ts";
+import {
+  appendTrack,
+  currentTrackOf,
+  insertNextTrack,
+  movedInPlayOrder,
+  naturalNextCursor,
+  queueIndexOf,
+  removeTrack,
+  reshuffled,
+  startingOrder,
+  steppedCursor,
+  trackAtCursor,
+  type QueueEdit,
+  type QueueModel,
+} from "./queue-model.ts";
 import { notifyTrackChange } from "./track-notifications.ts";
 
 export type { PreloadAhead, QueueSnapshot, RepeatMode };
@@ -304,11 +318,6 @@ const maybeExtendQueue = (state: PlayerState): void => {
   });
 };
 
-const queueIndexOf = (state: PlayerState): number => state.order[state.cursor] ?? -1;
-
-const currentOf = (state: PlayerState): CompactTrack | null =>
-  state.queue[queueIndexOf(state)] ?? null;
-
 const at = ({
   state,
   order,
@@ -338,7 +347,7 @@ let preloadGeneration = 0;
 let preloadingTrackId: string | null = null;
 let crossfadeTimer: ReturnType<typeof setTimeout> | undefined;
 let crossfadeFallbackTimer: ReturnType<typeof setInterval> | undefined;
-let loadedTrackId: string | null = currentOf(initialState)?.id ?? null;
+let loadedTrackId: string | null = currentTrackOf(initialState)?.id ?? null;
 let lastNotifiedTrackId: string | null = loadedTrackId;
 let awaitingSource = loadedTrackId !== null;
 let pendingLoad = false;
@@ -399,7 +408,7 @@ const applyOutput = (state: PlayerState): void => {
   if (needsAudioGraph(state) && activeDeck.deckGain === undefined) {
     connectDeckToGraph(activeDeck);
   }
-  const trackGain = deckGainForTrack(currentOf(state), state);
+  const trackGain = deckGainForTrack(currentTrackOf(state), state);
   if (dsp.hasMasterGain() && activeDeck.deckGain !== undefined) {
     activeDeck.element.volume = MAX_NORMAL_VOLUME;
     dsp.applyEqualizer(state.equalizer);
@@ -464,7 +473,7 @@ const cancelCrossfade = (): void => {
 const updateMediaPosition = (position: number): void => {
   const mediaSession = mediaSessionOf();
   const state = read();
-  const track = currentOf(state);
+  const track = currentTrackOf(state);
   if (mediaSession === undefined || track === null) return;
   const duration = track.durationMs / 1000;
   if (duration <= 0) return;
@@ -505,7 +514,7 @@ const MEDIA_POSITION_THROTTLE_MS = 5000;
 const recordPosition = (value: number): void => {
   const state = read();
   if (state.position === value) return;
-  const track = currentOf(state);
+  const track = currentTrackOf(state);
   const crossed = track !== null && !state.scrobbled && value >= scrobbleThreshold(track);
   writeTransient(
     (current) => ({ ...current, position: value, scrobbled: current.scrobbled || crossed }),
@@ -557,7 +566,7 @@ const playElement = (): void => {
   if (expireSleepTimer()) return;
   soughtToEnd = false;
   dsp.resume();
-  const track = currentOf(read());
+  const track = currentTrackOf(read());
   if (awaitingSource && track !== null) {
     load({ track, startAt: read().position });
     return;
@@ -570,7 +579,7 @@ const playElement = (): void => {
 
 const restart = (): void => {
   cancelCrossfade();
-  const current = currentOf(read());
+  const current = currentTrackOf(read());
   if (current === null) return;
   recordPosition(0);
   if (awaitingSource || activeDeck === undefined) {
@@ -635,16 +644,13 @@ const expireSleepTimer = (): boolean => {
 
 const nextNaturalCursor = (state: PlayerState): number | null => {
   if (playerRegistry.get(sleepTimerAtom).mode === "track-end") return null;
-  if (state.order.length === 0 || state.repeat === "one") return null;
-  if (state.cursor + 1 < state.order.length) return state.cursor + 1;
-  if (state.repeat === "all" && state.order.length > 1) return 0;
-  return null;
+  return naturalNextCursor({ model: state, repeat: state.repeat });
 };
 
 const nextNaturalTrack = (state: PlayerState): CompactTrack | null => {
   const cursor = nextNaturalCursor(state);
   if (cursor === null) return null;
-  return state.queue[state.order[cursor] ?? -1] ?? null;
+  return trackAtCursor({ model: state, cursor });
 };
 
 const trackDurationSeconds = (element: HTMLAudioElement, track: CompactTrack | null): number => {
@@ -667,7 +673,7 @@ export const advance = (): AdvanceResult => {
   }
   const state = read();
   if (state.order.length === 0) return "stopped";
-  const before = currentOf(state)?.id ?? null;
+  const before = currentTrackOf(state)?.id ?? null;
   const move = (cursor: number): AdvanceResult => {
     const target = state.queue[state.order[cursor] ?? -1] ?? null;
     if (
@@ -683,7 +689,7 @@ export const advance = (): AdvanceResult => {
       return "changed";
     }
     write((current) => at({ state: current, order: current.order, cursor }));
-    if ((currentOf(read())?.id ?? null) === before) {
+    if ((currentTrackOf(read())?.id ?? null) === before) {
       restart();
       return "restart";
     }
@@ -769,7 +775,7 @@ const setOfflineFailover = (mode: OfflineFailoverMode): void => {
 
 const restartOfflineLoop = (): void => {
   cancelCrossfade();
-  const current = currentOf(read());
+  const current = currentTrackOf(read());
   if (current === null) return;
   setOfflineFailover("looping");
   if (activeDeck !== undefined && !awaitingSource && !pendingLoad) {
@@ -790,7 +796,7 @@ const attemptLocalFailover = async (
 ): Promise<void> => {
   if (failoverInFlight || deck !== activeDeck) return;
   const state = read();
-  const track = currentOf(state);
+  const track = currentTrackOf(state);
   if (track === null || !isNetworkSource(deck)) return;
   if (options?.force !== true && isFullyBuffered(deck.element, track)) return;
 
@@ -855,7 +861,7 @@ const advanceOffline = async (): Promise<void> => {
     return;
   }
   const state = read();
-  const current = currentOf(state);
+  const current = currentTrackOf(state);
   if (current === null) return;
   if (state.repeat === "one") {
     restartOfflineLoop();
@@ -883,7 +889,7 @@ connectivity.subscribe((next) => {
   if (deck === undefined || !isNetworkSource(deck)) return;
   const state = read();
   if (!state.playing && state.status !== "loading") return;
-  if (isFullyBuffered(deck.element, currentOf(state))) return;
+  if (isFullyBuffered(deck.element, currentTrackOf(state))) return;
   if (deck.element.readyState < 3 || state.status === "loading" || state.status === "error") {
     void attemptLocalFailover(deck);
   }
@@ -951,7 +957,7 @@ const createDeck = (): AudioDeck | undefined => {
       return;
     }
     if (deck !== activeDeck) return;
-    if (pendingLoad || awaitingSource || currentOf(read()) === null) return;
+    if (pendingLoad || awaitingSource || currentTrackOf(read()) === null) return;
     if (isNetworkSource(deck)) {
       connectivity.reportAudioError();
       void attemptLocalFailover(deck, { force: true });
@@ -1065,7 +1071,7 @@ const promoteStandby = ({
   const incoming = standbyDeck;
   const previous = activeDeck;
   if (incoming === undefined || incoming.trackId !== nextTrack.id) return;
-  const previousTrack = currentOf(read());
+  const previousTrack = currentTrackOf(read());
   activeDeck = incoming;
   standbyDeck = previous;
   loadedTrackId = nextTrack.id;
@@ -1161,7 +1167,7 @@ const maybeHandleTransition = (deck: AudioDeck): void => {
     clearStandby();
     return;
   }
-  const duration = trackDurationSeconds(deck.element, currentOf(state));
+  const duration = trackDurationSeconds(deck.element, currentTrackOf(state));
   if (duration <= 0) return;
   const remaining = duration - deck.element.currentTime;
   const realRemaining = remaining / Math.max(0.25, state.rate);
@@ -1292,7 +1298,7 @@ const announceTrackChange = (track: CompactTrack): void => {
 
 const syncAudio = (offlineUrl?: string): void => {
   const state = read();
-  const track = currentOf(state);
+  const track = currentTrackOf(state);
   const id = track?.id ?? null;
   if (id !== offlinePlaybackId) offlinePlaybackId = null;
   if (track !== null && offlineUrl !== undefined) {
@@ -1327,7 +1333,7 @@ const syncAudio = (offlineUrl?: string): void => {
   load({ track });
 };
 
-const fold = (state: PlayerState): CompactTrack | null => currentOf(state);
+const fold = (state: PlayerState): CompactTrack | null => currentTrackOf(state);
 const folded = stateAtom.pipe(Atom.map(fold));
 const volumeBoostAtom = stateAtom.pipe(Atom.map((state) => state.volumeBoost));
 const equalizerAtom = stateAtom.pipe(Atom.map((state) => state.equalizer));
@@ -1424,7 +1430,7 @@ export const playRoomTrack = (input: {
   offlinePlaybackId = null;
   cancelCrossfade();
   clearStandby();
-  const previousId = currentOf(read())?.id ?? null;
+  const previousId = currentTrackOf(read())?.id ?? null;
   write((state) =>
     at({ state: { ...state, queue: [compactTrack(input.track)] }, order: [0], cursor: 0 }),
   );
@@ -1449,7 +1455,7 @@ export const stopForSignOut = (): void => {
   lastPreloadSignature = "";
   void preload.clear();
   silence();
-  awaitingSource = currentOf(read()) !== null;
+  awaitingSource = currentTrackOf(read()) !== null;
 };
 
 export interface HandoffPlaybackSnapshot {
@@ -1523,7 +1529,7 @@ export const applyHandoffSnapshot = ({
 
 export const retry = (): void => {
   const state = read();
-  const track = currentOf(state);
+  const track = currentTrackOf(state);
   if (track === null) return;
   loadedTrackId = track.id;
   write((current) => ({
@@ -1563,105 +1569,64 @@ export const playQueue = ({
 }): void => {
   dropRoomPlayback();
   offlinePlaybackId = null;
-  const previousId = currentOf(read())?.id ?? null;
+  const previousId = currentTrackOf(read())?.id ?? null;
   const normalized = tracks.map(compactTrack);
   write((state) => {
-    const last = Math.max(normalized.length - 1, 0);
-    const first = Math.min(Math.max(start, 0), last);
     const shuffle = state.shuffle && preserveOrder !== true;
-    const order = shuffle
-      ? shuffledOrder(normalized.length, first)
-      : identityOrder(normalized.length);
-    return at({
-      state: { ...state, shuffle, queue: normalized },
-      order,
-      cursor: shuffle ? 0 : first,
-    });
+    const { order, cursor } = startingOrder({ length: normalized.length, start, shuffle });
+    return at({ state: { ...state, shuffle, queue: normalized }, order, cursor });
   });
   if (preserveOrder === true) persist(SHUFFLE_KEY, "false");
-  if (previousId !== null && currentOf(read())?.id === previousId) restart();
+  if (previousId !== null && currentTrackOf(read())?.id === previousId) restart();
+};
+
+const queueTrack = (edit: (model: QueueModel) => QueueEdit): void => {
+  const queuedAside = updatePersonalQueue((personal) => {
+    const result = edit(personal);
+    return result.startsPlayback
+      ? { ...personal, ...result.model, position: 0 }
+      : { ...personal, ...result.model };
+  });
+  if (queuedAside) return;
+  write((state) => {
+    const result = edit(state);
+    if (!result.startsPlayback) return { ...state, ...result.model };
+    return at({
+      state: { ...state, queue: result.model.queue },
+      order: result.model.order,
+      cursor: result.model.cursor,
+    });
+  });
 };
 
 export const enqueue = (track: PlayableTrack): void => {
   const normalized = compactTrack(track);
-  const queuedAside = updatePersonalQueue((personal) =>
-    personal.order.length === 0
-      ? { ...personal, queue: [normalized], order: [0], cursor: 0, position: 0 }
-      : {
-          ...personal,
-          queue: [...personal.queue, normalized],
-          order: [...personal.order, personal.queue.length],
-        },
-  );
-  if (queuedAside) return;
-  write((state) => {
-    const queue = [...state.queue, normalized];
-    if (state.order.length === 0) return at({ state: { ...state, queue }, order: [0], cursor: 0 });
-    return { ...state, queue, order: [...state.order, queue.length - 1] };
-  });
+  queueTrack((model) => appendTrack({ model, track: normalized }));
 };
 
 export const enqueueNext = (track: PlayableTrack): void => {
   const normalized = compactTrack(track);
-  const queuedAside = updatePersonalQueue((personal) =>
-    personal.order.length === 0
-      ? { ...personal, queue: [normalized], order: [0], cursor: 0, position: 0 }
-      : {
-          ...personal,
-          queue: [...personal.queue, normalized],
-          order: [
-            ...personal.order.slice(0, personal.cursor + 1),
-            personal.queue.length,
-            ...personal.order.slice(personal.cursor + 1),
-          ],
-        },
-  );
-  if (queuedAside) return;
-  write((state) => {
-    const queue = [...state.queue, normalized];
-    const appended = queue.length - 1;
-    const order = [
-      ...state.order.slice(0, state.cursor + 1),
-      appended,
-      ...state.order.slice(state.cursor + 1),
-    ];
-    if (state.order.length === 0)
-      return at({ state: { ...state, queue }, order: [appended], cursor: 0 });
-    return { ...state, queue, order };
-  });
+  queueTrack((model) => insertNextTrack({ model, track: normalized }));
 };
 
 export const removeAt = (position: number): void => {
   if (roomPlayback !== null) return;
   write((state) => {
-    if (position < 0 || position >= state.queue.length) return state;
-    const queue = state.queue.filter((_, index) => index !== position);
-    const order = state.order
-      .filter((index) => index !== position)
-      .map((index) => (index > position ? index - 1 : index));
-    if (queue.length === 0) {
-      return {
-        ...state,
-        queue,
-        order: [],
-        cursor: -1,
-        position: 0,
-        buffered: 0,
-        status: "idle",
-        scrobbled: false,
-        playing: false,
-      };
+    const removal = removeTrack({ model: state, position });
+    switch (removal.kind) {
+      case "unchanged":
+        return state;
+      case "emptied":
+        return emptied(state);
+      case "kept-current":
+        return { ...state, ...removal.model };
+      case "removed-current":
+        return at({
+          state: { ...state, queue: removal.model.queue },
+          order: removal.model.order,
+          cursor: removal.model.cursor,
+        });
     }
-    const removedCurrent = queueIndexOf(state) === position;
-    if (!removedCurrent) {
-      const current = queueIndexOf(state) - (position < queueIndexOf(state) ? 1 : 0);
-      return { ...state, queue, order, cursor: Math.max(order.indexOf(current), 0) };
-    }
-    return at({
-      state: { ...state, queue },
-      order,
-      cursor: Math.min(state.cursor, order.length - 1),
-    });
   });
 };
 
@@ -1698,30 +1663,40 @@ export const restoreQueue = (snapshot: QueueSnapshot): void => {
   }));
 };
 
+const emptied = (state: PlayerState): PlayerState => ({
+  ...state,
+  queue: [],
+  order: [],
+  cursor: -1,
+  position: 0,
+  buffered: 0,
+  status: "idle",
+  scrobbled: false,
+  playing: false,
+});
+
 export const clearQueue = (): void => {
   if (roomPlayback !== null) return;
-  write((state) => ({
-    ...state,
-    queue: [],
-    order: [],
-    cursor: -1,
-    position: 0,
-    buffered: 0,
-    status: "idle",
-    scrobbled: false,
-    playing: false,
-  }));
+  write(emptied);
 };
 
 export const jumpTo = (position: number): void => {
   if (roomPlayback !== null) return;
-  const previousId = currentOf(read())?.id ?? null;
+  const previousId = currentTrackOf(read())?.id ?? null;
   write((state) => {
     const cursor = state.order.indexOf(position);
     if (cursor < 0) return state;
     return at({ state, order: state.order, cursor });
   });
-  if (previousId !== null && currentOf(read())?.id === previousId) restart();
+  if (previousId !== null && currentTrackOf(read())?.id === previousId) restart();
+};
+
+const step = (direction: "next" | "previous"): boolean => {
+  const state = read();
+  const cursor = steppedCursor({ model: state, direction, repeat: state.repeat });
+  if (cursor === null) return false;
+  write((current) => at({ state: current, order: current.order, cursor }));
+  return true;
 };
 
 export const next = (): boolean => {
@@ -1730,53 +1705,16 @@ export const next = (): boolean => {
     roomPlayback.onEnded();
     return true;
   }
-  const state = read();
-  if (state.order.length === 0) return false;
-  if (state.cursor + 1 < state.order.length) {
-    write((current) => at({ state: current, order: current.order, cursor: current.cursor + 1 }));
-    return true;
-  }
-  if (state.repeat === "all") {
-    write((current) => at({ state: current, order: current.order, cursor: 0 }));
-    return true;
-  }
-  return false;
+  return step("next");
 };
 
-export const previous = (): boolean => {
-  const state = read();
-  if (state.order.length === 0) return false;
-  if (state.cursor > 0) {
-    write((current) => at({ state: current, order: current.order, cursor: current.cursor - 1 }));
-    return true;
-  }
-  if (state.repeat === "all") {
-    write((current) =>
-      at({ state: current, order: current.order, cursor: current.order.length - 1 }),
-    );
-    return true;
-  }
-  return false;
-};
+export const previous = (): boolean => step("previous");
 
 export const toggleShuffle = (): void => {
   write((state) => {
-    if (state.queue.length === 0) return { ...state, shuffle: !state.shuffle };
-    const current = queueIndexOf(state);
-    if (state.shuffle) {
-      return {
-        ...state,
-        shuffle: false,
-        order: identityOrder(state.queue.length),
-        cursor: current,
-      };
-    }
-    return {
-      ...state,
-      shuffle: true,
-      order: shuffledOrder(state.queue.length, current),
-      cursor: 0,
-    };
+    const shuffle = !state.shuffle;
+    if (state.queue.length === 0) return { ...state, shuffle };
+    return { ...state, shuffle, ...reshuffled({ model: state, shuffle }) };
   });
   persist(SHUFFLE_KEY, String(read().shuffle));
 };
@@ -1930,35 +1868,11 @@ export const seekBy = (delta: number): void => {
   seekTo(element.currentTime + delta);
 };
 
-const reordered = <A>({
-  items,
-  from,
-  to,
-}: {
-  readonly items: ReadonlyArray<A>;
-  readonly from: number;
-  readonly to: number;
-}): ReadonlyArray<A> => {
-  const next = [...items];
-  const [moved] = next.splice(from, 1);
-  if (moved === undefined) return items;
-  next.splice(to, 0, moved);
-  return next;
-};
-
 export const move = (from: number, to: number): void => {
   if (roomPlayback !== null) return;
   write((state) => {
-    const last = state.order.length - 1;
-    if (from === to || from < 0 || to < 0 || from > last || to > last) return state;
-    const playOrder = reordered({ items: state.order, from, to });
-    const cursor = playOrder.indexOf(queueIndexOf(state));
-    if (state.shuffle) return { ...state, order: playOrder, cursor };
-    const queue = playOrder.flatMap((index) => {
-      const track = state.queue[index];
-      return track === undefined ? [] : [track];
-    });
-    return { ...state, queue, order: identityOrder(queue.length), cursor };
+    const moved = movedInPlayOrder({ model: state, shuffle: state.shuffle, from, to });
+    return moved === null ? state : { ...state, ...moved };
   });
 };
 
@@ -2023,7 +1937,7 @@ export const reloadPlayerFromStorage = (): void => {
   pausedAtDeadline = false;
   offlinePlaybackId = null;
   const fresh = buildInitialState();
-  loadedTrackId = currentOf(fresh)?.id ?? null;
+  loadedTrackId = currentTrackOf(fresh)?.id ?? null;
   lastNotifiedTrackId = loadedTrackId;
   awaitingSource = loadedTrackId !== null;
   playerRegistry.set(stateAtom, fresh);

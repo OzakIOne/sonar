@@ -633,9 +633,8 @@ export const LibraryPage = component((props: LibraryPageProps) =>
                 syncAndReload(currentFilters({ q: nextQuery }), true);
               },
               onKeyDown: (event) => {
-                if (event.key === "Enter") {
-                  uiState.send.PressedEnter({ composing: event.isComposing });
-                }
+                const composing = event.isComposing || event.keyCode === 229;
+                if (event.key === "Enter") uiState.send.PressedEnter({ composing });
               },
               onKeyUp: (event) => {
                 if (event.key === "Enter") uiState.send.ReleasedEnter();

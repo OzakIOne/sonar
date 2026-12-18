@@ -13,6 +13,7 @@ export type WorkerServices =
 
 export interface BackgroundRuntimeShape {
   readonly spawn: <A, E>(effect: Effect.Effect<A, E, WorkerServices>) => Effect.Effect<void>;
+  readonly fork: <A, E>(effect: Effect.Effect<A, E, WorkerServices>) => void;
 }
 
 export class BackgroundRuntime extends Context.Service<BackgroundRuntime, BackgroundRuntimeShape>()(
@@ -45,16 +46,16 @@ export const backgroundRuntimeLayer = (options: BackgroundRuntimeOptions) =>
       ),
       (runtime) => Effect.promise(() => runtime.dispose()),
     ).pipe(
-      Effect.map((runtime) => ({
-        spawn: (effect) =>
-          Effect.sync(() => {
-            runtime.runFork(
-              effect.pipe(
-                Effect.asVoid,
-                Effect.catchCause((cause) => Effect.logError("background.task_failed", cause)),
-              ),
-            );
-          }),
-      })),
+      Effect.map((runtime) => {
+        const fork = <A, E>(effect: Effect.Effect<A, E, WorkerServices>): void => {
+          runtime.runFork(
+            effect.pipe(
+              Effect.asVoid,
+              Effect.catchCause((cause) => Effect.logError("background.task_failed", cause)),
+            ),
+          );
+        };
+        return { fork, spawn: (effect) => Effect.sync(() => fork(effect)) };
+      }),
     ),
   );

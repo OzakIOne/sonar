@@ -98,6 +98,7 @@ export interface PluginContext extends PluginHookContext {
   readonly userId: string;
   readonly username: string;
   readonly role: UserRole;
+  readonly requestLibraryScan: () => Promise<void>;
 }
 
 export type PluginActionHandler = (

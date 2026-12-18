@@ -3,10 +3,12 @@ import { randomUUID } from "node:crypto";
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { jobsRoot } from "./config.ts";
-import { cancelJob, listJobs, startJob } from "./jobs.ts";
+import type { PluginContext } from "../../../packages/contract/src/plugin.ts";
+import plugin from "../plugin.ts";
+import { awaitJobEnd, cancelJob, listJobs, startJob } from "./jobs.ts";
 import type { JobRequest } from "./protocol.ts";
 
 const originalDataDir = process.env["SONAR_DATA_DIR"];
@@ -268,6 +270,48 @@ describe("yt-dlp jobs", () => {
     expect(views[0]).toMatchObject({ state: "done", url: request.url });
     expect(views[0]?.item?.title).toBe("Song");
   });
+
+  test("waits for a job to end and reports how it ended", async () => {
+    await craft("ended", recordOf("ended"), { result: doneResult(["/inbox/Song.m4a"]) });
+    expect(await Effect.runPromise(awaitJobEnd({ jobId: "ended", pollMs: 10 }))).toBe("done");
+    expect(await Effect.runPromise(awaitJobEnd({ jobId: "missing", pollMs: 10 }))).toBeNull();
+  });
+
+  test("requests a library scan once a started download is done", async () => {
+    const root = roots[0] ?? tmpdir();
+    const resultPath = join(root, "result.json");
+    await writeFile(resultPath, JSON.stringify(doneResult(["/inbox/Song.m4a"])), "utf8");
+    await fakeUv(
+      [
+        "for last do :; done",
+        'mkdir -p "$last"',
+        'cp "' + resultPath + '" "$last/result.json"',
+        "",
+      ].join("\n"),
+    );
+    let stored: Schema.Json = null;
+    let scans = 0;
+    const context: PluginContext = {
+      storage: {
+        read: async () => stored,
+        write: async (value) => {
+          stored = value;
+        },
+      },
+      log: () => undefined,
+      userId: "test",
+      username: "test",
+      role: "owner",
+      requestLibraryScan: async () => {
+        scans += 1;
+      },
+    };
+
+    await plugin.actions.download({ url: request.url }, context);
+    await waitFor(async () => scans > 0, 15_000);
+
+    expect(scans).toBe(1);
+  }, 20_000);
 
   test("refuses a second download while the first one runs", async () => {
     await fakeUv("exec sleep 30\n");

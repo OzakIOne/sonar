@@ -35,6 +35,8 @@ const owner = {
   role: "owner" as const,
 };
 
+const requestLibraryScan = () => Promise.resolve();
+
 const loadStreamrip = async () => {
   const root = await mkdtemp(join(tmpdir(), `sonar-streamrip-${randomUUID()}-`));
   roots.push(root);
@@ -70,7 +72,13 @@ describe("streamrip plugin as loaded by sonar", () => {
   test("runs the config action through the host", async () => {
     const { host } = await loadStreamrip();
     const result = await Effect.runPromise(
-      host.run({ pluginId: "streamrip", action: "config", user: owner, input: null }),
+      host.run({
+        pluginId: "streamrip",
+        action: "config",
+        user: owner,
+        requestLibraryScan,
+        input: null,
+      }),
     );
     expect(result).toMatchObject({
       config: { downloadsFolder: expect.any(String), defaultQuality: expect.any(Number) },
@@ -105,7 +113,13 @@ describe("streamrip plugin as loaded by sonar", () => {
       lowerQualityIfNotAvailable: true,
     };
     const result = await Effect.runPromise(
-      host.run({ pluginId: "streamrip", action: "config", user: owner, input: { patch } }),
+      host.run({
+        pluginId: "streamrip",
+        action: "config",
+        user: owner,
+        requestLibraryScan,
+        input: { patch },
+      }),
     );
     expect(result).toMatchObject({ config: patch });
   });
@@ -118,11 +132,18 @@ describe("streamrip plugin as loaded by sonar", () => {
         pluginId: "streamrip",
         action: "config",
         user: owner,
+        requestLibraryScan,
         input: { patch: { database: { path: databasePath } } },
       }),
     );
     const listed = await Effect.runPromise(
-      host.run({ pluginId: "streamrip", action: "database", user: owner, input: { op: "list" } }),
+      host.run({
+        pluginId: "streamrip",
+        action: "database",
+        user: owner,
+        requestLibraryScan,
+        input: { op: "list" },
+      }),
     );
     expect(listed).toEqual({ downloads: [], failed: [], quarantined: [] });
   });
@@ -134,6 +155,7 @@ describe("streamrip plugin as loaded by sonar", () => {
         pluginId: "streamrip",
         action: "download",
         user: owner,
+        requestLibraryScan,
         input: { url: "not a url" },
       }),
     );
@@ -148,6 +170,7 @@ describe("streamrip plugin as loaded by sonar", () => {
           pluginId: "streamrip",
           action: "config",
           user: { ...owner, role: "member" },
+          requestLibraryScan,
           input: null,
         }),
       ),
@@ -155,7 +178,15 @@ describe("streamrip plugin as loaded by sonar", () => {
     expect(forbidden._tag).toBe("Failure");
 
     const unknown = await Effect.runPromise(
-      Effect.result(host.run({ pluginId: "streamrip", action: "nope", user: owner, input: null })),
+      Effect.result(
+        host.run({
+          pluginId: "streamrip",
+          action: "nope",
+          user: owner,
+          requestLibraryScan,
+          input: null,
+        }),
+      ),
     );
     expect(unknown._tag).toBe("Failure");
   });

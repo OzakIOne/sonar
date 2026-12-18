@@ -78,6 +78,7 @@ const makeContext = (initial: PluginJson = null) => {
     userId: "test",
     username: "test",
     role: "owner",
+    requestLibraryScan: () => Promise.resolve(),
   };
   return { context, read: async () => stored };
 };
@@ -233,6 +234,7 @@ describe("streamrip actions never let a storage failure escape", () => {
       userId: "test",
       username: "test",
       role: "owner",
+      requestLibraryScan: () => Promise.resolve(),
     };
 
     expect(await plugin.actions.sources({}, context)).toMatchObject({
@@ -259,6 +261,7 @@ describe("streamrip actions never let a storage failure escape", () => {
       userId: "test",
       username: "test",
       role: "owner",
+      requestLibraryScan: () => Promise.resolve(),
     };
 
     expect(await plugin.actions.config({ quality: 2 }, context)).toMatchObject({
@@ -312,6 +315,23 @@ describe("rip file json input", () => {
           { source: "deezer", mediaType: "track", id: "456", status: "failed" },
         ],
       });
+    });
+  });
+
+  it("requests no library scan when nothing was downloaded", async () => {
+    await withDownloads({ failedTable: false }, async ({ folder, context }) => {
+      let scans = 0;
+      await writeFile(join(folder, "urls.txt"), "not-a-url\n");
+      await plugin.actions.file(
+        { path: "urls.txt" },
+        {
+          ...context,
+          requestLibraryScan: async () => {
+            scans += 1;
+          },
+        },
+      );
+      expect(scans).toBe(0);
     });
   });
 

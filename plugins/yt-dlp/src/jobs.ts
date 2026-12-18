@@ -19,6 +19,7 @@ const STALE_SILENCE_MS = 30 * 60 * 1000;
 const CANCEL_GRACE_MS = 1_000;
 const KEEP_FINISHED_JOBS_MS = 14 * 24 * 60 * 60 * 1000;
 const MAX_LISTED_JOBS = 50;
+const JOB_END_POLL_MS = 2_000;
 
 export type JobState = "running" | "done" | "failed" | "cancelled";
 
@@ -251,6 +252,18 @@ const cancelJobImpl = async (jobId: string): Promise<{ readonly cancelled: boole
   return { cancelled: true };
 };
 
+const waitForJobEnd = async (input: {
+  readonly jobId: string;
+  readonly pollMs: number;
+}): Promise<JobState | null> => {
+  for (;;) {
+    const view = await viewOf(input.jobId);
+    if (view === null) return null;
+    if (view.state !== "running") return view.state;
+    await sleep(input.pollMs);
+  }
+};
+
 export const startJob = Effect.fn("yt-dlp.startJob")(function* (input: {
   readonly request: JobRequest;
   readonly concurrency: number;
@@ -264,4 +277,14 @@ export const listJobs = Effect.fn("yt-dlp.listJobs")(function* () {
 
 export const cancelJob = Effect.fn("yt-dlp.cancelJob")(function* (jobId: string) {
   return yield* Effect.tryPromise({ try: () => cancelJobImpl(jobId), catch: toError });
+});
+
+export const awaitJobEnd = Effect.fn("yt-dlp.awaitJobEnd")(function* (input: {
+  readonly jobId: string;
+  readonly pollMs?: number;
+}) {
+  return yield* Effect.tryPromise({
+    try: () => waitForJobEnd({ jobId: input.jobId, pollMs: input.pollMs ?? JOB_END_POLL_MS }),
+    catch: toError,
+  });
 });

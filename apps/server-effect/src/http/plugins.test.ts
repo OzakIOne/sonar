@@ -42,6 +42,7 @@ const createApp = async (options: { readonly installEcho?: boolean } = {}): Prom
           { name: "echo", description: "Echo the input" },
           { name: "bump", description: "Read, wait, write" },
           { name: "double", description: "Write twice at once" },
+          { name: "scan", description: "Request a library scan" },
         ],
       }),
     );
@@ -62,6 +63,7 @@ const createApp = async (options: { readonly installEcho?: boolean } = {}): Prom
         "    await Promise.all([context.storage.write({ a: 1 }), context.storage.write({ b: 2 })]);",
         "    return { ok: true };",
         "  },",
+        "  scan: async (_input, context) => { await context.requestLibraryScan(); return { requested: true }; },",
         "} };",
         "",
       ].join("\n"),
@@ -79,6 +81,7 @@ const createApp = async (options: { readonly installEcho?: boolean } = {}): Prom
     filename,
     secret: "test-secret",
     plugins: host,
+    config: { inboxDir: join(root, "inbox"), libraryDir: join(root, "library") },
   });
   const setup = await web.handler(
     request("POST", "/api/v1/auth/setup", {
@@ -145,6 +148,31 @@ describe("plugin HTTP API", () => {
     );
     expect(unknown.status).toBe(404);
     expect(await readJson(unknown)).toMatchObject({ code: "action_not_found" });
+  });
+
+  test("starts a library scan when a plugin action requests one", async () => {
+    const ran = await app.handle(
+      request("POST", "/api/v1/plugins/echo/actions/scan", {
+        cookie: app.cookie,
+        csrf: app.csrf,
+        body: {},
+      }),
+    );
+    expect(ran.status).toBe(200);
+    expect(await readJson(ran)).toEqual({ ok: true, result: { requested: true } });
+
+    const deadline = Date.now() + 10_000;
+    let states: ReadonlyArray<unknown> = [];
+    while (Date.now() < deadline) {
+      const listed = await app.handle(
+        request("GET", "/api/v1/jobs?kind=scan", { cookie: app.cookie }),
+      );
+      const items = (await readJson(listed))["items"];
+      states = Array.isArray(items) ? items.map((item) => item["state"]) : [];
+      if (states.includes("succeeded")) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    expect(states).toEqual(["succeeded"]);
   });
 
   test("answers a contract-shaped list when no plugin is loaded", async () => {

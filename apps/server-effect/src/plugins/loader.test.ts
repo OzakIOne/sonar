@@ -50,6 +50,8 @@ const user = {
   role: "owner" as const,
 };
 
+const requestLibraryScan = () => Promise.resolve();
+
 describe("plugin loader", () => {
   test("loads a plugin, runs actions and fires hooks", async () => {
     const root = await mkdtemp(join(tmpdir(), `sonar-plugin-${randomUUID()}-`));
@@ -61,13 +63,13 @@ describe("plugin loader", () => {
     expect(host.list()[0]).toMatchObject({ id: "counter", enabled: true });
 
     const before = await Effect.runPromise(
-      host.run({ pluginId: "counter", action: "summary", user, input: null }),
+      host.run({ pluginId: "counter", action: "summary", user, requestLibraryScan, input: null }),
     );
     expect(before).toEqual({ plays: 0 });
 
     await Effect.runPromise(host.emit("play.recorded", { trackId: "t1" }));
     const after = await Effect.runPromise(
-      host.run({ pluginId: "counter", action: "summary", user, input: null }),
+      host.run({ pluginId: "counter", action: "summary", user, requestLibraryScan, input: null }),
     );
     expect(after).toEqual({ plays: 1 });
   });
@@ -79,12 +81,16 @@ describe("plugin loader", () => {
     const host = await loadPlugins({ directory, dataDir: root, logger: () => undefined });
 
     const missing = await Effect.runPromise(
-      Effect.result(host.run({ pluginId: "nope", action: "summary", user, input: null })),
+      Effect.result(
+        host.run({ pluginId: "nope", action: "summary", user, requestLibraryScan, input: null }),
+      ),
     );
     expect(missing._tag).toBe("Failure");
 
     const action = await Effect.runPromise(
-      Effect.result(host.run({ pluginId: "counter", action: "nope", user, input: null })),
+      Effect.result(
+        host.run({ pluginId: "counter", action: "nope", user, requestLibraryScan, input: null }),
+      ),
     );
     expect(action._tag).toBe("Failure");
   });

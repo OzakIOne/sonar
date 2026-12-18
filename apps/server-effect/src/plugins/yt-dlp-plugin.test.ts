@@ -33,6 +33,8 @@ const owner = {
   role: "owner" as const,
 };
 
+const requestLibraryScan = () => Promise.resolve();
+
 const loadYtDlp = async () => {
   const root = await mkdtemp(join(tmpdir(), "sonar-ytdlp-" + randomUUID() + "-"));
   roots.push(root);
@@ -65,7 +67,13 @@ describe("yt-dlp plugin as loaded by sonar", () => {
   test("answers the config action with the defaults before anything is stored", async () => {
     const { host } = await loadYtDlp();
     const result = await Effect.runPromise(
-      host.run({ pluginId: "yt-dlp", action: "config", user: owner, input: {} }),
+      host.run({
+        pluginId: "yt-dlp",
+        action: "config",
+        user: owner,
+        requestLibraryScan,
+        input: {},
+      }),
     );
     expect(result).toMatchObject({ config: { audioFormat: "best", concurrency: 1 } });
   });
@@ -77,6 +85,7 @@ describe("yt-dlp plugin as loaded by sonar", () => {
         pluginId: "yt-dlp",
         action: "config",
         user: owner,
+        requestLibraryScan,
         input: { patch: { concurrency: 0 } },
       }),
     );
@@ -90,6 +99,7 @@ describe("yt-dlp plugin as loaded by sonar", () => {
         pluginId: "yt-dlp",
         action: "cancel",
         user: owner,
+        requestLibraryScan,
         input: { jobId: "not-a-uuid" },
       }),
     );
@@ -113,6 +123,7 @@ describe("yt-dlp plugin as loaded by sonar", () => {
         pluginId: "yt-dlp",
         action: "config",
         user: owner,
+        requestLibraryScan,
         input: { patch },
       }),
     );
@@ -126,13 +137,20 @@ describe("yt-dlp plugin as loaded by sonar", () => {
         pluginId: "yt-dlp",
         action: "config",
         user: owner,
+        requestLibraryScan,
         input: { patch: { audioFormat: "opus", concurrency: 2 } },
       }),
     );
     expect(patched).toMatchObject({ config: { audioFormat: "opus", concurrency: 2 } });
 
     const reread = await Effect.runPromise(
-      host.run({ pluginId: "yt-dlp", action: "config", user: owner, input: {} }),
+      host.run({
+        pluginId: "yt-dlp",
+        action: "config",
+        user: owner,
+        requestLibraryScan,
+        input: {},
+      }),
     );
     expect(reread).toMatchObject({ config: { audioFormat: "opus", concurrency: 2 } });
   });

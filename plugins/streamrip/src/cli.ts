@@ -175,6 +175,7 @@ const makeContext = (storage: PluginStorage, streams: CliStreams): PluginContext
   userId: "cli",
   username: "cli",
   role: "owner",
+  requestLibraryScan: () => Promise.resolve(),
 });
 
 const isFailure = (value: PluginJson): boolean => {

@@ -17,7 +17,7 @@ import {
   writeConfig,
   type YtdlpConfig,
 } from "./src/config.ts";
-import { cancelJob, listJobs, startJob } from "./src/jobs.ts";
+import { awaitJobEnd, cancelJob, listJobs, startJob } from "./src/jobs.ts";
 import {
   ConfigInput,
   DoctorResponse,
@@ -120,6 +120,22 @@ const jobRequest = (
   retries: config.retries,
 });
 
+const scanWhenJobDone = (input: { readonly context: PluginContext; readonly jobId: string }) =>
+  Effect.gen(function* () {
+    const state = yield* awaitJobEnd({ jobId: input.jobId });
+    if (state !== "done") return;
+    yield* Effect.tryPromise({
+      try: () => input.context.requestLibraryScan(),
+      catch: (error) => new RunnerError({ code: "scan_request", message: messageOf(error) }),
+    });
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() =>
+        input.context.log("yt-dlp could not request a library scan: " + messageOf(error)),
+      ),
+    ),
+  );
+
 const downloadAction: PluginActionHandler = (input, context) => {
   const parsed = parse(DownloadInput, input);
   if (parsed === null) {
@@ -135,6 +151,7 @@ const downloadAction: PluginActionHandler = (input, context) => {
       if (decoded === null) return yield* Effect.fail(protocolFailure());
       const started = yield* startJob({ request: decoded, concurrency: config.concurrency });
       context.log("yt-dlp download " + started.jobId + " started for " + parsed.url);
+      yield* Effect.forkDetach(scanWhenJobDone({ context, jobId: started.jobId }));
       return started;
     }),
   );

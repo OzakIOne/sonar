@@ -1,5 +1,7 @@
 import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import { BackgroundRuntime } from "../background/runtime.ts";
+import { scanAfterRunningScan } from "../background/scan-jobs.ts";
 import { PluginHost } from "../plugins/host.ts";
 import { ServerConfig } from "../auth/server-config.ts";
 import { httpError } from "./problem.ts";
@@ -50,6 +52,7 @@ export const runPluginActionRoute = HttpRouter.add(
         ),
       );
       const host = yield* PluginHost;
+      const background = yield* BackgroundRuntime;
       const result = yield* host.run({
         pluginId,
         action,
@@ -59,6 +62,7 @@ export const runPluginActionRoute = HttpRouter.add(
           role: session.user.role,
         },
         input: body.input ?? null,
+        requestLibraryScan: async () => background.fork(scanAfterRunningScan),
       });
       return yield* HttpServerResponse.json({ ok: true, result });
     }),

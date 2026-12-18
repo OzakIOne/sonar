@@ -51,7 +51,7 @@ Les actions `info` et `search` restent disponibles dans le panneau « Lancer une
 
 yt-dlp télécharge et post-traite dans `<jobDir>/staging`, puis déplace le fichier fini dans l'inbox : un scan concurrent ne voit jamais un téléchargement en cours. Le dossier de staging est supprimé à la fin de la tâche.
 
-Le plugin ne déclenche pas le scan : l'import se fait au prochain `POST /api/v1/library/scan`, manuel ou planifié.
+Une fois la tâche terminée avec succès, le plugin appelle `requestLibraryScan()` : le serveur lance un scan incrémental de l'inbox, sans `POST /api/v1/library/scan` manuel. Le suivi de la tâche vit dans le processus serveur ; après un redémarrage pendant un téléchargement, l'import attend le prochain scan.
 
 `audioFormat` vaut `best` par défaut et conserve le codec source, ce qui évite une ré-encodage. Les valeurs `flac`, `m4a`, `mp3`, `opus`, `ogg` et `wav` forcent une conversion. `ogg` demande à yt-dlp l'encodeur `vorbis`, seul nom que son post-traitement connaisse pour ce conteneur.
 

@@ -10,6 +10,13 @@ import type {
 import { ClientRegistry, makeClient } from "./src/clients.ts";
 import { decodeConfigResult, defaultDbPath, defaultDownloadsFolder } from "./src/config.ts";
 import { DownloadDb } from "./src/database.ts";
+import {
+  failure,
+  messageOf,
+  replayFailure,
+  scanWhenDownloaded,
+  type DownloadOutcome,
+} from "./src/download-outcome.ts";
 import { cleanFilepath } from "./src/filepath-utils.ts";
 import { HttpClient } from "./src/http-client.ts";
 import { lastfmToDownloadIds } from "./src/lastfm.ts";
@@ -137,16 +144,6 @@ const IdInput = Schema.Struct({
   codec: Schema.optional(Codec),
 });
 
-type DownloadOutcome = {
-  readonly url: string;
-  readonly status: string;
-  readonly files: ReadonlyArray<string>;
-  readonly error: string | null;
-  readonly source?: Source;
-  readonly mediaType?: MediaType;
-  readonly id?: string;
-};
-
 type ParsedUrlResolution =
   | { readonly ok: true; readonly parsed: ParsedUrl }
   | { readonly ok: false; readonly error: string };
@@ -159,9 +156,6 @@ const parse = <S extends Schema.Decoder<unknown, never>>(
   schema: S,
   input: unknown,
 ): S["Type"] | null => Option.getOrNull(Schema.decodeUnknownOption(schema)(input));
-
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 const attempt = async <A>(promise: Promise<A>): Promise<Attempt<A>> => {
   try {
@@ -302,25 +296,6 @@ const withServices = <Value, Failure>(input: {
 const resolvedUrl = (parsed: ParsedUrl): ParsedUrlResolution => ({ ok: true, parsed });
 
 const unresolvedUrl = (error: string): ParsedUrlResolution => ({ ok: false, error });
-
-const failure = (url: string, error: unknown): DownloadOutcome => ({
-  url,
-  status: "failed",
-  files: [],
-  error: messageOf(error),
-});
-
-const replayFailure = (input: {
-  readonly id: string;
-  readonly reason: string;
-  readonly source?: Source;
-  readonly mediaType?: MediaType;
-}): DownloadOutcome => ({
-  ...failure(input.id, input.reason),
-  source: input.source,
-  mediaType: input.mediaType,
-  id: input.id,
-});
 
 const withCodec = (config: StreamripConfig, codec: Codec | undefined): StreamripConfig =>
   codec === undefined
@@ -637,6 +612,7 @@ const downloadAll = (input: {
         results.filter((result) => result.status === "done").length
       }/${results.length} done`,
     );
+    yield* scanWhenDownloaded({ context: input.context, outcomes: results });
     return input.urls.length === 1 ? (results[0] ?? null) : { results };
   });
 
@@ -688,6 +664,7 @@ const fileAction: PluginActionHandler = (input, context) => {
               });
               results.push(outcome);
             }
+            yield* scanWhenDownloaded({ context, outcomes: results });
             return results.length === 1 ? (results[0] ?? null) : { results };
           }
           urls = [...urls, ...urlLines(file.content)];
@@ -716,7 +693,7 @@ const idAction: PluginActionHandler = (input, context) => {
         mediaType: parsed.mediaType,
         id: parsed.id,
         quality: parsed.quality,
-      }),
+      }).pipe(Effect.tap((outcome) => scanWhenDownloaded({ context, outcomes: [outcome] }))),
   });
 };
 
@@ -858,6 +835,7 @@ const repairAction: PluginActionHandler = (_input, context) =>
           if (outcome.status !== "done" && outcome.status !== "skipped") continue;
           repaired += yield* db.removeFailed(item);
         }
+        yield* scanWhenDownloaded({ context, outcomes: results });
         const remaining = yield* db.listFailed;
         return { repaired, remaining: remaining.length, results };
       }),

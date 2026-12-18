@@ -689,6 +689,19 @@ export const LibraryStats = Schema.Struct({
   lastScanAt: Schema.NullOr(Timestamp),
 });
 
+export const LibraryPaths = Schema.Struct({
+  inboxDir: Schema.String,
+  libraryDir: Schema.String,
+  folders: Schema.mutable(
+    Schema.Array(Schema.Struct({ path: Schema.String, available: Schema.Boolean })),
+  ),
+  pinned: Schema.Struct({
+    inboxDir: Schema.Boolean,
+    libraryDir: Schema.Boolean,
+    folders: Schema.Boolean,
+  }),
+});
+
 export const LibraryExport = Schema.Struct({
   version: Schema.Number,
   exportedAt: Timestamp,
@@ -1022,6 +1035,7 @@ type _OpenApiChecks = RequireAllTrue<
     AssertCompatible<typeof AuthStatus.Type, OpenApiSchemas["AuthStatus"]>,
     AssertCompatible<typeof Me.Type, OpenApiSchemas["Me"]>,
     AssertCompatible<typeof LibraryStats.Type, OpenApiSchemas["LibraryStats"]>,
+    AssertCompatible<typeof LibraryPaths.Type, OpenApiSchemas["LibraryPaths"]>,
     AssertCompatible<typeof BulkTagResult.Type, OpenApiSchemas["BulkTagResult"]>,
     AssertCompatible<typeof LastfmStart.Type, OpenApiSchemas["LastfmStart"]>,
     AssertCompatible<typeof PluginInfo.Type, OpenApiSchemas["PluginInfo"]>,

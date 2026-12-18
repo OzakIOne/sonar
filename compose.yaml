@@ -27,6 +27,9 @@ services:
       SONAR_MUSICBRAINZ_CONTACT: ${SONAR_MUSICBRAINZ_CONTACT:-}
     volumes:
       - ./data:/data
+      # Disques de musique en lecture seule, à ajouter dans Réglages → Bibliothèque :
+      # - /mnt/f/Musique:/music/f:ro
+      # - /mnt/g/Musique:/music/g:ro
     healthcheck:
       test:
         - CMD

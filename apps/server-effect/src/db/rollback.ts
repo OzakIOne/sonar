@@ -32,11 +32,17 @@ const dropVideos = Effect.gen(function* () {
   yield* sql`DROP TABLE IF EXISTS videos`;
 });
 
+const dropServerSettings = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`DROP TABLE IF EXISTS server_settings`;
+});
+
 const rollbacks = new Map([
   ["12_artist_follows", dropArtistFollows],
   ["13_playlist_folders", dropPlaylistFolders],
   ["14_videos", dropVideos],
   ["15_search_index", dropSearchIndex],
+  ["16_server_settings", dropServerSettings],
 ]);
 
 export const rollbackLatestMigration = Effect.fn("Migrations.rollbackLatest")(function* () {

@@ -7,6 +7,7 @@ import { scanLibrary } from "../library/scan.ts";
 import * as acquisitions from "../repositories/acquisitions.ts";
 import { isTerminalAcquisitionStatus } from "./lifecycle.ts";
 import { finishJob } from "../repositories/library.ts";
+import { effectiveLibraryPaths } from "../library/library-paths.ts";
 import {
   discoverWithLocalProvider,
   fetchWithLocalProvider,
@@ -371,7 +372,7 @@ export const runAcquisition = (input: {
       const file = yield* fetchWithLocalProvider({
         providerId: entry.providerId,
         manifestPath: manifestOf(input.config),
-        inboxDir: input.config.inboxDir,
+        inboxDir: (yield* effectiveLibraryPaths()).inboxDir,
       });
       if (yield* isCanceled(input.requestId)) {
         yield* finishJob({

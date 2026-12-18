@@ -1,5 +1,6 @@
 import { Config, ConfigProvider, Context, Effect, Layer, Option, Result, Schema } from "effect";
 import { IpInterface, IpNetwork } from "effect/net";
+import { delimiter, join } from "node:path";
 
 export class ServerConfigError extends Schema.TaggedError<
   ServerConfigError,
@@ -7,6 +8,12 @@ export class ServerConfigError extends Schema.TaggedError<
 >()("ServerConfigError", {
   message: Schema.String,
 }) {}
+
+export interface PinnedPaths {
+  readonly inboxDir: boolean;
+  readonly libraryDir: boolean;
+  readonly folders: boolean;
+}
 
 export interface ServerConfigShape {
   readonly secret: string;
@@ -17,6 +24,8 @@ export interface ServerConfigShape {
   readonly secureCookies: boolean;
   readonly libraryDir: string;
   readonly inboxDir: string;
+  readonly libraryFolders: ReadonlyArray<string>;
+  readonly pinnedPaths: PinnedPaths;
   readonly databasePath: string;
   readonly acquisitionManifestPath: string;
   readonly apiToken: string;
@@ -75,6 +84,13 @@ const parseTrustedProxy = (entry: string) =>
 const optionalString = (name: string) =>
   Config.String(name).pipe(Config.option, Effect.map(Option.getOrUndefined));
 
+const optionalPath = (name: string) =>
+  Config.String(name).pipe(
+    Config.option,
+    Effect.map(Option.filter((value) => value.trim().length > 0)),
+    Effect.map(Option.getOrUndefined),
+  );
+
 const parsePublicOrigin = (raw: string): Option.Option<string> => {
   if (/[\t\r\n?#@]/.test(raw) || !URL.canParse(raw)) return Option.none();
   const url = new URL(raw);
@@ -88,6 +104,12 @@ const parsePublicOrigin = (raw: string): Option.Option<string> => {
   return isBareOrigin ? Option.some(url.origin) : Option.none();
 };
 
+const parseLibraryFolders = (raw: string): ReadonlyArray<string> =>
+  raw
+    .split(delimiter)
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+
 const parseSearchProviders = (raw: string): ReadonlyArray<string> =>
   raw
     .split(",")
@@ -100,12 +122,9 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
     const secret = yield* Config.String("SONAR_SECRET").pipe(
       Config.withDefault("dev-secret-change-me"),
     );
-    const libraryDir = yield* Config.String("SONAR_LIBRARY_DIR").pipe(
-      Config.withDefault("./data/library"),
-    );
-    const inboxDir = yield* Config.String("SONAR_INBOX_DIR").pipe(
-      Config.withDefault("./data/inbox"),
-    );
+    const configuredLibraryDir = yield* optionalPath("SONAR_LIBRARY_DIR");
+    const configuredInboxDir = yield* optionalPath("SONAR_INBOX_DIR");
+    const configuredFolders = yield* optionalPath("SONAR_LIBRARY_FOLDERS");
     const databasePath = yield* Config.String("SONAR_DB_PATH").pipe(
       Config.withDefault("./data/sonar.db"),
     );
@@ -227,8 +246,14 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
       csrfCookie: "sonar_csrf",
       csrfHeader: "x-sonar-csrf",
       secureCookies: nodeEnv === "production",
-      libraryDir,
-      inboxDir,
+      libraryDir: configuredLibraryDir ?? join(dataDir, "library"),
+      inboxDir: configuredInboxDir ?? join(dataDir, "inbox"),
+      libraryFolders: parseLibraryFolders(configuredFolders ?? ""),
+      pinnedPaths: {
+        inboxDir: configuredInboxDir !== undefined,
+        libraryDir: configuredLibraryDir !== undefined,
+        folders: configuredFolders !== undefined,
+      },
       databasePath,
       acquisitionManifestPath: yield* Config.String("SONAR_ACQUISITION_MANIFEST").pipe(
         Config.withDefault(""),

@@ -364,6 +364,16 @@ const videos = Effect.gen(function* () {
   yield* sql`CREATE INDEX IF NOT EXISTS videos_source ON videos (source_path)`;
 });
 
+const serverSettings = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS server_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`;
+});
+
 export const migrations = {
   "1_initial_schema": initialSchema,
   "2_lidarr_provider": lidarrProvider,
@@ -379,4 +389,5 @@ export const migrations = {
   "13_playlist_folders": playlistFolders,
   "14_videos": videos,
   "15_search_index": createSearchIndex,
+  "16_server_settings": serverSettings,
 };

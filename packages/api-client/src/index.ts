@@ -21,6 +21,7 @@ export type SearchResponse = Schemas["SearchResponse"];
 export type Play = Schemas["Play"];
 export type ScrobblingStatus = Schemas["ScrobblingStatus"];
 export type SubsonicSettings = Schemas["SubsonicSettings"];
+export type LibraryPaths = Schemas["LibraryPaths"];
 export type SubsonicPassword = Schemas["SubsonicPassword"];
 export type DiscoverResult = Schemas["DiscoverResult"];
 export type AcquisitionRequest = Schemas["AcquisitionRequest"];
@@ -461,6 +462,18 @@ export const createClient = (options: ClientOptions) => {
       requestJson(ApiSchemas.LibraryStats, { method: "GET", path: "/api/v1/library/stats" }),
     export: () =>
       requestJson(ApiSchemas.LibraryExport, { method: "GET", path: "/api/v1/library/export" }),
+    paths: () =>
+      requestJson(ApiSchemas.LibraryPaths, { method: "GET", path: "/api/v1/library/paths" }),
+    updatePaths: (body: {
+      inboxDir?: string;
+      libraryDir?: string;
+      folders?: ReadonlyArray<string>;
+    }) =>
+      requestJson(ApiSchemas.LibraryPaths, {
+        method: "PUT",
+        path: "/api/v1/library/paths",
+        body,
+      }),
   };
 
   const tags = {

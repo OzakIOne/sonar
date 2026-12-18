@@ -324,6 +324,58 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/library/paths:
+    get:
+      tags: [Library]
+      operationId: getLibraryPaths
+      summary: Read the inbox, the managed library and the in-place library folders.
+      description: >
+        Returns the effective paths: an environment variable wins over the
+        stored value, which wins over the default. `pinned` names the fields
+        set by the environment, which `PUT` refuses to change. Each folder
+        reports whether it is currently readable. Owner only.
+      responses:
+        "200":
+          description: Effective library paths.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LibraryPaths" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    put:
+      tags: [Library]
+      operationId: updateLibraryPaths
+      summary: Change the inbox, the managed library or the in-place library folders.
+      description: >
+        Stores the given fields and leaves absent ones unchanged. Paths must be
+        absolute; the inbox and the managed library are created when missing,
+        folders must already exist, and no path may contain another. Folders
+        are indexed where they are by the next scan; a folder that is removed
+        or unreadable leaves its tracks marked missing, never deleted. Does not
+        start a scan. Owner only.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LibraryPathsUpdate" }
+      responses:
+        "200":
+          description: Updated effective library paths.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LibraryPaths" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
   /api/v1/library/export:
     get:
       tags: [Library]
@@ -5312,6 +5364,49 @@ components:
         displayName: { type: string, minLength: 1, maxLength: 128 }
         currentPassword: { type: string, writeOnly: true, maxLength: 256 }
         newPassword: { type: string, writeOnly: true, minLength: 1, maxLength: 256 }
+    LibraryPaths:
+      type: object
+      additionalProperties: false
+      required: [inboxDir, libraryDir, folders, pinned]
+      properties:
+        inboxDir:
+          type: string
+          description: Absolute folder where downloads arrive before the scan files them.
+        libraryDir:
+          type: string
+          description: Absolute root of the managed tree the scan files inbox tracks into.
+        folders:
+          type: array
+          description: Folders indexed in place, never written to.
+          items: { $ref: "#/components/schemas/LibraryFolder" }
+        pinned:
+          type: object
+          additionalProperties: false
+          description: Fields set by an environment variable and locked.
+          required: [inboxDir, libraryDir, folders]
+          properties:
+            inboxDir: { type: boolean }
+            libraryDir: { type: boolean }
+            folders: { type: boolean }
+    LibraryFolder:
+      type: object
+      additionalProperties: false
+      required: [path, available]
+      properties:
+        path: { type: string }
+        available:
+          type: boolean
+          description: Whether the folder exists and can be read right now.
+    LibraryPathsUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        inboxDir: { type: string }
+        libraryDir: { type: string }
+        folders:
+          type: array
+          maxItems: 32
+          items: { type: string }
     ScanRequest:
       type: object
       description: Optional scan scope; the whole library is scanned incrementally when empty.

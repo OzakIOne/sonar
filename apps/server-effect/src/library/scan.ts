@@ -8,6 +8,7 @@ import { nowIso, uuidv7 } from "../ids.ts";
 import { storeCover } from "../media/service.ts";
 import * as library from "../repositories/library.ts";
 import { probeAudioWithHash, type TrackProbe } from "./metadata.ts";
+import { effectiveLibraryPaths } from "./library-paths.ts";
 import { isInside, managedTrackPath } from "./paths.ts";
 import { scanVideos, type VideoScanSummary } from "./video-scan.ts";
 
@@ -43,6 +44,7 @@ export interface ScanSummary {
 interface DiscoveredFile {
   readonly file: string;
   readonly format: TrackFormat;
+  readonly inPlace: boolean;
 }
 
 interface PlanCandidate {
@@ -51,6 +53,7 @@ interface PlanCandidate {
   readonly mtime: number;
   readonly previous: library.ExistingTrack | undefined;
   readonly format: TrackFormat;
+  readonly inPlace: boolean;
 }
 
 interface PreparedItem extends PlanCandidate {
@@ -82,10 +85,13 @@ const formatOf = (path: string): TrackFormat | null => {
   return formatMap.get(extension) ?? null;
 };
 
-const walkAudioFiles = (root: string): Effect.Effect<ReadonlyArray<DiscoveredFile>> =>
+const walkAudioFiles = (input: {
+  readonly root: string;
+  readonly inPlace: boolean;
+}): Effect.Effect<ReadonlyArray<DiscoveredFile>> =>
   Effect.promise(async () => {
     const files: Array<DiscoveredFile> = [];
-    const queue: Array<string> = [root];
+    const queue: Array<string> = [input.root];
     let index = 0;
 
     const worker = async (): Promise<void> => {
@@ -105,7 +111,7 @@ const walkAudioFiles = (root: string): Effect.Effect<ReadonlyArray<DiscoveredFil
           } else if (entry.isFile()) {
             const format = formatOf(entry.name);
             if (format !== null) {
-              files.push({ file: join(current, entry.name), format });
+              files.push({ file: join(current, entry.name), format, inPlace: input.inPlace });
             }
           }
         }
@@ -174,12 +180,19 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
 
     const run = Effect.gen(function* () {
       const startedAt = performance.now();
-      yield* fs.makeDirectory(config.inboxDir, { recursive: true });
-      yield* fs.makeDirectory(config.libraryDir, { recursive: true });
-      const resolvedLibraryDir = resolve(config.libraryDir);
+      const paths = yield* effectiveLibraryPaths();
+      yield* fs.makeDirectory(paths.inboxDir, { recursive: true });
+      yield* fs.makeDirectory(paths.libraryDir, { recursive: true });
+      const resolvedLibraryDir = resolve(paths.libraryDir);
 
       const walkStartedAt = performance.now();
-      const files = yield* walkAudioFiles(config.inboxDir);
+      const roots = [
+        { root: paths.inboxDir, inPlace: false },
+        ...paths.folders.map((folder) => ({ root: folder, inPlace: true })),
+      ];
+      const files = (yield* Effect.forEach(roots, walkAudioFiles, {
+        concurrency: "unbounded",
+      })).flat();
       const walkMillis = Math.round(performance.now() - walkStartedAt);
 
       const planStartedAt = performance.now();
@@ -189,7 +202,7 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
 
       const planned = yield* Effect.forEach(
         files,
-        ({ file, format }) =>
+        ({ file, format, inPlace }) =>
           Effect.tryPromise({
             try: async () => {
               const info = await stat(file);
@@ -206,7 +219,7 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
               }
               return {
                 kind: "candidate" as const,
-                candidate: { file, size, mtime, previous, format },
+                candidate: { file, size, mtime, previous, format, inPlace },
               };
             },
             catch: (cause) =>
@@ -352,11 +365,12 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
             (entry) =>
               Effect.tryPromise({
                 try: async () => {
+                  if (entry.item.inPlace) return { ...entry, target: entry.item.file };
                   const target =
                     entry.item.previous === undefined
                       ? await chooseAvailablePath(
                           managedTrackPath({
-                            libraryDir: config.libraryDir,
+                            libraryDir: paths.libraryDir,
                             albumArtist: entry.item.probe.albumArtist,
                             year: entry.item.probe.year,
                             album: entry.item.probe.album,
@@ -378,7 +392,8 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
             { concurrency: 1 },
           );
 
-          for (const entry of plannedWrites) {
+          const managedWrites = plannedWrites.filter((entry) => !entry.item.inPlace);
+          for (const entry of managedWrites) {
             if (!isInside(resolvedLibraryDir, resolve(entry.target))) {
               return yield* Effect.fail(
                 new ScanError({
@@ -390,7 +405,7 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
           }
 
           const dirsToCreate = new Set<string>();
-          for (const entry of plannedWrites) {
+          for (const entry of managedWrites) {
             const directory = dirname(entry.target);
             if (!createdDirectories.has(directory)) {
               dirsToCreate.add(directory);
@@ -416,7 +431,7 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
           }
 
           yield* Effect.forEach(
-            plannedWrites,
+            managedWrites,
             (entry) =>
               Effect.tryPromise({
                 try: async () => {

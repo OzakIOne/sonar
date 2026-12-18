@@ -24,6 +24,12 @@ CREATE TABLE sessions (
 CREATE INDEX sessions_user ON sessions (user_id);
 CREATE INDEX sessions_expiry ON sessions (expires_at);
 
+CREATE TABLE server_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 CREATE TABLE user_settings (
   user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
   scrobble_lastfm INTEGER NOT NULL DEFAULT 0,

@@ -8,6 +8,7 @@ import { ServerConfig } from "../auth/server-config.ts";
 import { uuidv7 } from "../ids.ts";
 import * as videos from "../repositories/videos.ts";
 import { hashFile } from "./hash.ts";
+import { effectiveLibraryPaths } from "./library-paths.ts";
 import { isInside, managedVideoPath, uniquePath } from "./paths.ts";
 
 export class VideoScanError extends Schema.TaggedError<
@@ -187,10 +188,11 @@ export const scanVideos = (options: { readonly full?: boolean } = {}) =>
     const fs = yield* FileSystem.FileSystem;
     const config = yield* ServerConfig;
     const sql = yield* SqlClient.SqlClient;
-    yield* fs.makeDirectory(config.inboxDir, { recursive: true });
-    yield* fs.makeDirectory(config.libraryDir, { recursive: true });
+    const paths = yield* effectiveLibraryPaths();
+    yield* fs.makeDirectory(paths.inboxDir, { recursive: true });
+    yield* fs.makeDirectory(paths.libraryDir, { recursive: true });
 
-    const files = yield* walkVideoFiles(config.inboxDir);
+    const files = yield* walkVideoFiles(paths.inboxDir);
     const existing = yield* videos.listVideosBySource;
     const bySource = new Map(existing.map((item) => [item.source_path, item]));
     const seen = new Set(files.map((entry) => entry.file));
@@ -274,7 +276,7 @@ export const scanVideos = (options: { readonly full?: boolean } = {}) =>
         item.previous === undefined
           ? uniquePath(
               managedVideoPath({
-                libraryDir: config.libraryDir,
+                libraryDir: paths.libraryDir,
                 title: item.probe.title,
                 sourcePath: item.file,
               }),
@@ -302,7 +304,7 @@ export const scanVideos = (options: { readonly full?: boolean } = {}) =>
       else updated += 1;
     }
 
-    const resolvedLibraryDir = resolve(config.libraryDir);
+    const resolvedLibraryDir = resolve(paths.libraryDir);
     for (const entry of writes) {
       if (!isInside(resolvedLibraryDir, resolve(entry.video.path))) {
         return yield* Effect.fail(

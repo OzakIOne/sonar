@@ -176,6 +176,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/paths": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the inbox, the managed library and the in-place library folders.
+         * @description Returns the effective paths: an environment variable wins over the stored value, which wins over the default. `pinned` names the fields set by the environment, which `PUT` refuses to change. Each folder reports whether it is currently readable. Owner only.
+         */
+        get: operations["getLibraryPaths"];
+        /**
+         * Change the inbox, the managed library or the in-place library folders.
+         * @description Stores the given fields and leaves absent ones unchanged. Paths must be absolute; the inbox and the managed library are created when missing, folders must already exist, and no path may contain another. Folders are indexed where they are by the next scan; a folder that is removed or unreadable leaves its tracks marked missing, never deleted. Does not start a scan. Owner only.
+         */
+        put: operations["updateLibraryPaths"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/export": {
         parameters: {
             query?: never;
@@ -2893,6 +2917,30 @@ export interface components {
             currentPassword?: string;
             newPassword?: string;
         };
+        LibraryPaths: {
+            /** @description Absolute folder where downloads arrive before the scan files them. */
+            inboxDir: string;
+            /** @description Absolute root of the managed tree the scan files inbox tracks into. */
+            libraryDir: string;
+            /** @description Folders indexed in place, never written to. */
+            folders: components["schemas"]["LibraryFolder"][];
+            /** @description Fields set by an environment variable and locked. */
+            pinned: {
+                inboxDir: boolean;
+                libraryDir: boolean;
+                folders: boolean;
+            };
+        };
+        LibraryFolder: {
+            path: string;
+            /** @description Whether the folder exists and can be read right now. */
+            available: boolean;
+        };
+        LibraryPathsUpdate: {
+            inboxDir?: string;
+            libraryDir?: string;
+            folders?: string[];
+        };
         /** @description Optional scan scope; the whole library is scanned incrementally when empty. */
         ScanRequest: {
             /** @description Inbox-relative paths to scan; the full configured inbox when omitted. */
@@ -3382,7 +3430,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description The required provider is not configured or did not answer. `code=provider_unavailable`. */
+        /** @description The required provider is not configured or did not answer (`code=provider_unavailable`), or the server turned it off (`code=provider_disabled`). */
         ProviderUnavailable: {
             headers: {
                 [name: string]: unknown;
@@ -3962,6 +4010,65 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getLibraryPaths: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Effective library paths. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryPaths"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    updateLibraryPaths: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryPathsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Updated effective library paths. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryPaths"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
         };

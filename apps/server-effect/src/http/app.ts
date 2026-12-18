@@ -21,6 +21,7 @@ import { importRoutes } from "./import-routes.ts";
 import { pluginRoutes } from "./plugin-routes.ts";
 import { emptyPluginHost, PluginHost, type PluginHostShape } from "../plugins/host.ts";
 import { jobsRoutes } from "./jobs-routes.ts";
+import { libraryPathsRoutes } from "./library-paths-routes.ts";
 import { playbackRoutes } from "./playback-routes.ts";
 import { shareRoutes } from "./share-routes.ts";
 import { backgroundRuntimeLayer } from "../background/runtime.ts";
@@ -85,6 +86,7 @@ const appLayer = Layer.mergeAll(
   importRoutes,
   pluginRoutes,
   jobsRoutes,
+  libraryPathsRoutes,
   shareRoutes,
   playbackRoutes,
   systemRoutes,

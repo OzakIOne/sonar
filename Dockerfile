@@ -53,8 +53,6 @@ ENV NODE_ENV=production \
     SONAR_PORT=8080 \
     SONAR_DATA_DIR=/data \
     SONAR_DB_PATH=/data/sonar.db \
-    SONAR_INBOX_DIR=/data/inbox \
-    SONAR_LIBRARY_DIR=/data/library \
     SONAR_CACHE_DIR=/data/cache \
     SONAR_PLUGINS_DIR=/app/plugins
 

@@ -1,4 +1,4 @@
-import { extname, join } from "node:path";
+import { extname, isAbsolute, join, relative, sep } from "node:path";
 
 const FORBIDDEN = /[/\\:*?"<>|]/g;
 
@@ -16,8 +16,13 @@ export const sanitizeSegment = (value: string): string => {
   return safe.length === 0 ? "Unknown" : safe;
 };
 
-export const isInside = (root: string, candidate: string): boolean =>
-  candidate === root || candidate.startsWith(root.endsWith("/") ? root : `${root}/`);
+export const isInside = (root: string, candidate: string): boolean => {
+  const relation = relative(root, candidate);
+  return (
+    relation === "" ||
+    (relation !== ".." && !relation.startsWith(`..${sep}`) && !isAbsolute(relation))
+  );
+};
 
 const pad = (value: number | null): string => String(value ?? 0).padStart(2, "0");
 

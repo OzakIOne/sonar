@@ -5,7 +5,7 @@ import { useMachine, valueMachine } from "sigil/machine";
 import { component } from "sigil/render";
 import { Router } from "sigil/router";
 import { computed, watch } from "sigil/signal";
-import { libraryRoute } from "../app-route.ts";
+import { searchRoute } from "../app-route.ts";
 import { css } from "../design.ts";
 import { SvgIcon, ui } from "./page-kit.ts";
 
@@ -51,7 +51,7 @@ const queryFromLocation = (location: {
   readonly pathname: string;
   readonly search: string;
 }): string =>
-  location.pathname === "/library" ? (new URLSearchParams(location.search).get("q") ?? "") : "";
+  location.pathname === "/search" ? (new URLSearchParams(location.search).get("q") ?? "") : "";
 
 export const GlobalSearch = component(() =>
   Effect.gen(function* () {
@@ -71,12 +71,12 @@ export const GlobalSearch = component(() =>
         role: "search",
         "aria-label": t("search.label"),
         method: "get",
-        action: libraryRoute.href(),
+        action: searchRoute.href(),
         onSubmit: (event) => {
           event.preventDefault();
           const value = query().trim();
           void run(
-            router.navigate(libraryRoute, { search: value.length === 0 ? {} : { q: value } }),
+            router.navigate(searchRoute, { search: value.length === 0 ? {} : { q: value } }),
           );
         },
       },

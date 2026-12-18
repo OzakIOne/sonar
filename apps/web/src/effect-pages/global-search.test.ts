@@ -4,7 +4,7 @@ import { TestClock } from "effect/testing";
 import { Outlet, Route, Router } from "sigil/router";
 import { role, Scene } from "sigil/test";
 import { test } from "vitest";
-import { homeRoute, libraryRoute, rootRoute } from "../app-route.ts";
+import { homeRoute, rootRoute, searchRoute } from "../app-route.ts";
 import { GlobalSearch } from "./global-search.ts";
 
 const makeRouterLayer = () =>
@@ -13,13 +13,13 @@ const makeRouterLayer = () =>
     pages: [
       Route.page(rootRoute, () => Outlet()),
       Route.page(homeRoute, () => null),
-      Route.page(libraryRoute, () => null),
+      Route.page(searchRoute, () => null),
     ],
   });
 
-const searchBox = role("searchbox", { name: "Rechercher dans la bibliothèque" });
+const searchBox = role("searchbox", { name: "Rechercher" });
 
-test("global search submits the query to the library route", async () => {
+test("global search submits the query to the search page", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -30,18 +30,18 @@ test("global search submits the query to the library route", async () => {
 
         yield* scene.type(searchBox, "  nuit blanche  ");
         yield* scene.press("Enter", searchBox);
-        yield* scene.expectUrl("/library?q=nuit+blanche");
+        yield* scene.expectUrl("/search?q=nuit+blanche");
       }),
     ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
-test("global search reflects the query of the library URL", async () => {
+test("global search reflects the query of the search URL", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
         const scene = yield* Scene.make(GlobalSearch(), {
-          url: "/library?q=nuit",
+          url: "/search?q=nuit",
           layers: [makeRouterLayer()],
         });
 
@@ -51,12 +51,12 @@ test("global search reflects the query of the library URL", async () => {
   );
 });
 
-test("global search clears its query when leaving the library", async () => {
+test("global search clears its query when leaving the search page", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
         const scene = yield* Scene.make(GlobalSearch(), {
-          url: "/library?q=nuit",
+          url: "/search?q=nuit",
           layers: [makeRouterLayer()],
         });
 

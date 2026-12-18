@@ -7,7 +7,7 @@ import { EventLog } from "sigil/log";
 import { QueryClient } from "sigil/query";
 import { Replay } from "sigil/replay";
 import { History, RouterView } from "sigil/router";
-import { makeAppRouterLayer } from "./app.ts";
+import { makeAppRouterLayer } from "./app-pages.ts";
 import { bootstrapSession } from "./lib/session.ts";
 import { initThemeMediaListener } from "./lib/theme.ts";
 import { toastsLayer } from "./lib/toast.ts";

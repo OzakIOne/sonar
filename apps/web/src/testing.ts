@@ -1,5 +1,6 @@
 import { AppRoutes, rootRoute } from "./app-route.ts";
-import { appPages, makeAppRouterLayer, RootLayout } from "./app.ts";
+import { RootLayout } from "./app.ts";
+import { appPages, makeAppRouterLayer } from "./app-pages.ts";
 import { api } from "./lib/client.ts";
 import { reloadEqualizerProfilesFromStorage } from "./lib/equalizer-profiles.ts";
 import { resetHandoff } from "./lib/handoff.ts";

@@ -5,7 +5,7 @@ import { QueryClient } from "sigil/query";
 import { RouterView } from "sigil/router";
 import { role, Scene } from "sigil/test";
 import { describe, expect, test } from "vitest";
-import { makeAppRouterLayer } from "./app.ts";
+import { makeAppRouterLayer } from "./app-pages.ts";
 import { toastsLayer } from "./lib/toast.ts";
 
 const makeScene = (url: string) =>

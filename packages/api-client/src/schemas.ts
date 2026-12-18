@@ -794,6 +794,61 @@ export const SearchResponse = Schema.Struct({
   tags: TagList,
 });
 
+export const SearchProviderName = Schema.Literals(["deezer", "musicbrainz"]);
+
+export const RemoteAcquisition = Schema.Struct({
+  via: Schema.Literals(["streamrip", "lidarr"]),
+  reference: Schema.String,
+});
+
+const remoteArtists = Schema.mutable(Schema.Array(Schema.String));
+
+export const RemoteTrack = Schema.Struct({
+  provider: SearchProviderName,
+  providerId: Schema.String,
+  title: Schema.String,
+  artists: remoteArtists,
+  album: Schema.NullOr(Schema.String),
+  durationMs: Schema.NullOr(Schema.Number),
+  isrc: Schema.NullOr(Schema.String),
+  url: Schema.String,
+  coverUrl: Schema.NullOr(Schema.String),
+  ownedId: Schema.NullOr(Uuid),
+  acquisition: Schema.NullOr(RemoteAcquisition),
+});
+
+export const RemoteAlbum = Schema.Struct({
+  provider: SearchProviderName,
+  providerId: Schema.String,
+  title: Schema.String,
+  artists: remoteArtists,
+  year: Schema.NullOr(Schema.Number),
+  releaseType: Schema.NullOr(Schema.String),
+  trackCount: Schema.NullOr(Schema.Number),
+  url: Schema.String,
+  coverUrl: Schema.NullOr(Schema.String),
+  ownedId: Schema.NullOr(Uuid),
+  acquisition: Schema.NullOr(RemoteAcquisition),
+});
+
+export const RemoteArtist = Schema.Struct({
+  provider: SearchProviderName,
+  providerId: Schema.String,
+  name: Schema.String,
+  disambiguation: Schema.NullOr(Schema.String),
+  url: Schema.String,
+  imageUrl: Schema.NullOr(Schema.String),
+  ownedId: Schema.NullOr(Uuid),
+});
+
+export const RemoteSearchResponse = Schema.Struct({
+  query: Schema.String,
+  provider: SearchProviderName,
+  tracks: Schema.mutable(Schema.Array(RemoteTrack)),
+  albums: Schema.mutable(Schema.Array(RemoteAlbum)),
+  artists: Schema.mutable(Schema.Array(RemoteArtist)),
+});
+
 export const QueryResult = Schema.Struct({
   query: Schema.String,
   sort: Schema.String,
@@ -972,6 +1027,7 @@ type _OpenApiChecks = RequireAllTrue<
     AssertCompatible<typeof PluginInfo.Type, OpenApiSchemas["PluginInfo"]>,
     AssertCompatible<typeof PluginActionResult.Type, OpenApiSchemas["PluginActionResult"]>,
     AssertCompatible<typeof SearchResponse.Type, OpenApiSchemas["SearchResponse"]>,
+    AssertCompatible<typeof RemoteSearchResponse.Type, OpenApiSchemas["RemoteSearchResponse"]>,
     AssertCompatible<typeof QueryResult.Type, OpenApiSchemas["QueryResult"]>,
     AssertCompatible<
       typeof PlaybackPlayerRegistration.Type,

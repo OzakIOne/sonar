@@ -446,6 +446,17 @@ export const createClient = (options: ClientOptions) => {
       limit?: number;
       offset?: number;
     }) => requestJson(ApiSchemas.SearchResponse, { method: "GET", path: "/api/v1/search", query }),
+    searchRemote: (query: {
+      q: string;
+      provider: typeof ApiSchemas.SearchProviderName.Type;
+      types?: ReadonlyArray<string>;
+      limit?: number;
+    }) =>
+      requestJson(ApiSchemas.RemoteSearchResponse, {
+        method: "GET",
+        path: "/api/v1/search/remote",
+        query,
+      }),
     stats: () =>
       requestJson(ApiSchemas.LibraryStats, { method: "GET", path: "/api/v1/library/stats" }),
     export: () =>

@@ -81,6 +81,14 @@ export const playlistRoute = Route.make(rootRoute, {
   meta: () => ({ title: `${t("nav.playlists")} · sonar` }),
 });
 
+export const searchRoute = Route.make(rootRoute, {
+  path: "search",
+  search: {
+    q: OptionalString,
+  },
+  meta: () => ({ title: `${t("search.title")} · sonar` }),
+});
+
 export const discoverRoute = Route.make(rootRoute, {
   path: "discover",
   meta: () => ({ title: `${t("nav.discover")} · sonar` }),
@@ -188,6 +196,7 @@ export const AppRoutes = {
   tags: tagsRoute,
   playlists: playlistsRoute,
   playlist: playlistRoute,
+  search: searchRoute,
   discover: discoverRoute,
   releases: releasesRoute,
   query: queryRoute,

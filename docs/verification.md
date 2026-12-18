@@ -35,6 +35,10 @@ Le premier contrôle vérifie que `GET /openapi.json` est identique au contrat g
 `test-results/` et `playwright-report/`, tous deux ignorés par git : joignez la capture au ticket,
 pas le dossier.
 
+Playwright ne garde que ce qu'un navigateur réel seul prouve : axe, service worker, export PNG,
+CSS calculé, IME. Le reste (préchargement, bascule hors ligne, récap) tourne en scènes Sigil
+dans `packages/web-e2e/test/`, avec `pnpm test`.
+
 ## Clients Subsonic réels
 
 ```bash

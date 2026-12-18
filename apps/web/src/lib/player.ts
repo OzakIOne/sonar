@@ -25,6 +25,7 @@ import {
   type EqualizerState,
 } from "./equalizer.ts";
 import { normalizationLinearGain } from "./loudness.ts";
+import { startDeckSourceMachine } from "./deck-source-machine.ts";
 import { startBrowserMachine } from "./machine-runtime.ts";
 import { createPlayerDspGraph, type AudioDeck } from "./player-dsp.ts";
 import {
@@ -350,8 +351,11 @@ let crossfadeTimer: ReturnType<typeof setTimeout> | undefined;
 let crossfadeFallbackTimer: ReturnType<typeof setInterval> | undefined;
 let loadedTrackId: string | null = currentTrackOf(initialState)?.id ?? null;
 let lastNotifiedTrackId: string | null = loadedTrackId;
-let awaitingSource = loadedTrackId !== null;
-let pendingLoad = false;
+const deckSource = startBrowserMachine(startDeckSourceMachine());
+if (loadedTrackId !== null) deckSource.send.SourceDropped();
+const isSourceSettled = (): boolean => deckSource.state()._tag === "settled";
+const isAwaitingSource = (): boolean => deckSource.state()._tag === "awaiting";
+const isResolvingSource = (): boolean => deckSource.state()._tag === "resolving";
 let soughtToEnd = false;
 let pausedAtDeadline = false;
 let offlinePlaybackId: string | null = null;
@@ -568,11 +572,11 @@ const playElement = (): void => {
   soughtToEnd = false;
   dsp.resume();
   const track = currentTrackOf(read());
-  if (awaitingSource && track !== null) {
+  if (isAwaitingSource() && track !== null) {
     load({ track, startAt: read().position });
     return;
   }
-  if (pendingLoad) return;
+  if (isResolvingSource()) return;
   const element = activeDeck?.element;
   if (element === undefined) return;
   void element.play().catch(() => markPlaying(false));
@@ -583,11 +587,11 @@ const restart = (): void => {
   const current = currentTrackOf(read());
   if (current === null) return;
   recordPosition(0);
-  if (awaitingSource || activeDeck === undefined) {
+  if (isAwaitingSource() || activeDeck === undefined) {
     load({ track: current, startAt: 0 });
     return;
   }
-  if (pendingLoad) return;
+  if (isResolvingSource()) return;
   activeDeck.element.currentTime = 0;
   playElement();
 };
@@ -632,11 +636,10 @@ const expireSleepTimer = (): boolean => {
   if (timer.mode !== "deadline" || timer.deadline > Date.now()) return false;
   cancelSleepTimer();
   pausedAtDeadline = true;
-  const cancelledLoad = pendingLoad;
+  const cancelledLoad = isResolvingSource();
   if (cancelledLoad) {
     generation += 1;
-    pendingLoad = false;
-    awaitingSource = true;
+    deckSource.send.SourceDropped();
   }
   stop();
   if (cancelledLoad) setStatus("idle");
@@ -772,7 +775,7 @@ const restartOfflineLoop = (): void => {
   const current = currentTrackOf(read());
   if (current === null) return;
   setOfflineFailover("looping");
-  if (activeDeck !== undefined && !awaitingSource && !pendingLoad) {
+  if (activeDeck !== undefined && isSourceSettled()) {
     activeDeck.element.currentTime = 0;
     write((state) => ({ ...state, position: 0 }));
     updateMediaPosition(0);
@@ -904,14 +907,14 @@ const createDeck = (): AudioDeck | undefined => {
   };
   created.addEventListener("play", () => {
     if (deck !== activeDeck) return;
-    if (created.paused || pendingLoad || awaitingSource || expireSleepTimer()) return;
+    if (created.paused || !isSourceSettled() || expireSleepTimer()) return;
     pausedAtDeadline = false;
     dsp.resume();
     markPlaying(true);
   });
   created.addEventListener("playing", () => {
     if (deck !== activeDeck) return;
-    if (pendingLoad || awaitingSource) return;
+    if (!isSourceSettled()) return;
     setStatus("ready");
     recordBuffered(created);
   });
@@ -921,7 +924,7 @@ const createDeck = (): AudioDeck | undefined => {
       return;
     }
     if (deck !== activeDeck) return;
-    if (pendingLoad || awaitingSource) return;
+    if (!isSourceSettled()) return;
     setStatus("ready");
     recordBuffered(created);
   });
@@ -937,7 +940,7 @@ const createDeck = (): AudioDeck | undefined => {
       }
       connectivity.reportAudioStallStart();
     }
-    if (!pendingLoad && !awaitingSource) setStatus("loading");
+    if (isSourceSettled()) setStatus("loading");
   };
   created.addEventListener("waiting", markBuffering);
   created.addEventListener("stalled", markBuffering);
@@ -951,7 +954,7 @@ const createDeck = (): AudioDeck | undefined => {
       return;
     }
     if (deck !== activeDeck) return;
-    if (pendingLoad || awaitingSource || currentTrackOf(read()) === null) return;
+    if (!isSourceSettled() || currentTrackOf(read()) === null) return;
     if (isNetworkSource(deck)) {
       connectivity.reportAudioError();
       void attemptLocalFailover(deck, { force: true });
@@ -968,7 +971,7 @@ const createDeck = (): AudioDeck | undefined => {
   created.addEventListener("timeupdate", () => {
     if (deck !== activeDeck) return;
     expireSleepTimer();
-    if (pendingLoad || awaitingSource) return;
+    if (!isSourceSettled()) return;
     recordPosition(created.currentTime);
     recordBuffered(created);
     maybeHandleTransition(deck);
@@ -976,7 +979,7 @@ const createDeck = (): AudioDeck | undefined => {
   created.addEventListener("progress", () => {
     if (deck !== activeDeck) return;
     const end = bufferedEnd(created);
-    if (!pendingLoad && !awaitingSource && isNetworkSource(deck) && end > lastNetworkBufferedEnd) {
+    if (isSourceSettled() && isNetworkSource(deck) && end > lastNetworkBufferedEnd) {
       lastNetworkBufferedEnd = end;
       connectivity.reportAudioProgress();
     }
@@ -984,7 +987,7 @@ const createDeck = (): AudioDeck | undefined => {
   });
   created.addEventListener("seeked", () => {
     if (deck !== activeDeck) return;
-    if (pendingLoad || awaitingSource) return;
+    if (!isSourceSettled()) return;
     recordPosition(created.currentTime);
     recordBuffered(created);
   });
@@ -994,7 +997,7 @@ const createDeck = (): AudioDeck | undefined => {
       return;
     }
     if (deck !== activeDeck) return;
-    if (!created.ended || pendingLoad || awaitingSource || pausedAtDeadline) return;
+    if (!created.ended || !isSourceSettled() || pausedAtDeadline) return;
     if (soughtToEnd && playerRegistry.get(sleepTimerAtom).mode === "track-end") {
       stop();
       return;
@@ -1069,8 +1072,7 @@ const promoteStandby = ({
   activeDeck = incoming;
   standbyDeck = previous;
   loadedTrackId = nextTrack.id;
-  awaitingSource = false;
-  pendingLoad = false;
+  deckSource.send.Settled();
   soughtToEnd = false;
   pausedAtDeadline = false;
   if (fadeDuration > 0 && previous !== undefined) {
@@ -1185,8 +1187,7 @@ const silence = (): void => {
   cancelCrossfade();
   clearStandby();
   generation += 1;
-  awaitingSource = false;
-  pendingLoad = false;
+  deckSource.send.Settled();
   lastNotifiedTrackId = null;
   if (activeDeck === undefined) return;
   resetDeck(activeDeck);
@@ -1210,8 +1211,7 @@ const load = ({
   clearStandby();
   const deck = bindAudio();
   generation += 1;
-  awaitingSource = false;
-  pendingLoad = false;
+  deckSource.send.Settled();
   soughtToEnd = false;
   pausedAtDeadline = false;
   const token = generation;
@@ -1222,10 +1222,10 @@ const load = ({
   const element = deck.element;
   element.pause();
   setStatus("loading");
-  pendingLoad = true;
+  deckSource.send.ResolveStarted();
   const resolved = offlineUrl === undefined ? streamUrlFor(track) : Promise.resolve(offlineUrl);
   const failed = (): void => {
-    pendingLoad = false;
+    deckSource.send.Settled();
     if (offlinePlaybackId === track.id) {
       element.removeAttribute("src");
       releaseDeckSource(deck);
@@ -1241,7 +1241,7 @@ const load = ({
         return;
       }
       if (url === null) return failed();
-      pendingLoad = false;
+      deckSource.send.Settled();
       releaseDeckSource(deck);
       deck.sourceUrl = url;
       deck.trackId = track.id;
@@ -1293,7 +1293,7 @@ const syncAudio = (offlineUrl?: string): void => {
     return;
   }
   if (id === loadedTrackId) {
-    if (track !== null && state.playing && (awaitingSource || activeDeck === undefined)) {
+    if (track !== null && state.playing && (isAwaitingSource() || activeDeck === undefined)) {
       load({ track, startAt: state.position });
     } else {
       const expectedNextId = nextNaturalTrack(state)?.id ?? null;
@@ -1440,7 +1440,7 @@ export const stopForSignOut = (): void => {
   lastPreloadSignature = "";
   void preload.clear();
   silence();
-  awaitingSource = currentTrackOf(read()) !== null;
+  if (currentTrackOf(read()) !== null) deckSource.send.SourceDropped();
 };
 
 export interface HandoffPlaybackSnapshot {
@@ -1465,7 +1465,7 @@ export const stopForHandoff = (): HandoffPlaybackSnapshot | null => {
   const wasPlaying = state.playing;
   stop();
   silence();
-  awaitingSource = true;
+  deckSource.send.SourceDropped();
   return {
     trackIds: ordered.map((track) => track.id),
     currentIndex,
@@ -1496,8 +1496,8 @@ export const applyHandoffSnapshot = ({
   const target = normalized[clampedIndex] ?? null;
   loadedTrackId = wasPlaying ? null : (target?.id ?? null);
   lastNotifiedTrackId = target?.id ?? null;
-  awaitingSource = !wasPlaying;
-  pendingLoad = false;
+  if (wasPlaying) deckSource.send.Settled();
+  else deckSource.send.SourceDropped();
   write((state) => ({
     ...state,
     queue: normalized,
@@ -1633,8 +1633,8 @@ export const restoreQueue = (snapshot: QueueSnapshot): void => {
   const target = snapshot.queue[snapshot.order[snapshot.cursor] ?? -1] ?? null;
   loadedTrackId = target?.id ?? null;
   lastNotifiedTrackId = loadedTrackId;
-  awaitingSource = target !== null;
-  pendingLoad = false;
+  if (target === null) deckSource.send.Settled();
+  else deckSource.send.SourceDropped();
   write((state) => ({
     ...state,
     queue: snapshot.queue,
@@ -1834,19 +1834,19 @@ export const togglePlay = (): void => {
 };
 
 export const seekTo = (value: number): void => {
-  if (pendingLoad) return;
+  if (isResolvingSource()) return;
   cancelCrossfade();
   const target = Math.max(0, value);
   recordPosition(target);
   const element = activeDeck?.element;
-  if (element === undefined || awaitingSource) return;
+  if (element === undefined || isAwaitingSource()) return;
   soughtToEnd = target >= element.duration;
   element.currentTime = target;
 };
 
 export const seekBy = (delta: number): void => {
   const element = activeDeck?.element;
-  if (element === undefined || awaitingSource) {
+  if (element === undefined || isAwaitingSource()) {
     seekTo(read().position + delta);
     return;
   }
@@ -1917,14 +1917,14 @@ export const reloadPlayerFromStorage = (): void => {
   lastPreloadSignature = "";
   autoplayAttempt = null;
   autoplayInFlight = false;
-  pendingLoad = false;
   soughtToEnd = false;
   pausedAtDeadline = false;
   offlinePlaybackId = null;
   const fresh = buildInitialState();
   loadedTrackId = currentTrackOf(fresh)?.id ?? null;
   lastNotifiedTrackId = loadedTrackId;
-  awaitingSource = loadedTrackId !== null;
+  if (loadedTrackId === null) deckSource.send.Settled();
+  else deckSource.send.SourceDropped();
   playerRegistry.set(stateAtom, fresh);
   playerRegistry.set(sleepTimerAtom, storedSleepTimer());
   if (!expireSleepTimer()) scheduleSleepWakeup(player.sleepTimer());

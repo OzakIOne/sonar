@@ -2,6 +2,7 @@ import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig } from "../auth/server-config.ts";
 import * as read from "../library/read.ts";
+import { getArtist, listArtists } from "../library/read-artists.ts";
 import { searchLibrary } from "../library/search.ts";
 import { getArtistOverview } from "../library/artist-overview.ts";
 import { exportLibrary } from "../library/export.ts";
@@ -57,7 +58,7 @@ export const listArtistsRoute = HttpRouter.add(
       const sort = textParam(params, "sort");
       const limit = yield* limitParam(params);
       const offset = yield* offsetParam(params);
-      const result = yield* read.listArtists({ q, sort, limit, offset });
+      const result = yield* listArtists({ q, sort, limit, offset });
       return yield* HttpServerResponse.json(result);
     }),
   ),
@@ -71,7 +72,7 @@ export const getArtistRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       yield* requireUser(request, config);
-      const artist = yield* read.getArtist(pathParam(requestUrl(request)));
+      const artist = yield* getArtist(pathParam(requestUrl(request)));
       return yield* HttpServerResponse.json(artist);
     }),
   ),

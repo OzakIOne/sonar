@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { listTags } from "../repositories/tags.ts";
-import { listAlbums, listArtists, listTracks } from "./read.ts";
+import { listAlbums, listTracks } from "./read.ts";
+import { listArtists } from "./read-artists.ts";
 
 type SearchType = "track" | "album" | "artist" | "tag";
 

@@ -6,27 +6,9 @@ import {
   effectiveVersionOf,
   type AssertionView,
 } from "../repositories/tags.ts";
-import { ftsMatch, matchJoin } from "./fts.ts";
-import { primaryArtistName, withTieBreak } from "./sort-sql.ts";
+import { firstNonEmpty, textFilters, type TextFilter } from "./fts.ts";
+import { primaryArtistName, sortClause, withTieBreak, type ListResult } from "./sort-sql.ts";
 import type { SqlParameter } from "../db/sql-parameter.ts";
-
-export interface ListResult<T> {
-  readonly items: ReadonlyArray<T>;
-  readonly total: number;
-  readonly limit: number;
-  readonly offset: number;
-}
-
-export interface ArtistDto {
-  readonly id: string;
-  readonly name: string;
-  readonly sortName: string;
-  readonly mbid: string | null;
-  readonly imageId: string | null;
-  readonly trackCount: number;
-  readonly albumCount: number;
-  readonly addedAt: string;
-}
 
 export interface ArtistRefDto {
   readonly id: string;
@@ -79,17 +61,6 @@ export interface TrackDto {
   readonly version: string | null;
 }
 
-interface ArtistRow {
-  readonly id: string;
-  readonly name: string;
-  readonly sort_name: string;
-  readonly mbid: string | null;
-  readonly image_id: string | null;
-  readonly added_at: string;
-  readonly track_count: number;
-  readonly album_count: number;
-}
-
 interface AlbumRow {
   readonly id: string;
   readonly title: string;
@@ -132,17 +103,6 @@ interface TrackRow {
   readonly last_played_at: string | null;
 }
 
-const ARTIST_SORTS: Record<string, string> = {
-  name: "a.name COLLATE NOCASE ASC",
-  "-name": "a.name COLLATE NOCASE DESC",
-  addedAt: "a.added_at ASC",
-  "-addedAt": "a.added_at DESC",
-  trackCount: "track_count ASC",
-  "-trackCount": "track_count DESC",
-  albumCount: "album_count ASC",
-  "-albumCount": "album_count DESC",
-};
-
 const ALBUM_SORTS: Record<string, string> = {
   title: "al.sort_title COLLATE NOCASE ASC",
   "-title": "al.sort_title COLLATE NOCASE DESC",
@@ -170,33 +130,6 @@ const TRACK_SORTS: Record<string, string> = {
   playCount: "play_count ASC",
   "-playCount": "play_count DESC",
 };
-
-export const sortClause = (input: {
-  readonly table: Record<string, string>;
-  readonly sort: string | undefined;
-  readonly fallback: string;
-  readonly uniqueColumn: string;
-}) => {
-  const key = input.sort ?? input.fallback;
-  const clause = Object.hasOwn(input.table, key) ? input.table[key] : undefined;
-  if (clause === undefined) {
-    return Effect.fail(
-      httpError({ status: 422, code: "invalid_sort", detail: `Unknown sort value: ${key}` }),
-    );
-  }
-  return Effect.succeed({ key, clause: withTieBreak(clause, input.uniqueColumn) });
-};
-
-const toArtist = (row: ArtistRow): ArtistDto => ({
-  id: row.id,
-  name: row.name,
-  sortName: row.sort_name,
-  mbid: row.mbid,
-  imageId: row.image_id,
-  trackCount: row.track_count,
-  albumCount: row.album_count,
-  addedAt: row.added_at,
-});
 
 const toAlbum = (row: AlbumRow, artists: ReadonlyArray<ArtistRefDto>): AlbumDto => ({
   id: row.id,
@@ -284,38 +217,6 @@ const artistsForTracks = (trackIds: ReadonlyArray<string>) =>
     return grouped;
   });
 
-const artistCountsFor = (artistIds: ReadonlyArray<string>) =>
-  Effect.gen(function* () {
-    const counts = new Map<string, { readonly trackCount: number; readonly albumCount: number }>();
-    if (artistIds.length === 0) return counts;
-    const sql = yield* SqlClient.SqlClient;
-    const json = JSON.stringify(artistIds);
-    const trackRows = yield* sql<{ artist_id: string; total: number }>`
-      SELECT artist_id, COUNT(DISTINCT track_id) AS total
-      FROM track_artists
-      WHERE artist_id IN (SELECT value FROM json_each(${json}))
-      GROUP BY artist_id`;
-    const albumRows = yield* sql<{ artist_id: string; total: number }>`
-      SELECT artist_id, COUNT(DISTINCT album_id) AS total
-      FROM album_artists
-      WHERE artist_id IN (SELECT value FROM json_each(${json}))
-      GROUP BY artist_id`;
-    for (const id of artistIds) counts.set(id, { trackCount: 0, albumCount: 0 });
-    for (const row of trackRows) {
-      const current = counts.get(row.artist_id);
-      if (current !== undefined) {
-        counts.set(row.artist_id, { trackCount: row.total, albumCount: current.albumCount });
-      }
-    }
-    for (const row of albumRows) {
-      const current = counts.get(row.artist_id);
-      if (current !== undefined) {
-        counts.set(row.artist_id, { trackCount: current.trackCount, albumCount: row.total });
-      }
-    }
-    return counts;
-  });
-
 const albumStatsFor = (albumIds: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const stats = new Map<string, { readonly trackCount: number; readonly durationMs: number }>();
@@ -332,15 +233,6 @@ const albumStatsFor = (albumIds: ReadonlyArray<string>) =>
     return stats;
   });
 
-interface ArtistBaseRow {
-  readonly id: string;
-  readonly name: string;
-  readonly sort_name: string;
-  readonly mbid: string | null;
-  readonly image_id: string | null;
-  readonly added_at: string;
-}
-
 interface AlbumBaseRow {
   readonly id: string;
   readonly title: string;
@@ -353,106 +245,6 @@ interface AlbumBaseRow {
   readonly added_at: string;
 }
 
-export const listArtists = (input: {
-  readonly q: string | undefined;
-  readonly sort: string | undefined;
-  readonly limit: number;
-  readonly offset: number;
-  readonly rank?: boolean | undefined;
-}) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const { key, clause } = yield* sortClause({
-      table: ARTIST_SORTS,
-      sort: input.sort,
-      fallback: "name",
-      uniqueColumn: "a.id",
-    });
-    const match = input.q === undefined ? null : ftsMatch({ text: input.q, columns: ["name"] });
-    if (input.q !== undefined && match === null) {
-      return { items: [], total: 0, limit: input.limit, offset: input.offset };
-    }
-    const join = matchJoin({ table: "artists_fts", alias: "a", match });
-    const matchParams = match === null ? [] : [match];
-    const order =
-      input.rank === true && match !== null && input.sort === undefined
-        ? "m.match_rank ASC, a.id ASC"
-        : clause;
-    const needsCountsForSort =
-      key === "trackCount" ||
-      key === "-trackCount" ||
-      key === "albumCount" ||
-      key === "-albumCount";
-    const total =
-      (yield* sql.unsafe<{ total: number }>(
-        `SELECT COUNT(*) AS total FROM artists a ${join}`,
-        matchParams,
-      ))[0]?.total ?? 0;
-
-    if (needsCountsForSort) {
-      const rows = yield* sql.unsafe<ArtistRow>(
-        `SELECT a.id, a.name, a.sort_name, a.mbid, a.image_id, a.added_at,
-          COALESCE(tc.total, 0) AS track_count,
-          COALESCE(ac.total, 0) AS album_count
-        FROM artists a
-        ${join}
-        LEFT JOIN (SELECT artist_id, COUNT(DISTINCT track_id) AS total FROM track_artists GROUP BY artist_id) tc
-          ON tc.artist_id = a.id
-        LEFT JOIN (SELECT artist_id, COUNT(DISTINCT album_id) AS total FROM album_artists GROUP BY artist_id) ac
-          ON ac.artist_id = a.id
-        ORDER BY ${order}
-        LIMIT ? OFFSET ?`,
-        [...matchParams, input.limit, input.offset],
-      );
-      return {
-        items: rows.map(toArtist),
-        total,
-        limit: input.limit,
-        offset: input.offset,
-      } satisfies ListResult<ArtistDto>;
-    }
-
-    const page = yield* sql.unsafe<ArtistBaseRow>(
-      `SELECT a.id, a.name, a.sort_name, a.mbid, a.image_id, a.added_at
-      FROM artists a
-      ${join}
-      ORDER BY ${order}
-      LIMIT ? OFFSET ?`,
-      [...matchParams, input.limit, input.offset],
-    );
-    const counts = yield* artistCountsFor(page.map((row) => row.id));
-    return {
-      items: page.map((row) => {
-        const stat = counts.get(row.id);
-        return toArtist({
-          ...row,
-          track_count: stat?.trackCount ?? 0,
-          album_count: stat?.albumCount ?? 0,
-        });
-      }),
-      total,
-      limit: input.limit,
-      offset: input.offset,
-    } satisfies ListResult<ArtistDto>;
-  });
-
-export const getArtist = (artistId: string) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<ArtistRow>`
-      SELECT a.id, a.name, a.sort_name, a.mbid, a.image_id, a.added_at,
-        (SELECT COUNT(DISTINCT ta.track_id) FROM track_artists ta WHERE ta.artist_id = a.id) AS track_count,
-        (SELECT COUNT(DISTINCT aa.album_id) FROM album_artists aa WHERE aa.artist_id = a.id) AS album_count
-      FROM artists a WHERE a.id = ${artistId}`;
-    const row = rows[0];
-    if (row === undefined) {
-      return yield* Effect.fail(
-        httpError({ status: 404, code: "artist_not_found", detail: "Unknown artist" }),
-      );
-    }
-    return toArtist(row);
-  });
-
 export const listAlbums = (input: {
   readonly q: string | undefined;
   readonly artistId: string | undefined;
@@ -464,21 +256,53 @@ export const listAlbums = (input: {
   readonly rank?: boolean | undefined;
 }) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
     const { key, clause } = yield* sortClause({
       table: ALBUM_SORTS,
       sort: input.sort,
       fallback: "-addedAt",
       uniqueColumn: "al.id",
     });
-    const match =
-      input.q === undefined ? null : ftsMatch({ text: input.q, columns: ["title", "artists"] });
-    if (input.q !== undefined && match === null) {
-      return { items: [], total: 0, limit: input.limit, offset: input.offset };
-    }
-    const join = matchJoin({ table: "albums_fts", alias: "al", match });
-    const conditions: Array<string> = [];
-    const params: Array<SqlParameter> = match === null ? [] : [match];
+    const empty: ListResult<AlbumDto> = {
+      items: [],
+      total: 0,
+      limit: input.limit,
+      offset: input.offset,
+    };
+    return yield* firstNonEmpty({
+      filters: textFilters({
+        q: input.q,
+        table: "albums_fts",
+        alias: "al",
+        columns: ["title", "artists"],
+        likeExpressions: [
+          "al.title",
+          "(SELECT group_concat(ar.name, ' ') FROM album_artists aa JOIN artists ar ON ar.id = aa.artist_id WHERE aa.album_id = al.id)",
+        ],
+      }),
+      empty,
+      run: (filter) => albumPage({ ...input, filter, key, clause }),
+    });
+  });
+
+const albumPage = (input: {
+  readonly filter: TextFilter;
+  readonly key: string;
+  readonly clause: string;
+  readonly artistId: string | undefined;
+  readonly year: number | undefined;
+  readonly releaseType: string | undefined;
+  readonly sort: string | undefined;
+  readonly limit: number;
+  readonly offset: number;
+  readonly rank?: boolean | undefined;
+}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const key = input.key;
+    const join = input.filter.join;
+    const conditions: Array<string> =
+      input.filter.condition === null ? [] : [input.filter.condition];
+    const params: Array<SqlParameter> = [...input.filter.params];
     if (input.artistId !== undefined) {
       conditions.push(
         "EXISTS (SELECT 1 FROM album_artists aa WHERE aa.album_id = al.id AND aa.artist_id = ?)",
@@ -495,9 +319,9 @@ export const listAlbums = (input: {
     }
     const whereSql = conditions.length === 0 ? "" : `WHERE ${conditions.join(" AND ")}`;
     const order =
-      input.rank === true && match !== null && input.sort === undefined
+      input.rank === true && input.filter.ranked && input.sort === undefined
         ? "m.match_rank ASC, al.id ASC"
-        : clause;
+        : input.clause;
     const needsDurationForSort = key === "durationMs" || key === "-durationMs";
     const total =
       (yield* sql.unsafe<{ total: number }>(
@@ -607,7 +431,6 @@ const queryTracks = (input: {
   readonly rank?: boolean | undefined;
 }) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
     const sorting =
       input.albumOrder === true
         ? { key: "albumOrder", clause: withTieBreak("t.disc_no ASC, t.track_no ASC", "t.id") }
@@ -617,18 +440,53 @@ const queryTracks = (input: {
             fallback: "-addedAt",
             uniqueColumn: "t.id",
           });
-    const fts =
-      input.q === undefined ? null : ftsMatch({ text: input.q, columns: ["title", "artists"] });
+    const empty: ListResult<TrackDto> = {
+      items: [],
+      total: 0,
+      limit: input.limit,
+      offset: input.offset,
+    };
+    return yield* firstNonEmpty({
+      filters: textFilters({
+        q: input.q,
+        table: "tracks_fts",
+        alias: "t",
+        columns: ["title", "artists"],
+        likeExpressions: [
+          "t.title",
+          "(SELECT group_concat(ar.name, ' ') FROM track_artists ta JOIN artists ar ON ar.id = ta.artist_id WHERE ta.track_id = t.id)",
+        ],
+      }),
+      empty,
+      run: (filter) => trackPage({ ...input, filter, sortClause: sorting.clause }),
+    });
+  });
+
+const trackPage = (input: {
+  readonly filter: TextFilter;
+  readonly sortClause: string;
+  readonly trackId?: string | undefined;
+  readonly albumId: string | undefined;
+  readonly artistId: string | undefined;
+  readonly tagId: string | undefined;
+  readonly sort: string | undefined;
+  readonly limit: number;
+  readonly offset: number;
+  readonly userId: string;
+  readonly rank?: boolean | undefined;
+}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
     const clause =
-      input.rank === true && fts !== null && input.sort === undefined
+      input.rank === true && input.filter.ranked && input.sort === undefined
         ? "m.match_rank ASC, t.id ASC"
-        : sorting.clause;
-    const join = matchJoin({ table: "tracks_fts", alias: "t", match: fts });
-    if (input.q !== undefined && fts === null) {
-      return { items: [], total: 0, limit: input.limit, offset: input.offset };
-    }
-    const conditions: Array<string> = ["t.missing = 0"];
-    const whereParams: Array<SqlParameter> = fts === null ? [] : [fts];
+        : input.sortClause;
+    const join = input.filter.join;
+    const conditions: Array<string> =
+      input.filter.condition === null
+        ? ["t.missing = 0"]
+        : ["t.missing = 0", input.filter.condition];
+    const whereParams: Array<SqlParameter> = [...input.filter.params];
     if (input.trackId !== undefined) {
       conditions.push("t.id = ?");
       whereParams.push(input.trackId);
@@ -843,34 +701,5 @@ export const albumsByIds = Effect.fn("Library.albumsByIds")(function* (ids: Read
   return ids.flatMap((id) => {
     const album = byId.get(id);
     return album === undefined ? [] : [album];
-  });
-});
-
-export const artistsByIds = Effect.fn("Library.artistsByIds")(function* (
-  ids: ReadonlyArray<string>,
-) {
-  if (ids.length === 0) return [];
-  const sql = yield* SqlClient.SqlClient;
-  const rows = yield* sql<ArtistBaseRow>`
-    SELECT a.id, a.name, a.sort_name, a.mbid, a.image_id, a.added_at
-    FROM artists a
-    WHERE a.id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`;
-  const counts = yield* artistCountsFor(ids);
-  const byId = new Map(
-    rows.map((row) => {
-      const stat = counts.get(row.id);
-      return [
-        row.id,
-        toArtist({
-          ...row,
-          track_count: stat?.trackCount ?? 0,
-          album_count: stat?.albumCount ?? 0,
-        }),
-      ];
-    }),
-  );
-  return ids.flatMap((id) => {
-    const artist = byId.get(id);
-    return artist === undefined ? [] : [artist];
   });
 });

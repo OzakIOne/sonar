@@ -1,6 +1,6 @@
 import { Clock, Effect, Option, Predicate } from "effect";
 import type { ServerConfigShape } from "../auth/server-config.ts";
-import { getArtist } from "../library/read.ts";
+import { getArtist } from "../library/read-artists.ts";
 import * as playlists from "../repositories/playlists.ts";
 import * as state from "../repositories/subsonic-state.ts";
 import * as repository from "../repositories/subsonic.ts";

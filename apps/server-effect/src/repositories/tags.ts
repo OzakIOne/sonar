@@ -2,6 +2,7 @@ import { Effect, Option, Predicate } from "effect";
 import { SqlClient } from "effect/sql";
 import { httpError } from "../http/problem.ts";
 import { nowIso, uuidv7 } from "../ids.ts";
+import { likeContains } from "../library/fts.ts";
 
 export const SCALAR_FACETS: ReadonlySet<string> = new Set([
   "energie",
@@ -141,6 +142,7 @@ export const listTags = (input: {
         httpError({ status: 422, code: "invalid_sort", detail: `Unknown sort value: ${sortKey}` }),
       );
     }
+    const pattern = input.q === undefined ? null : likeContains(input.q);
     const rows = yield* sql<TagRow>`
       ${sql.literal(tagSelect)}
       WHERE (${input.facet ?? null} IS NULL OR f.key = ${input.facet ?? null})
@@ -149,10 +151,10 @@ export const listTags = (input: {
         AND (${input.parentId ?? null} IS NULL OR EXISTS (
           SELECT 1 FROM tag_parents p WHERE p.parent_id = ${input.parentId ?? null} AND p.child_id = t.id))
         AND (${input.q ?? null} IS NULL OR
-          t.name LIKE ${input.q === undefined ? null : `%${input.q}%`} COLLATE NOCASE OR
-          t.slug LIKE ${input.q === undefined ? null : `%${input.q}%`} COLLATE NOCASE OR
+          t.name LIKE ${pattern} ESCAPE '\\' OR
+          t.slug LIKE ${pattern} ESCAPE '\\' OR
           EXISTS (SELECT 1 FROM tag_aliases a WHERE a.tag_id = t.id
-                  AND a.alias LIKE ${input.q === undefined ? null : `%${input.q}%`} COLLATE NOCASE))
+                  AND a.alias LIKE ${pattern} ESCAPE '\\'))
       ORDER BY ${sql.unsafe(clause)}
       LIMIT ${input.limit} OFFSET ${input.offset}`;
     const total = yield* sql<{ total: number }>`
@@ -163,10 +165,10 @@ export const listTags = (input: {
         AND (${input.parentId ?? null} IS NULL OR EXISTS (
           SELECT 1 FROM tag_parents p WHERE p.parent_id = ${input.parentId ?? null} AND p.child_id = t.id))
         AND (${input.q ?? null} IS NULL OR
-          t.name LIKE ${input.q === undefined ? null : `%${input.q}%`} COLLATE NOCASE OR
-          t.slug LIKE ${input.q === undefined ? null : `%${input.q}%`} COLLATE NOCASE OR
+          t.name LIKE ${pattern} ESCAPE '\\' OR
+          t.slug LIKE ${pattern} ESCAPE '\\' OR
           EXISTS (SELECT 1 FROM tag_aliases a WHERE a.tag_id = t.id
-                  AND a.alias LIKE ${input.q === undefined ? null : `%${input.q}%`} COLLATE NOCASE))`;
+                  AND a.alias LIKE ${pattern} ESCAPE '\\'))`;
     const children = yield* loadTagChildren(rows.map((row) => row.id));
     return {
       items: rows.map((row) => toTag(row, children)),

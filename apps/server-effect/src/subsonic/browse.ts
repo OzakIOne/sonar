@@ -1,12 +1,6 @@
 import { Effect, Option } from "effect";
-import {
-  getArtist,
-  libraryStats,
-  listAlbums,
-  listArtists,
-  listTracks,
-  tracksByIds,
-} from "../library/read.ts";
+import { libraryStats, listAlbums, listTracks, tracksByIds } from "../library/read.ts";
+import { getArtist, listArtists } from "../library/read-artists.ts";
 import * as state from "../repositories/subsonic-state.ts";
 import * as repository from "../repositories/subsonic.ts";
 import {

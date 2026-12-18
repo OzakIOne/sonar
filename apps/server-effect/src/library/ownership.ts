@@ -1,17 +1,21 @@
 import { Effect } from "effect";
 import { SqlClient } from "effect/sql";
-import { listAlbums, listArtists, listTracks } from "./read.ts";
+import { listAlbums, listTracks } from "./read.ts";
+import { listArtists } from "./read-artists.ts";
 import { foldText } from "./search.ts";
 
 const CANDIDATES = 20;
 
-const sameText = (left: string, right: string): boolean => foldText(left) === foldText(right);
+const sameText = (input: { readonly left: string; readonly right: string }): boolean =>
+  foldText(input.left) === foldText(input.right);
 
 const sharesArtist = (input: {
   readonly local: ReadonlyArray<{ readonly name: string }>;
   readonly remote: ReadonlyArray<string>;
 }): boolean =>
-  input.local.some((artist) => input.remote.some((name) => sameText(artist.name, name)));
+  input.local.some((artist) =>
+    input.remote.some((name) => sameText({ left: artist.name, right: name })),
+  );
 
 const tracksByIsrc = (isrcs: ReadonlyArray<string>) =>
   Effect.gen(function* () {
@@ -51,7 +55,7 @@ export const ownedTrackIds = Effect.fn("Library.ownedTrackIds")(function* (input
       });
       const match = candidates.items.find(
         (candidate) =>
-          sameText(candidate.title, track.title) &&
+          sameText({ left: candidate.title, right: track.title }) &&
           sharesArtist({ local: candidate.artists, remote: track.artists.slice(0, 1) }),
       );
       return match?.id ?? null;
@@ -76,7 +80,7 @@ export const ownedAlbumIds = Effect.fn("Library.ownedAlbumIds")(function* (
       });
       const match = candidates.items.find(
         (candidate) =>
-          sameText(candidate.title, album.title) &&
+          sameText({ left: candidate.title, right: album.title }) &&
           sharesArtist({ local: candidate.artists, remote: album.artists }),
       );
       return match?.id ?? null;
@@ -96,7 +100,9 @@ export const ownedArtistIds = Effect.fn("Library.ownedArtistIds")(function* (
         offset: 0,
         rank: true,
       });
-      const match = candidates.items.find((candidate) => sameText(candidate.name, artist.name));
+      const match = candidates.items.find((candidate) =>
+        sameText({ left: candidate.name, right: artist.name }),
+      );
       return match?.id ?? null;
     }),
   );

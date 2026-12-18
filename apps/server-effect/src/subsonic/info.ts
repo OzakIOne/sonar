@@ -1,5 +1,5 @@
 import { Effect, Option } from "effect";
-import { getArtist } from "../library/read.ts";
+import { getArtist } from "../library/read-artists.ts";
 import { listSimilarTracks } from "../library/similar.ts";
 import * as state from "../repositories/subsonic-state.ts";
 import * as repository from "../repositories/subsonic.ts";

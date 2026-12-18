@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
-import { sortClause } from "./read.ts";
+import { sortClause } from "./sort-sql.ts";
 
 const clauseOf = (
   table: Record<string, string>,

@@ -1,5 +1,6 @@
 import { basename } from "node:path";
-import type { ArtistDto, TrackDto } from "../library/read.ts";
+import type { TrackDto } from "../library/read.ts";
+import type { ArtistDto } from "../library/read-artists.ts";
 import { originalContentType } from "../media/service.ts";
 import type { Playlist } from "../repositories/playlists.ts";
 import type { UserEntityAnnotations } from "../repositories/subsonic-state.ts";

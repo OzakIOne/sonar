@@ -24,7 +24,8 @@ const seed = Effect.gen(function* () {
   yield* sql`INSERT INTO artists (id, name, sort_name, added_at, updated_at) VALUES
     (${id("1")}, 'Daft Punk', 'Daft Punk', ${at}, ${at}),
     (${id("2")}, 'Beyoncé', 'Beyonce', ${at}, ${at}),
-    (${id("3")}, 'Punk Daft Tribute', 'Punk Daft Tribute', ${at}, ${at})`;
+    (${id("3")}, 'Punk Daft Tribute', 'Punk Daft Tribute', ${at}, ${at}),
+    (${id("4")}, '!!!', '!!!', ${at}, ${at})`;
   yield* sql`INSERT INTO albums (id, title, sort_title, added_at, updated_at) VALUES
     (${id("10")}, 'Discovery', 'Discovery', ${at}, ${at}),
     (${id("11")}, 'Renaissance', 'Renaissance', ${at}, ${at})`;
@@ -118,5 +119,20 @@ describe("library search", () => {
     const body = await search("q=%3F%3F");
     expect(asRecord(body["tracks"])["total"]).toBe(0);
     expect(body["topResult"]).toBeNull();
+  });
+
+  test("falls back to a substring match when no word matches", async () => {
+    const fragment = await search("q=aft%20pun");
+    expect(namesOf(fragment["artists"], "name")).toEqual(["Daft Punk"]);
+    expect(namesOf(fragment["albums"], "title")).toEqual(["Discovery"]);
+    expect(namesOf(fragment["tracks"], "title")).toEqual(["One More Time"]);
+    const symbols = await search("q=!!!");
+    expect(namesOf(symbols["artists"], "name")).toEqual(["!!!"]);
+  });
+
+  test("treats LIKE wildcards in the query as plain text", async () => {
+    const body = await search("q=%25");
+    expect(asRecord(body["artists"])["total"]).toBe(0);
+    expect(asRecord(body["albums"])["total"]).toBe(0);
   });
 });

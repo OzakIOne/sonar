@@ -1,7 +1,7 @@
 import { Clock, Effect, Option } from "effect";
 import type { ServerConfigShape } from "../auth/server-config.ts";
 import { httpError } from "../http/problem.ts";
-import { artistsByIds } from "../library/read.ts";
+import { artistsByIds } from "../library/read-artists.ts";
 import {
   albumIdsByMbid,
   followArtist,

@@ -1,7 +1,8 @@
 import { Clock, Effect } from "effect";
 import { SqlClient } from "effect/sql";
 import { isFollowing } from "../repositories/artist-follows.ts";
-import { albumsByIds, getArtist, tracksByIds, type AlbumDto } from "./read.ts";
+import { albumsByIds, tracksByIds, type AlbumDto } from "./read.ts";
+import { getArtist } from "./read-artists.ts";
 
 const TOP_TRACK_LIMIT = 10;
 const RELATED_ARTIST_LIMIT = 8;

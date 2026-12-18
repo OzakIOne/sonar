@@ -38,13 +38,14 @@ export const queueStyles = {
     opacity: 0.7,
   }),
   rowDragging: css.class({
-    opacity: 0.4,
+    opacity: 0.55,
   }),
-  dropBefore: css.class({
-    boxShadow: "inset 0 2px 0 0 var(--color-accent)",
-  }),
-  dropAfter: css.class({
-    boxShadow: "inset 0 -2px 0 0 var(--color-accent)",
+  rowShifting: css.class({
+    position: "relative",
+    transitionProperty: "transform",
+    transitionDuration: "180ms",
+    transitionTimingFunction: "cubic-bezier(0.2, 0, 0, 1)",
+    reducedMotion: { transitionDuration: "0ms" },
   }),
   lead: css.class({
     display: "flex",

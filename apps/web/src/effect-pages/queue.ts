@@ -1,5 +1,5 @@
 import { createTranslator } from "@sonar/i18n";
-import { Effect, FiberSet, Option, Stream } from "effect";
+import { Effect, FiberSet, Option, Predicate, Stream } from "effect";
 import { h } from "sigil/dom";
 import { useMachine } from "sigil/machine";
 import { For, component } from "sigil/render";
@@ -25,6 +25,7 @@ import { matchesSearchText } from "../lib/text-filter.ts";
 import { Toasts } from "../lib/toast.ts";
 import { CoverArt } from "./cover-art.ts";
 import { SvgIcon, ui } from "./page-kit.ts";
+import { measureRows, previewOffsets, type RowMetric } from "./queue-drag.ts";
 import { QueueSelectionBar, showDragGhost, toggledSelection } from "./queue-selection.ts";
 import { queueUiMachine, sameModel, snapshotOf, type QueueRow } from "./queue-state.ts";
 import { queueStyles as styles } from "./queue-styles.ts";
@@ -182,6 +183,53 @@ export const QueuePage = component(() =>
 
     const dragSource = (row: QueueRow): ReadonlyArray<number> =>
       isSelected(row.key) ? selection().map((chosen) => chosen.orderIndex) : [row.orderIndex];
+
+    let dragMetrics: ReadonlyArray<RowMetric> = [];
+    let draggingKeys: ReadonlySet<string> = new Set();
+    const isDragging = computed(() => uiState.value().dragging.length > 0);
+    const dragOffsets = computed(() =>
+      isDragging()
+        ? previewOffsets({
+            metrics: dragMetrics,
+            dragging: draggingKeys,
+            target: uiState.value().dropTarget,
+          })
+        : new Map<string, number>(),
+    );
+
+    const startDrag = (event: DragEvent, row: QueueRow) => {
+      const from = dragSource(row);
+      dragMetrics = measureRows(
+        upNext().map((visible) => ({ key: visible.key, element: rowElements.get(visible.key) })),
+      );
+      draggingKeys = new Set(
+        upNext()
+          .filter((visible) => from.includes(visible.orderIndex))
+          .map((visible) => visible.key),
+      );
+      showDragGhost(event, from.length);
+      uiState.send.StartDrag({ from });
+    };
+
+    const settleDrag = () => {
+      if (!Predicate.isFunction(globalThis.requestAnimationFrame)) {
+        uiState.send.EndDrag();
+        return;
+      }
+      requestAnimationFrame(() => uiState.send.EndDrag());
+    };
+
+    const dropDragged = (event: DragEvent) => {
+      event.preventDefault();
+      const state = uiState.value();
+      const target = state.dropTarget;
+      const targetRow =
+        target === null ? undefined : upNext().find((visible) => visible.key === target.key);
+      if (target !== null && targetRow !== undefined) {
+        moveRows({ from: state.dragging, target: targetRow.orderIndex, side: target.side });
+      }
+      settleDrag();
+    };
 
     const dropSide = (event: DragEvent): "before" | "after" => {
       const target = event.currentTarget;
@@ -482,17 +530,20 @@ export const QueuePage = component(() =>
                     onClear: clearSelection,
                   }),
                   h.div(
-                    { class: `queue-list ${styles.list}`, role: "list" },
+                    {
+                      class: `queue-list ${styles.list}`,
+                      role: "list",
+                      onDragOver: (event: DragEvent) => {
+                        if (isDragging()) event.preventDefault();
+                      },
+                      onDrop: dropDragged,
+                    },
                     For({
                       each: upNext,
                       key: (row) => row.key,
                       children: (row, index) => {
                         const canMoveUp = () => row.orderIndex > snapshot().cursor + 1;
                         const canMoveDown = () => row.orderIndex < snapshot().rows.length - 1;
-                        const dropHere = (side: "before" | "after") => () => {
-                          const target = uiState.value().dropTarget;
-                          return target?.key === row.key && target.side === side;
-                        };
                         return h.el(
                           "div",
                           {
@@ -502,9 +553,14 @@ export const QueuePage = component(() =>
                               () =>
                                 uiState.value().dragging.includes(row.orderIndex) &&
                                 styles.rowDragging,
-                              () => dropHere("before")() && styles.dropBefore,
-                              () => dropHere("after")() && styles.dropAfter,
+                              () => isDragging() && styles.rowShifting,
                             ],
+                            style: () => {
+                              const offset = dragOffsets().get(row.key);
+                              return {
+                                transform: offset === undefined ? "" : `translateY(${offset}px)`,
+                              };
+                            },
                             role: "listitem",
                             tabindex: "0",
                             "aria-selected": () => (isSelected(row.key) ? "true" : "false"),
@@ -517,24 +573,15 @@ export const QueuePage = component(() =>
                             },
                             onDragStart: (event: DragEvent) => {
                               if (filterActive()) return;
-                              const from = dragSource(row);
-                              showDragGhost(event, from.length);
-                              uiState.send.StartDrag({ from });
+                              startDrag(event, row);
                             },
                             onDragOver: (event: DragEvent) => {
                               if (filterActive()) return;
                               event.preventDefault();
+                              if (draggingKeys.has(row.key)) return;
                               uiState.send.DragOver({ key: row.key, side: dropSide(event) });
                             },
-                            onDrop: (event: DragEvent) => {
-                              event.preventDefault();
-                              const from = uiState.value().dragging;
-                              uiState.send.EndDrag();
-                              moveRows({ from, target: row.orderIndex, side: dropSide(event) });
-                            },
-                            onDragEnd: () => {
-                              uiState.send.EndDrag();
-                            },
+                            onDragEnd: settleDrag,
                             onKeyDown: (event: KeyboardEvent) => {
                               if (event.target !== event.currentTarget) return;
                               if (event.key === "x" && !event.altKey && !event.metaKey) {

@@ -78,7 +78,7 @@ import {
   appendTrack,
   currentTrackOf,
   insertNextTrack,
-  movedInPlayOrder,
+  movedBlockInPlayOrder,
   naturalNextCursor,
   queueIndexOf,
   removeTrack,
@@ -1545,25 +1545,20 @@ export const enqueueNext = (track: PlayableTrack): void => {
   queueTrack((model) => insertNextTrack({ model, track: normalized }));
 };
 
-export const removeAt = (position: number): void => {
+const removedFrom = (state: PlayerState, position: number): PlayerState => {
+  const removal = removeTrack({ model: state, position });
+  if (removal.kind === "unchanged") return state;
+  if (removal.kind === "emptied") return emptied(state);
+  if (removal.kind === "kept-current") return { ...state, ...removal.model };
+  const { queue, order, cursor } = removal.model;
+  return at({ state: { ...state, queue }, order, cursor });
+};
+
+export const removeAt = (position: number): void => removeMany([position]);
+
+export const removeMany = (positions: ReadonlyArray<number>): void => {
   if (roomPlayback !== null) return;
-  write((state) => {
-    const removal = removeTrack({ model: state, position });
-    switch (removal.kind) {
-      case "unchanged":
-        return state;
-      case "emptied":
-        return emptied(state);
-      case "kept-current":
-        return { ...state, ...removal.model };
-      case "removed-current":
-        return at({
-          state: { ...state, queue: removal.model.queue },
-          order: removal.model.order,
-          cursor: removal.model.cursor,
-        });
-    }
-  });
+  write((state) => [...positions].sort((left, right) => right - left).reduce(removedFrom, state));
 };
 
 export const snapshotQueue = (): QueueSnapshot => {
@@ -1804,19 +1799,23 @@ export const seekBy = (delta: number): void => {
   seekTo(element.currentTime + delta);
 };
 
-export const move = (from: number, to: number): void => {
+export const move = (from: number, to: number): void =>
+  moveBlock({ from: [from], target: to, side: from < to ? "after" : "before" });
+
+export const moveBlock = (input: {
+  readonly from: ReadonlyArray<number>;
+  readonly target: number;
+  readonly side: "before" | "after";
+}): void => {
   if (roomPlayback !== null) return;
   write((state) => {
-    const moved = movedInPlayOrder({ model: state, shuffle: state.shuffle, from, to });
+    const moved = movedBlockInPlayOrder({ model: state, shuffle: state.shuffle, ...input });
     return moved === null ? state : { ...state, ...moved };
   });
 };
 
-export const moveToNext = (from: number): void => {
-  const cursor = read().cursor;
-  if (from === cursor) return;
-  move(from, from < cursor ? cursor : cursor + 1);
-};
+export const moveToNext = (from: number): void =>
+  moveBlock({ from: [from], target: read().cursor, side: "after" });
 
 const buildInitialState = (): PlayerState => {
   const nextRestored = storedQueue();

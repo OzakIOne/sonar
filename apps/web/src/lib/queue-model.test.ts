@@ -4,7 +4,7 @@ import {
   appendTrack,
   currentTrackOf,
   insertNextTrack,
-  movedInPlayOrder,
+  movedBlockInPlayOrder,
   naturalNextCursor,
   removeTrack,
   reshuffled,
@@ -139,21 +139,98 @@ describe("ordering", () => {
   });
 
   test("rewrites the queue when moving outside shuffle", () => {
-    const moved = movedInPlayOrder({ model: abc, shuffle: false, from: 0, to: 2 });
+    const moved = movedBlockInPlayOrder({
+      model: abc,
+      shuffle: false,
+      from: [0],
+      target: 2,
+      side: "after",
+    });
     expect(moved?.queue.map((item) => item.id)).toEqual(["b", "c", "a"]);
     expect(moved?.order).toEqual([0, 1, 2]);
     expect(moved === null ? null : currentTrackOf(moved)?.id).toBe("b");
   });
 
   test("only reorders play order while shuffled", () => {
-    const moved = movedInPlayOrder({ model: abc, shuffle: true, from: 0, to: 2 });
+    const moved = movedBlockInPlayOrder({
+      model: abc,
+      shuffle: true,
+      from: [0],
+      target: 2,
+      side: "after",
+    });
     expect(moved?.queue).toBe(abc.queue);
     expect(moved === null ? [] : idsInPlayOrder(moved)).toEqual(["b", "c", "a"]);
   });
 
   test("rejects out-of-range or no-op moves", () => {
-    expect(movedInPlayOrder({ model: abc, shuffle: false, from: 1, to: 1 })).toBeNull();
-    expect(movedInPlayOrder({ model: abc, shuffle: false, from: 0, to: 3 })).toBeNull();
+    expect(
+      movedBlockInPlayOrder({ model: abc, shuffle: false, from: [1], target: 1, side: "after" }),
+    ).toBeNull();
+    expect(
+      movedBlockInPlayOrder({ model: abc, shuffle: false, from: [0], target: 3, side: "after" }),
+    ).toBeNull();
+  });
+});
+
+describe("moving a selection as one block", () => {
+  const abcde: QueueModel = {
+    queue: [track("a"), track("b"), track("c"), track("d"), track("e")],
+    order: [0, 1, 2, 3, 4],
+    cursor: 0,
+  };
+
+  test("gathers scattered tracks right after the current one, keeping their order", () => {
+    const moved = movedBlockInPlayOrder({
+      model: abcde,
+      shuffle: false,
+      from: [4, 2],
+      target: 0,
+      side: "after",
+    });
+    expect(moved === null ? [] : idsInPlayOrder(moved)).toEqual(["a", "c", "e", "b", "d"]);
+    expect(moved === null ? null : currentTrackOf(moved)?.id).toBe("a");
+  });
+
+  test("drops a block before or after another row", () => {
+    const before = movedBlockInPlayOrder({
+      model: abcde,
+      shuffle: false,
+      from: [1, 2],
+      target: 4,
+      side: "before",
+    });
+    const after = movedBlockInPlayOrder({
+      model: abcde,
+      shuffle: false,
+      from: [1, 2],
+      target: 4,
+      side: "after",
+    });
+    expect(before === null ? [] : idsInPlayOrder(before)).toEqual(["a", "d", "b", "c", "e"]);
+    expect(after === null ? [] : idsInPlayOrder(after)).toEqual(["a", "d", "e", "b", "c"]);
+  });
+
+  test("follows the current track and only reorders play order while shuffled", () => {
+    const shuffled: QueueModel = { ...abcde, cursor: 2 };
+    const moved = movedBlockInPlayOrder({
+      model: shuffled,
+      shuffle: true,
+      from: [0, 1],
+      target: 4,
+      side: "after",
+    });
+    expect(moved?.queue).toBe(abcde.queue);
+    expect(moved === null ? [] : idsInPlayOrder(moved)).toEqual(["c", "d", "e", "a", "b"]);
+    expect(moved === null ? null : currentTrackOf(moved)?.id).toBe("c");
+  });
+
+  test("rejects a target inside the block, an empty block and a no-op", () => {
+    const side: "before" | "after" = "after";
+    const base = { model: abcde, shuffle: false, side };
+    expect(movedBlockInPlayOrder({ ...base, from: [1, 2], target: 2 })).toBeNull();
+    expect(movedBlockInPlayOrder({ ...base, from: [9], target: 0 })).toBeNull();
+    expect(movedBlockInPlayOrder({ ...base, from: [1, 2], target: 0 })).toBeNull();
   });
 });
 

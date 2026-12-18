@@ -133,28 +133,12 @@ export const reshuffled = (input: {
   return { order: identityOrder(input.model.queue.length), cursor: current };
 };
 
-const reordered = <Item>(input: {
-  readonly items: ReadonlyArray<Item>;
-  readonly from: number;
-  readonly to: number;
-}): ReadonlyArray<Item> => {
-  const next = [...input.items];
-  const [moved] = next.splice(input.from, 1);
-  if (moved === undefined) return input.items;
-  next.splice(input.to, 0, moved);
-  return next;
-};
-
-export const movedInPlayOrder = (input: {
+const withPlayOrder = (input: {
   readonly model: QueueModel;
   readonly shuffle: boolean;
-  readonly from: number;
-  readonly to: number;
-}): QueueModel | null => {
-  const { model, from, to } = input;
-  const last = model.order.length - 1;
-  if (from === to || from < 0 || to < 0 || from > last || to > last) return null;
-  const playOrder = reordered({ items: model.order, from, to });
+  readonly playOrder: ReadonlyArray<number>;
+}): QueueModel => {
+  const { model, playOrder } = input;
   const cursor = playOrder.indexOf(queueIndexOf(model));
   if (input.shuffle) return { ...model, order: playOrder, cursor };
   const queue = playOrder.flatMap((index) => {
@@ -162,6 +146,25 @@ export const movedInPlayOrder = (input: {
     return track === undefined ? [] : [track];
   });
   return { queue, order: identityOrder(queue.length), cursor };
+};
+
+export const movedBlockInPlayOrder = (input: {
+  readonly model: QueueModel;
+  readonly shuffle: boolean;
+  readonly from: ReadonlyArray<number>;
+  readonly target: number;
+  readonly side: "before" | "after";
+}): QueueModel | null => {
+  const { model } = input;
+  const moving = new Set(input.from.filter((index) => index >= 0 && index < model.order.length));
+  const anchor = model.order[input.target];
+  if (moving.size === 0 || anchor === undefined || moving.has(input.target)) return null;
+  const block = model.order.filter((_, index) => moving.has(index));
+  const rest = model.order.filter((_, index) => !moving.has(index));
+  const insertAt = rest.indexOf(anchor) + (input.side === "after" ? 1 : 0);
+  const playOrder = [...rest.slice(0, insertAt), ...block, ...rest.slice(insertAt)];
+  if (playOrder.every((index, position) => index === model.order[position])) return null;
+  return withPlayOrder({ model, shuffle: input.shuffle, playOrder });
 };
 
 export type TrackEndOutcome =

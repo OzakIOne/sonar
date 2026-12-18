@@ -2,18 +2,10 @@ import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { PluginHost } from "../plugins/host.ts";
 import { ServerConfig } from "../auth/server-config.ts";
-import { requireCsrf, requireUser, sessionToken } from "./guards.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
-
-const urlOf = (request: HttpServerRequest.HttpServerRequest): URL =>
-  new URL(request.url, "http://localhost");
-
-const readJson = (request: HttpServerRequest.HttpServerRequest) =>
-  Effect.gen(function* () {
-    const parsed = yield* Effect.result(request.json);
-    return parsed._tag === "Failure" ? null : parsed.success;
-  });
+import { requireUser, requireUserSession } from "./guards.ts";
+import { pathSegments, readJsonOrNull, requestUrl } from "./request.ts";
 
 const ActionRequest = Schema.Struct({
   input: Schema.optional(Schema.JsonObject),
@@ -46,15 +38,13 @@ export const runPluginActionRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
-      const token = sessionToken(request, config) ?? "";
-      yield* requireCsrf({ request, config, token });
-      const parts = urlOf(request)
-        .pathname.split("/")
-        .filter((part) => part.length > 0);
+      const session = yield* requireUserSession(request, config);
+      const parts = pathSegments(requestUrl(request));
       const pluginId = parts[3] ?? "";
       const action = parts[5] ?? "";
-      const body = yield* Schema.decodeUnknownEffect(ActionRequest)(yield* readJson(request)).pipe(
+      const body = yield* Schema.decodeUnknownEffect(ActionRequest)(
+        yield* readJsonOrNull(request),
+      ).pipe(
         Effect.mapError(() =>
           httpError({ status: 422, code: "invalid_body", detail: "Invalid plugin action input" }),
         ),

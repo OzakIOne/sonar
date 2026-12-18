@@ -1,18 +1,13 @@
 import { Effect, Layer, Option, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
+import { ServerConfig } from "../auth/server-config.ts";
 import * as tags from "../repositories/tags.ts";
 import * as read from "../library/read.ts";
-import { requireCsrf, requireOwner, requireUser, sessionToken } from "./guards.ts";
 import { limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
-
-const urlOf = (request: HttpServerRequest.HttpServerRequest): URL =>
-  new URL(request.url, "http://localhost");
-
-const pathParts = (url: URL): ReadonlyArray<string> =>
-  url.pathname.split("/").filter((part) => part.length > 0);
+import { requireOwnerSession, requireUser } from "./guards.ts";
+import { pathSegments, readJsonOrNull, requestUrl } from "./request.ts";
 
 const TagValue = Schema.Union([Schema.String, Schema.Number, Schema.Null]);
 const CreateTagRequest = Schema.Struct({
@@ -41,22 +36,6 @@ const BulkTagRequest = Schema.Struct({
   remove: Schema.Array(Schema.String),
 });
 
-const readJson = (request: HttpServerRequest.HttpServerRequest) =>
-  Effect.gen(function* () {
-    const parsed = yield* Effect.result(request.json);
-    const candidate = parsed;
-    if (candidate._tag === "Failure") return null;
-    return candidate.success;
-  });
-
-const requireMutation = (request: HttpServerRequest.HttpServerRequest, config: ServerConfigShape) =>
-  Effect.gen(function* () {
-    const session = yield* requireOwner(request, config);
-    const token = sessionToken(request, config) ?? "";
-    yield* requireCsrf({ request, config, token });
-    return session;
-  });
-
 export const facetsRoute = HttpRouter.add(
   "GET",
   "/api/v1/facets",
@@ -84,7 +63,7 @@ export const listTagsRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       yield* requireUser(request, config);
-      const params = urlOf(request).searchParams;
+      const params = requestUrl(request).searchParams;
       const hiddenRaw = params.get("hidden");
       const result = yield* tags.listTags({
         facet: textParam(params, "facet"),
@@ -107,9 +86,9 @@ export const createTagRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireMutation(request, config);
+      yield* requireOwnerSession(request, config);
       const body = yield* Schema.decodeUnknownEffect(CreateTagRequest)(
-        yield* readJson(request),
+        yield* readJsonOrNull(request),
       ).pipe(
         Effect.mapError(() =>
           httpError({ status: 422, code: "invalid_body", detail: "Invalid request body" }),
@@ -137,7 +116,7 @@ export const getTagRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       yield* requireUser(request, config);
-      const parts = pathParts(urlOf(request));
+      const parts = pathSegments(requestUrl(request));
       const tagId = parts[parts.length - 1] ?? "";
       const tag = yield* tags.getTag(tagId);
       if (Option.isNone(tag))
@@ -156,11 +135,11 @@ export const updateTagRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireMutation(request, config);
-      const parts = pathParts(urlOf(request));
+      yield* requireOwnerSession(request, config);
+      const parts = pathSegments(requestUrl(request));
       const tagId = parts[parts.length - 1] ?? "";
       const body = yield* Schema.decodeUnknownEffect(UpdateTagRequest)(
-        yield* readJson(request),
+        yield* readJsonOrNull(request),
       ).pipe(
         Effect.mapError(() =>
           httpError({ status: 422, code: "invalid_body", detail: "Invalid request body" }),
@@ -187,8 +166,8 @@ export const deleteTagRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireMutation(request, config);
-      const parts = pathParts(urlOf(request));
+      yield* requireOwnerSession(request, config);
+      const parts = pathSegments(requestUrl(request));
       const tagId = parts[parts.length - 1] ?? "";
       const removed = yield* tags.deleteTag(tagId);
       if (!removed)
@@ -207,10 +186,12 @@ export const addAliasRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireMutation(request, config);
-      const parts = pathParts(urlOf(request));
+      yield* requireOwnerSession(request, config);
+      const parts = pathSegments(requestUrl(request));
       const tagId = parts[parts.length - 2] ?? "";
-      const body = yield* Schema.decodeUnknownEffect(AliasInput)(yield* readJson(request)).pipe(
+      const body = yield* Schema.decodeUnknownEffect(AliasInput)(
+        yield* readJsonOrNull(request),
+      ).pipe(
         Effect.mapError(() =>
           httpError({ status: 422, code: "invalid_body", detail: "Invalid request body" }),
         ),
@@ -232,8 +213,8 @@ export const removeAliasRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireMutation(request, config);
-      const parts = pathParts(urlOf(request));
+      yield* requireOwnerSession(request, config);
+      const parts = pathSegments(requestUrl(request));
       const alias = decodeURIComponent(parts[parts.length - 1] ?? "");
       const tagId = parts[parts.length - 3] ?? "";
       const removed = yield* tags.removeAlias(tagId, alias);
@@ -253,10 +234,12 @@ export const replaceParentsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireMutation(request, config);
-      const parts = pathParts(urlOf(request));
+      yield* requireOwnerSession(request, config);
+      const parts = pathSegments(requestUrl(request));
       const tagId = parts[parts.length - 2] ?? "";
-      const body = yield* Schema.decodeUnknownEffect(ParentsInput)(yield* readJson(request)).pipe(
+      const body = yield* Schema.decodeUnknownEffect(ParentsInput)(
+        yield* readJsonOrNull(request),
+      ).pipe(
         Effect.mapError(() =>
           httpError({ status: 422, code: "invalid_body", detail: "Invalid request body" }),
         ),
@@ -299,13 +282,13 @@ const assertionTargetRoute = (route: {
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
         const config = yield* ServerConfig;
-        if (route.method === "PUT") yield* requireMutation(request, config);
+        if (route.method === "PUT") yield* requireOwnerSession(request, config);
         else yield* requireUser(request, config);
-        const parts = pathParts(urlOf(request));
+        const parts = pathSegments(requestUrl(request));
         const id = parts[parts.length - 2] ?? "";
         yield* assertTargetExists(route.target, id);
         if (route.method === "GET") {
-          const params = urlOf(request).searchParams;
+          const params = requestUrl(request).searchParams;
           const includeInherited = params.get("includeInherited") !== "false";
           const items = yield* tags.effectiveAssertions(route.target, id);
           const filtered = includeInherited ? items : items.filter((view) => !view.inherited);
@@ -317,7 +300,7 @@ const assertionTargetRoute = (route: {
           });
         }
         const body = yield* Schema.decodeUnknownEffect(TagWriteRequest)(
-          yield* readJson(request),
+          yield* readJsonOrNull(request),
         ).pipe(
           Effect.mapError(() =>
             httpError({ status: 422, code: "invalid_body", detail: "Invalid request body" }),
@@ -380,7 +363,7 @@ export const listTagTracksRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       const session = yield* requireUser(request, config);
-      const parts = pathParts(urlOf(request));
+      const parts = pathSegments(requestUrl(request));
       const tagId = parts[parts.length - 2] ?? "";
       const tag = yield* tags.getTag(tagId);
       if (Option.isNone(tag)) {
@@ -388,7 +371,7 @@ export const listTagTracksRoute = HttpRouter.add(
           httpError({ status: 404, code: "tag_not_found", detail: "Unknown tag" }),
         );
       }
-      const params = urlOf(request).searchParams;
+      const params = requestUrl(request).searchParams;
       const result = yield* read.listTracksForTag({
         tagId,
         sort: textParam(params, "sort"),
@@ -408,8 +391,10 @@ export const bulkTagRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireMutation(request, config);
-      const body = yield* Schema.decodeUnknownEffect(BulkTagRequest)(yield* readJson(request)).pipe(
+      yield* requireOwnerSession(request, config);
+      const body = yield* Schema.decodeUnknownEffect(BulkTagRequest)(
+        yield* readJsonOrNull(request),
+      ).pipe(
         Effect.mapError(() =>
           httpError({ status: 422, code: "invalid_body", detail: "Invalid request body" }),
         ),

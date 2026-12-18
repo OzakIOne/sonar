@@ -17,21 +17,11 @@ import {
 import { serveFile } from "../media/serve.ts";
 import { originalContentType } from "../media/service.ts";
 import * as acquisitions from "../repositories/acquisitions.ts";
-import { requireOwner, requireOwnerSession, requireUser } from "./guards.ts";
 import { limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
-
-const urlOf = (request: HttpServerRequest.HttpServerRequest): URL =>
-  new URL(request.url, "http://localhost");
-const pathParts = (url: URL): ReadonlyArray<string> =>
-  url.pathname.split("/").filter((part) => part.length > 0);
-
-const readJson = (request: HttpServerRequest.HttpServerRequest) =>
-  Effect.gen(function* () {
-    const parsed = yield* Effect.result(request.json);
-    return parsed._tag === "Failure" ? null : parsed.success;
-  });
+import { requireOwner, requireOwnerSession, requireUser } from "./guards.ts";
+import { pathSegments, readJsonOrNull, requestUrl } from "./request.ts";
 
 const ProviderName = Schema.Literals(ACQUISITION_PROVIDERS);
 const decodeProvider = Schema.decodeUnknownOption(ProviderName);
@@ -52,7 +42,7 @@ export const discoverRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       yield* requireUser(request, config);
-      const params = urlOf(request).searchParams;
+      const params = requestUrl(request).searchParams;
       const q = textParam(params, "q");
       if (q === undefined)
         return yield* Effect.fail(
@@ -88,7 +78,7 @@ export const createRequestRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       const session = yield* requireOwnerSession(request, config);
-      const payload = yield* readJson(request);
+      const payload = yield* readJsonOrNull(request);
       const body = yield* Schema.decodeUnknownEffect(CreateRequest)(payload).pipe(
         Effect.mapError(() =>
           httpError({ status: 422, code: "invalid_body", detail: "Invalid acquisition request" }),
@@ -152,7 +142,7 @@ export const listRequestsRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       yield* requireOwner(request, config);
-      const params = urlOf(request).searchParams;
+      const params = requestUrl(request).searchParams;
       const result = yield* acquisitions.listRequests({
         status: textParam(params, "status"),
         limit: yield* limitParam(params),
@@ -171,7 +161,7 @@ export const getRequestRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       yield* requireOwner(request, config);
-      const parts = pathParts(urlOf(request));
+      const parts = pathSegments(requestUrl(request));
       const found = yield* acquisitions.getRequest(parts[parts.length - 1] ?? "");
       if (found._tag === "None") {
         return yield* Effect.fail(
@@ -195,7 +185,7 @@ export const cancelRequestRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       const session = yield* requireOwnerSession(request, config);
-      const parts = pathParts(urlOf(request));
+      const parts = pathSegments(requestUrl(request));
       const outcome = yield* cancelAcquisition({
         userId: session.user.id,
         requestId: parts[parts.length - 2] ?? "",
@@ -266,7 +256,7 @@ export const remoteStreamRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       yield* requireUser(request, config);
-      const parts = pathParts(urlOf(request));
+      const parts = pathSegments(requestUrl(request));
       const providerId = parts[parts.length - 1] ?? "";
       const provider = decodeProvider(parts[parts.length - 2] ?? "");
       if (Option.isNone(provider)) {

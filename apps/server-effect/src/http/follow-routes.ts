@@ -7,10 +7,11 @@ import {
   unfollowArtistForAccount,
 } from "../acquisition/artist-follows.ts";
 import { ServerConfig } from "../auth/server-config.ts";
-import { requireCsrf, requireUser } from "./guards.ts";
 import { integerParam, limitParam, offsetParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
+import { requireUser, requireUserSession } from "./guards.ts";
+import { requestUrl } from "./request.ts";
 
 const DEFAULT_WINDOW_DAYS = 90;
 const MAX_WINDOW_DAYS = 365;
@@ -18,7 +19,7 @@ const MAX_WINDOW_DAYS = 365;
 const artistPath = HttpRouter.schemaPathParams(Schema.Struct({ artistId: Schema.String }));
 
 const searchOf = (request: HttpServerRequest.HttpServerRequest): URLSearchParams =>
-  new URL(request.url, "http://localhost").searchParams;
+  requestUrl(request).searchParams;
 
 const windowParam = (params: URLSearchParams, name: string) =>
   Effect.gen(function* () {
@@ -42,8 +43,7 @@ const followRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
-      yield* requireCsrf({ request, config, token: session.token });
+      const session = yield* requireUserSession(request, config);
       const path = yield* artistPath;
       const follow = yield* followArtistForAccount({
         config,
@@ -63,8 +63,7 @@ const unfollowRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
-      yield* requireCsrf({ request, config, token: session.token });
+      const session = yield* requireUserSession(request, config);
       const path = yield* artistPath;
       yield* unfollowArtistForAccount({ userId: session.user.id, artistId: path.artistId });
       return HttpServerResponse.empty({ status: 204 });

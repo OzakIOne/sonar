@@ -2,10 +2,11 @@ import { Effect, Layer, Option, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig } from "../auth/server-config.ts";
 import * as folders from "../repositories/playlist-folders.ts";
-import { requireCsrf, requireUser, sessionToken } from "./guards.ts";
 import { limitParam, offsetParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
+import { requireUser, requireUserSession } from "./guards.ts";
+import { requestUrl } from "./request.ts";
 
 const FolderName = Schema.Trim.check(Schema.isBetweenLength(1, 200));
 const FolderPosition = Schema.Finite;
@@ -49,8 +50,7 @@ const sessionUser = Effect.gen(function* () {
 const mutatingUser = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const config = yield* ServerConfig;
-  const session = yield* requireUser(request, config);
-  yield* requireCsrf({ request, config, token: sessionToken(request, config) ?? "" });
+  const session = yield* requireUserSession(request, config);
   return { request, userId: session.user.id };
 });
 
@@ -66,7 +66,7 @@ const listFoldersRoute = HttpRouter.add(
   respond(
     Effect.gen(function* () {
       const { request, userId } = yield* sessionUser;
-      const params = new URL(request.url, "http://localhost").searchParams;
+      const params = requestUrl(request).searchParams;
       const page = yield* folders.listFolders({
         ownerId: userId,
         limit: yield* limitParam(params),

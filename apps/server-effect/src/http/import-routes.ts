@@ -7,19 +7,11 @@ import { BackgroundRuntime } from "../background/runtime.ts";
 import { runYtmusicImport } from "../imports/ytmusic.ts";
 import * as imports from "../repositories/imports.ts";
 import { finishJob, startJob } from "../repositories/library.ts";
-import { requireOwner, requireOwnerSession } from "./guards.ts";
 import { limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
-
-const urlOf = (request: HttpServerRequest.HttpServerRequest): URL =>
-  new URL(request.url, "http://localhost");
-
-const readJson = (request: HttpServerRequest.HttpServerRequest) =>
-  Effect.gen(function* () {
-    const parsed = yield* Effect.result(request.json);
-    return parsed._tag === "Failure" ? null : parsed.success;
-  });
+import { requireOwner, requireOwnerSession } from "./guards.ts";
+import { readJsonOrNull, requestUrl } from "./request.ts";
 
 const withinImportRoot = (root: string, candidate: string): boolean =>
   candidate === root || candidate.startsWith(`${root}${sep}`);
@@ -78,7 +70,9 @@ export const startImportRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       const session = yield* requireOwnerSession(request, config);
-      const body = yield* Schema.decodeUnknownEffect(ImportRequest)(yield* readJson(request)).pipe(
+      const body = yield* Schema.decodeUnknownEffect(ImportRequest)(
+        yield* readJsonOrNull(request),
+      ).pipe(
         Effect.mapError(() =>
           httpError({ status: 400, code: "invalid_body", detail: "Invalid import request" }),
         ),
@@ -142,7 +136,7 @@ export const listImportsRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       yield* requireOwner(request, config);
-      const params = urlOf(request).searchParams;
+      const params = requestUrl(request).searchParams;
       const result = yield* imports.listImports({
         status: textParam(params, "status"),
         limit: yield* limitParam(params),
@@ -161,7 +155,7 @@ export const getImportRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       yield* requireOwner(request, config);
-      const parts = urlOf(request)
+      const parts = requestUrl(request)
         .pathname.split("/")
         .filter((part) => part.length > 0);
       const found = yield* imports.getImport(parts[parts.length - 1] ?? "");

@@ -1,22 +1,12 @@
 import { Effect, Layer, Option, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
+import { ServerConfig } from "../auth/server-config.ts";
 import { runQuery } from "../library/query.ts";
 import * as views from "../repositories/views.ts";
-import { requireCsrf, requireUser, sessionToken } from "./guards.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
-
-const urlOf = (request: HttpServerRequest.HttpServerRequest): URL =>
-  new URL(request.url, "http://localhost");
-const pathParts = (url: URL): ReadonlyArray<string> =>
-  url.pathname.split("/").filter((part) => part.length > 0);
-
-const readJson = (request: HttpServerRequest.HttpServerRequest) =>
-  Effect.gen(function* () {
-    const parsed = yield* Effect.result(request.json);
-    return parsed._tag === "Failure" ? null : parsed.success;
-  });
+import { requireUser, requireUserSession } from "./guards.ts";
+import { pathSegments, readJsonOrNull, requestUrl } from "./request.ts";
 
 const QueryRequest = Schema.Struct({
   query: Schema.String,
@@ -34,14 +24,6 @@ const UpdateViewRequest = Schema.Struct({
   sort: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
-const requireMutation = (request: HttpServerRequest.HttpServerRequest, config: ServerConfigShape) =>
-  Effect.gen(function* () {
-    const session = yield* requireUser(request, config);
-    const token = sessionToken(request, config) ?? "";
-    yield* requireCsrf({ request, config, token });
-    return session;
-  });
-
 export const queryRoute = HttpRouter.add(
   "POST",
   "/api/v1/query",
@@ -49,8 +31,10 @@ export const queryRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireMutation(request, config);
-      const body = yield* Schema.decodeUnknownEffect(QueryRequest)(yield* readJson(request)).pipe(
+      const session = yield* requireUserSession(request, config);
+      const body = yield* Schema.decodeUnknownEffect(QueryRequest)(
+        yield* readJsonOrNull(request),
+      ).pipe(
         Effect.mapError(() =>
           httpError({ status: 422, code: "invalid_body", detail: "Invalid query request" }),
         ),
@@ -94,9 +78,9 @@ export const createViewRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireMutation(request, config);
+      const session = yield* requireUserSession(request, config);
       const body = yield* Schema.decodeUnknownEffect(CreateViewRequest)(
-        yield* readJson(request),
+        yield* readJsonOrNull(request),
       ).pipe(
         Effect.mapError(() =>
           httpError({ status: 422, code: "invalid_body", detail: "Invalid view" }),
@@ -125,11 +109,11 @@ export const updateViewRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireMutation(request, config);
-      const parts = pathParts(urlOf(request));
+      const session = yield* requireUserSession(request, config);
+      const parts = pathSegments(requestUrl(request));
       const viewId = parts[parts.length - 1] ?? "";
       const body = yield* Schema.decodeUnknownEffect(UpdateViewRequest)(
-        yield* readJson(request),
+        yield* readJsonOrNull(request),
       ).pipe(
         Effect.mapError(() =>
           httpError({ status: 422, code: "invalid_body", detail: "Invalid view" }),
@@ -159,8 +143,8 @@ export const deleteViewRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireMutation(request, config);
-      const parts = pathParts(urlOf(request));
+      const session = yield* requireUserSession(request, config);
+      const parts = pathSegments(requestUrl(request));
       const viewId = parts[parts.length - 1] ?? "";
       const removed = yield* views.deleteView(session.user.id, viewId);
       if (!removed)

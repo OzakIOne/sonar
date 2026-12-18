@@ -1,35 +1,15 @@
-import { Effect, FileSystem, Layer, Option } from "effect";
+import { Effect, Layer, Option } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
-import { requireSession } from "../auth/service.ts";
+import { ServerConfig } from "../auth/server-config.ts";
 import { coverDimensions, ensureTranscode, originalContentType } from "../media/service.ts";
 import { serveFile } from "../media/serve.ts";
 import * as media from "../repositories/media.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
+import { requireUser } from "./guards.ts";
+import { fileSize, requestUrl } from "./request.ts";
 
 const OptionIsNone = Option.isNone;
-
-const fileSize = (path: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const info = yield* fs.stat(path);
-    return Number(info.size);
-  });
-
-const urlOf = (request: HttpServerRequest.HttpServerRequest): URL =>
-  new URL(request.url, "http://localhost");
-
-const requireUser = (request: HttpServerRequest.HttpServerRequest, config: ServerConfigShape) =>
-  Effect.gen(function* () {
-    const token = request.cookies[config.sessionCookie];
-    if (token === undefined) {
-      return yield* Effect.fail(
-        httpError({ status: 401, code: "unauthenticated", detail: "Session cookie required" }),
-      );
-    }
-    return yield* requireSession(token);
-  });
 
 const trackIdOf = (url: URL): string => {
   const parts = url.pathname.split("/");
@@ -57,7 +37,7 @@ const streamRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       yield* requireUser(request, config);
-      const url = urlOf(request);
+      const url = requestUrl(request);
       const params = url.searchParams;
       const track = yield* media.getTrackMedia(trackIdOf(url));
       if (OptionIsNone(track)) {
@@ -123,7 +103,7 @@ const downloadRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       yield* requireUser(request, config);
-      const url = urlOf(request);
+      const url = requestUrl(request);
       const track = yield* media.getTrackMedia(trackIdOf(url));
       if (OptionIsNone(track)) {
         return yield* Effect.fail(
@@ -153,7 +133,7 @@ const coverRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       yield* requireUser(request, config);
-      const parts = urlOf(request).pathname.split("/");
+      const parts = requestUrl(request).pathname.split("/");
       const kind = parts[parts.length - 2] ?? "";
       const coverId = parts[parts.length - 1] ?? "";
       if (kind !== "album") {

@@ -8,6 +8,7 @@ import { ServerConfig } from "../auth/server-config.ts";
 import { checkHealth } from "../repositories/library.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
+import { requestUrl } from "./request.ts";
 
 const findContractPath = (configured: string | undefined): string => {
   if (configured !== undefined) return configured;
@@ -182,9 +183,7 @@ const prototypeRoute = HttpRouter.add(
     const root = prototypeDirectory(config.prototypesEnabled);
     if (root === null) return HttpServerResponse.empty({ status: 404 });
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const name = decodeURIComponent(
-      new URL(request.url, "http://localhost").pathname.replace("/prototypes/", ""),
-    );
+    const name = decodeURIComponent(requestUrl(request).pathname.replace("/prototypes/", ""));
     if (name.length === 0 || name.includes("..") || name.includes("/")) {
       return HttpServerResponse.empty({ status: 404 });
     }

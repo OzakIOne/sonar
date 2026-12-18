@@ -1,16 +1,14 @@
-import { Effect, Layer, Option, Predicate, Result, Schema } from "effect";
+import { Effect, Layer, Option, Predicate, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig } from "../auth/server-config.ts";
 import { launchLibraryScan } from "../background/scan-jobs.ts";
 import * as jobs from "../repositories/jobs.ts";
 import { waitForJobSignal } from "../repositories/library.ts";
-import { requireOwner, requireOwnerMutation } from "./guards.ts";
 import { limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
-
-const urlOf = (request: HttpServerRequest.HttpServerRequest): URL =>
-  new URL(request.url, "http://localhost");
+import { requireOwner, requireOwnerMutation } from "./guards.ts";
+import { readJsonOrNull, requestUrl } from "./request.ts";
 
 const pathParam = (url: URL): string => url.pathname.slice(url.pathname.lastIndexOf("/") + 1);
 
@@ -27,7 +25,7 @@ export const listJobsRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       yield* requireOwner(request, config);
-      const params = urlOf(request).searchParams;
+      const params = requestUrl(request).searchParams;
       const state = textParam(params, "state");
       const kind = textParam(params, "kind");
       const limit = yield* limitParam(params);
@@ -46,7 +44,7 @@ export const getJobRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       yield* requireOwner(request, config);
-      const job = yield* jobs.getJob(pathParam(urlOf(request)));
+      const job = yield* jobs.getJob(pathParam(requestUrl(request)));
       if (Option.isNone(job)) {
         return yield* Effect.fail(
           httpError({ status: 404, code: "job_not_found", detail: "Unknown job" }),
@@ -88,13 +86,10 @@ export const scanRoute = HttpRouter.add(
       const config = yield* ServerConfig;
       yield* requireOwnerMutation(request, config);
 
-      const url = urlOf(request);
+      const url = requestUrl(request);
       const wait = url.searchParams.get("wait") === "true";
-      const payload = yield* Effect.result(request.json);
-      const bodyInput =
-        Result.isSuccess(payload) && Predicate.isObjectOrArray(payload.success)
-          ? payload.success
-          : {};
+      const payload = yield* readJsonOrNull(request);
+      const bodyInput = Predicate.isObjectOrArray(payload) ? payload : {};
       const body = yield* Schema.decodeUnknownEffect(ScanRequest)(bodyInput).pipe(
         Effect.mapError(() =>
           httpError({ status: 400, code: "invalid_body", detail: "Invalid scan request" }),

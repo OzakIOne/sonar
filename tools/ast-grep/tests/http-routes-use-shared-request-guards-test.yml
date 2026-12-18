@@ -1,0 +1,13 @@
+id: http-routes-use-shared-request-guards
+valid:
+  - |
+    const session = yield* requireUserSession(request, config);
+    const segments = pathSegments(requestUrl(request));
+    const body = yield* readJsonOrNull(request);
+invalid:
+  - |
+    yield* requireCsrf({ request, config, token: session.token });
+  - |
+    const url = new URL(request.url, "http://localhost");
+  - |
+    const parsed = yield* Effect.result(request.json);

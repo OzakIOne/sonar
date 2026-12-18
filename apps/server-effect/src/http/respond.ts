@@ -3,6 +3,7 @@ import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import { uuidv7 } from "../ids.ts";
 import { httpRequestDuration, httpRequests } from "../observability/metrics.ts";
 import { HttpError, httpError, problemResponse } from "./problem.ts";
+import { requestUrl } from "./request.ts";
 
 const statusOf = <E>(error: E): number => (error instanceof HttpError ? error.status : 500);
 
@@ -17,7 +18,7 @@ export const respond = <E, R>(
     const request = yield* HttpServerRequest.HttpServerRequest;
     const requestId = request.headers["x-request-id"] ?? uuidv7();
     const method = request.method;
-    const path = new URL(request.url, "http://localhost").pathname;
+    const path = requestUrl(request).pathname;
     const [duration, result] = yield* Effect.timed(
       Effect.result(
         effect.pipe(

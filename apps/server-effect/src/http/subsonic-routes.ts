@@ -17,6 +17,7 @@ import {
   subsonicMethods,
 } from "../subsonic/methods.ts";
 import { subsonicFailure, subsonicFormatOf, subsonicOk } from "./subsonic-response.ts";
+import { requestUrl } from "./request.ts";
 
 const FORM_CONTENT_TYPE = "application/x-www-form-urlencoded";
 
@@ -59,7 +60,7 @@ const asSubsonicError = <E>(error: E) => {
 const handleSubsonic = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const config = yield* ServerConfig;
-  const url = new URL(request.url, "http://localhost");
+  const url = requestUrl(request);
   const params = yield* paramsOf(request, url);
   const format = subsonicFormatOf(params);
   const reply = (result: SubsonicObject | HttpServerResponse.HttpServerResponse) =>

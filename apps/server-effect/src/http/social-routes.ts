@@ -10,10 +10,11 @@ import type {
 import { IdempotencyKey, RoomQueueMutation, SocialId } from "../social/room-queue.ts";
 import { SocialRooms } from "../social/rooms.ts";
 import { TasteBlends } from "../social/taste-blends.ts";
-import { requireCsrf, requireUser } from "./guards.ts";
 import { limitParam, offsetParam } from "./params.ts";
 import { httpError, type HttpError } from "./problem.ts";
 import { respond } from "./respond.ts";
+import { requireUser, requireUserSession } from "./guards.ts";
+import { requestUrl } from "./request.ts";
 
 const SocialRecipient = Schema.Struct({
   recipientUsername: Schema.String.check(Schema.isBetweenLength(1, 64)),
@@ -69,8 +70,7 @@ const authenticated = Effect.gen(function* () {
 const authenticatedMutation = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const config = yield* ServerConfig;
-  const session = yield* requireUser(request, config);
-  yield* requireCsrf({ request, config, token: session.token });
+  const session = yield* requireUserSession(request, config);
   return { request, userId: session.user.id };
 });
 
@@ -104,7 +104,7 @@ const decodeBody = <S extends Schema.Decoder<unknown, never>>(
 
 const pageOf = (request: HttpServerRequest.HttpServerRequest) =>
   Effect.gen(function* () {
-    const params = new URL(request.url, "http://sonar.local").searchParams;
+    const params = requestUrl(request).searchParams;
     return { limit: yield* limitParam(params), offset: yield* offsetParam(params) };
   });
 

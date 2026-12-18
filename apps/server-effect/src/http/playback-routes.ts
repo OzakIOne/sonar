@@ -13,9 +13,10 @@ import {
   requestPlaybackHandoff,
   sendPlaybackRemoteCommand,
 } from "../repositories/playback-handoff.ts";
-import { requireCsrf, requireUser } from "./guards.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
+import { requireUser, requireUserSession } from "./guards.ts";
+import { requestUrl } from "./request.ts";
 
 const PLAYER_PROOF_HEADER = "x-sonar-playback-player";
 
@@ -54,9 +55,6 @@ const parseJsonBody = (request: HttpServerRequest.HttpServerRequest) =>
     ),
   );
 
-const parseUrl = (request: HttpServerRequest.HttpServerRequest): URL =>
-  new URL(request.url, "http://sonar.local");
-
 const parseIntQueryParam = (input: {
   readonly value: string | null;
   readonly fallback: number;
@@ -92,8 +90,7 @@ const registerPlayerRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
-      yield* requireCsrf({ request, config, token: session.token });
+      const session = yield* requireUserSession(request, config);
       const raw = yield* parseJsonBody(request);
       const body = yield* Schema.decodeUnknownEffect(RegisterPlayerBody)(raw).pipe(
         Effect.mapError(() =>
@@ -130,7 +127,7 @@ const listOffersRoute = HttpRouter.add(
         sessionId: session.session.session_id,
         proof: request.headers[PLAYER_PROOF_HEADER],
       });
-      const url = parseUrl(request);
+      const url = requestUrl(request);
       const limit = yield* parseIntQueryParam({
         value: url.searchParams.get("limit"),
         fallback: 50,
@@ -165,8 +162,7 @@ const createOfferRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
-      yield* requireCsrf({ request, config, token: session.token });
+      const session = yield* requireUserSession(request, config);
       const player = yield* authenticatePlaybackPlayer({
         userId: session.user.id,
         sessionId: session.session.session_id,
@@ -214,8 +210,7 @@ const requestHandoffRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
-      yield* requireCsrf({ request, config, token: session.token });
+      const session = yield* requireUserSession(request, config);
       const player = yield* authenticatePlaybackPlayer({
         userId: session.user.id,
         sessionId: session.session.session_id,
@@ -264,8 +259,7 @@ const confirmHandoffRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
-      yield* requireCsrf({ request, config, token: session.token });
+      const session = yield* requireUserSession(request, config);
       const player = yield* authenticatePlaybackPlayer({
         userId: session.user.id,
         sessionId: session.session.session_id,
@@ -333,8 +327,7 @@ const remoteCommandRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
-      yield* requireCsrf({ request, config, token: session.token });
+      const session = yield* requireUserSession(request, config);
       const player = yield* authenticatePlaybackPlayer({
         userId: session.user.id,
         sessionId: session.session.session_id,

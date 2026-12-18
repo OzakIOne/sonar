@@ -60,6 +60,16 @@ export const requireCsrf = (input: {
     }
   });
 
+export const requireUserSession = (
+  request: HttpServerRequest.HttpServerRequest,
+  config: ServerConfigShape,
+) =>
+  Effect.gen(function* () {
+    const session = yield* requireUser(request, config);
+    yield* requireCsrf({ request, config, token: session.token });
+    return session;
+  });
+
 export const requireOwnerSession = (
   request: HttpServerRequest.HttpServerRequest,
   config: ServerConfigShape,

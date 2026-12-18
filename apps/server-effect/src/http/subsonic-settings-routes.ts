@@ -6,16 +6,15 @@ import {
   rotateSubsonicPassword,
   subsonicSettings,
 } from "../subsonic/credentials.ts";
-import { requireCsrf, requireUser } from "./guards.ts";
 import { respond } from "./respond.ts";
+import { requireUser, requireUserSession } from "./guards.ts";
 
 const SETTINGS_PATH = "/api/v1/settings/subsonic";
 
-const requireMutation = Effect.gen(function* () {
+const settingsActor = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const config = yield* ServerConfig;
-  const session = yield* requireUser(request, config);
-  yield* requireCsrf({ request, config, token: session.token });
+  const session = yield* requireUserSession(request, config);
   return { user: session.user, sessionToken: session.token, secret: config.secret };
 });
 
@@ -37,7 +36,7 @@ const rotateRoute = HttpRouter.add(
   SETTINGS_PATH,
   respond(
     Effect.gen(function* () {
-      const actor = yield* requireMutation;
+      const actor = yield* settingsActor;
       const created = yield* rotateSubsonicPassword({
         user: actor.user,
         sessionToken: actor.sessionToken,
@@ -55,7 +54,7 @@ const revokeRoute = HttpRouter.add(
   SETTINGS_PATH,
   respond(
     Effect.gen(function* () {
-      const actor = yield* requireMutation;
+      const actor = yield* settingsActor;
       yield* revokeSubsonicPassword(actor.user.id);
       return HttpServerResponse.empty({ status: 204 });
     }),

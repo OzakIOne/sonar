@@ -7,16 +7,16 @@ import {
   loginAccount,
   logoutSession,
   readMe,
-  requireSession,
   setupAccount,
   type PublicUser,
 } from "../auth/service.ts";
 import { createMember, deleteMember, listAccounts, updateMember } from "../auth/members.ts";
 import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
 import { httpError } from "./problem.ts";
-import { requireCsrf, requireOwner, requireOwnerSession, sessionToken } from "./guards.ts";
 import { respond } from "./respond.ts";
 import { limitParam, offsetParam } from "./params.ts";
+import { requireOwner, requireOwnerSession, requireUserSession, sessionToken } from "./guards.ts";
+import { requestUrl } from "./request.ts";
 
 const SetupRequest = Schema.Struct({
   username: Schema.String,
@@ -202,14 +202,7 @@ export const updateMeRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const token = sessionToken(request, config);
-      if (token === undefined) {
-        return yield* Effect.fail(
-          httpError({ status: 401, code: "unauthenticated", detail: "Session cookie required" }),
-        );
-      }
-      yield* requireSession(token);
-      yield* requireCsrf({ request, config, token });
+      const token = (yield* requireUserSession(request, config)).token;
       const payload = yield* request.json.pipe(
         Effect.mapError(() =>
           httpError({ status: 400, code: "invalid_body", detail: "Body must be valid JSON" }),
@@ -240,7 +233,7 @@ export const listUsersRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       yield* requireOwner(request, config);
-      const url = new URL(request.url, "http://localhost");
+      const url = requestUrl(request);
       const limit = yield* limitParam(url.searchParams);
       const offset = yield* offsetParam(url.searchParams);
       return yield* HttpServerResponse.json(yield* listAccounts({ limit, offset }));
@@ -327,14 +320,7 @@ export const logoutRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const token = sessionToken(request, config);
-      if (token === undefined) {
-        return yield* Effect.fail(
-          httpError({ status: 401, code: "unauthenticated", detail: "Session cookie required" }),
-        );
-      }
-      yield* requireSession(token);
-      yield* requireCsrf({ request, config, token });
+      const token = (yield* requireUserSession(request, config)).token;
       yield* logoutSession(token);
       return yield* HttpServerResponse.expireCookie(
         HttpServerResponse.empty({ status: 204 }),

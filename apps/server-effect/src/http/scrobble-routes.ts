@@ -1,6 +1,6 @@
 import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
+import { ServerConfig } from "../auth/server-config.ts";
 import * as scrobbles from "../repositories/scrobbles.ts";
 import { recordPlay } from "../scrobble/record-play.ts";
 import {
@@ -10,27 +10,11 @@ import {
   scrobblingStatus,
   updateScrobblingSettings,
 } from "../scrobble/service.ts";
-import { requireCsrf, requireUser, sessionToken } from "./guards.ts";
 import { limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
-
-const urlOf = (request: HttpServerRequest.HttpServerRequest): URL =>
-  new URL(request.url, "http://localhost");
-
-const readJson = (request: HttpServerRequest.HttpServerRequest) =>
-  Effect.gen(function* () {
-    const parsed = yield* Effect.result(request.json);
-    return parsed._tag === "Failure" ? null : parsed.success;
-  });
-
-const requireMutation = (request: HttpServerRequest.HttpServerRequest, config: ServerConfigShape) =>
-  Effect.gen(function* () {
-    const session = yield* requireUser(request, config);
-    const token = sessionToken(request, config) ?? "";
-    yield* requireCsrf({ request, config, token });
-    return session;
-  });
+import { requireUser, requireUserSession } from "./guards.ts";
+import { readJsonOrNull, requestUrl } from "./request.ts";
 
 const ScrobbleRequest = Schema.Struct({
   trackId: Schema.String,
@@ -51,9 +35,9 @@ export const createScrobbleRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireMutation(request, config);
+      const session = yield* requireUserSession(request, config);
       const body = yield* Schema.decodeUnknownEffect(ScrobbleRequest)(
-        yield* readJson(request),
+        yield* readJsonOrNull(request),
       ).pipe(
         Effect.mapError(() =>
           httpError({ status: 422, code: "invalid_body", detail: "Invalid scrobble" }),
@@ -85,7 +69,7 @@ export const listScrobblesRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       const session = yield* requireUser(request, config);
-      const params = urlOf(request).searchParams;
+      const params = requestUrl(request).searchParams;
       const sort = textParam(params, "sort") ?? "-playedAt";
       if (sort !== "playedAt" && sort !== "-playedAt") {
         return yield* Effect.fail(
@@ -127,8 +111,10 @@ export const updateScrobblingSettingsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireMutation(request, config);
-      const body = yield* Schema.decodeUnknownEffect(SettingsUpdate)(yield* readJson(request)).pipe(
+      const session = yield* requireUserSession(request, config);
+      const body = yield* Schema.decodeUnknownEffect(SettingsUpdate)(
+        yield* readJsonOrNull(request),
+      ).pipe(
         Effect.mapError(() =>
           httpError({ status: 422, code: "invalid_body", detail: "Invalid settings" }),
         ),
@@ -151,7 +137,7 @@ export const lastfmStartRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireMutation(request, config);
+      yield* requireUserSession(request, config);
       const result = yield* lastfmAuthorizeUrl({
         apiKey: config.lastfmApiKey,
         sharedSecret: config.lastfmSharedSecret,
@@ -168,9 +154,9 @@ export const lastfmFinishRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireMutation(request, config);
+      const session = yield* requireUserSession(request, config);
       const body = yield* Schema.decodeUnknownEffect(LastfmFinishRequest)(
-        yield* readJson(request),
+        yield* readJsonOrNull(request),
       ).pipe(
         Effect.mapError(() =>
           httpError({ status: 422, code: "invalid_body", detail: "Invalid Last.fm token" }),
@@ -195,7 +181,7 @@ export const lastfmDisconnectRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireMutation(request, config);
+      const session = yield* requireUserSession(request, config);
       yield* lastfmDisconnect(session.user.id);
       return HttpServerResponse.empty({ status: 204 });
     }),

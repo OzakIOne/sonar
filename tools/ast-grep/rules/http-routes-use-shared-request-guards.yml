@@ -1,0 +1,16 @@
+id: http-routes-use-shared-request-guards
+language: TypeScript
+message: Route modules parse the request with http/request.ts and check access with the composed guards in http/guards.ts (requireUserSession, requireOwnerSession, requireOwnerMutation).
+severity: error
+files:
+  - "apps/server-effect/src/http/**/*.ts"
+ignores:
+  - "apps/server-effect/src/http/guards.ts"
+  - "apps/server-effect/src/http/request.ts"
+  - "apps/server-effect/src/http/**/*.test.ts"
+  - "apps/server-effect/src/http/test/**"
+rule:
+  any:
+    - pattern: requireCsrf($$$ARGS)
+    - pattern: new URL($REQUEST.url, $$$BASE)
+    - pattern: Effect.result($REQUEST.json)

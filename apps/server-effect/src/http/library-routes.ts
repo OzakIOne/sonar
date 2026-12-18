@@ -7,13 +7,11 @@ import { exportLibrary } from "../library/export.ts";
 import { getTrackLyrics } from "../library/lyrics.ts";
 import { listSimilarTracks } from "../library/similar.ts";
 import { setTrackFavorite } from "../repositories/track-favorites.ts";
-import { requireCsrf, requireOwner, requireUser } from "./guards.ts";
 import { integerParam, limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
-
-const urlOf = (request: HttpServerRequest.HttpServerRequest): URL =>
-  new URL(request.url, "http://localhost");
+import { requireOwner, requireUser, requireUserSession } from "./guards.ts";
+import { requestUrl } from "./request.ts";
 
 const pathParam = (url: URL): string => url.pathname.slice(url.pathname.lastIndexOf("/") + 1);
 
@@ -53,7 +51,7 @@ export const listArtistsRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       yield* requireUser(request, config);
-      const params = urlOf(request).searchParams;
+      const params = requestUrl(request).searchParams;
       const q = textParam(params, "q");
       const sort = textParam(params, "sort");
       const limit = yield* limitParam(params);
@@ -72,7 +70,7 @@ export const getArtistRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       yield* requireUser(request, config);
-      const artist = yield* read.getArtist(pathParam(urlOf(request)));
+      const artist = yield* read.getArtist(pathParam(requestUrl(request)));
       return yield* HttpServerResponse.json(artist);
     }),
   ),
@@ -106,7 +104,7 @@ export const listAlbumsRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       yield* requireUser(request, config);
-      const params = urlOf(request).searchParams;
+      const params = requestUrl(request).searchParams;
       const q = textParam(params, "q");
       const artistId = textParam(params, "artistId");
       const releaseType = textParam(params, "releaseType");
@@ -136,7 +134,7 @@ export const getAlbumRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       const session = yield* requireUser(request, config);
-      const album = yield* read.getAlbum(pathParam(urlOf(request)), session.user.id);
+      const album = yield* read.getAlbum(pathParam(requestUrl(request)), session.user.id);
       return yield* HttpServerResponse.json(album);
     }),
   ),
@@ -150,7 +148,7 @@ export const listTracksRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       const session = yield* requireUser(request, config);
-      const params = urlOf(request).searchParams;
+      const params = requestUrl(request).searchParams;
       const q = textParam(params, "q");
       const albumId = textParam(params, "albumId");
       const artistId = textParam(params, "artistId");
@@ -181,7 +179,7 @@ export const getTrackRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       const session = yield* requireUser(request, config);
-      const track = yield* read.getTrack(pathParam(urlOf(request)), session.user.id);
+      const track = yield* read.getTrack(pathParam(requestUrl(request)), session.user.id);
       return yield* HttpServerResponse.json(track);
     }),
   ),
@@ -197,8 +195,7 @@ const trackFavoriteRoute = (method: "PUT" | "DELETE") =>
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
         const config = yield* ServerConfig;
-        const session = yield* requireUser(request, config);
-        yield* requireCsrf({ request, config, token: session.token });
+        const session = yield* requireUserSession(request, config);
         const { trackId } = yield* trackFavoritePath;
         const exists = yield* setTrackFavorite({
           userId: session.user.id,
@@ -223,7 +220,7 @@ const similarTracksRoute = HttpRouter.add(
       const config = yield* ServerConfig;
       const session = yield* requireUser(request, config);
       const { trackId } = yield* trackFavoritePath;
-      const params = urlOf(request).searchParams;
+      const params = requestUrl(request).searchParams;
       const rawLimit = yield* integerParam(params, "limit");
       const limit = rawLimit ?? 20;
       if (limit < 1 || limit > 50) {
@@ -276,7 +273,7 @@ export const searchRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       const session = yield* requireUser(request, config);
-      const params = urlOf(request).searchParams;
+      const params = requestUrl(request).searchParams;
       const q = textParam(params, "q");
       if (q === undefined) {
         return yield* Effect.fail(

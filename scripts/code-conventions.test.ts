@@ -7,7 +7,10 @@ import { describe, expect, test } from "vitest";
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const tracked = (pattern: string): ReadonlyArray<string> =>
-  execFileSync("git", ["ls-files", pattern], { cwd: repoRoot, encoding: "utf8" })
+  execFileSync("git", ["ls-files", pattern, ":(exclude)vendor"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  })
     .split("\n")
     .filter((file) => file.length > 0 && existsSync(join(repoRoot, file)));
 

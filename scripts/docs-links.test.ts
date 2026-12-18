@@ -28,7 +28,7 @@ const deadTargetsOf = ({ file, source }: Document): ReadonlyArray<string> =>
     .map((target) => `${file} -> ${target}`);
 
 const trackedMarkdown = (): ReadonlyArray<Document> =>
-  execFileSync("git", ["ls-files", "*.md"], { cwd: repoRoot, encoding: "utf8" })
+  execFileSync("git", ["ls-files", "*.md", ":(exclude)vendor"], { cwd: repoRoot, encoding: "utf8" })
     .split("\n")
     .filter((file) => file.length > 0)
     .map((file) => ({ file, source: readFileSync(resolve(repoRoot, file), "utf8") }));

@@ -2,7 +2,7 @@ import { NodeFileSystem, NodeHttpClient, NodeHttpPlatform } from "@effect/platfo
 import { Effect, Layer } from "effect";
 import { HttpRouter } from "effect/http";
 import { LoginLimiter } from "../auth/login-limiter.ts";
-import { ServerConfig, serverConfigLayer } from "../auth/server-config.ts";
+import { ServerConfig, serverConfigLayer, type ServerConfigShape } from "../auth/server-config.ts";
 import { databaseLayer } from "../db/database.ts";
 import { authRoutes } from "./auth-routes.ts";
 import { libraryRoutes } from "./library-routes.ts";
@@ -63,77 +63,60 @@ const requestPolicyLayer = HttpRouter.middleware(
 export interface AppOptions {
   readonly filename: string;
   readonly secret?: string;
-  readonly config?: Partial<import("../auth/server-config.ts").ServerConfigShape>;
+  readonly config?: Partial<ServerConfigShape>;
   readonly plugins?: PluginHostShape;
 }
 
-export const makeAppLayer = (_options: AppOptions) =>
-  Layer.merge(
-    Layer.merge(
-      Layer.merge(authRoutes, Layer.merge(libraryRoutes, followRoutes)),
-      Layer.merge(
-        Layer.merge(mediaRoutes, Layer.merge(videoRoutes, tagRoutes)),
-        Layer.merge(
-          Layer.merge(
-            Layer.merge(queryRoutes, Layer.merge(playlistRoutes, playlistFolderRoutes)),
-            acquisitionRoutes,
-          ),
-          Layer.merge(Layer.merge(scrobbleRoutes, importRoutes), pluginRoutes),
-        ),
-      ),
-    ),
-    Layer.merge(
-      Layer.merge(
-        Layer.merge(jobsRoutes, shareRoutes),
-        Layer.merge(
-          Layer.merge(playbackRoutes, Layer.merge(systemRoutes, mixRoutes)),
-          socialRoutes,
-        ),
-      ),
-      Layer.merge(
-        Layer.merge(subsonicSettingsRoutes, subsonicRoutes),
-        Layer.merge(requestPolicyLayer, corsLayer),
-      ),
-    ),
-  );
+const appLayer = Layer.mergeAll(
+  authRoutes,
+  libraryRoutes,
+  followRoutes,
+  mediaRoutes,
+  videoRoutes,
+  tagRoutes,
+  queryRoutes,
+  playlistRoutes,
+  playlistFolderRoutes,
+  acquisitionRoutes,
+  scrobbleRoutes,
+  importRoutes,
+  pluginRoutes,
+  jobsRoutes,
+  shareRoutes,
+  playbackRoutes,
+  systemRoutes,
+  mixRoutes,
+  socialRoutes,
+  subsonicSettingsRoutes,
+  subsonicRoutes,
+  requestPolicyLayer,
+  corsLayer,
+);
 
 export const appServicesLayer = (options: AppOptions) => {
   const database = databaseLayer({ filename: options.filename });
-  return Layer.merge(
-    Layer.merge(
-      Layer.merge(
-        database,
-        Layer.merge(SocialRooms.layer, TasteBlends.layer).pipe(Layer.provide(database)),
-      ),
-      serverConfigLayer({
-        ...options.config,
-        databasePath: options.filename,
-        ...(options.secret === undefined ? {} : { secret: options.secret }),
-      }),
-    ),
-    Layer.merge(
-      Layer.merge(
-        Layer.merge(
-          Layer.merge(NodeHttpPlatform.layer, NodeFileSystem.layer),
-          NodeHttpClient.layerNodeHttp,
-        ),
-        Layer.merge(
-          Layer.succeed(PluginHost, options.plugins ?? emptyPluginHost()),
-          Layer.merge(LoginLimiter.layer, SubsonicNowPlaying.layer),
-        ),
-      ),
-      backgroundRuntimeLayer({
-        filename: options.filename,
-        ...(options.secret === undefined ? {} : { secret: options.secret }),
-        ...(options.config === undefined ? {} : { config: options.config }),
-      }),
-    ),
+  const secretOption = options.secret === undefined ? {} : { secret: options.secret };
+  return Layer.mergeAll(
+    database,
+    Layer.merge(SocialRooms.layer, TasteBlends.layer).pipe(Layer.provide(database)),
+    serverConfigLayer({ ...options.config, databasePath: options.filename, ...secretOption }),
+    NodeHttpPlatform.layer,
+    NodeFileSystem.layer,
+    NodeHttpClient.layerNodeHttp,
+    Layer.succeed(PluginHost, options.plugins ?? emptyPluginHost()),
+    LoginLimiter.layer,
+    SubsonicNowPlaying.layer,
+    backgroundRuntimeLayer({
+      filename: options.filename,
+      ...secretOption,
+      ...(options.config === undefined ? {} : { config: options.config }),
+    }),
   );
 };
 
 export const withAppServices = (options: AppOptions) => {
   const services = appServicesLayer(options);
-  return makeAppLayer(options).pipe(HttpRouter.provideRequest(services), Layer.provide(services));
+  return appLayer.pipe(HttpRouter.provideRequest(services), Layer.provide(services));
 };
 
 export const createWebHandler = (options: AppOptions) =>

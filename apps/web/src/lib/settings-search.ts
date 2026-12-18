@@ -15,6 +15,7 @@ export type SettingsItemId =
   | "scrobbling.status"
   | "scrobbling.listenbrainz"
   | "scrobbling.lastfm"
+  | "library.paths"
   | "library.imports"
   | "library.offline"
   | "library.export"
@@ -282,6 +283,22 @@ export const SETTINGS_SEARCH_ENTRIES: ReadonlyArray<SettingsSearchEntry> = [
     keywords: ["scrobbling", "scrobble", "last.fm", "lastfm", "connecter", "deconnecter"],
   },
   {
+    id: "library.paths",
+    ownerOnly: true,
+    keywords: [
+      "bibliotheque",
+      "library",
+      "dossiers",
+      "folders",
+      "chemins",
+      "paths",
+      "inbox",
+      "disque",
+      "disk",
+      "telechargement",
+    ],
+  },
+  {
     id: "library.imports",
     ownerOnly: true,
     keywords: ["bibliotheque", "library", "imports", "import", "youtube music", "ytm", "playlists"],
@@ -358,7 +375,9 @@ export const visibleSettingsItems = (
   return matched;
 };
 
-export const hasAnySetting = (
+type SettingsSection = "account" | "playback" | "scrobbling" | "library";
+
+export const hasSettingInSection = (
   visible: ReadonlySet<SettingsItemId>,
-  ids: ReadonlyArray<SettingsItemId>,
-): boolean => ids.some((id) => visible.has(id));
+  section: SettingsSection,
+): boolean => [...visible].some((id) => id === section || id.startsWith(`${section}.`));

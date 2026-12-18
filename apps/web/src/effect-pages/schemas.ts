@@ -49,6 +49,7 @@ export {
   LastfmStart,
   LidarrFollowSync,
   LibraryExport,
+  LibraryPaths,
   LibraryStats,
   ListOf,
   ListeningSummary,

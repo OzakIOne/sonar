@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   SETTINGS_SEARCH_ENTRIES,
-  hasAnySetting,
+  hasSettingInSection,
   normalizeSettingsQuery,
   visibleSettingsItems,
 } from "./settings-search.ts";
@@ -32,9 +32,10 @@ describe("settings-search", () => {
     expect([...visibleSettingsItems("mot de passe feishin", owner)]).toEqual(["account.subsonic"]);
 
     const volumeMatches = visibleSettingsItems("volume", owner);
-    expect(hasAnySetting(volumeMatches, ["playback.volumeBoost", "playback.normalization"])).toBe(
-      true,
-    );
+    expect(hasSettingInSection(volumeMatches, "playback")).toBe(true);
+    expect(hasSettingInSection(volumeMatches, "library")).toBe(false);
+    expect([...visibleSettingsItems("disque", owner)]).toEqual(["library.paths"]);
+    expect(visibleSettingsItems("disque", { owner: false }).size).toBe(0);
     expect(volumeMatches.has("about.version")).toBe(false);
   });
 
@@ -43,8 +44,13 @@ describe("settings-search", () => {
     expect(visibleSettingsItems("famille", owner).has("family.accounts")).toBe(true);
     expect(visibleSettingsItems("famille", member).size).toBe(0);
     const all = visibleSettingsItems("", member);
-    expect(all.size).toBe(SETTINGS_SEARCH_ENTRIES.length - 3);
-    for (const id of ["family.accounts", "library.imports", "library.export"] as const) {
+    expect(all.size).toBe(SETTINGS_SEARCH_ENTRIES.length - 4);
+    for (const id of [
+      "family.accounts",
+      "library.paths",
+      "library.imports",
+      "library.export",
+    ] as const) {
       expect(all.has(id)).toBe(false);
     }
     expect(all.has("library.offline")).toBe(true);

@@ -11,7 +11,7 @@ import { importsRoute, loginRoute, offlineRoute, pluginsRoute } from "../app-rou
 import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { session, signOut } from "../lib/session.ts";
-import { hasAnySetting, visibleSettingsItems } from "../lib/settings-search.ts";
+import { hasSettingInSection, visibleSettingsItems } from "../lib/settings-search.ts";
 import { showToast } from "../lib/toast.ts";
 import { LoadError, PageHead, SkeletonRows, SvgIcon, ToggleSwitch, ui } from "./page-kit.ts";
 import { PluginSlot } from "./plugin-slots.ts";
@@ -20,6 +20,7 @@ import { SettingsAppearance } from "./settings-appearance.ts";
 import { SettingsAutoplay } from "./settings-autoplay.ts";
 import { SettingsEqualizer } from "./settings-equalizer.ts";
 import { SettingsFamily } from "./settings-family.ts";
+import { SettingsLibraryPaths } from "./settings-library-paths.ts";
 import { SettingsNormalization } from "./settings-normalization.ts";
 import { SettingsNotifications } from "./settings-notifications.ts";
 import { SettingsPreload } from "./settings-preload.ts";
@@ -533,7 +534,7 @@ export const SettingsPage = component(() =>
             ),
         }),
         Show({
-          when: () => hasAnySetting(visible(), ["account", "account.subsonic"]),
+          when: () => hasSettingInSection(visible(), "account"),
           children: () =>
             h.div(
               { class: `settings-section ${styles.section}` },
@@ -621,18 +622,7 @@ export const SettingsPage = component(() =>
             ),
         }),
         Show({
-          when: () =>
-            hasAnySetting(visible(), [
-              "playback.autoplay",
-              "playback.sleepTimer",
-              "playback.notifications",
-              "playback.volumeBoost",
-              "playback.normalization",
-              "playback.equalizer",
-              "playback.transitions",
-              "playback.preload",
-              "playback.shortcuts",
-            ]),
+          when: () => hasSettingInSection(visible(), "playback"),
           children: () =>
             h.div(
               { class: `settings-section ${styles.section}` },
@@ -676,12 +666,7 @@ export const SettingsPage = component(() =>
             ),
         }),
         Show({
-          when: () =>
-            hasAnySetting(visible(), [
-              "scrobbling.status",
-              "scrobbling.listenbrainz",
-              "scrobbling.lastfm",
-            ]),
+          when: () => hasSettingInSection(visible(), "scrobbling"),
           children: () =>
             h.div(
               { class: `settings-section ${styles.section}` },
@@ -879,14 +864,17 @@ export const SettingsPage = component(() =>
             ),
         }),
         Show({
-          when: () =>
-            hasAnySetting(visible(), ["library.imports", "library.offline", "library.export"]),
+          when: () => hasSettingInSection(visible(), "library"),
           children: () =>
             h.div(
               { class: `settings-section ${styles.section}` },
               h.h2({ class: ui.sectionTitle }, t("settings.library")),
               h.div(
                 { class: `panel ${ui.card} ${ui.stack}` },
+                Show({
+                  when: () => visible().has("library.paths"),
+                  children: () => SettingsLibraryPaths(),
+                }),
                 Show({
                   when: () => visible().has("library.imports"),
                   children: () =>

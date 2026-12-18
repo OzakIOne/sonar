@@ -7,10 +7,10 @@ import { Query } from "sigil/query";
 import { component, For, Show } from "sigil/render";
 import { computed, untrack, watch } from "sigil/signal";
 import { css } from "../design.ts";
-import { api } from "../lib/client.ts";
 import { showToast } from "../lib/toast.ts";
 import { LoadError, SkeletonRows, ui } from "./page-kit.ts";
-import { ApiFailure, decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
+import { sonarKeys } from "./queries.ts";
+import { clampInteger, failureDetail, pluginActionClient } from "./plugin-action.ts";
 
 const t = createTranslator("fr");
 
@@ -232,45 +232,7 @@ const outcomeStatusLabel = (status: string): string => {
   return status;
 };
 
-const clampInt = (options: {
-  readonly raw: string;
-  readonly fallback: number;
-  readonly minimum: number;
-  readonly maximum: number;
-}): number => {
-  const value = Number.parseInt(options.raw, 10);
-  if (!Number.isFinite(value)) return options.fallback;
-  return Math.max(options.minimum, Math.min(options.maximum, value));
-};
-
-const detailOf = (error: ApiFailure): string =>
-  error.detail.length > 0 ? error.detail : error.code;
-
-const PluginFailure = Schema.Struct({ error: Schema.String });
-
-const callStreamrip = (action: string, input: Schema.Json = {}) =>
-  fetchFailure(() => api.plugins.action({ pluginId: "streamrip", action, input }));
-
-const callStreamripDecoded = <Decoded extends Schema.Top>(options: {
-  readonly schema: Decoded;
-  readonly action: string;
-  readonly input?: Schema.Json;
-}) =>
-  callStreamrip(options.action, options.input ?? {}).pipe(
-    Effect.flatMap((response) =>
-      decodeInto(options.schema)(response.result).pipe(
-        Effect.catch((decodeError) =>
-          Option.match(Schema.decodeUnknownOption(PluginFailure)(response.result), {
-            onNone: () => Effect.fail(decodeError),
-            onSome: (failure) =>
-              Effect.fail(
-                new ApiFailure({ code: "plugin_error", detail: failure.error, status: 200 }),
-              ),
-          }),
-        ),
-      ),
-    ),
-  );
+const callStreamripDecoded = pluginActionClient("streamrip");
 
 const StreamripConfigSchema = Schema.Struct({
   downloadsFolder: Schema.String,
@@ -445,7 +407,7 @@ const downloadTask = valueMachine({
       }).pipe(
         Effect.catch((error) =>
           showToast({
-            message: t("streamrip.download.failed", { detail: detailOf(error) }),
+            message: t("streamrip.download.failed", { detail: failureDetail(error) }),
             tone: "danger",
           }).pipe(Effect.as(null)),
         ),
@@ -620,7 +582,7 @@ const saveConfigTask = valueMachine({
       }).pipe(
         Effect.catch((error) =>
           showToast({
-            message: t("streamrip.config.failed", { detail: detailOf(error) }),
+            message: t("streamrip.config.failed", { detail: failureDetail(error) }),
             tone: "danger",
           }).pipe(Effect.asVoid),
         ),
@@ -763,7 +725,7 @@ const loginTask = valueMachine({
       }).pipe(
         Effect.catch((error) =>
           showToast({
-            message: t("streamrip.login.failed", { detail: detailOf(error) }),
+            message: t("streamrip.login.failed", { detail: failureDetail(error) }),
             tone: "danger",
           }).pipe(Effect.as({ saved: false })),
         ),
@@ -821,7 +783,7 @@ const repairTask = valueMachine({
       }).pipe(
         Effect.catch((error) =>
           showToast({
-            message: t("streamrip.database.repairFailed", { detail: detailOf(error) }),
+            message: t("streamrip.database.repairFailed", { detail: failureDetail(error) }),
             tone: "danger",
           }).pipe(Effect.asVoid),
         ),
@@ -960,7 +922,7 @@ export const StreamripPanel = component(() =>
         callStreamripDecoded({ schema: SourcesResponse, action: "sources" }).pipe(
           Effect.match({
             onSuccess: (result) => sources.send.Loaded({ result }),
-            onFailure: (error) => sources.send.Failed({ message: detailOf(error) }),
+            onFailure: (error) => sources.send.Failed({ message: failureDetail(error) }),
           }),
         ),
       );
@@ -1042,13 +1004,13 @@ export const StreamripPanel = component(() =>
           fallbackSource: lastfmFallback,
         },
         concurrency: value.concurrency,
-        maxConnections: clampInt({
+        maxConnections: clampInteger({
           raw: String(value.maxConnections),
           fallback: base.maxConnections,
           minimum: 1,
           maximum: 64,
         }),
-        requestsPerMinute: clampInt({
+        requestsPerMinute: clampInteger({
           raw: String(value.requestsPerMinute),
           fallback: base.requestsPerMinute,
           minimum: 1,
@@ -1335,7 +1297,7 @@ export const StreamripPanel = component(() =>
               value: () => String(value().maxConnections),
               onInput: (event) =>
                 configForm.send.UpdatedMaxConnections({
-                  value: clampInt({
+                  value: clampInteger({
                     raw: event.currentTarget.value,
                     fallback: value().maxConnections,
                     minimum: 1,
@@ -1359,7 +1321,7 @@ export const StreamripPanel = component(() =>
               value: () => String(value().requestsPerMinute),
               onInput: (event) =>
                 configForm.send.UpdatedRequestsPerMinute({
-                  value: clampInt({
+                  value: clampInteger({
                     raw: event.currentTarget.value,
                     fallback: value().requestsPerMinute,
                     minimum: 1,

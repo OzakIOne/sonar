@@ -7,10 +7,10 @@ import { Query } from "sigil/query";
 import { component, For, Show } from "sigil/render";
 import { computed, onCleanup, watch } from "sigil/signal";
 import { css } from "../design.ts";
-import { api } from "../lib/client.ts";
 import { showToast } from "../lib/toast.ts";
 import { LoadError, SkeletonRows, ui } from "./page-kit.ts";
-import { ApiFailure, decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
+import { sonarKeys } from "./queries.ts";
+import { clampInteger, failureDetail, pluginActionClient } from "./plugin-action.ts";
 
 const t = createTranslator("fr");
 
@@ -160,34 +160,7 @@ const DoctorResponse = Schema.Struct({
   ready: Schema.Boolean,
 });
 
-const PluginFailure = Schema.Struct({
-  error: Schema.String,
-  code: Schema.optionalKey(Schema.String),
-});
-
-const callYtDlp = (action: string, input: Schema.Json = {}) =>
-  fetchFailure(() => api.plugins.action({ pluginId: "yt-dlp", action, input }));
-
-const callYtDlpDecoded = <Decoded extends Schema.Top>(options: {
-  readonly schema: Decoded;
-  readonly action: string;
-  readonly input?: Schema.Json;
-}) =>
-  callYtDlp(options.action, options.input ?? {}).pipe(
-    Effect.flatMap((response) => {
-      const failure = Option.getOrNull(Schema.decodeUnknownOption(PluginFailure)(response.result));
-      if (failure !== null) {
-        return Effect.fail(
-          new ApiFailure({
-            code: failure.code ?? "plugin_error",
-            detail: failure.error,
-            status: 200,
-          }),
-        );
-      }
-      return decodeInto(options.schema)(response.result);
-    }),
-  );
+const callYtDlpDecoded = pluginActionClient("yt-dlp");
 
 const ConfigQuery = Query.make({
   name: "plugins/YtDlpConfig",
@@ -306,9 +279,6 @@ const downloadFormMachine = valueMachine({
   },
 });
 
-const detailOf = (error: ApiFailure): string =>
-  error.detail.length > 0 ? error.detail : error.code;
-
 const downloadTask = valueMachine({
   name: "ytdlp-download",
   schema: Schema.Null,
@@ -326,7 +296,7 @@ const downloadTask = valueMachine({
       }).pipe(
         Effect.catch((error) =>
           showToast({
-            message: t("ytdlp.download.failed", { detail: detailOf(error) }),
+            message: t("ytdlp.download.failed", { detail: failureDetail(error) }),
             tone: "danger",
           }).pipe(Effect.asVoid),
         ),
@@ -367,7 +337,7 @@ const saveConfigTask = valueMachine({
       }).pipe(
         Effect.catch((error) =>
           showToast({
-            message: t("ytdlp.config.failed", { detail: detailOf(error) }),
+            message: t("ytdlp.config.failed", { detail: failureDetail(error) }),
             tone: "danger",
           }).pipe(Effect.as(null)),
         ),
@@ -401,7 +371,7 @@ const cancelTask = valueMachine({
       }).pipe(
         Effect.catch((error) =>
           showToast({
-            message: t("ytdlp.jobs.cancelFailed", { detail: detailOf(error) }),
+            message: t("ytdlp.jobs.cancelFailed", { detail: failureDetail(error) }),
             tone: "danger",
           }).pipe(Effect.asVoid),
         ),
@@ -430,17 +400,6 @@ const doctorMachine = valueMachine({
     Failed: (state, { message }) => ({ ...state, loading: false, error: message }),
   },
 });
-
-const clampInt = (options: {
-  readonly raw: string;
-  readonly fallback: number;
-  readonly minimum: number;
-  readonly maximum: number;
-}): number => {
-  const value = Number.parseInt(options.raw, 10);
-  if (!Number.isFinite(value)) return options.fallback;
-  return Math.max(options.minimum, Math.min(options.maximum, value));
-};
 
 const formatLabels: Readonly<Record<(typeof AUDIO_FORMATS)[number], MessageKey>> = {
   best: "ytdlp.format.best",
@@ -565,13 +524,13 @@ export const YtDlpPanel = component(() =>
         playlist: value.playlist,
         embedMetadata: value.embedMetadata,
         embedThumbnail: value.embedThumbnail,
-        concurrency: clampInt({
+        concurrency: clampInteger({
           raw: String(value.concurrency),
           fallback: 1,
           minimum: 1,
           maximum: 8,
         }),
-        retries: clampInt({
+        retries: clampInteger({
           raw: String(value.retries),
           fallback: 0,
           minimum: 0,
@@ -589,7 +548,7 @@ export const YtDlpPanel = component(() =>
         callYtDlpDecoded({ schema: DoctorResponse, action: "doctor" }).pipe(
           Effect.match({
             onSuccess: (result) => doctor.send.Loaded({ result }),
-            onFailure: (error) => doctor.send.Failed({ message: detailOf(error) }),
+            onFailure: (error) => doctor.send.Failed({ message: failureDetail(error) }),
           }),
         ),
       );
@@ -722,7 +681,7 @@ export const YtDlpPanel = component(() =>
               value: () => String(value().concurrency),
               onInput: (event) =>
                 configForm.send.UpdatedConcurrency({
-                  value: clampInt({
+                  value: clampInteger({
                     raw: event.currentTarget.value,
                     fallback: value().concurrency,
                     minimum: 1,
@@ -743,7 +702,7 @@ export const YtDlpPanel = component(() =>
               value: () => String(value().retries),
               onInput: (event) =>
                 configForm.send.UpdatedRetries({
-                  value: clampInt({
+                  value: clampInteger({
                     raw: event.currentTarget.value,
                     fallback: value().retries,
                     minimum: 0,

@@ -8,7 +8,7 @@ Ma musique est sur deux disques, `F:\Musique` et `G:\Musique`. Dans **Réglages 
 
 ## Décisions
 
-- **Route** `GET /api/v1/library/paths` (propriétaire) : `{ inboxDir, libraryDir, folders: [{ path, available }], pinned: { inboxDir, libraryDir, folders } }`. `available` vaut `true` si le dossier existe et se lit.
+- **Route** `GET /api/v1/library/paths` (propriétaire) : `{ inboxDir, libraryDir, folders: [{ path, available, missingTracks }], pinned: { inboxDir, libraryDir, folders } }`. `available` vaut `true` si le dossier existe et se lit ; `missingTracks` compte ses pistes `missing`. `GET /library/stats` expose `missingTracks`, le total des pistes masquées, à tout compte connecté.
 - **Route** `PUT /api/v1/library/paths` (propriétaire, CSRF) : corps `{ inboxDir?, libraryDir?, folders? }`. Un champ absent est laissé tel quel. Réponse : le même objet que `GET`. Ne lance pas de scan ; le client propose « Scanner maintenant ».
 - **Validation** : chemin absolu ; `inboxDir` et `libraryDir` sont créés au besoin ; chaque dossier doit exister et être un dossier ; aucun chemin ne peut en contenir un autre ni être égal à un autre (inbox, arbre géré, dossiers). Doublons retirés, au plus 32 dossiers.
 - **Stockage** : table `server_settings`, clés `inbox_dir`, `library_dir`, `library_folders` (tableau JSON). Migration `16_server_settings` réversible.
@@ -23,7 +23,7 @@ Ma musique est sur deux disques, `F:\Musique` et `G:\Musique`. Dans **Réglages 
 - Chevauchement : `422 path_overlap`.
 - Champ verrouillé par l'environnement : `409 path_pinned`.
 - Non-propriétaire : `403`.
-- Web : un dossier indisponible porte « Indisponible » ; un champ verrouillé porte « Fixé par l'environnement ».
+- Web : un dossier indisponible porte « Indisponible · N pistes masquées » ; l'accueil affiche « N pistes masquées : … un disque est sans doute débranché » tant que `missingTracks > 0` ; un champ verrouillé porte « Fixé par l'environnement ».
 
 ## Hors périmètre
 

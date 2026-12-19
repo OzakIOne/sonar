@@ -17,6 +17,7 @@ import {
   updateLibraryPaths,
 } from "./library-paths.ts";
 import { isInside } from "./paths.ts";
+import { libraryStats } from "./read.ts";
 import { scanLibrary } from "./scan.ts";
 
 const base = join(tmpdir(), `sonar-library-paths-${randomUUID()}`);
@@ -120,12 +121,16 @@ describe("library folders", () => {
         const availability = yield* folderAvailability([paths.diskF, paths.diskG]);
         const unplugged = yield* scanLibrary();
         const afterUnplug = yield* tracks;
+        const reported = yield* folderAvailability([paths.diskF, paths.diskG]);
+        const hidden = (yield* libraryStats("nobody")).missingTracks;
         yield* Effect.promise(() => rename(join(paths.root, "away"), join(paths.root, "disk-g")));
         const replugged = yield* scanLibrary();
         return {
           indexed,
           managed,
           availability,
+          reported,
+          hidden,
           unplugged: unplugged.missing,
           afterUnplug: afterUnplug.map((track) => [track.title, track.missing]),
           restored: replugged.restored,
@@ -140,9 +145,14 @@ describe("library folders", () => {
     ]);
     expect(result.managed).toEqual([]);
     expect(result.availability).toEqual([
-      { path: paths.diskF, available: true },
-      { path: paths.diskG, available: false },
+      { path: paths.diskF, available: true, missingTracks: 0 },
+      { path: paths.diskG, available: false, missingTracks: 0 },
     ]);
+    expect(result.reported).toEqual([
+      { path: paths.diskF, available: true, missingTracks: 0 },
+      { path: paths.diskG, available: false, missingTracks: 1 },
+    ]);
+    expect(result.hidden).toBe(1);
     expect(result.unplugged).toBe(1);
     expect(result.afterUnplug).toEqual([
       ["Effe", 0],

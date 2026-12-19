@@ -334,6 +334,18 @@ export interface LoudnessCandidate {
   readonly path: string;
 }
 
+export const countMissingTracksBetween = (input: {
+  readonly from: string;
+  readonly before: string;
+}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ total: number }>`
+      SELECT COUNT(*) AS total FROM tracks
+      WHERE missing = 1 AND path >= ${input.from} AND path < ${input.before}`;
+    return rows[0]?.total ?? 0;
+  });
+
 export const countTracksWithoutLoudness = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql<{ total: number }>`

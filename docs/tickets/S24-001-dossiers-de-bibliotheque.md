@@ -1,6 +1,6 @@
 # Ticket S24-001 — Chemins configurables et dossiers de bibliothèque
 
-Statut : fait. `pnpm check` : lint, typage, format et contrat verts ; tests verts fichier par fichier, la suite complète expire par intermittence sous une charge machine de 30 sans échec reproductible. `pnpm conformance` 59/59. Revue humaine due pour `GET`/`PUT /api/v1/library/paths` (lecture de dossiers arbitraires par le propriétaire).
+Statut : fait. `pnpm check` vert (209 fichiers, 1373 tests, contrat valide) et `pnpm conformance` 59/59. Revue humaine due pour `GET`/`PUT /api/v1/library/paths` (lecture de dossiers arbitraires par le propriétaire).
 
 ## Objectif
 

@@ -5391,12 +5391,16 @@ components:
     LibraryFolder:
       type: object
       additionalProperties: false
-      required: [path, available]
+      required: [path, available, missingTracks]
       properties:
         path: { type: string }
         available:
           type: boolean
           description: Whether the folder exists and can be read right now.
+        missingTracks:
+          type: integer
+          minimum: 0
+          description: Tracks under this folder hidden because their file was not found at the last scan.
     LibraryPathsUpdate:
       type: object
       additionalProperties: false
@@ -5434,9 +5438,16 @@ components:
         views: { type: array, items: { type: object } }
     LibraryStats:
       type: object
-      required: [tracks, albums, artists, tags, playlists, totalBytes, totalDurationMs, lastScanAt]
+      required:
+        [tracks, missingTracks, albums, artists, tags, playlists, totalBytes, totalDurationMs, lastScanAt]
       properties:
         tracks: { type: integer, minimum: 0 }
+        missingTracks:
+          type: integer
+          minimum: 0
+          description: >
+            Tracks hidden from every list because their file was not found at the last scan,
+            typically on a disconnected disk. They come back once a scan finds the file again.
         albums: { type: integer, minimum: 0 }
         artists: { type: integer, minimum: 0 }
         tags: { type: integer, minimum: 0 }

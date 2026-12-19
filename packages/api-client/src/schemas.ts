@@ -680,6 +680,7 @@ export const Me = Schema.Struct({
 
 export const LibraryStats = Schema.Struct({
   tracks: Schema.Number,
+  missingTracks: Schema.Number,
   albums: Schema.Number,
   artists: Schema.Number,
   tags: Schema.Number,
@@ -693,7 +694,13 @@ export const LibraryPaths = Schema.Struct({
   inboxDir: Schema.String,
   libraryDir: Schema.String,
   folders: Schema.mutable(
-    Schema.Array(Schema.Struct({ path: Schema.String, available: Schema.Boolean })),
+    Schema.Array(
+      Schema.Struct({
+        path: Schema.String,
+        available: Schema.Boolean,
+        missingTracks: Schema.Number,
+      }),
+    ),
   ),
   pinned: Schema.Struct({
     inboxDir: Schema.Boolean,

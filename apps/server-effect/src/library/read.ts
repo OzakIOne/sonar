@@ -594,6 +594,7 @@ export const libraryStats = Effect.fn("Library.stats")(function* (userId: string
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql<{
     tracks: number;
+    missing_tracks: number;
     bytes: number;
     duration: number;
     albums: number;
@@ -604,6 +605,7 @@ export const libraryStats = Effect.fn("Library.stats")(function* (userId: string
   }>`
     SELECT
       (SELECT COUNT(*) FROM tracks WHERE missing = 0) AS tracks,
+      (SELECT COUNT(*) FROM tracks WHERE missing = 1) AS missing_tracks,
       (SELECT COALESCE(SUM(size_bytes), 0) FROM tracks WHERE missing = 0) AS bytes,
       (SELECT COALESCE(SUM(duration_ms), 0) FROM tracks WHERE missing = 0) AS duration,
       (SELECT COUNT(*) FROM albums) AS albums,
@@ -615,6 +617,7 @@ export const libraryStats = Effect.fn("Library.stats")(function* (userId: string
   const row = rows[0];
   return {
     tracks: row?.tracks ?? 0,
+    missingTracks: row?.missing_tracks ?? 0,
     albums: row?.albums ?? 0,
     artists: row?.artists ?? 0,
     tags: row?.tags ?? 0,

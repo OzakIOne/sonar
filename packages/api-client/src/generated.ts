@@ -2935,6 +2935,8 @@ export interface components {
             path: string;
             /** @description Whether the folder exists and can be read right now. */
             available: boolean;
+            /** @description Tracks under this folder hidden because their file was not found at the last scan. */
+            missingTracks: number;
         };
         LibraryPathsUpdate: {
             inboxDir?: string;
@@ -2963,6 +2965,8 @@ export interface components {
         };
         LibraryStats: {
             tracks: number;
+            /** @description Tracks hidden from every list because their file was not found at the last scan, typically on a disconnected disk. They come back once a scan finds the file again. */
+            missingTracks: number;
             albums: number;
             artists: number;
             tags: number;

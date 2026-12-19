@@ -38,8 +38,8 @@ const editable: typeof LibraryPaths.Type = {
   inboxDir: "/srv/sonar/inbox",
   libraryDir: "/srv/sonar/library",
   folders: [
-    { path: "/mnt/f/Musique", available: true },
-    { path: "/mnt/g/Musique", available: false },
+    { path: "/mnt/f/Musique", available: true, missingTracks: 0 },
+    { path: "/mnt/g/Musique", available: false, missingTracks: 12 },
   ],
   pinned: { inboxDir: false, libraryDir: false, folders: false },
 };
@@ -57,7 +57,11 @@ test("settings-library-paths: lists folders, flags absent disks and saves edits"
         });
 
         yield* scene.expect(text("/mnt/f/Musique")).toBeVisible;
-        yield* scene.expect(text(t("settings.libraryPaths.unavailable"))).toBeVisible;
+        yield* scene.expect(
+          text(
+            `${t("settings.libraryPaths.unavailable")} · ${t("settings.libraryPaths.hiddenMany", { count: "12" })}`,
+          ),
+        ).toBeVisible;
         yield* scene.expect(text(t("settings.libraryPaths.pinned"))).toBeAbsent;
 
         yield* scene.click(

@@ -66,6 +66,19 @@ const draftOf = (current: Current): Draft => ({
   newFolder: "",
 });
 
+const hiddenTracks = (count: number) =>
+  count === 1
+    ? t("settings.libraryPaths.hiddenOne")
+    : t("settings.libraryPaths.hiddenMany", { count: String(count) });
+
+const folderStatus = (folder: Current["folders"][number]): string | undefined => {
+  const parts = [
+    folder.available ? undefined : t("settings.libraryPaths.unavailable"),
+    folder.missingTracks > 0 ? hiddenTracks(folder.missingTracks) : undefined,
+  ].filter((part) => part !== undefined);
+  return parts.length === 0 ? undefined : parts.join(" · ");
+};
+
 const pathsMachine = Machine.make({
   name: "settings-library-paths",
   state: PathsState,
@@ -130,8 +143,8 @@ export const SettingsLibraryPaths = component(() =>
       });
       const edit = (change: Partial<Draft>) =>
         machine.send.Edit({ draft: { ...draft(), ...change } });
-      const availability = new Map(
-        current.folders.map((folder) => [folder.path, folder.available]),
+      const statuses = new Map(
+        current.folders.map((folder) => [folder.path, folderStatus(folder)]),
       );
       const addFolder = () => {
         const folder = draft().newFolder.trim();
@@ -191,8 +204,8 @@ export const SettingsLibraryPaths = component(() =>
                 h.li(
                   { class: styles.folder },
                   h.span({ class: styles.path }, folder),
-                  availability.get(folder) === false
-                    ? h.span({ class: styles.badge }, t("settings.libraryPaths.unavailable"))
+                  statuses.get(folder)
+                    ? h.span({ class: styles.badge }, statuses.get(folder))
                     : null,
                   current.pinned.folders
                     ? null

@@ -3,6 +3,10 @@ import { defineCatalog } from "../define-catalog.ts";
 export const homeCatalog = defineCatalog({
   fr: {
     "home.title": "Accueil",
+    "home.missingOne":
+      "1 piste masquée : son fichier est introuvable, un disque est sans doute débranché. Rebranche-le puis relance un scan.",
+    "home.missingMany":
+      "{count} pistes masquées : leurs fichiers sont introuvables, un disque est sans doute débranché. Rebranche-le puis relance un scan.",
     "home.seeAll": "Tout voir",
     "home.moods": "Tes ambiances",
     "home.replay": "Réécouter",
@@ -24,6 +28,10 @@ export const homeCatalog = defineCatalog({
   },
   en: {
     "home.title": "Home",
+    "home.missingOne":
+      "1 track hidden: its file cannot be found, a disk is probably disconnected. Plug it back in, then run a scan.",
+    "home.missingMany":
+      "{count} tracks hidden: their files cannot be found, a disk is probably disconnected. Plug it back in, then run a scan.",
     "home.seeAll": "See all",
     "home.moods": "Your moods",
     "home.replay": "Play again",

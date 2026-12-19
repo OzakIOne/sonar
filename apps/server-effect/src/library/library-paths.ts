@@ -1,6 +1,7 @@
-import { isAbsolute, resolve } from "node:path";
+import { isAbsolute, resolve, sep } from "node:path";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { ServerConfig } from "../auth/server-config.ts";
+import { countMissingTracksBetween } from "../repositories/library.ts";
 import * as settings from "../repositories/server-settings.ts";
 import { isInside } from "./paths.ts";
 
@@ -52,7 +53,15 @@ export const folderAvailability = Effect.fn("LibraryPaths.folderAvailability")(f
 ) {
   return yield* Effect.forEach(
     folders,
-    (path) => Effect.map(isDirectory(path), (available) => ({ path, available })),
+    (path) =>
+      Effect.all({
+        path: Effect.succeed(path),
+        available: isDirectory(path),
+        missingTracks: countMissingTracksBetween({
+          from: `${path}${sep}`,
+          before: `${path}${String.fromCharCode(sep.charCodeAt(0) + 1)}`,
+        }),
+      }),
     { concurrency: 8 },
   );
 });

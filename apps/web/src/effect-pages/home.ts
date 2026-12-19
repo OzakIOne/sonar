@@ -36,6 +36,7 @@ import { Toasts, showToast } from "../lib/toast.ts";
 import { AlbumTile, ArtistTile } from "./album-tile.ts";
 import { CoverArt } from "./cover-art.ts";
 import { EmptyState, LinkButton, LoadError, PageHead, PlayIcon, ui } from "./page-kit.ts";
+import { MissingTracksNotice } from "./missing-tracks-notice.ts";
 import { playAlbum } from "./play-album.ts";
 import { PluginSlot } from "./plugin-slots.ts";
 import {
@@ -465,6 +466,10 @@ export const HomePage = component(() =>
       const res = artists();
       return AsyncResult.isSuccess(res) ? res.value.items : [];
     });
+    const missingTracks = computed(() => {
+      const s = stats();
+      return AsyncResult.isSuccess(s) ? s.value.missingTracks : 0;
+    });
     const metaText = computed(() => {
       const s = stats();
       return AsyncResult.isSuccess(s) ? statsMeta(s.value) : "";
@@ -490,6 +495,7 @@ export const HomePage = component(() =>
         title: t("home.title"),
         meta: metaText,
       }),
+      MissingTracksNotice({ count: missingTracks }),
       Show({
         when: signedOut,
         fallback: Show({

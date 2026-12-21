@@ -7,7 +7,7 @@ L'app web monte le panneau `@sigil/devtools` en développement uniquement. Il in
 - `apps/web/src/main.ts` : `DevtoolsPanel.layer` dans les Layers de l'application, derrière `import.meta.env.DEV`. Le build de production ne le charge pas.
 - `EventLog.layer()` alimente le journal et `Replay.layer` fournit le time travel ; `sigil/log`, `sigil/replay` et `sigil/router` restent les sources lues par le panneau.
 
-`VITE_SONAR_DEVTOOLS=off` retire le panneau. `playwright.config.ts` le pose pour les E2E afin que l'overlay ne recouvre pas les actions d'en-tête de page.
+Le panneau est monté mais caché par défaut : l'inspecteur et le journal tournent, rien ne s'affiche. `localStorage.setItem("sonar.devtools", "visible")` puis un rechargement l'affiche, `localStorage.removeItem("sonar.devtools")` le recache. `VITE_SONAR_DEVTOOLS=off` retire le panneau. `playwright.config.ts` le pose pour les E2E afin que l'overlay ne recouvre pas les actions d'en-tête de page.
 
 ## Utilisation
 

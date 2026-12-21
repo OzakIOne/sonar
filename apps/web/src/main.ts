@@ -26,6 +26,12 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
 
 const devtoolsEnabled = import.meta.env.DEV && import.meta.env["VITE_SONAR_DEVTOOLS"] !== "off";
 
+if (devtoolsEnabled && localStorage.getItem("sonar.devtools") !== "visible") {
+  const hideDevtools = document.createElement("style");
+  hideDevtools.textContent = "sigil-devtools { display: none !important; }";
+  document.head.append(hideDevtools);
+}
+
 const App = Layer.effectDiscard(render(RouterView(), container)).pipe(
   Layer.provide(makeAppRouterLayer()),
   Layer.provide(

@@ -5,6 +5,7 @@ import { Event, Machine, State, useMachine } from "sigil/machine";
 import { Query } from "sigil/query";
 import { component } from "sigil/render";
 import { api } from "../lib/client.ts";
+import { buttonStyles } from "./player-controls.ts";
 import { ApiFailure, fetchFailure, sonarKeys } from "./queries.ts";
 
 const t = createTranslator("fr");
@@ -100,7 +101,7 @@ export const FavoriteButton = component((props: FavoriteButtonProps) =>
     return h.button(
       {
         type: "button",
-        class: ["player-btn", () => shown() && "active"],
+        class: [`player-btn ${buttonStyles.base}`, () => shown() && "active"],
         "aria-label": label,
         "aria-pressed": () => (shown() ? "true" : "false"),
         "aria-busy": () => (busy() ? "true" : undefined),

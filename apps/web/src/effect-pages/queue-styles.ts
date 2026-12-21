@@ -1,22 +1,34 @@
 import { css } from "../design.ts";
 
+const mono = {
+  fontFamily: "mono",
+  fontSize: "xs",
+  color: "fgMuted",
+  flexShrink: 0,
+} as const;
+
 export const queueStyles = {
+  page: css.class({
+    display: "grid",
+    gap: "6",
+    maxWidth: "content",
+    width: "full",
+    marginInline: "auto",
+  }),
   section: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "3",
+    display: "grid",
+    gap: "2",
   }),
   sectionTitle: css.class({
     margin: "0",
-    fontSize: "sm",
+    fontSize: "xs",
     fontWeight: "semibold",
     color: "fgMuted",
     textTransform: "uppercase",
-    letterSpacing: "0.04em",
+    letterSpacing: "0.06em",
   }),
   list: css.class({
-    display: "flex",
-    flexDirection: "column",
+    display: "grid",
     gap: "1",
   }),
   row: css.class({
@@ -33,9 +45,23 @@ export const queueStyles = {
     _hover: { backgroundColor: "surface2" },
     _current: { borderColor: "accentMuted", backgroundColor: "accentSoft" },
     _selected: { borderColor: "accentMuted", backgroundColor: "accentSoft" },
+    '&[draggable="true"]': { cursor: "grab" },
+    "&[data-moving]": { opacity: 0.45, cursor: "grabbing" },
+    '&[data-drop-position="before"]': { boxShadow: "inset 0 2px 0 0 var(--accent)" },
+    '&[data-drop-position="after"]': { boxShadow: "inset 0 -2px 0 0 var(--accent)" },
+    "&:focus-visible": {
+      outline: "2px solid",
+      outlineColor: "focusRing",
+      outlineOffset: "-2px",
+    },
+    "& .queue-status": { flex: "none", gap: "1.5" },
+    "& .queue-play-next": { flex: "none" },
+    compact: { flexWrap: "wrap", rowGap: "1" },
   }),
   rowHistory: css.class({
-    opacity: 0.7,
+    opacity: 0.72,
+    "&:focus-within": { opacity: 1 },
+    "&:hover": { opacity: { hoverFine: 1 } },
   }),
   rowDragging: css.class({
     opacity: 0.55,
@@ -70,8 +96,10 @@ export const queueStyles = {
     padding: "0",
     textAlign: "left",
     cursor: "pointer",
+    coarse: { display: "inline-flex", alignItems: "center", minHeight: "controlLg" },
   }),
   rowTitle: css.class({
+    display: "block",
     fontSize: "sm",
     fontWeight: "medium",
     color: "fg",
@@ -79,6 +107,7 @@ export const queueStyles = {
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
     maxWidth: "full",
+    ".queue-row--current &": { color: "accent", fontWeight: "semibold" },
   }),
   rowArtists: css.class({
     fontSize: "xs",
@@ -88,11 +117,12 @@ export const queueStyles = {
     whiteSpace: "nowrap",
     maxWidth: "full",
   }),
-  mono: css.class({
-    fontFamily: "mono",
-    fontSize: "xs",
-    color: "fgMuted",
-    flexShrink: 0,
+  mono: css.class(mono),
+  index: css.class(mono, {
+    width: "24px",
+    flex: "none",
+    textAlign: "right",
+    compact: { display: "none" },
   }),
   actions: css.class({
     display: "flex",
@@ -101,6 +131,7 @@ export const queueStyles = {
     gap: "1",
     flexShrink: 0,
     minWidth: "190px",
+    compact: { width: "100%", justifyContent: "flex-end", paddingLeft: "52px" },
   }),
   toggleActive: css.class({
     borderColor: "accent",

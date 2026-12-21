@@ -1,32 +1,22 @@
 import { createTranslator } from "@sonar/i18n";
-import { Effect, FiberSet, Schema, Stream } from "effect";
+import { Effect, FiberSet, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { h } from "sigil/dom";
-import { useMachine, valueMachine } from "sigil/machine";
-import { For, Show, component } from "sigil/render";
+import { useMachine } from "sigil/machine";
+import { Show, component } from "sigil/render";
 import { type Accessor, computed, fromStream, onCleanup, watch } from "sigil/signal";
-import { albumRoute, artistRoute, queueRoute, roomRoute } from "../app-route.ts";
+import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
-import type { CompactTrack } from "../lib/compact-track.ts";
-import { countLabel, formatDuration, formatTotalDuration } from "../lib/format.ts";
 import {
   cycleRate,
   cycleRepeat,
-  jumpTo,
   next,
   player,
-  previous,
-  removeAt,
   retry,
-  seekBy,
-  seekTo,
   setVolume,
   toggleMute,
   togglePlay,
   toggleShuffle,
-  type PlaybackStatus,
-  type PlayerState,
-  type RepeatMode,
 } from "../lib/player.ts";
 import {
   PlayerShortcutAction,
@@ -38,191 +28,37 @@ import {
 } from "../lib/player-shortcuts.ts";
 import { audibleRoomOf, roomPlayback } from "../lib/room-playback.ts";
 import { hasInteractiveFocus, hasOpenDialog } from "../lib/shortcuts.ts";
-import { CoverArt } from "./cover-art.ts";
+import { makeState } from "../lib/state.ts";
+import { Toasts } from "../lib/toast.ts";
 import { FavoriteButton, TrackFavoriteQuery } from "./favorite-button.ts";
 import { HandoffPanel } from "./handoff-panel.ts";
 import { LyricsPanel } from "./lyrics-panel.ts";
 import { SvgIcon, ui } from "./page-kit.ts";
-import { makeState } from "../lib/state.ts";
-import { Toasts } from "../lib/toast.ts";
-import { fetchFailure } from "./queries.ts";
+import { type PanelName, playerBarUiMachine } from "./player-bar-machine.ts";
+import {
+  AddToPlaylistButton,
+  buttonStyles,
+  dividerStyle,
+  type PlayerBarContext,
+  queueCountBadge,
+  RateButton,
+  Transport,
+  VolumeGroup,
+} from "./player-controls.ts";
 import { ShortcutHelp } from "./player-help.ts";
+import { devicesIcon, helpIcon, lyricsIcon, queueIcon } from "./player-icons.ts";
+import { MiniPlayer, NowPlaying } from "./player-now.ts";
+import { panelHead, panelStyles } from "./player-panel.ts";
+import { QueuePanel } from "./player-queue-panel.ts";
+import { NowPlayingSheet } from "./player-sheet.ts";
+import { fraction, readPlayer, restartOrPrevious, statusLabel } from "./player-snapshot.ts";
+import { Timeline } from "./player-timeline.ts";
 import { PlaylistPicker } from "./playlist-picker.ts";
-import { PluginSlot } from "./plugin-slots.ts";
+import { fetchFailure } from "./queries.ts";
 
 const t = createTranslator("fr");
 
 const VolumeStep = 0.05;
-const SkipSeconds = 10;
-const UpNextLimit = 12;
-
-const playIcon = ["M8 5v14l11-7z"];
-const pauseIcon = ["M7 4h3v16H7zM14 4h3v16h-3z"];
-const previousIcon = ["M19 20 9 12l10-8v16z", "M5 19V5"];
-const nextIcon = ["m5 4 10 8-10 8V4z", "M19 5v14"];
-const shuffleIcon = ["M16 3h5v5", "M4 20 21 3", "M21 16v5h-5", "m15 15 6 6", "m4 4 5 5"];
-const repeatIcon = [
-  "m17 2 4 4-4 4",
-  "M3 11v-1a4 4 0 0 1 4-4h14",
-  "m7 22-4-4 4-4",
-  "M21 13v1a4 4 0 0 1-4 4H3",
-];
-const volumeLowIcon = ["M11 5 6 9H2v6h4l5 4V5z", "M15.5 9.5a4 4 0 0 1 0 5"];
-const volumeHighIcon = [
-  "M11 5 6 9H2v6h4l5 4V5z",
-  "M15.5 9.5a4 4 0 0 1 0 5",
-  "M18.5 6.5a8 8 0 0 1 0 11",
-];
-const muteIcon = ["M11 5 6 9H2v6h4l5 4V5z", "m22 9-6 6", "m16 9 6 6"];
-const queueIcon = ["M8 6h13M8 12h13M8 18h13", "M3 6h.01M3 12h.01M3 18h.01"];
-const lyricsIcon = ["M4 6h16", "M4 12h12", "M4 18h8", "M19 14v5a2 2 0 1 1-2-2h2"];
-const devicesIcon = [
-  "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z",
-  "M8 20h8",
-  "M12 15v5",
-];
-const rewindIcon = ["M11 19 3 12l8-7v14z", "M21 19l-8-7 8-7v14z"];
-const forwardIcon = ["m13 5 8 7-8 7V5z", "M3 5l8 7-8 7V5z"];
-const helpIcon = [
-  "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z",
-  "M9.1 9a3 3 0 1 1 4.2 2.7c-.8.4-1.3 1.2-1.3 2.1v.2",
-  "M12 17h.01",
-];
-const closeIcon = ["m18 6-12 12", "m6 6 12 12"];
-const addToPlaylistIcon = ["M3 6h12", "M3 12h12", "M3 18h7", "M18 13v8", "M14 17h8"];
-const chevronDownIcon = ["m6 9 6 6 6-6"];
-const errorIcon = ["M12 8v5", "M12 16h.01", "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"];
-
-interface ArtistLink {
-  readonly id: string;
-  readonly name: string;
-}
-
-interface NowPlayingTrack {
-  readonly trackId: string;
-  readonly title: string;
-  readonly artists: ReadonlyArray<ArtistLink>;
-  readonly albumId: string | null;
-  readonly albumTitle: string | null;
-  readonly coverId: string | null;
-  readonly durationMs: number;
-}
-
-interface UpNext {
-  readonly position: number;
-  readonly trackId: string;
-  readonly title: string;
-  readonly artists: string;
-  readonly durationMs: number;
-}
-
-interface PlayerSnapshot {
-  readonly track: NowPlayingTrack | null;
-  readonly playing: boolean;
-  readonly status: PlaybackStatus;
-  readonly offlineFailover: PlayerState["offlineFailover"];
-  readonly position: number;
-  readonly buffered: number;
-  readonly volume: number;
-  readonly volumeBoost: boolean;
-  readonly muted: boolean;
-  readonly rate: number;
-  readonly shuffle: boolean;
-  readonly repeat: RepeatMode;
-  readonly upNext: ReadonlyArray<UpNext>;
-  readonly queueLength: number;
-  readonly currentIndex: number;
-  readonly queueRemainingMs: number;
-  readonly nextTitle: string | null;
-}
-
-const nowPlayingOf = (track: CompactTrack | null): NowPlayingTrack | null =>
-  track === null
-    ? null
-    : {
-        trackId: track.id,
-        title: track.title,
-        artists: track.artists.map((artist) => ({ id: artist.id, name: artist.name })),
-        albumId: track.albumId.length > 0 ? track.albumId : null,
-        albumTitle: track.albumTitle ?? null,
-        coverId: track.coverId,
-        durationMs: track.durationMs,
-      };
-
-const upNextOf = (state: PlayerState): ReadonlyArray<UpNext> =>
-  state.order.slice(state.cursor + 1, state.cursor + 1 + UpNextLimit).flatMap((position) => {
-    const track = state.queue[position];
-    if (track === undefined) return [];
-    return [
-      {
-        position,
-        trackId: track.id,
-        title: track.title,
-        artists: track.artists.map((artist) => artist.name).join(" · "),
-        durationMs: track.durationMs,
-      },
-    ];
-  });
-
-const readPlayer = (state: PlayerState): PlayerSnapshot => {
-  const track = state.queue[state.order[state.cursor] ?? -1] ?? null;
-  return {
-    track: nowPlayingOf(track),
-    playing: state.playing,
-    status: state.status,
-    offlineFailover: state.offlineFailover,
-    position: state.position,
-    buffered: state.buffered,
-    volume: state.volume,
-    volumeBoost: state.volumeBoost,
-    muted: state.muted,
-    rate: state.rate,
-    shuffle: state.shuffle,
-    repeat: state.repeat,
-    upNext: upNextOf(state),
-    queueLength: state.queue.length,
-    currentIndex: state.cursor >= 0 ? state.cursor + 1 : 0,
-    queueRemainingMs: state.order
-      .slice(state.cursor + 1)
-      .reduce((total, position) => total + (state.queue[position]?.durationMs ?? 0), 0),
-    nextTitle: state.queue[state.order[state.cursor + 1] ?? -1]?.title ?? null,
-  };
-};
-
-const fraction = (value: number, total: number): number => {
-  if (!Number.isFinite(value) || !Number.isFinite(total) || total <= 0) return 0;
-  return Math.min(1, Math.max(0, value / total));
-};
-
-const restartOrPrevious = (): void => {
-  if (player.position() > 3) seekTo(0);
-  else if (!previous()) seekTo(0);
-};
-
-const volumeIconOf = (muted: boolean, volume: number): ReadonlyArray<string> =>
-  muted || volume === 0 ? muteIcon : volume < 0.5 ? volumeLowIcon : volumeHighIcon;
-
-const repeatLabel = (mode: RepeatMode): string => {
-  switch (mode) {
-    case "one":
-      return t("player.repeatOne");
-    case "all":
-      return t("player.repeatAll");
-    case "off":
-      return t("player.repeatOff");
-  }
-};
-
-const rateNumber = (rate: number): string =>
-  Number.isInteger(rate) ? String(rate) : String(rate).replace(".", ",");
-
-const rateLabel = (rate: number): string => `${rateNumber(rate)}×`;
-
-const statusLabel = (status: PlaybackStatus, playing: boolean): string => {
-  if (status === "error") return t("player.failed");
-  if (status === "loading") return t("player.buffering");
-  return playing ? t("player.pause") : t("player.play");
-};
 
 const isEditableTarget = (target: EventTarget | null): boolean => {
   if (!(target instanceof HTMLElement)) return false;
@@ -230,64 +66,66 @@ const isEditableTarget = (target: EventTarget | null): boolean => {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 };
 
-const PanelKind = Schema.Literals(["none", "queue", "lyrics", "devices", "help"]);
-const PanelVia = Schema.Literals(["pointer", "keyboard"]);
-
-const PlayerBarUiState = Schema.Struct({
-  scrub: Schema.NullOr(Schema.Number),
-  showRemaining: Schema.Boolean,
-  panel: PanelKind,
-  panelVia: PanelVia,
-  sheetOpen: Schema.Boolean,
-  playlistPicker: Schema.NullOr(Schema.Struct({ trackId: Schema.String, title: Schema.String })),
-});
-
-const playerBarUiMachine = valueMachine({
-  name: "player-bar",
-  schema: PlayerBarUiState,
-  initial: () => ({
-    scrub: null,
-    showRemaining: false,
-    panel: "none" as const,
-    panelVia: "pointer" as const,
-    sheetOpen: false,
-    playlistPicker: null,
+const barStyles = {
+  bar: css.class({
+    position: "relative",
+    zIndex: "var(--z-player)",
+    display: "grid",
+    gridTemplateColumns: "minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr)",
+    alignItems: "center",
+    gap: "4",
+    minHeight: "var(--player-height)",
+    padding: "6px 16px",
+    background: "surface2",
+    borderTopWidth: "1px",
+    borderTopStyle: "solid",
+    borderTopColor: "border",
+    mobile: {
+      display: "block",
+      minHeight: "var(--player-height)",
+      height: "var(--player-height)",
+      padding: "0",
+    },
   }),
-  events: {
-    TogglePanel: { panel: PanelKind, via: PanelVia },
-    ClosePanel: {},
-    ToggleRemaining: {},
-    SetScrub: { seconds: Schema.NullOr(Schema.Number) },
-    OpenSheet: {},
-    CloseSheet: {},
-    OpenPlaylistPicker: { trackId: Schema.String, title: Schema.String },
-    ClosePlaylistPicker: {},
-    ResetOnStop: {},
-  },
-  on: {
-    TogglePanel: (state, { panel, via }) => ({
-      ...state,
-      panel: state.panel === panel ? "none" : panel,
-      panelVia: via,
-    }),
-    ClosePanel: (state) => ({ ...state, panel: "none" }),
-    ToggleRemaining: (state) => ({ ...state, showRemaining: !state.showRemaining }),
-    SetScrub: (state, { seconds }) => ({ ...state, scrub: seconds }),
-    OpenSheet: (state) => ({ ...state, sheetOpen: true, panel: "none" }),
-    CloseSheet: (state) => ({ ...state, sheetOpen: false }),
-    OpenPlaylistPicker: (state, { trackId, title }) => ({
-      ...state,
-      playlistPicker: { trackId, title },
-    }),
-    ClosePlaylistPicker: (state) => ({ ...state, playlistPicker: null }),
-    ResetOnStop: (state) => ({
-      ...state,
-      scrub: null,
-      sheetOpen: false,
-      playlistPicker: null,
-    }),
-  },
-});
+  center: css.class({
+    display: "grid",
+    gap: "0.5",
+    justifyItems: "center",
+    minWidth: "0",
+    mobile: { display: "none" },
+  }),
+  side: css.class({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: "1",
+    minWidth: "0",
+    mobile: { display: "none" },
+  }),
+  idle: css.class({
+    position: "fixed",
+    right: "16px",
+    bottom: "16px",
+    zIndex: "var(--z-player, 30)",
+  }),
+  offline: css.class({
+    position: "absolute",
+    left: "0",
+    right: "0",
+    bottom: "100%",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "3",
+    padding: "8px 16px",
+    background: "surface2",
+    borderTopWidth: "1px",
+    borderTopStyle: "solid",
+    borderTopColor: "border",
+    color: "fg",
+    fontSize: "sm",
+  }),
+};
 
 interface PlayerFavoriteUiState {
   readonly saving: ReadonlyArray<string>;
@@ -492,28 +330,39 @@ export const PlayerBar = component((props: PlayerBarProps) =>
     const ariaShortcut = (action: PlayerShortcutAction) =>
       shortcutAria(playerChord(shortcuts(), action));
 
+    const panelToggle = (input: {
+      readonly panel: PanelName;
+      readonly icon: ReadonlyArray<string>;
+      readonly label: string | Accessor<string>;
+      readonly className: string;
+      readonly shortcut?: PlayerShortcutAction | undefined;
+      readonly badge?: Accessor<number> | undefined;
+    }) =>
+      h.button(
+        {
+          type: "button",
+          class: [input.className, () => uiState.value().panel === input.panel && `active`],
+          "aria-expanded": () => (uiState.value().panel === input.panel ? "true" : "false"),
+          "aria-label": input.label,
+          "aria-keyshortcuts": () =>
+            input.shortcut === undefined ? undefined : ariaShortcut(input.shortcut),
+          title: input.label,
+          onClick: () => uiState.send.TogglePanel({ panel: input.panel, via: "pointer" }),
+        },
+        SvgIcon(input.icon),
+        input.badge === undefined ? null : queueCountBadge(input.badge),
+      );
+
     const helpDialog = (floating: boolean) =>
       h.div(
         {
-          class: `player-panel player-panel--help`,
-          style: floating ? { position: "fixed", bottom: "var(--space-3)" } : {},
+          class: `player-panel player-panel--help ${panelStyles.help}`,
+          style: floating ? { position: "fixed", bottom: "12px" } : {},
           role: "dialog",
           "aria-label": t("player.shortcutsTitle"),
           "data-via": () => uiState.value().panelVia,
         },
-        h.div(
-          { class: `player-panel-head` },
-          h.span(t("player.shortcutsTitle")),
-          h.button(
-            {
-              type: "button",
-              class: `player-panel-close`,
-              "aria-label": t("player.closePanel"),
-              onClick: () => uiState.send.ClosePanel(),
-            },
-            SvgIcon(closeIcon),
-          ),
-        ),
+        panelHead({ title: t("player.shortcutsTitle"), onClose: () => uiState.send.ClosePanel() }),
         () => ShortcutHelp(shortcuts()),
       );
 
@@ -522,28 +371,17 @@ export const PlayerBar = component((props: PlayerBarProps) =>
     return () => {
       if (!hasTrack()) {
         return h.div(
-          { class: `player-idle` },
-          h.button(
-            {
-              type: "button",
-              class: [
-                `player-btn player-idle-devices`,
-                () => uiState.value().panel === "devices" && `active`,
-              ],
-              "aria-expanded": () => (uiState.value().panel === "devices" ? "true" : "false"),
-              "aria-label": t("player.devices"),
-              title: t("player.devices"),
-              onClick: () => uiState.send.TogglePanel({ panel: "devices", via: "pointer" }),
-            },
-            SvgIcon(devicesIcon),
-          ),
+          { class: `player-idle ${barStyles.idle}` },
+          panelToggle({
+            panel: "devices",
+            icon: devicesIcon,
+            label: t("player.devices"),
+            className: `player-btn player-idle-devices ${buttonStyles.idleDevices}`,
+          }),
           Show({
             when: () => uiState.value().panel === "devices",
             children: () =>
-              HandoffPanel({
-                canPublish: false,
-                onClose: () => uiState.send.ClosePanel(),
-              }),
+              HandoffPanel({ canPublish: false, onClose: () => uiState.send.ClosePanel() }),
           }),
           Show({
             when: () => uiState.value().panel === "help",
@@ -556,12 +394,15 @@ export const PlayerBar = component((props: PlayerBarProps) =>
       const duration = computed(() => Math.max(track()?.durationMs ?? 1000, 1000) / 1000);
       const shown = computed(() => uiState.value().scrub ?? snap().position);
       const played = computed(() => fraction(shown(), duration()));
-      const effectiveVolume = computed(() => (snap().muted ? 0 : snap().volume));
-      const hasNext = computed(() => snap().nextTitle !== null || snap().repeat !== "off");
-      const nextLabel = computed(() => {
-        const title = snap().nextTitle;
-        return title === null ? t("player.next") : t("player.nextUp", { title });
-      });
+      const context: PlayerBarContext = {
+        snap,
+        ui: uiState,
+        ariaShortcut,
+        track,
+        duration,
+        shown,
+        played,
+      };
       const queueLabel = computed(() => {
         const current = snap();
         return current.currentIndex > 0
@@ -572,275 +413,17 @@ export const PlayerBar = component((props: PlayerBarProps) =>
           : t("player.queue", { count: current.queueLength });
       });
 
-      const playButton = (extra: string | false) => () =>
-        snap().status === "error"
-          ? h.button(
-              {
-                type: "button",
-                class: [`player-btn player-btn--play player-btn--error`, extra],
-                "aria-label": t("player.retry"),
-                title: t("player.retry"),
-                onClick: () => {
-                  retry();
-                },
-              },
-              SvgIcon(errorIcon),
-            )
-          : h.button(
-              {
-                type: "button",
-                class: [
-                  `player-btn player-btn--play`,
-                  () => snap().status === "loading" && "loading",
-                  extra,
-                ],
-                "aria-label": () => (snap().playing ? t("player.pause") : t("player.play")),
-                title: () => (snap().playing ? t("player.pause") : t("player.play")),
-                "aria-keyshortcuts": () => ariaShortcut("space"),
-                onClick: () => {
-                  togglePlay();
-                },
-              },
-              () => SvgIcon(snap().playing ? pauseIcon : playIcon),
-            );
-
-      const nextButton = (extra: string | false) =>
-        h.button(
-          {
-            type: "button",
-            class: [`player-btn player-btn--step`, extra],
-            "aria-disabled": () => (hasNext() ? "false" : "true"),
-            "aria-label": nextLabel,
-            "aria-keyshortcuts": () => ariaShortcut("next"),
-            title: nextLabel,
-            onClick: () => {
-              next();
-            },
-          },
-          SvgIcon(nextIcon),
-        );
-
-      const makeTransport = () =>
-        h.div(
-          { class: `player-transport` },
-          h.button(
-            {
-              type: "button",
-              class: [`player-btn player-btn--mode`, () => snap().shuffle && `active`],
-              "aria-pressed": () => (snap().shuffle ? "true" : "false"),
-              "aria-label": t("player.shuffle"),
-              "aria-keyshortcuts": () => ariaShortcut("shuffle"),
-              title: t("player.shuffle"),
-              onClick: () => {
-                toggleShuffle();
-              },
-            },
-            SvgIcon(shuffleIcon),
-          ),
-          h.button(
-            {
-              type: "button",
-              class: `player-btn player-btn--step`,
-              "aria-label": t("player.previous"),
-              "aria-keyshortcuts": () => ariaShortcut("previous"),
-              title: t("player.previous"),
-              onClick: () => {
-                restartOrPrevious();
-              },
-            },
-            SvgIcon(previousIcon),
-          ),
-          h.button(
-            {
-              type: "button",
-              class: `player-btn player-btn--skip`,
-              "aria-label": t("player.seekBack"),
-              title: t("player.seekBack"),
-              onClick: () => {
-                seekBy(-SkipSeconds);
-              },
-            },
-            SvgIcon(rewindIcon),
-          ),
-          playButton(false),
-          h.button(
-            {
-              type: "button",
-              class: `player-btn player-btn--skip`,
-              "aria-label": t("player.seekForward"),
-              title: t("player.seekForward"),
-              onClick: () => {
-                seekBy(SkipSeconds);
-              },
-            },
-            SvgIcon(forwardIcon),
-          ),
-          nextButton(false),
-          h.button(
-            {
-              type: "button",
-              class: [`player-btn player-btn--mode`, () => snap().repeat !== "off" && `active`],
-              "aria-pressed": () => (snap().repeat !== "off" ? "true" : "false"),
-              "aria-label": () => repeatLabel(snap().repeat),
-              "aria-keyshortcuts": () => ariaShortcut("repeat"),
-              title: () => repeatLabel(snap().repeat),
-              onClick: () => {
-                cycleRepeat();
-              },
-            },
-            SvgIcon(repeatIcon),
-            () =>
-              snap().repeat === "one"
-                ? h.span({ class: "player-badge", "aria-hidden": "true" }, "1")
-                : null,
-          ),
-        );
-
-      const makeTimeline = () =>
-        h.div(
-          { class: `player-timeline` },
-          h.span({ class: `player-time` }, () => formatDuration(shown())),
-          h.div(
-            { class: `player-seek-bar` },
-            h.div(
-              { class: "player-seek-track", "aria-hidden": "true" },
-              h.div({
-                class: "player-seek-buffer",
-                style: () => ({
-                  transform: `scaleX(${fraction(snap().buffered, duration())})`,
-                }),
-              }),
-              h.div({
-                class: "player-seek-played",
-                style: () => ({ transform: `scaleX(${played()})` }),
-              }),
-            ),
-            h.div(
-              {
-                class: "player-seek-rail",
-                "aria-hidden": "true",
-                style: () => ({ transform: `translateX(${played() * 100}%)` }),
-              },
-              h.div({ class: "player-seek-thumb" }),
-            ),
-            h.input({
-              class: "player-range player-range--overlay",
-              type: "range",
-              min: "0",
-              max: () => String(Math.round(duration())),
-              step: "1",
-              "data-swipe-ignore": "",
-              "aria-label": t("player.seek"),
-              "aria-valuetext": () => `${formatDuration(shown())} / ${formatDuration(duration())}`,
-              value: () => String(Math.min(Math.round(shown()), Math.round(duration()))),
-              onInput: (event) => {
-                uiState.send.SetScrub({ seconds: Number(event.currentTarget.value) });
-              },
-              onChange: (event) => {
-                const seconds = Number(event.currentTarget.value);
-                uiState.send.SetScrub({ seconds: null });
-                seekTo(seconds);
-              },
-            }),
-          ),
-          h.button(
-            {
-              type: "button",
-              class: `player-time player-time--duration`,
-              "aria-label": () =>
-                uiState.value().showRemaining ? t("player.elapsed") : t("player.remaining"),
-              title: () =>
-                uiState.value().showRemaining ? t("player.elapsed") : t("player.remaining"),
-              onClick: () => uiState.send.ToggleRemaining(),
-            },
-            () =>
-              uiState.value().showRemaining
-                ? `-${formatDuration(Math.max(0, duration() - shown()))}`
-                : formatDuration(duration()),
-          ),
-        );
-
-      const makeRateButton = () =>
-        h.button(
-          {
-            type: "button",
-            class: [`player-btn player-btn--rate`, () => snap().rate !== 1 && `active`],
-            "aria-label": () => t("player.rateValue", { value: rateNumber(snap().rate) }),
-            "aria-keyshortcuts": () => ariaShortcut("rate"),
-            title: t("player.rate"),
-            onClick: () => {
-              cycleRate();
-            },
-          },
-          () => rateLabel(snap().rate),
-        );
-
-      const makeVolumeGroup = () =>
-        h.div(
-          { class: `player-volume-group` },
-          h.button(
-            {
-              type: "button",
-              class: [`player-btn`, () => snap().muted && `active`],
-              "aria-pressed": () => (snap().muted ? "true" : "false"),
-              "aria-label": () => (snap().muted ? t("player.unmute") : t("player.mute")),
-              "aria-keyshortcuts": () => ariaShortcut("mute"),
-              title: () => (snap().muted ? t("player.unmute") : t("player.mute")),
-              onClick: () => {
-                toggleMute();
-              },
-            },
-            () => SvgIcon(volumeIconOf(snap().muted, snap().volume)),
-          ),
-          h.input({
-            class: "player-range player-volume",
-            type: "range",
-            min: "0",
-            max: () => (snap().volumeBoost ? "2" : "1"),
-            step: "0.01",
-            "aria-label": t("player.volume"),
-            "aria-keyshortcuts": () =>
-              [ariaShortcut("louder"), ariaShortcut("quieter")].filter(Boolean).join(" ") ||
-              undefined,
-            "aria-valuetext": () =>
-              t("player.volumeValue", { value: Math.round(effectiveVolume() * 100) }),
-            title: () => t("player.volumeValue", { value: Math.round(effectiveVolume() * 100) }),
-            value: () => String(effectiveVolume()),
-            onInput: (event) => {
-              setVolume(Number(event.currentTarget.value));
-            },
-          }),
-        );
-
-      const makeAddToPlaylistButton = () =>
-        h.button(
-          {
-            type: "button",
-            class: [`player-btn`, () => uiState.value().playlistPicker !== null && `active`],
-            "aria-haspopup": "dialog",
-            "aria-expanded": () => (uiState.value().playlistPicker !== null ? "true" : "false"),
-            "aria-label": t("track.menu.addToPlaylist"),
-            title: t("track.menu.addToPlaylist"),
-            onClick: () => {
-              const current = track();
-              if (current !== null) {
-                uiState.send.OpenPlaylistPicker({
-                  trackId: current.trackId,
-                  title: current.title,
-                });
-              }
-            },
-          },
-          SvgIcon(addToPlaylistIcon),
-        );
-
       return h.footer(
-        { class: `player` },
+        { class: `player ${barStyles.bar}` },
         () => {
           const failover = snap().offlineFailover;
           if (failover === "none") return null;
           return h.div(
-            { class: "player-offline-banner", role: "status", "aria-live": "polite" },
+            {
+              class: `player-offline-banner ${barStyles.offline}`,
+              role: "status",
+              "aria-live": "polite",
+            },
             h.span(
               failover === "paused" ? t("player.offline.paused") : t("player.offline.looping"),
             ),
@@ -877,378 +460,69 @@ export const PlayerBar = component((props: PlayerBarProps) =>
         () => {
           const active = track();
           if (active === null) return null;
-          const album =
-            active.albumId === null
-              ? null
-              : albumRoute.href({ params: { albumId: active.albumId } });
-          const albumClass = active.artists.length > 0 ? "player-album" : "player-artist";
-          const cover = CoverArt({
-            kind: "album",
-            id: active.albumId ?? active.trackId,
-            coverId: active.coverId,
-            title: active.albumTitle ?? active.title,
-            size: "sm",
-            priority: "eager",
+          return NowPlaying({
+            active,
+            roomId,
+            actions: [favoriteFor(active), AddToPlaylistButton(context)],
           });
-          return h.div(
-            { class: `player-now` },
-            album === null
-              ? h.span({ class: "player-cover" }, cover)
-              : h.a(
-                  {
-                    class: "player-cover",
-                    href: album,
-                    "aria-label": t("player.openAlbum", {
-                      title: active.albumTitle ?? active.title,
-                    }),
-                  },
-                  cover,
-                ),
-            h.div(
-              { class: `player-meta` },
-              album === null
-                ? h.span({ class: `player-title`, title: active.title }, active.title)
-                : h.a(
-                    {
-                      class: `player-title`,
-                      href: album,
-                      title: active.title,
-                    },
-                    active.title,
-                  ),
-              h.div(
-                { class: `player-byline` },
-                ...active.artists.flatMap((artist, index) => [
-                  index > 0 ? h.span({ class: "player-sep", "aria-hidden": "true" }, "·") : null,
-                  h.a(
-                    {
-                      class: "player-artist",
-                      href: artistRoute.href({ params: { artistId: artist.id } }),
-                      title: t("player.openArtist", { name: artist.name }),
-                    },
-                    artist.name,
-                  ),
-                ]),
-                active.albumTitle === null
-                  ? null
-                  : album === null
-                    ? h.span({ class: albumClass, title: active.albumTitle }, active.albumTitle)
-                    : h.a(
-                        {
-                          class: albumClass,
-                          href: album,
-                          title: t("player.openAlbum", { title: active.albumTitle }),
-                        },
-                        active.albumTitle,
-                      ),
-              ),
-              () => {
-                const activeRoom = roomId();
-                return activeRoom === null
-                  ? null
-                  : h.a(
-                      {
-                        class: "player-room-badge",
-                        href: roomRoute.href({ params: { roomId: activeRoom } }),
-                        title: t("room.playerBadgeHint"),
-                      },
-                      t("room.playerBadge"),
-                    );
-              },
-              PluginSlot({ slot: "player.badge" }),
-            ),
-            favoriteFor(active),
-            makeAddToPlaylistButton(),
-          );
         },
-        h.div({ class: `player-center` }, makeTransport(), makeTimeline()),
         h.div(
-          { class: `player-side` },
-          makeRateButton(),
-          h.button(
-            {
-              type: "button",
-              class: [`player-btn`, () => uiState.value().panel === "queue" && `active`],
-              "aria-expanded": () => (uiState.value().panel === "queue" ? "true" : "false"),
-              "aria-label": queueLabel,
-              "aria-keyshortcuts": () => ariaShortcut("queue"),
-              title: queueLabel,
-              onClick: () => uiState.send.TogglePanel({ panel: "queue", via: "pointer" }),
-            },
-            SvgIcon(queueIcon),
-            h.span({ class: "player-btn-badge", "aria-hidden": "true" }, () =>
-              String(snap().queueLength),
-            ),
-          ),
-          h.button(
-            {
-              type: "button",
-              class: [`player-btn`, () => uiState.value().panel === "lyrics" && `active`],
-              "aria-expanded": () => (uiState.value().panel === "lyrics" ? "true" : "false"),
-              "aria-label": t("player.lyrics"),
-              title: t("player.lyrics"),
-              onClick: () => uiState.send.TogglePanel({ panel: "lyrics", via: "pointer" }),
-            },
-            SvgIcon(lyricsIcon),
-          ),
-          h.button(
-            {
-              type: "button",
-              class: [`player-btn`, () => uiState.value().panel === "devices" && `active`],
-              "aria-expanded": () => (uiState.value().panel === "devices" ? "true" : "false"),
-              "aria-label": t("player.devices"),
-              title: t("player.devices"),
-              onClick: () => uiState.send.TogglePanel({ panel: "devices", via: "pointer" }),
-            },
-            SvgIcon(devicesIcon),
-          ),
-          h.button(
-            {
-              type: "button",
-              class: [
-                `player-btn player-btn--help`,
-                () => uiState.value().panel === "help" && `active`,
-              ],
-              "aria-expanded": () => (uiState.value().panel === "help" ? "true" : "false"),
-              "aria-label": t("player.shortcutsTitle"),
-              "aria-keyshortcuts": () => ariaShortcut("help"),
-              title: t("player.shortcutsTitle"),
-              onClick: () => uiState.send.TogglePanel({ panel: "help", via: "pointer" }),
-            },
-            SvgIcon(helpIcon),
-          ),
-          h.span({ class: "player-divider", "aria-hidden": "true" }),
-          makeVolumeGroup(),
+          { class: `player-center ${barStyles.center}` },
+          Transport(context),
+          Timeline(context),
+        ),
+        h.div(
+          { class: `player-side ${barStyles.side}` },
+          RateButton(context),
+          panelToggle({
+            panel: "queue",
+            icon: queueIcon,
+            label: queueLabel,
+            className: `player-btn ${buttonStyles.base}`,
+            shortcut: "queue",
+            badge: () => snap().queueLength,
+          }),
+          panelToggle({
+            panel: "lyrics",
+            icon: lyricsIcon,
+            label: t("player.lyrics"),
+            className: `player-btn ${buttonStyles.base}`,
+          }),
+          panelToggle({
+            panel: "devices",
+            icon: devicesIcon,
+            label: t("player.devices"),
+            className: `player-btn ${buttonStyles.base}`,
+          }),
+          panelToggle({
+            panel: "help",
+            icon: helpIcon,
+            label: t("player.shortcutsTitle"),
+            className: `player-btn player-btn--help ${buttonStyles.help}`,
+            shortcut: "help",
+          }),
+          h.span({ class: `player-divider ${dividerStyle}`, "aria-hidden": "true" }),
+          VolumeGroup(context),
         ),
         Show({
           when: () => track() !== null,
           children: () => {
             const active = track();
-            if (active === null) return null;
-            return h.div(
-              { class: "player-mini" },
-              h.div(
-                { class: "player-mini-progress", "aria-hidden": "true" },
-                h.div({
-                  class: "player-mini-progress-fill",
-                  style: () => ({ transform: `scaleX(${played()})` }),
-                }),
-              ),
-              h.button(
-                {
-                  type: "button",
-                  class: "player-mini-open",
-                  "aria-label": t("player.openNowPlaying", { title: active.title }),
-                  onClick: () => uiState.send.OpenSheet(),
-                },
-                CoverArt({
-                  kind: "album",
-                  id: active.albumId ?? active.trackId,
-                  coverId: active.coverId,
-                  title: active.albumTitle ?? active.title,
-                  size: "sm",
-                  priority: "eager",
-                }),
-                h.span(
-                  { class: "player-mini-meta" },
-                  h.span({ class: "player-mini-title" }, active.title),
-                  h.span(
-                    { class: "player-mini-artists" },
-                    active.artists.map((artist) => artist.name).join(" · "),
-                  ),
-                ),
-              ),
-              playButton("player-btn--mini"),
-              nextButton("player-btn--mini-next"),
-            );
+            return active === null ? null : MiniPlayer({ context, active });
           },
         }),
         Show({
           when: () => uiState.value().sheetOpen,
           children: () => {
             const active = track();
-            if (active === null) return null;
-            const album =
-              active.albumId === null
-                ? null
-                : albumRoute.href({ params: { albumId: active.albumId } });
-            return h.div(
-              { class: "player-sheet-dialog" },
-              h.div({
-                class: "player-sheet-backdrop",
-                onClick: () => uiState.send.CloseSheet(),
-              }),
-              h.div(
-                { class: "player-sheet-viewport" },
-                h.div(
-                  {
-                    class: "player-sheet",
-                    role: "dialog",
-                    "aria-label": t("player.nowPlaying"),
-                  },
-                  h.div({ class: "player-sheet-grabber", "aria-hidden": "true" }),
-                  h.div(
-                    { class: "player-sheet-head" },
-                    h.button(
-                      {
-                        type: "button",
-                        class: `player-btn`,
-                        "aria-label": t("player.closeNowPlaying"),
-                        onClick: () => uiState.send.CloseSheet(),
-                      },
-                      SvgIcon(chevronDownIcon),
-                    ),
-                    h.h2({ class: "player-sheet-title" }, t("player.nowPlaying")),
-                    h.a(
-                      {
-                        class: `player-btn`,
-                        href: queueRoute.href(),
-                        "aria-label": t("player.openQueue"),
-                        onClick: () => uiState.send.CloseSheet(),
-                      },
-                      SvgIcon(queueIcon),
-                    ),
-                  ),
-                  h.div(
-                    { class: "player-sheet-cover" },
-                    CoverArt({
-                      kind: "album",
-                      id: active.albumId ?? active.trackId,
-                      coverId: active.coverId,
-                      title: active.albumTitle ?? active.title,
-                      size: "lg",
-                      priority: "eager",
-                    }),
-                  ),
-                  h.div(
-                    { class: "player-sheet-meta" },
-                    album === null
-                      ? h.p({ class: "player-sheet-track" }, active.title)
-                      : h.a(
-                          {
-                            class: "player-sheet-track",
-                            href: album,
-                            onClick: () => uiState.send.CloseSheet(),
-                          },
-                          active.title,
-                        ),
-                    h.p(
-                      { class: "player-sheet-artists" },
-                      ...active.artists.flatMap((artist, index) => [
-                        index > 0
-                          ? h.span({ class: "player-sep", "aria-hidden": "true" }, "·")
-                          : null,
-                        h.a(
-                          {
-                            class: "player-sheet-artist",
-                            href: artistRoute.href({ params: { artistId: artist.id } }),
-                            onClick: () => uiState.send.CloseSheet(),
-                          },
-                          artist.name,
-                        ),
-                      ]),
-                    ),
-                  ),
-                  makeTimeline(),
-                  makeTransport(),
-                  h.div(
-                    { class: "player-sheet-tools" },
-                    favoriteFor(active),
-                    makeAddToPlaylistButton(),
-                    makeRateButton(),
-                    h.button(
-                      {
-                        type: "button",
-                        class: `player-btn`,
-                        "aria-expanded": () =>
-                          uiState.value().panel === "devices" ? "true" : "false",
-                        "aria-label": t("player.devices"),
-                        title: t("player.devices"),
-                        onClick: () => {
-                          uiState.send.CloseSheet();
-                          uiState.send.TogglePanel({ panel: "devices", via: "pointer" });
-                        },
-                      },
-                      SvgIcon(devicesIcon),
-                    ),
-                    makeVolumeGroup(),
-                  ),
-                ),
-              ),
-            );
+            return active === null
+              ? null
+              : NowPlayingSheet({ context, active, favorite: favoriteFor(active) });
           },
         }),
         Show({
           when: () => uiState.value().panel === "queue",
-          children: () =>
-            h.div(
-              {
-                class: `player-panel player-panel--queue`,
-                role: "dialog",
-                "aria-label": t("player.upNext"),
-                "data-via": () => uiState.value().panelVia,
-              },
-              h.div(
-                { class: `player-panel-head` },
-                h.span(t("player.upNext")),
-                h.button(
-                  {
-                    type: "button",
-                    class: `player-panel-close`,
-                    "aria-label": t("player.closePanel"),
-                    onClick: () => uiState.send.ClosePanel(),
-                  },
-                  SvgIcon(closeIcon),
-                ),
-              ),
-              h.p({ class: "player-panel-summary" }, () => {
-                const current = snap();
-                return `${countLabel({ count: Math.max(0, current.queueLength - current.currentIndex), noun: "tracks" })} · ${formatTotalDuration(current.queueRemainingMs / 1000)}`;
-              }),
-              Show({
-                when: () => snap().upNext.length > 0,
-                fallback: h.p({ class: "player-panel-empty" }, t("queue.empty")),
-                children: () =>
-                  h.ol(
-                    { class: `player-panel-list` },
-                    For({
-                      each: () => snap().upNext,
-                      key: (entry) => `${entry.trackId}:${entry.position}`,
-                      children: (entry) =>
-                        h.li(
-                          { class: `player-panel-row` },
-                          h.button(
-                            {
-                              type: "button",
-                              class: `player-panel-title`,
-                              "aria-label": t("player.skipTo", { title: entry.title }),
-                              onClick: () => {
-                                uiState.send.ClosePanel();
-                                jumpTo(entry.position);
-                              },
-                            },
-                            h.span(entry.title),
-                            h.small(entry.artists),
-                          ),
-                          h.span(
-                            { class: "player-panel-time" },
-                            formatDuration(entry.durationMs / 1000),
-                          ),
-                          h.button(
-                            {
-                              type: "button",
-                              class: `player-panel-remove`,
-                              "aria-label": t("player.removeFromQueue", { title: entry.title }),
-                              onClick: () => removeAt(entry.position),
-                            },
-                            SvgIcon(closeIcon),
-                          ),
-                        ),
-                    }),
-                  ),
-              }),
-              h.a({ class: "player-panel-link", href: queueRoute.href() }, t("player.fullQueue")),
-            ),
+          children: () => QueuePanel(context),
         }),
         Show({
           when: () => uiState.value().panel === "lyrics",
@@ -1263,10 +537,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
         Show({
           when: () => uiState.value().panel === "devices",
           children: () =>
-            HandoffPanel({
-              canPublish: true,
-              onClose: () => uiState.send.ClosePanel(),
-            }),
+            HandoffPanel({ canPublish: true, onClose: () => uiState.send.ClosePanel() }),
         }),
         Show({
           when: () => uiState.value().panel === "help",

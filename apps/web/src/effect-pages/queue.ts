@@ -344,7 +344,7 @@ export const QueuePage = component(() =>
       );
 
     return h.section(
-      { class: `queue-page ${ui.page}` },
+      { class: `queue-page ${styles.page}` },
       h.span(
         {
           class: `visually-hidden ${styles.visuallyHidden}`,
@@ -618,7 +618,7 @@ export const QueuePage = component(() =>
                               checked: () => isSelected(row.key),
                               onClick: (event: MouseEvent) => selectRow(row, event.shiftKey),
                             }),
-                            h.span({ class: `mono muted queue-index ${styles.mono}` }, () =>
+                            h.span({ class: `mono muted queue-index ${styles.index}` }, () =>
                               String(index() + 1),
                             ),
                           ),

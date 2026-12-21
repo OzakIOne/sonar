@@ -501,8 +501,14 @@ export const preset = define.preset(
       _warmAmber: '[data-theme="warm-amber"] &',
       mobile: "@media (max-width: 760px)",
       tablet: "@media (max-width: 1080px)",
+      narrow: "@media (max-width: 1020px)",
+      compact: "@media (max-width: 640px)",
+      hoverFine: "@media (hover: hover) and (pointer: fine)",
       coarse: "@media (pointer: coarse)",
       reducedMotion: "@media (prefers-reduced-motion: reduce)",
+      motionSafe: "@media (prefers-reduced-motion: no-preference)",
+      hoverFineMotion:
+        "@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)",
       forcedColors: "@media (forced-colors: active)",
     },
     properties: {
@@ -601,6 +607,10 @@ export const preset = define.preset(
     },
     keyframes: {
       ...sharedKeyframes,
+      sonarSpin: { to: { transform: "rotate(360deg)" } },
+      sonarFadeIn: { from: { opacity: 0 } },
+      sonarPanelIn: { from: { opacity: 0, transform: "translateY(4px) scale(0.98)" } },
+      sonarSheetIn: { from: { transform: "translateY(100%)" } },
       sonarShimmer: {
         "0%": { opacity: 0.45 },
         "50%": { opacity: 0.85 },

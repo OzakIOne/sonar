@@ -12,11 +12,55 @@ import {
   sendRemoteCommand,
   type HandoffState,
 } from "../lib/handoff.ts";
-import { SvgIcon, ui } from "./page-kit.ts";
+import { css } from "../design.ts";
+import { ui } from "./page-kit.ts";
+import { panelHead, panelStyles } from "./player-panel.ts";
 
 const t = createTranslator("fr");
 
-const closeIcon = ["m18 6-12 12", "m6 6 12 12"];
+const note = { margin: "0", fontSize: "sm" } as const;
+
+const styles = {
+  actions: css.class({ display: "flex", flexWrap: "wrap", gap: "2" }),
+  list: css.class({
+    display: "grid",
+    gap: "2",
+    margin: "0",
+    padding: "0",
+    listStyle: "none",
+  }),
+  row: css.class({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "2",
+    padding: "2",
+    borderRadius: "md",
+    background: "surface2",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "borderSubtle",
+  }),
+  source: css.class({
+    fontWeight: "medium",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  }),
+  remote: css.class({
+    display: "grid",
+    gap: "2",
+    padding: "3",
+    borderRadius: "md",
+    background: "surface2",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "accentSoft",
+  }),
+  remoteTitle: css.class({ margin: "0", fontWeight: "semibold" }),
+  muted: css.class(note, { color: "fgMuted" }),
+  error: css.class(note, { color: "danger" }),
+};
 
 const read = <Value>(value: Value | Accessor<Value>): Value =>
   Predicate.isFunction(value) ? value() : value;
@@ -97,46 +141,37 @@ export const HandoffPanel = component((props: HandoffPanelProps) =>
 
     return h.aside(
       {
-        class: `player-panel handoff-panel`,
+        class: `player-panel handoff-panel ${panelStyles.devices}`,
         role: "region",
         "aria-label": t("player.devicesTitle"),
       },
-      h.div(
-        { class: `player-panel-head` },
-        h.span(t("player.devicesTitle")),
-        h.button(
-          {
-            type: "button",
-            class: `player-panel-close`,
-            "aria-label": t("player.closePanel"),
-            onClick: () => {
-              props.onClose?.();
-            },
-          },
-          SvgIcon(closeIcon),
-        ),
-      ),
-      h.p({ class: `player-panel-summary` }, () => state().playerName),
+      panelHead({ title: t("player.devicesTitle"), onClose: () => props.onClose?.() }),
+      h.p({ class: `player-panel-summary ${panelStyles.summary}` }, () => state().playerName),
       () => {
         const notice = noticeTextOf(state());
-        return notice === null ? null : h.p({ class: `handoff-notice`, role: "status" }, notice);
+        return notice === null
+          ? null
+          : h.p({ class: `handoff-notice ${styles.muted}`, role: "status" }, notice);
       },
       () =>
         state().error === null
           ? null
-          : h.p({ class: `handoff-error`, role: "alert" }, t("player.devicesError")),
+          : h.p(
+              { class: `handoff-error ${styles.error}`, role: "alert" },
+              t("player.devicesError"),
+            ),
       () =>
         state().phase === "remote"
           ? h.div(
-              { class: `handoff-remote` },
-              h.p({ class: `handoff-remote-title` }, () =>
+              { class: `handoff-remote ${styles.remote}` },
+              h.p({ class: `handoff-remote-title ${styles.remoteTitle}` }, () =>
                 t("player.devicesRemoteTitle", {
                   device: state().remoteDestinationName ?? "Sonar",
                 }),
               ),
-              h.p({ class: `handoff-remote-hint` }, t("player.devicesRemoteHint")),
+              h.p({ class: `handoff-remote-hint ${styles.muted}` }, t("player.devicesRemoteHint")),
               h.div(
-                { class: `handoff-remote-controls` },
+                { class: `handoff-remote-controls ${styles.actions}` },
                 h.button(
                   {
                     type: "button",
@@ -182,7 +217,7 @@ export const HandoffPanel = component((props: HandoffPanelProps) =>
               ),
             )
           : h.div(
-              { class: `handoff-actions` },
+              { class: `handoff-actions ${styles.actions}` },
               h.button(
                 {
                   type: "button",
@@ -211,16 +246,16 @@ export const HandoffPanel = component((props: HandoffPanelProps) =>
             ),
       () =>
         state().offers.length === 0
-          ? h.p({ class: `player-panel-empty` }, t("player.devicesEmpty"))
+          ? h.p({ class: `player-panel-empty ${panelStyles.empty}` }, t("player.devicesEmpty"))
           : h.ul(
-              { class: `handoff-list` },
+              { class: `handoff-list ${styles.list}` },
               For({
                 each: () => state().offers,
                 key: (offer) => offer.offerId,
                 children: (offer) =>
                   h.li(
-                    { class: `handoff-row` },
-                    h.span({ class: `handoff-source` }, offer.sourceName),
+                    { class: `handoff-row ${styles.row}` },
+                    h.span({ class: `handoff-source ${styles.source}` }, offer.sourceName),
                     h.button(
                       {
                         type: "button",

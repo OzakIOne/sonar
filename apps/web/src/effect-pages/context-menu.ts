@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Schema } from "effect";
 import { h } from "sigil/dom";
 import { useMachine, valueMachine } from "sigil/machine";
@@ -15,8 +14,7 @@ import { ui } from "./page-kit.ts";
 import { playAlbum } from "./play-album.ts";
 import { PlaylistPicker } from "./playlist-picker.ts";
 import { TagEditor } from "./tag-editor.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const TagTargetSchema = Schema.Struct({
   type: Schema.Literals(["track", "album"]),

@@ -220,9 +220,14 @@ export const settingsCatalog = defineCatalog({
     "settings.library.exportFailed": "Export impossible. Réessaie.",
     "settings.appearance": "Apparence",
     "settings.appearance.hint":
-      "Choisis un thème : il suit ton compte sur tous tes appareils. Les plugins installés peuvent en ajouter.",
+      "Ta langue et ton thème suivent ton compte sur tous tes appareils. Les plugins installés peuvent ajouter des thèmes.",
+    "settings.appearance.language": "Langue",
+    "settings.appearance.language.en": "English",
+    "settings.appearance.language.fr": "Français",
     "settings.appearance.themes": "Thèmes",
     "settings.appearance.system": "Système (auto)",
+    "settings.appearance.theme.oled": "OLED Noir",
+    "settings.appearance.theme.warmAmber": "Ambre",
     "settings.appearance.pluginBadge": "Plugin",
     "settings.appearance.uiPlugins": "Personnalisations UI par plugins",
     "settings.appearance.uiPluginsHint":
@@ -367,7 +372,7 @@ export const settingsCatalog = defineCatalog({
     "settings.transitions.gaplessOff": "Gapless playback disabled.",
     "settings.transitions.crossfadeLabel": "Crossfade",
     "settings.transitions.crossfadeOff": "Off (0 s)",
-    "settings.transitions.crossfadeSeconds": "{seconds} s",
+    "settings.transitions.crossfadeSeconds": "{seconds}s",
     "settings.preload.title": "Preload up next",
     "settings.preload.hint":
       "Keeps upcoming tracks in a private cache to avoid stalls without changing Offline. The window extends until it reaches the chosen track count or duration.",
@@ -457,9 +462,14 @@ export const settingsCatalog = defineCatalog({
     "settings.library.exportFailed": "Export failed. Try again.",
     "settings.appearance": "Appearance",
     "settings.appearance.hint":
-      "Pick a theme: it follows your account on every device. Installed plugins can add more.",
+      "Your language and theme follow your account on every device. Installed plugins can add more themes.",
+    "settings.appearance.language": "Language",
+    "settings.appearance.language.en": "English",
+    "settings.appearance.language.fr": "Français",
     "settings.appearance.themes": "Themes",
     "settings.appearance.system": "System (auto)",
+    "settings.appearance.theme.oled": "OLED Black",
+    "settings.appearance.theme.warmAmber": "Amber",
     "settings.appearance.pluginBadge": "Plugin",
     "settings.appearance.uiPlugins": "Plugin UI customizations",
     "settings.appearance.uiPluginsHint":

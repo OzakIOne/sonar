@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -18,8 +17,7 @@ import { SkeletonRows, ui } from "./page-kit.ts";
 import { ApiFailure, decodeInto, FacetTagsQuery, fetchFailure } from "./queries.ts";
 import { Track } from "./schemas.ts";
 import { CollectionActions, TrackList } from "./track-list.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const TrackPageSchema = Schema.Struct({
   items: Schema.Array(Track),

@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -36,8 +35,7 @@ import {
   sourceLabel,
   sourcesMachine,
 } from "./streamrip-forms.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const styles = {
   grid: css.class({

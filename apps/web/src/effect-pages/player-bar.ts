@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, Equal, FiberSet, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -55,8 +54,7 @@ import { fraction, readPlayer, restartOrPrevious, statusLabel } from "./player-s
 import { Timeline } from "./player-timeline.ts";
 import { PlaylistPicker } from "./playlist-picker.ts";
 import { fetchFailure } from "./queries.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const VolumeStep = 0.05;
 

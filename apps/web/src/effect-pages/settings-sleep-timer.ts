@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, Option, Schema } from "effect";
 import { h } from "sigil/dom";
 import { useMachine, valueMachine } from "sigil/machine";
@@ -13,11 +12,14 @@ import {
 } from "../lib/player.ts";
 import { SleepMinutes, type SleepTimer, sleepTimerOff } from "../lib/sleep-timer.ts";
 import { ui } from "./page-kit.ts";
+import { intlLocale, t } from "../lib/locale.ts";
 
-const t = createTranslator("fr");
 const minutesId = "sleep-timer-minutes";
 const errorId = "sleep-timer-minutes-error";
-const deadlineFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" });
+const deadlineFormat = new Intl.DateTimeFormat(intlLocale(), {
+  dateStyle: "short",
+  timeStyle: "short",
+});
 
 const styles = {
   inlineForm: css.class({

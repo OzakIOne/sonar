@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
 import { h } from "sigil/dom";
 import { Event, Machine, State, useMachine } from "sigil/machine";
@@ -7,8 +6,7 @@ import { computed, fromStream } from "sigil/signal";
 import { css } from "../design.ts";
 import { compactTrack, type PlayableTrack } from "../lib/compact-track.ts";
 import { offline, OfflineTrack, toOfflineError, type OfflineError } from "../lib/offline.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 export const toggleOffline = (options: {
   readonly track: typeof OfflineTrack.Type;

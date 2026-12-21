@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Redacted, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -13,11 +12,14 @@ import { ConfirmDialog } from "./confirm-dialog.ts";
 import { LoadError, SkeletonRows, ui } from "./page-kit.ts";
 import { decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
 import { SubsonicPassword, SubsonicSettings } from "./schemas.ts";
+import { intlLocale, t } from "../lib/locale.ts";
 
-const t = createTranslator("fr");
 const titleId = "subsonic-title";
 const passwordId = "subsonic-password";
-const createdFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" });
+const createdFormat = new Intl.DateTimeFormat(intlLocale(), {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
 
 const styles = {
   details: css.class({

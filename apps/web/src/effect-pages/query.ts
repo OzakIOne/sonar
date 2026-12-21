@@ -1,4 +1,4 @@
-import { createTranslator, type MessageKey } from "@sonar/i18n";
+import type { MessageKey } from "@sonar/i18n";
 import { Effect, FiberSet, Option, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -19,8 +19,7 @@ import { SkeletonRows, ui } from "./page-kit.ts";
 import { type ApiFailure, decodeFailure, fetchFailure, sonarKeys } from "./queries.ts";
 import { QueryError, type QueryFailure, RunQuery } from "./run-query.ts";
 import { SavedView as savedViewSchema } from "./schemas.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const queryFieldId = "query-page-input";
 const queryErrorId = "query-page-error";

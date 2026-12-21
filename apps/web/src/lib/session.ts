@@ -1,5 +1,5 @@
 import type { User } from "@sonar/api-client";
-import { syncAccountTheme } from "./account-theme.ts";
+import { syncAccountAppearance } from "./account-appearance.ts";
 import { api } from "./client.ts";
 import {
   lockOfflinePlayback,
@@ -38,7 +38,7 @@ export const session = {
 onOfflinePlaybackLocked(stopForSignOut);
 
 const syncPluginsFromServer = async (): Promise<void> => {
-  await syncAccountTheme();
+  await syncAccountAppearance();
   try {
     const list = await api.plugins.list();
     syncPluginThemes(list.items);

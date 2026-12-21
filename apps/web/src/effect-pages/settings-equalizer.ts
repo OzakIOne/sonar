@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema, Stream } from "effect";
 import { h } from "sigil/dom";
 import { useMachine, valueMachine } from "sigil/machine";
@@ -33,8 +32,7 @@ import {
   setEqualizerEnabled,
 } from "../lib/player.ts";
 import { ToggleSwitch, ui } from "./page-kit.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const EQ_PLOT_HEIGHT = 180;
 const EQ_PLOT_PADDING_Y = 12;

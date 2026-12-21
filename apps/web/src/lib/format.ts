@@ -1,5 +1,6 @@
 import type { FacetName, VersionFacet } from "@sonar/api-client/schemas";
 import { translate, type Locale, type MessageKey } from "@sonar/i18n";
+import { currentLocale } from "./locale.ts";
 
 const wholeSeconds = (seconds: number): number =>
   Number.isFinite(seconds) ? Math.max(0, Math.round(seconds)) : 0;
@@ -15,7 +16,7 @@ export const formatDuration = (seconds: number): string => {
   return `${hours}:${twoDigits(minutes)}:${twoDigits(rest)}`;
 };
 
-export const formatTotalDuration = (seconds: number, locale: Locale = "fr"): string => {
+export const formatTotalDuration = (seconds: number, locale: Locale = currentLocale()): string => {
   const total = wholeSeconds(seconds);
   if (total > 0 && total < 60) return translate({ locale, key: "count.duration.underMinute" });
   const totalMinutes = Math.round(total / 60);
@@ -42,7 +43,7 @@ export const plural = (options: {
   readonly other: MessageKey;
   readonly locale?: Locale | undefined;
 }): string => {
-  const locale = options.locale ?? "fr";
+  const locale = options.locale ?? currentLocale();
   const key = pluralRules[locale].select(options.count) === "one" ? options.one : options.other;
   return translate({ locale, key, params: { count: numberFormats[locale].format(options.count) } });
 };
@@ -80,7 +81,7 @@ const facetKeys: Readonly<Record<typeof FacetName.Type, MessageKey>> = {
 const isFacetName = (value: string): value is typeof FacetName.Type =>
   Object.hasOwn(facetKeys, value);
 
-export const facetLabel = (facet: string, locale: Locale = "fr"): string =>
+export const facetLabel = (facet: string, locale: Locale = currentLocale()): string =>
   isFacetName(facet) ? translate({ locale, key: facetKeys[facet] }) : facet;
 
 const versionKeys: Readonly<Record<typeof VersionFacet.Type, MessageKey>> = {
@@ -98,5 +99,5 @@ const versionKeys: Readonly<Record<typeof VersionFacet.Type, MessageKey>> = {
 const isVersionFacet = (value: string): value is typeof VersionFacet.Type =>
   Object.hasOwn(versionKeys, value);
 
-export const versionLabel = (version: string, locale: Locale = "fr"): string =>
+export const versionLabel = (version: string, locale: Locale = currentLocale()): string =>
   isVersionFacet(version) ? translate({ locale, key: versionKeys[version] }) : version;

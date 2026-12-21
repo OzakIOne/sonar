@@ -104,7 +104,7 @@ export const catalogs = {
 
 export type MessageKey = keyof (typeof catalogs)["fr"];
 
-export const defaultLocale: Locale = "fr";
+export const defaultLocale: Locale = "en";
 
 const interpolate = (template: string, params: Readonly<Record<string, string | number>>): string =>
   template.replace(/\{(\w+)\}/g, (match, name: string) => {

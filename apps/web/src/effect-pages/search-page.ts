@@ -1,4 +1,4 @@
-import { createTranslator, type MessageKey } from "@sonar/i18n";
+import type { MessageKey } from "@sonar/i18n";
 import { Effect, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -19,8 +19,7 @@ import { type ApiFailure, decodeInto, fetchFailure } from "./queries.ts";
 import { isOwnerOnlyFailure } from "./releases.ts";
 import { RemoteSearchResponse, SearchProviderName, SearchResponse } from "./schemas.ts";
 import { callStreamripDecoded, DownloadResponseSchema } from "./streamrip-api.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const LOCAL_LIMIT = 12;
 const TRACK_LIMIT = 8;

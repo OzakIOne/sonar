@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Option, Random, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -34,8 +33,7 @@ import {
 import { type ApiFailure, decodeFailure, decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
 import { Playlist, PlaylistItemDetail as playlistItemSchema } from "./schemas.ts";
 import { ShareButton } from "./share-button.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 type PlaylistItem = typeof playlistItemSchema.Type;
 type PlaylistRecord = typeof Playlist.Type;

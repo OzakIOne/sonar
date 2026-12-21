@@ -1,4 +1,4 @@
-import { createTranslator, type MessageKey } from "@sonar/i18n";
+import type { MessageKey } from "@sonar/i18n";
 import { Effect, FiberSet, Option, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -11,8 +11,7 @@ import { showToast } from "../lib/toast.ts";
 import { LoadError, SkeletonRows, ui } from "./page-kit.ts";
 import { sonarKeys } from "./queries.ts";
 import { clampInteger, failureDetail, pluginActionClient } from "./plugin-action.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const AUDIO_FORMATS = ["best", "flac", "m4a", "mp3", "opus", "ogg", "wav"] as const;
 const AudioFormat = Schema.Literals(AUDIO_FORMATS);

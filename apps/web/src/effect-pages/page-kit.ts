@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { h } from "sigil/dom";
 import type { View } from "sigil/render";
 type StaticChild =
@@ -13,8 +12,7 @@ type StaticChild =
   | readonly StaticChild[];
 
 import { css } from "../design.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 export const ui = {
   page: css.class({

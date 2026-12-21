@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect } from "effect";
 import { h } from "sigil/dom";
 import { Event, Machine, State, useMachine } from "sigil/machine";
@@ -7,8 +6,7 @@ import { Router } from "sigil/router";
 import { onCleanup, watch, type Accessor } from "sigil/signal";
 import { ConfirmDialog } from "./confirm-dialog.ts";
 import { InternalLinks } from "./internal-links.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const activeDrafts = new Map<string, () => void>();
 

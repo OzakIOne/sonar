@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -13,8 +12,7 @@ import { LinkButton, LoadError, PageHead, SkeletonRows, ui } from "./page-kit.ts
 import { pluginActionClient, runPluginAction } from "./plugin-action.ts";
 import { sonarKeys } from "./queries.ts";
 import { ListeningSummary } from "./schemas.ts";
-
-const t = createTranslator("fr");
+import { intlLocale, t } from "../lib/locale.ts";
 
 const ListeningSummaryQuery = Query.make({
   name: "sonar/ListeningSummary",
@@ -35,7 +33,7 @@ const styles = {
 const formatTimestamp = (iso: string): string => {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat("fr-FR", {
+  return new Intl.DateTimeFormat(intlLocale(), {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(date);

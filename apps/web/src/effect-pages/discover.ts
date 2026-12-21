@@ -1,4 +1,4 @@
-import { createTranslator, type MessageKey } from "@sonar/i18n";
+import type { MessageKey } from "@sonar/i18n";
 import { Effect, FiberSet, Option, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -20,8 +20,7 @@ import {
   DiscoverResult,
 } from "./schemas.ts";
 import { WeeklyMix, type WeeklyMixScope } from "./weekly-mix.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const discoverKeys = Route.keys<{
   search: string;

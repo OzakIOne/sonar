@@ -1,4 +1,4 @@
-import { createTranslator, type MessageKey } from "@sonar/i18n";
+import type { MessageKey } from "@sonar/i18n";
 import { Effect, FiberSet, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -12,8 +12,7 @@ import { showToast } from "../lib/toast.ts";
 import { EmptyState, LoadError, PageHead, SkeletonRows, ui } from "./page-kit.ts";
 import { type ApiFailure, ImportReportsQuery, fetchFailure, sonarKeys } from "./queries.ts";
 import type { ImportList } from "./schemas.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const styles = {
   form: css.class({

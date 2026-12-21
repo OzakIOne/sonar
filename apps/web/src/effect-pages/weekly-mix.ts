@@ -1,5 +1,4 @@
 import { WeeklyMix as WeeklyMixSchema } from "@sonar/api-client/schemas";
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -15,8 +14,8 @@ import { playQueue } from "../lib/player.ts";
 import { session } from "../lib/session.ts";
 import { LoadError, PlayIcon, ui } from "./page-kit.ts";
 import { apiFailure } from "./queries.ts";
+import { t } from "../lib/locale.ts";
 
-const t = createTranslator("fr");
 const panelId = "weekly-mix-selection";
 
 const mixKeys = Route.keys<{ weekly: string }>();

@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Schema } from "effect";
 import { h } from "sigil/dom";
 import { useMachine, valueMachine } from "sigil/machine";
@@ -8,8 +7,7 @@ import { computed, watch } from "sigil/signal";
 import { searchRoute } from "../app-route.ts";
 import { css } from "../design.ts";
 import { SvgIcon } from "./page-kit.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const searchIcon = ["M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z", "m21 21-4.3-4.3"];
 

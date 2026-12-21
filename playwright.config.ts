@@ -19,6 +19,10 @@ export default defineConfig({
     baseURL: webUrl,
     trace: "retain-on-failure",
     viewport: { width: 1280, height: 800 },
+    storageState: {
+      cookies: [],
+      origins: [{ origin: webUrl, localStorage: [{ name: "sonar.locale", value: "fr" }] }],
+    },
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [

@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Option, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -19,8 +18,7 @@ import { ListPlaylistFolders, planFolderMove } from "./playlist-folders.ts";
 import type { MoveDirection } from "./playlist-order.ts";
 import { decodeFailure, fetchFailure, sonarKeys } from "./queries.ts";
 import { Playlist as PlaylistRecord, PlaylistFolder } from "./schemas.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const nameFieldId = "new-playlist-name";
 const nameErrorId = "new-playlist-error";

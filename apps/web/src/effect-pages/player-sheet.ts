@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { h } from "sigil/dom";
 import type { View } from "sigil/render";
 import { css } from "../design.ts";
@@ -16,8 +15,7 @@ import { albumHrefOf, separatorStyle, sheetCoverOf } from "./player-now.ts";
 import { RateMenu } from "./player-rate-menu.ts";
 import type { NowPlayingTrack } from "./player-snapshot.ts";
 import { Timeline } from "./player-timeline.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const linkHover = {
   "&:hover": { color: { hoverFine: "fg" }, textDecoration: { hoverFine: "underline" } },

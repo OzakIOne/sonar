@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { h } from "sigil/dom";
 import { css } from "../design.ts";
 import {
@@ -15,8 +14,7 @@ import {
   navigationShortcuts,
   type Shortcut,
 } from "../lib/shortcuts.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const styles = {
   columns: css.class({

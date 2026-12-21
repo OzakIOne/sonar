@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Option, Schema } from "effect";
 import { h } from "sigil/dom";
 import { Event, Machine, State, useMachine, valueMachine } from "sigil/machine";
@@ -25,8 +24,7 @@ import {
 import { playAlbum } from "./play-album.ts";
 import { ApiFailure, decodeInto, fetchFailure } from "./queries.ts";
 import { Album as AlbumSchema } from "./schemas.ts";
-
-const t = createTranslator("fr");
+import { currentLocale, t } from "../lib/locale.ts";
 
 type Album = typeof AlbumSchema.Type;
 
@@ -134,7 +132,7 @@ const albumsDataMachine = Machine.make({
     ),
   );
 
-const frCollator = new Intl.Collator("fr", { sensitivity: "base" });
+const collator = new Intl.Collator(currentLocale(), { sensitivity: "base" });
 
 const albumArtistText = (album: Album): string =>
   album.artists.map((artist) => artist.name).join(" ");
@@ -162,21 +160,19 @@ const visibleAlbumsOf = ({
       .map((album) => ({ album, artist: albumArtistText(album) }))
       .sort(
         (left, right) =>
-          frCollator.compare(left.artist, right.artist) ||
-          frCollator.compare(left.album.title, right.album.title),
+          collator.compare(left.artist, right.artist) ||
+          collator.compare(left.album.title, right.album.title),
       )
       .map((entry) => entry.album);
   }
   return [...filtered].sort((left, right) => {
     switch (sort) {
       case "yearDesc":
-        return (
-          (right.year ?? -1) - (left.year ?? -1) || frCollator.compare(left.title, right.title)
-        );
+        return (right.year ?? -1) - (left.year ?? -1) || collator.compare(left.title, right.title);
       case "tracksDesc":
-        return right.trackCount - left.trackCount || frCollator.compare(left.title, right.title);
+        return right.trackCount - left.trackCount || collator.compare(left.title, right.title);
       case "title":
-        return frCollator.compare(left.title, right.title);
+        return collator.compare(left.title, right.title);
     }
   });
 };

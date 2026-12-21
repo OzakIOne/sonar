@@ -1,12 +1,10 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet } from "effect";
 import { h } from "sigil/dom";
 import { component } from "sigil/render";
 import { css } from "../design.ts";
 import { Toasts } from "../lib/toast.ts";
 import { ui } from "./page-kit.ts";
-
-const t = createTranslator("fr");
+import { intlLocale, t } from "../lib/locale.ts";
 
 const styles = {
   share: css.class({
@@ -37,7 +35,10 @@ const styles = {
   }),
 };
 
-const expiryFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" });
+const expiryFormat = new Intl.DateTimeFormat(intlLocale(), {
+  dateStyle: "short",
+  timeStyle: "short",
+});
 
 export const expiryLabel = (expiresAt: string): string =>
   t("social.expiresAt", { date: expiryFormat.format(new Date(expiresAt)) });

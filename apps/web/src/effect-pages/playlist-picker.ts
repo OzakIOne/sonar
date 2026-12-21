@@ -1,5 +1,4 @@
 import { Dialog } from "@sigil/kit";
-import { createTranslator } from "@sonar/i18n";
 import { Effect, Option, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -16,8 +15,7 @@ import { showToast } from "../lib/toast.ts";
 import { ui } from "./page-kit.ts";
 import { ApiFailure, fetchFailure, sonarKeys } from "./queries.ts";
 import { Playlist } from "./schemas.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 export const PickerPlaylistsQuery = Query.make({
   name: "playlistPicker/Playlists",

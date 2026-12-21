@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Predicate, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -30,8 +29,7 @@ import { type GoRoute, goShortcuts, hasOpenDialog, isApple } from "../lib/shortc
 import { makeState } from "../lib/state.ts";
 import { fetchFailure } from "./queries.ts";
 import { Track } from "./schemas.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const paletteOpenRequests = makeState(0);
 

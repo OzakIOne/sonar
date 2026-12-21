@@ -120,7 +120,7 @@ export const ytdlpCatalog = defineCatalog({
     "ytdlp.jobs.cancelRefused": "This download can no longer be cancelled.",
     "ytdlp.jobs.cancelFailed": "Could not cancel: {detail}",
     "ytdlp.jobs.stalled": "Stalled?",
-    "ytdlp.jobs.progress": "{percent} %",
+    "ytdlp.jobs.progress": "{percent}%",
     "ytdlp.doctor.title": "Diagnostics",
     "ytdlp.doctor.intro": "Checks uv, Python, yt-dlp and ffmpeg. The first call may take a minute.",
     "ytdlp.doctor.run": "Check installation",

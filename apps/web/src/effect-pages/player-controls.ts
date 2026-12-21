@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { h } from "sigil/dom";
 import type { Accessor } from "sigil/signal";
 import { css } from "../design.ts";
@@ -34,8 +33,7 @@ import {
   restartOrPrevious,
   volumeIconOf,
 } from "./player-snapshot.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const SkipSeconds = 10;
 

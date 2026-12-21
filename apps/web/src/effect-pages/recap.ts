@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Option, Schedule, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -27,8 +26,7 @@ import {
 import { showToast } from "../lib/toast.ts";
 import { PageHead, ui } from "./page-kit.ts";
 import { type ApiFailure, fetchFailure, trackOrMissing } from "./queries.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const recapKeys = Route.keys<{ year: number }>();
 

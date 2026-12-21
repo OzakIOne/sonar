@@ -12,6 +12,7 @@ import {
   type PluginHostShape,
 } from "@sonar/server-effect/testing";
 import {
+  applyLocale,
   bootstrapSession,
   flushQueueSave,
   makeAppRouterLayer,
@@ -31,6 +32,8 @@ import { TestClock } from "effect/testing";
 import { HtmlLocator } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { makeSigilPlay, type SonarAppPlay } from "./sigil-play.ts";
+
+applyLocale("fr");
 
 export const OWNER_CREDENTIALS = {
   username: "owner",

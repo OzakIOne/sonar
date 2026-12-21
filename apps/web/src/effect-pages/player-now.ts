@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { h } from "sigil/dom";
 import type { View } from "sigil/render";
 import { css } from "../design.ts";
@@ -7,8 +6,7 @@ import { CoverArt } from "./cover-art.ts";
 import { PlayButton, NextButton, type PlayerBarContext } from "./player-controls.ts";
 import type { NowPlayingTrack } from "./player-snapshot.ts";
 import { PluginSlot } from "./plugin-slots.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const ellipsis = { overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" } as const;
 

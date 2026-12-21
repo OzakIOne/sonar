@@ -1,12 +1,10 @@
-import { createTranslator } from "@sonar/i18n";
 import { h } from "sigil/dom";
 import { component } from "sigil/render";
 import { watch, type Accessor } from "sigil/signal";
 import { css } from "../design.ts";
 import { plural } from "../lib/format.ts";
 import { ui } from "./page-kit.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const styles = {
   bar: css.class({

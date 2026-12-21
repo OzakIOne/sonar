@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Option, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -13,8 +12,7 @@ import { fetchFailure, sonarKeys } from "./queries.ts";
 import { RoomCreated } from "./schemas.ts";
 import { expiryLabel, InvitationShare } from "./social-kit.ts";
 import { MyRoomsQuery } from "./social-queries.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const recipientId = "room-recipient";
 const recipientErrorId = "room-recipient-error";

@@ -1,5 +1,4 @@
 import { Dialog } from "@sigil/kit";
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Stream } from "effect";
 import { h } from "sigil/dom";
 import { component, Show } from "sigil/render";
@@ -40,8 +39,7 @@ import { inspectorPanel, setInspectorCollapsed } from "./lib/inspector-panel.ts"
 import { player } from "./lib/player.ts";
 import { session, signOut } from "./lib/session.ts";
 import { isApple } from "./lib/shortcuts.ts";
-
-const t = createTranslator("fr");
+import { t } from "./lib/locale.ts";
 
 const styles = {
   shell: css.class({

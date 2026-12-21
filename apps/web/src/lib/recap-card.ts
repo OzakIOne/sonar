@@ -1,8 +1,6 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
 import type { Recap } from "./recap.ts";
-
-const t = createTranslator("fr");
+import { intlLocale, t } from "./locale.ts";
 
 const CARD_WIDTH = 1080;
 const CARD_HEIGHT = 1920;
@@ -33,8 +31,8 @@ class RecapCardError extends Schema.TaggedError<
   reason: Schema.String,
 }) {}
 
-const numberFormat = new Intl.NumberFormat("fr-FR");
-const monthFormat = new Intl.DateTimeFormat("fr-FR", { month: "long" });
+const numberFormat = new Intl.NumberFormat(intlLocale());
+const monthFormat = new Intl.DateTimeFormat(intlLocale(), { month: "long" });
 
 export const formatRecapNumber = (value: number): string => numberFormat.format(value);
 

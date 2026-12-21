@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Redacted, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -29,8 +28,7 @@ import { SettingsSleepTimer } from "./settings-sleep-timer.ts";
 import { SettingsSubsonic } from "./settings-subsonic.ts";
 import { SettingsTransitions } from "./settings-transitions.ts";
 import { SettingsVolumeBoost } from "./settings-volume-boost.ts";
-
-const t = createTranslator("fr");
+import { intlLocale, t } from "../lib/locale.ts";
 
 const styles = {
   search: css.class({
@@ -106,7 +104,7 @@ export const ServerVersionQuery = Query.make({
   staleTime: Number.POSITIVE_INFINITY,
 });
 
-const timestampFormat = new Intl.DateTimeFormat("fr-FR", {
+const timestampFormat = new Intl.DateTimeFormat(intlLocale(), {
   dateStyle: "medium",
   timeStyle: "short",
 });

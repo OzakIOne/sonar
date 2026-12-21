@@ -206,7 +206,7 @@ const parsePredicate = (token: {
       position: token.position,
     };
   }
-  throw new QueryError({ message: `Predicate invalide: ${raw}`, position: token.position });
+  throw new QueryError({ message: `Invalid predicate: ${raw}`, position: token.position });
 };
 
 const compilePredicate = (predicate: Predicate): Node => {
@@ -219,19 +219,19 @@ const compilePredicate = (predicate: Predicate): Node => {
       value !== "favorite" &&
       value !== "missing"
     ) {
-      throw new QueryError({ message: `Filtre special inconnu: ${value}`, position });
+      throw new QueryError({ message: `Unknown special filter: ${value}`, position });
     }
     return { kind: "special", value, position };
   }
   if (field === "tag") {
-    if (op !== ":") throw new QueryError({ message: "tag: accepte seulement l'égalité", position });
+    if (op !== ":") throw new QueryError({ message: "tag: only accepts equality", position });
     return { kind: "tag", facet: null, value: values[0] ?? "", position };
   }
   if (FACETS.has(field)) {
     if (field === "genre" || field === "mood" || field === "contexte" || field === "custom") {
       if (op !== ":") {
         throw new QueryError({
-          message: `La facette ${field} n'accepte pas de comparateur`,
+          message: `The ${field} facet does not accept a comparator`,
           position,
         });
       }
@@ -242,32 +242,30 @@ const compilePredicate = (predicate: Predicate): Node => {
   if (DATE_FIELDS.has(field)) {
     if (op === ":" || values.length !== 1) {
       throw new QueryError({
-        message: `La date ${field} exige un comparateur et une valeur`,
+        message: `The ${field} date needs a comparator and a value`,
         position,
       });
     }
     return { kind: "date", field, op, value: values[0] ?? "", position };
   }
   if (TEXT_FIELDS.has(field)) {
-    if (op !== ":")
-      throw new QueryError({ message: `${field}: accepte seulement l'égalité`, position });
+    if (op !== ":") throw new QueryError({ message: `${field}: only accepts equality`, position });
     return { kind: "text", field, value: values[0] ?? "", position };
   }
   if (EXACT_FIELDS.has(field)) {
-    if (op !== ":")
-      throw new QueryError({ message: `${field}: accepte seulement l'égalité`, position });
+    if (op !== ":") throw new QueryError({ message: `${field}: only accepts equality`, position });
     return { kind: "exact", field, value: values[0] ?? "", position };
   }
   if (field === "playcount") {
-    if (op === ":") throw new QueryError({ message: "playcount exige un comparateur", position });
+    if (op === ":") throw new QueryError({ message: "playcount needs a comparator", position });
     return { kind: "playcount", op, value: values[0] ?? "", position };
   }
-  throw new QueryError({ message: `Champ inconnu: ${field}`, position });
+  throw new QueryError({ message: `Unknown field: ${field}`, position });
 };
 
 const parseQuery = (input: string): ParsedQuery => {
   const tokens = tokenize(input);
-  if (tokens.length === 0) throw new QueryError({ message: "Requête vide", position: 0 });
+  if (tokens.length === 0) throw new QueryError({ message: "Empty query", position: 0 });
   let cursor = 0;
   let sort: string | null = null;
   let limit: number | null = null;
@@ -281,7 +279,7 @@ const parseQuery = (input: string): ParsedQuery => {
   const isWord = (token: Token | undefined, expected: string): boolean =>
     token !== undefined && token.kind === "word" && token.value.toUpperCase() === expected;
   const missingOperand = (position: number) =>
-    new QueryError({ message: "Opérande manquant", position });
+    new QueryError({ message: "Missing operand", position });
 
   const parseUnary = (): Node | null => {
     const token = peek();
@@ -292,13 +290,13 @@ const parseQuery = (input: string): ParsedQuery => {
       const inner = parseOr();
       const closing = next();
       if (closing === undefined || closing.kind !== "rparen") {
-        throw new QueryError({ message: "Parenthèse non fermée", position: token.position });
+        throw new QueryError({ message: "Unclosed parenthesis", position: token.position });
       }
       if (inner === null) throw missingOperand(token.position);
       return inner;
     }
     if (token.kind === "rparen") {
-      throw new QueryError({ message: "Parenthèse inattendue", position: token.position });
+      throw new QueryError({ message: "Unexpected parenthesis", position: token.position });
     }
     if (isWord(token, "AND") || isWord(token, "OR")) throw missingOperand(token.position);
     next();
@@ -309,13 +307,13 @@ const parseQuery = (input: string): ParsedQuery => {
       raw = raw.slice(1);
     }
     if (raw.length === 0) {
-      throw new QueryError({ message: "Terme vide", position: token.position });
+      throw new QueryError({ message: "Empty term", position: token.position });
     }
     if (raw.startsWith("sort:")) {
       const value = raw.slice("sort:".length);
       const canonical = SORT_ALIASES.get(value) ?? value;
       if (!SORTS.has(canonical)) {
-        throw new QueryError({ message: `Tri inconnu: ${value}`, position: token.position });
+        throw new QueryError({ message: `Unknown sort: ${value}`, position: token.position });
       }
       sort = canonical;
       return null;
@@ -325,7 +323,7 @@ const parseQuery = (input: string): ParsedQuery => {
       const parsed = Number(digits);
       if (!/^\d+$/.test(digits) || parsed < 1 || parsed > 500) {
         throw new QueryError({
-          message: "limit doit être un entier entre 1 et 500",
+          message: "limit must be an integer between 1 and 500",
           position: token.position,
         });
       }
@@ -376,7 +374,7 @@ const parseQuery = (input: string): ParsedQuery => {
   if (cursor < tokens.length) {
     const token = tokens[cursor];
     throw new QueryError({
-      message: "Expression invalide après ce point",
+      message: "Invalid expression after this point",
       position: token?.position ?? input.length,
     });
   }
@@ -525,7 +523,7 @@ const compileNode = (
           if (!numeric) {
             return yield* Effect.fail(
               new QueryError({
-                message: "Intervalle réservé aux facettes numériques",
+                message: "Ranges only apply to numeric facets",
                 position: node.position,
               }),
             );
@@ -535,7 +533,7 @@ const compileNode = (
           if (Number.isNaN(start) || Number.isNaN(end)) {
             return yield* Effect.fail(
               new QueryError({
-                message: "Intervalle numérique invalide",
+                message: "Invalid numeric range",
                 position: node.position,
               }),
             );
@@ -548,7 +546,7 @@ const compileNode = (
         if (!numeric) {
           return yield* Effect.fail(
             new QueryError({
-              message: "Comparateur réservé aux facettes numériques",
+              message: "Comparators only apply to numeric facets",
               position: node.position,
             }),
           );
@@ -556,7 +554,7 @@ const compileNode = (
         const value = Number(node.values[0]);
         if (Number.isNaN(value)) {
           return yield* Effect.fail(
-            new QueryError({ message: "Valeur numérique invalide", position: node.position }),
+            new QueryError({ message: "Invalid numeric value", position: node.position }),
           );
         }
         return {
@@ -633,7 +631,7 @@ const compileNode = (
         const value = Number(node.value);
         if (Number.isNaN(value)) {
           return yield* Effect.fail(
-            new QueryError({ message: "playcount invalide", position: node.position }),
+            new QueryError({ message: "Invalid playcount", position: node.position }),
           );
         }
         return {
@@ -709,7 +707,7 @@ const compileQuery = (input: { readonly query: string; readonly userId: string }
       catch: (error) =>
         error instanceof QueryError
           ? invalidQueryAt(error)
-          : httpError({ status: 422, code: "invalid_query", detail: "Requête invalide" }),
+          : httpError({ status: 422, code: "invalid_query", detail: "Invalid query" }),
     });
 
     const compiled =

@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Predicate, type Stream } from "effect";
 import { h } from "sigil/dom";
 import { For, component } from "sigil/render";
@@ -16,8 +15,7 @@ import {
 import { css } from "../design.ts";
 import { ui } from "./page-kit.ts";
 import { panelHead, panelStyles } from "./player-panel.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const note = { margin: "0", fontSize: "sm" } as const;
 

@@ -1,5 +1,4 @@
 import { Dialog } from "@sigil/kit";
-import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
 import { h } from "sigil/dom";
 import { useMachine, valueMachine } from "sigil/machine";
@@ -17,8 +16,7 @@ import {
   switchServer,
 } from "../lib/servers.ts";
 import { ui } from "./page-kit.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const ServerSwitcherState = Schema.Struct({
   servers: Schema.Array(ServerEntrySchema),

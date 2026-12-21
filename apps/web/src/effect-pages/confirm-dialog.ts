@@ -1,13 +1,11 @@
 import { Dialog } from "@sigil/kit";
-import { createTranslator } from "@sonar/i18n";
 import { Effect } from "effect";
 import { h } from "sigil/dom";
 import { component } from "sigil/render";
 import { watch, type Accessor } from "sigil/signal";
 import { css } from "../design.ts";
 import { ui } from "./page-kit.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 export interface ConfirmDialogProps {
   readonly open: Accessor<boolean> | boolean;

@@ -1,12 +1,10 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet } from "effect";
 import { h } from "sigil/dom";
 import { component, For } from "sigil/render";
 import { fromStream } from "sigil/signal";
 import { css } from "../design.ts";
 import { Toasts, type ToastTone } from "../lib/toast.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const styles = {
   region: css.class({

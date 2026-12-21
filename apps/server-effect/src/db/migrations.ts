@@ -382,6 +382,14 @@ const userTheme = Effect.gen(function* () {
   }
 });
 
+const listenbrainzUsername = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const columns = yield* sql<{ name: string }>`SELECT name FROM pragma_table_info('user_settings')`;
+  if (!columns.some((column) => column.name === "listenbrainz_username")) {
+    yield* sql.unsafe("ALTER TABLE user_settings ADD COLUMN listenbrainz_username TEXT");
+  }
+});
+
 const userLocale = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const columns = yield* sql<{ name: string }>`SELECT name FROM pragma_table_info('user_settings')`;
@@ -408,4 +416,5 @@ export const migrations = {
   "16_server_settings": serverSettings,
   "17_user_theme": userTheme,
   "18_user_locale": userLocale,
+  "19_listenbrainz_username": listenbrainzUsername,
 };

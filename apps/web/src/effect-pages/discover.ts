@@ -19,6 +19,7 @@ import {
   AcquisitionStatus,
   DiscoverResult,
 } from "./schemas.ts";
+import { Recommendations } from "./recommendations.ts";
 import { WeeklyMix, type WeeklyMixScope } from "./weekly-mix.ts";
 import { t } from "../lib/locale.ts";
 
@@ -218,6 +219,7 @@ export const DiscoverPage = component((props: { readonly scope: WeeklyMixScope |
       { class: ui.page },
       PageHead({ title: t("discover.title") }),
       props.scope === null ? null : WeeklyMix(props.scope),
+      props.scope === null ? null : Recommendations(props.scope),
       h.form(
         {
           class: `panel query discover-form ${ui.card} ${styles.form}`,

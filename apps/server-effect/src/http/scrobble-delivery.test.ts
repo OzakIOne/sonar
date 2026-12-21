@@ -14,6 +14,9 @@ import { createWebHandler } from "./app.ts";
 import { jsonRequest as request, readJsonObject as readJson } from "./test-helpers.ts";
 
 const TRACK_ID = "00000000-0000-7000-8000-000000000100";
+const RECORDING_MBID = "33333333-0000-7000-8000-000000000001";
+const RELEASE_MBID = "33333333-0000-7000-8000-000000000002";
+const ARTIST_MBID = "33333333-0000-7000-8000-000000000003";
 const SECRET = "test-secret";
 const LASTFM_KEY = "lastfm-key";
 const LASTFM_SECRET = "lastfm-shared";
@@ -72,13 +75,15 @@ const startFakeService = (
 const seed = () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    yield* sql`INSERT INTO artists (id, name, sort_name, added_at, updated_at) VALUES
-      ('00000000-0000-7000-8000-000000000001', 'QB9', 'QB9', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`;
-    yield* sql`INSERT INTO albums (id, title, sort_title, added_at, updated_at) VALUES
-      ('00000000-0000-7000-8000-000000000010', 'Nuit Blanche', 'Nuit Blanche', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`;
-    yield* sql`INSERT INTO tracks (id, title, album_id, duration_ms, path, format, added_at, updated_at)
-      VALUES (${TRACK_ID}, 'Nuit Blanche', '00000000-0000-7000-8000-000000000010', 2000, '/tmp/d.flac', 'flac',
+    yield* sql`INSERT INTO artists (id, name, sort_name, mbid, added_at, updated_at) VALUES
+      ('00000000-0000-7000-8000-000000000001', 'QB9', 'QB9', ${ARTIST_MBID},
         '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`;
+    yield* sql`INSERT INTO albums (id, title, sort_title, mbid, added_at, updated_at) VALUES
+      ('00000000-0000-7000-8000-000000000010', 'Nuit Blanche', 'Nuit Blanche', ${RELEASE_MBID},
+        '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`;
+    yield* sql`INSERT INTO tracks (id, title, album_id, duration_ms, path, format, mbid, added_at, updated_at)
+      VALUES (${TRACK_ID}, 'Nuit Blanche', '00000000-0000-7000-8000-000000000010', 2000, '/tmp/d.flac', 'flac',
+        ${RECORDING_MBID}, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`;
     yield* sql`INSERT INTO track_artists (track_id, artist_id, position, role) VALUES
       (${TRACK_ID}, '00000000-0000-7000-8000-000000000001', 0, 'primary')`;
   });
@@ -164,6 +169,19 @@ describe("scrobble delivery", () => {
       expect(delivered).toBeDefined();
       expect(delivered?.authorization).toBe("Token lb-token");
       expect(delivered?.body).toContain("Nuit Blanche");
+      const listen = JSON.parse(delivered?.body ?? "{}") as {
+        payload: ReadonlyArray<{ track_metadata: Record<string, unknown> }>;
+      };
+      const metadata = listen.payload[0]?.track_metadata ?? {};
+      expect(metadata["artist_name"]).toBe("QB9");
+      expect(metadata["release_name"]).toBe("Nuit Blanche");
+      expect(metadata["additional_info"]).toMatchObject({
+        submission_client: "Sonar",
+        duration_ms: 2000,
+        recording_mbid: RECORDING_MBID,
+        release_mbid: RELEASE_MBID,
+        artist_mbids: [ARTIST_MBID],
+      });
 
       const plays = await app.handle(request("GET", "/api/v1/scrobbles", { cookie: app.cookie }));
       const items = (await readJson(plays))["items"] as ReadonlyArray<Record<string, unknown>>;
@@ -191,6 +209,7 @@ describe("scrobble delivery", () => {
             lastfm: true,
             listenbrainz: false,
             listenbrainzTokenEnc: undefined,
+            listenbrainzUsername: undefined,
             lastfmSessionEnc: encryptSecret(SECRET, "session-key"),
             lastfmUsername: "owner",
           }),

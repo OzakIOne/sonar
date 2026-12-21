@@ -61,7 +61,7 @@ export const scrobblingStatus = (userId: string) =>
       lastfmConnected: row.lastfmSessionEnc !== null,
       lastfmUsername: row.lastfmUsername,
       listenbrainzConnected: row.listenbrainzTokenEnc !== null,
-      listenbrainzUsername: null,
+      listenbrainzUsername: row.listenbrainzUsername,
       pendingScrobbles: pending,
       lastDeliveredAt: lastDelivered,
     } satisfies ScrobblingStatus;
@@ -84,6 +84,7 @@ export const updateScrobblingSettings = (input: {
         lastfm: input.enabled,
         listenbrainz: input.enabled,
         listenbrainzTokenEnc: encryptSecret(input.secret, input.listenbrainzToken),
+        listenbrainzUsername: null,
         lastfmSessionEnc: undefined,
         lastfmUsername: undefined,
       });
@@ -92,6 +93,7 @@ export const updateScrobblingSettings = (input: {
         lastfm: input.enabled,
         listenbrainz: input.enabled,
         listenbrainzTokenEnc: null,
+        listenbrainzUsername: null,
         lastfmSessionEnc: undefined,
         lastfmUsername: undefined,
       });
@@ -100,6 +102,7 @@ export const updateScrobblingSettings = (input: {
         lastfm: input.enabled,
         listenbrainz: input.enabled,
         listenbrainzTokenEnc: undefined,
+        listenbrainzUsername: undefined,
         lastfmSessionEnc: undefined,
         lastfmUsername: undefined,
       });
@@ -293,6 +296,7 @@ export const lastfmFinish = (input: {
       lastfm: true,
       listenbrainz: undefined,
       listenbrainzTokenEnc: undefined,
+      listenbrainzUsername: undefined,
       lastfmSessionEnc: encryptSecret(input.secret, body.session.key),
       lastfmUsername: body.session.name,
     });
@@ -305,6 +309,7 @@ export const lastfmDisconnect = (userId: string) =>
       lastfm: false,
       listenbrainz: undefined,
       listenbrainzTokenEnc: undefined,
+      listenbrainzUsername: undefined,
       lastfmSessionEnc: null,
       lastfmUsername: null,
     });

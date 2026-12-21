@@ -14,10 +14,10 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Égaliseur | `equalizer` | Banque locale de 10 filtres biquad (32 Hz à 16 kHz, ±12 dB) activable dans les réglages de lecture. |
 | Enchaînement sans coupure | `gapless` | Préchargement de la piste suivante sur une seconde platine `<audio>` pour éviter le silence d'attente au changement de piste. |
 | Fondu enchaîné | `crossfade` | Transition progressive (0 à 12 s) mêlant la fin de la piste active et le début de la piste suivante. |
-| Normalisation EBU R128 | `loudnessLufs` / `loudnessPeakDb` | Intensité intégrée (LUFS) et pic vrai (dBTP) mesurés par `ffmpeg` dans une tâche `backfill` après le scan ([ADR-0027](adr/0027-loudness-hors-du-scan.md)), pour aligner le niveau perçu vers -14 LUFS sans écrêtage. |
+| Normalisation EBU R128 | `loudnessLufs` / `loudnessPeakDb` | Intensité (LUFS) et pic vrai (dBTP) mesurés par `ffmpeg` en tâche `backfill` après le scan ([ADR-0027](adr/0027-loudness-hors-du-scan.md)), pour viser -14 LUFS sans écrêtage. |
 | Favori de piste | `favorite` | Relation privée entre un compte et une piste. Ce n'est ni un tag ni un téléchargement. |
 | Salon privé | `room` | Session d'écoute sur invitation dans laquelle deux comptes modifient une même file à venir. Seul l'hôte joue l'audio. |
-| Invitation de salon | `room invitation` | Unique invitation d'un salon, liée au compte dont le nom correspond, sans tenir compte de la casse, à celui saisi par l'hôte. Elle expire une heure après sa création si personne ne l'accepte. Son identifiant ne donne aucun droit. |
+| Invitation de salon | `room invitation` | Unique invitation d'un salon, liée au compte dont le nom correspond, sans tenir compte de la casse, à celui saisi par l'hôte. Elle expire une heure après sa création, et son identifiant ne donne aucun droit. |
 | Entrée de file partagée | `room queue entry` | Occurrence d'une piste dans la file d'un salon, avec un identifiant propre. Une même piste peut avoir plusieurs entrées. |
 | Version de file | `queue version` | Compteur du salon, augmenté de un à chaque modification acceptée. Une modification fondée sur une autre version est refusée avec un conflit. |
 | Réservation de l'entrée suivante | `claim` | Modification versionnée réservée à l'hôte. Elle retire la première entrée de la file juste avant que l'hôte la joue sur son appareil. |
@@ -45,11 +45,11 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Propriétaire | `owner` | Compte unique créé au setup. Administre le serveur et gère les membres ; il ne peut être ni supprimé ni modifié par la gestion des comptes. |
 | Membre | `member` | Compte créé par le propriétaire. Lit la bibliothèque et gère uniquement ses favoris, écoutes, playlists et vues. |
 | Compte famille | `family account` | Compte membre du même serveur, géré dans Réglages → Famille. Pas d'inscription publique. |
-| Changement de mot de passe | `password change` | Remplacement de son propre mot de passe avec l'actuel (`PATCH /auth/me`) ; garde la session courante et supprime les autres sessions, les autres lecteurs de transfert d'écoute et le mot de passe Subsonic du compte. |
+| Changement de mot de passe | `password change` | Remplacement de son propre mot de passe avec l'actuel (`PATCH /auth/me`) ; garde la session courante, supprime les autres sessions, lecteurs de transfert et mot de passe Subsonic. |
 | Réinitialisation du mot de passe | `password reset` | Remplacement du mot de passe d'un membre par le propriétaire ; supprime toutes les sessions du membre, ses lecteurs de transfert d'écoute et son mot de passe Subsonic. |
-| Limiteur de connexion | `LoginLimiter` | Service qui compte les échecs de connexion web et Subsonic sur 15 minutes, dans un seau par compte (10 échecs) et un seau par adresse client (30 échecs). Une tentative bloquée reçoit `429` avec `Retry-After`, ou l'erreur Subsonic 40, sans vérification du mot de passe. |
+| Limiteur de connexion | `LoginLimiter` | Compte les échecs de connexion web et Subsonic sur 15 minutes, par compte (10) et par adresse client (30). Une tentative bloquée reçoit `429` avec `Retry-After`, ou l'erreur Subsonic 40, sans vérifier le mot de passe. |
 | Proxy de confiance | `SONAR_TRUSTED_PROXIES` | Adresse ou plage dont le serveur accepte `X-Forwarded-For`. L'adresse client est la plus à droite de l'en-tête qui n'est pas elle-même un proxy de confiance ; sans proxy de confiance, l'en-tête est ignoré. |
-| URL publique | `SONAR_PUBLIC_URL` | Origine `http(s)` sous laquelle les utilisateurs atteignent Sonar. Elle prime pour toute URL absolue émise par le serveur (`og:url` des pages de partage) ; sans elle, l'hôte vient de la requête, et des en-têtes `X-Forwarded-*` seulement depuis un proxy de confiance. |
+| URL publique | `SONAR_PUBLIC_URL` | Origine `http(s)` d'accès à Sonar, prioritaire pour toute URL absolue émise (`og:url` des partages) ; sans elle, l'hôte vient de la requête, `X-Forwarded-*` seulement depuis un proxy de confiance. |
 | Lecture d'administration | `admin read` | Lecture non filtrée par compte (export global, jobs, imports, demandes d'acquisition, cache), réservée au propriétaire. |
 | Mode manuel | `manual` | Contenu et ordre choisis à la main. Comportement YouTube Music. |
 | Mode auto | `auto` | Contenu produit par une règle, ordonné par le tri de la règle. |
@@ -68,6 +68,8 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Transcodage | `transcode` | Conversion à la volée vers AAC/Opus pour le client. |
 | Job | `job` | Travail asynchrone suivi (scan, acquisition, import, transcodage, backfill). |
 | Scrobble | `scrobble` | Écoute déclarée à Last.fm/ListenBrainz après franchissement du seuil serveur. |
+| Recommandation | `recommendation` | Piste possédée classée par des signaux externes, jamais non possédée. |
+| Amorce | `seed` | Piste possédée et écoutée, porteuse d'un identifiant MusicBrainz, dont partent les similarités. |
 | Stream local | `stream` | Lecture d'une piste possédée, avec support `Range`. |
 | Stream distant | `remote stream` | Lecture d'une piste non possédée via un provider, servie depuis le cache éphémère. |
 | Tranche | `slice` | Lot de travail livrable et vérifiable (S1…S6). |

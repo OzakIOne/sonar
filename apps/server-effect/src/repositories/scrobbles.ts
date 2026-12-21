@@ -10,6 +10,7 @@ export interface ScrobbleSettings {
   readonly lastfmEnabled: boolean;
   readonly listenbrainzEnabled: boolean;
   readonly listenbrainzTokenEnc: string | null;
+  readonly listenbrainzUsername: string | null;
   readonly lastfmSessionEnc: string | null;
   readonly lastfmUsername: string | null;
 }
@@ -18,6 +19,7 @@ const SettingsRowSchema = Schema.Struct({
   scrobble_lastfm: Schema.Number,
   scrobble_listenbrainz: Schema.Number,
   listenbrainz_token_enc: Schema.NullOr(Schema.String),
+  listenbrainz_username: Schema.NullOr(Schema.String),
   lastfm_session_enc: Schema.NullOr(Schema.String),
   lastfm_username: Schema.NullOr(Schema.String),
 });
@@ -30,6 +32,10 @@ const PendingRowSchema = Schema.Struct({
   title: Schema.String,
   album_title: Schema.NullOr(Schema.String),
   artist: Schema.NullOr(Schema.String),
+  duration_ms: Schema.Number,
+  recording_mbid: Schema.NullOr(Schema.String),
+  release_mbid: Schema.NullOr(Schema.String),
+  artist_mbids: Schema.NullOr(Schema.fromJsonString(Schema.Array(Schema.String))),
   next_attempt_at: Schema.NullOr(Schema.String),
 });
 
@@ -184,13 +190,15 @@ export const readSettings = (userId: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql`
-      SELECT scrobble_lastfm, scrobble_listenbrainz, listenbrainz_token_enc, lastfm_session_enc, lastfm_username
+      SELECT scrobble_lastfm, scrobble_listenbrainz, listenbrainz_token_enc, listenbrainz_username,
+        lastfm_session_enc, lastfm_username
       FROM user_settings WHERE user_id = ${userId}`;
     const row = yield* decodeRowOption(SettingsRowSchema, rows[0]);
     return Option.map(row, (value): ScrobbleSettings => ({
       lastfmEnabled: value.scrobble_lastfm === 1,
       listenbrainzEnabled: value.scrobble_listenbrainz === 1,
       listenbrainzTokenEnc: value.listenbrainz_token_enc,
+      listenbrainzUsername: value.listenbrainz_username,
       lastfmSessionEnc: value.lastfm_session_enc,
       lastfmUsername: value.lastfm_username,
     }));
@@ -209,6 +217,7 @@ export const writeSettings = (
     readonly lastfm: boolean | undefined;
     readonly listenbrainz: boolean | undefined;
     readonly listenbrainzTokenEnc: string | null | undefined;
+    readonly listenbrainzUsername: string | null | undefined;
     readonly lastfmSessionEnc: string | null | undefined;
     readonly lastfmUsername: string | null | undefined;
   },
@@ -223,6 +232,7 @@ export const writeSettings = (
             lastfmEnabled: false,
             listenbrainzEnabled: false,
             listenbrainzTokenEnc: null,
+            listenbrainzUsername: null,
             lastfmSessionEnc: null,
             lastfmUsername: null,
           };
@@ -232,6 +242,10 @@ export const writeSettings = (
       input.listenbrainzTokenEnc === undefined
         ? base.listenbrainzTokenEnc
         : input.listenbrainzTokenEnc;
+    const listenbrainzUsername =
+      input.listenbrainzUsername === undefined
+        ? base.listenbrainzUsername
+        : input.listenbrainzUsername;
     const sessionEnc =
       input.lastfmSessionEnc === undefined ? base.lastfmSessionEnc : input.lastfmSessionEnc;
     const username =
@@ -242,6 +256,7 @@ export const writeSettings = (
         scrobble_lastfm = ${lastfm},
         scrobble_listenbrainz = ${listenbrainz},
         listenbrainz_token_enc = ${tokenEnc},
+        listenbrainz_username = ${listenbrainzUsername},
         lastfm_session_enc = ${sessionEnc},
         lastfm_username = ${username},
         updated_at = ${nowIso()}
@@ -256,6 +271,10 @@ export interface PendingScrobble {
   readonly title: string;
   readonly artist: string;
   readonly album: string | null;
+  readonly durationMs: number;
+  readonly recordingMbid: string | null;
+  readonly releaseMbid: string | null;
+  readonly artistMbids: ReadonlyArray<string>;
 }
 
 export const pendingOutbox = (userId: string) =>
@@ -263,7 +282,11 @@ export const pendingOutbox = (userId: string) =>
     const sql = yield* SqlClient.SqlClient;
     const rawRows = yield* sql`
       SELECT o.play_id, o.service, o.attempts, o.next_attempt_at,
-             p.played_at, t.title, al.title AS album_title,
+             p.played_at, t.title, t.duration_ms, t.mbid AS recording_mbid,
+             al.title AS album_title, al.mbid AS release_mbid,
+             (SELECT json_group_array(a.mbid) FROM track_artists ta
+              JOIN artists a ON a.id = ta.artist_id
+              WHERE ta.track_id = t.id AND a.mbid IS NOT NULL) AS artist_mbids,
              (SELECT MIN(a.name) FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
               WHERE ta.track_id = t.id) AS artist
       FROM scrobble_outbox o
@@ -283,6 +306,10 @@ export const pendingOutbox = (userId: string) =>
       title: row.title,
       artist: row.artist ?? "Unknown Artist",
       album: row.album_title,
+      durationMs: row.duration_ms,
+      recordingMbid: row.recording_mbid,
+      releaseMbid: row.release_mbid,
+      artistMbids: row.artist_mbids ?? [],
     }));
   });
 

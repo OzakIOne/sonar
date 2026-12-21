@@ -928,6 +928,45 @@ export const WeeklyMix = Schema.Union([
   }),
 ]);
 
+const RecommendationSeed = Schema.Struct({
+  trackId: Uuid,
+  title: Schema.String,
+});
+
+const RecommendationItem = Schema.Struct({
+  id: Uuid,
+  title: Schema.String,
+  artistNames: Schema.mutable(Schema.Array(Schema.String)),
+  coverId: Schema.NullOr(Uuid),
+  durationMs: Schema.Natural,
+  basis: Schema.Literals(["collaborative_filtering", "similar_recording"]),
+  seed: Schema.NullOr(RecommendationSeed),
+});
+
+export const Recommendations = Schema.Union([
+  Schema.Struct({
+    state: Schema.Literal("ready"),
+    sources: Schema.mutable(
+      Schema.Array(Schema.Literals(["collaborative_filtering", "similar_recording"])).check(
+        Schema.isMinLength(1),
+      ),
+    ),
+    items: Schema.mutable(
+      Schema.Array(RecommendationItem).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(50),
+        Schema.makeFilter((items) => new Set(items.map((item) => item.id)).size === items.length, {
+          expected: "distinct track IDs",
+        }),
+      ),
+    ),
+  }),
+  Schema.Struct({
+    state: Schema.Literal("empty"),
+    reason: Schema.Literals(["no_signal", "no_local_match", "disabled"]),
+  }),
+]);
+
 export const ArtistStats = Schema.Struct({
   albumCount: Schema.Number,
   trackCount: Schema.Number,
@@ -1022,6 +1061,7 @@ type _OpenApiChecks = RequireAllTrue<
     AssertCompatible<typeof Album.Type, OpenApiSchemas["Album"]>,
     AssertCompatible<typeof AlbumDetail.Type, OpenApiSchemas["AlbumDetail"]>,
     AssertCompatible<typeof WeeklyMix.Type, OpenApiSchemas["WeeklyMix"]>,
+    AssertCompatible<typeof Recommendations.Type, OpenApiSchemas["Recommendations"]>,
     AssertCompatible<typeof Track.Type, OpenApiSchemas["Track"]>,
     AssertCompatible<typeof Video.Type, OpenApiSchemas["Video"]>,
     AssertCompatible<typeof TrackList.Type, OpenApiSchemas["TrackList"]>,

@@ -48,6 +48,8 @@ export interface ServerConfigShape {
   readonly scrobbleOffline: boolean;
   readonly lyricsOffline: boolean;
   readonly listenbrainzApiUrl: string;
+  readonly listenbrainzLabsUrl: string;
+  readonly recommendationsOffline: boolean;
   readonly lastfmApiUrl: string;
   readonly ytmusicImportPath: string;
   readonly importDir: string;
@@ -143,6 +145,9 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
       Config.withDefault(""),
     );
     const lyricsOffline = yield* Config.String("SONAR_LYRICS_OFFLINE").pipe(Config.withDefault(""));
+    const recommendationsOffline = yield* Config.String("SONAR_RECOMMENDATIONS_OFFLINE").pipe(
+      Config.withDefault(""),
+    );
     const effectiveSecret = overrides?.secret ?? secret;
     if (
       nodeEnv === "production" &&
@@ -290,9 +295,13 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
         (yield* optionalString("LASTFM_SHARED_SECRET")),
       scrobbleOffline: scrobbleOffline === "1",
       lyricsOffline: lyricsOffline === "1",
-      listenbrainzApiUrl: yield* Config.String("SONAR_LISTENBRAINZ_URL").pipe(
+      listenbrainzApiUrl: (yield* Config.String("SONAR_LISTENBRAINZ_URL").pipe(
         Config.withDefault("https://api.listenbrainz.org"),
-      ),
+      )).replace(/\/+$/, ""),
+      listenbrainzLabsUrl: (yield* Config.String("SONAR_LISTENBRAINZ_LABS_URL").pipe(
+        Config.withDefault("https://labs.api.listenbrainz.org"),
+      )).replace(/\/+$/, ""),
+      recommendationsOffline: recommendationsOffline === "1",
       lastfmApiUrl: yield* Config.String("SONAR_LASTFM_URL").pipe(
         Config.withDefault("https://ws.audioscrobbler.com/2.0/"),
       ),

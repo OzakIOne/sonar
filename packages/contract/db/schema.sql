@@ -35,6 +35,7 @@ CREATE TABLE user_settings (
   scrobble_lastfm INTEGER NOT NULL DEFAULT 0,
   scrobble_listenbrainz INTEGER NOT NULL DEFAULT 0,
   listenbrainz_token_enc BLOB,
+  listenbrainz_username TEXT,
   lastfm_session_enc BLOB,
   lastfm_username TEXT,
   offline_limit_bytes INTEGER,

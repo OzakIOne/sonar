@@ -754,6 +754,16 @@ export const createClient = (options: ClientOptions) => {
       requestJson(ApiSchemas.WeeklyMix, { method: "GET", path: "/api/v1/mixes/weekly", signal }),
   };
 
+  const recommendations = {
+    list: (query?: Query, signal?: AbortSignal) =>
+      requestJson(ApiSchemas.Recommendations, {
+        method: "GET",
+        path: "/api/v1/recommendations",
+        query,
+        signal,
+      }),
+  };
+
   const acquisition = {
     create: (body: { provider: AcquisitionProvider; providerId: string; query?: string | null }) =>
       requestJson(ApiSchemas.AcquisitionCreateResponse, {
@@ -915,6 +925,7 @@ export const createClient = (options: ClientOptions) => {
     subsonic,
     discovery,
     mixes,
+    recommendations,
     acquisition,
     importApi,
     plugins,

@@ -6,6 +6,7 @@ import { ownedAlbumIds, ownedArtistIds, ownedTrackIds } from "../library/ownersh
 import { PluginHost } from "../plugins/host.ts";
 import { deezerProvider } from "./deezer.ts";
 import { musicbrainzProvider } from "./musicbrainz.ts";
+import { MusicBrainzLimiter } from "./musicbrainz-limiter.ts";
 import type {
   RemoteHits,
   RemoteProviderName,
@@ -56,12 +57,13 @@ export class RemoteSearch extends Context.Service<
       const config = yield* ServerConfig;
       const contact =
         config.musicbrainzContact.length > 0 ? ` ( ${config.musicbrainzContact} )` : "";
+      const limiter = yield* MusicBrainzLimiter;
       const providers: Readonly<Record<RemoteProviderName, SearchProvider>> = {
         deezer: deezerProvider({ apiUrl: config.deezerApiUrl }),
         musicbrainz: yield* musicbrainzProvider({
           apiUrl: config.musicbrainzApiUrl,
           userAgent: `Sonar/${config.version}${contact}`,
-          intervalMs: config.musicbrainzIntervalMs,
+          throttle: limiter.throttle,
         }),
       };
       const cache = yield* Ref.make<ReadonlyMap<string, CacheEntry>>(new Map());

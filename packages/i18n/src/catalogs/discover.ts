@@ -3,6 +3,28 @@ import { defineCatalog } from "../define-catalog.ts";
 export const discoverCatalog = defineCatalog({
   fr: {
     "discover.title": "Découvrir",
+    "discover.recommendations.title": "Recommandé pour toi",
+    "discover.recommendations.description":
+      "Des morceaux de ta bibliothèque, classés par les écoutes de la communauté ListenBrainz.",
+    "discover.recommendations.loading": "Chargement des recommandations…",
+    "discover.recommendations.loadFailed": "Impossible de charger les recommandations.",
+    "discover.recommendations.play": "Lire les recommandations",
+    "discover.recommendations.preparing": "Préparation de la lecture…",
+    "discover.recommendations.playFailed":
+      "Impossible de lancer la lecture. Réessaie ou recharge les recommandations.",
+    "discover.recommendations.save": "Enregistrer en playlist",
+    "discover.recommendations.saving": "Enregistrement…",
+    "discover.recommendations.saved": "Playlist « {name} » créée.",
+    "discover.recommendations.saveFailed": "Impossible de créer la playlist.",
+    "discover.recommendations.saveName": "Recommandé pour toi — {date}",
+    "discover.recommendations.empty.noSignal":
+      "Écoute quelques morceaux ou lie ton compte ListenBrainz pour obtenir des recommandations.",
+    "discover.recommendations.empty.noLocalMatch":
+      "Aucune de ces propositions n'est dans ta bibliothèque pour l'instant.",
+    "discover.recommendations.empty.disabled":
+      "Ce serveur a désactivé les recommandations externes.",
+    "discover.recommendations.basis.collaborative": "Recommandé par ListenBrainz",
+    "discover.recommendations.basis.similar": "Proche de « {title} »",
     "discover.mix.title": "Mon mix de la semaine",
     "discover.mix.description":
       "Une sélection de ta bibliothèque, à partir de tes écoutes récentes.",
@@ -43,6 +65,26 @@ export const discoverCatalog = defineCatalog({
   },
   en: {
     "discover.title": "Discover",
+    "discover.recommendations.title": "Recommended for you",
+    "discover.recommendations.description":
+      "Tracks from your library, ranked by what the ListenBrainz community listens to.",
+    "discover.recommendations.loading": "Loading recommendations…",
+    "discover.recommendations.loadFailed": "Couldn't load recommendations.",
+    "discover.recommendations.play": "Play recommendations",
+    "discover.recommendations.preparing": "Preparing playback…",
+    "discover.recommendations.playFailed": "Couldn't start playback. Try again or reload.",
+    "discover.recommendations.save": "Save as playlist",
+    "discover.recommendations.saving": "Saving…",
+    "discover.recommendations.saved": "Playlist “{name}” created.",
+    "discover.recommendations.saveFailed": "Couldn't create the playlist.",
+    "discover.recommendations.saveName": "Recommended for you — {date}",
+    "discover.recommendations.empty.noSignal":
+      "Play a few tracks or link your ListenBrainz account to get recommendations.",
+    "discover.recommendations.empty.noLocalMatch":
+      "None of these suggestions is in your library yet.",
+    "discover.recommendations.empty.disabled": "This server turned external recommendations off.",
+    "discover.recommendations.basis.collaborative": "Recommended by ListenBrainz",
+    "discover.recommendations.basis.similar": "Close to “{title}”",
     "discover.mix.title": "My weekly mix",
     "discover.mix.description": "A selection from your library based on your recent listening.",
     "discover.mix.open": "View selection",

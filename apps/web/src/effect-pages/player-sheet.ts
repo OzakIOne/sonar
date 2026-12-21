@@ -99,7 +99,9 @@ const styles = {
     minHeight: "0",
     padding: "8px 0",
     "& .cover": {
-      width: "min(100%, 300px, 42dvh)",
+      width: "min(100%, 380px, 44dvh)",
+      height: "auto",
+      aspectRatio: "1 / 1",
       minWidth: "0",
       borderRadius: "lg",
       boxShadow: "var(--shadow-modal)",
@@ -121,7 +123,6 @@ const styles = {
     fontWeight: "bold",
     letterSpacing: "-0.015em",
     lineHeight: 1.15,
-    coarse: { minHeight: "controlLg", paddingTop: "2" },
   }),
   artists: css.class({
     display: "flex",

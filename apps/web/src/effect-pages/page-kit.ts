@@ -50,6 +50,7 @@ export const ui = {
     alignItems: "center",
     gap: "2",
     flexWrap: "wrap",
+    compact: { width: "full", "& > .btn:not(.btn-icon)": { flex: "1 1 auto" } },
   }),
   section: css.class({
     display: "flex",

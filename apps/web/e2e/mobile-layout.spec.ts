@@ -104,3 +104,30 @@ test("mise en page mobile : pas de débordement, cibles tactiles assez grandes",
     })
     .toBeGreaterThan(200);
 });
+
+test("mise en page mobile : la file et le lecteur plein écran restent compacts", async ({
+  page,
+}) => {
+  await page.goto("/login");
+  await signIn(page);
+  await page.goto("/library");
+  await page.getByRole("button", { name: /Lire / }).first().click();
+  await page.getByRole("button", { name: "Pause" }).first().click();
+
+  await page.goto("/queue");
+  const current = page.locator(".queue-row--current");
+  await current.waitFor();
+  const currentBox = await current.boundingBox();
+  const removeBox = await current.locator(".queue-action-remove").boundingBox();
+  expect(currentBox?.height ?? 0, "current row fits on one line").toBeLessThan(80);
+  expect(removeBox?.y ?? 0).toBeLessThan((currentBox?.y ?? 0) + 30);
+
+  await page.locator(".player-mini-open").click();
+  const cover = page.locator(".player-sheet .cover");
+  await cover.waitFor();
+  const coverBox = await cover.boundingBox();
+  expect(Math.abs((coverBox?.width ?? 0) - (coverBox?.height ?? 1)), "square cover").toBeLessThan(
+    2,
+  );
+  expect(coverBox?.width ?? 0).toBeGreaterThan(280);
+});

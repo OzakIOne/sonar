@@ -483,14 +483,16 @@ export const QueuePage = component(() =>
                           ],
                         },
                         PlayingBars({ playing: () => snapshot().playing }),
-                        () => (snapshot().playing ? t("queue.nowPlaying") : t("queue.paused")),
+                        h.span({ class: styles.statusLabel }, () =>
+                          snapshot().playing ? t("queue.nowPlaying") : t("queue.paused"),
+                        ),
                       ),
                       h.span(
                         { class: `mono muted queue-duration ${styles.mono}` },
                         formatDuration(current.durationMs / 1000),
                       ),
                       h.div(
-                        { class: `queue-row-actions ${styles.actions}` },
+                        { class: `queue-row-actions ${styles.actionsInline}` },
                         removeButton(current),
                       ),
                     ),

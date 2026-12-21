@@ -56,7 +56,7 @@ export const queueStyles = {
     },
     "& .queue-status": { flex: "none", gap: "1.5" },
     "& .queue-play-next": { flex: "none" },
-    compact: { flexWrap: "wrap", rowGap: "1" },
+    compact: { flexWrap: "wrap", gap: "2", rowGap: "1", paddingInline: "2" },
   }),
   rowHistory: css.class({
     opacity: 0.72,
@@ -79,6 +79,7 @@ export const queueStyles = {
     gap: "2",
     flexShrink: 0,
     width: "44px",
+    compact: { width: "auto", minWidth: "24px", "& input": { margin: "0" } },
   }),
   placeholder: css.class({
     opacity: 0,
@@ -131,7 +132,22 @@ export const queueStyles = {
     gap: "1",
     flexShrink: 0,
     minWidth: "190px",
-    compact: { width: "100%", justifyContent: "flex-end", paddingLeft: "52px" },
+    compact: { width: "100%", minWidth: "0" },
+  }),
+  actionsInline: css.class({
+    display: "flex",
+    alignItems: "center",
+    flexShrink: 0,
+  }),
+  statusLabel: css.class({
+    compact: {
+      position: "absolute",
+      width: "1px",
+      height: "1px",
+      overflow: "hidden",
+      clipPath: "inset(50%)",
+      whiteSpace: "nowrap",
+    },
   }),
   toggleActive: css.class({
     borderColor: "accent",

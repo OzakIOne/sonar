@@ -358,7 +358,7 @@ export const ArtistDetailPage = component((props: { readonly artistId: string })
                     when: () => tracks().length > 0,
                     children: () =>
                       CollectionActions({
-                        tracks: [...tracks()],
+                        tracks,
                         artistId: artist().id,
                       }),
                   }),
@@ -419,7 +419,7 @@ export const ArtistDetailPage = component((props: { readonly artistId: string })
                           ),
                         fallback: () =>
                           TrackList({
-                            tracks: [...tracks()],
+                            tracks,
                             label: artist().name,
                             showAlbum: true,
                           }),

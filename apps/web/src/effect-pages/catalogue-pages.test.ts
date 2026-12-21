@@ -84,7 +84,7 @@ const fullPage = {
   offset: 0,
 };
 
-test("library: typing updates live filters and load-more loads next page", async () => {
+test("library: load-more appends the next page and keeps the rows already shown", async () => {
   vi.spyOn(api.tags, "list").mockResolvedValue(emptyTagList);
   const tracksSpy = vi
     .spyOn(api.library, "tracks")
@@ -103,9 +103,12 @@ test("library: typing updates live filters and load-more loads next page", async
           layers: [QueryClient.layer, toastsLayer],
         });
         yield* scene.expect(role("button", { name: "Charger la suite (50 sur 120)" })).toBeVisible;
+        const firstRow = scene.root.querySelector('[role="listitem"]');
         yield* scene.click(role("button", { name: "Charger la suite (50 sur 120)" }));
         expect(tracksSpy).toHaveBeenCalledWith(expect.objectContaining({ offset: 50 }));
         yield* scene.expect(role("button", { name: "Charger la suite (51 sur 120)" })).toBeVisible;
+        expect(scene.root.querySelectorAll('[role="listitem"]')).toHaveLength(51);
+        expect(scene.root.querySelector('[role="listitem"]')).toBe(firstRow);
       }),
     ).pipe(Effect.provide(TestClock.layer())),
   );

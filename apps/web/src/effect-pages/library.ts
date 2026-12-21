@@ -552,7 +552,7 @@ export const LibraryPage = component((props: LibraryPageProps) =>
         ),
         Show({
           when: () => phase() === "ready",
-          children: () => CollectionActions({ tracks: [...tracks()] }),
+          children: () => CollectionActions({ tracks }),
         }),
       ),
       Show({
@@ -843,7 +843,7 @@ export const LibraryPage = component((props: LibraryPageProps) =>
         when: () => phase() === "ready" && tracks().length > 0,
         children: () =>
           TrackList({
-            tracks: [...tracks()],
+            tracks,
             label: t("library.title"),
             showAlbum: true,
           }),

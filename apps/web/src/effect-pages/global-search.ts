@@ -7,7 +7,7 @@ import { Router } from "sigil/router";
 import { computed, watch } from "sigil/signal";
 import { searchRoute } from "../app-route.ts";
 import { css } from "../design.ts";
-import { SvgIcon, ui } from "./page-kit.ts";
+import { SvgIcon } from "./page-kit.ts";
 
 const t = createTranslator("fr");
 
@@ -18,18 +18,49 @@ const styles = {
     position: "relative",
     display: "flex",
     alignItems: "center",
-    width: "full",
+    flex: "1 1 auto",
+    minWidth: "0",
     maxWidth: "560px",
+    color: "fgSubtle",
+    _focusWithin: { color: "fg" },
   }),
   icon: css.class({
     position: "absolute",
-    left: "3",
+    insetBlock: "0",
+    insetInlineStart: "3",
     display: "flex",
-    color: "fgSubtle",
+    alignItems: "center",
+    color: "inherit",
     pointerEvents: "none",
+    transition: "color var(--dur-hover) ease",
   }),
   input: css.class({
-    paddingLeft: "36px",
+    width: "full",
+    minWidth: "0",
+    height: "controlMd",
+    paddingLeft: "10",
+    paddingRight: "3",
+    borderRadius: "full",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "borderSubtle",
+    backgroundColor: "surface2",
+    color: "fg",
+    fontSize: "sm",
+    appearance: "none",
+    transition: "border-color var(--dur-hover) ease, background-color var(--dur-hover) ease",
+    _placeholder: { color: "fgSubtle", opacity: 1 },
+    _hover: { borderColor: "border" },
+    _focusVisible: {
+      borderColor: "focusRing",
+      backgroundColor: "surface1",
+      outlineWidth: "3px",
+      outlineStyle: "solid",
+      outlineColor: "accentSoft",
+      outlineOffset: "0",
+    },
+    coarse: { fontSize: "16px" },
+    "&::-webkit-search-decoration": { appearance: "none" },
   }),
 };
 
@@ -87,9 +118,9 @@ export const GlobalSearch = component(() =>
       h.input({
         type: "search",
         name: "q",
-        class: `input global-search-input ${ui.input} ${styles.input}`,
+        class: `input global-search-input ${styles.input}`,
         "aria-label": t("search.label"),
-        placeholder: t("search.placeholder"),
+        placeholder: t("search.navbar.placeholder"),
         value: query,
         onInput: (event) => state.send.SetQuery({ query: event.currentTarget.value }),
       }),

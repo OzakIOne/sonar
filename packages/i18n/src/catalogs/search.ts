@@ -4,6 +4,7 @@ export const searchCatalog = defineCatalog({
   fr: {
     "search.label": "Rechercher",
     "search.placeholder": "Rechercher un titre, un artiste, un album…",
+    "search.navbar.placeholder": "Titres, artistes, albums…",
     "search.empty": "Aucun résultat pour « {query} ».",
     "search.title": "Recherche",
     "search.prompt": "Tape une recherche dans la barre du haut.",
@@ -38,6 +39,7 @@ export const searchCatalog = defineCatalog({
   en: {
     "search.label": "Search",
     "search.placeholder": "Search a track, artist or album…",
+    "search.navbar.placeholder": "Tracks, artists, albums…",
     "search.empty": "No result for “{query}”.",
     "search.title": "Search",
     "search.prompt": "Type a search in the top bar.",

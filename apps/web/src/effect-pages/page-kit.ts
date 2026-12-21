@@ -105,13 +105,9 @@ export const ui = {
     borderRadius: "sm",
     borderWidth: "1px",
     borderStyle: "solid",
-    borderColor: "border",
-    backgroundColor: "surface2",
-    color: "fg",
     fontSize: "sm",
     fontWeight: "medium",
     cursor: "pointer",
-    _hover: { backgroundColor: "surface3" },
     _disabled: { opacity: 0.5, cursor: "not-allowed" },
   }),
   btnPrimary: css.class({

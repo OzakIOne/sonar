@@ -158,7 +158,7 @@ export const PluginSlot = component((props: PluginSlotProps) =>
                       item.href !== undefined
                         ? h.a(
                             {
-                              class: `btn small ${ui.btn} ${ui.btnSm}`,
+                              class: `btn small btn-secondary ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
                               href: item.href,
                               ...(item.href.startsWith("https://")
                                 ? { target: "_blank", rel: "noopener noreferrer" }

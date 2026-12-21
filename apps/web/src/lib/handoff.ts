@@ -53,22 +53,32 @@ export interface HandoffState {
   readonly remoteDestinationName: string | null;
   readonly lastNotice: string | null;
   readonly error: string | null;
+  readonly dismissedOfferIds: ReadonlyArray<string>;
 }
 
-const defaultPlayerName = (): string => {
-  if (typeof navigator === "undefined") return "Sonar Web";
-  const ua = navigator.userAgent;
-  const browser = /Edg\//.test(ua)
-    ? "Edge"
-    : /Firefox\//.test(ua)
-      ? "Firefox"
-      : /Chrome\//.test(ua)
-        ? "Chrome"
-        : /Safari\//.test(ua)
-          ? "Safari"
-          : "Web";
-  return `Sonar · ${browser}`;
+const platformOf = (userAgent: string): string => {
+  if (/iPhone/.test(userAgent)) return "iPhone";
+  if (/iPad/.test(userAgent)) return "iPad";
+  if (/Android/.test(userAgent)) return /Mobile/.test(userAgent) ? "Android" : "Tablette Android";
+  if (/Macintosh|Mac OS X/.test(userAgent)) return "Mac";
+  if (/Windows/.test(userAgent)) return "Windows";
+  if (/Linux/.test(userAgent)) return "Linux";
+  return "Web";
 };
+
+const browserOf = (userAgent: string): string => {
+  if (/Edg\//.test(userAgent)) return "Edge";
+  if (/Firefox\/|FxiOS\//.test(userAgent)) return "Firefox";
+  if (/Chrome\/|CriOS\//.test(userAgent)) return "Chrome";
+  if (/Safari\//.test(userAgent)) return "Safari";
+  return "Sonar";
+};
+
+export const deviceNameOf = (userAgent: string): string =>
+  `${platformOf(userAgent)} · ${browserOf(userAgent)}`;
+
+const defaultPlayerName = (): string =>
+  typeof navigator === "undefined" ? "Sonar Web" : deviceNameOf(navigator.userAgent);
 
 const initialState = (): HandoffState => ({
   registered: false,
@@ -81,6 +91,7 @@ const initialState = (): HandoffState => ({
   remoteDestinationName: null,
   lastNotice: null,
   error: null,
+  dismissedOfferIds: [],
 });
 
 const handoffRegistry = AtomRegistry.make();
@@ -101,6 +112,7 @@ interface HandoffSessionData {
     readonly snapshot: HandoffPlaybackSnapshot;
   } | null;
   readonly appliedGrants: Set<string>;
+  recovered: boolean;
 }
 
 const sessionData: HandoffSessionData = {
@@ -108,6 +120,41 @@ const sessionData: HandoffSessionData = {
   registerPromise: null,
   capturedForRequest: null,
   appliedGrants: new Set<string>(),
+  recovered: false,
+};
+
+const REGISTRATION_KEY = "sonar.handoff.player";
+
+const StoredRegistration = Schema.fromJsonString(
+  Schema.Struct({ proof: Schema.String, playerId: Schema.String, name: Schema.String }),
+);
+const decodeStoredRegistration = Schema.decodeUnknownOption(StoredRegistration);
+
+const tabStorage = (): Storage | null => {
+  try {
+    return typeof sessionStorage === "undefined" ? null : sessionStorage;
+  } catch {
+    return null;
+  }
+};
+
+const readStoredRegistration = () => {
+  const raw = tabStorage()?.getItem(REGISTRATION_KEY) ?? null;
+  if (raw === null) return null;
+  const decoded = decodeStoredRegistration(raw);
+  return decoded._tag === "Some" ? decoded.value : null;
+};
+
+const storeRegistration = (registration: {
+  readonly proof: string;
+  readonly playerId: string;
+  readonly name: string;
+}): void => {
+  tabStorage()?.setItem(REGISTRATION_KEY, JSON.stringify(registration));
+};
+
+const forgetRegistration = (): void => {
+  tabStorage()?.removeItem(REGISTRATION_KEY);
 };
 
 const OfferUpdatedEvent = Schema.Struct({
@@ -161,17 +208,28 @@ const applyGrantedOnce = async (granted: PlaybackGranted): Promise<void> => {
   const resolved = new Map<string, Track>();
   await Promise.all(
     uniqueIds.map(async (trackId) => {
-      const track = await api.library.track(trackId);
-      resolved.set(trackId, track);
+      try {
+        resolved.set(trackId, await api.library.track(trackId));
+      } catch {
+        return;
+      }
     }),
   );
+  const currentTrackId = granted.snapshot.trackIds[granted.snapshot.currentIndex];
   const tracks = granted.snapshot.trackIds
     .map((trackId) => resolved.get(trackId))
     .filter((track): track is Track => track !== undefined);
-  if (tracks.length === 0) return;
+  const currentIndex = tracks.findIndex((track) => track.id === currentTrackId);
+  if (tracks.length === 0 || currentIndex === -1) {
+    dispatchPhase(
+      () => workflowHost.send.ClaimFailed(),
+      () => ({ error: "track_unavailable" }),
+    );
+    return;
+  }
   applyHandoffSnapshot({
     tracks,
-    currentIndex: granted.snapshot.currentIndex,
+    currentIndex,
     positionMs: granted.snapshot.positionMs,
     wasPlaying: granted.snapshot.wasPlaying,
   });
@@ -356,6 +414,7 @@ const runSseSession = (proof: string): Effect.Effect<void, HandoffStreamError> =
       const response = await api.library.playback.openEvents(proof, signal);
       if (!response.ok || response.body === null) {
         const fatal = response.status === 401 || response.status === 403;
+        if (fatal) recoverStaleRegistration(proof);
         throw new HandoffStreamError({ fatal });
       }
       await consumeSseStream({ body: response.body, signal, onFrame: handleSseFrame });
@@ -363,6 +422,15 @@ const runSseSession = (proof: string): Effect.Effect<void, HandoffStreamError> =
     catch: (error) =>
       error instanceof HandoffStreamError ? error : new HandoffStreamError({ fatal: false }),
   });
+};
+
+const recoverStaleRegistration = (staleProof: string): void => {
+  if (sessionData.proof !== staleProof || sessionData.recovered) return;
+  sessionData.recovered = true;
+  sessionData.proof = null;
+  forgetRegistration();
+  write((state) => ({ ...state, registered: false, playerId: null }));
+  void refreshOffers();
 };
 
 const handoffEffects = {
@@ -417,11 +485,29 @@ const dispatchPhase = (
 export const ensureRegistered = async (preferredName?: string): Promise<string | null> => {
   if (sessionData.proof !== null) return sessionData.proof;
   if (sessionData.registerPromise !== null) return sessionData.registerPromise;
+  const stored = readStoredRegistration();
+  if (stored !== null && !sessionData.recovered) {
+    sessionData.proof = stored.proof;
+    write((state) => ({
+      ...state,
+      registered: true,
+      playerId: stored.playerId,
+      playerName: stored.name,
+      error: null,
+    }));
+    connectionHost.send.ConnectionStarted({ proof: stored.proof });
+    return stored.proof;
+  }
   const chosenName = (preferredName ?? read().playerName).trim() || defaultPlayerName();
   sessionData.registerPromise = api.library.playback
     .registerPlayer({ name: chosenName })
     .then((registration) => {
       sessionData.proof = registration.proof;
+      storeRegistration({
+        proof: registration.proof,
+        playerId: registration.playerId,
+        name: chosenName,
+      });
       write((state) => ({
         ...state,
         registered: true,
@@ -452,6 +538,10 @@ export const refreshOffers = async (): Promise<void> => {
     const list = await api.library.playback.listOffers(currentProof);
     write((state) => ({ ...state, offers: list.items, error: null }));
   } catch (err) {
+    if (err instanceof SonarApiError && (err.status === 401 || err.status === 403)) {
+      recoverStaleRegistration(currentProof);
+      return;
+    }
     write((state) => ({
       ...state,
       error: err instanceof Error ? err.message : "list_failed",
@@ -573,7 +663,13 @@ export const exitRemoteMode = (): void => {
   );
 };
 
+export const dismissOffer = (offerId: string): void => {
+  write((state) => ({ ...state, dismissedOfferIds: [...state.dismissedOfferIds, offerId] }));
+};
+
 export const resetHandoff = (): void => {
+  forgetRegistration();
+  sessionData.recovered = false;
   connectionHost.send.Reset();
   workflowHost.send.Reset();
   sessionData.proof = null;
@@ -592,5 +688,6 @@ export const handoff = {
   claimOffer,
   sendRemoteCommand,
   exitRemoteMode,
+  dismissOffer,
   reset: resetHandoff,
 };

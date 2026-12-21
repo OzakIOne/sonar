@@ -31,7 +31,7 @@ import { hasInteractiveFocus, hasOpenDialog } from "../lib/shortcuts.ts";
 import { makeState } from "../lib/state.ts";
 import { Toasts } from "../lib/toast.ts";
 import { FavoriteButton, TrackFavoriteQuery } from "./favorite-button.ts";
-import { HandoffPanel } from "./handoff-panel.ts";
+import { HandoffPanel, HandoffPrompt } from "./handoff-panel.ts";
 import { LyricsPanel } from "./lyrics-panel.ts";
 import { SvgIcon, ui } from "./page-kit.ts";
 import { type PanelName, playerBarUiMachine } from "./player-bar-machine.ts";
@@ -105,8 +105,9 @@ const barStyles = {
   idle: css.class({
     position: "fixed",
     right: "16px",
-    bottom: "16px",
+    bottom: "calc(16px + var(--safe-bottom))",
     zIndex: "var(--z-player, 30)",
+    mobile: { right: "12px", bottom: "calc(56px + 12px + var(--safe-bottom))" },
   }),
   offline: css.class({
     position: "absolute",
@@ -383,6 +384,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
             children: () =>
               HandoffPanel({ canPublish: false, onClose: () => uiState.send.ClosePanel() }),
           }),
+          HandoffPrompt({ hidden: () => uiState.value().panel !== "none" }),
           Show({
             when: () => uiState.value().panel === "help",
             children: () => helpDialog(true),
@@ -538,6 +540,9 @@ export const PlayerBar = component((props: PlayerBarProps) =>
           when: () => uiState.value().panel === "devices",
           children: () =>
             HandoffPanel({ canPublish: true, onClose: () => uiState.send.ClosePanel() }),
+        }),
+        HandoffPrompt({
+          hidden: () => uiState.value().panel !== "none" || uiState.value().sheetOpen,
         }),
         Show({
           when: () => uiState.value().panel === "help",

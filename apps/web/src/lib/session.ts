@@ -6,7 +6,7 @@ import {
   onOfflinePlaybackLocked,
   unlockOfflinePlayback,
 } from "./offline-access.ts";
-import { resetHandoff } from "./handoff.ts";
+import { refreshOffers, resetHandoff } from "./handoff.ts";
 import { stopForSignOut } from "./player.ts";
 import { syncPluginUi } from "./plugin-ui.ts";
 import { preload } from "./preload.ts";
@@ -52,6 +52,7 @@ const setUser = (user: User | null): void => {
   state.set({ user, ready: true, version: state.get().version + 1 });
   if (user !== null) {
     void syncPluginsFromServer();
+    void refreshOffers();
   } else {
     syncPluginUi([]);
   }

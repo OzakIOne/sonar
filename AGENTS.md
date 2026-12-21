@@ -44,7 +44,7 @@ nouveaux commits. Messages : `type(scope): impératif`, sans emoji ni point fina
 | --- | --- |
 | Pas de `as`, `!`, `any` ; SQL au repository, gardes HTTP et actions de plugin partagées ; Effect natif | `pnpm lint`, `tools/oxlint/`, `tools/ast-grep/` |
 | Fichiers kebab-case, client sans import serveur, texte visible par l'i18n | `scripts/code-conventions.test.ts` |
-| Contrat OpenAPI identique au fichier gelé ; liens de docs ; tickets | `scripts/check-contract.rb`, `scripts/docs-links.test.ts`, `scripts/tickets.test.ts` |
+| Contrat OpenAPI = fichier gelé ; liens de docs ; tickets ; Dockerfiles | `scripts/check-contract.rb`, `scripts/{docs-links,tickets,dockerfiles}.test.ts` |
 | Variables et scripts cités dans les docs | `scripts/docs-claims.test.ts` |
 | Instructions courtes, référencées, à jour | `scripts/agent-instructions.test.ts` |
 | Fichier ≤ 800 lignes, sinon baseline qui baisse | `scripts/file-length.test.ts` |

@@ -15,6 +15,7 @@ COPY packages/conformance/package.json packages/conformance/
 COPY packages/contract/package.json packages/contract/
 COPY packages/i18n/package.json packages/i18n/
 COPY packages/web-e2e/package.json packages/web-e2e/
+COPY vendor/sigil vendor/sigil
 
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
   pnpm config set store-dir /pnpm/store \

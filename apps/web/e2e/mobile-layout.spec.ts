@@ -27,10 +27,10 @@ const routes = [
   "/offline",
 ];
 
-const minimumTarget = 24;
+const touchTargets = { control: 44, compactControl: 24 };
 
 const layoutProblems = (page: Page) =>
-  page.evaluate((target) => {
+  page.evaluate((targets) => {
     const viewportWidth = window.innerWidth;
     const describe = (node: Element) =>
       `${node.tagName.toLowerCase()} "${node.getAttribute("aria-label") ?? (node.textContent ?? "").trim().slice(0, 40)}"`;
@@ -57,19 +57,24 @@ const layoutProblems = (page: Page) =>
         problems.push(`${describe(node)} leaves the viewport`);
       }
     }
-    const controls = "button, input, select, textarea, [role=button], [role=switch], [role=slider]";
-    for (const node of document.querySelectorAll(`${controls}, a[href]`)) {
+    const compactControls =
+      'input[type="checkbox"], input[type="radio"], input[type="range"], [role=switch]';
+    const controls = "button, input, select, textarea, [role=button], [role=slider]";
+    for (const node of document.querySelectorAll(`${controls}, [role=switch], a[href]`)) {
       if (!isShown(node)) continue;
       const box = node.getBoundingClientRect();
-      const tooSmall = node.matches(controls)
-        ? Math.min(box.width, box.height) < target
-        : Math.max(box.width, box.height) < target;
+      const shortestSide = Math.min(box.width, box.height);
+      const tooSmall = node.matches(compactControls)
+        ? shortestSide < targets.compactControl
+        : node.matches(controls)
+          ? shortestSide < targets.control
+          : Math.max(box.width, box.height) < targets.compactControl;
       if (tooSmall) {
         problems.push(`${describe(node)} is ${Math.round(box.width)}x${Math.round(box.height)}`);
       }
     }
     return [...new Set(problems)];
-  }, minimumTarget);
+  }, touchTargets);
 
 test("mise en page mobile : pas de débordement, cibles tactiles assez grandes", async ({
   page,

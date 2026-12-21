@@ -60,6 +60,7 @@ const styles = {
     color: "fg",
     fontSize: "xs",
     cursor: "pointer",
+    coarse: { minHeight: "controlMd" },
   }),
   metaBar: css.class({
     display: "flex",

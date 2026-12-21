@@ -12,12 +12,18 @@ const styles = {
   region: css.class({
     position: "fixed",
     right: "4",
-    bottom: "4",
+    bottom: "calc(var(--player-height) + 16px + var(--safe-bottom))",
     display: "flex",
     flexDirection: "column",
     gap: "2",
     zIndex: 60,
     maxWidth: "min(360px, calc(100vw - 32px))",
+    mobile: {
+      top: "calc(var(--safe-top) + 60px)",
+      bottom: "auto",
+      left: "4",
+      maxWidth: "none",
+    },
   }),
   toast: css.class({
     backgroundColor: "surfaceOverlay",

@@ -21,6 +21,12 @@ const webSources = (): ReadonlyArray<string> =>
     .filter((file) => /\.[jt]sx?$/u.test(file))
     .filter((file) => !/\.test\.[jt]sx?$/u.test(file));
 
+const handWrittenCssBudget = new Map([
+  ["apps/web/src/styles/compat.css", 194],
+  ["apps/web/src/styles/player.css", 1282],
+  ["apps/web/src/styles/tokens.css", 339],
+]);
+
 const visibleTextLiteral = /\.(children|text)\(\s*"([^"]*[A-Za-z\u00C0-\u00FF]{2,}[^"]*)"\s*\)/gu;
 
 describe("conventions that no other check enforces", () => {
@@ -51,6 +57,17 @@ describe("conventions that no other check enforces", () => {
         if (!allowed.has(value)) offenders.push(`${file}: ${value}`);
       }
     }
+    expect(offenders).toEqual([]);
+  });
+
+  test("only shrinks the hand-written CSS left to port to the design system", () => {
+    const webCss = tracked("apps/web").filter((file) => file.endsWith(".css"));
+    const offenders = webCss.flatMap((file) => {
+      const budget = handWrittenCssBudget.get(file);
+      if (budget === undefined) return [`${file}: style it with css() from apps/web/src/design.ts`];
+      const lines = sourceOf(file).split("\n").length - 1;
+      return lines > budget ? [`${file}: ${lines} lines, budget ${budget}`] : [];
+    });
     expect(offenders).toEqual([]);
   });
 });

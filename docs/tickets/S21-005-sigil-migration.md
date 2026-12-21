@@ -1,6 +1,6 @@
 # Ticket S21-005 — Migration du client web vers `neolectron/sigil`
 
-Statut : fait, sauf le critère 2. `apps/web` ne dépend plus de `effect/ui` ni de `@typeonce/effect-machine`, et Sigil est vendoré dans `vendor/sigil/` au commit épinglé. Restent `apps/web/src/styles/*.css` (`tokens`, `compat`, `player`, `equalizer`), réimportés par `main.ts` en `68a3561e` : leur portage dans le preset `@sigil/style` est une tranche à part.
+Statut : fait, sauf le critère 2. `apps/web` ne dépend plus de `effect/ui` ni de `@typeonce/effect-machine`, et Sigil est vendoré dans `vendor/sigil/` au commit épinglé. Restent `apps/web/src/styles/*.css` (`tokens`, `compat`, `player`), réimportés par `main.ts` en `68a3561e` ; `equalizer` est porté dans `settings-equalizer.ts`. Le reste se porte fichier par fichier, et [`scripts/code-conventions.test.ts`](../../scripts/code-conventions.test.ts) interdit tout nouveau CSS manuel et toute ligne de plus.
 
 ## Objectif
 

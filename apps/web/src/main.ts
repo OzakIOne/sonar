@@ -14,7 +14,6 @@ import { toastsLayer } from "./lib/toast.ts";
 import "./styles/tokens.css";
 import "./styles/compat.css";
 import "./styles/player.css";
-import "./styles/equalizer.css";
 
 const container = document.getElementById("app");
 if (container === null) throw new Error("Missing Sonar mount point");

@@ -85,6 +85,183 @@ const styles = {
     borderColor: "borderSubtle",
     backgroundColor: "surface2",
   }),
+  toolbar: css.class({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    rowGap: "2",
+    columnGap: "3",
+  }),
+  rack: css.class({
+    display: "grid",
+    gridTemplateColumns: "3.25rem minmax(0, 1fr)",
+    gap: "2",
+    alignItems: "stretch",
+    overflowX: "auto",
+    padding: "3",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "border",
+    borderRadius: "md",
+    backgroundColor: "surface0",
+  }),
+  gutter: css.class({
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "space-between",
+    paddingBlock: "calc(1.25rem + 12px)",
+    fontSize: "xs",
+    fontVariantNumeric: "tabular-nums",
+    color: "fgSubtle",
+    textAlign: "end",
+    userSelect: "none",
+  }),
+  board: css.class({
+    display: "grid",
+    gridTemplateRows: "auto 180px auto",
+    gap: "1",
+    minWidth: "440px",
+  }),
+  bandRow: css.class({
+    display: "grid",
+    gridTemplateColumns: "repeat(10, minmax(0, 1fr))",
+  }),
+  value: css.class({
+    textAlign: "center",
+    fontSize: "xs",
+    fontVariantNumeric: "tabular-nums",
+    color: "fgMuted",
+    whiteSpace: "nowrap",
+  }),
+  freq: css.class({
+    textAlign: "center",
+    fontSize: "xs",
+    color: "fgSubtle",
+    whiteSpace: "nowrap",
+    cursor: "pointer",
+  }),
+  stage: css.class({
+    position: "relative",
+    height: "180px",
+  }),
+  canvas: css.class({
+    position: "absolute",
+    inset: "0",
+    display: "block",
+    width: "full",
+    height: "full",
+    pointerEvents: "none",
+  }),
+  grid: css.class({
+    stroke: "border",
+    strokeWidth: "1",
+    strokeOpacity: "0.55",
+    vectorEffect: "non-scaling-stroke",
+  }),
+  zero: css.class({
+    stroke: "fgSubtle",
+    strokeWidth: "1",
+    strokeDasharray: "3 3",
+    strokeOpacity: "0.7",
+    vectorEffect: "non-scaling-stroke",
+  }),
+  bar: css.class({
+    fill: "accent",
+    fillOpacity: "0.28",
+    ".settings-eq-rack[data-disabled=true] &": { fill: "fgSubtle" },
+  }),
+  area: css.class({
+    fill: "accent",
+    fillOpacity: "0.14",
+    ".settings-eq-rack[data-disabled=true] &": { fill: "fgSubtle" },
+  }),
+  line: css.class({
+    fill: "none",
+    stroke: "accent",
+    strokeWidth: "2.5",
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+    vectorEffect: "non-scaling-stroke",
+    ".settings-eq-rack[data-disabled=true] &": { stroke: "fgSubtle" },
+  }),
+  dot: css.class({
+    fill: "surface1",
+    stroke: "accent",
+    strokeWidth: "2",
+    vectorEffect: "non-scaling-stroke",
+    ".settings-eq-rack[data-disabled=true] &": { stroke: "fgSubtle" },
+  }),
+  faders: css.class({
+    position: "relative",
+    zIndex: "1",
+    height: "full",
+    paddingBlock: "3",
+  }),
+  fader: css.class({
+    position: "relative",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    height: "full",
+    overflow: "visible",
+  }),
+  slider: css.class({
+    appearance: "none",
+    WebkitAppearance: "none",
+    width: "156px",
+    height: "24px",
+    margin: "0",
+    background: "transparent",
+    cursor: "ns-resize",
+    transform: "rotate(-90deg)",
+    transformOrigin: "center",
+    flexShrink: "0",
+    "&::-webkit-slider-runnable-track": {
+      width: "full",
+      height: "2px",
+      background: "color-mix(in srgb, var(--border) 75%, transparent)",
+      borderRadius: "full",
+    },
+    "&::-webkit-slider-thumb": {
+      WebkitAppearance: "none",
+      width: "14px",
+      height: "14px",
+      marginTop: "-6px",
+      borderRadius: "full",
+      borderWidth: "2px",
+      borderStyle: "solid",
+      borderColor: "accent",
+      backgroundColor: "surface0",
+      boxShadow: "0 1px 4px rgb(0 0 0 / 0.35)",
+      transitionProperty: "transform, background-color",
+      transitionDuration: "120ms",
+      transitionTimingFunction: "ease",
+    },
+    "&:hover::-webkit-slider-thumb": { transform: "scale(1.2)", backgroundColor: "accent" },
+    "&:focus-visible::-webkit-slider-thumb": {
+      transform: "scale(1.2)",
+      backgroundColor: "accent",
+    },
+    "&::-moz-range-track": {
+      width: "full",
+      height: "2px",
+      background: "color-mix(in srgb, var(--border) 75%, transparent)",
+      borderRadius: "full",
+    },
+    "&::-moz-range-thumb": {
+      width: "14px",
+      height: "14px",
+      borderRadius: "full",
+      borderWidth: "2px",
+      borderStyle: "solid",
+      borderColor: "accent",
+      backgroundColor: "surface0",
+      boxShadow: "0 1px 4px rgb(0 0 0 / 0.35)",
+    },
+    "&[data-disabled=true]::-webkit-slider-thumb": { borderColor: "fgSubtle" },
+    "&[data-disabled=true]::-moz-range-thumb": { borderColor: "fgSubtle" },
+  }),
 };
 
 const ProfileFormError = Schema.Literals(["empty", "limit"]);
@@ -177,7 +354,7 @@ export const SettingsEqualizer = component(() =>
         }),
       ),
       h.div(
-        { class: "settings-eq-toolbar" },
+        { class: `settings-eq-toolbar ${styles.toolbar}` },
         h.div(
           { class: `inline-form ${styles.inlineForm}` },
           h.label({ for: "equalizer-preset" }, t("settings.equalizer.preset")),
@@ -300,39 +477,44 @@ export const SettingsEqualizer = component(() =>
       ),
       h.div(
         {
-          class: "settings-eq-rack",
+          class: `settings-eq-rack ${styles.rack}`,
           "data-disabled": () => (state().enabled ? undefined : "true"),
           "data-renderer": "svg",
         },
         h.div(
-          { class: "settings-eq-gutter", "aria-hidden": "true" },
+          { class: `settings-eq-gutter ${styles.gutter}`, "aria-hidden": "true" },
           h.span("+12 dB"),
           h.span("0 dB"),
           h.span("-12 dB"),
         ),
         h.div(
-          { class: "settings-eq-board" },
+          { class: `settings-eq-board ${styles.board}` },
           h.div(
-            { class: "settings-eq-values" },
+            { class: `settings-eq-values ${styles.bandRow}` },
             ...EQUALIZER_FREQUENCIES.map((_, index) =>
-              h.span({ class: "settings-eq-value" }, () => formatGainDb(state().bands[index] ?? 0)),
+              h.span({ class: `settings-eq-value ${styles.value}` }, () =>
+                formatGainDb(state().bands[index] ?? 0),
+              ),
             ),
           ),
           h.div(
-            { class: "settings-eq-stage" },
+            { class: `settings-eq-stage ${styles.stage}` },
             () => {
               const geom = svgGeometry();
               return h.el(
                 "svg",
                 {
-                  class: "settings-eq-canvas settings-eq-svg",
+                  class: `settings-eq-canvas ${styles.canvas}`,
                   "aria-hidden": "true",
                   viewBox: `0 0 ${geom.width} ${geom.height}`,
                   preserveAspectRatio: "none",
                 },
                 ...geom.gridYs.map((y) =>
                   h.el("line", {
-                    class: y === geom.zeroY ? "settings-eq-zero" : "settings-eq-grid",
+                    class:
+                      y === geom.zeroY
+                        ? `settings-eq-zero ${styles.zero}`
+                        : `settings-eq-grid ${styles.grid}`,
                     x1: "0",
                     x2: String(geom.width),
                     y1: String(y),
@@ -341,7 +523,7 @@ export const SettingsEqualizer = component(() =>
                 ),
                 ...geom.nodes.map((node) =>
                   h.el("rect", {
-                    class: "settings-eq-bar",
+                    class: `settings-eq-bar ${styles.bar}`,
                     x: String(node.bar.x),
                     y: String(node.bar.y),
                     width: String(node.bar.width),
@@ -349,11 +531,11 @@ export const SettingsEqualizer = component(() =>
                     rx: "4",
                   }),
                 ),
-                h.el("path", { class: "settings-eq-area", d: geom.areaPath }),
-                h.el("path", { class: "settings-eq-line", d: geom.linePath }),
+                h.el("path", { class: `settings-eq-area ${styles.area}`, d: geom.areaPath }),
+                h.el("path", { class: `settings-eq-line ${styles.line}`, d: geom.linePath }),
                 ...geom.nodes.map((node) =>
                   h.el("circle", {
-                    class: "settings-eq-dot",
+                    class: `settings-eq-dot ${styles.dot}`,
                     cx: String(node.cx),
                     cy: String(node.cy),
                     r: "5",
@@ -362,15 +544,16 @@ export const SettingsEqualizer = component(() =>
               );
             },
             h.div(
-              { class: "settings-eq-faders" },
+              { class: `settings-eq-faders ${styles.bandRow} ${styles.faders}` },
               ...EQUALIZER_FREQUENCIES.map((frequency, index) => {
                 const freqLabel = formatFrequency(frequency);
                 const id = `equalizer-band-${frequency}`;
                 return h.div(
-                  { class: "settings-eq-fader" },
+                  { class: `settings-eq-fader ${styles.fader}` },
                   h.input({
-                    class: "settings-eq-slider",
+                    class: `settings-eq-slider ${styles.slider}`,
                     id,
+                    "data-disabled": () => (state().enabled ? undefined : "true"),
                     type: "range",
                     min: String(EQUALIZER_MIN_DB),
                     max: String(EQUALIZER_MAX_DB),
@@ -394,10 +577,10 @@ export const SettingsEqualizer = component(() =>
             ),
           ),
           h.div(
-            { class: "settings-eq-labels" },
+            { class: `settings-eq-labels ${styles.bandRow}` },
             ...EQUALIZER_FREQUENCIES.map((frequency) =>
               h.label(
-                { class: "settings-eq-freq", for: `equalizer-band-${frequency}` },
+                { class: `settings-eq-freq ${styles.freq}`, for: `equalizer-band-${frequency}` },
                 formatFrequency(frequency),
               ),
             ),

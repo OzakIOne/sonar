@@ -15,6 +15,7 @@ import { albumHrefOf, separatorStyle, sheetCoverOf } from "./player-now.ts";
 import { RateMenu } from "./player-rate-menu.ts";
 import type { NowPlayingTrack } from "./player-snapshot.ts";
 import { Timeline } from "./player-timeline.ts";
+import { swipeDownToClose } from "./sheet-swipe.ts";
 import { t } from "../lib/locale.ts";
 
 const linkHover = {
@@ -160,9 +161,16 @@ export const NowPlayingSheet = <Requirement>(input: {
   const active = input.active;
   const close = () => context.ui.send.CloseSheet();
   const album = albumHrefOf(active);
+  let backdrop: HTMLElement | null = null;
   return h.div(
     { class: `player-sheet-dialog ${styles.dialog}` },
-    h.div({ class: `player-sheet-backdrop ${styles.backdrop}`, onClick: close }),
+    h.div({
+      class: `player-sheet-backdrop ${styles.backdrop}`,
+      onClick: close,
+      ref: (element) => {
+        backdrop = element;
+      },
+    }),
     h.div(
       { class: `player-sheet-viewport ${styles.viewport}` },
       h.div(
@@ -170,6 +178,8 @@ export const NowPlayingSheet = <Requirement>(input: {
           class: `player-sheet ${styles.sheet}`,
           role: "dialog",
           "aria-label": t("player.nowPlaying"),
+          ref: (element) =>
+            swipeDownToClose({ sheet: element, backdrop: () => backdrop, onClose: close }),
         },
         h.div({ class: `player-sheet-grabber ${styles.grabber}`, "aria-hidden": "true" }),
         h.div(

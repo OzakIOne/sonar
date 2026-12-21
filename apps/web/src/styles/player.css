@@ -1083,9 +1083,9 @@
 }
 
 .player-idle-devices {
-  background: var(--surface-raised);
+  background: var(--surface-overlay);
   border: 1px solid var(--border);
-  box-shadow: var(--shadow-panel);
+  box-shadow: var(--shadow-pop);
 }
 
 .handoff-panel {
@@ -1114,7 +1114,7 @@
   gap: var(--space-2);
   padding: var(--space-2);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--surface-2);
   border: 1px solid var(--border-subtle);
 }
 
@@ -1130,7 +1130,7 @@
   gap: var(--space-2);
   padding: var(--space-3);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--surface-2);
   border: 1px solid var(--accent-soft, var(--border));
 }
 

@@ -26,6 +26,11 @@ const handWrittenCssBudget = new Map([
   ["apps/web/src/styles/tokens.css", 339],
 ]);
 
+const webStyleSources = (): ReadonlyArray<string> => [
+  ...webSources(),
+  ...tracked("apps/web/src").filter((file) => file.endsWith(".css")),
+];
+
 const visibleTextLiteral = /\.(children|text)\(\s*"([^"]*[A-Za-z\u00C0-\u00FF]{2,}[^"]*)"\s*\)/gu;
 
 describe("conventions that no other check enforces", () => {
@@ -68,5 +73,22 @@ describe("conventions that no other check enforces", () => {
       return lines > budget ? [`${file}: ${lines} lines, budget ${budget}`] : [];
     });
     expect(offenders).toEqual([]);
+  });
+
+  test("reads only CSS variables that something declares, unless it gives a fallback", () => {
+    const sources = webStyleSources().map((file) => ({ file, text: sourceOf(file) }));
+    const declared = new Set(
+      sources.flatMap((source) => [
+        ...[...source.text.matchAll(/(--[\w-]+)\s*:/gu)].map((match) => match[1]),
+        ...[...source.text.matchAll(/["'`](--[\w-]+)["'`]/gu)].map((match) => match[1]),
+      ]),
+    );
+    const offenders = sources.flatMap((source) =>
+      [...source.text.matchAll(/var\((--[\w-]+)\s*\)/gu)]
+        .map((match) => match[1] ?? "")
+        .filter((name) => !declared.has(name))
+        .map((name) => `${source.file}: var(${name}) is never declared`),
+    );
+    expect([...new Set(offenders)]).toEqual([]);
   });
 });

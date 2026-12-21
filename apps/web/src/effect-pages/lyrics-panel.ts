@@ -35,7 +35,7 @@ const styles = {
       paddingBlock: "1",
       paddingInline: "2",
       borderRadius: "sm",
-      color: "inherit",
+      color: "fgMuted",
       font: "inherit",
       lineHeight: 1.45,
     },
@@ -47,7 +47,7 @@ const styles = {
   attribution: css.class({
     margin: "0",
     fontSize: "xs",
-    color: "inherit",
+    color: "fgMuted",
     borderTop: "1px solid",
     borderTopColor: "border",
     paddingTop: "2",

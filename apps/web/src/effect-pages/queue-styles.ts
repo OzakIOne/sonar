@@ -96,7 +96,7 @@ export const queueStyles = {
     padding: "0",
     textAlign: "left",
     cursor: "pointer",
-    coarse: { display: "inline-flex", alignItems: "center", minHeight: "controlLg" },
+    coarse: { justifyContent: "center", minHeight: "controlLg" },
   }),
   rowTitle: css.class({
     display: "block",

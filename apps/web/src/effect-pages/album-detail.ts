@@ -33,7 +33,7 @@ const styles = {
     display: "flex",
     flexDirection: "column",
     gap: "2",
-    minWidth: "0",
+    minWidth: "240px",
     flex: "1",
   }),
   coverSkeleton: css.class({

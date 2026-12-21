@@ -603,6 +603,13 @@ const basePreset = define.preset(
         fontSize: "inherit",
         color: "inherit",
       },
+      'input[type="checkbox"], input[type="radio"]': {
+        width: "var(--touch-check-size)",
+        height: "var(--touch-check-size)",
+      },
+      'input[type="range"]': {
+        minHeight: "var(--touch-range-height)",
+      },
       ":focus-visible": {
         outlineStyle: "solid",
         outlineColor: "focusRing",
@@ -660,6 +667,8 @@ export const preset = {
     "dur-panel": "140ms",
     "dur-pop": "200ms",
     "dur-sheet": "280ms",
+    "touch-check-size": { base: "auto", coarse: "24px" },
+    "touch-range-height": { base: "auto", coarse: "32px" },
     "z-player": "20",
     "z-popover": "40",
     "player-height": { base: "72px", mobile: "64px" },

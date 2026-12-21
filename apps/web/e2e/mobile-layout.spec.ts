@@ -1,0 +1,101 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import { signIn } from "./helpers.ts";
+
+test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+const routes = [
+  "/",
+  "/library",
+  "/albums",
+  "/artists",
+  "/tags",
+  "/playlists",
+  "/search",
+  "/discover",
+  "/query",
+  "/queue",
+  "/history",
+  "/rooms",
+  "/settings",
+  "/recap",
+  "/imports",
+  "/plugins",
+  "/videos",
+  "/releases",
+  "/blends",
+  "/offline",
+];
+
+const minimumTarget = 24;
+
+const layoutProblems = (page: Page) =>
+  page.evaluate((target) => {
+    const viewportWidth = window.innerWidth;
+    const describe = (node: Element) =>
+      `${node.tagName.toLowerCase()} "${node.getAttribute("aria-label") ?? (node.textContent ?? "").trim().slice(0, 40)}"`;
+    const isShown = (node: Element) => {
+      const style = getComputedStyle(node);
+      const box = node.getBoundingClientRect();
+      return style.visibility !== "hidden" && box.width > 0 && box.height > 0;
+    };
+    const clippedByAncestor = (node: Element) => {
+      for (let parent = node.parentElement; parent !== null; parent = parent.parentElement) {
+        if (getComputedStyle(parent).overflowX !== "visible") return true;
+      }
+      return false;
+    };
+    const problems: Array<string> = [];
+    const scroller = document.scrollingElement ?? document.documentElement;
+    if (scroller.scrollWidth > viewportWidth) {
+      problems.push(`page scrolls horizontally: ${scroller.scrollWidth}px > ${viewportWidth}px`);
+    }
+    for (const node of document.querySelectorAll("body *")) {
+      if (!isShown(node) || clippedByAncestor(node)) continue;
+      const box = node.getBoundingClientRect();
+      if (box.right > viewportWidth + 1 || box.left < -1) {
+        problems.push(`${describe(node)} leaves the viewport`);
+      }
+    }
+    const controls = "button, input, select, textarea, [role=button], [role=switch], [role=slider]";
+    for (const node of document.querySelectorAll(`${controls}, a[href]`)) {
+      if (!isShown(node)) continue;
+      const box = node.getBoundingClientRect();
+      const tooSmall = node.matches(controls)
+        ? Math.min(box.width, box.height) < target
+        : Math.max(box.width, box.height) < target;
+      if (tooSmall) {
+        problems.push(`${describe(node)} is ${Math.round(box.width)}x${Math.round(box.height)}`);
+      }
+    }
+    return [...new Set(problems)];
+  }, minimumTarget);
+
+test("mise en page mobile : pas de débordement, cibles tactiles assez grandes", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.goto("/login");
+  await signIn(page);
+  await page.goto("/library");
+  await page.getByRole("button", { name: /Lire / }).first().click();
+  await page.getByRole("button", { name: "Pause" }).first().click();
+
+  for (const path of routes) {
+    await page.goto(path);
+    await page.locator("main").waitFor();
+    expect(await layoutProblems(page), path).toEqual([]);
+  }
+
+  await page.goto("/albums");
+  await page.locator('a[href^="/albums/"]').first().click();
+  await page.waitForURL(/\/albums\/.+/);
+  const title = page.locator("h1.detail-title");
+  await title.waitFor();
+  expect(await layoutProblems(page), "album").toEqual([]);
+  await expect
+    .poll(async () => (await title.boundingBox())?.width ?? 0, {
+      message: "album title keeps a readable width",
+    })
+    .toBeGreaterThan(200);
+});

@@ -11,7 +11,6 @@ import { makeAppRouterLayer } from "./app-pages.ts";
 import { bootstrapSession } from "./lib/session.ts";
 import { initThemeMediaListener } from "./lib/theme.ts";
 import { toastsLayer } from "./lib/toast.ts";
-import "./styles/tokens.css";
 
 const container = document.getElementById("app");
 if (container === null) throw new Error("Missing Sonar mount point");

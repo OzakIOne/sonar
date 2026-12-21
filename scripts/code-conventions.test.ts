@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
+import { preset } from "../apps/web/src/design.ts";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -21,12 +22,7 @@ const webSources = (): ReadonlyArray<string> =>
     .filter((file) => /\.[jt]sx?$/u.test(file))
     .filter((file) => !/\.test\.[jt]sx?$/u.test(file));
 
-const handWrittenCssBudget = new Map([["apps/web/src/styles/tokens.css", 339]]);
-
-const webStyleSources = (): ReadonlyArray<string> => [
-  ...webSources(),
-  ...tracked("apps/web/src").filter((file) => file.endsWith(".css")),
-];
+const webStyleSources = (): ReadonlyArray<string> => webSources();
 
 const visibleTextLiteral = /\.(children|text)\(\s*"([^"]*[A-Za-z\u00C0-\u00FF]{2,}[^"]*)"\s*\)/gu;
 
@@ -61,25 +57,22 @@ describe("conventions that no other check enforces", () => {
     expect(offenders).toEqual([]);
   });
 
-  test("only shrinks the hand-written CSS left to port to the design system", () => {
-    const webCss = tracked("apps/web").filter((file) => file.endsWith(".css"));
-    const offenders = webCss.flatMap((file) => {
-      const budget = handWrittenCssBudget.get(file);
-      if (budget === undefined) return [`${file}: style it with css() from apps/web/src/design.ts`];
-      const lines = sourceOf(file).split("\n").length - 1;
-      return lines > budget ? [`${file}: ${lines} lines, budget ${budget}`] : [];
-    });
+  test("styles the web client with css() from the design system, never a CSS file", () => {
+    const offenders = tracked("apps/web")
+      .filter((file) => file.endsWith(".css"))
+      .map((file) => `${file}: style it with css() from apps/web/src/design.ts`);
     expect(offenders).toEqual([]);
   });
 
   test("reads only CSS variables that something declares, unless it gives a fallback", () => {
     const sources = webStyleSources().map((file) => ({ file, text: sourceOf(file) }));
-    const declared = new Set(
-      sources.flatMap((source) => [
+    const declared = new Set([
+      ...Object.keys(preset.cssVariables).map((name) => `--${name}`),
+      ...sources.flatMap((source) => [
         ...[...source.text.matchAll(/(--[\w-]+)\s*:/gu)].map((match) => match[1]),
         ...[...source.text.matchAll(/["'`](--[\w-]+)["'`]/gu)].map((match) => match[1]),
       ]),
-    );
+    ]);
     const offenders = sources.flatMap((source) =>
       [...source.text.matchAll(/var\((--[\w-]+)\s*\)/gu)]
         .map((match) => match[1] ?? "")

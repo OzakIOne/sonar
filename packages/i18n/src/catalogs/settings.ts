@@ -220,7 +220,7 @@ export const settingsCatalog = defineCatalog({
     "settings.library.exportFailed": "Export impossible. Réessaie.",
     "settings.appearance": "Apparence",
     "settings.appearance.hint":
-      "Choisis un thème intégré ou un thème fourni par un plugin installé sur le serveur.",
+      "Choisis un thème : il suit ton compte sur tous tes appareils. Les plugins installés peuvent en ajouter.",
     "settings.appearance.themes": "Thèmes",
     "settings.appearance.system": "Système (auto)",
     "settings.appearance.pluginBadge": "Plugin",
@@ -457,7 +457,7 @@ export const settingsCatalog = defineCatalog({
     "settings.library.exportFailed": "Export failed. Try again.",
     "settings.appearance": "Appearance",
     "settings.appearance.hint":
-      "Pick a built-in theme or one provided by a plugin installed on your server.",
+      "Pick a theme: it follows your account on every device. Installed plugins can add more.",
     "settings.appearance.themes": "Themes",
     "settings.appearance.system": "System (auto)",
     "settings.appearance.pluginBadge": "Plugin",

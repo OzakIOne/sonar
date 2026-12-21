@@ -315,6 +315,14 @@ export const selectTheme = (id: string): void => {
   applyAndPublish(nextActive, current.themes);
 };
 
+export const hasStoredTheme = (): boolean => (readStoredString(STORAGE_KEY) ?? "").length > 0;
+
+export const adoptAccountTheme = (id: string): void => {
+  if (read().activeId === id) return;
+  writeStoredThemeId(id);
+  applyAndPublish(id, read().themes);
+};
+
 export const syncPluginThemes = (plugins: ReadonlyArray<PluginInfo>): void => {
   const pluginThemes: ThemeDescriptor[] = [];
   for (const plugin of plugins) {

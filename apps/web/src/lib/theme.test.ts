@@ -2,6 +2,7 @@ import type { PluginInfo } from "@sonar/api-client";
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import { pluginUi, setPluginUiEnabled, slotsFor, syncPluginUi } from "./plugin-ui.ts";
 import {
+  adoptAccountTheme,
   BUILTIN_THEMES,
   buildPluginThemeCss,
   pluginThemeId,
@@ -147,6 +148,18 @@ describe("theme manager", () => {
     selectTheme("sonar-light");
     expect(env.dataset["theme"]).toBe("sonar-light");
     expect(env.meta.content).toBe("#f6f7f9");
+  });
+
+  test("adopts the account theme and keeps a plugin theme until its plugin loads", () => {
+    adoptAccountTheme("nord");
+    expect(env.dataset["theme"]).toBe("nord");
+    expect(env.store.get("sonar.theme")).toBe("nord");
+
+    const id = pluginThemeId("midnight-synth", "synth-dark");
+    adoptAccountTheme(id);
+    expect(theme.state().activeId).toBe(id);
+    syncPluginThemes([samplePlugin]);
+    expect(env.dataset["theme"]).toBe(id);
   });
 
   test("registers and applies plugin themes with sanitized CSS and cleans up when switching back", () => {

@@ -5,7 +5,8 @@ import { For, component } from "sigil/render";
 import { fromStream } from "sigil/signal";
 import { css } from "../design.ts";
 import { pluginUi, setPluginUiEnabled } from "../lib/plugin-ui.ts";
-import { selectTheme, theme, type ThemeDescriptor } from "../lib/theme.ts";
+import { chooseTheme } from "../lib/account-theme.ts";
+import { theme, type ThemeDescriptor } from "../lib/theme.ts";
 import { ToggleSwitch, ui } from "./page-kit.ts";
 
 const t = createTranslator("fr");
@@ -69,7 +70,6 @@ export const SettingsAppearance = component(() =>
         "aria-labelledby": "appearance-title",
       },
       h.h3({ id: "appearance-title" }, t("settings.appearance.themes")),
-      h.p({ class: `muted ${ui.muted}` }, t("settings.appearance.hint")),
       h.div(
         {
           class: `theme-grid ${styles.grid}`,
@@ -91,7 +91,7 @@ export const SettingsAppearance = component(() =>
                 ],
                 "aria-pressed": () => (active() ? "true" : "false"),
                 "data-theme-option": item.id,
-                onClick: () => selectTheme(item.id),
+                onClick: () => chooseTheme(item.id),
               },
               h.span(
                 { class: `theme-swatches ${styles.swatches}`, "aria-hidden": "true" },

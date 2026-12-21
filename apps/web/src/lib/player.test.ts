@@ -1746,3 +1746,48 @@ test("fully buffered track stays on source on offline, partial waiting fails ove
   await vi.waitFor(() => expect(reloaded.player.current()?.id).toBe("b"));
   expect(reloaded.player.offlineFailover()).toBe("none");
 });
+
+test("a handoff resumes the track where the source left it, playing or paused", async () => {
+  const created: Array<FakeAudio> = [];
+  vi.stubGlobal(
+    "Audio",
+    class extends FakeAudio {
+      constructor() {
+        super();
+        created.push(this);
+      }
+    },
+  );
+
+  const playing = await reload(memoryStorage());
+  playing.applyHandoffSnapshot({
+    tracks: [track("a", "A"), track("b", "B")],
+    currentIndex: 1,
+    positionMs: 42_000,
+    wasPlaying: true,
+  });
+  await flushMicrotasks();
+  const playingAudio = created.at(-1);
+  expect(playingAudio?.src).toContain("/b");
+  if (playingAudio === undefined) return;
+  playingAudio.duration = 300;
+  playingAudio.emit("loadedmetadata");
+  expect(playingAudio.currentTime).toBe(42);
+
+  const paused = await reload(memoryStorage());
+  paused.applyHandoffSnapshot({
+    tracks: [track("a", "A"), track("b", "B")],
+    currentIndex: 0,
+    positionMs: 17_500,
+    wasPlaying: false,
+  });
+  expect(paused.player.state().position).toBe(17.5);
+  paused.togglePlay();
+  await flushMicrotasks();
+  const pausedAudio = created.at(-1);
+  expect(pausedAudio?.src).toContain("/a");
+  if (pausedAudio === undefined) return;
+  pausedAudio.duration = 300;
+  pausedAudio.emit("loadedmetadata");
+  expect(pausedAudio.currentTime).toBe(17.5);
+});

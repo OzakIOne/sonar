@@ -1445,10 +1445,9 @@ export const applyHandoffSnapshot = ({
   const clampedIndex = Math.min(Math.max(currentIndex, 0), normalized.length - 1);
   const positionSeconds = Math.max(0, positionMs / 1000);
   const target = normalized[clampedIndex] ?? null;
-  loadedTrackId = wasPlaying ? null : (target?.id ?? null);
+  loadedTrackId = target?.id ?? null;
   lastNotifiedTrackId = target?.id ?? null;
-  if (wasPlaying) deckSource.send.Settled();
-  else deckSource.send.SourceDropped();
+  deckSource.send.SourceDropped();
   write((state) => ({
     ...state,
     queue: normalized,

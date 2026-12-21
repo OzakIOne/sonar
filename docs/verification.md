@@ -9,7 +9,11 @@ journal de sorties vieillit au premier commit et devient faux sans que rien ne l
 pnpm check        # quatre couches de lint, typecheck, tests, format, contrat
 pnpm e2e          # Playwright, backend jetable
 pnpm e2e:pwa      # parcours PWA et service worker
+pnpm check:full   # toute la CI : check, conformance, e2e, images Docker
 ```
+
+`pnpm check:full` publie les conteneurs de fumée sur `SONAR_CHECK_WEB_PORT` (13300) et
+`SONAR_CHECK_SERVER_PORT` (18300) ; l'e2e suit `SONAR_E2E_BACKEND_PORT` et `SONAR_E2E_WEB_PORT`.
 
 ## Conformance (juge du contrat)
 

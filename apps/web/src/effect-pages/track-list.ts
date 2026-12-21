@@ -4,7 +4,6 @@ import { h } from "sigil/dom";
 import { useMachine, valueMachine } from "sigil/machine";
 import { For, Show, component } from "sigil/render";
 import { computed, fromStream, onCleanup, watch, type Accessor } from "sigil/signal";
-import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { compactTrack } from "../lib/compact-track.ts";
 import { openContextMenu } from "../lib/context-menu.ts";
@@ -34,6 +33,7 @@ import {
   useTrackSelection,
 } from "./track-selection.ts";
 import { PlayingBars } from "./playing-bars.ts";
+import { trackListStyles as styles } from "./track-list-styles.ts";
 
 const t = createTranslator("fr");
 
@@ -43,156 +43,6 @@ const playIcon = ["M8 5v14l11-7z"];
 const shuffleIcon = ["M16 3h5v5", "M4 20 21 3", "M21 16v5h-5", "m15 15 6 6", "m4 4 5 5"];
 const moreIcon = ["M5 12h.01", "M12 12h.01", "M19 12h.01"];
 const closeIcon = ["m18 6-12 12", "m6 6 12 12"];
-
-const styles = {
-  host: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "2",
-    position: "relative",
-  }),
-  list: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.5",
-  }),
-  row: css.class({
-    position: "relative",
-    display: "flex",
-    alignItems: "center",
-    gap: "3",
-    paddingInline: "2",
-    paddingBlock: "1.5",
-    borderRadius: "sm",
-    _hover: { backgroundColor: "surface2" },
-  }),
-  rowChecked: css.class({
-    backgroundColor: "accentSoft",
-  }),
-  art: css.class({
-    position: "relative",
-    flexShrink: 0,
-    width: "40px",
-    height: "40px",
-  }),
-  playOverlay: css.class({
-    position: "absolute",
-    inset: "0",
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: "0",
-    borderRadius: "sm",
-    backgroundColor: "scrim",
-    color: "fg",
-    opacity: 0,
-    cursor: "pointer",
-    _hover: { opacity: 1 },
-  }),
-  main: css.class({
-    flex: "1",
-    minWidth: "0",
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.5",
-  }),
-  title: css.class({
-    fontSize: "sm",
-    fontWeight: "medium",
-    color: "fg",
-    cursor: "pointer",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  }),
-  sub: css.class({
-    fontSize: "xs",
-    color: "fgMuted",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  }),
-  chips: css.class({
-    display: "flex",
-    alignItems: "center",
-    gap: "1",
-    flexShrink: 0,
-  }),
-  duration: css.class({
-    fontFamily: "mono",
-    fontSize: "xs",
-    color: "fgMuted",
-    flexShrink: 0,
-  }),
-  menuWrap: css.class({
-    position: "relative",
-    flexShrink: 0,
-  }),
-  menuPopup: css.class({
-    position: "absolute",
-    top: "100%",
-    right: "0",
-    marginTop: "1",
-    minWidth: "200px",
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.5",
-    padding: "1.5",
-    borderRadius: "md",
-    backgroundColor: "surfaceOverlay",
-    borderWidth: "1px",
-    borderStyle: "solid",
-    borderColor: "border",
-    boxShadow: "pop",
-    zIndex: 30,
-  }),
-  menuItem: css.class({
-    display: "flex",
-    alignItems: "center",
-    width: "full",
-    paddingInline: "2",
-    paddingBlock: "1.5",
-    borderRadius: "xs",
-    borderWidth: "0",
-    backgroundColor: "transparent",
-    color: "fg",
-    fontSize: "sm",
-    textAlign: "left",
-    cursor: "pointer",
-    _hover: { backgroundColor: "surface2" },
-    _disabled: { opacity: 0.45, cursor: "not-allowed" },
-  }),
-  menuSeparator: css.class({
-    height: "1px",
-    backgroundColor: "borderSubtle",
-    marginBlock: "1",
-  }),
-  tagger: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "2",
-    padding: "3",
-    borderRadius: "sm",
-    backgroundColor: "surface1",
-    borderWidth: "1px",
-    borderStyle: "solid",
-    borderColor: "borderSubtle",
-  }),
-  taggerHead: css.class({
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: "2",
-  }),
-  visuallyHidden: css.class({
-    position: "absolute",
-    width: "1px",
-    height: "1px",
-    overflow: "hidden",
-    clipPath: "inset(50%)",
-    whiteSpace: "nowrap",
-  }),
-};
 
 const read = <Value>(value: Value | Accessor<Value>): Value =>
   Predicate.isFunction(value) ? value() : value;

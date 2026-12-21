@@ -1574,6 +1574,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/appearance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the current account's appearance settings.
+         * @description The theme follows the account, so every browser it signs in from applies the same one. `theme` is null until the account picks one.
+         */
+        get: operations["getAppearanceSettings"];
+        /**
+         * Replace the current account's appearance settings.
+         * @description The server stores the theme id without resolving it, because plugin themes come and go; the client falls back to its default theme when the id is unknown. `null` clears the choice.
+         */
+        put: operations["updateAppearanceSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/subsonic": {
         parameters: {
             query?: never;
@@ -2352,6 +2376,10 @@ export interface components {
             /** @description Last authenticated request; null when never seen. */
             lastSeenAt?: components["schemas"]["Timestamp"] | null;
             scrobbling: components["schemas"]["ScrobblingStatus"];
+        };
+        AppearanceSettings: {
+            /** @description Theme id, such as `nord` or `plugin:<pluginId>:<themeId>`; null when the account has not picked one. */
+            theme: string | null;
         };
         /** @description Safe per-user scrobbling state. Tokens and provider secrets are never included. */
         ScrobblingStatus: {
@@ -7021,6 +7049,63 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getAppearanceSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Appearance settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppearanceSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    updateAppearanceSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppearanceSettings"];
+            };
+        };
+        responses: {
+            /** @description Stored appearance settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppearanceSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
         };

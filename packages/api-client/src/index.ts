@@ -20,6 +20,7 @@ export type QueryResult = Schemas["QueryResult"];
 export type SearchResponse = Schemas["SearchResponse"];
 export type Play = Schemas["Play"];
 export type ScrobblingStatus = Schemas["ScrobblingStatus"];
+export type AppearanceSettings = Schemas["AppearanceSettings"];
 export type SubsonicSettings = Schemas["SubsonicSettings"];
 export type LibraryPaths = Schemas["LibraryPaths"];
 export type SubsonicPassword = Schemas["SubsonicPassword"];
@@ -711,6 +712,20 @@ export const createClient = (options: ClientOptions) => {
     lastfmDisconnect: () => requestVoid({ method: "DELETE", path: "/api/v1/lastfm/connection" }),
   };
 
+  const appearance = {
+    settings: () =>
+      requestJson(ApiSchemas.AppearanceSettings, {
+        method: "GET",
+        path: "/api/v1/settings/appearance",
+      }),
+    update: (body: { theme: string | null }) =>
+      requestJson(ApiSchemas.AppearanceSettings, {
+        method: "PUT",
+        path: "/api/v1/settings/appearance",
+        body,
+      }),
+  };
+
   const subsonic = {
     settings: () =>
       requestJson(ApiSchemas.SubsonicSettings, {
@@ -896,6 +911,7 @@ export const createClient = (options: ClientOptions) => {
     playlistFolders,
     views,
     scrobbles,
+    appearance,
     subsonic,
     discovery,
     mixes,

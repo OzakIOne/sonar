@@ -374,6 +374,14 @@ const serverSettings = Effect.gen(function* () {
     )`;
 });
 
+const userTheme = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const columns = yield* sql<{ name: string }>`SELECT name FROM pragma_table_info('user_settings')`;
+  if (!columns.some((column) => column.name === "theme")) {
+    yield* sql.unsafe("ALTER TABLE user_settings ADD COLUMN theme TEXT");
+  }
+});
+
 export const migrations = {
   "1_initial_schema": initialSchema,
   "2_lidarr_provider": lidarrProvider,
@@ -390,4 +398,5 @@ export const migrations = {
   "14_videos": videos,
   "15_search_index": createSearchIndex,
   "16_server_settings": serverSettings,
+  "17_user_theme": userTheme,
 };

@@ -100,6 +100,10 @@ export const ComponentStatus = Schema.Literals(COMPONENT_STATUSES);
 export const ImportSource = Schema.Literals(IMPORT_SOURCES);
 export const ContractVersion = Schema.Literal("v1");
 
+export const AppearanceSettings = Schema.Struct({
+  theme: Schema.NullOr(Schema.String),
+});
+
 export const ScrobblingStatus = Schema.Struct({
   enabled: Schema.optionalKey(Schema.Boolean),
   lastfmConnected: Schema.Boolean,
@@ -1007,6 +1011,7 @@ type _OpenApiChecks = RequireAllTrue<
   [
     AssertCompatible<typeof User.Type, OpenApiSchemas["User"]>,
     AssertCompatible<typeof ScrobblingStatus.Type, OpenApiSchemas["ScrobblingStatus"]>,
+    AssertCompatible<typeof AppearanceSettings.Type, OpenApiSchemas["AppearanceSettings"]>,
     AssertCompatible<typeof ArtistRef.Type, OpenApiSchemas["ArtistRef"]>,
     AssertCompatible<typeof Artist.Type, OpenApiSchemas["Artist"]>,
     AssertCompatible<typeof ArtistOverview.Type, OpenApiSchemas["ArtistOverview"]>,

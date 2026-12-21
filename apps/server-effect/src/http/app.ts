@@ -31,6 +31,7 @@ import { socialRoutes } from "./social-routes.ts";
 import { SocialRooms } from "../social/rooms.ts";
 import { TasteBlends } from "../social/taste-blends.ts";
 import { subsonicSettingsRoutes } from "./subsonic-settings-routes.ts";
+import { appearanceRoutes } from "./appearance-routes.ts";
 import { subsonicRoutes } from "./subsonic-routes.ts";
 import { SubsonicNowPlaying } from "../subsonic/now-playing.ts";
 import { limitRequestBody } from "./body-limit.ts";
@@ -93,6 +94,7 @@ const appLayer = Layer.mergeAll(
   mixRoutes,
   socialRoutes,
   subsonicSettingsRoutes,
+  appearanceRoutes,
   subsonicRoutes,
   requestPolicyLayer,
   corsLayer,

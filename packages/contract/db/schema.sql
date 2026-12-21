@@ -38,6 +38,7 @@ CREATE TABLE user_settings (
   lastfm_session_enc BLOB,
   lastfm_username TEXT,
   offline_limit_bytes INTEGER,
+  theme TEXT,
   updated_at TEXT NOT NULL
 );
 

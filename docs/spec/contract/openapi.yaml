@@ -2710,6 +2710,46 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/settings/appearance:
+    get:
+      tags: [Auth]
+      operationId: getAppearanceSettings
+      summary: Read the current account's appearance settings.
+      description: The theme follows the account, so every browser it signs in from applies the same one. `theme` is null until the account picks one.
+      responses:
+        "200":
+          description: Appearance settings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppearanceSettings" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    put:
+      tags: [Auth]
+      operationId: updateAppearanceSettings
+      summary: Replace the current account's appearance settings.
+      description: The server stores the theme id without resolving it, because plugin themes come and go; the client falls back to its default theme when the id is unknown. `null` clears the choice.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AppearanceSettings" }
+      responses:
+        "200":
+          description: Stored appearance settings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppearanceSettings" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
   /api/v1/settings/subsonic:
     get:
       tags: [Subsonic]
@@ -4416,6 +4456,16 @@ components:
             - { $ref: "#/components/schemas/Timestamp" }
             - { type: "null" }
         scrobbling: { $ref: "#/components/schemas/ScrobblingStatus" }
+    AppearanceSettings:
+      type: object
+      required: [theme]
+      additionalProperties: false
+      properties:
+        theme:
+          description: Theme id, such as `nord` or `plugin:<pluginId>:<themeId>`; null when the account has not picked one.
+          oneOf:
+            - { type: string, pattern: "^[a-z0-9][a-z0-9:._-]{0,127}$" }
+            - { type: "null" }
     ScrobblingStatus:
       type: object
       description: Safe per-user scrobbling state. Tokens and provider secrets are never included.

@@ -37,12 +37,18 @@ const dropServerSettings = Effect.gen(function* () {
   yield* sql`DROP TABLE IF EXISTS server_settings`;
 });
 
+const dropUserTheme = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql.unsafe("ALTER TABLE user_settings DROP COLUMN theme");
+});
+
 const rollbacks = new Map([
   ["12_artist_follows", dropArtistFollows],
   ["13_playlist_folders", dropPlaylistFolders],
   ["14_videos", dropVideos],
   ["15_search_index", dropSearchIndex],
   ["16_server_settings", dropServerSettings],
+  ["17_user_theme", dropUserTheme],
 ]);
 
 export const rollbackLatestMigration = Effect.fn("Migrations.rollbackLatest")(function* () {

@@ -33,6 +33,7 @@ import {
   toggleTrackCheck,
   useTrackSelection,
 } from "./track-selection.ts";
+import { PlayingBars } from "./playing-bars.ts";
 
 const t = createTranslator("fr");
 
@@ -584,18 +585,7 @@ export const TrackList = component((props: TrackListProps) =>
                     size: "sm",
                   }),
                   () =>
-                    isCurrent()
-                      ? h.span(
-                          {
-                            class: "eq",
-                            "data-playing": () => (playingState().playing ? "true" : "false"),
-                            "aria-hidden": "true",
-                          },
-                          h.i(),
-                          h.i(),
-                          h.i(),
-                        )
-                      : null,
+                    isCurrent() ? PlayingBars({ playing: () => playingState().playing }) : null,
                   h.button(
                     {
                       type: "button",

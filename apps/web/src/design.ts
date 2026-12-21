@@ -1,4 +1,5 @@
 import { createCss, define, presetConditions } from "@sigil/style";
+import { sharedGlobals, sharedKeyframes } from "./shared-globals.ts";
 
 const tokens = define.tokens({
   colors: {
@@ -549,6 +550,7 @@ export const preset = define.preset(
   },
   {
     globals: {
+      ...sharedGlobals,
       "*, *::before, *::after": {
         boxSizing: "border-box",
       },
@@ -598,6 +600,7 @@ export const preset = define.preset(
       },
     },
     keyframes: {
+      ...sharedKeyframes,
       sonarShimmer: {
         "0%": { opacity: 0.45 },
         "50%": { opacity: 0.85 },

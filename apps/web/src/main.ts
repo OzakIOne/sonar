@@ -12,7 +12,6 @@ import { bootstrapSession } from "./lib/session.ts";
 import { initThemeMediaListener } from "./lib/theme.ts";
 import { toastsLayer } from "./lib/toast.ts";
 import "./styles/tokens.css";
-import "./styles/compat.css";
 import "./styles/player.css";
 
 const container = document.getElementById("app");

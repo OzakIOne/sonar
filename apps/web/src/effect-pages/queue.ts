@@ -29,6 +29,7 @@ import { measureRows, previewOffsets, type RowMetric } from "./queue-drag.ts";
 import { QueueSelectionBar, showDragGhost, toggledSelection } from "./queue-selection.ts";
 import { queueUiMachine, sameModel, snapshotOf, type QueueRow } from "./queue-state.ts";
 import { queueStyles as styles } from "./queue-styles.ts";
+import { PlayingBars } from "./playing-bars.ts";
 
 const t = createTranslator("fr");
 
@@ -481,16 +482,7 @@ export const QueuePage = component(() =>
                             () => snapshot().playing && "chip--live",
                           ],
                         },
-                        h.span(
-                          {
-                            class: "eq",
-                            "data-playing": () => (snapshot().playing ? "true" : "false"),
-                            "aria-hidden": "true",
-                          },
-                          h.i(),
-                          h.i(),
-                          h.i(),
-                        ),
+                        PlayingBars({ playing: () => snapshot().playing }),
                         () => (snapshot().playing ? t("queue.nowPlaying") : t("queue.paused")),
                       ),
                       h.span(

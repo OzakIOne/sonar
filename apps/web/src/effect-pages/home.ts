@@ -52,6 +52,7 @@ import {
   sonarKeys,
 } from "./queries.ts";
 import * as contract from "./schemas.ts";
+import { PlayingBars } from "./playing-bars.ts";
 
 const t = createTranslator("fr");
 
@@ -319,17 +320,7 @@ const TrackRows = (options: {
             }),
             Show({
               when: isCurrent,
-              children: () =>
-                h.span(
-                  {
-                    class: "eq",
-                    "data-playing": () => (options.current().playing ? "true" : "false"),
-                    "aria-hidden": "true",
-                  },
-                  h.i(),
-                  h.i(),
-                  h.i(),
-                ),
+              children: () => PlayingBars({ playing: () => options.current().playing }),
             }),
             h.span({ class: `home-track-play ${styles.trackPlay}` }, PlayIcon()),
           ),

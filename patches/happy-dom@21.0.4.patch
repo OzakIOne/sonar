@@ -1,0 +1,20 @@
+diff --git a/lib/range/Range.js b/lib/range/Range.js
+index 1146ee4de02a4e90addc811d6988cb7601ea5bb6..c7baaee6978e15407496899eba66e41cfaf721b3 100644
+--- a/lib/range/Range.js
++++ b/lib/range/Range.js
+@@ -359,6 +359,15 @@ export default class Range {
+             this[PropertySymbol.start].node.replaceData(startOffset, endOffset - startOffset, '');
+             return;
+         }
++        if (this[PropertySymbol.start].node === this[PropertySymbol.end].node) {
++            const container = this[PropertySymbol.start].node;
++            for (const child of container[PropertySymbol.nodeArray].slice(startOffset, endOffset)) {
++                container.removeChild(child);
++            }
++            this[PropertySymbol.start].offset = startOffset;
++            this[PropertySymbol.end].offset = startOffset;
++            return;
++        }
+         const nodesToRemove = [];
+         let currentNode = this[PropertySymbol.start].node;
+         const endNode = NodeUtility.nextDescendantNode(this[PropertySymbol.end].node);

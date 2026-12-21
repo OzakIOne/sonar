@@ -9,3 +9,5 @@ minimumReleaseAgeExclude:
 blockExoticSubdeps: false
 allowBuilds:
   "@ast-grep/cli": true
+patchedDependencies:
+  happy-dom@21.0.4: patches/happy-dom@21.0.4.patch

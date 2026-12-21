@@ -1,5 +1,7 @@
 # Ticket S14-002 — Mot de passe Subsonic et authentification `/rest`
 
+Statut : fait. Prouvé par [`subsonic-auth.test.ts`](../../apps/server-effect/src/http/subsonic-auth.test.ts) ; migration `9_subsonic_credentials` validée le 6 décembre 2026.
+
 ## Objectif
 
 Stocker, générer, révoquer et vérifier le mot de passe Subsonic ; servir `/api/v1/settings/subsonic` ; authentifier `/rest` et servir `ping`, `getLicense` et `getOpenSubsonicExtensions` en XML et JSON.

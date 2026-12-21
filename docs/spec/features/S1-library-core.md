@@ -1,5 +1,7 @@
 # S1 — Socle bibliothèque, API, auth, stream
 
+Statut : livré, voir [S1](../../tickets/S1.md).
+
 ## Objectif
 
 Une bibliothèque réelle indexée, servie par une API conforme, lisible et streamable, avec un stream mesuré. Aucune UI de curation, aucune acquisition : S1 prouve que la plomberie est juste et que la conformité sait la mesurer.

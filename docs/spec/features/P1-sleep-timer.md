@@ -1,5 +1,7 @@
 # P1 — Minuteur de sommeil
 
+Statut : livré par [S7-002](../../tickets/S7-002-sleep-timer.md).
+
 Premier ticket du lot P1 de l'[issue #1](https://github.com/OzakIOne/sonar/issues/1). Les réglages de lecture et la file sont déjà locaux au navigateur. Le minuteur évite de laisser la lecture continuer après s'être endormi, sans perdre sa place ni sa file.
 
 ## Parcours

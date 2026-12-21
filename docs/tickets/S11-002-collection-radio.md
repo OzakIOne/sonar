@@ -1,5 +1,7 @@
 # Ticket S11-002 — Radio depuis une collection
 
+Statut : fait. Prouvé par [`collection-actions.test.ts`](../../apps/web/src/effect-pages/collection-actions.test.ts) et [`radio.test.ts`](../../apps/web/src/lib/radio.test.ts).
+
 ## Objectif
 
 Ajouter **Lancer la radio** aux en-têtes d'album, d'artiste, de bibliothèque (donc filtre par tag) et au menu de playlist.

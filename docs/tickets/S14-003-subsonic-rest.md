@@ -1,5 +1,7 @@
 # Ticket S14-003 — Surface `/rest` Subsonic
 
+Statut : fait. Prouvé par [`subsonic-library.test.ts`](../../apps/server-effect/src/http/subsonic-library.test.ts) et `scripts/subsonic-client-smoke.sh`.
+
 ## Objectif
 
 Servir les méthodes Subsonic de bibliothèque, de flux, de pochettes, de paroles, de favoris, d'écoutes et de playlists du contrat.

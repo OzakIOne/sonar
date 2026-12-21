@@ -1,5 +1,7 @@
 # Ticket S22-002 — Clips vidéo
 
+Statut : fait. Prouvé par [`videos.test.ts`](../../apps/web/src/effect-pages/videos.test.ts) ; migration `14_videos`.
+
 ## Objectif
 
 Ajouter l'import et la lecture de clips vidéo locaux dans Sonar (table, scanner, endpoints

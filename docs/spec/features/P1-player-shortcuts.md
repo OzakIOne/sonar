@@ -1,5 +1,7 @@
 # Raccourcis personnalisables du lecteur
 
+Statut : livré par [S7-003](../../tickets/S7-003-player-shortcuts.md).
+
 Dans **Réglages → Lecture**, on peut modifier ou désactiver les touches du lecteur. Le jeu par défaut reste celui du lecteur actuel. Les préférences sont propres au profil du navigateur et survivent au rechargement. **Rétablir les valeurs par défaut** efface toutes les personnalisations.
 
 ## Comportement

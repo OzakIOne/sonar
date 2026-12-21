@@ -1,5 +1,7 @@
 # S2-028 — Jouer un téléchargement après rechargement
 
+Statut : fait. Prouvé par l'e2e `pwa-offline.spec.ts`.
+
 - Objectif : jouer un morceau enregistré depuis Hors-ligne après coupure réseau et rechargement en production.
 - Dépendances : téléchargement local (S2-023), shell PWA (S2-025), [spec de lecture hors-ligne](../spec/features/S2-offline-playback.md).
 - Hors périmètre : cache des API, restauration de session, lecture automatique, nouveau contrat HTTP.

@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const ticketsDir = resolve(dirname(fileURLToPath(import.meta.url)), "../docs/tickets");
+const featuresDir = resolve(dirname(fileURLToPath(import.meta.url)), "../docs/spec/features");
+const statusLine = /^Statut : \S/mu;
 const ticketPrefix = /^(S\d+-\d+)-/;
 const citedCommit = /\b([0-9a-f]{8})\b/g;
 
@@ -95,6 +97,16 @@ describe("tickets", () => {
         .map((ticket) => `${ticket.file} -> ${hash}`),
     );
     expect(undeclared).toEqual([]);
+  });
+
+  it("déclare une ligne Statut dans chaque ticket et chaque spec", () => {
+    const missing = [ticketsDir, featuresDir].flatMap((dir) =>
+      readdirSync(dir)
+        .filter((file) => file.endsWith(".md"))
+        .filter((file) => !statusLine.test(readFileSync(join(dir, file), "utf8")))
+        .map((file) => `${join(dir, file)}: ajouter « Statut : … » sous le titre`),
+    );
+    expect(missing).toEqual([]);
   });
 
   it.skipIf(repository === null)("cite un commit atteignable depuis HEAD", () => {

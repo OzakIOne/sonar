@@ -1,5 +1,7 @@
 # S15-002. Garantir l'isolation des comptes utilisés par P5
 
+Statut : fait. Lectures admin fermées par [S10-006](S10-006-admin-read-boundary.md), enrôlement par [S13-001](S13-001-family-accounts.md), salons prouvés par [`social-rooms.test.ts`](../../apps/server-effect/src/http/social-rooms.test.ts).
+
 ## Objectif
 
 Vérifier que deux comptes distincts peuvent exercer P5 sans qu'un membre accède aux actions d'administration. Dépend du gel du [contrat des sessions sociales](S15-001-social-contract.md) pour les tests de salon. Les tests de permissions existantes peuvent précéder ce gel.

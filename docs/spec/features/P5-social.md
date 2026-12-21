@@ -1,6 +1,6 @@
 # P5. Écouter ensemble et croiser ses goûts
 
-Statut : serveur Effect implémenté et intégré sur `main` (contrat 1.2.0, migration `8_social_rooms`, [S15-003](../../tickets/S15-003-shared-queue-server.md) et [S15-004](../../tickets/S15-004-taste-blend-server.md)). Le contrat et la migration ont été intégrés sans revue humaine, à la demande de l'utilisateur ; cette revue reste due ([#3](https://github.com/OzakIOne/sonar/issues/3)). L'interface web ([S15-005](../../tickets/S15-005-social-web.md)) est faite, avec la page de salon distincte. La parité Go reste à faire. Voir l'[epic #1](https://github.com/OzakIOne/sonar/issues/1) et l'[ADR-0016](../../adr/0016-host-only-social-room.md).
+Statut : livré sur `main` (contrat 1.2.0, migration `8_social_rooms`) par [S15-003](../../tickets/S15-003-shared-queue-server.md), [S15-004](../../tickets/S15-004-taste-blend-server.md) et [S15-005](../../tickets/S15-005-social-web.md), avec la page de salon distincte. Revue humaine du contrat et de la migration validée le 6 décembre 2026 ([#3](https://github.com/OzakIOne/sonar/issues/3)). Voir l'[epic #1](https://github.com/OzakIOne/sonar/issues/1) et l'[ADR-0016](../../adr/0016-host-only-social-room.md).
 
 ## Session partagée
 
@@ -37,4 +37,4 @@ Le [ticket S15-001](../../tickets/S15-001-social-contract.md) définit le travai
 - Deux comptes sur un backend réel modifient une même file, dont deux occurrences de la même piste. Les deux vues convergent. Couvrir un conflit, une réponse perdue, une reconnexion et une révocation pendant la consultation.
 - Un compte tiers ne peut ni découvrir, ni lire, ni modifier la session. Une invitation expirée ou révoquée n'accorde aucun droit.
 - Aucun résultat de goûts n'est visible sans deux consentements actifs. Tester le score déterministe, le cas sans signal, l'équilibre de la sélection et la révocation. Ne pas exposer les favoris bruts dans une réponse.
-- Les scénarios partagés valident la surface HTTP sur un backend réel. Un résultat sur Effect ne vaut pas parité Go.
+- Les scénarios partagés valident la surface HTTP sur un backend réel.

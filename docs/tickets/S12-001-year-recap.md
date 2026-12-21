@@ -1,5 +1,7 @@
 # Ticket S12-001 — Récapitulatif annuel partageable
 
+Statut : fait. Prouvé par [`recap.test.ts`](../../apps/web/src/lib/recap.test.ts).
+
 ## Objectif
 
 Route `/recap` qui calcule le bilan d'une année d'écoute et l'exporte en image PNG 9:16.

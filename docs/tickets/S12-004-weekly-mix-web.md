@@ -1,5 +1,7 @@
 # S12-004. Ajouter le mix hebdomadaire à Découverte
 
+Statut : fait. Page `apps/web/src/effect-pages/weekly-mix.ts`, prouvée par `packages/web-e2e/test/weekly-mix.test.ts`.
+
 Dépend de [S12-003](S12-003-weekly-mix-server.md) et du [prototype A](../prototypes/p6-weekly-mix.md#L5) validé.
 
 Preuves : le [scénario E2E Effect UI](../../packages/web-e2e/test/weekly-mix.test.ts) vérifie la lecture ordonnée, les états d'erreur et l'invalidation de la sélection, y compris après déconnexion dans un autre onglet. Le test isole les réponses du mix ; le classement est vérifié séparément par le serveur.

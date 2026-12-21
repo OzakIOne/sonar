@@ -1,5 +1,7 @@
 # Spec — B7 : API Subsonic pour les clients natifs (S14)
 
+Statut : livré sur `main` par S14-001 à S14-010 ; ADR-0018 et migrations validés le 6 décembre 2026. Reste l'essai à la main d'applications natives (Symfonium, Feishin, DSub).
+
 ## Objectif
 
 Permettre aux clients Subsonic et OpenSubsonic (Symfonium, Feishin, Substreamer, DSub, play:Sub) de parcourir, chercher et lire la bibliothèque Sonar, avec les favoris, écoutes et playlists du compte. Décision : [ADR-0018](../../adr/0018-subsonic-api.md). Surface détaillée : [contrat Subsonic](../contract/subsonic.md).

@@ -1,5 +1,7 @@
 # S7-002. Mettre la lecture en pause avec le minuteur de sommeil
 
+Statut : fait. Prouvé par [`player.test.ts`](../../apps/web/src/lib/player.test.ts).
+
 Voir la [spec P1](../spec/features/P1-sleep-timer.md) et l'[issue #1](https://github.com/OzakIOne/sonar/issues/1).
 
 ## Objectif et dépendances

@@ -1,5 +1,7 @@
 # Spec S21 — Migration du client web vers `sigil`
 
+Statut : livré par [S21-005](../../tickets/S21-005-sigil-migration.md), sauf le critère 2 : `apps/web/src/styles/*.css` reste à porter dans le preset `@sigil/style`.
+
 Références : [ADR-0029](../../adr/0029-client-sigil.md), [S2-client](./S2-client.md), [P10-machines-etat](./P10-machines-etat.md).
 
 ## Objectif

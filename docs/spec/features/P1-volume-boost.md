@@ -1,5 +1,7 @@
 # P1 — Volume au-delà de 100 %
 
+Statut : livré par [S7-007](../../tickets/S7-007-volume-boost.md).
+
 Ticket du lot P1 de l'[issue #1](https://github.com/OzakIOne/sonar/issues/1). Les réglages de lecture vivent dans le navigateur. Certains enregistrements ou casques restent trop faibles à 100 % ; l'amplification permet de pousser le volume jusqu'à 200 % via un `GainNode` Web Audio, sur activation explicite.
 
 ## Parcours

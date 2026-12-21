@@ -1,5 +1,7 @@
 # S7-005. Bloquer les corrections invalides ou périmées des règles
 
+Statut : fait. Voir le [relevé de vérification des favoris](../favorites-upgrade-check.md).
+
 ## Objectif
 
 Traiter les écarts de validation et de concurrence relevés lors de la revue du [lot favoris](../spec/features/P0-track-favorites.md). Le [domaine](../spec/01-domain.md) et le [contrat HTTP actuel](../spec/contract/openapi.yaml) font foi. Aucune migration ni nouvelle opération.

@@ -1,6 +1,6 @@
 # S15-001. Cadrer le contrat des sessions sociales
 
-Statut : gelé dans [`openapi.yaml`](../spec/contract/openapi.yaml) en version 1.2.0, intégré sur `main` le 5 décembre 2026 sans revue humaine préalable, à la demande de l'utilisateur ; la revue humaine reste due ([#3](https://github.com/OzakIOne/sonar/issues/3)). La proposition `p5-openapi.draft.yaml` est supprimée : le contrat servi la remplace.
+Statut : gelé dans [`openapi.yaml`](../spec/contract/openapi.yaml) en version 1.2.0 et intégré sur `main` le 5 décembre 2026 ; revue humaine du contrat et de la migration `8_social_rooms` validée le 6 décembre 2026 ([#3](https://github.com/OzakIOne/sonar/issues/3)). La proposition `p5-openapi.draft.yaml` est supprimée : le contrat servi la remplace.
 
 ## Écarts par rapport à la proposition
 

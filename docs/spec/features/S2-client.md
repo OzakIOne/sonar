@@ -2,7 +2,7 @@
 
 Pile actuelle : [client Sigil et Vite](../../adr/0029-client-sigil.md). Les exigences ci-dessous sont indépendantes du moteur de rendu.
 
-Statut : **spécification rédigée, décision de layout en attente**. Aucun code de client avant que la variante soit choisie dans `docs/tickets/S2.md`.
+Statut : livré. La variante A (console dense) est retenue, voir [`docs/tickets/S2.md`](../../tickets/S2.md).
 
 ## Objectif
 

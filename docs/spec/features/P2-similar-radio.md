@@ -1,5 +1,7 @@
 # Spec — P2 : Radio et pistes similaires (tags et co-occurrence) (S10-002)
 
+Statut : livré par [S10-002](../../tickets/S10-002-similar-radio.md).
+
 ## Objectif
 
 Permettre de lancer une radio ou d'obtenir les pistes similaires à un morceau donné à partir des tags effectifs partagés et de la co-occurrence dans les playlists, sans recommandation opaque ni service externe.

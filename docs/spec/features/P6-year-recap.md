@@ -1,5 +1,7 @@
 # Spec — P6 : récapitulatif annuel (S12-001)
 
+Statut : livré par [S12-001](../../tickets/S12-001-year-recap.md).
+
 ## Objectif
 
 Donner à chaque compte un bilan de son année d'écoute, lisible dans l'application et exportable en image, comme Spotify Wrapped ou Apple Replay. Le récapitulatif compose des routes déjà gelées (`GET /api/v1/scrobbles`, `GET /api/v1/tracks/{id}`) et vit entièrement dans le client web : aucun changement de contrat, aucune migration. Toutes les décisions sont des portes à double sens.

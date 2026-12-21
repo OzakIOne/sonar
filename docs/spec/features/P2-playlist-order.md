@@ -1,5 +1,7 @@
 # Réordonner une playlist manuelle
 
+Statut : livré par [S7-004](../../tickets/S7-004-playlist-order.md).
+
 Dans une playlist manuelle, **Monter** et **Descendre** déplacent un morceau d'une place parmi les lignes affichées. Le contrôle reste sur le même morceau après le déplacement. Une annonce indique sa nouvelle position. La première et la dernière ligne ne proposent que les déplacements possibles.
 
 ## Règles

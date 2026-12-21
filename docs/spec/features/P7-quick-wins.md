@@ -1,5 +1,7 @@
 # Spec — P7 : gains rapides d'écoute (S11)
 
+Statut : livré par S11-001 à S11-005.
+
 ## Objectif
 
 Combler les écarts que l'on remarque tout de suite en venant de Spotify ou de YouTube Music, sans toucher au contrat HTTP. Chaque fonctionnalité compose des routes déjà gelées (`/tracks/{id}/similar`, `/scrobbles`, `/tracks/{id}`, `/playlists/{id}/items`) et vit entièrement dans le client web. Toutes les décisions sont des portes à double sens : aucune migration, aucun format de fichier nouveau hors d'une clé `localStorage`.

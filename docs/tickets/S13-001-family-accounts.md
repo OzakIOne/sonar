@@ -1,5 +1,7 @@
 # Ticket S13-001 — Comptes famille
 
+Statut : fait. ADR-0017 validé le 6 décembre 2026 ([#3](https://github.com/OzakIOne/sonar/issues/3)) ; prouvé par `packages/web-e2e/test/family.test.ts` et la conformité.
+
 ## Objectif
 
 Le propriétaire crée, renomme, réinitialise et supprime des comptes `member` depuis l'API et la page Réglages, sans migration et sans perte de ses données.

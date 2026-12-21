@@ -1,5 +1,7 @@
 # Ticket S14-004 — Panneau « Clients Subsonic » dans Réglages
 
+Statut : fait. Prouvé par [`settings-subsonic.test.ts`](../../apps/web/src/effect-pages/settings-subsonic.test.ts) et `packages/web-e2e/test/subsonic.test.ts`.
+
 ## Objectif
 
 Afficher l'adresse du serveur, le nom d'utilisateur et l'état du mot de passe Subsonic ; générer, régénérer et révoquer ; afficher le mot de passe une seule fois avec un bouton Copier.

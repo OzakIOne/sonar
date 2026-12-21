@@ -1,5 +1,7 @@
 # Ticket S11-003 — Page Historique
 
+Statut : fait. Prouvé par [`history.test.ts`](../../apps/web/src/lib/history.test.ts).
+
 ## Objectif
 
 Route `/history` listant les écoutes du compte, groupées par jour, avec chargement progressif.

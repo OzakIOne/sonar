@@ -1,5 +1,7 @@
 # Ticket S14-001 — Contrat de la surface Subsonic
 
+Statut : fait. Revue humaine de l'ADR-0018 validée le 6 décembre 2026 ([#3](https://github.com/OzakIOne/sonar/issues/3)).
+
 ## Objectif
 
 Décider et documenter la surface Subsonic : ADR-0018, spec B7, contrat `/rest`, routes `/api/v1/settings/subsonic` dans `openapi.yaml` et client API régénéré.

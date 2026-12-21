@@ -1,5 +1,7 @@
 # Ticket S10-004 — Liens de partage public avec métadonnées Open Graph
 
+Statut : fait. Prouvé par [`shares.test.ts`](../../apps/server-effect/src/http/shares.test.ts) et `packages/web-e2e/test/public-share.test.ts`.
+
 ## Objectif
 
 Implémenter la création/révocation de liens de partage public pour titre, album et playlist, l'API publique JSON, la page HTML SSR avec balises Open Graph, la migration `5_share_links` et les actions **Partager** côté client.

@@ -1,5 +1,7 @@
 # S7-004. Réordonner les morceaux d'une playlist manuelle
 
+Statut : fait. Prouvé par `packages/web-e2e/test/playlist-order.test.ts`.
+
 ## Objectif
 
 Ajouter le parcours de la [spec de réorganisation](../spec/features/P2-playlist-order.md) à la page playlist. Le ticket dépend du PATCH de position déjà défini par OpenAPI et du client typé. Réutiliser le modèle des boutons fléchés de la file d'attente, utilisables au clavier. N'ajouter aucun raccourci global. Ne pas modifier le contrat ou les positions des playlists non manuelles.

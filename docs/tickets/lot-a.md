@@ -1,5 +1,7 @@
 # Lot A — corrections sécurité et intégrité
 
+Statut : fait. Chaque correctif est prouvé dans la colonne « Preuve » du tableau.
+
 Issu de la review Gemini 4 Neon du 2026-11-28. Chaque point est corrigé et couvert par un test ou vérifié en live.
 
 | Finding | Correctif | Preuve |

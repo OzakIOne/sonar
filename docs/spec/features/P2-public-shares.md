@@ -1,5 +1,7 @@
 # Spec — P2 : Liens de partage public avec Open Graph (S10-004)
 
+Statut : livré par [S10-004](../../tickets/S10-004-public-shares.md).
+
 ## Objectif
 
 Permettre à un utilisateur authentifié de créer un lien de partage public révocable pour un titre, un album ou une playlist, donnant accès sans connexion à une page HTML publique contenant les métadonnées Open Graph et la liste des pistes partagées.

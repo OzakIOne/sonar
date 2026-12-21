@@ -1,5 +1,7 @@
 # S2 — Jouer un téléchargement après rechargement
 
+Statut : livré par [S2-028](../../tickets/S2-028-offline-playback.md).
+
 Une personne qui a gardé un morceau sur son appareil peut ouvrir Hors-ligne, même après un rechargement sans réseau, et lancer la lecture depuis cet écran. La présence d'un titre dans le lecteur ne suffit pas : la position de lecture doit avancer sans accès au serveur.
 
 - La liste et la lecture utilisent les données locales ; aucun accès à la bibliothèque ou à la file précédente n'est requis.

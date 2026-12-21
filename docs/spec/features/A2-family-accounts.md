@@ -1,5 +1,7 @@
 # Spec — A2 : comptes famille (S13-001)
 
+Statut : livré sur `main` par [S13-001](../../tickets/S13-001-family-accounts.md) et [S10-006](../../tickets/S10-006-admin-read-boundary.md) ; revue humaine validée le 6 décembre 2026.
+
 ## Objectif
 
 Permettre au propriétaire d'un serveur Sonar de créer des comptes `member` pour sa famille, de les renommer, de réinitialiser leur mot de passe et de les supprimer, sans inscription publique. Chaque membre explore la bibliothèque partagée et garde ses favoris, écoutes, playlists et vues privés. Décisions durables : [ADR-0017](../../adr/0017-family-accounts.md). Ticket : [S13-001](../../tickets/S13-001-family-accounts.md). La frontière d'administration est fermée par [S10-006](../../tickets/S10-006-admin-read-boundary.md) dans la même tranche.

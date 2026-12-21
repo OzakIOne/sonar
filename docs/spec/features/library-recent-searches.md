@@ -1,5 +1,7 @@
 # Recherches récentes en bibliothèque
 
+Statut : livré par [S12-005](../../tickets/S12-005-recent-library-searches.md).
+
 Depuis **Bibliothèque**, reprendre une recherche déjà validée sans retaper son texte. La recherche continue à afficher les résultats pendant la frappe. Son historique enregistre uniquement les textes non vides validés avec **Rechercher** ou Entrée, jamais chaque frappe ou une arrivée par lien direct.
 
 La liste est locale au navigateur et propre à chaque compte. Elle garde huit recherches distinctes, de la plus récente à la plus ancienne. Choisir une recherche réapplique son texte en conservant le tri et le tag actuels. **Effacer les recherches récentes** vide la liste sans effacer le champ ni modifier les résultats en cours. Se déconnecter masque la liste ; elle redevient disponible pour ce même compte après reconnexion.

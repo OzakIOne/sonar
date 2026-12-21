@@ -1,5 +1,7 @@
 # Ticket S10-003 — Paroles synchronisées dans un panneau latéral
 
+Statut : fait. Prouvé par [`lyrics.test.ts`](../../apps/server-effect/src/http/lyrics.test.ts) et [`lyrics-panel.test.ts`](../../apps/web/src/effect-pages/lyrics-panel.test.ts).
+
 ## Objectif
 
 Ajouter `GET /api/v1/tracks/{trackId}/lyrics` (fichiers `.lrc` locaux + LRCLIB documenté) et le panneau latéral de paroles synchronisées dans la barre de lecture.

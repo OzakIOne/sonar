@@ -1,5 +1,7 @@
 # S12-005. Retrouver les recherches récentes en bibliothèque
 
+Statut : fait. Prouvé par [`recent-searches.test.ts`](../../apps/web/src/lib/recent-searches.test.ts).
+
 Appliquer la [spec des recherches récentes](../spec/features/library-recent-searches.md) sur la recherche de bibliothèque existante. Pas de nouvelle route HTTP, de migration ni de changement du DSL.
 
 ## Critères d'acceptation

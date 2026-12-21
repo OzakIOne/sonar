@@ -1,5 +1,7 @@
 # Ticket S9-003 — Normalisation EBU R128 au scan et côté lecteur
 
+Statut : fait. Prouvé par [`loudness.test.ts`](../../apps/web/src/lib/loudness.test.ts).
+
 ## Objectif
 
 Mesurer `loudness_lufs` et `loudness_peak_db` (EBU R128 via `ffmpeg`) au scan, les stocker en base via migration `4_track_loudness`, les exposer sur `Track` dans `openapi.yaml` / `@sonar/api-client`, et appliquer la normalisation `-14 LUFS` dans le lecteur web avec réglage dédié.

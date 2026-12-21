@@ -1,5 +1,7 @@
 # Ticket S9-002 — Enchaînement sans coupure (gapless) et fondu enchaîné (crossfade)
 
+Statut : fait. Prouvé par [`deck-transition.test.ts`](../../apps/web/src/lib/deck-transition.test.ts).
+
 ## Objectif
 
 Implémenter la double platine `<audio>` dans `apps/web/src/lib/player.ts` pour l'enchaînement sans coupure et le crossfade réglable (0 à 12 s), avec panneau dans **Réglages → Lecture**.

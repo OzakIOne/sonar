@@ -1,5 +1,7 @@
 # Spec — P3 : Enchaînement sans coupure (gapless) et fondu enchaîné (crossfade) (S9-002)
 
+Statut : livré par [S9-002](../../tickets/S9-002-gapless-crossfade.md).
+
 ## Objectif
 
 Supprimer le silence d'attente réseau entre deux pistes enchaînées (gapless) et proposer un fondu enchaîné réglable (crossfade, 0 à 12 secondes) dans **Réglages → Lecture**.

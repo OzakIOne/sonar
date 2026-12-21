@@ -1,5 +1,7 @@
 # Ticket S11-004 — Garder un album ou une playlist hors-ligne
 
+Statut : fait. Prouvé par [`collection-actions.test.ts`](../../apps/web/src/effect-pages/collection-actions.test.ts) et l'e2e `pwa-offline.spec.ts`.
+
 ## Objectif
 
 Action **Garder hors-ligne** / **Retirer du hors-ligne** sur l'album et la playlist, téléchargements en série.

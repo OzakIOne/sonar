@@ -1,5 +1,7 @@
 # Ticket S10-002 — Radio et pistes similaires (tags + co-occurrence)
 
+Statut : fait. Prouvé par [`radio.test.ts`](../../apps/web/src/lib/radio.test.ts).
+
 ## Objectif
 
 Ajouter `GET /api/v1/tracks/{trackId}/similar` dans le contrat OpenAPI, le client `@sonar/api-client`, le backend Effect (scoring tags effectifs + co-occurrence playlists + artistes) et l'action **Lancer la radio** dans le client web.

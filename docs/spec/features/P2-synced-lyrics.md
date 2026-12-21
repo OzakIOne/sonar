@@ -1,5 +1,7 @@
 # Spec — P2 : Paroles synchronisées dans un panneau latéral (S10-003)
 
+Statut : livré par [S10-003](../../tickets/S10-003-synced-lyrics.md).
+
 ## Objectif
 
 Afficher les paroles synchronisées (ou brutes) de la piste en cours dans un panneau latéral ouvrable depuis la barre de lecture, en privilégiant les fichiers `.lrc` locaux puis la source externe documentée **LRCLIB**.

@@ -1,5 +1,7 @@
 # S7-006. Notifications système au changement de piste
 
+Statut : fait. Prouvé par [`track-notifications.test.ts`](../../apps/web/src/lib/track-notifications.test.ts).
+
 Voir la [spec P1](../spec/features/P1-track-notifications.md) et l'[issue #1](https://github.com/OzakIOne/sonar/issues/1).
 
 ## Objectif et dépendances

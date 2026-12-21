@@ -1,5 +1,7 @@
 # Spec — P3 : Normalisation au scan (EBU R128) (S9-003)
 
+Statut : livré par [S9-003](../../tickets/S9-003-loudness-normalization.md).
+
 ## Objectif
 
 Mesurer l'intensité sonore perçue (EBU R128) et le pic vrai de chaque piste après le scan bibliothèque, stocker ces mesures sur la piste, les exposer dans le contrat HTTP, et permettre au lecteur web de normaliser le volume vers `-14 LUFS` sans écrêtage.

@@ -1,5 +1,7 @@
 # Spec — P3 : Égaliseur à bandes (S9-001)
 
+Statut : livré par [S9-001](../../tickets/S9-001-equalizer.md).
+
 ## Objectif
 
 Permettre à l'utilisateur d'ajuster la réponse en fréquence du lecteur via un égaliseur graphique à 10 bandes dans **Réglages → Lecture**, avec préréglages intégrés, profils personnalisés sauvegardés et persistance locale.

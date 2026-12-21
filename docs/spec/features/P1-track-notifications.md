@@ -1,5 +1,7 @@
 # P1 — Notifications de changement de piste
 
+Statut : livré par [S7-006](../../tickets/S7-006-track-notifications.md).
+
 Ticket du lot P1 de l'[issue #1](https://github.com/OzakIOne/sonar/issues/1). Les réglages de lecture vivent dans le navigateur. Les notifications système préviennent d'un changement de piste sans revenir sur l'onglet Sonar, et restent désactivées tant que l'utilisateur ne les active pas explicitement.
 
 ## Parcours

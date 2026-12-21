@@ -1,5 +1,7 @@
 # Spec — P2 : File d'attente — insertion, clavier et glisser-déposer (S10-001)
 
+Statut : livré par [S10-001](../../tickets/S10-001-queue-reorder-dnd.md).
+
 ## Objectif
 
 Compléter la gestion de la file d'attente (`/queue`) avec le glisser-déposer sur les morceaux à venir et vérifier le parcours complet sans souris (insertion depuis la bibliothèque, navigation clavier, réorganisation `Alt+↑`/`Alt+↓`, suppression et vidage).

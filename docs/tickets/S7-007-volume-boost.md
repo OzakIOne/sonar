@@ -1,5 +1,7 @@
 # S7-007. Volume au-delà de 100 % via un gain node
 
+Statut : fait. Prouvé par [`loudness.test.ts`](../../apps/web/src/lib/loudness.test.ts).
+
 Voir la [spec P1](../spec/features/P1-volume-boost.md) et l'[issue #1](https://github.com/OzakIOne/sonar/issues/1).
 
 ## Objectif et dépendances

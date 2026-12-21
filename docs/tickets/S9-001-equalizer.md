@@ -1,5 +1,7 @@
 # Ticket S9-001 — Égaliseur graphique 10 bandes
 
+Statut : fait. Prouvé par [`equalizer.test.ts`](../../apps/web/src/lib/equalizer.test.ts).
+
 ## Objectif
 
 Ajouter un égaliseur 10 bandes (32 Hz à 16 kHz, ±12 dB) avec préréglages dans le lecteur Web Audio et son panneau dans **Réglages → Lecture**.

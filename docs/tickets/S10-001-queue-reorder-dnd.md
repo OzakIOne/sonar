@@ -1,5 +1,7 @@
 # Ticket S10-001 — Glisser-déposer et parcours complet sans souris sur la file
 
+Statut : fait. Prouvé par [`queue-drag.test.ts`](../../apps/web/src/effect-pages/queue-drag.test.ts) et [`queue.test.ts`](../../apps/web/src/effect-pages/queue.test.ts).
+
 ## Objectif
 
 Ajouter le glisser-déposer sur les morceaux à venir dans `apps/web/src/effect-pages/queue.ts` et vérifier les parcours d'insertion et de réorganisation sans souris en E2E.

@@ -1,5 +1,7 @@
 # S20 — Plugin yt-dlp
 
+Statut : livré par [S20-001](../../tickets/S20-001-plugin-yt-dlp.md) et [S20-002](../../tickets/S20-002-plugin-yt-dlp-ui.md).
+
 Télécharger l'audio d'une URL que [yt-dlp](https://github.com/yt-dlp/yt-dlp) sait extraire, sans quitter sonar, et le retrouver dans la bibliothèque au scan suivant. Le plugin vit hors du serveur, dans `plugins/yt-dlp/`, et n'ajoute aucune route au contrat : ses actions passent par la surface plugins déjà livrée.
 
 ## Parcours

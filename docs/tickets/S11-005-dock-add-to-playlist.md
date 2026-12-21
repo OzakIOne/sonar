@@ -1,5 +1,7 @@
 # Ticket S11-005 — Ajouter à une playlist depuis la barre de lecture
 
+Statut : fait. Le bouton vit dans [`player-bar.ts`](../../apps/web/src/effect-pages/player-bar.ts), prouvé par [`player-bar.test.ts`](../../apps/web/src/effect-pages/player-bar.test.ts).
+
 ## Objectif
 
 Bouton **Ajouter à une playlist** dans la barre de lecture, à côté du favori, réutilisant le dialogue du menu des morceaux.

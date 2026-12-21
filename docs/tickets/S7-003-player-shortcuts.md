@@ -1,5 +1,7 @@
 # S7-003. Personnaliser les raccourcis du lecteur
 
+Statut : fait. Prouvé par [`player-shortcuts.test.ts`](../../apps/web/src/lib/player-shortcuts.test.ts).
+
 ## Objectif
 
 Implémenter les réglages et la capture décrits dans la [spec des raccourcis](../spec/features/P1-player-shortcuts.md). Dépend des raccourcis actuels et de la section lecture des réglages. Ne pas modifier le contrat HTTP ni les séquences de navigation.

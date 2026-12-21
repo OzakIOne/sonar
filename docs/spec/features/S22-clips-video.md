@@ -1,5 +1,7 @@
 # S22 — Clips vidéo
 
+Statut : livré par [S22-002](../../tickets/S22-002-clips-video.md).
+
 Références : [01-domain](../01-domain.md), [contrat OpenAPI](../contract/openapi.yaml).
 
 ## Objectif

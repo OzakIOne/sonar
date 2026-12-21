@@ -1,5 +1,7 @@
 # Ticket S11-001 — Lecture automatique en fin de file
 
+Statut : fait. Prouvé par [`autoplay.test.ts`](../../apps/web/src/lib/autoplay.test.ts).
+
 ## Objectif
 
 Quand le morceau courant est le dernier de la file, ajouter au plus 10 morceaux similaires en fin de file, pour que l'écoute continue. Réglage **Lecture automatique** activé par défaut.

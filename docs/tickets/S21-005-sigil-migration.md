@@ -1,5 +1,7 @@
 # Ticket S21-005 — Migration du client web vers `neolectron/sigil`
 
+Statut : fait, sauf le critère 2. `apps/web` ne dépend plus de `effect/ui` ni de `@typeonce/effect-machine`, et Sigil est vendoré dans `vendor/sigil/` au commit épinglé. Restent `apps/web/src/styles/*.css` (`tokens`, `compat`, `player`, `equalizer`), réimportés par `main.ts` en `68a3561e` : leur portage dans le preset `@sigil/style` est une tranche à part.
+
 ## Objectif
 
 Migrer l'intégralité de `apps/web` de `effect/ui` + `@typeonce/effect-machine` + CSS maison vers `neolectron/sigil` (`sigil`, `@sigil/kit`, `@sigil/style`, `@sigil/vite`, `@sigil/devtools`) en SPA client-only avec le builder typé `h`.

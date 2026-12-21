@@ -1,5 +1,7 @@
 # S12-003. Calculer le mix hebdomadaire sur Effect
 
+Statut : fait. Prouvé par [`weekly-mix.test.ts`](../../apps/server-effect/src/http/weekly-mix.test.ts).
+
 Dépend de [S12-002](S12-002-weekly-mix.md) et du [contrat approuvé](../spec/contract/openapi.yaml).
 
 Preuves : le [test HTTP Effect](../../apps/server-effect/src/http/weekly-mix.test.ts) vérifie le classement, les changements de semaine, les plafonds et l'isolation. La conformité partagée vérifie le contrat servi, l'authentification, les en-têtes et le résultat à historique vide.

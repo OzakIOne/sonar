@@ -22,7 +22,7 @@ const webSources = (): ReadonlyArray<string> =>
     .filter((file) => !/\.test\.[jt]sx?$/u.test(file));
 
 const handWrittenCssBudget = new Map([
-  ["apps/web/src/styles/player.css", 1282],
+  ["apps/web/src/styles/player.css", 1227],
   ["apps/web/src/styles/tokens.css", 339],
 ]);
 

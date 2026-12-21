@@ -32,23 +32,12 @@ import {
   PlayerShortcutAction,
   playerActionOf,
   playerChord,
-  playerShortcutLabel,
   playerShortcutPreferences,
   shortcutAria,
-  shortcutCaps,
   syncPlayerShortcuts,
-  type ShortcutOverrides,
 } from "../lib/player-shortcuts.ts";
 import { audibleRoomOf, roomPlayback } from "../lib/room-playback.ts";
-import {
-  goShortcuts,
-  hasInteractiveFocus,
-  hasOpenDialog,
-  isApple,
-  listShortcuts,
-  navigationShortcuts,
-  type Shortcut,
-} from "../lib/shortcuts.ts";
+import { hasInteractiveFocus, hasOpenDialog } from "../lib/shortcuts.ts";
 import { CoverArt } from "./cover-art.ts";
 import { FavoriteButton, TrackFavoriteQuery } from "./favorite-button.ts";
 import { HandoffPanel } from "./handoff-panel.ts";
@@ -57,6 +46,7 @@ import { SvgIcon, ui } from "./page-kit.ts";
 import { makeState } from "../lib/state.ts";
 import { Toasts } from "../lib/toast.ts";
 import { fetchFailure } from "./queries.ts";
+import { ShortcutHelp } from "./player-help.ts";
 import { PlaylistPicker } from "./playlist-picker.ts";
 import { PluginSlot } from "./plugin-slots.ts";
 
@@ -228,15 +218,6 @@ const rateNumber = (rate: number): string =>
 
 const rateLabel = (rate: number): string => `${rateNumber(rate)}×`;
 
-const capLabel = (cap: string): string => {
-  if (cap === "Mod") return isApple ? "⌘" : "Ctrl";
-  if (cap === "Alt") return isApple ? "⌥" : "Alt";
-  if (cap === "Space") return t("player.key.space");
-  if (cap === "Escape") return t("player.key.escape");
-  if (cap === "Enter") return t("player.key.enter");
-  return cap;
-};
-
 const statusLabel = (status: PlaybackStatus, playing: boolean): string => {
   if (status === "error") return t("player.failed");
   if (status === "loading") return t("player.buffering");
@@ -248,80 +229,6 @@ const isEditableTarget = (target: EventTarget | null): boolean => {
   const tag = target.tagName;
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 };
-
-const keyCaps = (combo: ReadonlyArray<string>) =>
-  combo.map((cap) => h.kbd({ class: `kbd` }, capLabel(cap)));
-
-const shortcutPair = (shortcut: Shortcut) => [
-  h.div(
-    { class: "shortcut-row" },
-    h.dt(
-      ...shortcut.combos.flatMap((combo, index) =>
-        index === 0
-          ? keyCaps(combo)
-          : [h.span({ class: "shortcut-or", "aria-hidden": "true" }, "/"), ...keyCaps(combo)],
-      ),
-    ),
-    h.dd(
-      t(shortcut.label),
-      shortcut.scope !== undefined ? h.span({ class: "muted" }, ` · ${t(shortcut.scope)}`) : null,
-    ),
-  ),
-];
-
-const goPair = (shortcut: (typeof goShortcuts)[number]) => [
-  h.div(
-    { class: "shortcut-row" },
-    h.dt(
-      h.kbd({ class: `kbd` }, "G"),
-      h.span({ class: "shortcut-then" }, t("player.help.then")),
-      h.kbd({ class: `kbd` }, shortcut.key.toUpperCase()),
-    ),
-    h.dd(t("player.help.go", { place: t(shortcut.place) })),
-  ),
-];
-
-const helpContent = (overrides: ShortcutOverrides) =>
-  h.div(
-    { class: `shortcut-columns` },
-    h.section(
-      { class: "shortcut-group" },
-      h.h3({ class: "shortcut-group-title" }, t("player.help.playback")),
-      h.dl(
-        { class: "shortcut-dl" },
-        ...PlayerShortcutAction.literals.flatMap((action) => {
-          const chord = playerChord(overrides, action);
-          return chord === null
-            ? []
-            : shortcutPair({
-                label: playerShortcutLabel(action),
-                combos: [shortcutCaps(chord)],
-              });
-        }),
-        ...shortcutPair({ label: "player.help.close", combos: [["Escape"]] }),
-      ),
-    ),
-    h.div(
-      { class: "shortcut-stack" },
-      h.section(
-        { class: "shortcut-group" },
-        h.h3({ class: "shortcut-group-title" }, t("player.help.navigation")),
-        h.dl(
-          { class: "shortcut-dl" },
-          ...navigationShortcuts.flatMap((shortcut) => shortcutPair(shortcut)),
-          ...goShortcuts.flatMap((shortcut) => goPair(shortcut)),
-        ),
-      ),
-      h.section(
-        { class: "shortcut-group" },
-        h.h3({ class: "shortcut-group-title" }, t("player.help.lists")),
-        h.dl(
-          { class: "shortcut-dl" },
-          ...listShortcuts.flatMap((shortcut) => shortcutPair(shortcut)),
-        ),
-      ),
-    ),
-  );
 
 const PanelKind = Schema.Literals(["none", "queue", "lyrics", "devices", "help"]);
 const PanelVia = Schema.Literals(["pointer", "keyboard"]);
@@ -607,7 +514,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
             SvgIcon(closeIcon),
           ),
         ),
-        () => helpContent(shortcuts()),
+        () => ShortcutHelp(shortcuts()),
       );
 
     const hasTrack = computed(() => snap().track !== null);

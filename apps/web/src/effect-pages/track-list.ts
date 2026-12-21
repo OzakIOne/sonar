@@ -386,7 +386,7 @@ export const TrackList = component((props: TrackListProps) =>
       const onDocClick = (event: MouseEvent) => {
         if (state.value().menuTrackId === "") return;
         const target = event.target;
-        if (target instanceof HTMLElement && target.closest(".track-menu-wrap") !== null) return;
+        if (target instanceof Element && target.closest(".track-menu-wrap") !== null) return;
         state.send.CloseMenu();
       };
 

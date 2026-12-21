@@ -21,7 +21,7 @@ if (container === null) throw new Error("Missing Sonar mount point");
 
 initThemeMediaListener();
 window.addEventListener("vite:preloadError", () => {
-  window.location.reload();
+  if (navigator.onLine) window.location.reload();
 });
 void bootstrapSession();
 if (import.meta.env.PROD && "serviceWorker" in navigator) {

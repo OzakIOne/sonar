@@ -20,17 +20,7 @@ const allFiles = (await walk(root))
   .filter((path) => path !== "sw.js" && path !== "mobile-preview.html")
   .sort();
 
-const indexHtml = await readFile(join(root, "index.html"), "utf8");
-const referencedAssets = new Set();
-for (const match of indexHtml.matchAll(/(?:src|href)=["']\/(assets\/[^"']+)["']/gu)) {
-  const asset = match[1];
-  if (asset !== undefined) referencedAssets.add(asset);
-}
-
-const shellFiles = allFiles.filter(
-  (path) => !path.startsWith("assets/") || referencedAssets.has(path),
-);
-const manifest = shellFiles.map((path) => `/${path}`);
+const manifest = allFiles.map((path) => `/${path}`);
 const hash = createHash("sha256");
 for (const path of allFiles) {
   hash.update(JSON.stringify(path));
@@ -116,6 +106,4 @@ self.addEventListener("fetch", (event) => {
 `;
 
 await writeFile(join(root, "sw.js"), source);
-console.log(
-  `service worker: ${manifest.length} shell entries (${allFiles.length} total), ${version}`,
-);
+console.log(`service worker: ${manifest.length} precached entries, ${version}`);

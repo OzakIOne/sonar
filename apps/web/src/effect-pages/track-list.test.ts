@@ -195,6 +195,22 @@ test("track list menu dispatches play next and enqueue", async () => {
   );
 });
 
+test("track list menu stays open when the click lands on the trigger icon", async () => {
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(
+        TrackList({ tracks: [trackOne], label: "Morceaux", showAlbum: true }),
+        { layers: [QueryClient.layer, toastsLayer, testRouterLayer] },
+      );
+
+      const icon = scene.root.querySelector(".track-more svg");
+      expect(icon).not.toBeNull();
+      icon?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      yield* scene.expect(role("menuitem", { name: "Lire ensuite" })).toBeVisible;
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
+  );
+});
+
 test("collection actions play next preserves [A, B, C] order on empty queue and inserts after current when non-empty", async () => {
   const queueIds = () =>
     player

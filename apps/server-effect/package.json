@@ -23,7 +23,7 @@
     "@sonar/contract": "workspace:*",
     "@typeonce/effect-machine": "0.48.0",
     "effect": "4.2.1",
-    "music-metadata": "^13.6.1",
+    "music-metadata": "^13.6.2",
     "yaml": "2.9.1"
   },
   "devDependencies": {

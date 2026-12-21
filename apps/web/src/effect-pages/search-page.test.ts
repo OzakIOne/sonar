@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 import { SonarApiError } from "@sonar/api-client";
-import { Effect, type Scope, Stream } from "effect";
+import { Effect, Option, type Scope, Stream } from "effect";
 import { TestClock } from "effect/testing";
 import { QueryClient } from "sigil/query";
+import { Outlet, Route, Router } from "sigil/router";
 import { role, Scene, SceneError, text } from "sigil/test";
 import { afterEach, expect, test, vi } from "vitest";
+import { pluginRoute, rootRoute, searchRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
 import { Toasts, toastsLayer } from "../lib/toast.ts";
 import { SearchPage } from "./search-page.ts";
@@ -156,7 +158,7 @@ const musicbrainzResults = {
 const unavailable = (code: string) =>
   new SonarApiError({ status: 503, code, detail: "", problem: null });
 
-type ToastScene = Scene.Scene<Toasts | Scope.Scope>;
+type ToastScene = Scene.Scene<Toasts | Router | Scope.Scope>;
 
 const collectToasts = (scene: ToastScene) => {
   const shown: Array<{ readonly message: string; readonly tone: string }> = [];
@@ -179,12 +181,23 @@ const collectToasts = (scene: ToastScene) => {
     .pipe(Effect.as(shown));
 };
 
+const routerLayer = () =>
+  Router.layer({
+    root: rootRoute,
+    pages: [
+      Route.page(rootRoute, () => Outlet()),
+      Route.page(searchRoute, () => null),
+      Route.page(pluginRoute, () => null),
+    ],
+  });
+
 const runScene = (body: (scene: ToastScene) => Effect.Effect<void, SceneError>) =>
   Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
         const scene = yield* Scene.make(SearchPage({ q: "daft punk" }), {
-          layers: [QueryClient.layer, toastsLayer],
+          url: "/search?q=daft%20punk",
+          layers: [QueryClient.layer, toastsLayer, routerLayer()],
         });
         yield* body(scene);
       }),
@@ -282,6 +295,44 @@ test("search page: Acquérir sends a Deezer link to streamrip", async () => {
         input: { urls: ["https://www.deezer.com/track/3135556"] },
       });
       expect(shown).toContainEqual({ message: "Demande envoyée.", tone: "success" });
+    }),
+  );
+});
+
+test("search page: a streamrip failure names the cause and opens the streamrip settings", async () => {
+  vi.spyOn(api.library, "search").mockResolvedValue(localResults);
+  vi.spyOn(api.library, "searchRemote").mockResolvedValue(deezerResults);
+  vi.spyOn(api.plugins, "action").mockResolvedValue({
+    ok: true,
+    result: {
+      url: "",
+      status: "failed",
+      files: [],
+      error: "No Deezer ARL cookie configured",
+    },
+  });
+
+  await runScene((scene) =>
+    Effect.gen(function* () {
+      const shown = yield* collectToasts(scene);
+      yield* scene.click(role("button", { name: "Acquérir Harder, Better, Faster, Stronger" }));
+      expect(shown).toContainEqual({
+        message: "Streamrip n’a pas pu télécharger : No Deezer ARL cookie configured",
+        tone: "danger",
+      });
+      const location = yield* scene.run(
+        Effect.gen(function* () {
+          const toasts = yield* Toasts;
+          const labels = yield* Stream.runHead(toasts.actionLabels);
+          const configure = labels.pipe(
+            Option.flatMap((entries) => Option.fromNullishOr(entries[0])),
+          );
+          if (Option.isSome(configure)) yield* toasts.runAction(configure.value.id);
+          const router = yield* Router;
+          return router.location().pathname;
+        }),
+      );
+      expect(location).toBe("/plugins/streamrip");
     }),
   );
 });

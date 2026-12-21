@@ -34,6 +34,8 @@ export const searchCatalog = defineCatalog({
     "search.remote.sent": "Demande envoyée.",
     "search.remote.duplicate": "Déjà demandé.",
     "search.remote.failed": "La demande a échoué.",
+    "search.remote.streamripFailed": "Streamrip n’a pas pu télécharger : {reason}",
+    "search.remote.configureStreamrip": "Configurer",
     "search.remote.ownerOnly": "Seul le propriétaire du serveur peut acquérir de la musique.",
   },
   en: {
@@ -69,6 +71,8 @@ export const searchCatalog = defineCatalog({
     "search.remote.sent": "Request sent.",
     "search.remote.duplicate": "Already requested.",
     "search.remote.failed": "The request failed.",
+    "search.remote.streamripFailed": "Streamrip could not download: {reason}",
+    "search.remote.configureStreamrip": "Configure",
     "search.remote.ownerOnly": "Only the server owner can acquire music.",
   },
 });

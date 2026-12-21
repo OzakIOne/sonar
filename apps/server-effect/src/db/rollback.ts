@@ -42,6 +42,11 @@ const dropUserTheme = Effect.gen(function* () {
   yield* sql.unsafe("ALTER TABLE user_settings DROP COLUMN theme");
 });
 
+const dropUserLocale = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql.unsafe("ALTER TABLE user_settings DROP COLUMN locale");
+});
+
 const rollbacks = new Map([
   ["12_artist_follows", dropArtistFollows],
   ["13_playlist_folders", dropPlaylistFolders],
@@ -49,6 +54,7 @@ const rollbacks = new Map([
   ["15_search_index", dropSearchIndex],
   ["16_server_settings", dropServerSettings],
   ["17_user_theme", dropUserTheme],
+  ["18_user_locale", dropUserLocale],
 ]);
 
 export const rollbackLatestMigration = Effect.fn("Migrations.rollbackLatest")(function* () {

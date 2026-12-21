@@ -1,7 +1,7 @@
 import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig } from "../auth/server-config.ts";
-import { readTheme, writeTheme } from "../repositories/user-appearance.ts";
+import { readAppearance, writeAppearance } from "../repositories/user-appearance.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
 import { requireUser, requireUserSession } from "./guards.ts";
@@ -11,7 +11,12 @@ const APPEARANCE_PATH = "/api/v1/settings/appearance";
 
 const ThemeId = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9:._-]{0,127}$/));
 
-const AppearanceUpdate = Schema.Struct({ theme: Schema.NullOr(ThemeId) });
+const LocaleId = Schema.Literals(["fr", "en"]);
+
+const AppearanceUpdate = Schema.Struct({
+  theme: Schema.optionalKey(Schema.NullOr(ThemeId)),
+  locale: Schema.optionalKey(Schema.NullOr(LocaleId)),
+});
 
 const getAppearanceRoute = HttpRouter.add(
   "GET",
@@ -21,7 +26,7 @@ const getAppearanceRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       const session = yield* requireUser(request, config);
-      return yield* HttpServerResponse.json({ theme: yield* readTheme(session.user.id) });
+      return yield* HttpServerResponse.json(yield* readAppearance(session.user.id));
     }),
   ),
 );
@@ -41,8 +46,15 @@ const updateAppearanceRoute = HttpRouter.add(
           httpError({ status: 422, code: "invalid_body", detail: "Invalid appearance settings" }),
         ),
       );
-      const theme = yield* writeTheme({ userId: session.user.id, theme: body.theme });
-      return yield* HttpServerResponse.json({ theme });
+      const current = yield* readAppearance(session.user.id);
+      const appearance = yield* writeAppearance({
+        userId: session.user.id,
+        appearance: {
+          theme: body.theme === undefined ? current.theme : body.theme,
+          locale: body.locale === undefined ? current.locale : body.locale,
+        },
+      });
+      return yield* HttpServerResponse.json(appearance);
     }),
   ),
 );

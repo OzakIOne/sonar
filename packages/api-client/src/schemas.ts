@@ -102,6 +102,7 @@ export const ContractVersion = Schema.Literal("v1");
 
 export const AppearanceSettings = Schema.Struct({
   theme: Schema.NullOr(Schema.String),
+  locale: Schema.NullOr(Schema.Literals(["fr", "en"])),
 });
 
 export const ScrobblingStatus = Schema.Struct({

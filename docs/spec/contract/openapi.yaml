@@ -2715,7 +2715,7 @@ paths:
       tags: [Auth]
       operationId: getAppearanceSettings
       summary: Read the current account's appearance settings.
-      description: The theme follows the account, so every browser it signs in from applies the same one. `theme` is null until the account picks one.
+      description: The theme and the interface language follow the account, so every browser it signs in from applies the same ones. Each is null until the account picks one.
       responses:
         "200":
           description: Appearance settings.
@@ -2728,15 +2728,15 @@ paths:
     put:
       tags: [Auth]
       operationId: updateAppearanceSettings
-      summary: Replace the current account's appearance settings.
-      description: The server stores the theme id without resolving it, because plugin themes come and go; the client falls back to its default theme when the id is unknown. `null` clears the choice.
+      summary: Update the current account's appearance settings.
+      description: An omitted field keeps its stored value and `null` clears it. The server stores the theme id without resolving it, because plugin themes come and go; the client falls back to its default theme when the id is unknown.
       parameters:
         - $ref: "#/components/parameters/CsrfToken"
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/AppearanceSettings" }
+            schema: { $ref: "#/components/schemas/AppearanceUpdate" }
       responses:
         "200":
           description: Stored appearance settings.
@@ -4458,14 +4458,27 @@ components:
         scrobbling: { $ref: "#/components/schemas/ScrobblingStatus" }
     AppearanceSettings:
       type: object
-      required: [theme]
+      required: [theme, locale]
       additionalProperties: false
       properties:
-        theme:
-          description: Theme id, such as `nord` or `plugin:<pluginId>:<themeId>`; null when the account has not picked one.
-          oneOf:
-            - { type: string, pattern: "^[a-z0-9][a-z0-9:._-]{0,127}$" }
-            - { type: "null" }
+        theme: { $ref: "#/components/schemas/AppearanceTheme" }
+        locale: { $ref: "#/components/schemas/AppearanceLocale" }
+    AppearanceUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        theme: { $ref: "#/components/schemas/AppearanceTheme" }
+        locale: { $ref: "#/components/schemas/AppearanceLocale" }
+    AppearanceTheme:
+      description: Theme id, such as `nord` or `plugin:<pluginId>:<themeId>`; null when the account has not picked one.
+      oneOf:
+        - { type: string, pattern: "^[a-z0-9][a-z0-9:._-]{0,127}$" }
+        - { type: "null" }
+    AppearanceLocale:
+      description: Interface language; null when the account has not picked one.
+      oneOf:
+        - { type: string, enum: [fr, en] }
+        - { type: "null" }
     ScrobblingStatus:
       type: object
       description: Safe per-user scrobbling state. Tokens and provider secrets are never included.

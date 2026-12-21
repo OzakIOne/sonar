@@ -718,7 +718,10 @@ export const createClient = (options: ClientOptions) => {
         method: "GET",
         path: "/api/v1/settings/appearance",
       }),
-    update: (body: { theme: string | null }) =>
+    update: (body: {
+      readonly theme?: string | null;
+      readonly locale?: "fr" | "en" | null;
+    }) =>
       requestJson(ApiSchemas.AppearanceSettings, {
         method: "PUT",
         path: "/api/v1/settings/appearance",

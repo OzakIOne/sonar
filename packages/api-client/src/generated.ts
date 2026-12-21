@@ -1583,12 +1583,12 @@ export interface paths {
         };
         /**
          * Read the current account's appearance settings.
-         * @description The theme follows the account, so every browser it signs in from applies the same one. `theme` is null until the account picks one.
+         * @description The theme and the interface language follow the account, so every browser it signs in from applies the same ones. Each is null until the account picks one.
          */
         get: operations["getAppearanceSettings"];
         /**
-         * Replace the current account's appearance settings.
-         * @description The server stores the theme id without resolving it, because plugin themes come and go; the client falls back to its default theme when the id is unknown. `null` clears the choice.
+         * Update the current account's appearance settings.
+         * @description An omitted field keeps its stored value and `null` clears it. The server stores the theme id without resolving it, because plugin themes come and go; the client falls back to its default theme when the id is unknown.
          */
         put: operations["updateAppearanceSettings"];
         post?: never;
@@ -2378,9 +2378,17 @@ export interface components {
             scrobbling: components["schemas"]["ScrobblingStatus"];
         };
         AppearanceSettings: {
-            /** @description Theme id, such as `nord` or `plugin:<pluginId>:<themeId>`; null when the account has not picked one. */
-            theme: string | null;
+            theme: components["schemas"]["AppearanceTheme"];
+            locale: components["schemas"]["AppearanceLocale"];
         };
+        AppearanceUpdate: {
+            theme?: components["schemas"]["AppearanceTheme"];
+            locale?: components["schemas"]["AppearanceLocale"];
+        };
+        /** @description Theme id, such as `nord` or `plugin:<pluginId>:<themeId>`; null when the account has not picked one. */
+        AppearanceTheme: string | null;
+        /** @description Interface language; null when the account has not picked one. */
+        AppearanceLocale: ("fr" | "en") | null;
         /** @description Safe per-user scrobbling state. Tokens and provider secrets are never included. */
         ScrobblingStatus: {
             /** @description Master switch for outbound scrobbling for this user. */
@@ -7088,7 +7096,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AppearanceSettings"];
+                "application/json": components["schemas"]["AppearanceUpdate"];
             };
         };
         responses: {

@@ -181,6 +181,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  yumcss: 0.2.4
+
 patchedDependencies:
   happy-dom@21.0.4: 384053ea025abadc5e5f465e33743f95dbdbca58e29c31bc478689b5fceac482
 
@@ -376,8 +379,8 @@ importers:
         specifier: workspace:*
         version: link:../style
       yumcss:
-        specifier: 0.2.2
-        version: 0.2.2(oxc-parser@0.148.0)(vite@8.4.4(@types/node@26.6.12)(yaml@2.9.1))
+        specifier: 0.2.4
+        version: 0.2.4(oxc-parser@0.148.0)(vite@8.4.4(@types/node@26.6.12)(yaml@2.9.1))
     devDependencies:
       '@sigil/terminal':
         specifier: workspace:*
@@ -401,8 +404,8 @@ importers:
         specifier: workspace:*
         version: link:../sigil
       yumcss:
-        specifier: 0.2.2
-        version: 0.2.2(oxc-parser@0.148.0)(vite@8.4.4(@types/node@26.6.12)(yaml@2.9.1))
+        specifier: 0.2.4
+        version: 0.2.4(oxc-parser@0.148.0)(vite@8.4.4(@types/node@26.6.12)(yaml@2.9.1))
 
   vendor/sigil/kit:
     dependencies:
@@ -425,8 +428,8 @@ importers:
         specifier: 8.4.4
         version: 8.4.4(@types/node@26.6.12)(yaml@2.9.1)
       yumcss:
-        specifier: 0.2.2
-        version: 0.2.2(oxc-parser@0.148.0)(vite@8.4.4(@types/node@26.6.12)(yaml@2.9.1))
+        specifier: 0.2.4
+        version: 0.2.4(oxc-parser@0.148.0)(vite@8.4.4(@types/node@26.6.12)(yaml@2.9.1))
     devDependencies:
       '@sigil/terminal':
         specifier: workspace:*
@@ -453,8 +456,8 @@ importers:
         specifier: 8.4.4
         version: 8.4.4(@types/node@26.6.12)(yaml@2.9.1)
       yumcss:
-        specifier: 0.2.2
-        version: 0.2.2(oxc-parser@0.148.0)(vite@8.4.4(@types/node@26.6.12)(yaml@2.9.1))
+        specifier: 0.2.4
+        version: 0.2.4(oxc-parser@0.148.0)(vite@8.4.4(@types/node@26.6.12)(yaml@2.9.1))
 
 packages:
 
@@ -2062,8 +2065,8 @@ packages:
     engines: {node: '>= 14.6'}
     hasBin: true
 
-  yumcss@0.2.2:
-    resolution: {integrity: sha512-/dgiEVmJft1reSynrmsuTzrNpR5W2HDl/Sjtfb24uU0hHyUe85VTw3jdyrH0GO/45FKSwE+I6hsItHfGvZvP1Q==}
+  yumcss@0.2.4:
+    resolution: {integrity: sha512-I3Dx67YNNznGIh6xefOc9LXqbRsWgj8eHgLc4N+Ght8QsZ3sTeRORO5xcyTBpKp+AS/UqOAe0sDr5bmUeg/p4A==}
     engines: {node: '>=22'}
     peerDependencies:
       astro: '>=5.0.0'
@@ -3332,7 +3335,7 @@ snapshots:
 
   yaml@2.9.1: {}
 
-  yumcss@0.2.2(oxc-parser@0.148.0)(vite@8.4.4(@types/node@26.6.12)(yaml@2.9.1)):
+  yumcss@0.2.4(oxc-parser@0.148.0)(vite@8.4.4(@types/node@26.6.12)(yaml@2.9.1)):
     dependencies:
       csstype: 3.2.3
     optionalDependencies:

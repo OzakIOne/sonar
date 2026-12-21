@@ -4,6 +4,7 @@ packages:
   - plugins/*
   - vendor/sigil/*
 minimumReleaseAgeExclude:
+  - "yumcss@0.2.4"
   - "oxc-parser@0.148.0"
   - "happy-dom@21.0.4"
 blockExoticSubdeps: false
@@ -11,3 +12,5 @@ allowBuilds:
   "@ast-grep/cli": true
 patchedDependencies:
   happy-dom@21.0.4: patches/happy-dom@21.0.4.patch
+overrides:
+  yumcss: 0.2.4

@@ -77,3 +77,18 @@ describe("Dockerfiles copy every workspace package their install needs", () => {
     expect(missing).toEqual([]);
   });
 });
+
+const patchFiles = [...read("pnpm-workspace.yaml").matchAll(/^ {2}\S+: (patches\/\S+)$/gmu)].map(
+  (match) => match[1] ?? "",
+);
+
+describe("Dockerfiles copy every pnpm patch their frozen install applies", () => {
+  test.each(dockerfiles)("%s", (dockerfile) => {
+    expect(patchFiles.length).toBeGreaterThan(0);
+    const sources = copiedSources(dockerfile);
+    const missing = patchFiles
+      .filter((patch) => !isCopied(sources, patch))
+      .map((patch) => `${dockerfile}: COPY ${patch} before pnpm install`);
+    expect(missing).toEqual([]);
+  });
+});

@@ -41,7 +41,6 @@ import {
   dividerStyle,
   type PlayerBarContext,
   queueCountBadge,
-  RateButton,
   Transport,
   VolumeGroup,
 } from "./player-controls.ts";
@@ -49,6 +48,7 @@ import { ShortcutHelp } from "./player-help.ts";
 import { devicesIcon, helpIcon, lyricsIcon, queueIcon } from "./player-icons.ts";
 import { MiniPlayer, NowPlaying } from "./player-now.ts";
 import { panelHead, panelStyles } from "./player-panel.ts";
+import { RateMenu } from "./player-rate-menu.ts";
 import { QueuePanel } from "./player-queue-panel.ts";
 import { NowPlayingSheet } from "./player-sheet.ts";
 import { fraction, readPlayer, restartOrPrevious, statusLabel } from "./player-snapshot.ts";
@@ -473,7 +473,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
         ),
         h.div(
           { class: `player-side ${barStyles.side}` },
-          RateButton(context),
+          RateMenu(context),
           panelToggle({
             panel: "queue",
             icon: queueIcon,

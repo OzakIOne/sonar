@@ -6,7 +6,15 @@ import { Outlet, Route, Router } from "sigil/router";
 import { Scene, role, text } from "sigil/test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { rootRoute } from "../app-route.ts";
-import { clearQueue, playQueue, player, seekTo, setVolume, setVolumeBoost } from "../lib/player.ts";
+import {
+  clearQueue,
+  playQueue,
+  player,
+  seekTo,
+  setRate,
+  setVolume,
+  setVolumeBoost,
+} from "../lib/player.ts";
 import { hasInteractiveFocus } from "../lib/shortcuts.ts";
 import { toastsLayer } from "../lib/toast.ts";
 import { PlayerBar } from "./player-bar.ts";
@@ -48,12 +56,14 @@ const trackThree = {
 
 beforeEach(() => {
   clearQueue();
+  setRate(1);
   setVolumeBoost(false);
   setVolume(0.5);
 });
 
 afterEach(() => {
   clearQueue();
+  setRate(1);
   setVolumeBoost(false);
   vi.unstubAllGlobals();
 });
@@ -171,7 +181,7 @@ test("player bar: queue panel keeps its list and scroll while the track plays", 
   );
 });
 
-test("player bar: rate button cycles speed and duration toggles elapsed/remaining", async () => {
+test("player bar: the rate menu offers presets and toggles elapsed/remaining", async () => {
   playQueue({ tracks: [trackOne], start: 0 });
   await Effect.runPromise(
     Effect.gen(function* () {
@@ -179,11 +189,59 @@ test("player bar: rate button cycles speed and duration toggles elapsed/remainin
         layers: [QueryClient.layer, toastsLayer, testRouterLayer],
       });
 
-      yield* scene.click(role("button", { name: /Vitesse/ }));
-      expect(player.state().rate).not.toBe(1);
+      yield* scene.click(role("button", { name: "Vitesse 1×" }));
+      yield* scene.expect(role("dialog", { name: "Vitesse de lecture" })).toBeVisible;
+
+      yield* scene.click(role("button", { name: "1,5×" }));
+      expect(player.state().rate).toBe(1.5);
+      yield* scene.expect(role("dialog", { name: "Vitesse de lecture" })).toBeAbsent;
 
       yield* scene.click(role("button", { name: "Temps restant" }));
       yield* scene.expect(role("button", { name: "Temps écoulé" })).toBeVisible;
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
+  );
+});
+
+test("player bar: the rate menu fine-tunes with steps and the slider", async () => {
+  playQueue({ tracks: [trackOne], start: 0 });
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(PlayerBar({}), {
+        layers: [QueryClient.layer, toastsLayer, testRouterLayer],
+      });
+
+      yield* scene.click(role("button", { name: "Vitesse 1×" }));
+      yield* scene.click(role("button", { name: "Accélérer la lecture" }));
+      expect(player.state().rate).toBe(1.05);
+      yield* scene.click(role("button", { name: "Ralentir la lecture" }));
+      yield* scene.click(role("button", { name: "Ralentir la lecture" }));
+      expect(player.state().rate).toBe(0.95);
+
+      const slider = scene.root.querySelector(".player-rate-range");
+      expect(slider?.getAttribute("min")).toBe("0.5");
+      expect(slider?.getAttribute("max")).toBe("2");
+      expect(slider?.getAttribute("step")).toBe("0.05");
+
+      yield* scene.run(
+        Effect.sync(() => {
+          if (!(slider instanceof HTMLInputElement)) throw new Error("no rate slider");
+          slider.value = "1.2";
+          slider.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        }),
+      );
+      expect(player.state().rate).toBe(1.2);
+      yield* scene
+        .expect(role("button", { name: "1,5×" }))
+        .toHaveAttribute("aria-pressed", "false");
+
+      yield* scene.run(
+        Effect.sync(() => {
+          document.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+          );
+        }),
+      );
+      yield* scene.expect(role("dialog", { name: "Vitesse de lecture" })).toBeAbsent;
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });

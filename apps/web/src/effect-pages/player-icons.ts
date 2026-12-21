@@ -33,4 +33,6 @@ export const helpIcon = [
 export const closeIcon = ["m18 6-12 12", "m6 6 12 12"];
 export const addToPlaylistIcon = ["M3 6h12", "M3 12h12", "M3 18h7", "M18 13v8", "M14 17h8"];
 export const chevronDownIcon = ["m6 9 6 6 6-6"];
+export const minusIcon = ["M5 12h14"];
+export const plusIcon = ["M12 5v14", "M5 12h14"];
 export const errorIcon = ["M12 8v5", "M12 16h.01", "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"];

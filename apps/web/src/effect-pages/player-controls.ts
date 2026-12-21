@@ -3,7 +3,6 @@ import { h } from "sigil/dom";
 import type { Accessor } from "sigil/signal";
 import { css } from "../design.ts";
 import {
-  cycleRate,
   cycleRepeat,
   next,
   retry,
@@ -31,8 +30,6 @@ import {
 import {
   type NowPlayingTrack,
   type PlayerSnapshot,
-  rateLabel,
-  rateNumber,
   repeatLabel,
   restartOrPrevious,
   volumeIconOf,
@@ -52,7 +49,7 @@ export interface PlayerBarContext {
   readonly played: Accessor<number>;
 }
 
-const buttonBase = {
+export const buttonBase = {
   position: "relative",
   display: "inline-grid",
   placeItems: "center",
@@ -154,27 +151,6 @@ export const buttonStyles = {
   playError: css.class(buttonBase, playExtra, errorExtra),
   miniPlay: css.class(buttonBase, playExtra, miniPlace, miniPlayExtra),
   miniPlayError: css.class(buttonBase, playExtra, errorExtra, miniPlace, miniErrorExtra),
-  rate: css.class(buttonBase, {
-    width: "auto",
-    minWidth: "40px",
-    padding: "0 8px",
-    fontFamily: "mono",
-    fontSize: "2xs",
-    fontWeight: "semibold",
-    fontVariantNumeric: "tabular-nums",
-    coarse: { width: "auto", minWidth: "controlLg" },
-    ".player-sheet &": {
-      display: "inline-grid",
-      width: "auto",
-      minWidth: "56px",
-      height: "controlMd",
-      padding: "0 12px",
-      borderWidth: "1px",
-      borderStyle: "solid",
-      borderColor: "border",
-      background: "surface2",
-    },
-  }),
   help: css.class(buttonBase, { coarse: { display: "none" } }),
   idleDevices: css.class(buttonBase, {
     background: "surfaceOverlay",
@@ -215,7 +191,7 @@ const badgeStyles = {
   }),
 };
 
-const rangeBase = {
+export const rangeBase = {
   flex: "1",
   minWidth: "0",
   height: "16px",
@@ -436,24 +412,6 @@ export const Transport = (context: PlayerBarContext) => {
     ),
   );
 };
-
-export const RateButton = (context: PlayerBarContext) =>
-  h.button(
-    {
-      type: "button",
-      class: [
-        `player-btn player-btn--rate ${buttonStyles.rate}`,
-        () => context.snap().rate !== 1 && `active`,
-      ],
-      "aria-label": () => t("player.rateValue", { value: rateNumber(context.snap().rate) }),
-      "aria-keyshortcuts": () => context.ariaShortcut("rate"),
-      title: t("player.rate"),
-      onClick: () => {
-        cycleRate();
-      },
-    },
-    () => rateLabel(context.snap().rate),
-  );
 
 export const VolumeGroup = (context: PlayerBarContext) => {
   const snap = context.snap;

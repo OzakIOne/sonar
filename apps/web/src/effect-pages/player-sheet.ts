@@ -8,12 +8,12 @@ import {
   AddToPlaylistButton,
   buttonStyles,
   type PlayerBarContext,
-  RateButton,
   Transport,
   VolumeGroup,
 } from "./player-controls.ts";
 import { chevronDownIcon, devicesIcon, queueIcon } from "./player-icons.ts";
 import { albumHrefOf, separatorStyle, sheetCoverOf } from "./player-now.ts";
+import { RateMenu } from "./player-rate-menu.ts";
 import type { NowPlayingTrack } from "./player-snapshot.ts";
 import { Timeline } from "./player-timeline.ts";
 
@@ -227,7 +227,7 @@ export const NowPlayingSheet = <Requirement>(input: {
           { class: `player-sheet-tools ${styles.tools}` },
           input.favorite,
           AddToPlaylistButton(context),
-          RateButton(context),
+          RateMenu(context),
           h.button(
             {
               type: "button",

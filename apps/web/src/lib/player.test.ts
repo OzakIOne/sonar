@@ -204,22 +204,36 @@ test("removing the current track keeps a valid position", () => {
   expect(player.index()).toBe(1);
 });
 
-test("the playback rate cycles through the allowed speeds", () => {
+test("the playback rate cycles through the preset speeds", () => {
   reset();
   expect(player.rate()).toBe(1);
   setRate(2);
   expect(player.rate()).toBe(2);
+  cycleRate();
+  expect(player.rate()).toBe(0.5);
   cycleRate();
   expect(player.rate()).toBe(0.75);
   cycleRate();
   expect(player.rate()).toBe(1);
 });
 
-test("an unsupported playback rate falls back to normal speed", () => {
+test("a fine playback rate keeps the next preset as its cycle step", () => {
+  reset();
+  setRate(1.1);
+  expect(player.rate()).toBe(1.1);
+  cycleRate();
+  expect(player.rate()).toBe(1.25);
+});
+
+test("a playback rate outside the supported range is clamped to it", () => {
   reset();
   setRate(3);
-  expect(player.rate()).toBe(1);
+  expect(player.rate()).toBe(2);
+  setRate(0.1);
+  expect(player.rate()).toBe(0.5);
   setRate(1.25);
+  expect(player.rate()).toBe(1.25);
+  setRate(1.234);
   expect(player.rate()).toBe(1.25);
 });
 

@@ -37,8 +37,8 @@ import {
   MAX_NORMAL_VOLUME,
   MUTED_KEY,
   NORMALIZATION_KEY,
+  PRESET_RATES,
   QUEUE_SAVE_DELAY_MS,
-  RATES,
   RATE_KEY,
   REPEAT_KEY,
   SHUFFLE_KEY,
@@ -1765,8 +1765,8 @@ export const setRate = (value: number): void => {
 };
 
 export const cycleRate = (): void => {
-  const current = RATES.indexOf(read().rate);
-  setRate(RATES[(current + 1) % RATES.length] ?? 1);
+  const faster = PRESET_RATES.find((preset) => preset > read().rate) ?? PRESET_RATES[0] ?? 1;
+  setRate(faster);
 };
 
 export const togglePlay = (): void => {

@@ -42,7 +42,10 @@ export const MAX_PRELOAD_MINUTES = 60;
 export const MAX_NORMAL_VOLUME = 1;
 export const MAX_BOOSTED_VOLUME = 2;
 export const QUEUE_SAVE_DELAY_MS = 1000;
-export const RATES: ReadonlyArray<number> = [1, 1.25, 1.5, 1.75, 2, 0.75];
+export const MIN_RATE = 0.5;
+export const MAX_RATE = 2;
+export const RATE_STEP = 0.05;
+export const PRESET_RATES: ReadonlyArray<number> = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
 export const identityOrder = (length: number): ReadonlyArray<number> =>
   Array.from({ length }, (_, index) => index);
@@ -69,7 +72,11 @@ export const maxVolumeFor = (boost: boolean): number =>
 export const clampVolume = (value: number, boost: boolean): number =>
   Math.min(maxVolumeFor(boost), Math.max(0, value));
 
-export const clampRate = (value: number): number => (RATES.includes(value) ? value : 1);
+export const clampRate = (value: number): number => {
+  if (!Number.isFinite(value)) return 1;
+  const bounded = Math.min(MAX_RATE, Math.max(MIN_RATE, value));
+  return Number((Math.round(bounded / RATE_STEP) * RATE_STEP).toFixed(2));
+};
 
 export const clampCrossfadeSeconds = (value: number): number => {
   if (!Number.isFinite(value)) return 0;

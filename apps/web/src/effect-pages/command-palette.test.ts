@@ -111,6 +111,50 @@ test("command palette: picking Bibliothèque navigates to /library and Nouvelle 
   );
 });
 
+test("command palette: fuzzy matches initials, highlights them and shows icons", async () => {
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(CommandPalette(), {
+        url: "/",
+        layers: [QueryClient.layer, makeRouterLayer()],
+      });
+
+      yield* scene.run(Effect.sync(() => requestOpenCommandPalette()));
+      yield* scene.type(label("Recherche"), "nvpl");
+      yield* scene.expect(role("button", { name: /Nouvelle playlist/ })).toBeVisible;
+      const firstRow = document.querySelector(".palette-row");
+      expect(firstRow?.querySelector("svg")).not.toBeNull();
+      expect(
+        Array.from(firstRow?.querySelectorAll(".palette-match") ?? []).map(
+          (mark) => mark.textContent,
+        ),
+      ).toEqual(["N", "v", "pl"]);
+      yield* scene.press("Enter");
+      yield* scene.expectUrl("/playlists");
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
+  );
+});
+
+test("command palette: an exact hit hides scattered fuzzy matches", async () => {
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(CommandPalette(), {
+        url: "/",
+        layers: [QueryClient.layer, makeRouterLayer()],
+      });
+
+      yield* scene.run(Effect.sync(() => requestOpenCommandPalette()));
+      yield* scene.type(label("Recherche"), "lcps");
+      yield* scene.expect(role("button", { name: /Lecture \/ Pause/ })).toBeVisible;
+      yield* scene.run(Effect.sync(() => requestOpenCommandPalette()));
+      yield* scene.run(Effect.sync(() => requestOpenCommandPalette()));
+      yield* scene.type(label("Recherche"), "ta");
+      yield* scene.expect(role("button", { name: /Tags/ })).toBeVisible;
+      yield* scene.expect(role("button", { name: /Lecture \/ Pause/ })).toBeAbsent;
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
+  );
+});
+
 test("command palette: shows empty message when nothing matches", async () => {
   await Effect.runPromise(
     Effect.gen(function* () {

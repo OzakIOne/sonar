@@ -1,5 +1,5 @@
 import { createTranslator } from "@sonar/i18n";
-import { Effect, FiberSet, Stream } from "effect";
+import { Effect, Equal, FiberSet, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { h } from "sigil/dom";
 import { useMachine } from "sigil/machine";
@@ -390,7 +390,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
         );
       }
 
-      const track = computed(() => snap().track);
+      const track = computed(() => snap().track, { equals: Equal.equals });
       const duration = computed(() => Math.max(track()?.durationMs ?? 1000, 1000) / 1000);
       const shown = computed(() => uiState.value().scrub ?? snap().position);
       const played = computed(() => fraction(shown(), duration()));

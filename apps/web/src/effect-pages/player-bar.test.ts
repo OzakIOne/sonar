@@ -181,6 +181,27 @@ test("player bar: queue panel keeps its list and scroll while the track plays", 
   );
 });
 
+test("player bar: the now playing sheet stays mounted while the track plays", async () => {
+  playQueue({ tracks: [trackOne, trackTwo], start: 0 });
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(PlayerBar({}), {
+        layers: [QueryClient.layer, toastsLayer, testRouterLayer],
+      });
+      yield* scene.run(Effect.sync(() => seekTo(10)));
+      const mini = scene.root.querySelector(".player-mini");
+      yield* scene.run(Effect.sync(() => seekTo(11)));
+      expect(scene.root.querySelector(".player-mini")).toBe(mini);
+      yield* scene.click(role("button", { name: /Nuit Blanche/ }));
+      const sheet = scene.root.querySelector(".player-sheet");
+      expect(sheet).not.toBeNull();
+      yield* scene.run(Effect.sync(() => seekTo(42)));
+      yield* scene.run(Effect.sync(() => seekTo(43)));
+      expect(scene.root.querySelector(".player-sheet")).toBe(sheet);
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
+  );
+});
+
 test("player bar: the rate menu offers presets and toggles elapsed/remaining", async () => {
   playQueue({ tracks: [trackOne], start: 0 });
   await Effect.runPromise(

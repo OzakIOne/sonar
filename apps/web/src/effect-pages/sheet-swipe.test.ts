@@ -11,6 +11,7 @@ const fire = (options: {
   readonly x: number;
   readonly y: number;
   readonly target?: Element;
+  readonly time?: number;
 }): TouchEvent => {
   const touch = touchAt({ target: options.target ?? options.element, x: options.x, y: options.y });
   const event = new TouchEvent(options.type, {
@@ -19,6 +20,9 @@ const fire = (options: {
     touches: options.type === "touchend" || options.type === "touchcancel" ? [] : [touch],
     changedTouches: [touch],
   });
+  if (options.time !== undefined) {
+    Object.defineProperty(event, "timeStamp", { value: options.time });
+  }
   (options.target ?? options.element).dispatchEvent(event);
   return event;
 };
@@ -34,14 +38,14 @@ const mountSheet = () => {
   document.body.append(backdrop, sheet);
   Object.defineProperty(sheet, "clientHeight", { value: 800 });
   const closed = { count: 0 };
-  swipeDownToClose({
+  const swipe = swipeDownToClose({
     sheet,
     backdrop: () => backdrop,
     onClose: () => {
       closed.count += 1;
     },
   });
-  return { sheet, backdrop, slider, closed };
+  return { sheet, backdrop, slider, closed, swipe };
 };
 
 describe("swipeDownToClose", () => {
@@ -50,7 +54,7 @@ describe("swipeDownToClose", () => {
     fire({ element: mounted.sheet, type: "touchstart", x: 100, y: 100 });
     const move = fire({ element: mounted.sheet, type: "touchmove", x: 102, y: 400 });
     expect(move.defaultPrevented).toBe(true);
-    expect(mounted.sheet.style.transform).toBe("translate3d(0, 300px, 0)");
+    expect(mounted.sheet.style.transform).toBe("translate3d(0, 292px, 0)");
     expect(Number(mounted.backdrop.style.opacity)).toBeLessThan(1);
     fire({ element: mounted.sheet, type: "touchend", x: 102, y: 400 });
     await settled();
@@ -95,5 +99,26 @@ describe("swipeDownToClose", () => {
     const move = fire({ element: mounted.sheet, type: "touchmove", x: 100, y: 600 });
     expect(move.defaultPrevented).toBe(false);
     expect(mounted.closed.count).toBe(0);
+  });
+
+  test("a drag pulled back up before release springs back", async () => {
+    const mounted = mountSheet();
+    fire({ element: mounted.sheet, type: "touchstart", x: 100, y: 100, time: 1000 });
+    fire({ element: mounted.sheet, type: "touchmove", x: 100, y: 500, time: 1200 });
+    fire({ element: mounted.sheet, type: "touchmove", x: 100, y: 470, time: 1220 });
+    fire({ element: mounted.sheet, type: "touchmove", x: 100, y: 440, time: 1240 });
+    fire({ element: mounted.sheet, type: "touchend", x: 100, y: 440, time: 1245 });
+    await settled();
+    expect(mounted.closed.count).toBe(0);
+  });
+
+  test("dismiss slides the sheet and fades the backdrop before closing", async () => {
+    const mounted = mountSheet();
+    mounted.swipe.dismiss();
+    expect(mounted.closed.count).toBe(0);
+    expect(mounted.sheet.getAnimations()).toHaveLength(1);
+    expect(mounted.backdrop.getAnimations()).toHaveLength(1);
+    await settled();
+    expect(mounted.closed.count).toBe(1);
   });
 });

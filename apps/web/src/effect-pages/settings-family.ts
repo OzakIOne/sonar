@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Redacted, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -13,8 +12,7 @@ import { ConfirmDialog } from "./confirm-dialog.ts";
 import { LoadError, SkeletonRows, ui } from "./page-kit.ts";
 import { decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
 import { UserList, type UserRole } from "./schemas.ts";
-
-const t = createTranslator("fr");
+import { intlLocale, t } from "../lib/locale.ts";
 
 const styles = {
   cards: css.class({
@@ -78,7 +76,7 @@ export const ListAccountsQuery = Query.make({
 const formatSeen = (iso: string): string => {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" }).format(date);
+  return date.toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" });
 };
 
 const failureToast = (input: {

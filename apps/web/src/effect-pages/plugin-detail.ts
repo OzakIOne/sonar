@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -14,8 +13,8 @@ import { EmptyState, LinkButton, LoadError, PageHead, SkeletonRows, ui } from ".
 import { ApiFailure, PluginListQuery, sonarKeys } from "./queries.ts";
 import type { PluginInfo } from "./schemas.ts";
 import { runPluginAction } from "./plugin-action.ts";
+import { t } from "../lib/locale.ts";
 
-const t = createTranslator("fr");
 const DEFAULT_INPUT = "{}";
 const JsonInput = Schema.fromJsonString(Schema.Json);
 

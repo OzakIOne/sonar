@@ -1,12 +1,10 @@
-import { createTranslator } from "@sonar/i18n";
 import { h } from "sigil/dom";
 import { css } from "../design.ts";
 import { formatDuration } from "../lib/format.ts";
 import { seekTo } from "../lib/player.ts";
 import { type PlayerBarContext, rangeStyles } from "./player-controls.ts";
 import { fraction } from "./player-snapshot.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const timeBase = {
   color: "fgMuted",

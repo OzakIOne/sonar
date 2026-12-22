@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect } from "effect";
 import { h } from "sigil/dom";
 import { Event, Machine, State, useMachine } from "sigil/machine";
@@ -7,8 +6,7 @@ import { api } from "../lib/client.ts";
 import { showToast } from "../lib/toast.ts";
 import { ui } from "./page-kit.ts";
 import { fetchFailure } from "./queries.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 export interface ShareButtonProps {
   readonly kind: "track" | "album" | "playlist";

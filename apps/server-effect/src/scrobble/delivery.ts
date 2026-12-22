@@ -1,6 +1,6 @@
 import { Effect, Option, Schedule, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
-import type { ServerConfigShape } from "../auth/server-config.ts";
+import { outboundUserAgent, type ServerConfigShape } from "../auth/server-config.ts";
 import * as scrobbles from "../repositories/scrobbles.ts";
 import { decryptSecret } from "./crypto.ts";
 import { lastfmSignature } from "./service.ts";
@@ -28,11 +28,14 @@ const scrobbleClient = Effect.gen(function* () {
 const listenbrainzSubmit = Effect.fn("Scrobble.listenbrainzSubmit")(function* (input: {
   readonly baseUrl: string;
   readonly token: string;
+  readonly userAgent: string;
+  readonly version: string;
   readonly pending: scrobbles.PendingScrobble;
 }) {
   const client = yield* scrobbleClient;
   const request = yield* HttpClientRequest.post(`${input.baseUrl}/1/submit-listens`).pipe(
     HttpClientRequest.setHeader("Authorization", `Token ${input.token}`),
+    HttpClientRequest.setHeader("User-Agent", input.userAgent),
     HttpClientRequest.bodyJson({
       listen_type: "single",
       payload: [
@@ -42,6 +45,15 @@ const listenbrainzSubmit = Effect.fn("Scrobble.listenbrainzSubmit")(function* (i
             artist_name: input.pending.artist,
             track_name: input.pending.title,
             release_name: input.pending.album ?? undefined,
+            additional_info: {
+              submission_client: "Sonar",
+              submission_client_version: input.version,
+              duration_ms: input.pending.durationMs,
+              recording_mbid: input.pending.recordingMbid ?? undefined,
+              release_mbid: input.pending.releaseMbid ?? undefined,
+              artist_mbids:
+                input.pending.artistMbids.length === 0 ? undefined : input.pending.artistMbids,
+            },
           },
         },
       ],
@@ -153,6 +165,8 @@ export const deliverForUser = Effect.fn("Scrobble.deliverForUser")(function* (in
           listenbrainzSubmit({
             baseUrl: input.config.listenbrainzApiUrl,
             token: listenbrainzToken,
+            userAgent: outboundUserAgent(input.config),
+            version: input.config.version,
             pending: entry,
           }),
         );

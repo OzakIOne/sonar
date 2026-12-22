@@ -1192,6 +1192,36 @@ await check("weekly mix: private response and empty history", async () => {
   );
 });
 
+await check("recommendations: private response and no signal", async () => {
+  const anonymous = await fetch(`${baseUrl}/api/v1/recommendations`);
+  assert(anonymous.status === 401, `anonymous recommendations answered ${anonymous.status}`);
+  expectSchema({
+    operationId: "getRecommendations",
+    status: 401,
+    body: decodeJson(await anonymous.json()),
+    contentType: "application/problem+json",
+  });
+
+  const invalid = await call({ method: "GET", path: "/api/v1/recommendations?limit=51" });
+  assert(invalid.status === 422, `out of range limit answered ${invalid.status}`);
+  assert(asRecord(invalid.json)["code"] === "invalid_limit", "wrong limit code");
+
+  const result = await call({ method: "GET", path: "/api/v1/recommendations" });
+  assert(result.status === 200, `recommendations answered ${result.status}`);
+  expectSchema({ operationId: "getRecommendations", status: 200, body: result.json });
+  const directives = result.headers
+    .get("cache-control")
+    ?.split(",")
+    .map((part) => part.trim());
+  assert(directives?.includes("private") === true, "recommendations are not private");
+  assert(directives?.includes("no-store") === true, "recommendations are cacheable");
+  const body = asRecord(result.json);
+  assert(
+    body["state"] !== "ready" || asArray(body["items"]).length >= 1,
+    "a ready selection carried no track",
+  );
+});
+
 await check("scrobble: threshold, settings and pending outbox", async () => {
   const below = await call({
     method: "POST",

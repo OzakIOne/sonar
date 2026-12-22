@@ -1,5 +1,4 @@
-import { createTranslator } from "@sonar/i18n";
-import { Effect, FiberSet, Predicate, Schema, Stream } from "effect";
+import { Effect, FiberSet, Option, Predicate, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { h } from "sigil/dom";
 import { useMachine, valueMachine } from "sigil/machine";
@@ -30,8 +29,26 @@ import { type GoRoute, goShortcuts, hasOpenDialog, isApple } from "../lib/shortc
 import { makeState } from "../lib/state.ts";
 import { fetchFailure } from "./queries.ts";
 import { Track } from "./schemas.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
+import { fuzzyMatch, isContiguousMatch } from "../lib/fuzzy-match.ts";
+import { SvgIcon } from "./page-kit.ts";
+import { nextIcon, playIcon, queueIcon, shuffleIcon, plusIcon } from "./player-icons.ts";
+import {
+  albumIcon,
+  artistIcon,
+  discoverIcon,
+  historyIcon,
+  homeIcon,
+  importIcon,
+  offlineIcon,
+  playlistIcon,
+  pluginIcon,
+  queryIcon,
+  releasesIcon,
+  settingsIcon,
+  tagIcon,
+  trackIcon,
+} from "./menu-icons.ts";
 
 const paletteOpenRequests = makeState(0);
 
@@ -108,7 +125,6 @@ const styles = {
   row: css.class({
     display: "flex",
     alignItems: "center",
-    justifyContent: "space-between",
     gap: "3",
     width: "full",
     paddingInline: "3",
@@ -125,6 +141,24 @@ const styles = {
   rowSelected: css.class({
     backgroundColor: "accentSoft",
     color: "fg",
+  }),
+  rowIcon: css.class({
+    display: "inline-flex",
+    width: "iconMd",
+    height: "iconMd",
+    flexShrink: 0,
+    color: "fgMuted",
+  }),
+  rowLabel: css.class({
+    flex: "1",
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  }),
+  match: css.class({
+    color: "accent",
+    fontWeight: "semibold",
   }),
   hint: css.class({
     fontFamily: "mono",
@@ -186,6 +220,7 @@ type PaletteActionItem =
       readonly actionKind: "player";
       readonly id: string;
       readonly label: string;
+      readonly icon: ReadonlyArray<string>;
       readonly playerAction: PlayerActionId;
     }
   | {
@@ -193,6 +228,7 @@ type PaletteActionItem =
       readonly actionKind: "route";
       readonly id: string;
       readonly label: string;
+      readonly icon: ReadonlyArray<string>;
       readonly hint: string;
       readonly target: PaletteTarget;
     };
@@ -201,6 +237,7 @@ interface PaletteRouteItem {
   readonly kind: "route";
   readonly id: string;
   readonly label: string;
+  readonly icon: ReadonlyArray<string>;
   readonly hint: string;
   readonly target: PaletteTarget;
 }
@@ -209,6 +246,7 @@ interface PaletteTrackItem {
   readonly kind: "track";
   readonly id: string;
   readonly label: string;
+  readonly icon: ReadonlyArray<string>;
   readonly hint: string;
   readonly track: typeof Track.Type;
 }
@@ -227,6 +265,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
       kind: "action",
       actionKind: "player",
       id: "toggle-play",
+      icon: playIcon,
       label: t("palette.action.togglePlay"),
       playerAction: "togglePlay",
     },
@@ -234,6 +273,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
       kind: "action",
       actionKind: "player",
       id: "next-track",
+      icon: nextIcon,
       label: t("palette.action.next"),
       playerAction: "next",
     },
@@ -241,6 +281,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
       kind: "action",
       actionKind: "player",
       id: "toggle-shuffle",
+      icon: shuffleIcon,
       label: t("palette.action.shuffle"),
       playerAction: "shuffle",
     },
@@ -250,6 +291,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
       kind: "action",
       actionKind: "route",
       id: "open-playing-album",
+      icon: albumIcon,
       label: t("palette.action.openPlayingAlbum"),
       hint: "",
       target: { kind: "album", albumId: playingAlbumId },
@@ -260,6 +302,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
       kind: "action",
       actionKind: "route",
       id: "new-playlist",
+      icon: plusIcon,
       label: t("palette.action.newPlaylist"),
       hint: "g p",
       target: { kind: "static", route: playlistsRoute },
@@ -268,6 +311,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
       kind: "action",
       actionKind: "route",
       id: "go-queue",
+      icon: queueIcon,
       label: t("palette.action.queue"),
       hint: "g f",
       target: { kind: "static", route: queueRoute },
@@ -276,6 +320,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
       kind: "action",
       actionKind: "route",
       id: "go-imports",
+      icon: importIcon,
       label: t("palette.action.imports"),
       hint: "g i",
       target: { kind: "static", route: importsRoute },
@@ -284,6 +329,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
       kind: "action",
       actionKind: "route",
       id: "go-plugins",
+      icon: pluginIcon,
       label: t("palette.action.plugins"),
       hint: "g x",
       target: { kind: "static", route: pluginsRoute },
@@ -292,6 +338,7 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
       kind: "action",
       actionKind: "route",
       id: "go-settings",
+      icon: settingsIcon,
       label: t("palette.action.settings"),
       hint: "g s",
       target: { kind: "static", route: settingsRoute },
@@ -301,6 +348,81 @@ const actionsList = (playingAlbumId: string | null): ReadonlyArray<PaletteAction
 };
 
 const goToDestinations = goShortcuts.filter((shortcut) => shortcut.paletteGoTo);
+
+const goToIcons: Readonly<Record<string, ReadonlyArray<string>>> = {
+  h: homeIcon,
+  l: trackIcon,
+  a: albumIcon,
+  r: artistIcon,
+  p: playlistIcon,
+  t: tagIcon,
+  q: queryIcon,
+  d: discoverIcon,
+  n: releasesIcon,
+  o: offlineIcon,
+  e: historyIcon,
+};
+
+const hasContiguousMatch = (query: string, texts: ReadonlyArray<string>): boolean =>
+  texts.some((text) => Option.exists(fuzzyMatch(query, text), isContiguousMatch));
+
+const bestScore = (query: string, texts: ReadonlyArray<string>): Option.Option<number> =>
+  texts.reduce<Option.Option<number>>(
+    (best, text) =>
+      Option.match(fuzzyMatch(query, text), {
+        onNone: () => best,
+        onSome: (match) =>
+          Option.some(
+            Option.match(best, {
+              onNone: () => match.score,
+              onSome: (score) => Math.max(score, match.score),
+            }),
+          ),
+      }),
+    Option.none(),
+  );
+
+const rankByFuzzy = <Item>(options: {
+  readonly query: string;
+  readonly onlyContiguous: boolean;
+  readonly items: ReadonlyArray<Item>;
+  readonly texts: (item: Item) => ReadonlyArray<string>;
+}): ReadonlyArray<Item> =>
+  options.items
+    .flatMap((item) =>
+      Option.match(bestScore(options.query, options.texts(item)), {
+        onNone: () => [],
+        onSome: (score) =>
+          options.onlyContiguous && !hasContiguousMatch(options.query, options.texts(item))
+            ? []
+            : [{ item, score }],
+      }),
+    )
+    .toSorted((left, right) => right.score - left.score)
+    .map((entry) => entry.item);
+
+const highlightLabel = (label: string, query: string) => {
+  const positions = Option.match(fuzzyMatch(query, label), {
+    onNone: () => new Set<number>(),
+    onSome: (match) => new Set(match.positions),
+  });
+  if (positions.size === 0) return [label];
+  const segments: Array<{ text: string; marked: boolean }> = [];
+  Array.from(label).forEach((char, index) => {
+    const marked = positions.has(index);
+    const last = segments.at(-1);
+    if (last !== undefined && last.marked === marked) {
+      last.text += char;
+      return;
+    }
+    segments.push({ text: char, marked });
+  });
+  return segments.map((segment) =>
+    segment.marked
+      ? h.span({ class: `palette-match ${styles.match}` }, segment.text)
+      : segment.text,
+  );
+};
 
 const currentPlayingAlbumId = (): string | null => {
   const track = player.current();
@@ -410,33 +532,46 @@ export const CommandPalette = component(() =>
     const sections = computed<ReadonlyArray<PaletteSection>>(() => {
       const result = searchResult();
       const matched = AsyncResult.isSuccess(result) ? result.value : noResults;
-      const needle = state.value().query.trim().toLowerCase();
+      const query = state.value().query;
 
-      const actions = actionsList(playingAlbumId()).filter((item) =>
-        item.label.toLowerCase().includes(needle),
-      );
-      const routes: ReadonlyArray<PaletteRouteItem> = goToDestinations.flatMap((destination) => {
+      const actionItems = actionsList(playingAlbumId());
+      const destinations = goToDestinations.flatMap((destination) => {
         const route = goRouteForKey(destination.key);
         if (route === undefined) return [];
-        const matchesPlace = t(destination.place).toLowerCase().includes(needle);
-        const matchesKeyword = (destination.keywords ?? []).some((keyword) =>
-          t(keyword).toLowerCase().includes(needle),
-        );
-        if (!matchesPlace && !matchesKeyword) return [];
-        return [
-          {
-            kind: "route" as const,
-            id: `go-${destination.key}`,
-            label: t(destination.place),
-            hint: `g ${destination.key}`,
-            target: { kind: "static" as const, route },
-          },
-        ];
+        const item: PaletteRouteItem = {
+          kind: "route",
+          id: `go-${destination.key}`,
+          label: t(destination.place),
+          icon: goToIcons[destination.key] ?? homeIcon,
+          hint: `g ${destination.key}`,
+          target: { kind: "static", route },
+        };
+        return [{ item, keywords: (destination.keywords ?? []).map((keyword) => t(keyword)) }];
       });
+      const onlyContiguous = hasContiguousMatch(query, [
+        ...actionItems.map((item) => item.label),
+        ...destinations.flatMap((destination) => [destination.item.label, ...destination.keywords]),
+        ...matched.tracks.map((track) => track.title),
+        ...matched.albums.map((album) => album.title),
+        ...matched.artists.map((artist) => artist.name),
+      ]);
+      const actions = rankByFuzzy({
+        query,
+        onlyContiguous,
+        items: actionItems,
+        texts: (item) => [item.label],
+      });
+      const routes = rankByFuzzy({
+        query,
+        onlyContiguous,
+        items: destinations,
+        texts: (destination) => [destination.item.label, ...destination.keywords],
+      }).map((destination) => destination.item);
       const tracks: ReadonlyArray<PaletteTrackItem> = matched.tracks.map((track) => ({
         kind: "track",
         id: track.id,
         label: track.title,
+        icon: trackIcon,
         hint: track.artists.map((artist) => artist.name).join(" · "),
         track,
       }));
@@ -444,6 +579,7 @@ export const CommandPalette = component(() =>
         kind: "route",
         id: `album-${album.id}`,
         label: album.title,
+        icon: albumIcon,
         hint:
           album.year === null
             ? t("palette.hint.album")
@@ -454,6 +590,7 @@ export const CommandPalette = component(() =>
         kind: "route",
         id: `artist-${artist.id}`,
         label: artist.name,
+        icon: artistIcon,
         hint: t("palette.hint.artist"),
         target: { kind: "artist", artistId: artist.id },
       }));
@@ -638,7 +775,11 @@ export const CommandPalette = component(() =>
                             onPointerEnter: () => state.send.SetSelected({ index }),
                             onClick: () => pickRow(index),
                           },
-                          h.span(row.label),
+                          h.span({ class: styles.rowIcon }, SvgIcon(row.icon)),
+                          h.span(
+                            { class: `palette-label ${styles.rowLabel}` },
+                            ...highlightLabel(row.label, query),
+                          ),
                           h.span({ class: `mono muted ${styles.hint}` }, () =>
                             rowHint(row, shortcuts()),
                           ),

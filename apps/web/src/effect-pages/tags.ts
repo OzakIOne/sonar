@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Dialog } from "@sigil/kit";
 import { Effect, FiberSet, Option, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
@@ -18,8 +17,7 @@ import { showToast, Toasts } from "../lib/toast.ts";
 import { EmptyState, LoadError, LoadMoreButton, PageHead, SkeletonRows, ui } from "./page-kit.ts";
 import { ApiFailure, decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
 import { Facet as FacetSchema, FacetName, Tag as TagSchema } from "./schemas.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 type FacetNameValue = typeof FacetName.Type;
 type Tag = typeof TagSchema.Type;

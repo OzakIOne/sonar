@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
 import { h } from "sigil/dom";
 import { Event, Machine, State, useMachine } from "sigil/machine";
@@ -8,8 +7,7 @@ import { css } from "../design.ts";
 import { pluginUi, slotsFor, type PluginUiSlotName } from "../lib/plugin-ui.ts";
 import { ui } from "./page-kit.ts";
 import { runPluginAction } from "./plugin-action.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 export interface PluginSlotProps {
   readonly slot: string;
@@ -158,7 +156,7 @@ export const PluginSlot = component((props: PluginSlotProps) =>
                       item.href !== undefined
                         ? h.a(
                             {
-                              class: `btn small ${ui.btn} ${ui.btnSm}`,
+                              class: `btn small btn-secondary ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
                               href: item.href,
                               ...(item.href.startsWith("https://")
                                 ? { target: "_blank", rel: "noopener noreferrer" }

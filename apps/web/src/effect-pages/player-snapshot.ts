@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import type { CompactTrack } from "../lib/compact-track.ts";
 import {
   player,
@@ -9,8 +8,7 @@ import {
   type RepeatMode,
 } from "../lib/player.ts";
 import { muteIcon, volumeHighIcon, volumeLowIcon } from "./player-icons.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const UpNextLimit = 12;
 

@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { h } from "sigil/dom";
 import type { View } from "sigil/render";
 type StaticChild =
@@ -13,8 +12,7 @@ type StaticChild =
   | readonly StaticChild[];
 
 import { css } from "../design.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 export const ui = {
   page: css.class({
@@ -105,13 +103,9 @@ export const ui = {
     borderRadius: "sm",
     borderWidth: "1px",
     borderStyle: "solid",
-    borderColor: "border",
-    backgroundColor: "surface2",
-    color: "fg",
     fontSize: "sm",
     fontWeight: "medium",
     cursor: "pointer",
-    _hover: { backgroundColor: "surface3" },
     _disabled: { opacity: 0.5, cursor: "not-allowed" },
   }),
   btnPrimary: css.class({

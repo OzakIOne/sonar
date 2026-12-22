@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { h } from "sigil/dom";
 import { For, Show } from "sigil/render";
 import { queueRoute } from "../app-route.ts";
@@ -8,8 +7,7 @@ import { SvgIcon } from "./page-kit.ts";
 import type { PlayerBarContext } from "./player-controls.ts";
 import { closeIcon } from "./player-icons.ts";
 import { panelHead, panelStyles } from "./player-panel.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 export const QueuePanel = (context: PlayerBarContext) => {
   const snap = context.snap;

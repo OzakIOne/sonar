@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, Option, Schema } from "effect";
 import { h } from "sigil/dom";
 import { Query } from "sigil/query";
@@ -6,8 +5,7 @@ import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { SonarApiErrorInstance } from "./queries.ts";
 import { QueryResult } from "./schemas.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const styles = {
   box: css.class({

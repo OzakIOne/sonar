@@ -45,6 +45,9 @@ describe("initial migration", () => {
       [14, "videos"],
       [15, "search_index"],
       [16, "server_settings"],
+      [17, "user_theme"],
+      [18, "user_locale"],
+      [19, "listenbrainz_username"],
     ]);
     expect(result.facets.map((facet) => facet.key)).toEqual([
       "bpm",
@@ -104,6 +107,9 @@ describe("initial migration", () => {
       [14, "videos"],
       [15, "search_index"],
       [16, "server_settings"],
+      [17, "user_theme"],
+      [18, "user_locale"],
+      [19, "listenbrainz_username"],
     ]);
     expect(result.views).toEqual([{ query: "special:downloaded" }]);
     expect(result.playlists).toEqual([{ rule: "-special:downloaded" }]);
@@ -137,6 +143,9 @@ describe("initial migration", () => {
       [14, "videos"],
       [15, "search_index"],
       [16, "server_settings"],
+      [17, "user_theme"],
+      [18, "user_locale"],
+      [19, "listenbrainz_username"],
     ]);
     expect(result.columns).toEqual(expect.arrayContaining(["loudness_lufs", "loudness_peak_db"]));
   });
@@ -190,6 +199,9 @@ describe("initial migration", () => {
       [14, "videos"],
       [15, "search_index"],
       [16, "server_settings"],
+      [17, "user_theme"],
+      [18, "user_locale"],
+      [19, "listenbrainz_username"],
     ]);
     expect(result.again).toEqual([]);
     expect(result.after).toEqual(result.before);
@@ -262,6 +274,9 @@ describe("initial migration", () => {
       [14, "videos"],
       [15, "search_index"],
       [16, "server_settings"],
+      [17, "user_theme"],
+      [18, "user_locale"],
+      [19, "listenbrainz_username"],
     ]);
     expect(result.tables).toEqual(stateTables);
     expect(result.shareColumns).toContain("description");
@@ -318,6 +333,9 @@ describe("initial migration", () => {
       [14, "videos"],
       [15, "search_index"],
       [16, "server_settings"],
+      [17, "user_theme"],
+      [18, "user_locale"],
+      [19, "listenbrainz_username"],
     ]);
     expect(result.playlists).toEqual([
       { id: "auto", folder_id: null, updated_at: "2026-01-01T00:00:00Z" },
@@ -352,6 +370,18 @@ describe("initial migration", () => {
         const playlistColumns = sql<{
           name: string;
         }>`SELECT name FROM pragma_table_info('playlists')`;
+        const listenbrainzUsername = yield* rollbackLatestMigration();
+        const usernameColumns = yield* sql<{
+          name: string;
+        }>`SELECT name FROM pragma_table_info('user_settings')`;
+        const userLocale = yield* rollbackLatestMigration();
+        const localeColumns = yield* sql<{
+          name: string;
+        }>`SELECT name FROM pragma_table_info('user_settings')`;
+        const userTheme = yield* rollbackLatestMigration();
+        const themeColumns = yield* sql<{
+          name: string;
+        }>`SELECT name FROM pragma_table_info('user_settings')`;
         const serverSettings = yield* rollbackLatestMigration();
         const searchIndex = yield* rollbackLatestMigration();
         const first = yield* rollbackLatestMigration();
@@ -366,6 +396,12 @@ describe("initial migration", () => {
         const reapplied = yield* runMigrations;
         const violations = yield* sql`PRAGMA foreign_key_check`;
         return {
+          listenbrainzUsername,
+          usernameColumns: usernameColumns.map((row) => row.name),
+          userLocale,
+          localeColumns: localeColumns.map((row) => row.name),
+          userTheme,
+          themeColumns: themeColumns.map((row) => row.name),
           serverSettings,
           searchIndex,
           first,
@@ -383,6 +419,14 @@ describe("initial migration", () => {
         };
       }).pipe(Effect.provide(databaseLayer({ filename: ":memory:" }))),
     );
+    expect(result.listenbrainzUsername).toBe("19_listenbrainz_username");
+    expect(result.usernameColumns).not.toContain("listenbrainz_username");
+    expect(result.usernameColumns).toContain("locale");
+    expect(result.userLocale).toBe("18_user_locale");
+    expect(result.localeColumns).not.toContain("locale");
+    expect(result.localeColumns).toContain("theme");
+    expect(result.userTheme).toBe("17_user_theme");
+    expect(result.themeColumns).not.toContain("theme");
     expect(result.serverSettings).toBe("16_server_settings");
     expect(result.searchIndex).toBe("15_search_index");
     expect(result.first).toBe("14_videos");
@@ -407,6 +451,9 @@ describe("initial migration", () => {
       [14, "videos"],
       [15, "search_index"],
       [16, "server_settings"],
+      [17, "user_theme"],
+      [18, "user_locale"],
+      [19, "listenbrainz_username"],
     ]);
     expect(result.restored).toHaveLength(7);
     expect(result.violations).toEqual([]);
@@ -420,6 +467,9 @@ describe("initial migration", () => {
         const at = "2026-01-01T00:00:00Z";
         const searchObjects = sql<{ name: string }>`
           SELECT name FROM sqlite_master WHERE name IN ('albums_fts', 'artists_fts') ORDER BY name`;
+        yield* rollbackLatestMigration();
+        yield* rollbackLatestMigration();
+        yield* rollbackLatestMigration();
         yield* rollbackLatestMigration();
         const rolledBack = yield* rollbackLatestMigration();
         const afterRollback = (yield* searchObjects).map((row) => row.name);
@@ -444,6 +494,9 @@ describe("initial migration", () => {
     expect(result.reapplied).toEqual([
       [15, "search_index"],
       [16, "server_settings"],
+      [17, "user_theme"],
+      [18, "user_locale"],
+      [19, "listenbrainz_username"],
     ]);
     expect(result.albums).toEqual([{ title: "Renaissance" }]);
     expect(result.renamed).toEqual([{ title: "Renaissance" }]);

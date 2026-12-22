@@ -131,3 +131,51 @@ test("mise en page mobile : la file et le lecteur plein écran restent compacts"
   );
   expect(coverBox?.width ?? 0).toBeGreaterThan(280);
 });
+
+const swipe = async (options: {
+  readonly page: Page;
+  readonly x: number;
+  readonly fromY: number;
+  readonly toY: number;
+}) => {
+  const session = await options.page.context().newCDPSession(options.page);
+  const point = (y: number) => [{ x: options.x, y, id: 1 }];
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: point(options.fromY),
+  });
+  const steps = 12;
+  for (let step = 1; step <= steps; step += 1) {
+    const y = options.fromY + ((options.toY - options.fromY) * step) / steps;
+    await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: point(y) });
+    await options.page.waitForTimeout(16);
+  }
+  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await session.detach();
+};
+
+test("lecteur plein écran : un glissement vers le bas le ferme, un petit glissement non", async ({
+  page,
+}) => {
+  await page.goto("/login");
+  await signIn(page);
+  await page.goto("/library");
+  await page.getByRole("button", { name: /Lire / }).first().click();
+  await page.getByRole("button", { name: "Pause" }).first().click();
+
+  await page.locator(".player-mini-open").click();
+  const sheet = page.locator(".player-sheet");
+  await sheet.waitFor();
+  await page.waitForTimeout(400);
+
+  await swipe({ page, x: 195, fromY: 120, toY: 160 });
+  await page.waitForTimeout(400);
+  await expect(sheet).toBeVisible();
+  expect(await sheet.evaluate((element) => getComputedStyle(element).transform)).toMatch(
+    /none|matrix\(1, 0, 0, 1, 0, 0\)/,
+  );
+
+  await swipe({ page, x: 195, fromY: 120, toY: 520 });
+  await expect(sheet).toBeHidden();
+  await expect(page.locator(".player-mini-open")).toBeVisible();
+});

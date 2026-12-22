@@ -1,5 +1,4 @@
 import { WeeklyMix as WeeklyMixSchema } from "@sonar/api-client/schemas";
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -11,18 +10,14 @@ import { computed } from "sigil/signal";
 import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { countLabel, formatDuration } from "../lib/format.ts";
-import { playQueue } from "../lib/player.ts";
-import { session } from "../lib/session.ts";
 import { LoadError, PlayIcon, ui } from "./page-kit.ts";
 import { apiFailure } from "./queries.ts";
+import { ensureCurrent, playTrackIds, SelectionScope } from "./scoped-play.ts";
+import { t } from "../lib/locale.ts";
 
-const t = createTranslator("fr");
 const panelId = "weekly-mix-selection";
 
 const mixKeys = Route.keys<{ weekly: string }>();
-
-export const WeeklyMixScope = Schema.Struct({ userId: Schema.String, version: Schema.Number });
-export type WeeklyMixScope = typeof WeeklyMixScope.Type;
 
 const styles = {
   card: css.class({
@@ -58,12 +53,9 @@ const styles = {
   }),
 };
 
-const ensureCurrent = (scope: WeeklyMixScope) =>
-  Effect.suspend(() => (session.isCurrent(scope) ? Effect.void : Effect.interrupt));
-
 const GetWeeklyMixQuery = Query.make({
   name: "discover/GetWeeklyMix",
-  arg: WeeklyMixScope,
+  arg: SelectionScope,
   lookup: Effect.fn("WeeklyMix.get")(function* (scope) {
     yield* ensureCurrent(scope);
     const mix = yield* Effect.tryPromise({
@@ -87,12 +79,12 @@ const openMachine = valueMachine({
 
 const PlayState = State({
   Idle: {},
-  Playing: { scope: WeeklyMixScope, trackIds: Schema.Array(Schema.String) },
+  Playing: { scope: SelectionScope, trackIds: Schema.Array(Schema.String) },
   Failed: {},
 });
 
 const PlayEvent = Event({
-  Play: { scope: WeeklyMixScope, trackIds: Schema.Array(Schema.String) },
+  Play: { scope: SelectionScope, trackIds: Schema.Array(Schema.String) },
   $Succeeded: {},
   $Failed: {},
   Reset: {},
@@ -111,32 +103,13 @@ const playMixTracksMachine = Machine.make({
   .on(PlayState.Playing, PlayEvent.$Failed, () => PlayState.Failed)
   .onAny(PlayEvent.Reset, () => PlayState.Idle)
   .task(PlayState.Playing, ({ state }) =>
-    Effect.forEach(
-      state.trackIds,
-      (id) =>
-        ensureCurrent(state.scope).pipe(
-          Effect.andThen(
-            Effect.tryPromise({
-              try: (signal) => api.library.track(id, signal),
-              catch: apiFailure,
-            }),
-          ),
-        ),
-      { concurrency: 4 },
-    ).pipe(
-      Effect.flatMap((tracks) =>
-        Effect.sync(() => {
-          if (session.isCurrent(state.scope)) {
-            playQueue({ tracks, start: 0, preserveOrder: true });
-          }
-        }),
-      ),
+    playTrackIds({ scope: state.scope, trackIds: state.trackIds }).pipe(
       Effect.as(PlayEvent.$Succeeded),
       Effect.catch(() => Effect.succeed(PlayEvent.$Failed)),
     ),
   );
 
-const WeeklyMixPanel = component((props: WeeklyMixScope) =>
+const WeeklyMixPanel = component((props: SelectionScope) =>
   Effect.gen(function* () {
     const reactivity = yield* Reactivity.Reactivity;
     const run = yield* FiberSet.makeRuntime();
@@ -234,7 +207,7 @@ const WeeklyMixPanel = component((props: WeeklyMixScope) =>
   }),
 );
 
-export const WeeklyMix = component((props: WeeklyMixScope) =>
+export const WeeklyMix = component((props: SelectionScope) =>
   Effect.gen(function* () {
     const open = yield* useMachine(openMachine);
 

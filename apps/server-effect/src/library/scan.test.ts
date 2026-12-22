@@ -30,6 +30,7 @@ const makeAudio = async (
     track: number;
     date: string;
     genre: string;
+    recordingMbid?: string;
   },
 ): Promise<void> => {
   await exec("ffmpeg", [
@@ -53,6 +54,9 @@ const makeAudio = async (
     `date=${tags.date}`,
     "-metadata",
     `genre=${tags.genre}`,
+    ...(tags.recordingMbid === undefined
+      ? []
+      : ["-metadata", `MUSICBRAINZ_TRACKID=${tags.recordingMbid}`]),
     "-y",
     path,
   ]);
@@ -282,6 +286,65 @@ describe("library scan", () => {
     expect(result.jobs.every((job) => job.state === "succeeded")).toBe(true);
     expect(result.inode).toBeGreaterThan(0n);
     expect(result.hardlinked).toBe(true);
+  });
+
+  test("keeps one holder per musicbrainz recording id", async () => {
+    const inboxDir = join(base, "mbid-inbox");
+    const libraryDir = join(base, "mbid-library");
+    const filename = join(base, "mbid.db");
+    const { mkdir } = await import("node:fs/promises");
+    await mkdir(inboxDir, { recursive: true });
+    const recording = "8f3471b5-7e6a-48da-86a9-c1c07a0f47ae";
+    const tags = {
+      artist: "Air",
+      albumArtist: "Air",
+      track: 1,
+      date: "1998-01-16",
+      genre: "Electronic",
+    };
+    await makeAudio(join(inboxDir, "album.flac"), {
+      ...tags,
+      title: "La Femme d'argent",
+      album: "Moon Safari",
+      recordingMbid: recording.toUpperCase(),
+    });
+    await makeAudio(join(inboxDir, "compilation.flac"), {
+      ...tags,
+      title: "La Femme d'argent",
+      album: "Best Of",
+      recordingMbid: recording,
+    });
+    await makeAudio(join(inboxDir, "garbage.flac"), {
+      ...tags,
+      title: "Sexy Boy",
+      album: "Moon Safari",
+      track: 2,
+      recordingMbid: "not-an-id",
+    });
+
+    await Effect.runPromise(Effect.provide(runMigrations, databaseLayer({ filename })));
+
+    const result = await Effect.runPromise(
+      Effect.provide(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const first = yield* scanLibrary();
+          const rescan = yield* scanLibrary();
+          const tracks = yield* sql<{ title: string; mbid: string | null }>`
+            SELECT title, mbid FROM tracks ORDER BY mbid IS NULL, title`;
+          return { first, rescan, tracks };
+        }),
+        Layer.mergeAll(
+          NodeFileSystem.layer,
+          databaseLayer({ filename }),
+          serverConfigLayer({ libraryDir, inboxDir, secret: "test-secret" }),
+        ),
+      ),
+    );
+
+    expect(result.first).toMatchObject({ scanned: 3, added: 3 });
+    expect(result.rescan).toMatchObject({ scanned: 3, unchanged: 3 });
+    expect(result.tracks.map((track) => track.mbid)).toEqual([recording, null, null]);
   });
 
   test("scans video clips and marks removed files missing", async () => {

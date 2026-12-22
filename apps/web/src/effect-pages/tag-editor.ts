@@ -1,5 +1,4 @@
 import type { SonarClient } from "@sonar/api-client";
-import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -15,8 +14,7 @@ import { useUnsavedGuard } from "./navigation-guard.ts";
 import { ui } from "./page-kit.ts";
 import { decodeInto, FacetTagsQuery, fetchFailure, sonarKeys } from "./queries.ts";
 import { AssertionView as AssertionSchema, type Tag, TagValue, TargetType } from "./schemas.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const ManualAssertion = Schema.Struct({
   tagId: Schema.String,

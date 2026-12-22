@@ -1,4 +1,4 @@
-import { createTranslator, type MessageKey } from "@sonar/i18n";
+import type { MessageKey } from "@sonar/i18n";
 import { Effect, FiberSet, Option, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -33,8 +33,7 @@ import { invitationPath } from "./rooms.ts";
 import type { RoomQueueEdit } from "./schemas.ts";
 import { InvitationShare } from "./social-kit.ts";
 import { MyRoomsQuery, RoomQuery, SearchRoomTracksQuery } from "./social-queries.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const searchId = "room-search";
 const sameKeyRetries = 2;

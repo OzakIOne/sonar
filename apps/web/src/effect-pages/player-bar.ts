@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, Equal, FiberSet, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -31,7 +30,7 @@ import { hasInteractiveFocus, hasOpenDialog } from "../lib/shortcuts.ts";
 import { makeState } from "../lib/state.ts";
 import { Toasts } from "../lib/toast.ts";
 import { FavoriteButton, TrackFavoriteQuery } from "./favorite-button.ts";
-import { HandoffPanel } from "./handoff-panel.ts";
+import { HandoffPanel, HandoffPrompt } from "./handoff-panel.ts";
 import { LyricsPanel } from "./lyrics-panel.ts";
 import { SvgIcon, ui } from "./page-kit.ts";
 import { type PanelName, playerBarUiMachine } from "./player-bar-machine.ts";
@@ -55,8 +54,7 @@ import { fraction, readPlayer, restartOrPrevious, statusLabel } from "./player-s
 import { Timeline } from "./player-timeline.ts";
 import { PlaylistPicker } from "./playlist-picker.ts";
 import { fetchFailure } from "./queries.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const VolumeStep = 0.05;
 
@@ -105,8 +103,9 @@ const barStyles = {
   idle: css.class({
     position: "fixed",
     right: "16px",
-    bottom: "16px",
+    bottom: "calc(16px + var(--safe-bottom))",
     zIndex: "var(--z-player, 30)",
+    mobile: { right: "12px", bottom: "calc(56px + 12px + var(--safe-bottom))" },
   }),
   offline: css.class({
     position: "absolute",
@@ -383,6 +382,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
             children: () =>
               HandoffPanel({ canPublish: false, onClose: () => uiState.send.ClosePanel() }),
           }),
+          HandoffPrompt({ hidden: () => uiState.value().panel !== "none" }),
           Show({
             when: () => uiState.value().panel === "help",
             children: () => helpDialog(true),
@@ -538,6 +538,9 @@ export const PlayerBar = component((props: PlayerBarProps) =>
           when: () => uiState.value().panel === "devices",
           children: () =>
             HandoffPanel({ canPublish: true, onClose: () => uiState.send.ClosePanel() }),
+        }),
+        HandoffPrompt({
+          hidden: () => uiState.value().panel !== "none" || uiState.value().sheetOpen,
         }),
         Show({
           when: () => uiState.value().panel === "help",

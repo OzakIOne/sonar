@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Schema } from "effect";
 import { h } from "sigil/dom";
 import { useMachine, valueMachine } from "sigil/machine";
@@ -11,12 +10,13 @@ import { api } from "../lib/client.ts";
 import { closeContextMenu, contextMenu, type ContextMenuTarget } from "../lib/context-menu.ts";
 import { enqueue, enqueueNext, playQueue } from "../lib/player.ts";
 import { Toasts, showToast } from "../lib/toast.ts";
-import { ui } from "./page-kit.ts";
+import { addToPlaylistIcon, playIcon, queueIcon } from "./player-icons.ts";
+import { albumIcon, artistIcon, playNextIcon, shareIcon, tagIcon } from "./menu-icons.ts";
+import { SvgIcon, ui } from "./page-kit.ts";
 import { playAlbum } from "./play-album.ts";
 import { PlaylistPicker } from "./playlist-picker.ts";
 import { TagEditor } from "./tag-editor.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const TagTargetSchema = Schema.Struct({
   type: Schema.Literals(["track", "album"]),
@@ -52,9 +52,11 @@ const overlayMachine = valueMachine({
   },
 });
 
+const MENU_WIDTH = 248;
+
 const clampPosition = (x: number, y: number): { readonly left: number; readonly top: number } => {
-  const menuWidth = 236;
-  const menuHeight = 290;
+  const menuWidth = MENU_WIDTH;
+  const menuHeight = 340;
   const viewportW = globalThis.window?.innerWidth ?? 1280;
   const viewportH = globalThis.window?.innerHeight ?? 800;
   const left = Math.max(8, Math.min(x, Math.max(8, viewportW - menuWidth - 8)));
@@ -75,9 +77,9 @@ const styles = {
   }),
   popup: css.class({
     position: "fixed",
-    minWidth: "220px",
-    maxWidth: "260px",
-    padding: "1.5",
+    width: `${MENU_WIDTH}px`,
+    maxWidth: "calc(100vw - 16px)",
+    padding: "1",
     borderRadius: "md",
     borderWidth: "1px",
     borderStyle: "solid",
@@ -87,38 +89,62 @@ const styles = {
     zIndex: 56,
     display: "flex",
     flexDirection: "column",
-    gap: "0.5",
+    gap: "0",
   }),
   head: css.class({
-    paddingInline: "2.5",
-    paddingBlock: "1.5",
-    fontSize: "xs",
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.5",
+    minWidth: "0",
+    paddingInline: "2",
+    paddingTop: "2",
+    paddingBottom: "2",
+    marginBottom: "1",
+    borderBottomWidth: "1px",
+    borderBottomStyle: "solid",
+    borderBottomColor: "borderSubtle",
+  }),
+  headTitle: css.class({
+    fontSize: "sm",
     fontWeight: "semibold",
+    color: "fg",
+  }),
+  headSubtitle: css.class({
+    fontSize: "xs",
     color: "fgMuted",
   }),
   item: css.class({
     display: "flex",
     alignItems: "center",
+    gap: "3",
     width: "full",
-    paddingInline: "2.5",
+    minHeight: "32px",
+    paddingInline: "2",
     paddingBlock: "1.5",
-    borderRadius: "xs",
+    borderRadius: "sm",
     borderWidth: "0",
     backgroundColor: "transparent",
     color: "fg",
     fontSize: "sm",
     textAlign: "left",
+    textDecoration: "none",
     cursor: "pointer",
+    outlineStyle: "none",
     _hover: { backgroundColor: "surface2" },
+    _focusVisible: { backgroundColor: "surface2" },
   }),
-  itemPrimary: css.class({
-    color: "accent",
-    fontWeight: "medium",
+  itemIcon: css.class({
+    display: "inline-flex",
+    width: "iconMd",
+    height: "iconMd",
+    flexShrink: 0,
+    color: "fgMuted",
   }),
   separator: css.class({
     height: "1px",
     backgroundColor: "borderSubtle",
     marginBlock: "1",
+    marginInline: "1.5",
   }),
   tagHead: css.class({
     display: "flex",
@@ -129,6 +155,73 @@ const styles = {
   }),
 };
 
+interface MenuEntry {
+  readonly icon: ReadonlyArray<string>;
+  readonly label: string;
+  readonly onSelect: () => void;
+  readonly href?: string;
+}
+
+const menuItem = (entry: MenuEntry) => {
+  const content = [
+    h.span({ class: styles.itemIcon }, SvgIcon(entry.icon)),
+    h.span({ class: `truncate ${ui.truncate}` }, entry.label),
+  ];
+  if (entry.href === undefined) {
+    return h.button(
+      {
+        type: "button",
+        role: "menuitem",
+        class: `menu-item ${styles.item}`,
+        onClick: entry.onSelect,
+      },
+      ...content,
+    );
+  }
+  return h.a(
+    {
+      role: "menuitem",
+      class: `menu-item ${styles.item}`,
+      href: entry.href,
+      onClick: (event) => {
+        event.preventDefault();
+        entry.onSelect();
+      },
+    },
+    ...content,
+  );
+};
+
+const menuSeparator = () =>
+  h.div({ class: `menu-separator ${styles.separator}`, role: "separator" });
+
+const menuHead = (title: string, subtitle: string) =>
+  h.div(
+    { class: `context-menu-head ${styles.head}` },
+    h.span({ class: `truncate ${styles.headTitle} ${ui.truncate}` }, title),
+    h.span({ class: `truncate ${styles.headSubtitle} ${ui.truncate}` }, subtitle),
+  );
+
+const focusMenuItem = (popup: HTMLElement, step: "first" | "last" | 1 | -1): void => {
+  const items = Array.from(popup.querySelectorAll<HTMLElement>("[role='menuitem']"));
+  if (items.length === 0) return;
+  const current = items.findIndex((item) => item === popup.ownerDocument.activeElement);
+  const index =
+    step === "first"
+      ? 0
+      : step === "last"
+        ? items.length - 1
+        : (Math.max(current, step === 1 ? -1 : 0) + step + items.length) % items.length;
+  items[index]?.focus();
+};
+
+const menuKeySteps: Readonly<Record<string, "first" | "last" | 1 | -1>> = {
+  ArrowDown: 1,
+  ArrowUp: -1,
+  Home: "first",
+  End: "last",
+};
+
 export const ContextMenu = component(() =>
   Effect.gen(function* () {
     const router = yield* Router;
@@ -136,9 +229,16 @@ export const ContextMenu = component(() =>
     const request = yield* fromStream(contextMenu.changes, contextMenu.current());
     const overlay = yield* useMachine(overlayMachine);
 
+    let popupElement: HTMLElement | undefined;
     const doc = globalThis.document;
     if (doc !== undefined) {
       const onKeyDown = (event: KeyboardEvent) => {
+        const step = menuKeySteps[event.key];
+        if (step !== undefined && request() !== null && popupElement !== undefined) {
+          event.preventDefault();
+          focusMenuItem(popupElement, step);
+          return;
+        }
         if (event.key !== "Escape") return;
         if (request() !== null) {
           event.preventDefault();
@@ -239,14 +339,12 @@ export const ContextMenu = component(() =>
       overlay.send.OpenTag({ target: tagTargetOf(target) });
     };
 
-    const onGoAlbum = (event: MouseEvent, albumId: string) => {
-      event.preventDefault();
+    const onGoAlbum = (albumId: string) => {
       dismiss();
       void run(router.navigate(albumRoute, { params: { albumId } }));
     };
 
-    const onGoArtist = (event: MouseEvent, artistId: string) => {
-      event.preventDefault();
+    const onGoArtist = (artistId: string) => {
       dismiss();
       void run(router.navigate(artistRoute, { params: { artistId } }));
     };
@@ -272,138 +370,93 @@ export const ContextMenu = component(() =>
                 role: "menu",
                 "aria-label": t("track.menu.contextMenu"),
                 style: () => ({ left: `${pos().left}px`, top: `${pos().top}px` }),
+                ref: (element) => {
+                  popupElement = element;
+                },
               },
               () => {
                 const target = req().target;
                 if (target.kind === "track") {
+                  const artistId = target.artistId;
                   return [
-                    h.div(
-                      { class: `context-menu-head truncate ${styles.head} ${ui.truncate}` },
+                    menuHead(
                       target.track.title,
+                      target.track.artists.map((artist) => artist.name).join(", ") ||
+                        target.track.albumTitle,
                     ),
-                    h.button(
-                      {
-                        type: "button",
-                        role: "menuitem",
-                        class: `menu-item ${styles.item}`,
-                        onClick: () => onPlayTrack(target),
-                      },
-                      t("track.menu.playNow"),
-                    ),
-                    h.button(
-                      {
-                        type: "button",
-                        role: "menuitem",
-                        class: `menu-item ${styles.item}`,
-                        onClick: () => onPlayNext(target),
-                      },
-                      t("track.menu.playNext"),
-                    ),
-                    h.button(
-                      {
-                        type: "button",
-                        role: "menuitem",
-                        class: `menu-item ${styles.item}`,
-                        onClick: () => onEnqueue(target),
-                      },
-                      t("track.menu.enqueue"),
-                    ),
-                    h.div({ class: `menu-separator ${styles.separator}` }),
-                    h.button(
-                      {
-                        type: "button",
-                        role: "menuitem",
-                        class: `menu-item ${styles.item}`,
-                        onClick: () => onAddToPlaylist(target),
-                      },
-                      t("track.menu.addToPlaylist"),
-                    ),
-                    h.button(
-                      {
-                        type: "button",
-                        role: "menuitem",
-                        class: `menu-item context-menu-primary ${styles.item} ${styles.itemPrimary}`,
-                        onClick: () => onTag(target),
-                      },
-                      t("track.menu.tag"),
-                    ),
-                    h.button(
-                      {
-                        type: "button",
-                        role: "menuitem",
-                        class: `menu-item ${styles.item}`,
-                        onClick: () => shareTarget(target),
-                      },
-                      t("track.menu.share"),
-                    ),
-                    h.div({ class: `menu-separator ${styles.separator}` }),
-                    h.a(
-                      {
-                        role: "menuitem",
-                        class: `menu-item ${styles.item}`,
-                        href: albumRoute.href({ params: { albumId: target.track.albumId } }),
-                        onClick: (event) => onGoAlbum(event, target.track.albumId),
-                      },
-                      t("track.menu.goAlbum"),
-                    ),
-                    target.artistId !== null
-                      ? h.a(
-                          {
-                            role: "menuitem",
-                            class: `menu-item ${styles.item}`,
-                            href: artistRoute.href({ params: { artistId: target.artistId } }),
-                            onClick: (event) => {
-                              if (target.artistId !== null) onGoArtist(event, target.artistId);
-                            },
-                          },
-                          t("track.menu.goArtist"),
-                        )
-                      : null,
+                    menuItem({
+                      icon: playIcon,
+                      label: t("track.menu.playNow"),
+                      onSelect: () => onPlayTrack(target),
+                    }),
+                    menuItem({
+                      icon: playNextIcon,
+                      label: t("track.menu.playNext"),
+                      onSelect: () => onPlayNext(target),
+                    }),
+                    menuItem({
+                      icon: queueIcon,
+                      label: t("track.menu.enqueue"),
+                      onSelect: () => onEnqueue(target),
+                    }),
+                    menuSeparator(),
+                    menuItem({
+                      icon: addToPlaylistIcon,
+                      label: t("track.menu.addToPlaylist"),
+                      onSelect: () => onAddToPlaylist(target),
+                    }),
+                    menuItem({
+                      icon: tagIcon,
+                      label: t("track.menu.tag"),
+                      onSelect: () => onTag(target),
+                    }),
+                    menuItem({
+                      icon: shareIcon,
+                      label: t("track.menu.share"),
+                      onSelect: () => shareTarget(target),
+                    }),
+                    menuSeparator(),
+                    menuItem({
+                      icon: albumIcon,
+                      label: t("track.menu.goAlbum"),
+                      href: albumRoute.href({ params: { albumId: target.track.albumId } }),
+                      onSelect: () => onGoAlbum(target.track.albumId),
+                    }),
+                    artistId === null
+                      ? null
+                      : menuItem({
+                          icon: artistIcon,
+                          label: t("track.menu.goArtist"),
+                          href: artistRoute.href({ params: { artistId } }),
+                          onSelect: () => onGoArtist(artistId),
+                        }),
                   ];
                 }
 
                 return [
-                  h.div(
-                    { class: `context-menu-head truncate ${styles.head} ${ui.truncate}` },
-                    target.title,
-                  ),
-                  h.button(
-                    {
-                      type: "button",
-                      role: "menuitem",
-                      class: `menu-item ${styles.item}`,
-                      onClick: () => onPlayAlbum(target),
-                    },
-                    t("track.menu.playAlbum"),
-                  ),
-                  h.button(
-                    {
-                      type: "button",
-                      role: "menuitem",
-                      class: `menu-item context-menu-primary ${styles.item} ${styles.itemPrimary}`,
-                      onClick: () => onTag(target),
-                    },
-                    t("track.menu.tagAlbum"),
-                  ),
-                  h.button(
-                    {
-                      type: "button",
-                      role: "menuitem",
-                      class: `menu-item ${styles.item}`,
-                      onClick: () => shareTarget(target),
-                    },
-                    t("track.menu.share"),
-                  ),
-                  h.div({ class: `menu-separator ${styles.separator}` }),
-                  h.a(
-                    {
-                      role: "menuitem",
-                      class: `menu-item ${styles.item}`,
-                      href: albumRoute.href({ params: { albumId: target.albumId } }),
-                      onClick: (event) => onGoAlbum(event, target.albumId),
-                    },
-                    t("track.menu.goAlbum"),
-                  ),
+                  menuHead(target.title, t("palette.hint.album")),
+                  menuItem({
+                    icon: playIcon,
+                    label: t("track.menu.playAlbum"),
+                    onSelect: () => onPlayAlbum(target),
+                  }),
+                  menuItem({
+                    icon: tagIcon,
+                    label: t("track.menu.tagAlbum"),
+                    onSelect: () => onTag(target),
+                  }),
+                  menuItem({
+                    icon: shareIcon,
+                    label: t("track.menu.share"),
+                    onSelect: () => shareTarget(target),
+                  }),
+                  menuSeparator(),
+                  menuItem({
+                    icon: albumIcon,
+                    label: t("track.menu.goAlbum"),
+                    href: albumRoute.href({ params: { albumId: target.albumId } }),
+                    onSelect: () => onGoAlbum(target.albumId),
+                  }),
                 ];
               },
             ),

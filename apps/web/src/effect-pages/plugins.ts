@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, type Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -9,8 +8,7 @@ import { plural } from "../lib/format.ts";
 import { EmptyState, LoadError, PageHead, SkeletonRows, ui } from "./page-kit.ts";
 import { PluginListQuery, sonarKeys } from "./queries.ts";
 import type { PluginInfo } from "./schemas.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const styles = {
   row: css.class({

@@ -1,4 +1,4 @@
-import { createTranslator, type MessageKey } from "@sonar/i18n";
+import type { MessageKey } from "@sonar/i18n";
 import { Effect, FiberSet, Option, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -19,9 +19,10 @@ import {
   AcquisitionStatus,
   DiscoverResult,
 } from "./schemas.ts";
-import { WeeklyMix, type WeeklyMixScope } from "./weekly-mix.ts";
-
-const t = createTranslator("fr");
+import { Recommendations } from "./recommendations.ts";
+import type { SelectionScope } from "./scoped-play.ts";
+import { WeeklyMix } from "./weekly-mix.ts";
+import { t } from "../lib/locale.ts";
 
 const discoverKeys = Route.keys<{
   search: string;
@@ -186,7 +187,7 @@ const failureOf = <Value>(
 ): ApiFailure | undefined =>
   AsyncResult.isFailure(result) ? Option.getOrUndefined(AsyncResult.error(result)) : undefined;
 
-export const DiscoverPage = component((props: { readonly scope: WeeklyMixScope | null }) =>
+export const DiscoverPage = component((props: { readonly scope: SelectionScope | null }) =>
   Effect.gen(function* () {
     const reactivity = yield* Reactivity.Reactivity;
     const run = yield* FiberSet.makeRuntime();
@@ -219,6 +220,7 @@ export const DiscoverPage = component((props: { readonly scope: WeeklyMixScope |
       { class: ui.page },
       PageHead({ title: t("discover.title") }),
       props.scope === null ? null : WeeklyMix(props.scope),
+      props.scope === null ? null : Recommendations(props.scope),
       h.form(
         {
           class: `panel query discover-form ${ui.card} ${styles.form}`,

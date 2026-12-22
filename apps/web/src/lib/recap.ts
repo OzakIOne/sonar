@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { currentLocale } from "./locale.ts";
 
 const TOP_TRACKS = 5;
 const TOP_ARTISTS = 5;
@@ -44,7 +45,7 @@ export interface RecapTrackSource {
   }>;
 }
 
-const collator = new Intl.Collator("fr");
+const collator = new Intl.Collator(currentLocale());
 
 const increment = (options: {
   readonly counts: Map<string, number>;

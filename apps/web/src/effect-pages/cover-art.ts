@@ -2,6 +2,7 @@ import { h } from "sigil/dom";
 import { component } from "sigil/render";
 import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
+import { currentLocale } from "../lib/locale.ts";
 
 export type CoverKind = "album" | "artist" | "playlist";
 
@@ -31,7 +32,7 @@ export const coverHue = (seed: string): number => {
 };
 
 const initialOf = (title: string): string =>
-  Array.from(title.trim())[0]?.toLocaleUpperCase("fr") ?? "♪";
+  Array.from(title.trim())[0]?.toLocaleUpperCase(currentLocale()) ?? "♪";
 
 const COVER_DIMENSIONS: Record<"sm" | "md" | "lg", string> = {
   sm: "40",

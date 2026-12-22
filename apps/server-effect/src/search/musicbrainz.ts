@@ -1,4 +1,5 @@
-import { Clock, Effect, Ref, Schema, Semaphore } from "effect";
+import { Effect, Schema } from "effect";
+import type { MusicBrainzThrottle } from "./musicbrainz-limiter.ts";
 import {
   fetchJson,
   wants,
@@ -81,115 +82,100 @@ const escapeLucene = (text: string): string => text.replace(/[+\-&|!(){}[\]^"~*?
 export const musicbrainzProvider = (input: {
   readonly apiUrl: string;
   readonly userAgent: string;
-  readonly intervalMs: number;
-}): Effect.Effect<SearchProvider> =>
-  Effect.gen(function* () {
-    const lock = yield* Semaphore.make(1);
-    const lastCallAt = yield* Ref.make(Number.NEGATIVE_INFINITY);
-    const siteUrl = new URL(input.apiUrl).origin;
+  readonly throttle: MusicBrainzThrottle["throttle"];
+}): Effect.Effect<SearchProvider> => {
+  const siteUrl = new URL(input.apiUrl).origin;
 
-    const spaced = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-      Effect.gen(function* () {
-        const now = yield* Clock.currentTimeMillis;
-        const wait = (yield* Ref.get(lastCallAt)) + input.intervalMs - now;
-        if (wait > 0) yield* Effect.sleep(wait);
-        return yield* effect.pipe(
-          Effect.ensuring(Effect.flatMap(Clock.currentTimeMillis, (at) => Ref.set(lastCallAt, at))),
-        );
-      }).pipe(Semaphore.withPermit(lock));
+  const endpoint = <S extends Schema.Top>(request: {
+    readonly entity: string;
+    readonly search: RemoteSearchInput;
+    readonly schema: S;
+  }) =>
+    input.throttle(
+      fetchJson({
+        label: "MusicBrainz",
+        url: `${input.apiUrl}/${request.entity}?${new URLSearchParams({
+          query: escapeLucene(request.search.query),
+          limit: String(request.search.limit),
+          fmt: "json",
+        }).toString()}`,
+        headers: { "user-agent": input.userAgent },
+        schema: request.schema,
+        throttleRetry: { times: 2, delayMs: 2000 },
+      }),
+    );
 
-    const endpoint = <S extends Schema.Top>(request: {
-      readonly entity: string;
-      readonly search: RemoteSearchInput;
-      readonly schema: S;
-    }) =>
-      spaced(
-        fetchJson({
-          label: "MusicBrainz",
-          url: `${input.apiUrl}/${request.entity}?${new URLSearchParams({
-            query: escapeLucene(request.search.query),
-            limit: String(request.search.limit),
-            fmt: "json",
-          }).toString()}`,
-          headers: { "user-agent": input.userAgent },
-          schema: request.schema,
-          throttleRetry: { times: 2, delayMs: Math.max(input.intervalMs, 1) * 2 },
-        }),
-      );
-
-    const tracks = (search: RemoteSearchInput) =>
-      endpoint({ entity: "recording", search, schema: RecordingPage }).pipe(
-        Effect.map((result) =>
-          result.recordings.map((item): RemoteTrackHit => {
-            const release = item.releases?.[0];
-            const releaseGroupId = release?.["release-group"]?.id;
-            return {
-              provider: "musicbrainz",
-              providerId: item.id,
-              title: item.title,
-              artists: creditNames(item["artist-credit"]),
-              album: release?.title ?? null,
-              durationMs: item.length ?? null,
-              isrc: item.isrcs?.[0] ?? null,
-              url: `${siteUrl}/recording/${item.id}`,
-              coverUrl:
-                releaseGroupId === undefined
-                  ? null
-                  : `${COVER_ART_URL}/${releaseGroupId}/front-250`,
-            };
-          }),
-        ),
-      );
-
-    const albums = (search: RemoteSearchInput) =>
-      endpoint({ entity: "release-group", search, schema: ReleaseGroupPage }).pipe(
-        Effect.map((result) =>
-          result["release-groups"].map((item): RemoteAlbumHit => ({
+  const tracks = (search: RemoteSearchInput) =>
+    endpoint({ entity: "recording", search, schema: RecordingPage }).pipe(
+      Effect.map((result) =>
+        result.recordings.map((item): RemoteTrackHit => {
+          const release = item.releases?.[0];
+          const releaseGroupId = release?.["release-group"]?.id;
+          return {
             provider: "musicbrainz",
             providerId: item.id,
             title: item.title,
             artists: creditNames(item["artist-credit"]),
-            year: yearOf(item["first-release-date"]),
-            releaseType: item["primary-type"]?.toLowerCase() ?? null,
-            trackCount: null,
-            url: `${siteUrl}/release-group/${item.id}`,
-            coverUrl: `${COVER_ART_URL}/${item.id}/front-250`,
-          })),
-        ),
-      );
+            album: release?.title ?? null,
+            durationMs: item.length ?? null,
+            isrc: item.isrcs?.[0] ?? null,
+            url: `${siteUrl}/recording/${item.id}`,
+            coverUrl:
+              releaseGroupId === undefined ? null : `${COVER_ART_URL}/${releaseGroupId}/front-250`,
+          };
+        }),
+      ),
+    );
 
-    const artists = (search: RemoteSearchInput) =>
-      endpoint({ entity: "artist", search, schema: ArtistPage }).pipe(
-        Effect.map((result) =>
-          result.artists.map((item): RemoteArtistHit => ({
-            provider: "musicbrainz",
-            providerId: item.id,
-            name: item.name,
-            disambiguation:
-              item.disambiguation === undefined || item.disambiguation.length === 0
-                ? null
-                : item.disambiguation,
-            url: `${siteUrl}/artist/${item.id}`,
-            imageUrl: null,
-          })),
-        ),
-      );
+  const albums = (search: RemoteSearchInput) =>
+    endpoint({ entity: "release-group", search, schema: ReleaseGroupPage }).pipe(
+      Effect.map((result) =>
+        result["release-groups"].map((item): RemoteAlbumHit => ({
+          provider: "musicbrainz",
+          providerId: item.id,
+          title: item.title,
+          artists: creditNames(item["artist-credit"]),
+          year: yearOf(item["first-release-date"]),
+          releaseType: item["primary-type"]?.toLowerCase() ?? null,
+          trackCount: null,
+          url: `${siteUrl}/release-group/${item.id}`,
+          coverUrl: `${COVER_ART_URL}/${item.id}/front-250`,
+        })),
+      ),
+    );
 
-    return {
-      search: (search) =>
-        Effect.all(
-          {
-            tracks: wants({ types: search.types, type: "track" })
-              ? tracks(search)
-              : Effect.succeed([]),
-            albums: wants({ types: search.types, type: "album" })
-              ? albums(search)
-              : Effect.succeed([]),
-            artists: wants({ types: search.types, type: "artist" })
-              ? artists(search)
-              : Effect.succeed([]),
-          },
-          { concurrency: "unbounded" },
-        ),
-    };
+  const artists = (search: RemoteSearchInput) =>
+    endpoint({ entity: "artist", search, schema: ArtistPage }).pipe(
+      Effect.map((result) =>
+        result.artists.map((item): RemoteArtistHit => ({
+          provider: "musicbrainz",
+          providerId: item.id,
+          name: item.name,
+          disambiguation:
+            item.disambiguation === undefined || item.disambiguation.length === 0
+              ? null
+              : item.disambiguation,
+          url: `${siteUrl}/artist/${item.id}`,
+          imageUrl: null,
+        })),
+      ),
+    );
+
+  return Effect.succeed({
+    search: (search) =>
+      Effect.all(
+        {
+          tracks: wants({ types: search.types, type: "track" })
+            ? tracks(search)
+            : Effect.succeed([]),
+          albums: wants({ types: search.types, type: "album" })
+            ? albums(search)
+            : Effect.succeed([]),
+          artists: wants({ types: search.types, type: "artist" })
+            ? artists(search)
+            : Effect.succeed([]),
+        },
+        { concurrency: "unbounded" },
+      ),
   });
+};

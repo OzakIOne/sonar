@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Option, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -26,8 +25,7 @@ import {
   PlaylistItemDetail as PinnedItem,
   PlaylistMode,
 } from "./schemas.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 type PlaylistMode = typeof PlaylistMode.Type;
 type PlaylistRecord = typeof PlaylistSchema.Type;

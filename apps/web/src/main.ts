@@ -8,6 +8,7 @@ import { QueryClient } from "sigil/query";
 import { Replay } from "sigil/replay";
 import { History, RouterView } from "sigil/router";
 import { makeAppRouterLayer } from "./app-pages.ts";
+import { currentLocale } from "./lib/locale.ts";
 import { bootstrapSession } from "./lib/session.ts";
 import { initThemeMediaListener } from "./lib/theme.ts";
 import { toastsLayer } from "./lib/toast.ts";
@@ -15,6 +16,7 @@ import { toastsLayer } from "./lib/toast.ts";
 const container = document.getElementById("app");
 if (container === null) throw new Error("Missing Sonar mount point");
 
+document.documentElement.lang = currentLocale();
 initThemeMediaListener();
 window.addEventListener("vite:preloadError", () => {
   if (navigator.onLine) window.location.reload();

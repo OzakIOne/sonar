@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Option, Predicate, Stream } from "effect";
 import { h } from "sigil/dom";
 import { useMachine } from "sigil/machine";
@@ -30,8 +29,7 @@ import { QueueSelectionBar, showDragGhost, toggledSelection } from "./queue-sele
 import { queueUiMachine, sameModel, snapshotOf, type QueueRow } from "./queue-state.ts";
 import { queueStyles as styles } from "./queue-styles.ts";
 import { PlayingBars } from "./playing-bars.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const arrowUpIcon = ["m18 15-6-6-6 6"];
 const arrowDownIcon = ["m6 9 6 6 6-6"];

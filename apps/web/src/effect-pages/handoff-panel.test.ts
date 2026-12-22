@@ -5,7 +5,8 @@ import { Scene, role, text } from "sigil/test";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { HandoffState } from "../lib/handoff.ts";
 import { makeState } from "../lib/state.ts";
-import { HandoffPanel, type HandoffController } from "./handoff-panel.ts";
+import { deviceNameOf } from "../lib/handoff.ts";
+import { HandoffPanel, HandoffPrompt, type HandoffController } from "./handoff-panel.ts";
 
 const makeBaseState = (overrides: Partial<HandoffState> = {}): HandoffState => ({
   registered: true,
@@ -18,6 +19,7 @@ const makeBaseState = (overrides: Partial<HandoffState> = {}): HandoffState => (
   remoteDestinationName: null,
   lastNotice: null,
   error: null,
+  dismissedOfferIds: [],
   ...overrides,
 });
 
@@ -38,6 +40,12 @@ const testController: HandoffController = {
   claimOffer: (offer) => claimOfferMock(offer),
   sendRemoteCommand: (action) => sendRemoteCommandMock(action),
   exitRemoteMode: () => exitRemoteModeMock(),
+  dismissOffer: (offerId) => {
+    handoffMockState.set({
+      ...handoffMockState.get(),
+      dismissedOfferIds: [...handoffMockState.get().dismissedOfferIds, offerId],
+    });
+  },
 };
 
 const offerAlpha = {
@@ -82,10 +90,10 @@ test("handoff panel: init refreshes offers, empty state disables publish when ca
       );
 
       expect(refreshOffersMock).toHaveBeenCalledTimes(1);
-      yield* scene.expect(role("region", { name: "Transfert d'écoute" })).toBeVisible;
-      yield* scene.expect(text("Navigateur bureau")).toBeVisible;
-      yield* scene.expect(text("Aucun autre appareil ne propose sa lecture.")).toBeVisible;
-      yield* scene.expect(role("button", { name: "Proposer cet appareil" })).toBeDisabled;
+      yield* scene.expect(role("region", { name: "Écouter sur un autre appareil" })).toBeVisible;
+      yield* scene.expect(text("Cet appareil : Navigateur bureau")).toBeVisible;
+      yield* scene.expect(text("Aucun appareil n'envoie sa lecture pour l'instant.")).toBeVisible;
+      yield* scene.expect(role("button", { name: "Envoyer vers un autre appareil" })).toBeAbsent;
 
       yield* scene.click(role("button", { name: "Actualiser" }));
       expect(refreshOffersMock).toHaveBeenCalledTimes(2);
@@ -103,8 +111,8 @@ test("handoff panel: publish offer dispatches action and phase transitions updat
         HandoffPanel({ canPublish: true, controller: testController }),
       );
 
-      yield* scene.expect(role("button", { name: "Proposer cet appareil" })).toBeEnabled;
-      yield* scene.click(role("button", { name: "Proposer cet appareil" }));
+      yield* scene.expect(role("button", { name: "Envoyer vers un autre appareil" })).toBeEnabled;
+      yield* scene.click(role("button", { name: "Envoyer vers un autre appareil" }));
       expect(publishOfferMock).toHaveBeenCalledTimes(1);
 
       yield* scene.run(
@@ -112,22 +120,21 @@ test("handoff panel: publish offer dispatches action and phase transitions updat
           handoffMockState.set(makeBaseState({ phase: "offering" }));
         }),
       );
-      yield* scene.expect(role("button", { name: "Offre en attente de reprise…" })).toBeDisabled;
+      yield* scene.expect(role("button", { name: "En attente d'un autre appareil…" })).toBeDisabled;
 
       yield* scene.run(
         Effect.sync(() => {
           handoffMockState.set(makeBaseState({ phase: "confirming" }));
         }),
       );
-      yield* scene.expect(role("button", { name: "Arrêt local et transfert en cours…" }))
-        .toBeDisabled;
+      yield* scene.expect(role("button", { name: "Transfert en cours…" })).toBeDisabled;
 
       yield* scene.run(
         Effect.sync(() => {
           handoffMockState.set(makeBaseState({ phase: "idle", lastNotice: "granted" }));
         }),
       );
-      yield* scene.expect(role("status")).toHaveText("Lecture reprise sur cet appareil.");
+      yield* scene.expect(role("status")).toHaveText("La lecture a repris sur cet appareil.");
 
       yield* scene.run(
         Effect.sync(() => {
@@ -140,14 +147,16 @@ test("handoff panel: publish offer dispatches action and phase transitions updat
           );
         }),
       );
-      yield* scene.expect(role("status")).toHaveText("Lecture transférée à Salon.");
+      yield* scene.expect(role("status")).toHaveText("Lecture envoyée vers Salon.");
 
       yield* scene.run(
         Effect.sync(() => {
           handoffMockState.set(makeBaseState({ phase: "idle", lastNotice: "expired" }));
         }),
       );
-      yield* scene.expect(role("status")).toHaveText("L'offre de transfert a expiré.");
+      yield* scene
+        .expect(role("status"))
+        .toHaveText("Personne n'a repris la lecture à temps. Réessaie.");
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });
@@ -160,9 +169,9 @@ test("handoff panel: lists available offers, claims the clicked offer, and disab
         HandoffPanel({ canPublish: true, controller: testController }),
       );
 
-      yield* scene.expect(text("Aucun autre appareil ne propose sa lecture.")).toBeAbsent;
-      yield* scene.expect(text("Enceinte Salon")).toBeVisible;
-      yield* scene.expect(text("Téléphone")).toBeVisible;
+      yield* scene.expect(text("Aucun appareil n'envoie sa lecture pour l'instant.")).toBeAbsent;
+      yield* scene.expect(text("Enceinte Salon joue de la musique")).toBeVisible;
+      yield* scene.expect(text("Téléphone joue de la musique")).toBeVisible;
 
       const buttons = Array.from(scene.root.querySelectorAll("li button"));
       expect(buttons.length).toBe(2);
@@ -182,7 +191,7 @@ test("handoff panel: lists available offers, claims the clicked offer, and disab
           );
         }),
       );
-      yield* scene.expect(role("button", { name: "Reprise de la lecture…" })).toBeDisabled;
+      yield* scene.expect(role("status")).toHaveText("Récupération de la lecture…");
       const firstButton = scene.root.querySelector("li button");
       expect(firstButton instanceof HTMLButtonElement && firstButton.disabled).toBe(true);
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
@@ -199,11 +208,9 @@ test("handoff panel: remote mode renders controls, dispatches playback actions, 
         HandoffPanel({ canPublish: true, controller: testController }),
       );
 
-      yield* scene.expect(text("Télécommande active · MacBook Salon")).toBeVisible;
-      yield* scene.expect(
-        text("L'audio est coupé sur cet appareil. Pilotez la lecture à distance :"),
-      ).toBeVisible;
-      yield* scene.expect(role("button", { name: "Proposer cet appareil" })).toBeAbsent;
+      yield* scene.expect(text("La musique joue sur MacBook Salon")).toBeVisible;
+      yield* scene.expect(text("Cet appareil sert de télécommande.")).toBeVisible;
+      yield* scene.expect(role("button", { name: "Envoyer vers un autre appareil" })).toBeAbsent;
 
       const actions: ReadonlyArray<readonly [string, "previous" | "play" | "pause" | "next"]> = [
         ["Précédent", "previous"],
@@ -216,7 +223,7 @@ test("handoff panel: remote mode renders controls, dispatches playback actions, 
         expect(sendRemoteCommandMock).toHaveBeenLastCalledWith(action);
       }
 
-      yield* scene.click(role("button", { name: "Quitter la télécommande" }));
+      yield* scene.click(role("button", { name: "Arrêter la télécommande" }));
       expect(exitRemoteModeMock).toHaveBeenCalledTimes(1);
 
       yield* scene.run(
@@ -224,7 +231,7 @@ test("handoff panel: remote mode renders controls, dispatches playback actions, 
           handoffMockState.set(makeBaseState({ phase: "remote", remoteDestinationName: null }));
         }),
       );
-      yield* scene.expect(text("Télécommande active · Sonar")).toBeVisible;
+      yield* scene.expect(text("La musique joue sur Sonar")).toBeVisible;
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });
@@ -237,7 +244,9 @@ test("handoff panel: error state renders alert and clears when error returns to 
         HandoffPanel({ canPublish: true, controller: testController }),
       );
 
-      yield* scene.expect(role("alert")).toHaveText("Transfert indisponible pour le moment.");
+      yield* scene
+        .expect(role("alert"))
+        .toHaveText("Transfert impossible pour le moment. Réessaie.");
 
       yield* scene.run(
         Effect.sync(() => {
@@ -247,4 +256,35 @@ test("handoff panel: error state renders alert and clears when error returns to 
       yield* scene.expect(role("alert")).toBeAbsent;
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
+});
+
+test("handoff prompt: offers to listen here, claims on accept and disappears once dismissed", async () => {
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      handoffMockState.set(makeBaseState({ offers: [offerAlpha] }));
+      const scene = yield* Scene.make(
+        HandoffPrompt({ hidden: () => false, controller: testController }),
+      );
+
+      yield* scene.expect(text("Enceinte Salon joue de la musique")).toBeVisible;
+      yield* scene.click(role("button", { name: "Écouter ici" }));
+      expect(claimOfferMock).toHaveBeenCalledWith(offerAlpha);
+
+      yield* scene.click(role("button", { name: "Ignorer" }));
+      yield* scene.expect(text("Enceinte Salon joue de la musique")).toBeAbsent;
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
+  );
+});
+
+test("device names tell an iPhone from a Mac", () => {
+  expect(
+    deviceNameOf(
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+    ),
+  ).toBe("iPhone · Safari");
+  expect(
+    deviceNameOf(
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
+    ),
+  ).toBe("Mac · Chrome");
 });

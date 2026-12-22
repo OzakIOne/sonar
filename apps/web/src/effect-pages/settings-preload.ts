@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect } from "effect";
 import { h } from "sigil/dom";
 import { component } from "sigil/render";
@@ -12,8 +11,7 @@ import {
 } from "../lib/player-storage.ts";
 import { player, setPreloadAhead } from "../lib/player.ts";
 import { ui } from "./page-kit.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const styles = {
   titleCol: css.class({

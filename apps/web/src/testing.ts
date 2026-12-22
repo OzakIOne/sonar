@@ -6,6 +6,7 @@ import { reloadEqualizerProfilesFromStorage } from "./lib/equalizer-profiles.ts"
 import { resetHandoff } from "./lib/handoff.ts";
 import { focusPlaylist } from "./lib/inspector.ts";
 import { resetOfflineAccess } from "./lib/offline-access.ts";
+import { applyLocale } from "./lib/locale.ts";
 import { offline } from "./lib/offline.ts";
 import { reloadPlayerShortcutsFromStorage } from "./lib/player-shortcuts.ts";
 import { checkSleepTimer, flushQueueSave, player, reloadPlayerFromStorage } from "./lib/player.ts";
@@ -18,6 +19,7 @@ import { syncTrackNotifications } from "./lib/track-notifications.ts";
 
 export {
   appPages,
+  applyLocale,
   AppRoutes,
   api,
   bootstrapSession,

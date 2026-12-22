@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
 import { h } from "sigil/dom";
 import { useMachine, valueMachine } from "sigil/machine";
@@ -11,8 +10,7 @@ import { SvgIcon } from "./page-kit.ts";
 import { buttonBase, type PlayerBarContext, rangeBase } from "./player-controls.ts";
 import { minusIcon, plusIcon } from "./player-icons.ts";
 import { rateLabel, rateNumber } from "./player-snapshot.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const rateMenuMachine = valueMachine({
   name: "player-rate",

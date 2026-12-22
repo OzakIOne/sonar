@@ -60,18 +60,20 @@ test("transfert d'écoute confirmé côté source (SSE grant + télécommande) e
       Effect.runPromise(
         sourceApp
           .play()
-          .expect(HtmlLocator.role("region", { name: "Transfert d'écoute" }))
+          .expect(HtmlLocator.role("region", { name: "Écouter sur un autre appareil" }))
           .toExist(),
       ),
     );
     await Effect.runPromise(
-      sourceApp.play().click(HtmlLocator.role("button", { name: "Proposer cet appareil" })),
+      sourceApp
+        .play()
+        .click(HtmlLocator.role("button", { name: "Envoyer vers un autre appareil" })),
     );
     await sourceApp.waitFor(() =>
       Effect.runPromise(
         sourceApp
           .play()
-          .expect(HtmlLocator.role("button", { name: "Offre en attente de reprise…" }))
+          .expect(HtmlLocator.role("button", { name: "En attente d'un autre appareil…" }))
           .toExist(),
       ),
     );
@@ -90,7 +92,7 @@ test("transfert d'écoute confirmé côté source (SSE grant + télécommande) e
     });
 
     await sourceApp.waitFor(() =>
-      Effect.runPromise(sourceApp.play().expect(Locator.text("Télécommande active")).toExist()),
+      Effect.runPromise(sourceApp.play().expect(Locator.text("La musique joue sur")).toExist()),
     );
     expect(sourceApp.audio.mediaSession.playbackState).not.toBe("playing");
 
@@ -124,7 +126,7 @@ test("transfert d'écoute confirmé côté source (SSE grant + télécommande) e
     await Effect.runPromise(
       destApp.play().click(HtmlLocator.role("button", { name: "Appareils" })),
     );
-    const takeOver = nth(HtmlLocator.role("button", { name: "Reprendre ici" }), 0);
+    const takeOver = nth(HtmlLocator.role("button", { name: "Écouter ici" }), 0);
     await destApp.waitFor(() => Effect.runPromise(destApp.play().expect(takeOver).toExist()));
     await Effect.runPromise(destApp.play().click(takeOver));
 

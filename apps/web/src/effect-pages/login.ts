@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, Redacted, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -12,8 +11,7 @@ import { signIn, signUp } from "../lib/session.ts";
 import { ui } from "./page-kit.ts";
 import { type ApiFailure, AuthStatusQuery, apiFailure, sonarKeys } from "./queries.ts";
 import { ServerSwitcher } from "./server-switcher.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const styles = {
   shell: css.class({

@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Option, Schema } from "effect";
 import { h } from "sigil/dom";
 import { type HandleOf, useMachine, valueMachine } from "sigil/machine";
@@ -11,8 +10,7 @@ import { Toasts } from "../lib/toast.ts";
 import { ui } from "./page-kit.ts";
 import { PlaylistPicker } from "./playlist-picker.ts";
 import type { Track as TrackSchema } from "./schemas.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 type Track = typeof TrackSchema.Type;
 

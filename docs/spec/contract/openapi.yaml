@@ -2322,6 +2322,43 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/v1/recommendations:
+    get:
+      tags: [Discovery]
+      operationId: getRecommendations
+      summary: Read the current account's recommendations from ListenBrainz and MusicBrainz.
+      description: >
+        Ranks owned, non-missing tracks by external signals: ListenBrainz collaborative
+        filtering for the linked ListenBrainz account, then ListenBrainz Labs similar
+        recordings seeded on the account's most played tracks that carry a MusicBrainz
+        recording ID. MusicBrainz only resolves identities; it is never a recommender.
+        Tracks played by the account in the last 28 days are excluded and no track repeats.
+        Items are ordered best first from source 1 then source 2, so scores are not exposed.
+        No play, playlist or favorite is written. An unreachable source is skipped; the
+        request fails only when every source it queried failed.
+      security:
+        - sonarSession: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of tracks, 1 to 50. Defaults to 30.
+          schema: { type: integer, minimum: 1, maximum: 50, default: 30 }
+      responses:
+        '200':
+          description: Ordered recommendations, or a reason no selection is available.
+          headers:
+            Cache-Control:
+              required: true
+              schema: { const: 'private, no-store' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Recommendations' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+        '503': { $ref: '#/components/responses/ProviderUnavailable' }
   /api/v1/discover/search:
     get:
       tags: [Discovery]
@@ -2708,6 +2745,46 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/settings/appearance:
+    get:
+      tags: [Auth]
+      operationId: getAppearanceSettings
+      summary: Read the current account's appearance settings.
+      description: The theme and the interface language follow the account, so every browser it signs in from applies the same ones. Each is null until the account picks one.
+      responses:
+        "200":
+          description: Appearance settings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppearanceSettings" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    put:
+      tags: [Auth]
+      operationId: updateAppearanceSettings
+      summary: Update the current account's appearance settings.
+      description: An omitted field keeps its stored value and `null` clears it. The server stores the theme id without resolving it, because plugin themes come and go; the client falls back to its default theme when the id is unknown.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AppearanceUpdate" }
+      responses:
+        "200":
+          description: Stored appearance settings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppearanceSettings" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
   /api/v1/settings/subsonic:
@@ -4416,6 +4493,29 @@ components:
             - { $ref: "#/components/schemas/Timestamp" }
             - { type: "null" }
         scrobbling: { $ref: "#/components/schemas/ScrobblingStatus" }
+    AppearanceSettings:
+      type: object
+      required: [theme, locale]
+      additionalProperties: false
+      properties:
+        theme: { $ref: "#/components/schemas/AppearanceTheme" }
+        locale: { $ref: "#/components/schemas/AppearanceLocale" }
+    AppearanceUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        theme: { $ref: "#/components/schemas/AppearanceTheme" }
+        locale: { $ref: "#/components/schemas/AppearanceLocale" }
+    AppearanceTheme:
+      description: Theme id, such as `nord` or `plugin:<pluginId>:<themeId>`; null when the account has not picked one.
+      oneOf:
+        - { type: string, pattern: "^[a-z0-9][a-z0-9:._-]{0,127}$" }
+        - { type: "null" }
+    AppearanceLocale:
+      description: Interface language; null when the account has not picked one.
+      oneOf:
+        - { type: string, enum: [fr, en] }
+        - { type: "null" }
     ScrobblingStatus:
       type: object
       description: Safe per-user scrobbling state. Tokens and provider secrets are never included.
@@ -4700,6 +4800,73 @@ components:
         state: { const: empty }
         weekStart: { $ref: '#/components/schemas/Timestamp' }
         reason: { enum: [insufficient_signal, no_candidate] }
+    Recommendations:
+      oneOf:
+        - $ref: '#/components/schemas/RecommendationsReady'
+        - $ref: '#/components/schemas/RecommendationsEmpty'
+    RecommendationSource:
+      enum: [collaborative_filtering, similar_recording]
+      description: >
+        `collaborative_filtering` is the linked ListenBrainz account's own recommendation
+        set; `similar_recording` is a ListenBrainz Labs similarity seeded by a track the
+        account plays.
+    RecommendationsReady:
+      type: object
+      additionalProperties: false
+      required: [state, sources, items]
+      properties:
+        state: { const: ready }
+        sources:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          description: Sources that answered and took part in this selection.
+          items: { $ref: '#/components/schemas/RecommendationSource' }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          description: >
+            Ordered best first: collaborative filtering, then similar recordings.
+            Track IDs do not repeat and scores are deliberately absent.
+          items: { $ref: '#/components/schemas/RecommendationItem' }
+    RecommendationsEmpty:
+      type: object
+      additionalProperties: false
+      required: [state, reason]
+      properties:
+        state: { const: empty }
+        reason:
+          enum: [no_signal, no_local_match, disabled]
+          description: >
+            `no_signal` when no source could be seeded, `no_local_match` when sources
+            answered but nothing matched the library, `disabled` when the server turned
+            recommendations off.
+    RecommendationItem:
+      type: object
+      additionalProperties: false
+      required: [id, title, artistNames, coverId, durationMs, basis, seed]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        title: { type: string }
+        artistNames:
+          type: array
+          items: { type: string }
+        coverId: { type: [string, 'null'], format: uuid }
+        durationMs: { type: integer, minimum: 0 }
+        basis: { $ref: '#/components/schemas/RecommendationSource' }
+        seed:
+          description: Track that seeded a similarity, `null` for collaborative filtering.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/RecommendationSeed'
+    RecommendationSeed:
+      type: object
+      additionalProperties: false
+      required: [trackId, title]
+      properties:
+        trackId: { $ref: '#/components/schemas/Uuid' }
+        title: { type: string }
     Video:
       type: object
       required: [id, title, durationMs, width, height, format, sizeBytes, addedAt, path]

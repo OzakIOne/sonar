@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Option, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -12,8 +11,7 @@ import { countLabel, formatDuration } from "../lib/format.ts";
 import { EmptyState, LoadError, SkeletonRows, ui } from "./page-kit.ts";
 import { type ApiFailure, decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
 import { Video, VideoList } from "./schemas.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const styles = {
   layout: css.class({

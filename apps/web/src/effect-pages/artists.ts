@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Option, Schema } from "effect";
 import { h } from "sigil/dom";
 import { Event, Machine, State, useMachine, valueMachine } from "sigil/machine";
@@ -23,8 +22,7 @@ import {
 } from "./page-kit.ts";
 import { ApiFailure, decodeInto, fetchFailure } from "./queries.ts";
 import { Artist as ArtistSchema } from "./schemas.ts";
-
-const t = createTranslator("fr");
+import { currentLocale, t } from "../lib/locale.ts";
 
 type Artist = typeof ArtistSchema.Type;
 
@@ -134,7 +132,7 @@ const artistsDataMachine = Machine.make({
     ),
   );
 
-const frCollator = new Intl.Collator("fr", { sensitivity: "base" });
+const collator = new Intl.Collator(currentLocale(), { sensitivity: "base" });
 
 const visibleArtistsOf = ({
   artists,
@@ -151,11 +149,11 @@ const visibleArtistsOf = ({
   return [...filtered].sort((left, right) => {
     switch (sort) {
       case "albumsDesc":
-        return right.albumCount - left.albumCount || frCollator.compare(left.name, right.name);
+        return right.albumCount - left.albumCount || collator.compare(left.name, right.name);
       case "tracksDesc":
-        return right.trackCount - left.trackCount || frCollator.compare(left.name, right.name);
+        return right.trackCount - left.trackCount || collator.compare(left.name, right.name);
       case "name":
-        return frCollator.compare(left.name, right.name);
+        return collator.compare(left.name, right.name);
     }
   });
 };

@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
 import { h } from "sigil/dom";
 import { useMachine, valueMachine } from "sigil/machine";
@@ -12,8 +11,7 @@ import {
   trackNotifications,
 } from "../lib/track-notifications.ts";
 import { ToggleSwitch, ui } from "./page-kit.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const styles = {
   titleCol: css.class({

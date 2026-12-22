@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
 import { h } from "sigil/dom";
 import { useMachine, valueMachine } from "sigil/machine";
@@ -19,8 +18,8 @@ import {
   shortcutCaps,
 } from "../lib/player-shortcuts.ts";
 import { ToggleSwitch, ui } from "./page-kit.ts";
+import { t } from "../lib/locale.ts";
 
-const t = createTranslator("fr");
 const editId = (action: PlayerShortcutAction) => `shortcut-edit-${action}`;
 const captureId = "player-shortcut-capture";
 const hintId = "player-shortcut-capture-hint";

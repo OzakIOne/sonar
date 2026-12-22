@@ -83,6 +83,7 @@ La page d'accueil rassemble la bibliothèque en rayons horizontaux : « Réécou
 
 ## Découverte et acquisition
 
+- **Recommandé pour toi** classe des morceaux de la bibliothèque selon les écoutes de la communauté ListenBrainz : le filtrage collaboratif du compte lié, puis les similarités calculées à partir de vos morceaux les plus écoutés. Chaque ligne dit d'où vient la proposition, la sélection se lit ou s'enregistre en playlist, et rien d'absent de la bibliothèque n'y apparaît.
 - Recherche distante explicite ; **rien n'est téléchargé sans clic**.
 - Une demande passe par `queued → resolving → downloading → importing → done/failed/canceled`, avec un job suivi et une annulation coopérative.
 - Un morceau déjà possédé répond `200 duplicate` avec la piste existante, sans second téléchargement.

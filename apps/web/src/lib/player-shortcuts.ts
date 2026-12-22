@@ -1,9 +1,8 @@
-import { createTranslator, type MessageKey } from "@sonar/i18n";
+import type { MessageKey } from "@sonar/i18n";
 import { Effect, Option, Schema, Stream } from "effect";
 import { hasStoredBackend, readStoredString, removeStoredKey, writeStoredString } from "./kvs.ts";
 import { makeState } from "./state.ts";
-
-const t = createTranslator("fr");
+import { t } from "./locale.ts";
 
 export const PlayerShortcutAction = Schema.Literals([
   "space",

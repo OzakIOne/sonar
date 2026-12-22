@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Option, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -14,8 +13,7 @@ import { albumHref, artistHref } from "./album-tile.ts";
 import { EmptyState, LoadError, PageHead, SkeletonRows, ui } from "./page-kit.ts";
 import { type ApiFailure, decodeInto, fetchFailure } from "./queries.ts";
 import { ArtistFollowList, FollowedRelease, FollowedReleases } from "./schemas.ts";
-
-const t = createTranslator("fr");
+import { intlLocale, t } from "../lib/locale.ts";
 
 const releaseKeys = Route.keys<{ follows: void }>();
 export const artistFollowsKey = releaseKeys("follows");
@@ -139,7 +137,7 @@ const requestMachine = Machine.make({
     }),
   );
 
-const dateFormat = new Intl.DateTimeFormat("fr-FR", {
+const dateFormat = new Intl.DateTimeFormat(intlLocale(), {
   day: "numeric",
   month: "long",
   year: "numeric",

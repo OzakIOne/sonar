@@ -1,11 +1,12 @@
 import type { User } from "@sonar/api-client";
+import { syncAccountAppearance } from "./account-appearance.ts";
 import { api } from "./client.ts";
 import {
   lockOfflinePlayback,
   onOfflinePlaybackLocked,
   unlockOfflinePlayback,
 } from "./offline-access.ts";
-import { resetHandoff } from "./handoff.ts";
+import { refreshOffers, resetHandoff } from "./handoff.ts";
 import { stopForSignOut } from "./player.ts";
 import { syncPluginUi } from "./plugin-ui.ts";
 import { preload } from "./preload.ts";
@@ -37,6 +38,7 @@ export const session = {
 onOfflinePlaybackLocked(stopForSignOut);
 
 const syncPluginsFromServer = async (): Promise<void> => {
+  await syncAccountAppearance();
   try {
     const list = await api.plugins.list();
     syncPluginThemes(list.items);
@@ -50,6 +52,7 @@ const setUser = (user: User | null): void => {
   state.set({ user, ready: true, version: state.get().version + 1 });
   if (user !== null) {
     void syncPluginsFromServer();
+    void refreshOffers();
   } else {
     syncPluginUi([]);
   }

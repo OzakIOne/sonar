@@ -73,6 +73,39 @@ describe("ContextMenu", () => {
     );
   });
 
+  test("arrow keys walk the menu items with their icons", async () => {
+    openContextMenu({
+      x: 40,
+      y: 40,
+      target: { kind: "track", track: sampleTrack, artistId: "ar1" },
+    });
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const scene = yield* Scene.make(RouterView(), {
+            url: "/",
+            layers: [toastsLayer, QueryClient.layer, routerLayer],
+          });
+
+          yield* scene.expect(role("menu", { name: "Actions rapides" })).toBeVisible;
+          yield* scene.expect(text("QB9")).toBeVisible;
+          const items = Array.from(document.querySelectorAll("[role='menuitem']"));
+          expect(items.length).toBe(8);
+          expect(items.every((item) => item.querySelector("svg") !== null)).toBe(true);
+
+          yield* scene.press("ArrowDown");
+          expect(document.activeElement?.textContent).toBe("Lire maintenant");
+          yield* scene.press("ArrowUp");
+          expect(document.activeElement?.textContent).toBe("Aller à l'artiste");
+          yield* scene.press("ArrowDown");
+          yield* scene.press("ArrowDown");
+          expect(document.activeElement?.textContent).toBe("Lire ensuite");
+        }),
+      ).pipe(Effect.provide(TestClock.layer())),
+    );
+  });
+
   test("track actions play, queue next, and share with toast feedback", async () => {
     const playSpy = vi.spyOn(player, "playQueue").mockImplementation(() => undefined);
     const nextSpy = vi.spyOn(player, "enqueueNext").mockImplementation(() => undefined);

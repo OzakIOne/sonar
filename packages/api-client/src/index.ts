@@ -20,6 +20,7 @@ export type QueryResult = Schemas["QueryResult"];
 export type SearchResponse = Schemas["SearchResponse"];
 export type Play = Schemas["Play"];
 export type ScrobblingStatus = Schemas["ScrobblingStatus"];
+export type AppearanceSettings = Schemas["AppearanceSettings"];
 export type SubsonicSettings = Schemas["SubsonicSettings"];
 export type LibraryPaths = Schemas["LibraryPaths"];
 export type SubsonicPassword = Schemas["SubsonicPassword"];
@@ -711,6 +712,20 @@ export const createClient = (options: ClientOptions) => {
     lastfmDisconnect: () => requestVoid({ method: "DELETE", path: "/api/v1/lastfm/connection" }),
   };
 
+  const appearance = {
+    settings: () =>
+      requestJson(ApiSchemas.AppearanceSettings, {
+        method: "GET",
+        path: "/api/v1/settings/appearance",
+      }),
+    update: (body: { readonly theme?: string | null; readonly locale?: "fr" | "en" | null }) =>
+      requestJson(ApiSchemas.AppearanceSettings, {
+        method: "PUT",
+        path: "/api/v1/settings/appearance",
+        body,
+      }),
+  };
+
   const subsonic = {
     settings: () =>
       requestJson(ApiSchemas.SubsonicSettings, {
@@ -737,6 +752,16 @@ export const createClient = (options: ClientOptions) => {
   const mixes = {
     weekly: (signal?: AbortSignal) =>
       requestJson(ApiSchemas.WeeklyMix, { method: "GET", path: "/api/v1/mixes/weekly", signal }),
+  };
+
+  const recommendations = {
+    list: (query?: Query, signal?: AbortSignal) =>
+      requestJson(ApiSchemas.Recommendations, {
+        method: "GET",
+        path: "/api/v1/recommendations",
+        query,
+        signal,
+      }),
   };
 
   const acquisition = {
@@ -896,9 +921,11 @@ export const createClient = (options: ClientOptions) => {
     playlistFolders,
     views,
     scrobbles,
+    appearance,
     subsonic,
     discovery,
     mixes,
+    recommendations,
     acquisition,
     importApi,
     plugins,

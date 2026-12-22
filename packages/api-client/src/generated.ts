@@ -1338,6 +1338,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/recommendations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the current account's recommendations from ListenBrainz and MusicBrainz.
+         * @description Ranks owned, non-missing tracks by external signals: ListenBrainz collaborative filtering for the linked ListenBrainz account, then ListenBrainz Labs similar recordings seeded on the account's most played tracks that carry a MusicBrainz recording ID. MusicBrainz only resolves identities; it is never a recommender. Tracks played by the account in the last 28 days are excluded and no track repeats. Items are ordered best first from source 1 then source 2, so scores are not exposed. No play, playlist or favorite is written. An unreachable source is skipped; the request fails only when every source it queried failed.
+         */
+        get: operations["getRecommendations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/discover/search": {
         parameters: {
             query?: never;
@@ -1569,6 +1589,30 @@ export interface paths {
          * @description Removes the stored Last.fm session for the current user. Answers 404 when no connection exists.
          */
         delete: operations["disconnectLastfm"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/appearance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the current account's appearance settings.
+         * @description The theme and the interface language follow the account, so every browser it signs in from applies the same ones. Each is null until the account picks one.
+         */
+        get: operations["getAppearanceSettings"];
+        /**
+         * Update the current account's appearance settings.
+         * @description An omitted field keeps its stored value and `null` clears it. The server stores the theme id without resolving it, because plugin themes come and go; the client falls back to its default theme when the id is unknown.
+         */
+        put: operations["updateAppearanceSettings"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2353,6 +2397,18 @@ export interface components {
             lastSeenAt?: components["schemas"]["Timestamp"] | null;
             scrobbling: components["schemas"]["ScrobblingStatus"];
         };
+        AppearanceSettings: {
+            theme: components["schemas"]["AppearanceTheme"];
+            locale: components["schemas"]["AppearanceLocale"];
+        };
+        AppearanceUpdate: {
+            theme?: components["schemas"]["AppearanceTheme"];
+            locale?: components["schemas"]["AppearanceLocale"];
+        };
+        /** @description Theme id, such as `nord` or `plugin:<pluginId>:<themeId>`; null when the account has not picked one. */
+        AppearanceTheme: string | null;
+        /** @description Interface language; null when the account has not picked one. */
+        AppearanceLocale: ("fr" | "en") | null;
         /** @description Safe per-user scrobbling state. Tokens and provider secrets are never included. */
         ScrobblingStatus: {
             /** @description Master switch for outbound scrobbling for this user. */
@@ -2503,6 +2559,44 @@ export interface components {
             weekStart: components["schemas"]["Timestamp"];
             /** @enum {unknown} */
             reason: "insufficient_signal" | "no_candidate";
+        };
+        Recommendations: components["schemas"]["RecommendationsReady"] | components["schemas"]["RecommendationsEmpty"];
+        /**
+         * @description `collaborative_filtering` is the linked ListenBrainz account's own recommendation set; `similar_recording` is a ListenBrainz Labs similarity seeded by a track the account plays.
+         * @enum {unknown}
+         */
+        RecommendationSource: "collaborative_filtering" | "similar_recording";
+        RecommendationsReady: {
+            /** @constant */
+            state: "ready";
+            /** @description Sources that answered and took part in this selection. */
+            sources: components["schemas"]["RecommendationSource"][];
+            /** @description Ordered best first: collaborative filtering, then similar recordings. Track IDs do not repeat and scores are deliberately absent. */
+            items: components["schemas"]["RecommendationItem"][];
+        };
+        RecommendationsEmpty: {
+            /** @constant */
+            state: "empty";
+            /**
+             * @description `no_signal` when no source could be seeded, `no_local_match` when sources answered but nothing matched the library, `disabled` when the server turned recommendations off.
+             * @enum {unknown}
+             */
+            reason: "no_signal" | "no_local_match" | "disabled";
+        };
+        RecommendationItem: {
+            id: components["schemas"]["Uuid"];
+            title: string;
+            artistNames: string[];
+            /** Format: uuid */
+            coverId: string | null;
+            durationMs: number;
+            basis: components["schemas"]["RecommendationSource"];
+            /** @description Track that seeded a similarity, `null` for collaborative filtering. */
+            seed: null | components["schemas"]["RecommendationSeed"];
+        };
+        RecommendationSeed: {
+            trackId: components["schemas"]["Uuid"];
+            title: string;
         };
         Video: {
             id: components["schemas"]["Uuid"];
@@ -6541,6 +6635,35 @@ export interface operations {
             500: components["responses"]["InternalServerError"];
         };
     };
+    getRecommendations: {
+        parameters: {
+            query?: {
+                /** @description Maximum number of tracks, 1 to 50. Defaults to 30. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ordered recommendations, or a reason no selection is available. */
+            200: {
+                headers: {
+                    "Cache-Control": "private, no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recommendations"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+            503: components["responses"]["ProviderUnavailable"];
+        };
+    };
     discoverSearch: {
         parameters: {
             query: {
@@ -7021,6 +7144,63 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getAppearanceSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Appearance settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppearanceSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    updateAppearanceSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppearanceUpdate"];
+            };
+        };
+        responses: {
+            /** @description Stored appearance settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppearanceSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
         };

@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -17,8 +16,7 @@ import { AlbumDetail as AlbumDetailSchema } from "./schemas.ts";
 import { ShareButton } from "./share-button.ts";
 import { TagEditor } from "./tag-editor.ts";
 import { CollectionActions, TrackList } from "./track-list.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 type AlbumDetail = typeof AlbumDetailSchema.Type;
 

@@ -1,13 +1,13 @@
-import { createTranslator, type MessageKey } from "@sonar/i18n";
+import type { MessageKey } from "@sonar/i18n";
 import { Effect, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { h } from "sigil/dom";
 import { Event, Machine, State, useMachine, valueMachine } from "sigil/machine";
 import { Query } from "sigil/query";
 import { component, Show } from "sigil/render";
-import { Route } from "sigil/router";
+import { Route, Router } from "sigil/router";
 import { computed } from "sigil/signal";
-import { albumsRoute, artistsRoute, libraryRoute, tagsRoute } from "../app-route.ts";
+import { albumsRoute, artistsRoute, libraryRoute, pluginRoute, tagsRoute } from "../app-route.ts";
 import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { formatDuration } from "../lib/format.ts";
@@ -19,8 +19,7 @@ import { type ApiFailure, decodeInto, fetchFailure } from "./queries.ts";
 import { isOwnerOnlyFailure } from "./releases.ts";
 import { RemoteSearchResponse, SearchProviderName, SearchResponse } from "./schemas.ts";
 import { callStreamripDecoded, DownloadResponseSchema } from "./streamrip-api.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const LOCAL_LIMIT = 12;
 const TRACK_LIMIT = 8;
@@ -34,7 +33,9 @@ type RemoteTrack = RemoteResults["tracks"][number];
 type RemoteAlbum = RemoteResults["albums"][number];
 type RemoteArtist = RemoteResults["artists"][number];
 type Acquisition = NonNullable<RemoteTrack["acquisition"]>;
-type AcquireOutcome = "sent" | "duplicate" | "failed" | "ownerOnly";
+type AcquireOutcome =
+  | { readonly kind: "sent" | "duplicate" | "failed" | "ownerOnly" }
+  | { readonly kind: "streamripFailed"; readonly reason: string };
 
 const providers: ReadonlyArray<Provider> = ["deezer", "musicbrainz"];
 
@@ -141,26 +142,51 @@ const acquireThroughStreamrip = (reference: string) =>
   }).pipe(
     Effect.map((decoded): AcquireOutcome => {
       const outcomes = "results" in decoded ? decoded.results : [decoded];
-      return outcomes.some((outcome) => outcome.status === "failed") ? "failed" : "sent";
+      const failed = outcomes.find((outcome) => outcome.status === "failed");
+      if (failed === undefined) return { kind: "sent" };
+      return failed.error === null
+        ? { kind: "failed" }
+        : { kind: "streamripFailed", reason: failed.error };
     }),
   );
 
 const acquireThroughLidarr = (reference: string) =>
   fetchFailure(() => api.acquisition.create({ provider: "lidarr", providerId: reference })).pipe(
     Effect.map((outcome): AcquireOutcome => {
-      if (!("errorCode" in outcome)) return "sent";
-      return outcome.errorCode === "duplicate" ? "duplicate" : "failed";
+      if (!("errorCode" in outcome)) return { kind: "sent" };
+      return { kind: outcome.errorCode === "duplicate" ? "duplicate" : "failed" };
     }),
   );
 
 const outcomeToasts: Readonly<
-  Record<AcquireOutcome, { readonly message: MessageKey; readonly tone: ToastTone }>
+  Record<
+    Exclude<AcquireOutcome["kind"], "streamripFailed">,
+    { readonly message: MessageKey; readonly tone: ToastTone }
+  >
 > = {
   sent: { message: "search.remote.sent", tone: "success" },
   duplicate: { message: "search.remote.duplicate", tone: "neutral" },
   failed: { message: "search.remote.failed", tone: "danger" },
   ownerOnly: { message: "search.remote.ownerOnly", tone: "danger" },
 };
+
+const showOutcome = Effect.fn("SearchPage.showOutcome")(function* (outcome: AcquireOutcome) {
+  if (outcome.kind !== "streamripFailed") {
+    const toast = outcomeToasts[outcome.kind];
+    return yield* showToast({ message: t(toast.message), tone: toast.tone });
+  }
+  const router = yield* Router;
+  return yield* showToast({
+    message: t("search.remote.streamripFailed", { reason: outcome.reason }),
+    tone: "danger",
+    action: {
+      label: t("search.remote.configureStreamrip"),
+      onAction: router
+        .navigate(pluginRoute, { params: { pluginId: "streamrip" } })
+        .pipe(Effect.ignore),
+    },
+  });
+});
 
 const acquireMachine = Machine.make({
   name: "search-acquire",
@@ -178,12 +204,11 @@ const acquireMachine = Machine.make({
       : acquireThroughLidarr(state.reference)
     ).pipe(
       Effect.catch((failure: ApiFailure) =>
-        Effect.succeed<AcquireOutcome>(isOwnerOnlyFailure(failure) ? "ownerOnly" : "failed"),
+        Effect.succeed<AcquireOutcome>({
+          kind: isOwnerOnlyFailure(failure) ? "ownerOnly" : "failed",
+        }),
       ),
-      Effect.flatMap((outcome) => {
-        const toast = outcomeToasts[outcome];
-        return showToast({ message: t(toast.message), tone: toast.tone });
-      }),
+      Effect.flatMap(showOutcome),
       Effect.as(AcquireEvent.$Done),
     ),
   );

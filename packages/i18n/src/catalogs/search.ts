@@ -4,6 +4,7 @@ export const searchCatalog = defineCatalog({
   fr: {
     "search.label": "Rechercher",
     "search.placeholder": "Rechercher un titre, un artiste, un album…",
+    "search.navbar.placeholder": "Titres, artistes, albums…",
     "search.empty": "Aucun résultat pour « {query} ».",
     "search.title": "Recherche",
     "search.prompt": "Tape une recherche dans la barre du haut.",
@@ -33,11 +34,14 @@ export const searchCatalog = defineCatalog({
     "search.remote.sent": "Demande envoyée.",
     "search.remote.duplicate": "Déjà demandé.",
     "search.remote.failed": "La demande a échoué.",
+    "search.remote.streamripFailed": "Streamrip n’a pas pu télécharger : {reason}",
+    "search.remote.configureStreamrip": "Configurer",
     "search.remote.ownerOnly": "Seul le propriétaire du serveur peut acquérir de la musique.",
   },
   en: {
     "search.label": "Search",
     "search.placeholder": "Search a track, artist or album…",
+    "search.navbar.placeholder": "Tracks, artists, albums…",
     "search.empty": "No result for “{query}”.",
     "search.title": "Search",
     "search.prompt": "Type a search in the top bar.",
@@ -67,6 +71,8 @@ export const searchCatalog = defineCatalog({
     "search.remote.sent": "Request sent.",
     "search.remote.duplicate": "Already requested.",
     "search.remote.failed": "The request failed.",
+    "search.remote.streamripFailed": "Streamrip could not download: {reason}",
+    "search.remote.configureStreamrip": "Configure",
     "search.remote.ownerOnly": "Only the server owner can acquire music.",
   },
 });

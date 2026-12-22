@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Cache, Clock, Effect, Option, Schema } from "effect";
 import { h } from "sigil/dom";
 import { Event, Machine, State, useMachine } from "sigil/machine";
@@ -13,8 +12,7 @@ import { fetchFailure, trackOrMissing } from "./queries.ts";
 import { Track } from "./schemas.ts";
 import { TrackList } from "./track-list.ts";
 import { TrackSelectionBar, useTrackSelection } from "./track-selection.ts";
-
-const t = createTranslator("fr");
+import { intlLocale, t } from "../lib/locale.ts";
 
 const HISTORY_PAGE_SIZE = 50;
 const HYDRATION_CONCURRENCY = 6;
@@ -80,7 +78,7 @@ const HistoryEvent = Event({
   $FailedMore: {},
 });
 
-const dayFormat = new Intl.DateTimeFormat("fr-FR", {
+const dayFormat = new Intl.DateTimeFormat(intlLocale(), {
   weekday: "long",
   day: "numeric",
   month: "long",

@@ -19,6 +19,9 @@
 | `SONAR_ACQUISITION_MANIFEST` | manifeste du provider local | vide |
 | `SONAR_YTMUSIC_IMPORT_PATH` | export JSON par défaut | vide |
 | `SONAR_SCROBBLE_OFFLINE` | coupe la livraison réseau (tests) | `0` |
+| `SONAR_RECOMMENDATIONS_OFFLINE` | coupe les requêtes sortantes de recommandation (ListenBrainz, Labs, MusicBrainz) | `0` |
+| `SONAR_LISTENBRAINZ_URL` | base de l'API ListenBrainz (dépôt d'écoutes, recommandations) | `https://api.listenbrainz.org` |
+| `SONAR_LISTENBRAINZ_LABS_URL` | base des similarités ListenBrainz Labs | `https://labs.api.listenbrainz.org` |
 | `SONAR_LOG_FORMAT` | logs Effect `pretty` ou `json` | `pretty` |
 | `SONAR_TRUSTED_PROXIES` | adresses ou plages CIDR, séparées par des virgules, dont le serveur lit `X-Forwarded-For` ; vide = jamais lu | vide (Compose : Caddy et la passerelle) |
 | `SONAR_PUBLIC_URL` | origine publique (`https://sonar.example.ts.net`) des URL absolues, comme `og:url` des pages de partage ; vide = hôte de la requête | vide, **à définir en production** |

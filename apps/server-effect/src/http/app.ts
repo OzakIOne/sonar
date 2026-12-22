@@ -27,10 +27,14 @@ import { shareRoutes } from "./share-routes.ts";
 import { backgroundRuntimeLayer } from "../background/runtime.ts";
 import { systemRoutes } from "./system-routes.ts";
 import { mixRoutes } from "./mix-routes.ts";
+import { recommendationRoutes } from "./recommendation-routes.ts";
+import { RecommendationEngine } from "../recommendation/service.ts";
+import { MusicBrainzLimiter } from "../search/musicbrainz-limiter.ts";
 import { socialRoutes } from "./social-routes.ts";
 import { SocialRooms } from "../social/rooms.ts";
 import { TasteBlends } from "../social/taste-blends.ts";
 import { subsonicSettingsRoutes } from "./subsonic-settings-routes.ts";
+import { appearanceRoutes } from "./appearance-routes.ts";
 import { subsonicRoutes } from "./subsonic-routes.ts";
 import { SubsonicNowPlaying } from "../subsonic/now-playing.ts";
 import { limitRequestBody } from "./body-limit.ts";
@@ -91,8 +95,10 @@ const appLayer = Layer.mergeAll(
   playbackRoutes,
   systemRoutes,
   mixRoutes,
+  recommendationRoutes,
   socialRoutes,
   subsonicSettingsRoutes,
+  appearanceRoutes,
   subsonicRoutes,
   requestPolicyLayer,
   corsLayer,
@@ -106,11 +112,14 @@ export const appServicesLayer = (options: AppOptions) => {
     databasePath: options.filename,
     ...secretOption,
   });
+  const musicbrainz = MusicBrainzLimiter.layer.pipe(Layer.provide(config));
   return Layer.mergeAll(
     database,
     Layer.merge(SocialRooms.layer, TasteBlends.layer).pipe(Layer.provide(database)),
     config,
-    RemoteSearch.layer.pipe(Layer.provide(config)),
+    musicbrainz,
+    RecommendationEngine.layer.pipe(Layer.provide(Layer.merge(config, musicbrainz))),
+    RemoteSearch.layer.pipe(Layer.provide(Layer.merge(config, musicbrainz))),
     NodeHttpPlatform.layer,
     NodeFileSystem.layer,
     NodeHttpClient.layerNodeHttp,

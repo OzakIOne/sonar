@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Option, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -53,8 +52,7 @@ import {
 } from "./queries.ts";
 import * as contract from "./schemas.ts";
 import { PlayingBars } from "./playing-bars.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const FEATURED_LIMIT = 8;
 const MOOD_LIMIT = 10;

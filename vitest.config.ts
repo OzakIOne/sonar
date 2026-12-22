@@ -8,6 +8,7 @@ export default defineConfig({
         test: {
           name: "isolated-web",
           include: ["apps/web/**/*.test.ts"],
+          setupFiles: ["apps/web/src/french-test-locale.ts"],
           isolate: true,
         },
       },

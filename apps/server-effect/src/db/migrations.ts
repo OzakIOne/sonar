@@ -374,6 +374,30 @@ const serverSettings = Effect.gen(function* () {
     )`;
 });
 
+const userTheme = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const columns = yield* sql<{ name: string }>`SELECT name FROM pragma_table_info('user_settings')`;
+  if (!columns.some((column) => column.name === "theme")) {
+    yield* sql.unsafe("ALTER TABLE user_settings ADD COLUMN theme TEXT");
+  }
+});
+
+const listenbrainzUsername = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const columns = yield* sql<{ name: string }>`SELECT name FROM pragma_table_info('user_settings')`;
+  if (!columns.some((column) => column.name === "listenbrainz_username")) {
+    yield* sql.unsafe("ALTER TABLE user_settings ADD COLUMN listenbrainz_username TEXT");
+  }
+});
+
+const userLocale = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const columns = yield* sql<{ name: string }>`SELECT name FROM pragma_table_info('user_settings')`;
+  if (!columns.some((column) => column.name === "locale")) {
+    yield* sql.unsafe("ALTER TABLE user_settings ADD COLUMN locale TEXT");
+  }
+});
+
 export const migrations = {
   "1_initial_schema": initialSchema,
   "2_lidarr_provider": lidarrProvider,
@@ -390,4 +414,7 @@ export const migrations = {
   "14_videos": videos,
   "15_search_index": createSearchIndex,
   "16_server_settings": serverSettings,
+  "17_user_theme": userTheme,
+  "18_user_locale": userLocale,
+  "19_listenbrainz_username": listenbrainzUsername,
 };

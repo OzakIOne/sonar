@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
 import { h } from "sigil/dom";
 import { useMachine, valueMachine } from "sigil/machine";
@@ -11,8 +10,7 @@ import { offlinePlaybackLocked } from "../lib/offline-access.ts";
 import { playOfflineTrack } from "../lib/player.ts";
 import { showToast } from "../lib/toast.ts";
 import { EmptyState, LinkButton, PageHead, SkeletonRows, ui } from "./page-kit.ts";
-
-const t = createTranslator("fr");
+import { intlLocale, t } from "../lib/locale.ts";
 
 const styles = {
   title: css.class({
@@ -33,7 +31,7 @@ const styles = {
   }),
 };
 
-const byteFormat = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
+const byteFormat = new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: 1 });
 const kib = 1024;
 const mib = kib * 1024;
 const gib = mib * 1024;

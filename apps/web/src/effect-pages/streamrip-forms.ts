@@ -1,4 +1,4 @@
-import { createTranslator, type MessageKey } from "@sonar/i18n";
+import type { MessageKey } from "@sonar/i18n";
 import { Effect, Option, Schema } from "effect";
 import { Reactivity } from "effect/reactivity";
 import { valueMachine } from "sigil/machine";
@@ -26,8 +26,7 @@ import {
   CODECS,
   SOURCE_NAMES,
 } from "./streamrip-api.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const sourceLabels: Readonly<Record<SourceValue, MessageKey>> = {
   qobuz: "streamrip.source.qobuz",

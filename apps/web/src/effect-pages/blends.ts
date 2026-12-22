@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -13,8 +12,7 @@ import { fetchFailure, sonarKeys } from "./queries.ts";
 import { TasteBlendCreated } from "./schemas.ts";
 import { ConsentExplanation, expiryLabel, InvitationShare } from "./social-kit.ts";
 import { MyTasteBlendsQuery } from "./social-queries.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const usernameId = "blend-recipient";
 const usernameErrorId = "blend-recipient-error";

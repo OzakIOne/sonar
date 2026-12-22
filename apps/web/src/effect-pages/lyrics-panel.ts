@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, Predicate, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -11,8 +10,7 @@ import { seekTo } from "../lib/player.ts";
 import { panelHead, panelStyles } from "./player-panel.ts";
 import { decodeFailure, fetchFailure } from "./queries.ts";
 import { TrackLyrics, type LyricLine } from "./schemas.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const styles = {
   body: css.class({

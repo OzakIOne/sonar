@@ -179,6 +179,17 @@ export interface TrackWrite {
   readonly releaseDate: string | null;
 }
 
+/** Which track already holds each recording ID: `tracks_mbid` allows a single holder. */
+export const mbidHolders = (mbids: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    if (mbids.length === 0) return new Map<string, string>();
+    const rows = yield* sql<{ id: string; mbid: string }>`
+      SELECT id, mbid FROM tracks
+      WHERE mbid IN (SELECT value FROM json_each(${JSON.stringify(mbids)}))`;
+    return new Map(rows.map((row) => [row.mbid, row.id]));
+  });
+
 export interface TrackArtistWrite {
   readonly trackId: string;
   readonly artistId: string;

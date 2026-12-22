@@ -1,14 +1,15 @@
-import { createTranslator } from "@sonar/i18n";
+import type { MessageKey } from "@sonar/i18n";
 import { Effect } from "effect";
 import { h } from "sigil/dom";
 import { For, component } from "sigil/render";
 import { fromStream } from "sigil/signal";
 import { css } from "../design.ts";
 import { pluginUi, setPluginUiEnabled } from "../lib/plugin-ui.ts";
-import { selectTheme, theme, type ThemeDescriptor } from "../lib/theme.ts";
+import { chooseLocale, chooseTheme } from "../lib/account-appearance.ts";
+import { LOCALES, currentLocale } from "../lib/locale.ts";
+import { theme, type ThemeDescriptor } from "../lib/theme.ts";
 import { ToggleSwitch, ui } from "./page-kit.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const styles = {
   grid: css.class({
@@ -22,14 +23,17 @@ const styles = {
     alignItems: "flex-start",
     gap: "2",
     padding: "3",
+    minHeight: "44px",
     borderRadius: "sm",
     borderWidth: "1px",
     borderStyle: "solid",
-    borderColor: "border",
-    backgroundColor: "surface2",
     color: "fg",
     cursor: "pointer",
     textAlign: "left",
+  }),
+  themeCardIdle: css.class({
+    borderColor: "border",
+    backgroundColor: "surface2",
     _hover: { backgroundColor: "surface3" },
   }),
   themeCardActive: css.class({
@@ -48,6 +52,11 @@ const styles = {
     borderStyle: "solid",
     borderColor: "border",
   }),
+  languages: css.class({
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "2",
+  }),
   titleCol: css.class({
     display: "flex",
     flexDirection: "column",
@@ -55,8 +64,21 @@ const styles = {
   }),
 };
 
-const labelOfTheme = (item: ThemeDescriptor): string =>
-  item.id === "system" ? t("settings.appearance.system") : item.name;
+const languageNames = {
+  en: "settings.appearance.language.en",
+  fr: "settings.appearance.language.fr",
+} as const;
+
+const builtinThemeLabels: Readonly<Record<string, MessageKey>> = {
+  system: "settings.appearance.system",
+  oled: "settings.appearance.theme.oled",
+  "warm-amber": "settings.appearance.theme.warmAmber",
+};
+
+const labelOfTheme = (item: ThemeDescriptor): string => {
+  const key = item.source === "builtin" ? builtinThemeLabels[item.id] : undefined;
+  return key === undefined ? item.name : t(key);
+};
 
 export const SettingsAppearance = component(() =>
   Effect.gen(function* () {
@@ -68,8 +90,30 @@ export const SettingsAppearance = component(() =>
         class: `panel settings-subpanel ${ui.card} ${ui.stack}`,
         "aria-labelledby": "appearance-title",
       },
+      h.h3({ id: "appearance-language-title" }, t("settings.appearance.language")),
+      h.div(
+        {
+          class: styles.languages,
+          role: "group",
+          "aria-labelledby": "appearance-language-title",
+        },
+        ...LOCALES.map((locale) =>
+          h.button(
+            {
+              type: "button",
+              class: [
+                styles.themeCard,
+                currentLocale() === locale ? styles.themeCardActive : styles.themeCardIdle,
+              ],
+              "aria-pressed": currentLocale() === locale ? "true" : "false",
+              "data-locale-option": locale,
+              onClick: () => void chooseLocale(locale),
+            },
+            t(languageNames[locale]),
+          ),
+        ),
+      ),
       h.h3({ id: "appearance-title" }, t("settings.appearance.themes")),
-      h.p({ class: `muted ${ui.muted}` }, t("settings.appearance.hint")),
       h.div(
         {
           class: `theme-grid ${styles.grid}`,
@@ -87,11 +131,11 @@ export const SettingsAppearance = component(() =>
                 class: [
                   "theme-card",
                   styles.themeCard,
-                  () => (active() ? `active ${styles.themeCardActive}` : undefined),
+                  () => (active() ? `active ${styles.themeCardActive}` : styles.themeCardIdle),
                 ],
                 "aria-pressed": () => (active() ? "true" : "false"),
                 "data-theme-option": item.id,
-                onClick: () => selectTheme(item.id),
+                onClick: () => chooseTheme(item.id),
               },
               h.span(
                 { class: `theme-swatches ${styles.swatches}`, "aria-hidden": "true" },

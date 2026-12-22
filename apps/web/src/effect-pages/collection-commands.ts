@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, Option, Random } from "effect";
 import { api } from "../lib/client.ts";
 import { compactTrack, type PlayableTrack } from "../lib/compact-track.ts";
@@ -14,8 +13,7 @@ import {
 import type { ToastTone } from "../lib/toast.ts";
 import { toggleOffline } from "./download-button.ts";
 import { type ApiFailure, fetchFailure } from "./queries.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 interface CollectionOutcome {
   readonly message: string;

@@ -1,11 +1,9 @@
-import { createTranslator } from "@sonar/i18n";
 import { h } from "sigil/dom";
 import type { Accessor } from "sigil/signal";
 import { css } from "../design.ts";
 import { SvgIcon } from "./page-kit.ts";
 import { closeIcon } from "./player-icons.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const panelBase = {
   position: "absolute",

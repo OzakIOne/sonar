@@ -1,9 +1,7 @@
-import { createTranslator } from "@sonar/i18n";
 import { Schema } from "effect";
 import { h } from "sigil/dom";
 import { Route } from "sigil/router";
-
-const t = createTranslator("fr");
+import { t } from "./lib/locale.ts";
 
 const OptionalString = Schema.optional(Schema.String);
 

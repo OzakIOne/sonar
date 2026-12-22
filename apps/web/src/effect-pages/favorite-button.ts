@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
 import { h } from "sigil/dom";
 import { Event, Machine, State, useMachine } from "sigil/machine";
@@ -7,8 +6,7 @@ import { component } from "sigil/render";
 import { api } from "../lib/client.ts";
 import { buttonStyles } from "./player-controls.ts";
 import { ApiFailure, fetchFailure, sonarKeys } from "./queries.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 export const FavoriteKey = { userId: Schema.String, trackId: Schema.String };
 export const FavoriteChange = { ...FavoriteKey, favorite: Schema.Boolean };

@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Effect, FiberSet, Schema } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
@@ -12,8 +11,8 @@ import { showToast } from "../lib/toast.ts";
 import { LoadError, SkeletonRows, ui } from "./page-kit.ts";
 import { decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
 import { LibraryPaths } from "./schemas.ts";
+import { t } from "../lib/locale.ts";
 
-const t = createTranslator("fr");
 const titleId = "library-paths-title";
 const inboxId = "library-paths-inbox";
 const libraryDirId = "library-paths-library-dir";

@@ -1,4 +1,3 @@
-import { createTranslator } from "@sonar/i18n";
 import { Predicate } from "effect";
 import { h } from "sigil/dom";
 import { component } from "sigil/render";
@@ -8,8 +7,7 @@ import { css } from "../design.ts";
 import { countLabel } from "../lib/format.ts";
 import { CoverArt } from "./cover-art.ts";
 import { PlayIcon } from "./page-kit.ts";
-
-const t = createTranslator("fr");
+import { t } from "../lib/locale.ts";
 
 const styles = {
   tile: css.class({

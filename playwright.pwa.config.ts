@@ -5,6 +5,7 @@ const localUrl = "http://127.0.0.1:13131";
 const backendPort = "18181";
 const backendUrl = `http://127.0.0.1:${backendPort}`;
 const externalUrl = env["PWA_BASE_URL"];
+const baseURL = externalUrl ?? localUrl;
 
 export default defineConfig({
   testDir: "apps/web/e2e",
@@ -13,9 +14,15 @@ export default defineConfig({
   timeout: 60_000,
   workers: 1,
   use: {
-    baseURL: externalUrl ?? localUrl,
+    baseURL,
     trace: "retain-on-failure",
     viewport: { width: 1280, height: 800 },
+    storageState: {
+      cookies: [],
+      origins: [
+        { origin: new URL(baseURL).origin, localStorage: [{ name: "sonar.locale", value: "fr" }] },
+      ],
+    },
   },
   ...(externalUrl === undefined && {
     webServer: [

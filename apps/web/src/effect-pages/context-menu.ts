@@ -487,7 +487,7 @@ export const ContextMenu = component(() =>
                 h.button(
                   {
                     type: "button",
-                    class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                    class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                     "aria-label": t("track.tags.close"),
                     onClick: () => overlay.send.CloseTag(),
                   },

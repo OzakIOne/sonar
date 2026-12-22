@@ -150,7 +150,7 @@ export const QueueSelectionBar = component((props: QueueSelectionBarProps) => {
             h.button(
               {
                 type: "button",
-                class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                 onClick: props.onPlayNext,
               },
               t("queue.bulk.playNext"),
@@ -158,7 +158,7 @@ export const QueueSelectionBar = component((props: QueueSelectionBarProps) => {
             h.button(
               {
                 type: "button",
-                class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                 onClick: props.onMoveToEnd,
               },
               t("queue.bulk.toEnd"),
@@ -166,7 +166,7 @@ export const QueueSelectionBar = component((props: QueueSelectionBarProps) => {
             h.button(
               {
                 type: "button",
-                class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                 onClick: props.onRemove,
               },
               t("queue.bulk.remove"),
@@ -174,7 +174,7 @@ export const QueueSelectionBar = component((props: QueueSelectionBarProps) => {
             h.button(
               {
                 type: "button",
-                class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                 onClick: props.onClear,
               },
               t("queue.bulk.clear"),

@@ -245,7 +245,7 @@ const LocalTrackRow = (track: LocalTrack) =>
     h.button(
       {
         type: "button",
-        class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+        class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
         "aria-label": t("search.play", { title: track.title }),
         onClick: () => playTrack(track),
       },
@@ -472,7 +472,7 @@ export const SearchPage = component((props: { readonly q?: string | undefined })
             : h.button(
                 {
                   type: "button",
-                  class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+                  class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
                   "aria-label": t("search.remote.acquireLabel", { title: row.title }),
                   disabled: () => busyKey().length > 0,
                   onClick: () =>
@@ -529,8 +529,8 @@ export const SearchPage = component((props: { readonly q?: string | undefined })
             tabindex: () => (active() === provider ? "0" : "-1"),
             class: () =>
               active() === provider
-                ? `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`
-                : `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                ? `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`
+                : `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
             onClick: () => tabs.send.Selected({ provider }),
             onKeyDown: (event: KeyboardEvent) => {
               const target = event.currentTarget;

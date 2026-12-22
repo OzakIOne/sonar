@@ -376,7 +376,7 @@ export const SettingsEqualizer = component(() =>
           ),
           h.button(
             {
-              class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+              class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
               type: "button",
               onClick: () => resetEqualizer(),
             },
@@ -421,7 +421,7 @@ export const SettingsEqualizer = component(() =>
           }),
           h.button(
             {
-              class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+              class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
               type: "submit",
             },
             t("settings.equalizer.profile.save"),
@@ -460,7 +460,7 @@ export const SettingsEqualizer = component(() =>
                     h.button(
                       {
                         type: "button",
-                        class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                        class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                         "aria-label": t("settings.equalizer.profile.deleteAction", {
                           name: profile.name,
                         }),

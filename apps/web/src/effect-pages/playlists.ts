@@ -492,7 +492,7 @@ export const PlaylistsPage = component(() =>
             "aria-label": options.label,
             title: options.label,
             "data-tone": options.danger === true ? "danger" : undefined,
-            class: `btn btn-ghost btn-sm btn-icon ${ui.btn} ${ui.btnGhost} ${ui.btnSm} ${ui.btnIcon}`,
+            class: `btn btn-ghost btn-sm btn-icon ${ui.btnGhost} ${ui.btnIcon}`,
             disabled: () => options.disabled() || state.value().folderBusy,
             onClick: options.onClick,
           },
@@ -552,7 +552,7 @@ export const PlaylistsPage = component(() =>
               h.button(
                 {
                   type: "submit",
-                  class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+                  class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
                   disabled: () =>
                     state.value().folderBusy || state.value().folderRenameDraft.trim().length === 0,
                 },
@@ -561,7 +561,7 @@ export const PlaylistsPage = component(() =>
               h.button(
                 {
                   type: "button",
-                  class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                  class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                   disabled: () => state.value().folderBusy,
                   onClick: () => state.send.CancelledRenameFolder(),
                 },

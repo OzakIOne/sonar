@@ -743,7 +743,7 @@ export const YtDlpPanel = component(() =>
           h.button(
             {
               type: "button",
-              class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+              class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
               disabled: () => saveConfig.running() || !configReady(),
               onClick: submitConfig,
             },
@@ -788,7 +788,7 @@ export const YtDlpPanel = component(() =>
                         ? h.button(
                             {
                               type: "button",
-                              class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                              class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                               disabled: cancel.running,
                               onClick: () => cancel.run({ jobId: job.id }),
                             },
@@ -811,7 +811,7 @@ export const YtDlpPanel = component(() =>
           h.button(
             {
               type: "button",
-              class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+              class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
               disabled: current.loading,
               onClick: checkDoctor,
             },
@@ -876,7 +876,7 @@ export const YtDlpPanel = component(() =>
           h.button(
             {
               type: "button",
-              class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+              class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
               onClick: refresh,
             },
             t("ytdlp.jobs.refresh"),

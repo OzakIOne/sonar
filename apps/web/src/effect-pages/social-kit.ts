@@ -87,7 +87,7 @@ export const InvitationShare = component(
         h.button(
           {
             type: "button",
-            class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+            class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
             onClick: copyLink,
           },
           t("social.copyLink"),

@@ -554,7 +554,7 @@ export const RuleEditor = component((props: { readonly playlistId?: string | und
           ? h.button(
               {
                 type: "button",
-                class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                 onClick: () => state.send.UpdatedMode({ mode: "auto" }),
               },
               t("rules.editor.convert"),
@@ -615,7 +615,7 @@ export const RuleEditor = component((props: { readonly playlistId?: string | und
                         h.button(
                           {
                             type: "button",
-                            class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                            class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                             onClick: () => void run(createTagEffect(missing)),
                           },
                           t("rules.editor.createMissingTag", { name }),
@@ -661,7 +661,7 @@ export const RuleEditor = component((props: { readonly playlistId?: string | und
               h.button(
                 {
                   type: "button",
-                  class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+                  class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
                   disabled:
                     current.saving ||
                     (current.mode !== "manual" && current.rule.trim().length === 0),
@@ -672,7 +672,7 @@ export const RuleEditor = component((props: { readonly playlistId?: string | und
               h.button(
                 {
                   type: "button",
-                  class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                  class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                   disabled: current.saving,
                   onClick: () => state.send.ClickedDiscard(),
                 },
@@ -707,7 +707,7 @@ export const RuleEditor = component((props: { readonly playlistId?: string | und
                         h.button(
                           {
                             type: "button",
-                            class: `btn btn-ghost btn-icon btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnIcon} ${ui.btnSm}`,
+                            class: `btn btn-ghost btn-icon btn-sm ${ui.btnGhost} ${ui.btnIcon}`,
                             "aria-label":
                               item.origin === "pin"
                                 ? t("rules.editor.removePin", { title: item.track.title })

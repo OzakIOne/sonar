@@ -307,7 +307,7 @@ export const DiscoverPage = component((props: { readonly scope: SelectionScope |
                           h.button(
                             {
                               type: "button",
-                              class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+                              class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
                               "aria-label": t("discover.addLabel", { title: result.title }),
                               disabled: () => busyKey().length > 0,
                               onClick: () =>

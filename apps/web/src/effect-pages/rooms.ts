@@ -244,7 +244,7 @@ const RoomsSignedIn = component((props: { readonly viewerId: string }) =>
             }),
             h.a(
               {
-                class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+                class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
                 href: roomRoute.href({ params: { roomId: created().roomId } }),
               },
               t("rooms.openCreated"),
@@ -320,7 +320,7 @@ const RoomsSignedIn = component((props: { readonly viewerId: string }) =>
                         ),
                         h.a(
                           {
-                            class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+                            class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
                             href: invitationPath(item.invitationId),
                           },
                           t("rooms.review"),
@@ -352,7 +352,7 @@ const RoomsSignedIn = component((props: { readonly viewerId: string }) =>
                         ),
                         h.a(
                           {
-                            class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                            class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                             href: roomHref(item.roomId),
                           },
                           t("rooms.open"),
@@ -374,7 +374,7 @@ const RoomsSignedIn = component((props: { readonly viewerId: string }) =>
                         h.strong(t("rooms.guestItem")),
                         h.a(
                           {
-                            class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                            class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                             href: roomHref(item.roomId),
                           },
                           t("rooms.open"),

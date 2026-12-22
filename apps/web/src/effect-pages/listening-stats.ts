@@ -93,7 +93,7 @@ export const ListeningStats = component(() =>
               h.button(
                 {
                   type: "button",
-                  class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                  class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                   disabled: reset.running,
                   onClick: () => reset.run(),
                 },

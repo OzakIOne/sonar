@@ -172,7 +172,7 @@ export const HandoffPanel = component((props: HandoffPanelProps) =>
         h.button(
           {
             type: "button",
-            class: `btn primary ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+            class: `btn primary ${ui.btnPrimary} ${ui.btnSm}`,
             disabled: () => state().phase === "claiming",
             onClick: () => runClaim(offer),
           },
@@ -200,7 +200,7 @@ export const HandoffPanel = component((props: HandoffPanelProps) =>
             h.button(
               {
                 type: "button",
-                class: `btn btn-secondary ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                class: `btn btn-secondary ${ui.btnSecondary} ${ui.btnSm}`,
                 onClick: () => runRemote(action),
               },
               label,
@@ -210,7 +210,7 @@ export const HandoffPanel = component((props: HandoffPanelProps) =>
         h.button(
           {
             type: "button",
-            class: `btn btn-secondary ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+            class: `btn btn-secondary ${ui.btnSecondary} ${ui.btnSm}`,
             onClick: () => {
               controller.exitRemoteMode();
             },
@@ -249,8 +249,8 @@ export const HandoffPanel = component((props: HandoffPanelProps) =>
                   type: "button",
                   class:
                     offers.length === 0
-                      ? `btn primary ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`
-                      : `btn btn-secondary ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                      ? `btn primary ${ui.btnPrimary} ${ui.btnSm}`
+                      : `btn btn-secondary ${ui.btnSecondary} ${ui.btnSm}`,
                   disabled: () => isBusy(state().phase),
                   onClick: runPublish,
                 },
@@ -276,7 +276,7 @@ export const HandoffPanel = component((props: HandoffPanelProps) =>
         h.button(
           {
             type: "button",
-            class: `btn ghost ${ui.btn} ${ui.btnGhost} ${ui.btnSm} ${styles.refresh}`,
+            class: `btn ghost ${ui.btnGhost} ${ui.btnSm} ${styles.refresh}`,
             onClick: runRefresh,
           },
           t("player.devicesRefresh"),
@@ -373,7 +373,7 @@ export const HandoffPrompt = component((props: HandoffPromptProps) =>
           h.button(
             {
               type: "button",
-              class: `btn primary ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+              class: `btn primary ${ui.btnPrimary} ${ui.btnSm}`,
               disabled: phase === "claiming",
               onClick: () => {
                 void run(Effect.promise(() => controller.claimOffer(offer)));
@@ -384,7 +384,7 @@ export const HandoffPrompt = component((props: HandoffPromptProps) =>
           h.button(
             {
               type: "button",
-              class: `btn btn-secondary ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+              class: `btn btn-secondary ${ui.btnSecondary} ${ui.btnSm}`,
               disabled: phase === "claiming",
               onClick: () => controller.dismissOffer(offer.offerId),
             },

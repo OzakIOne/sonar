@@ -446,7 +446,7 @@ export const FamilyAccountRow = component((account: FamilyAccountProps) =>
                     h.button(
                       {
                         type: "button",
-                        class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                        class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                         "aria-label": t("family.rename.aria", { name }),
                         onClick: () => row.send.OpenRename({ currentName: name }),
                       },
@@ -455,7 +455,7 @@ export const FamilyAccountRow = component((account: FamilyAccountProps) =>
                     h.button(
                       {
                         type: "button",
-                        class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                        class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                         "aria-label": t("family.reset.aria", { name }),
                         onClick: () => row.send.OpenReset(),
                       },
@@ -464,7 +464,7 @@ export const FamilyAccountRow = component((account: FamilyAccountProps) =>
                     h.button(
                       {
                         type: "button",
-                        class: `btn btn-danger btn-sm ${ui.btn} ${ui.btnDanger} ${ui.btnSm}`,
+                        class: `btn btn-danger btn-sm ${ui.btnDanger} ${ui.btnSm}`,
                         "aria-label": t("family.delete.aria", { name }),
                         disabled: deleting,
                         onClick: () => row.send.OpenDelete(),
@@ -505,7 +505,7 @@ export const FamilyAccountRow = component((account: FamilyAccountProps) =>
             h.button(
               {
                 type: "submit",
-                class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+                class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
                 disabled: busy,
               },
               t("family.rename.save"),
@@ -513,7 +513,7 @@ export const FamilyAccountRow = component((account: FamilyAccountProps) =>
             h.button(
               {
                 type: "button",
-                class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                 onClick: () => row.send.Cancel(),
               },
               t("family.cancel"),
@@ -559,7 +559,7 @@ export const FamilyAccountRow = component((account: FamilyAccountProps) =>
             h.button(
               {
                 type: "submit",
-                class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+                class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
                 disabled: busy,
               },
               t("family.reset.save"),
@@ -567,7 +567,7 @@ export const FamilyAccountRow = component((account: FamilyAccountProps) =>
             h.button(
               {
                 type: "button",
-                class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                 onClick: () => row.send.Cancel(),
               },
               t("family.cancel"),

@@ -263,7 +263,7 @@ export const PluginDetailPage = component((props: { readonly pluginId: string })
                 h.button(
                   {
                     type: "button",
-                    class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+                    class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
                     disabled: running,
                     onClick: () =>
                       machine.send.Run({

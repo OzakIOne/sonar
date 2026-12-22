@@ -501,7 +501,7 @@ export const StreamripPanel = component(() =>
             when: () => !folderValid(),
             children: () =>
               h.p(
-                { class: `error ${ui.error} ${styles.hint}`, role: "alert" },
+                { class: `error ${ui.error}`, role: "alert" },
                 t("streamrip.config.folderRequired"),
               ),
           }),
@@ -662,7 +662,7 @@ export const StreamripPanel = component(() =>
           h.button(
             {
               type: "button",
-              class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+              class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
               disabled: () => saveConfig.running() || !configReady() || !folderValid(),
               onClick: submitConfig,
             },
@@ -848,7 +848,7 @@ export const StreamripPanel = component(() =>
               h.button(
                 {
                   type: "button",
-                  class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                  class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                   disabled: repair.running,
                   onClick: () => repair.run({}),
                 },
@@ -890,7 +890,7 @@ export const StreamripPanel = component(() =>
           h.button(
             {
               type: "button",
-              class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+              class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
               disabled: () => sourcesState().loading,
               onClick: checkSources,
             },
@@ -930,17 +930,14 @@ export const StreamripPanel = component(() =>
           Show({
             when: () => !credentialsValid(),
             children: () =>
-              h.p(
-                { class: `error ${ui.error} ${styles.hint}`, role: "alert" },
-                t("streamrip.login.incomplete"),
-              ),
+              h.p({ class: `error ${ui.error}`, role: "alert" }, t("streamrip.login.incomplete")),
           }),
           h.div(
             { class: styles.actions },
             h.button(
               {
                 type: "button",
-                class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+                class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
                 disabled: () => login.running() || !credentialsValid(),
                 onClick: submitLogin,
               },
@@ -957,7 +954,7 @@ export const StreamripPanel = component(() =>
           h.button(
             {
               type: "button",
-              class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+              class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
               onClick: refresh,
             },
             t("streamrip.database.refresh"),

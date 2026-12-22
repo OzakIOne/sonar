@@ -155,7 +155,7 @@ export const OfflinePage = component(() =>
         actions: h.button(
           {
             type: "button",
-            class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+            class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
             onClick: () => refresh.run(),
           },
           t("offline.refresh"),
@@ -198,7 +198,7 @@ export const OfflinePage = component(() =>
                   h.button(
                     {
                       type: "button",
-                      class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                      class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                       "aria-label": t("track.play", { title: row.title }),
                       disabled: play.running,
                       onClick: () => play.run(row),
@@ -208,7 +208,7 @@ export const OfflinePage = component(() =>
                   h.button(
                     {
                       type: "button",
-                      class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                      class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                       "aria-label": t("offline.removeLabel", { title: row.title }),
                       onClick: () => remove.run(row.trackId),
                     },

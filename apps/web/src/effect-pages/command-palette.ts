@@ -137,10 +137,7 @@ const styles = {
     textAlign: "left",
     cursor: "pointer",
     _hover: { backgroundColor: "surface2" },
-  }),
-  rowSelected: css.class({
-    backgroundColor: "accentSoft",
-    color: "fg",
+    _selected: { backgroundColor: "accentSoft" },
   }),
   rowIcon: css.class({
     display: "inline-flex",
@@ -768,10 +765,10 @@ export const CommandPalette = component(() =>
                             type: "button",
                             class: [
                               `palette-row ${styles.row}`,
-                              () =>
-                                index === state.value().selected &&
-                                `selected ${styles.rowSelected}`,
+                              () => index === state.value().selected && "selected",
                             ],
+                            "data-selected": () =>
+                              index === state.value().selected ? "true" : undefined,
                             onPointerEnter: () => state.send.SetSelected({ index }),
                             onClick: () => pickRow(index),
                           },

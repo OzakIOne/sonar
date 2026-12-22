@@ -231,7 +231,7 @@ export const SettingsSubsonic = component(() =>
           h.code({ class: `mono ${styles.mono}`, id: passwordId }, () => Redacted.value(secret())),
           h.button(
             {
-              class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+              class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
               type: "button",
               disabled: copy.running,
               onClick: () => copy.run(secret()),
@@ -284,8 +284,8 @@ export const SettingsSubsonic = component(() =>
               h.button(
                 {
                   class: current.configured
-                    ? `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`
-                    : `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+                    ? `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`
+                    : `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
                   type: "button",
                   disabled: busy,
                   onClick: () => machine.send.ClickGenerate({ configured: current.configured }),
@@ -297,7 +297,7 @@ export const SettingsSubsonic = component(() =>
               current.configured
                 ? h.button(
                     {
-                      class: `btn btn-danger btn-sm ${ui.btn} ${ui.btnDanger} ${ui.btnSm}`,
+                      class: `btn btn-danger btn-sm ${ui.btnDanger} ${ui.btnSm}`,
                       type: "button",
                       disabled: busy,
                       onClick: () => machine.send.ClickRevoke(),

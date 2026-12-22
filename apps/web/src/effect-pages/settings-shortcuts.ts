@@ -156,7 +156,7 @@ export const SettingsShortcuts = component(() =>
                 { class: `actions ${styles.actions}` },
                 h.button(
                   {
-                    class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                    class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                     type: "button",
                     id: editId(action),
                     "aria-label": t("settings.shortcuts.editAction", { action: label }),
@@ -172,7 +172,7 @@ export const SettingsShortcuts = component(() =>
                   children: () =>
                     h.button(
                       {
-                        class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                        class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                         type: "button",
                         "aria-label": t("settings.shortcuts.resetAction", { action: label }),
                         onClick: () => restoreDefault(action),
@@ -263,7 +263,7 @@ export const SettingsShortcuts = component(() =>
         { class: `actions ${styles.actions}` },
         h.button(
           {
-            class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+            class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
             type: "button",
             onClick: () => {
               capture.send.Clear();

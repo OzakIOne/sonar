@@ -205,7 +205,7 @@ const YearLink = (options: {
   h.a(
     {
       href: recapRoute.href({ search: { year: options.year } }),
-      class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+      class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
       "aria-label": `${options.label} ${options.year}`,
     },
     options.direction === "previous" ? `← ${options.year}` : `${options.year} →`,

@@ -315,7 +315,7 @@ export const QueuePage = component(() =>
       h.button(
         {
           type: "button",
-          class: `btn btn-ghost btn-icon btn-sm queue-action-remove ${ui.btn} ${ui.btnGhost} ${ui.btnIcon} ${ui.btnSm}`,
+          class: `btn btn-ghost btn-icon btn-sm queue-action-remove ${ui.btnGhost} ${ui.btnIcon}`,
           "aria-label": t("queue.remove", { title: row.title }),
           title: t("queue.remove", { title: row.title }),
           onClick: () => {
@@ -330,7 +330,7 @@ export const QueuePage = component(() =>
         {
           type: "button",
           class: [
-            `btn btn-ghost btn-sm queue-play-next ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+            `btn btn-ghost btn-sm queue-play-next ${ui.btnGhost} ${ui.btnSm}`,
             () => hidden() && styles.placeholder,
           ],
           "aria-hidden": () => (hidden() ? "true" : "false"),
@@ -369,8 +369,8 @@ export const QueuePage = component(() =>
                   {
                     type: "button",
                     class: [
-                      `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
-                      () => snapshot().shuffle && `queue-toggle--active ${styles.toggleActive}`,
+                      `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm} ${styles.toggle}`,
+                      () => snapshot().shuffle && "queue-toggle--active",
                     ],
                     "aria-pressed": () => (snapshot().shuffle ? "true" : "false"),
                     onClick: () => {
@@ -383,10 +383,8 @@ export const QueuePage = component(() =>
                   {
                     type: "button",
                     class: [
-                      `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
-                      () =>
-                        snapshot().repeat !== "off" &&
-                        `queue-toggle--active ${styles.toggleActive}`,
+                      `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm} ${styles.toggle}`,
+                      () => snapshot().repeat !== "off" && "queue-toggle--active",
                     ],
                     "aria-pressed": () => (snapshot().repeat !== "off" ? "true" : "false"),
                     onClick: () => {
@@ -398,7 +396,7 @@ export const QueuePage = component(() =>
                 h.button(
                   {
                     type: "button",
-                    class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                    class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                     onClick: handleClear,
                   },
                   t("queue.clear"),
@@ -634,7 +632,7 @@ export const QueuePage = component(() =>
                             h.button(
                               {
                                 type: "button",
-                                class: `btn btn-ghost btn-icon btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnIcon} ${ui.btnSm}`,
+                                class: `btn btn-ghost btn-icon btn-sm ${ui.btnGhost} ${ui.btnIcon}`,
                                 disabled: () => !canMoveUp(),
                                 "aria-label": t("queue.moveUp", { title: row.title }),
                                 title: t("queue.moveUp", { title: row.title }),
@@ -652,7 +650,7 @@ export const QueuePage = component(() =>
                             h.button(
                               {
                                 type: "button",
-                                class: `btn btn-ghost btn-icon btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnIcon} ${ui.btnSm}`,
+                                class: `btn btn-ghost btn-icon btn-sm ${ui.btnGhost} ${ui.btnIcon}`,
                                 disabled: () => !canMoveDown(),
                                 "aria-label": t("queue.moveDown", { title: row.title }),
                                 title: t("queue.moveDown", { title: row.title }),

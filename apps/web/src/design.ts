@@ -187,6 +187,7 @@ const tokens = define.tokens({
     "1": "4px",
     "1.5": "6px",
     "2": "8px",
+    "2.5": "10px",
     "3": "12px",
     "4": "16px",
     "5": "20px",

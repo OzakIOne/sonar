@@ -211,7 +211,7 @@ export const SettingsLibraryPaths = component(() =>
                     : h.button(
                         {
                           type: "button",
-                          class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                          class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                           "aria-label": t("settings.libraryPaths.remove", { path: folder }),
                           onClick: () =>
                             edit({ folders: draft().folders.filter((path) => path !== folder) }),
@@ -242,7 +242,7 @@ export const SettingsLibraryPaths = component(() =>
                 h.button(
                   {
                     type: "button",
-                    class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                    class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                     onClick: addFolder,
                   },
                   t("settings.libraryPaths.add"),
@@ -254,7 +254,7 @@ export const SettingsLibraryPaths = component(() =>
           h.button(
             {
               type: "submit",
-              class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+              class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
               disabled: saving,
             },
             t("settings.libraryPaths.save"),

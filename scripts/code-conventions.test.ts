@@ -26,6 +26,9 @@ const webStyleSources = (): ReadonlyArray<string> => webSources();
 
 const visibleTextLiteral = /\.(children|text)\(\s*"([^"]*[A-Za-z\u00C0-\u00FF]{2,}[^"]*)"\s*\)/gu;
 
+const spacingDeclaration =
+  /\b((?:padding|margin|scrollPadding|scrollMargin)(?:Inline|Block)?(?:Start|End|Top|Bottom|Left|Right)?|gap|rowGap|columnGap|inset(?:Inline|Block)?(?:Start|End)?)\s*:\s*"(-?\d*\.?\d+|px)"/gu;
+
 describe("conventions that no other check enforces", () => {
   test("names every TypeScript file in kebab-case", () => {
     const offenders = [...tracked("*.ts"), ...tracked("*.tsx")].filter((file) =>
@@ -80,5 +83,15 @@ describe("conventions that no other check enforces", () => {
         .map((name) => `${source.file}: var(${name}) is never declared`),
     );
     expect([...new Set(offenders)]).toEqual([]);
+  });
+
+  test("spaces with a spacing token or a value with a unit, never a bare number", () => {
+    const spacingTokens = new Set(Object.keys(preset.tokens.spacing));
+    const offenders = webStyleSources().flatMap((file) =>
+      [...sourceOf(file).matchAll(spacingDeclaration)]
+        .filter((match) => !spacingTokens.has(match[2] ?? ""))
+        .map((match) => `${file}: ${match[1]}: "${match[2]}" is not a spacing token`),
+    );
+    expect(offenders).toEqual([]);
   });
 });

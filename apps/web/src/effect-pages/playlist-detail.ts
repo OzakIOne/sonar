@@ -861,7 +861,7 @@ export const PlaylistDetailPage = component((props: { readonly playlistId: strin
             "aria-label": t("playlist.detail.more"),
             "aria-haspopup": "menu",
             "aria-expanded": () => (state.value().menuOpen ? "true" : "false"),
-            class: `btn btn-secondary btn-icon ${ui.btn} ${ui.btnSecondary} ${ui.btnIcon}`,
+            class: `btn btn-secondary btn-icon ${ui.btnSecondary} ${ui.btnIcon}`,
             onClick: () => state.send.ToggleMenu(),
           },
           "⋯",
@@ -915,7 +915,7 @@ export const PlaylistDetailPage = component((props: { readonly playlistId: strin
         h.button(
           {
             type: "submit",
-            class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+            class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
             disabled: () => state.value().busy,
           },
           t("playlist.folder.moveSave"),
@@ -923,7 +923,7 @@ export const PlaylistDetailPage = component((props: { readonly playlistId: strin
         h.button(
           {
             type: "button",
-            class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+            class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
             disabled: () => state.value().busy,
             onClick: () => state.send.CancelMoveToFolder(),
           },
@@ -955,7 +955,7 @@ export const PlaylistDetailPage = component((props: { readonly playlistId: strin
             h.button(
               {
                 type: "submit",
-                class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+                class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
                 disabled: () => state.value().busy || state.value().renameDraft.trim().length === 0,
               },
               t("playlist.detail.renameSave"),
@@ -963,7 +963,7 @@ export const PlaylistDetailPage = component((props: { readonly playlistId: strin
             h.button(
               {
                 type: "button",
-                class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                 disabled: () => state.value().busy,
                 onClick: () => state.send.CancelRename(),
               },
@@ -1038,7 +1038,7 @@ export const PlaylistDetailPage = component((props: { readonly playlistId: strin
             }),
             title: t(`playlist.order.${options.direction}`, { title: options.item.track.title }),
             tabindex: options.atEdge ? -1 : undefined,
-            class: `btn btn-ghost btn-icon btn-sm playlist-move ${ui.btn} ${ui.btnGhost} ${ui.btnIcon} ${ui.btnSm}`,
+            class: `btn btn-ghost btn-icon btn-sm playlist-move ${ui.btnGhost} ${ui.btnIcon}`,
             onClick: () => moveItem(options.item.trackId, options.direction),
           },
           h.span({ "aria-hidden": "true" }, options.direction === "up" ? "↑" : "↓"),
@@ -1052,7 +1052,7 @@ export const PlaylistDetailPage = component((props: { readonly playlistId: strin
         h.button(
           {
             type: "button",
-            class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+            class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
             "aria-label": options.aria,
             disabled: rowBusy,
             onClick: options.onClick,
@@ -1188,7 +1188,7 @@ export const PlaylistDetailPage = component((props: { readonly playlistId: strin
                 type: "button",
                 "data-retry-playlist-order": "",
                 "aria-disabled": currentState.orderState === "unconfirmed" ? undefined : "true",
-                class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                 onClick: retryOrder,
               },
               t("playlist.order.retry"),

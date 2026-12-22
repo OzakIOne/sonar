@@ -149,10 +149,12 @@ export const queueStyles = {
       whiteSpace: "nowrap",
     },
   }),
-  toggleActive: css.class({
-    borderColor: "accent",
-    color: "accent",
-    backgroundColor: "accentSoft",
+  toggle: css.class({
+    _pressed: {
+      borderColor: "accent",
+      color: "accent",
+      backgroundColor: "accentSoft",
+    },
   }),
   visuallyHidden: css.class({
     position: "absolute",

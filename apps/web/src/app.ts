@@ -464,7 +464,7 @@ export const RootLayout = component(() =>
           h.button(
             {
               type: "button",
-              class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+              class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
               bind: moreDialog.closeTrigger,
             },
             t("nav.close"),
@@ -528,7 +528,7 @@ export const RootLayout = component(() =>
                       h.button(
                         {
                           type: "button",
-                          class: `btn btn-ghost btn-icon btn-sm inspector-toggle ${ui.btn} ${ui.btnGhost} ${ui.btnIcon} ${ui.btnSm}`,
+                          class: `btn btn-ghost btn-icon btn-sm inspector-toggle ${ui.btnGhost} ${ui.btnIcon}`,
                           "aria-label": t("nav.inspector"),
                           "aria-expanded": () => (inspectorCollapsed() ? "false" : "true"),
                           "aria-controls": "inspector-content",

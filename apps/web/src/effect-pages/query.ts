@@ -426,7 +426,7 @@ export const QueryPage = component((props: { readonly query?: string | undefined
                   h.button(
                     {
                       type: "button",
-                      class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                      class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                       onClick: () => playAt(0),
                     },
                     t("rules.page.playAll"),
@@ -545,7 +545,7 @@ export const QueryPage = component((props: { readonly query?: string | undefined
                   h.button(
                     {
                       type: "button",
-                      class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                      class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                       onClick: () => loadView(view.query),
                     },
                     t("rules.page.openView"),
@@ -553,7 +553,7 @@ export const QueryPage = component((props: { readonly query?: string | undefined
                   h.button(
                     {
                       type: "button",
-                      class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                      class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                       onClick: () => removeView(view.id),
                     },
                     t("rules.page.removeView"),

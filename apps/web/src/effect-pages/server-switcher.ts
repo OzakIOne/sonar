@@ -73,10 +73,10 @@ const styles = {
     borderStyle: "solid",
     borderColor: "borderSubtle",
     backgroundColor: "surface1",
-  }),
-  rowActive: css.class({
-    borderColor: "accent",
-    backgroundColor: "accentSoft",
+    _current: {
+      borderColor: "accent",
+      backgroundColor: "accentSoft",
+    },
   }),
   rowInfo: css.class({
     display: "flex",
@@ -214,7 +214,7 @@ export const ServerSwitcher = component(() =>
             ...dialog.trigger(),
             label: `${t("servers.button")} (${activeLabel()})`,
           }),
-          class: `btn btn-ghost btn-sm server-switcher-trigger ${ui.btn} ${ui.btnGhost} ${ui.btnSm} ${styles.trigger}`,
+          class: `btn btn-ghost btn-sm server-switcher-trigger ${ui.btnGhost} ${ui.btnSm} ${styles.trigger}`,
         },
         h.span({
           class: [
@@ -250,10 +250,10 @@ export const ServerSwitcher = component(() =>
               class: [
                 "server-row",
                 styles.row,
-                () =>
-                  handle.value().activeId === LOCAL_SERVER_ID &&
-                  `server-row--active ${styles.rowActive}`,
+                () => handle.value().activeId === LOCAL_SERVER_ID && "server-row--active",
               ],
+              "aria-current": () =>
+                handle.value().activeId === LOCAL_SERVER_ID ? "true" : undefined,
             },
             h.div(
               { class: `server-row-info ${styles.rowInfo}` },
@@ -264,7 +264,7 @@ export const ServerSwitcher = component(() =>
               fallback: h.button(
                 {
                   type: "button",
-                  class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                  class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                   onClick: () => onSwitch(LOCAL_SERVER_ID),
                 },
                 t("servers.switch"),
@@ -281,10 +281,9 @@ export const ServerSwitcher = component(() =>
                   class: [
                     "server-row",
                     styles.row,
-                    () =>
-                      handle.value().activeId === entry.id &&
-                      `server-row--active ${styles.rowActive}`,
+                    () => handle.value().activeId === entry.id && "server-row--active",
                   ],
+                  "aria-current": () => (handle.value().activeId === entry.id ? "true" : undefined),
                 },
                 h.div(
                   { class: `server-row-info ${styles.rowInfo}` },
@@ -298,7 +297,7 @@ export const ServerSwitcher = component(() =>
                     fallback: h.button(
                       {
                         type: "button",
-                        class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                        class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                         onClick: () => onSwitch(entry.id),
                       },
                       t("servers.switch"),
@@ -308,7 +307,7 @@ export const ServerSwitcher = component(() =>
                   h.button(
                     {
                       type: "button",
-                      class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                      class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                       "aria-label": t("servers.remove", { name: entry.label }),
                       onClick: () => onRemove(entry.id),
                     },
@@ -343,7 +342,7 @@ export const ServerSwitcher = component(() =>
             h.button(
               {
                 type: "submit",
-                class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+                class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
                 disabled: () => handle.value().url.trim().length === 0,
               },
               t("servers.addSubmit"),
@@ -363,7 +362,7 @@ export const ServerSwitcher = component(() =>
             {
               type: "button",
               bind: () => ({ ...dialog.closeTrigger(), label: t("nav.close") }),
-              class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+              class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
             },
             t("nav.close"),
           ),

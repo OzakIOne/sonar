@@ -508,7 +508,7 @@ export const TrackList = component((props: TrackListProps) =>
                     {
                       type: "button",
                       id: menuTriggerId(track.id),
-                      class: `btn btn-ghost btn-icon btn-sm track-more ${ui.btn} ${ui.btnGhost} ${ui.btnIcon} ${ui.btnSm}`,
+                      class: `btn btn-ghost btn-icon btn-sm track-more ${ui.btnGhost} ${ui.btnIcon}`,
                       "aria-label": t("track.more", { title: track.title }),
                       "aria-haspopup": "menu",
                       "aria-expanded": () => (isMenuOpen() ? "true" : "false"),
@@ -650,7 +650,7 @@ export const TrackList = component((props: TrackListProps) =>
                       h.button(
                         {
                           type: "button",
-                          class: `btn btn-ghost btn-icon btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnIcon} ${ui.btnSm}`,
+                          class: `btn btn-ghost btn-icon btn-sm ${ui.btnGhost} ${ui.btnIcon}`,
                           "aria-label": t("track.tags.close"),
                           onClick: () => state.send.CloseTagging(),
                         },
@@ -788,7 +788,7 @@ export const CollectionActions = component((props: CollectionActionsProps) =>
         h.button(
           {
             type: "button",
-            class: `btn btn-ghost btn-icon ${ui.btn} ${ui.btnGhost} ${ui.btnIcon}`,
+            class: `btn btn-ghost btn-icon ${ui.btnGhost} ${ui.btnIcon}`,
             disabled: empty,
             "aria-label": t("library.more"),
             "aria-haspopup": "menu",

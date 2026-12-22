@@ -131,7 +131,7 @@ export const TrackSelectionBar = component(
         }),
       );
       const button = (variant: "primary" | "secondary" | "ghost") =>
-        `btn btn-${variant} btn-sm ${ui.btn} ${ui.btnSm} ${
+        `btn btn-${variant} btn-sm ${ui.btnSm} ${
           variant === "primary"
             ? ui.btnPrimary
             : variant === "secondary"

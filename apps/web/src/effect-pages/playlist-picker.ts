@@ -394,7 +394,7 @@ export const PlaylistPicker = component((props: PlaylistPickerProps) =>
           h.button(
             {
               type: "submit",
-              class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+              class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
             },
             t("track.menu.newPlaylist"),
           ),

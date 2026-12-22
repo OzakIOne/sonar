@@ -494,7 +494,7 @@ export const SettingsPage = component(() =>
               h.button(
                 {
                   type: "button",
-                  class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                  class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                   onClick: () => search.send.Clear(),
                 },
                 t("settings.search.clear"),
@@ -524,7 +524,7 @@ export const SettingsPage = component(() =>
               h.button(
                 {
                   type: "button",
-                  class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                  class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                   onClick: () => search.send.Clear(),
                 },
                 t("settings.search.reset"),
@@ -552,7 +552,7 @@ export const SettingsPage = component(() =>
                           ),
                           h.a(
                             {
-                              class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+                              class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
                               href: loginRoute.href(),
                             },
                             t("settings.account.signIn"),
@@ -568,7 +568,7 @@ export const SettingsPage = component(() =>
                           h.button(
                             {
                               type: "button",
-                              class: `btn btn-danger btn-sm ${ui.btn} ${ui.btnDanger} ${ui.btnSm}`,
+                              class: `btn btn-danger btn-sm ${ui.btnDanger} ${ui.btnSm}`,
                               disabled: signOutTask.running,
                               onClick: () => signOutTask.run(),
                             },
@@ -786,7 +786,7 @@ export const SettingsPage = component(() =>
                                 ? h.button(
                                     {
                                       type: "button",
-                                      class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                                      class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                                       disabled: savingScrobbling,
                                       onClick: () => scrobbling.send.ClearToken(),
                                     },
@@ -827,7 +827,7 @@ export const SettingsPage = component(() =>
                                   h.button(
                                     {
                                       type: "button",
-                                      class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                                      class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                                       disabled: disconnectingLastfm,
                                       onClick: () => scrobbling.send.DisconnectLastfm(),
                                     },
@@ -903,7 +903,7 @@ export const SettingsPage = component(() =>
                       ),
                       h.button(
                         {
-                          class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                          class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                           type: "button",
                           disabled: exportTask.running,
                           onClick: () => exportTask.run(),

@@ -52,9 +52,7 @@ const styles = {
     textAlign: "left",
     cursor: "pointer",
     _hover: { backgroundColor: "surface2" },
-  }),
-  rowSelected: css.class({
-    backgroundColor: "accentSoft",
+    _selected: { backgroundColor: "accentSoft" },
   }),
   rowTitle: css.class({
     display: "flex",
@@ -83,7 +81,7 @@ const styles = {
     gap: "2",
   }),
   colorInput: css.class({
-    width: "120px",
+    maxWidth: "120px",
   }),
   dialogActions: css.class({
     display: "flex",
@@ -783,8 +781,8 @@ export const TagsPage = component((props: { readonly q?: string | undefined }) =
                             "row-button",
                             styles.rowButton,
                             () => selected()?.id === tag.id && "selected",
-                            () => selected()?.id === tag.id && styles.rowSelected,
                           ],
+                          "data-selected": () => (selected()?.id === tag.id ? "true" : undefined),
                           onClick: () => editor.send.SelectTag({ tag }),
                         },
                         h.span(
@@ -912,7 +910,7 @@ export const TagsPage = component((props: { readonly q?: string | undefined }) =
                           h.button(
                             {
                               type: "button",
-                              class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                              class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                               disabled: updating,
                               onClick: () => {
                                 const trimmedAlias = alias().trim();
@@ -1010,7 +1008,7 @@ export const TagsPage = component((props: { readonly q?: string | undefined }) =
                           h.button(
                             {
                               type: "button",
-                              class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                              class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                               disabled: updating,
                               onClick: () => {
                                 const picked = parentId();
@@ -1030,7 +1028,7 @@ export const TagsPage = component((props: { readonly q?: string | undefined }) =
                         h.button(
                           {
                             type: "button",
-                            class: `btn btn-danger btn-sm ${ui.btn} ${ui.btnDanger} ${ui.btnSm}`,
+                            class: `btn btn-danger btn-sm ${ui.btnDanger} ${ui.btnSm}`,
                             disabled: updating,
                             onClick: () => deleteDialog.setOpen(true),
                           },

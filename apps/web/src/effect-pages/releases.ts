@@ -193,7 +193,7 @@ export const ReleasesPage = component(() =>
         release.owned && release.albumId !== null
           ? h.a(
               {
-                class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                 href: albumHref(release.albumId),
               },
               t("releases.owned"),
@@ -201,7 +201,7 @@ export const ReleasesPage = component(() =>
           : h.button(
               {
                 type: "button",
-                class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+                class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
                 "aria-label": t("releases.requestLabel", { title: release.title }),
                 disabled: () => busyProviderId().length > 0,
                 onClick: () => request.send.Request({ providerId: release.providerId }),

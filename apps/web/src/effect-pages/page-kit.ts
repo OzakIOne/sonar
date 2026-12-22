@@ -14,6 +14,29 @@ type StaticChild =
 import { css } from "../design.ts";
 import { t } from "../lib/locale.ts";
 
+const buttonBase = {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: "2",
+  minHeight: "controlMd",
+  paddingInline: "3",
+  whiteSpace: "nowrap",
+  borderRadius: "sm",
+  borderWidth: "1px",
+  borderStyle: "solid",
+  fontSize: "sm",
+  fontWeight: "medium",
+  cursor: "pointer",
+  _disabled: { opacity: 0.5, cursor: "not-allowed" },
+} as const;
+
+const buttonSmall = {
+  minHeight: "controlSm",
+  paddingInline: "2",
+  fontSize: "xs",
+} as const;
+
 export const ui = {
   page: css.class({
     display: "flex",
@@ -92,22 +115,7 @@ export const ui = {
   tileGrid: css.class({
     marginInline: "-8px",
   }),
-  btn: css.class({
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: "2",
-    minHeight: "controlMd",
-    paddingInline: "3",
-    whiteSpace: "nowrap",
-    borderRadius: "sm",
-    borderWidth: "1px",
-    borderStyle: "solid",
-    fontSize: "sm",
-    fontWeight: "medium",
-    cursor: "pointer",
-    _disabled: { opacity: 0.5, cursor: "not-allowed" },
-  }),
+  btn: css.class(buttonBase),
   btnPrimary: css.class({
     backgroundColor: "accent",
     borderColor: "accent",
@@ -132,12 +140,8 @@ export const ui = {
     color: "danger",
     _hover: { backgroundColor: "danger", color: "accentFg" },
   }),
-  btnSm: css.class({
-    minHeight: "controlSm",
-    paddingInline: "2",
-    fontSize: "xs",
-  }),
-  btnIcon: css.class({
+  btnSm: css.class(buttonBase, buttonSmall),
+  btnIcon: css.class(buttonBase, buttonSmall, {
     width: "controlSm",
     minWidth: "controlSm",
     paddingInline: "0",
@@ -437,7 +441,7 @@ export const LoadError = (options: {
       : h.button(
           {
             type: "button",
-            class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+            class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
             onClick: options.onRetry,
           },
           t("error.retry"),

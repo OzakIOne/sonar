@@ -38,6 +38,19 @@ import { t } from "../lib/locale.ts";
 const searchId = "room-search";
 const sameKeyRetries = 2;
 
+const noticeBase = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "3",
+  padding: "3",
+  borderRadius: "sm",
+  backgroundColor: "surface2",
+  borderWidth: "1px",
+  borderStyle: "solid",
+  borderColor: "border",
+} as const;
+
 const styles = {
   layout: css.class({
     display: "grid",
@@ -62,19 +75,8 @@ const styles = {
     minWidth: "0",
     flex: "1",
   }),
-  notice: css.class({
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: "3",
-    padding: "3",
-    borderRadius: "sm",
-    backgroundColor: "surface2",
-    borderWidth: "1px",
-    borderStyle: "solid",
-    borderColor: "border",
-  }),
-  noticeWarning: css.class({
+  notice: css.class(noticeBase),
+  noticeWarning: css.class(noticeBase, {
     backgroundColor: "dangerSoft",
     borderColor: "danger",
   }),
@@ -231,7 +233,7 @@ const RoomSearchResults = component(
                       h.button(
                         {
                           type: "button",
-                          class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                          class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                           "aria-label": t("room.add", { title: track.title }),
                           disabled: props.editing,
                           onClick: () => props.onAdd(track.id),
@@ -522,7 +524,7 @@ const RoomSignedIn = component((props: { readonly roomId: string; readonly viewe
                     class:
                       currentState.notice === "added"
                         ? `room-notice ${styles.notice}`
-                        : `room-notice room-notice--warning ${styles.notice} ${styles.noticeWarning}`,
+                        : `room-notice room-notice--warning ${styles.noticeWarning}`,
                     role: currentState.notice === "added" ? "status" : "alert",
                   },
                   h.p(t(noticeKey[currentState.notice])),
@@ -530,7 +532,7 @@ const RoomSignedIn = component((props: { readonly roomId: string; readonly viewe
                     ? h.button(
                         {
                           type: "button",
-                          class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                          class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                           disabled: editing,
                           onClick: retryEdit,
                         },
@@ -578,7 +580,7 @@ const RoomSignedIn = component((props: { readonly roomId: string; readonly viewe
                         h.button(
                           {
                             type: "button",
-                            class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                            class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                             "aria-label": t("room.moveUp", { title, position }),
                             disabled: editing || index === 0,
                             onClick: () =>
@@ -595,7 +597,7 @@ const RoomSignedIn = component((props: { readonly roomId: string; readonly viewe
                         h.button(
                           {
                             type: "button",
-                            class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                            class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                             "aria-label": t("room.moveDown", { title, position }),
                             disabled: editing || index === room.queue.length - 1,
                             onClick: () =>
@@ -612,7 +614,7 @@ const RoomSignedIn = component((props: { readonly roomId: string; readonly viewe
                         h.button(
                           {
                             type: "button",
-                            class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                            class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                             "aria-label": t("room.remove", { title, position }),
                             disabled: editing,
                             onClick: () => sendEdit(removeEdit(entry.entryId)),

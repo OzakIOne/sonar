@@ -686,7 +686,7 @@ export const LibraryPage = component((props: LibraryPageProps) =>
                   h.button(
                     {
                       type: "button",
-                      class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                      class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                       "aria-label": t("library.filterTagClear"),
                       onClick: () => {
                         uiState.send.SelectedTagFilter({ tagId: "" });

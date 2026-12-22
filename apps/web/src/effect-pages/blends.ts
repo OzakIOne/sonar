@@ -261,7 +261,7 @@ const BlendsSignedIn = component((props: { readonly viewerId: string }) =>
             }),
             h.a(
               {
-                class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+                class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
                 href: blendPath(invited().blendId),
               },
               t("blends.openInvited"),
@@ -287,7 +287,7 @@ const BlendsSignedIn = component((props: { readonly viewerId: string }) =>
             h.button(
               {
                 type: "button",
-                class: `btn btn-ghost btn-sm ${ui.btn} ${ui.btnGhost} ${ui.btnSm}`,
+                class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                 disabled: () => state.value().revoking,
                 onClick: () => state.send.ClickedRevoke({ blendId }),
               },
@@ -313,7 +313,7 @@ const BlendsSignedIn = component((props: { readonly viewerId: string }) =>
                         ),
                         h.a(
                           {
-                            class: `btn btn-primary btn-sm ${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`,
+                            class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
                             href: blendPath(item.blendId),
                           },
                           t("blends.review"),
@@ -337,7 +337,7 @@ const BlendsSignedIn = component((props: { readonly viewerId: string }) =>
                           { class: `social-actions ${ui.row}` },
                           h.a(
                             {
-                              class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                              class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                               href: blendPath(item.blendId),
                             },
                             t("blends.open"),
@@ -366,7 +366,7 @@ const BlendsSignedIn = component((props: { readonly viewerId: string }) =>
                           { class: `social-actions ${ui.row}` },
                           h.a(
                             {
-                              class: `btn btn-secondary btn-sm ${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`,
+                              class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
                               href: blendPath(item.blendId),
                             },
                             t("blends.open"),

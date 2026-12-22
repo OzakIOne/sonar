@@ -327,6 +327,7 @@ const promptStyles = {
     borderStyle: "solid",
     borderColor: "accentSoft",
     boxShadow: "var(--shadow-pop)",
+    transformOrigin: "bottom right",
     animation: {
       motionSafe: "sonarPanelIn var(--dur-panel) var(--ease-out)",
       reducedMotion: "sonarFadeIn var(--dur-panel) var(--ease-out)",
@@ -337,6 +338,7 @@ const promptStyles = {
       left: "8px",
       bottom: "calc(56px + var(--player-height) + 16px + var(--safe-bottom))",
       width: "auto",
+      transformOrigin: "bottom center",
     },
   }),
   title: css.class({ margin: "0", fontWeight: "semibold", fontSize: "sm" }),

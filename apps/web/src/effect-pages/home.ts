@@ -114,7 +114,6 @@ const styles = {
     "&:hover .home-track-play": { opacity: 1 },
     "&:focus-visible .home-track-play": { opacity: 1 },
     "&[aria-current=true]": { backgroundColor: "accentSoft", borderColor: "accentMuted" },
-    reducedMotion: { transitionDuration: "0ms" },
   }),
   trackCover: css.class({
     position: "relative",
@@ -137,7 +136,6 @@ const styles = {
     pointerEvents: "none",
     transitionProperty: "opacity",
     transitionDuration: "120ms",
-    reducedMotion: { transitionDuration: "0ms" },
   }),
   trackText: css.class({
     display: "flex",

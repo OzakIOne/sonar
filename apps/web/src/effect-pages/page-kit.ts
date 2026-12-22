@@ -253,7 +253,6 @@ export const ui = {
     _hover: { borderColor: "fgMuted" },
     _checked: { backgroundColor: "success", borderColor: "success" },
     _disabled: { opacity: 0.5, cursor: "not-allowed" },
-    reducedMotion: { transitionDuration: "0ms" },
   }),
   switchThumb: css.class({
     display: "block",
@@ -266,7 +265,7 @@ export const ui = {
     transitionDuration: "180ms",
     transitionTimingFunction: "cubic-bezier(0.2, 0.8, 0.2, 1)",
     _parentChecked: { transform: "translateX(18px)", backgroundColor: "surface1" },
-    reducedMotion: { transitionDuration: "0ms" },
+    reducedMotion: { transitionProperty: "background-color" },
   }),
   emptyState: css.class({
     display: "flex",
@@ -336,12 +335,17 @@ export const ui = {
     inset: "0",
     backgroundColor: "scrim",
     zIndex: 50,
+    animation: "sonarFadeIn var(--dur-pop) var(--ease-out)",
   }),
   dialogContent: css.class({
     position: "fixed",
     top: "50%",
     left: "50%",
     transform: "translate(-50%, -50%)",
+    animation: {
+      motionSafe: "sonarDialogIn var(--dur-pop) var(--ease-out)",
+      reducedMotion: "sonarFadeIn var(--dur-pop) var(--ease-out)",
+    },
     width: "min(480px, calc(100vw - 32px))",
     maxHeight: "85dvh",
     overflowY: "auto",

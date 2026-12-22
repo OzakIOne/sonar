@@ -637,6 +637,9 @@ const basePreset = define.preset(
       sonarFadeIn: { from: { opacity: 0 } },
       sonarPanelIn: { from: { opacity: 0, transform: "translateY(4px) scale(0.98)" } },
       sonarSheetIn: { from: { transform: "translateY(100%)" } },
+      sonarDialogIn: {
+        from: { opacity: 0, transform: "translate(-50%, -50%) scale(0.96)" },
+      },
       sonarShimmer: {
         "0%": { opacity: 0.45 },
         "50%": { opacity: 0.85 },

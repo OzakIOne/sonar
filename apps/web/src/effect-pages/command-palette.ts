@@ -432,9 +432,6 @@ export const CommandPalette = component(() =>
       const onlyContiguous = hasContiguousMatch(query, [
         ...actionItems.map((item) => item.label),
         ...destinations.flatMap((destination) => [destination.item.label, ...destination.keywords]),
-        ...matched.tracks.map((track) => track.title),
-        ...matched.albums.map((album) => album.title),
-        ...matched.artists.map((artist) => artist.name),
       ]);
       const actions = rankByFuzzy({
         query,

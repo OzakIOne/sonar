@@ -233,12 +233,15 @@ const styles = {
       backgroundColor: "surface0",
       boxShadow: "0 1px 4px rgb(0 0 0 / 0.35)",
       transitionProperty: "transform, background-color",
-      transitionDuration: "120ms",
-      transitionTimingFunction: "ease",
+      transitionDuration: "var(--dur-hover)",
+      transitionTimingFunction: "var(--ease-out)",
     },
-    "&:hover::-webkit-slider-thumb": { transform: "scale(1.2)", backgroundColor: "accent" },
+    "&:hover::-webkit-slider-thumb": {
+      transform: { hoverFineMotion: "scale(1.2)" },
+      backgroundColor: { hoverFine: "accent" },
+    },
     "&:focus-visible::-webkit-slider-thumb": {
-      transform: "scale(1.2)",
+      transform: { motionSafe: "scale(1.2)" },
       backgroundColor: "accent",
     },
     "&::-moz-range-track": {

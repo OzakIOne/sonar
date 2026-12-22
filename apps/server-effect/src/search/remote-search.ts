@@ -1,6 +1,6 @@
 import { Clock, Context, Effect, Layer, Ref } from "effect";
 import { lidarrConfigured } from "../acquisition/lidarr.ts";
-import { ServerConfig } from "../auth/server-config.ts";
+import { outboundUserAgent, ServerConfig } from "../auth/server-config.ts";
 import { httpError, type HttpError } from "../http/problem.ts";
 import { ownedAlbumIds, ownedArtistIds, ownedTrackIds } from "../library/ownership.ts";
 import { PluginHost } from "../plugins/host.ts";
@@ -55,14 +55,12 @@ export class RemoteSearch extends Context.Service<
     RemoteSearch,
     Effect.gen(function* () {
       const config = yield* ServerConfig;
-      const contact =
-        config.musicbrainzContact.length > 0 ? ` ( ${config.musicbrainzContact} )` : "";
       const limiter = yield* MusicBrainzLimiter;
       const providers: Readonly<Record<RemoteProviderName, SearchProvider>> = {
         deezer: deezerProvider({ apiUrl: config.deezerApiUrl }),
         musicbrainz: yield* musicbrainzProvider({
           apiUrl: config.musicbrainzApiUrl,
-          userAgent: `Sonar/${config.version}${contact}`,
+          userAgent: outboundUserAgent(config),
           throttle: limiter.throttle,
         }),
       };

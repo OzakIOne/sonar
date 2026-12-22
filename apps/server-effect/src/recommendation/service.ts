@@ -1,7 +1,7 @@
 import { Clock, Context, Effect, Layer, Option, Ref } from "effect";
 import { SqlClient } from "effect/sql";
 import type { SqlError } from "effect/sql/SqlError";
-import { ServerConfig } from "../auth/server-config.ts";
+import { outboundUserAgent, ServerConfig } from "../auth/server-config.ts";
 import type { RowDecodeError } from "../db/decode.ts";
 import { httpError, type HttpError } from "../http/problem.ts";
 import * as library from "../repositories/recommendations.ts";
@@ -112,9 +112,7 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
     Effect.gen(function* () {
       const config = yield* ServerConfig;
       const limiter = yield* MusicBrainzLimiter;
-      const contact =
-        config.musicbrainzContact.length > 0 ? ` ( ${config.musicbrainzContact} )` : "";
-      const userAgent = `Sonar/${config.version}${contact}`;
+      const userAgent = outboundUserAgent(config);
       const identities = yield* Ref.make<ReadonlyMap<string, CachedIdentity>>(new Map());
       const rejectedTokens = yield* Ref.make<ReadonlySet<string>>(new Set());
 

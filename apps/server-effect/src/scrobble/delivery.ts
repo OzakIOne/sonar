@@ -1,6 +1,6 @@
 import { Effect, Option, Schedule, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
-import type { ServerConfigShape } from "../auth/server-config.ts";
+import { outboundUserAgent, type ServerConfigShape } from "../auth/server-config.ts";
 import * as scrobbles from "../repositories/scrobbles.ts";
 import { decryptSecret } from "./crypto.ts";
 import { lastfmSignature } from "./service.ts";
@@ -137,8 +137,6 @@ export const deliverForUser = Effect.fn("Scrobble.deliverForUser")(function* (in
   readonly config: ServerConfigShape;
 }) {
   if (input.config.scrobbleOffline) return { delivered: 0, failed: 0 };
-  const contact =
-    input.config.musicbrainzContact.length > 0 ? ` ( ${input.config.musicbrainzContact} )` : "";
   const settings = yield* scrobbles.readSettings(input.userId);
   if (settings._tag === "None") return { delivered: 0, failed: 0 };
   const listenbrainzToken =
@@ -167,7 +165,7 @@ export const deliverForUser = Effect.fn("Scrobble.deliverForUser")(function* (in
           listenbrainzSubmit({
             baseUrl: input.config.listenbrainzApiUrl,
             token: listenbrainzToken,
-            userAgent: `Sonar/${input.config.version}${contact}`,
+            userAgent: outboundUserAgent(input.config),
             version: input.config.version,
             pending: entry,
           }),

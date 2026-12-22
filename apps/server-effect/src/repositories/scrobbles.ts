@@ -301,8 +301,8 @@ export const pendingOutbox = (userId: string) =>
       SELECT o.play_id, o.service, o.attempts, o.next_attempt_at,
              p.played_at, t.title, t.duration_ms, t.mbid AS recording_mbid,
              al.title AS album_title, al.mbid AS release_mbid,
-             (SELECT json_group_array(a.mbid) FROM track_artists ta
-              JOIN artists a ON a.id = ta.artist_id
+             (SELECT json_group_array(a.mbid ORDER BY ta.position, ta.artist_id)
+              FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
               WHERE ta.track_id = t.id AND a.mbid IS NOT NULL) AS artist_mbids,
              (SELECT MIN(a.name) FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
               WHERE ta.track_id = t.id) AS artist

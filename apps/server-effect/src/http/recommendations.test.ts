@@ -488,6 +488,8 @@ describe("recommendations", () => {
       expect((await recommendations(app, "?limit=0")).status).toBe(422);
       expect((await recommendations(app, "?limit=51")).status).toBe(422);
       expect((await recommendations(app, "?limit=beaucoup")).status).toBe(422);
+      expect((await recommendations(app, "?limit=1e1")).status).toBe(422);
+      expect((await recommendations(app, "?limit=0x10")).status).toBe(422);
     } finally {
       fake.server.close();
     }

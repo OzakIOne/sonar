@@ -74,6 +74,14 @@ export class ServerConfig extends Context.Service<ServerConfig, ServerConfigShap
   "sonar/ServerConfig",
 ) {}
 
+/** `User-Agent` of every call to a MetaBrainz service, which asks for a contact. */
+export const outboundUserAgent = (
+  config: Pick<ServerConfigShape, "version" | "musicbrainzContact">,
+): string =>
+  config.musicbrainzContact.length > 0
+    ? `Sonar/${config.version} ( ${config.musicbrainzContact} )`
+    : `Sonar/${config.version}`;
+
 const DEFAULT_SECRETS = new Set(["dev-secret-change-me", "change-me", "test-secret"]);
 const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
 const DEFAULT_BUILT_AT = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");

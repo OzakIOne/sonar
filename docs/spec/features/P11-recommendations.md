@@ -34,7 +34,7 @@ Sans compte ListenBrainz lié, la carte fonctionne quand même : elle n'affiche 
 
 ## Limites connues
 
-- Le scanner ne remplit pas encore `tracks.mbid`, `albums.mbid` ni `artists.mbid` depuis les tags MusicBrainz écrits par Picard ou beets. La première règle de correspondance est donc inerte sur une bibliothèque indexée par Sonar, et tout passe par l'identité normalisée. La colonne reste lue en premier parce qu'elle est la seule correspondance exacte ; elle s'activera sans changement de code le jour où le scanner la remplira, ce qui demande de régler les doublons d'enregistrement sous l'index unique `tracks_mbid`.
+- Le scanner lit l'identifiant d'enregistrement MusicBrainz écrit par Picard ou beets (`MUSICBRAINZ_TRACKID`, `UFID`) dans `tracks.mbid`. L'index unique `tracks_mbid` n'admet qu'un porteur : quand le même enregistrement figure sur plusieurs fichiers (album et compilation), le premier indexé le garde et les suivants passent par l'identité normalisée. `albums.mbid` et `artists.mbid` ne sont pas encore remplis. Une bibliothèque sans tags MusicBrainz n'a aucune amorce de similarité.
 - La normalisation est `lower(trim(...))` des deux côtés : pas de repli des accents, pas d'écrasement des espaces internes, donc « Björk » et « Bjork » ne se rencontrent pas.
 - La similarité reste dépendante de la couverture de ListenBrainz : un artiste confidentiel n'a pas de voisins calculés.
 - Aucune écriture : les identités résolues vivent en mémoire du processus et disparaissent au redémarrage.

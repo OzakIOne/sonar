@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { parseBuffer, parseFile, type IAudioMetadata } from "music-metadata";
 import { Effect, Schema } from "effect";
 import { hashBuffer, hashFile } from "./hash.ts";
+import { recordingMbid } from "./mbid.ts";
 
 export class MetadataError extends Schema.TaggedError<
   MetadataError,
@@ -165,7 +166,7 @@ const toTrackProbe = (metadata: IAudioMetadata, path: string): TrackProbe => {
     year,
     genre: firstGenre ?? null,
     isrc: common.isrcs?.[0] ?? null,
-    mbid: null,
+    mbid: recordingMbid(common.mbRecordingId),
     bitRate: format.bitrate === undefined ? null : Math.round(format.bitrate),
     sampleRate: format.sampleRate === undefined ? null : Math.round(format.sampleRate),
     channels: format.numberOfChannels ?? null,

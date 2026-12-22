@@ -461,6 +461,17 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
             readonly data: Uint8Array;
           }> = [];
 
+          const mbidHolders = yield* library.mbidHolders([
+            ...new Set(plannedWrites.flatMap((entry) => entry.item.probe.mbid ?? [])),
+          ]);
+          const claimMbid = (input: { readonly mbid: string | null; readonly trackId: string }) => {
+            if (input.mbid === null) return null;
+            const holder = mbidHolders.get(input.mbid);
+            if (holder !== undefined && holder !== input.trackId) return null;
+            mbidHolders.set(input.mbid, input.trackId);
+            return input.mbid;
+          };
+
           for (const entry of plannedWrites) {
             const { item, trackId, target, albumId, artistIds } = entry;
             if (item.probe.picture !== null && !coverAttempted.has(albumId)) {
@@ -489,7 +500,7 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
               channels: item.probe.channels,
               sizeBytes: item.size,
               isrc: item.probe.isrc,
-              mbid: item.probe.mbid,
+              mbid: claimMbid({ mbid: item.probe.mbid, trackId }),
               releaseDate: item.probe.releaseDate,
             };
             if (item.previous === undefined) {

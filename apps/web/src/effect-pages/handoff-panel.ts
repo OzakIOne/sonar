@@ -9,7 +9,10 @@ import {
   handoff,
   publishOffer,
   refreshOffers,
+  refreshPlayers,
   sendRemoteCommand,
+  sendToPlayer,
+  takeOverFrom,
   type HandoffState,
 } from "../lib/handoff.ts";
 import { css } from "../design.ts";
@@ -42,6 +45,14 @@ const styles = {
   }),
   source: css.class({
     fontWeight: "medium",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  }),
+  device: css.class({ display: "grid", minWidth: "0" }),
+  deviceStatus: css.class({
+    color: "fgMuted",
+    fontSize: "xs",
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
@@ -102,6 +113,20 @@ const isBusy = (phase: HandoffState["phase"]): boolean =>
 const visibleOffersOf = (state: HandoffState): HandoffState["offers"] =>
   state.offers.filter((offer) => !state.dismissedOfferIds.includes(offer.offerId));
 
+type ConnectedPlayer = HandoffState["players"][number];
+
+const playersWithoutOfferOf = (state: HandoffState): HandoffState["players"] => {
+  const offering = new Set(visibleOffersOf(state).map((offer) => offer.sourcePlayerId));
+  return state.players.filter((connected) => !offering.has(connected.playerId));
+};
+
+const playerStatusOf = (connected: ConnectedPlayer): string => {
+  if (connected.trackTitle === null) return t("player.devicesConnected");
+  return connected.playing
+    ? t("player.devicesPlaying", { title: connected.trackTitle })
+    : t("player.devicesPaused", { title: connected.trackTitle });
+};
+
 export interface HandoffController {
   readonly state: () => HandoffState;
   readonly changes: () => Stream.Stream<HandoffState>;
@@ -109,6 +134,8 @@ export interface HandoffController {
   readonly publishOffer: () => Promise<void>;
   readonly claimOffer: (offer: HandoffState["offers"][number]) => Promise<void>;
   readonly sendRemoteCommand: (action: "play" | "pause" | "next" | "previous") => Promise<void>;
+  readonly takeOverFrom: (playerId: string) => Promise<void>;
+  readonly sendToPlayer: (playerId: string) => Promise<void>;
   readonly exitRemoteMode: () => void;
   readonly dismissOffer: (offerId: string) => void;
 }
@@ -117,7 +144,7 @@ const defaultController: HandoffController = {
   state: () => handoff.state(),
   changes: () => handoff.changes(),
   refreshOffers: async () => {
-    await refreshOffers();
+    await Promise.all([refreshOffers(), refreshPlayers()]);
   },
   publishOffer: async () => {
     await publishOffer();
@@ -128,6 +155,8 @@ const defaultController: HandoffController = {
   sendRemoteCommand: async (action) => {
     await sendRemoteCommand(action);
   },
+  takeOverFrom,
+  sendToPlayer,
   exitRemoteMode,
   dismissOffer,
 };
@@ -180,6 +209,65 @@ export const HandoffPanel = component((props: HandoffPanelProps) =>
         ),
       );
 
+    const playerRow = (listed: ConnectedPlayer) => {
+      const connected = () =>
+        state().players.find((candidate) => candidate.playerId === listed.playerId) ?? listed;
+      return h.li(
+        { class: `handoff-row ${styles.row}` },
+        h.div(
+          { class: styles.device },
+          h.span({ class: `handoff-source ${styles.source}` }, listed.name),
+          h.span({ class: styles.deviceStatus }, () => playerStatusOf(connected())),
+        ),
+        h.div({ class: styles.actions }, () => [
+          connected().trackTitle === null
+            ? null
+            : h.button(
+                {
+                  type: "button",
+                  class: `btn primary ${ui.btnPrimary} ${ui.btnSm}`,
+                  "aria-label": t("player.devicesTakeOverFrom", { device: listed.name }),
+                  disabled: () => isBusy(state().phase),
+                  onClick: () => {
+                    void run(Effect.promise(() => controller.takeOverFrom(listed.playerId)));
+                  },
+                },
+                t("player.devicesTakeOver"),
+              ),
+          read(props.canPublish) && state().phase !== "remote"
+            ? h.button(
+                {
+                  type: "button",
+                  class: `btn btn-secondary ${ui.btnSecondary} ${ui.btnSm}`,
+                  "aria-label": t("player.devicesSendTo", { device: listed.name }),
+                  disabled: () => isBusy(state().phase),
+                  onClick: () => {
+                    void run(Effect.promise(() => controller.sendToPlayer(listed.playerId)));
+                  },
+                },
+                t("player.devicesSend"),
+              )
+            : null,
+        ]),
+      );
+    };
+
+    const playerList = () =>
+      playersWithoutOfferOf(state()).length === 0
+        ? null
+        : h.div(
+            { class: `handoff-players ${styles.body}` },
+            h.p({ class: styles.sectionTitle }, t("player.devicesConnectedTitle")),
+            h.ul(
+              { class: `handoff-list ${styles.list}` },
+              For({
+                each: () => playersWithoutOfferOf(state()),
+                key: (connected) => connected.playerId,
+                children: playerRow,
+              }),
+            ),
+          );
+
     const remoteCard = () =>
       h.div(
         { class: `handoff-remote ${styles.remote}` },
@@ -222,6 +310,7 @@ export const HandoffPanel = component((props: HandoffPanelProps) =>
     const handoffBody = () => {
       const offers = visibleOffersOf(state());
       const phase = state().phase;
+      const isAlone = offers.length === 0 && state().players.length === 0;
       return h.div(
         { class: `handoff-body ${styles.body}` },
         offers.length === 0
@@ -247,10 +336,9 @@ export const HandoffPanel = component((props: HandoffPanelProps) =>
               h.button(
                 {
                   type: "button",
-                  class:
-                    offers.length === 0
-                      ? `btn primary ${ui.btnPrimary} ${ui.btnSm}`
-                      : `btn btn-secondary ${ui.btnSecondary} ${ui.btnSm}`,
+                  class: isAlone
+                    ? `btn primary ${ui.btnPrimary} ${ui.btnSm}`
+                    : `btn btn-secondary ${ui.btnSecondary} ${ui.btnSm}`,
                   disabled: () => isBusy(state().phase),
                   onClick: runPublish,
                 },
@@ -258,7 +346,7 @@ export const HandoffPanel = component((props: HandoffPanelProps) =>
               ),
             )
           : null,
-        phase === "offering"
+        phase === "offering" && state().players.length === 0
           ? h.p({ class: `handoff-hint ${styles.muted}` }, t("player.devicesPublishingHint"))
           : null,
         phase === "claiming"
@@ -267,10 +355,10 @@ export const HandoffPanel = component((props: HandoffPanelProps) =>
               t("player.devicesClaiming"),
             )
           : null,
-        offers.length === 0 && phase !== "offering"
+        isAlone && phase !== "offering"
           ? h.p({ class: `player-panel-empty ${panelStyles.empty}` }, t("player.devicesEmpty"))
           : null,
-        offers.length === 0 && phase !== "offering"
+        isAlone && phase !== "offering"
           ? h.p({ class: `handoff-howto ${styles.muted}` }, t("player.devicesHowTo"))
           : null,
         h.button(
@@ -306,7 +394,9 @@ export const HandoffPanel = component((props: HandoffPanelProps) =>
           ? null
           : h.p({ class: `handoff-error ${styles.error}`, role: "alert" }, errorTextOf(error));
       },
-      () => (state().phase === "remote" ? remoteCard() : handoffBody()),
+      () => (state().phase === "remote" ? remoteCard() : null),
+      playerList,
+      () => (state().phase === "remote" ? null : handoffBody()),
     );
   }),
 );

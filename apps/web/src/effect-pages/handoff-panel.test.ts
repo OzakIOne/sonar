@@ -5,7 +5,7 @@ import { Scene, role, text } from "sigil/test";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { HandoffState } from "../lib/handoff.ts";
 import { makeState } from "../lib/state.ts";
-import { deviceNameOf } from "../lib/handoff.ts";
+import { deviceNameOf } from "../lib/handoff-registration.ts";
 import { HandoffPanel, HandoffPrompt, type HandoffController } from "./handoff-panel.ts";
 
 const makeBaseState = (overrides: Partial<HandoffState> = {}): HandoffState => ({
@@ -15,6 +15,7 @@ const makeBaseState = (overrides: Partial<HandoffState> = {}): HandoffState => (
   phase: "idle",
   activeOffer: null,
   offers: [],
+  players: [],
   remoteOfferId: null,
   remoteDestinationName: null,
   lastNotice: null,
@@ -30,6 +31,8 @@ const claimOfferMock = vi.fn(async (_offer: HandoffState["offers"][number]) => u
 const sendRemoteCommandMock = vi.fn(
   async (_action: "play" | "pause" | "next" | "previous") => undefined,
 );
+const takeOverFromMock = vi.fn(async (_playerId: string) => undefined);
+const sendToPlayerMock = vi.fn(async (_playerId: string) => undefined);
 const exitRemoteModeMock = vi.fn(() => undefined);
 
 const testController: HandoffController = {
@@ -39,6 +42,8 @@ const testController: HandoffController = {
   publishOffer: () => publishOfferMock(),
   claimOffer: (offer) => claimOfferMock(offer),
   sendRemoteCommand: (action) => sendRemoteCommandMock(action),
+  takeOverFrom: (playerId) => takeOverFromMock(playerId),
+  sendToPlayer: (playerId) => sendToPlayerMock(playerId),
   exitRemoteMode: () => exitRemoteModeMock(),
   dismissOffer: (offerId) => {
     handoffMockState.set({
@@ -72,6 +77,8 @@ beforeEach(() => {
   publishOfferMock.mockClear();
   claimOfferMock.mockClear();
   sendRemoteCommandMock.mockClear();
+  takeOverFromMock.mockClear();
+  sendToPlayerMock.mockClear();
   exitRemoteModeMock.mockClear();
 });
 
@@ -156,7 +163,7 @@ test("handoff panel: publish offer dispatches action and phase transitions updat
       );
       yield* scene
         .expect(role("status"))
-        .toHaveText("Personne n'a repris la lecture à temps. Réessaie.");
+        .toHaveText("Le transfert n'a pas abouti à temps. Réessaie.");
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });
@@ -232,6 +239,41 @@ test("handoff panel: remote mode renders controls, dispatches playback actions, 
         }),
       );
       yield* scene.expect(text("La musique joue sur Sonar")).toBeVisible;
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
+  );
+});
+
+test("handoff panel: connected devices of the account can be listened to here or sent the music", async () => {
+  const phone = { playerId: "phone", name: "iPhone · Safari", trackTitle: "Dael", playing: true };
+  const laptop = { playerId: "laptop", name: "Mac · Chrome", trackTitle: null, playing: false };
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      handoffMockState.set(makeBaseState({ players: [phone, laptop] }));
+      const scene = yield* Scene.make(
+        HandoffPanel({ canPublish: true, controller: testController }),
+      );
+
+      yield* scene.expect(text("Joue Dael")).toBeVisible;
+      yield* scene.expect(text("Connecté")).toBeVisible;
+      yield* scene.expect(role("button", { name: "Écouter ici ce que joue Mac · Chrome" }))
+        .toBeAbsent;
+      yield* scene.click(role("button", { name: "Écouter ici ce que joue iPhone · Safari" }));
+      expect(takeOverFromMock).toHaveBeenCalledWith("phone");
+      yield* scene.click(role("button", { name: "Envoyer la lecture vers Mac · Chrome" }));
+      expect(sendToPlayerMock).toHaveBeenCalledWith("laptop");
+
+      yield* scene.run(
+        Effect.sync(() => {
+          handoffMockState.set(
+            makeBaseState({ players: [{ ...phone, playing: false }], phase: "remote" }),
+          );
+        }),
+      );
+      yield* scene.expect(text("En pause : Dael")).toBeVisible;
+      yield* scene.expect(role("button", { name: "Écouter ici ce que joue iPhone · Safari" }))
+        .toBeEnabled;
+      yield* scene.expect(role("button", { name: "Envoyer la lecture vers iPhone · Safari" }))
+        .toBeAbsent;
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });

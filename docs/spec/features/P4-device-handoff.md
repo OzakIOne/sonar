@@ -36,6 +36,15 @@ La destination prépare la piste à la position confirmée avant de la jouer. Si
 
 Le [ticket S8-001](../../tickets/S8-001-handoff-contract.md) définit le contrat et les cas de conformité de la première tranche serveur. Le flux de présence de P4 suit cette tranche. Le prototype peut interroger l'état à intervalle borné tant qu'une demande est en cours.
 
+## Appareils connectés et transfert direct
+
+Cette tranche suit l'[ADR-0033](../../adr/0033-presence-et-transfert-direct.md) et le ticket [S26-001](../../tickets/S26-001-transfert-direct.md). Le panneau **Appareils** liste les autres appareils connectés au compte, avec leur titre en cours, quel que soit leur réseau.
+
+- **Écouter ici** reprend ce que joue l'appareil choisi : il s'arrête, confirme sa position, puis la lecture démarre ici. L'action existe aussi en mode télécommande, pour récupérer la lecture.
+- **Envoyer** passe la lecture en cours à l'appareil choisi, qui l'accepte seul. Si cet appareil ne répond pas en 15 secondes, la lecture continue ici.
+- L'envoi sans destinataire et son **Écouter ici** en deux gestes restent disponibles.
+- La file transmise compte 200 pistes au plus. Au-delà, elle est réduite à une fenêtre autour de la piste en cours.
+
 ## Vérification attendue
 
 - Conformité HTTP partagée : isolation par compte, conflit concurrent, refus du contrôle périmé, expiration, égalité du contrat servi. Exécuter sur Effect ; ne pas déclarer Go conforme sans exécution contre le fork réel.

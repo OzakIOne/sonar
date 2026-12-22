@@ -1,6 +1,7 @@
 import type { Track } from "@sonar/api-client";
 import { SonarApiError } from "@sonar/api-client";
 import type {
+  OnlinePlaybackPlayer as OnlinePlaybackPlayerSchema,
   PlaybackGranted as PlaybackGrantedSchema,
   PlaybackOffered as PlaybackOfferedSchema,
   PlaybackRemoteAction as PlaybackRemoteActionSchema,
@@ -8,7 +9,6 @@ import type {
 import { Effect } from "effect";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { api } from "./client.ts";
 import {
@@ -23,6 +23,17 @@ import {
   type HandoffMachinePhase,
   type HandoffWorkflowSnapshot,
 } from "./handoff-machine.ts";
+import { decodeOfferUpdated, decodeRemoteCommand, type OfferUpdated } from "./handoff-events.ts";
+import { reportPresenceWhileConnected } from "./handoff-presence.ts";
+import {
+  defaultPlayerName,
+  forgetRegistration,
+  holdRegistration,
+  readStoredRegistration,
+  storeRegistration,
+} from "./handoff-registration.ts";
+import { fitSnapshot } from "./handoff-snapshot.ts";
+import { requestTransfer } from "./handoff-transfer.ts";
 import { startBrowserMachine } from "./machine-runtime.ts";
 import {
   applyHandoffSnapshot,
@@ -36,6 +47,7 @@ import {
 } from "./player.ts";
 import { consumeSseStream, type SseFrame } from "./sse.ts";
 
+type OnlinePlaybackPlayer = typeof OnlinePlaybackPlayerSchema.Type;
 type PlaybackGranted = typeof PlaybackGrantedSchema.Type;
 type PlaybackOffered = typeof PlaybackOfferedSchema.Type;
 type PlaybackRemoteAction = typeof PlaybackRemoteActionSchema.Type;
@@ -49,36 +61,13 @@ export interface HandoffState {
   readonly phase: HandoffPhase;
   readonly activeOffer: PlaybackOffered | null;
   readonly offers: ReadonlyArray<PlaybackOffered>;
+  readonly players: ReadonlyArray<OnlinePlaybackPlayer>;
   readonly remoteOfferId: string | null;
   readonly remoteDestinationName: string | null;
   readonly lastNotice: string | null;
   readonly error: string | null;
   readonly dismissedOfferIds: ReadonlyArray<string>;
 }
-
-const platformOf = (userAgent: string): string => {
-  if (/iPhone/.test(userAgent)) return "iPhone";
-  if (/iPad/.test(userAgent)) return "iPad";
-  if (/Android/.test(userAgent)) return /Mobile/.test(userAgent) ? "Android" : "Tablette Android";
-  if (/Macintosh|Mac OS X/.test(userAgent)) return "Mac";
-  if (/Windows/.test(userAgent)) return "Windows";
-  if (/Linux/.test(userAgent)) return "Linux";
-  return "Web";
-};
-
-const browserOf = (userAgent: string): string => {
-  if (/Edg\//.test(userAgent)) return "Edge";
-  if (/Firefox\/|FxiOS\//.test(userAgent)) return "Firefox";
-  if (/Chrome\/|CriOS\//.test(userAgent)) return "Chrome";
-  if (/Safari\//.test(userAgent)) return "Safari";
-  return "Sonar";
-};
-
-export const deviceNameOf = (userAgent: string): string =>
-  `${platformOf(userAgent)} · ${browserOf(userAgent)}`;
-
-const defaultPlayerName = (): string =>
-  typeof navigator === "undefined" ? "Sonar Web" : deviceNameOf(navigator.userAgent);
 
 const initialState = (): HandoffState => ({
   registered: false,
@@ -87,6 +76,7 @@ const initialState = (): HandoffState => ({
   phase: "idle",
   activeOffer: null,
   offers: [],
+  players: [],
   remoteOfferId: null,
   remoteDestinationName: null,
   lastNotice: null,
@@ -113,6 +103,8 @@ interface HandoffSessionData {
   } | null;
   readonly appliedGrants: Set<string>;
   recovered: boolean;
+  playersRequest: number;
+  offersExpiry: ReturnType<typeof setTimeout> | undefined;
 }
 
 const sessionData: HandoffSessionData = {
@@ -121,56 +113,9 @@ const sessionData: HandoffSessionData = {
   capturedForRequest: null,
   appliedGrants: new Set<string>(),
   recovered: false,
+  playersRequest: 0,
+  offersExpiry: undefined,
 };
-
-const REGISTRATION_KEY = "sonar.handoff.player";
-
-const StoredRegistration = Schema.fromJsonString(
-  Schema.Struct({ proof: Schema.String, playerId: Schema.String, name: Schema.String }),
-);
-const decodeStoredRegistration = Schema.decodeUnknownOption(StoredRegistration);
-
-const tabStorage = (): Storage | null => {
-  try {
-    return typeof sessionStorage === "undefined" ? null : sessionStorage;
-  } catch {
-    return null;
-  }
-};
-
-const readStoredRegistration = () => {
-  const raw = tabStorage()?.getItem(REGISTRATION_KEY) ?? null;
-  if (raw === null) return null;
-  const decoded = decodeStoredRegistration(raw);
-  return decoded._tag === "Some" ? decoded.value : null;
-};
-
-const storeRegistration = (registration: {
-  readonly proof: string;
-  readonly playerId: string;
-  readonly name: string;
-}): void => {
-  tabStorage()?.setItem(REGISTRATION_KEY, JSON.stringify(registration));
-};
-
-const forgetRegistration = (): void => {
-  tabStorage()?.removeItem(REGISTRATION_KEY);
-};
-
-const OfferUpdatedEvent = Schema.Struct({
-  type: Schema.Literal("offer.updated"),
-  offerId: Schema.String,
-  state: Schema.Literals(["offered", "pending", "granted", "expired"]),
-  sourcePlayerId: Schema.String,
-  destinationPlayerId: Schema.optional(Schema.String),
-});
-
-const RemoteCommandEvent = Schema.Struct({
-  type: Schema.Literal("remote.command"),
-  offerId: Schema.String,
-  action: Schema.Literals(["play", "pause", "next", "previous", "seek"]),
-  positionMs: Schema.optional(Schema.Number),
-});
 
 const offerExpiryMsOf = (offer: PlaybackOffered): number => {
   const parsed = Date.parse(offer.expiresAt);
@@ -201,9 +146,8 @@ const executeRemoteCommand = (action: PlaybackRemoteAction, positionMs?: number)
 };
 
 const applyGrantedOnce = async (granted: PlaybackGranted): Promise<void> => {
-  const key = `${granted.offerId}:${granted.controlVersion}`;
-  if (sessionData.appliedGrants.has(key)) return;
-  sessionData.appliedGrants.add(key);
+  if (sessionData.appliedGrants.has(granted.offerId)) return;
+  sessionData.appliedGrants.add(granted.offerId);
   const uniqueIds = [...new Set(granted.snapshot.trackIds)];
   const resolved = new Map<string, Track>();
   await Promise.all(
@@ -244,6 +188,17 @@ const applyGrantedOnce = async (granted: PlaybackGranted): Promise<void> => {
   );
 };
 
+const captureStoppedPlayback = (): HandoffPlaybackSnapshot | null => {
+  const stopped = stopForHandoff();
+  return stopped === null ? null : fitSnapshot(stopped);
+};
+
+const resumeCapturedPlayback = (): void => {
+  const captured = sessionData.capturedForRequest;
+  sessionData.capturedForRequest = null;
+  if (captured?.snapshot.wasPlaying === true && !player.playing()) togglePlay();
+};
+
 const checkSourceOffer = async (offerId: string): Promise<void> => {
   const currentProof = sessionData.proof;
   if (currentProof === null || phaseOfWorkflow(workflowHost.state()) === "confirming") return;
@@ -251,7 +206,7 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
     const status = await api.library.playback.getOffer(currentProof, offerId);
     if (status.state === "offered") return;
     if (status.state === "expired") {
-      sessionData.capturedForRequest = null;
+      resumeCapturedPlayback();
       dispatchPhase(
         () => workflowHost.send.OfferExpired(),
         () => ({
@@ -289,7 +244,7 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
     const snapshot =
       sessionData.capturedForRequest?.key === requestKey
         ? sessionData.capturedForRequest.snapshot
-        : stopForHandoff();
+        : captureStoppedPlayback();
     if (snapshot === null) {
       dispatchPhase(
         () => workflowHost.send.ConfirmFailedTerminal(),
@@ -334,9 +289,8 @@ const checkSourceOffer = async (offerId: string): Promise<void> => {
     const terminal =
       err instanceof SonarApiError &&
       (err.status === 404 || err.status === 409 || err.status === 422);
-    if (terminal) {
-      sessionData.capturedForRequest = null;
-    }
+    if (terminal && err.code === "handoff_conflict") sessionData.capturedForRequest = null;
+    if (terminal) resumeCapturedPlayback();
     const message = err instanceof Error ? err.message : "handoff_failed";
     const sendFail = terminal
       ? () => workflowHost.send.ConfirmFailedTerminal()
@@ -381,27 +335,70 @@ const checkDestinationClaim = async (offerId: string): Promise<void> => {
 const handleSseFrame = (frame: SseFrame): void => {
   try {
     if (frame.event === "offer.updated") {
-      const parsed = Schema.decodeUnknownSync(Schema.fromJsonString(OfferUpdatedEvent))(frame.data);
+      const parsed = decodeOfferUpdated(frame.data);
       const state = read();
       const claimingOfferId = claimingOfferIdOfWorkflow(workflowHost.state());
+      if (parsed.state === "offered" && parsed.destinationPlayerId !== undefined) {
+        if (parsed.destinationPlayerId === state.playerId) void acceptTransfer(parsed.offerId);
+        return;
+      }
       if (
         parsed.state === "pending" &&
         state.activeOffer !== null &&
         state.activeOffer.offerId === parsed.offerId
       ) {
         void checkSourceOffer(parsed.offerId);
+      } else if (parsed.state === "pending" && parsed.sourcePlayerId === state.playerId) {
+        yieldPlaybackTo(parsed.offerId);
       } else if (parsed.state === "granted" && claimingOfferId === parsed.offerId) {
         void checkDestinationClaim(parsed.offerId);
+      } else {
+        adoptClaim(parsed);
       }
       void refreshOffers();
+    } else if (frame.event === "players.updated") {
+      void refreshPlayers();
+      void refreshOffers();
     } else if (frame.event === "remote.command") {
-      const parsed = Schema.decodeUnknownSync(Schema.fromJsonString(RemoteCommandEvent))(
-        frame.data,
-      );
+      const parsed = decodeRemoteCommand(frame.data);
       executeRemoteCommand(parsed.action, parsed.positionMs);
     }
   } catch {
     // Ignore malformed SSE frames
+  }
+};
+
+const adoptClaim = (event: OfferUpdated): void => {
+  const awaited = event.state === "pending" || event.state === "granted";
+  if (!awaited || event.destinationPlayerId !== read().playerId) return;
+  if (sessionData.appliedGrants.has(event.offerId)) return;
+  exitRemoteMode();
+  dispatchPhase(
+    () => workflowHost.send.ClaimStarted({ offerId: event.offerId }),
+    () => ({ error: null, lastNotice: null }),
+  );
+  if (event.state === "granted") void checkDestinationClaim(event.offerId);
+};
+
+const TRANSFER_EXPIRY_MS = 15_000;
+
+const yieldPlaybackTo = (offerId: string): void => {
+  const accepted = dispatchPhase(() =>
+    workflowHost.send.OfferPublished({ offerId, expiresAfterMs: TRANSFER_EXPIRY_MS }),
+  );
+  if (accepted) void checkSourceOffer(offerId);
+};
+
+const acceptTransfer = async (offerId: string): Promise<void> => {
+  const currentProof = sessionData.proof;
+  if (currentProof === null) return;
+  try {
+    const offer = await api.library.playback.getOffer(currentProof, offerId);
+    if (offer.state !== "offered") return;
+    exitRemoteMode();
+    await claimOffer(offer);
+  } catch {
+    // The reserved offer expires by itself and the source keeps playing
   }
 };
 
@@ -417,11 +414,22 @@ const runSseSession = (proof: string): Effect.Effect<void, HandoffStreamError> =
         if (fatal) recoverStaleRegistration(proof);
         throw new HandoffStreamError({ fatal });
       }
-      await consumeSseStream({ body: response.body, signal, onFrame: handleSseFrame });
+      return response.body;
     },
     catch: (error) =>
       error instanceof HandoffStreamError ? error : new HandoffStreamError({ fatal: false }),
-  });
+  }).pipe(
+    Effect.tap(() => Effect.sync(() => void refreshPlayers())),
+    Effect.flatMap((body) =>
+      Effect.raceFirst(
+        Effect.tryPromise({
+          try: (signal) => consumeSseStream({ body, signal, onFrame: handleSseFrame }),
+          catch: () => new HandoffStreamError({ fatal: false }),
+        }),
+        reportPresenceWhileConnected(proof).pipe(Effect.andThen(Effect.never)),
+      ),
+    ),
+  );
 };
 
 const recoverStaleRegistration = (staleProof: string): void => {
@@ -485,8 +493,15 @@ const dispatchPhase = (
 export const ensureRegistered = async (preferredName?: string): Promise<string | null> => {
   if (sessionData.proof !== null) return sessionData.proof;
   if (sessionData.registerPromise !== null) return sessionData.registerPromise;
+  sessionData.registerPromise = restoreOrRegister(preferredName).finally(() => {
+    sessionData.registerPromise = null;
+  });
+  return sessionData.registerPromise;
+};
+
+const restoreOrRegister = async (preferredName?: string): Promise<string | null> => {
   const stored = readStoredRegistration();
-  if (stored !== null && !sessionData.recovered) {
+  if (stored !== null && !sessionData.recovered && (await holdRegistration(stored.playerId))) {
     sessionData.proof = stored.proof;
     write((state) => ({
       ...state,
@@ -499,10 +514,11 @@ export const ensureRegistered = async (preferredName?: string): Promise<string |
     return stored.proof;
   }
   const chosenName = (preferredName ?? read().playerName).trim() || defaultPlayerName();
-  sessionData.registerPromise = api.library.playback
+  return api.library.playback
     .registerPlayer({ name: chosenName })
     .then((registration) => {
       sessionData.proof = registration.proof;
+      void holdRegistration(registration.playerId);
       storeRegistration({
         proof: registration.proof,
         playerId: registration.playerId,
@@ -524,11 +540,16 @@ export const ensureRegistered = async (preferredName?: string): Promise<string |
         error: err instanceof Error ? err.message : "register_failed",
       }));
       return null;
-    })
-    .finally(() => {
-      sessionData.registerPromise = null;
     });
-  return sessionData.registerPromise;
+};
+
+const scheduleOffersRefresh = (offers: ReadonlyArray<PlaybackOffered>): void => {
+  clearTimeout(sessionData.offersExpiry);
+  if (offers.length === 0) return;
+  sessionData.offersExpiry = setTimeout(
+    () => void refreshOffers(),
+    Math.min(...offers.map(offerExpiryMsOf)),
+  );
 };
 
 export const refreshOffers = async (): Promise<void> => {
@@ -536,6 +557,8 @@ export const refreshOffers = async (): Promise<void> => {
   if (currentProof === null) return;
   try {
     const list = await api.library.playback.listOffers(currentProof);
+    if (sessionData.proof !== currentProof) return;
+    scheduleOffersRefresh(list.items);
     write((state) => ({ ...state, offers: list.items, error: null }));
   } catch (err) {
     if (err instanceof SonarApiError && (err.status === 401 || err.status === 403)) {
@@ -546,6 +569,82 @@ export const refreshOffers = async (): Promise<void> => {
       ...state,
       error: err instanceof Error ? err.message : "list_failed",
     }));
+  }
+};
+
+export const refreshPlayers = async (): Promise<void> => {
+  const currentProof = await ensureRegistered();
+  if (currentProof === null) return;
+  sessionData.playersRequest += 1;
+  const request = sessionData.playersRequest;
+  const players = await api.library.playback.listPlayers(currentProof).then(
+    (list) => list.items,
+    () => [],
+  );
+  if (sessionData.proof !== currentProof || sessionData.playersRequest !== request) return;
+  write((state) => ({ ...state, players }));
+};
+
+const canStartTransfer = (): boolean => {
+  const phase = phaseOfWorkflow(workflowHost.state());
+  return phase === "idle" || phase === "remote";
+};
+
+const failTransfer = (message: string): void => {
+  write((state) => ({ ...state, error: message }));
+  void refreshPlayers();
+};
+
+export const takeOverFrom = async (sourcePlayerId: string): Promise<void> => {
+  const currentProof = await ensureRegistered();
+  const destinationPlayerId = read().playerId;
+  if (currentProof === null || destinationPlayerId === null || !canStartTransfer()) return;
+  try {
+    const transfer = await requestTransfer({
+      proof: currentProof,
+      body: { sourcePlayerId, destinationPlayerId },
+    });
+    exitRemoteMode();
+    dispatchPhase(
+      () => workflowHost.send.ClaimStarted({ offerId: transfer.offerId }),
+      () => ({ error: null, lastNotice: null }),
+    );
+    await checkDestinationClaim(transfer.offerId);
+  } catch (error) {
+    failTransfer(error instanceof Error ? error.message : "transfer_failed");
+  }
+};
+
+export const sendToPlayer = async (destinationPlayerId: string): Promise<void> => {
+  if (player.current() === null) {
+    write((state) => ({ ...state, error: "empty_queue" }));
+    return;
+  }
+  const currentProof = await ensureRegistered();
+  const sourcePlayerId = read().playerId;
+  if (currentProof === null || sourcePlayerId === null || !canStartTransfer()) return;
+  try {
+    const transfer = await requestTransfer({
+      proof: currentProof,
+      body: { sourcePlayerId, destinationPlayerId },
+    });
+    if (transfer.state !== "offered") return;
+    dispatchPhase(
+      () =>
+        workflowHost.send.OfferPublished({
+          offerId: transfer.offerId,
+          expiresAfterMs: offerExpiryMsOf(transfer),
+        }),
+      () => ({
+        activeOffer: transfer,
+        remoteOfferId: null,
+        remoteDestinationName: null,
+        lastNotice: null,
+        error: null,
+      }),
+    );
+  } catch (error) {
+    failTransfer(error instanceof Error ? error.message : "transfer_failed");
   }
 };
 
@@ -676,6 +775,7 @@ export const resetHandoff = (): void => {
   sessionData.registerPromise = null;
   sessionData.capturedForRequest = null;
   sessionData.appliedGrants.clear();
+  clearTimeout(sessionData.offersExpiry);
   handoffRegistry.set(handoffAtom, initialState());
 };
 
@@ -684,6 +784,9 @@ export const handoff = {
   changes: (): Stream.Stream<HandoffState> => AtomRegistry.toStream(handoffRegistry, handoffAtom),
   ensureRegistered,
   refreshOffers,
+  refreshPlayers,
+  takeOverFrom,
+  sendToPlayer,
   publishOffer,
   claimOffer,
   sendRemoteCommand,

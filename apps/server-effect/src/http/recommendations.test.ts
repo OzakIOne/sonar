@@ -408,6 +408,50 @@ describe("recommendations", () => {
     }
   });
 
+  test("spends the identity budget on recordings it has not described yet", async () => {
+    const unknown = [1, 2, 3, 4].map((index) => `33333333-0000-7000-8000-00000000000${index}`);
+    const fake = await startFake((path) => {
+      if (path === "/1/validate-token") return { status: 200, body: validToken };
+      if (path.startsWith("/1/cf/")) {
+        return {
+          status: 200,
+          body: collaborativeAnswer([
+            ...unknown.map((recordingMbid, index) => ({ recordingMbid, score: 0.9 - index / 10 })),
+            { recordingMbid: RECORDING_IDENTITY, score: 0.1 },
+          ]),
+        };
+      }
+      if (path === `/recording/${RECORDING_IDENTITY}`) {
+        return { status: 200, body: identityAnswer("Aurore", "QB9") };
+      }
+      if (path === "/similar-recordings/json") return { status: 200, body: [] };
+      return undefined;
+    });
+    const lookups = () => fake.requests.filter((entry) => entry.path.startsWith("/recording/"));
+    try {
+      app = await createApp(upstreamFor(fake));
+      await linkListenBrainz(app, "lb-token");
+
+      expect(await readJson(await recommendations(app))).toEqual({
+        state: "empty",
+        reason: "no_local_match",
+      });
+      expect(lookups()).toHaveLength(3);
+
+      const second = await readJson(await recommendations(app));
+      expect(second["state"]).toBe("ready");
+      expect(
+        (second["items"] as ReadonlyArray<Record<string, unknown>>).map((item) => item["id"]),
+      ).toEqual([TRACK_IDENTITY]);
+      expect(lookups()).toHaveLength(5);
+
+      await recommendations(app);
+      expect(lookups()).toHaveLength(5);
+    } finally {
+      fake.server.close();
+    }
+  });
+
   test("honours the limit and rejects an invalid one", async () => {
     const fake = await startFake((path) => {
       if (path === "/1/validate-token") return { status: 200, body: validToken };

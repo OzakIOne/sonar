@@ -20,6 +20,7 @@ const SEED_COUNT = 3;
 const IDENTITY_LOOKUPS = 3;
 const IDENTITY_CACHE_MS = 24 * 60 * 60 * 1000;
 const IDENTITY_CACHE_CAPACITY = 500;
+const IDENTITY_DEADLINE_MS = 15_000;
 const RECENT_DAYS = 28;
 const CF_COUNT_PER_TRACK = 4;
 const CF_COUNT_MAX = 200;
@@ -67,7 +68,7 @@ interface SourceOutcome {
 }
 
 interface CachedIdentity {
-  readonly identity: RecordingIdentity;
+  readonly identity: Option.Option<RecordingIdentity>;
   readonly storedAt: number;
 }
 
@@ -111,7 +112,7 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
 
       const remember = (input: {
         readonly mbid: string;
-        readonly identity: RecordingIdentity;
+        readonly identity: Option.Option<RecordingIdentity>;
         readonly now: number;
       }) =>
         Ref.update(identities, (current) => {
@@ -122,25 +123,49 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
           return new Map(oldestFirst.slice(oldestFirst.length - IDENTITY_CACHE_CAPACITY));
         });
 
-      const describe = (mbid: string) =>
-        Effect.gen(function* () {
-          const now = yield* Clock.currentTimeMillis;
-          const cached = (yield* Ref.get(identities)).get(mbid);
-          if (cached !== undefined && now - cached.storedAt < IDENTITY_CACHE_MS) {
-            return Option.some(cached.identity);
-          }
-          const result = yield* Effect.result(
-            recordingIdentity({
-              apiUrl: config.musicbrainzApiUrl,
-              userAgent,
-              throttle: limiter.throttle,
-              recordingMbid: mbid,
+      const describe = Effect.fn("Recommendation.describe")(function* (input: {
+        readonly mbids: ReadonlyArray<string>;
+        readonly deadline: number;
+      }) {
+        const cache = yield* Ref.get(identities);
+        const now = yield* Clock.currentTimeMillis;
+        const fresh = (mbid: string) => {
+          const cached = cache.get(mbid);
+          return cached !== undefined && now - cached.storedAt < IDENTITY_CACHE_MS
+            ? cached
+            : undefined;
+        };
+        const described = new Map<string, RecordingIdentity>();
+        for (const mbid of input.mbids) {
+          const identity = fresh(mbid)?.identity;
+          if (identity !== undefined && Option.isSome(identity))
+            described.set(mbid, identity.value);
+        }
+        const lookups = yield* Effect.forEach(
+          input.mbids.filter((mbid) => fresh(mbid) === undefined).slice(0, IDENTITY_LOOKUPS),
+          (mbid) =>
+            Effect.gen(function* () {
+              const startedAt = yield* Clock.currentTimeMillis;
+              if (startedAt >= input.deadline) return Option.none();
+              const result = yield* Effect.result(
+                recordingIdentity({
+                  apiUrl: config.musicbrainzApiUrl,
+                  userAgent,
+                  throttle: limiter.throttle,
+                  recordingMbid: mbid,
+                }),
+              );
+              if (result._tag === "Failure") return Option.none();
+              yield* remember({ mbid, identity: result.success, now: startedAt });
+              return Option.map(result.success, (identity) => ({ mbid, identity }));
             }),
-          );
-          if (result._tag === "Failure" || Option.isNone(result.success)) return Option.none();
-          yield* remember({ mbid, identity: result.success.value, now });
-          return result.success;
-        });
+          { concurrency: 1 },
+        );
+        for (const lookup of lookups) {
+          if (Option.isSome(lookup)) described.set(lookup.value.mbid, lookup.value.identity);
+        }
+        return described;
+      });
 
       const accountName = (input: { readonly userId: string; readonly token: string }) =>
         Effect.gen(function* () {
@@ -171,7 +196,7 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
         readonly token: string | null;
         readonly storedName: string | null;
       }) {
-        const collaborative: SourceOutcome = yield* Effect.gen(function* () {
+        const collaborativeSource = Effect.gen(function* () {
           if (input.token === null) return sourceSkipped();
           const named = yield* Effect.result(
             input.storedName === null
@@ -207,7 +232,7 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
         });
 
         const seeds = yield* library.similaritySeeds({ userId: input.userId, limit: SEED_COUNT });
-        const similar = yield* Effect.forEach(
+        const similarSource = Effect.forEach(
           seeds,
           (seed) =>
             Effect.result(
@@ -217,8 +242,11 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
                 recordingMbid: seed.recordingMbid,
               }),
             ).pipe(Effect.map((page) => ({ seed, page }))),
-          { concurrency: 1 },
+          { concurrency: SEED_COUNT },
         );
+        const [collaborative, similar] = yield* Effect.all([collaborativeSource, similarSource], {
+          concurrency: "unbounded",
+        });
 
         const candidates: Array<Candidate> = [...collaborative.candidates];
         const sources = new Set<RecommendationBasis>();
@@ -241,12 +269,13 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
           }
         }
 
-        return { candidates, answered: distinct([...sources]), attempted, failed };
+        return { candidates, answered: [...sources], attempted, failed };
       });
 
       const match = Effect.fn("Recommendation.match")(function* (input: {
         readonly userId: string;
         readonly candidates: ReadonlyArray<Candidate>;
+        readonly startedAt: number;
       }) {
         const mbids = distinct(
           input.candidates.flatMap((candidate) =>
@@ -257,27 +286,25 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
         const unmatched = input.candidates.filter(
           (candidate) => candidate.recordingMbid === null || !byMbid.has(candidate.recordingMbid),
         );
-        const unknown = unmatched
-          .filter(
-            (candidate): candidate is Candidate & { readonly recordingMbid: string } =>
-              candidate.identity === null && candidate.recordingMbid !== null,
-          )
-          .slice(0, IDENTITY_LOOKUPS);
-        const looked = yield* Effect.forEach(
-          unknown,
-          (candidate) =>
-            describe(candidate.recordingMbid).pipe(
-              Effect.map((identity) => ({ candidate, identity })),
+        const identities = yield* describe({
+          mbids: distinct(
+            unmatched.flatMap((candidate) =>
+              candidate.identity === null && candidate.recordingMbid !== null
+                ? [candidate.recordingMbid]
+                : [],
             ),
-          { concurrency: 1 },
-        );
+          ),
+          deadline: input.startedAt + IDENTITY_DEADLINE_MS,
+        });
 
         const described = new Map<Candidate, RecordingIdentity>();
         for (const candidate of unmatched) {
-          if (candidate.identity !== null) described.set(candidate, candidate.identity);
-        }
-        for (const entry of looked) {
-          if (Option.isSome(entry.identity)) described.set(entry.candidate, entry.identity.value);
+          const identity =
+            candidate.identity ??
+            (candidate.recordingMbid === null
+              ? undefined
+              : identities.get(candidate.recordingMbid));
+          if (identity !== undefined) described.set(candidate, identity);
         }
         const pairs = [...described].flatMap(([, identity]) =>
           identity.artistNames.map((artist) => ({ title: identity.title, artist })),
@@ -331,6 +358,7 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
         readonly limit: number;
       }) {
         if (config.recommendationsOffline) return empty("disabled");
+        const startedAt = yield* Clock.currentTimeMillis;
         const settings = yield* scrobbles.readSettings(input.userId);
         const token =
           settings._tag === "Some" && settings.value.listenbrainzTokenEnc !== null
@@ -353,7 +381,11 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
           );
         }
         if (collected.candidates.length === 0) return empty("no_signal");
-        const items = yield* match({ userId: input.userId, candidates: collected.candidates });
+        const items = yield* match({
+          userId: input.userId,
+          candidates: collected.candidates,
+          startedAt,
+        });
         if (items.length > 0) {
           return {
             state: "ready",

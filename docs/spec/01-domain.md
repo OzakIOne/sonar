@@ -188,19 +188,21 @@ si mode = hybrid :
 
 ### Minuteur de sommeil (client web)
 
-- Un seul minuteur par lecteur : inactif, armé pour une échéance réelle ou armé pour la prochaine fin naturelle d'une piste. Armer un mode remplace l'autre ; annuler ne modifie pas la lecture.
-- À échéance, le lecteur se met en pause sans vider la file. En mode fin de piste, la pause précède tout enchaînement ou répétition. Un changement manuel de piste ou un déplacement dans la piste ne déclenche pas le minuteur à lui seul.
-- L'état armé survit au rechargement dans le même navigateur. Une échéance dépassée est consommée dès que le navigateur peut la traiter. Ni restauration ni expiration ne lancent la lecture. Aucun état de minuteur n'est envoyé au serveur.
+- Un seul minuteur par lecteur : inactif, armé pour une échéance ou pour la prochaine fin naturelle d'une piste. Armer un mode remplace l'autre ; annuler laisse la lecture intacte.
+- À échéance, le lecteur se met en pause sans vider la file ; en fin de piste, avant tout enchaînement ou répétition. Changer de piste ou s'y déplacer à la main ne le déclenche pas.
+- L'état armé survit au rechargement. Une échéance dépassée est consommée au plus tôt. Ni restauration ni expiration ne lancent la lecture. Rien ne part au serveur.
 
 ### Transfert d'écoute (P4)
 
-- Le transfert porte sur deux lecteurs du même compte. Le serveur attribue le contrôle au destinataire uniquement après réception de la confirmation d'arrêt du lecteur source pour la demande en cours.
-- À l'expiration sans confirmation, le destinataire reste silencieux. Une confirmation tardive ou liée à une ancienne version de contrôle n'attribue pas le contrôle.
-- L'instantané final contient la file, l'entrée jouée et la position capturée lors de l'arrêt. Les réglages du lecteur restent locaux. Voir la [spec P4](features/P4-device-handoff.md).
+- Entre deux lecteurs du même compte, le destinataire n'obtient le contrôle qu'après confirmation d'arrêt de la source pour la demande en cours.
+- Sans elle, il reste silencieux. Une confirmation tardive ou d'une ancienne version est sans effet.
+- L'instantané final porte la file, l'entrée jouée et la position. Les réglages du lecteur restent locaux. Voir la [spec P4](features/P4-device-handoff.md).
+- Un lecteur est connecté tant que son flux d'événements est ouvert, sur n'importe quel réseau. Sa présence et son titre, jamais persistés, ne sont visibles que du même compte.
+- Un transfert direct part de l'un des deux lecteurs connectés. La source ne s'arrête qu'après réponse de la destination.
 
 ### Salon privé et fusion de goûts (P5)
 
-- Un salon accueille deux comptes du même serveur après invitation et acceptation. Le serveur fixe l'ordre des pistes à venir. Les deux comptes peuvent modifier cette file par version ; seul l'hôte joue l'audio. Le salon n'étend pas les droits de P4.
+- Un salon accueille deux comptes du même serveur après invitation et acceptation. Le serveur fixe l'ordre des pistes à venir. Les deux comptes peuvent modifier cette file par version ; seul l'hôte joue l'audio. Les droits de P4 restent inchangés.
 - La fusion de goûts nécessite deux consentements séparés de l'adhésion au salon. Elle utilise les favoris disponibles, sans publier d'historique ou de favoris bruts. La révocation retire l'accès à un nouveau résultat. Voir la [spec P5](features/P5-social.md).
 
 ### Mix hebdomadaire (P6)

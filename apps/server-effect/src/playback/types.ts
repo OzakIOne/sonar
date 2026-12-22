@@ -96,7 +96,18 @@ export type PlaybackSseEvent =
       readonly offerId: string;
       readonly action: PlaybackRemoteAction;
       readonly positionMs?: number;
-    };
+    }
+  | { readonly type: "players.updated" };
+
+export interface PlaybackActivity {
+  readonly trackTitle: string | null;
+  readonly playing: boolean;
+}
+
+export interface OnlinePlaybackPlayer extends PlaybackActivity {
+  readonly playerId: string;
+  readonly name: string;
+}
 
 export const isoAt = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 

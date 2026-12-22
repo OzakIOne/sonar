@@ -27,7 +27,7 @@ import {
   type PlaybackSnapshot,
 } from "../playback/types.ts";
 
-const isPlayerSessionActive = (playerId: string, nowMs: number) =>
+export const isPlayerSessionActive = (playerId: string, nowMs: number) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<{ readonly expires_at: string }>`
@@ -122,6 +122,7 @@ export const listPlaybackOffers = (input: {
       JOIN sessions s ON s.id = p.session_id
       WHERE o.user_id = ${input.userId}
         AND o.state = 'offered'
+        AND o.destination_player_id IS NULL
         AND o.source_player_id != ${input.callerPlayerId}
       ORDER BY o.id DESC`;
     const active = rows.filter(
@@ -164,7 +165,23 @@ export const createPlaybackOffer = (input: {
               }),
             );
           }
-          return { created: false as const, offer: toOffered(active) };
+          if (active.destination_player_id === null) {
+            return { created: false as const, offer: toOffered(active) };
+          }
+          const reopened: PlaybackOfferRow = {
+            ...active,
+            destination_player_id: null,
+            destination_name: null,
+            expires_at: isoAt(nowMs + OFFER_TTL_MS),
+          };
+          yield* sql`
+            UPDATE playback_offers
+            SET destination_player_id = NULL,
+                destination_name = NULL,
+                expires_at = ${reopened.expires_at},
+                updated_at = ${isoAt(nowMs)}
+            WHERE id = ${active.id}`;
+          return { created: true as const, offer: toOffered(reopened) };
         }
         const offerId = uuidv7();
         const createdAt = isoAt(nowMs);
@@ -273,6 +290,11 @@ export const getPlaybackHandoff = (input: {
       }
       return toPending(row);
     }
+    if (row.destination_player_id !== null && !isParticipant) {
+      return yield* Effect.fail(
+        httpError({ status: 404, code: "handoff_not_found", detail: "Playback handoff not found" }),
+      );
+    }
     return toOffered(row);
   });
 
@@ -313,7 +335,7 @@ export const requestPlaybackHandoff = (input: {
             }),
           );
         }
-        if (row.destination_player_id === input.caller.id) {
+        if (row.state !== "offered" && row.destination_player_id === input.caller.id) {
           if (row.state === "pending" && input.controlVersion === row.control_version) {
             if (Date.parse(row.expires_at) <= nowMs) {
               return {
@@ -352,7 +374,9 @@ export const requestPlaybackHandoff = (input: {
             }),
           );
         }
-        if (row.state !== "offered") {
+        const isReservedForAnother =
+          row.destination_player_id !== null && row.destination_player_id !== input.caller.id;
+        if (row.state !== "offered" || isReservedForAnother) {
           return yield* Effect.fail(
             httpError({
               status: 409,

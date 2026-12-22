@@ -77,6 +77,21 @@ describe("P4 handoff response contract", () => {
     ).toBe("invalid");
   });
 
+  test("a transfer never answers an expired handoff, and the player list carries no proof", () => {
+    const transfer = { operationId: "startPlaybackTransfer", status: 200 };
+    expect(validateResponse(transfer, offered).kind).toBe("valid");
+    expect(validateResponse(transfer, pending).kind).toBe("valid");
+    expect(validateResponse(transfer, granted).kind).toBe("valid");
+    expect(validateResponse(transfer, expired).kind).toBe("invalid");
+
+    const players = { operationId: "listPlaybackPlayers", status: 200 };
+    const online = { playerId: sourcePlayerId, name: "Source", trackTitle: null, playing: false };
+    expect(validateResponse(players, { items: [online] }).kind).toBe("valid");
+    expect(validateResponse(players, { items: [{ ...online, proof: "secret" }] }).kind).toBe(
+      "invalid",
+    );
+  });
+
   test("only a granted response includes playable data and confirmation accepts only a grant", () => {
     expect(
       validateResponse({ operationId: "confirmPlaybackHandoff", status: 200 }, granted).kind,

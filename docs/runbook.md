@@ -3,7 +3,7 @@
 ## Topologie
 
 - Un serveur sonar (Mac/OrbStack aujourd'hui, NixOS plus tard), un volume `/data`.
-- Accès distant via **Tailscale** uniquement : `tailscale serve https / http://127.0.0.1:8080`. Aucune IP publique, aucune redirection de port.
+- Accès distant recommandé via **Tailscale** : `tailscale serve https / http://127.0.0.1:8080`. Aucune IP publique, aucune redirection de port. Pour un serveur exposé sur internet, voir [Exposer Sonar sur internet](#exposer-sonar-sur-internet).
 - Clients : navigateur, PWA installée, scripts locaux.
 
 ## Variables
@@ -53,6 +53,16 @@ Plafond des corps HTTP ([ADR-0009](adr/0009-auth.md#plafond-des-corps-http-6-dé
 Adresse client et limite des connexions ([ADR-0009](adr/0009-auth.md#adresse-client-derrière-un-proxy)) : `tailscale serve` remplace `X-Forwarded-For` par l'adresse tailnet du client. OrbStack ou Docker livrent ensuite la connexion à Caddy depuis la passerelle du réseau Compose (`SONAR_NETWORK_GATEWAY`). Caddy n'approuve que cette passerelle et l'ajoute à la chaîne ; le serveur n'approuve que Caddy et la passerelle, et garde l'adresse la plus à droite qui n'en fait pas partie. Ce montage suppose que le port 8080 reste publié sur `127.0.0.1` : un processus local peut écrire l'en-tête qu'il veut. Si vous publiez Caddy sur le réseau local, retirez `trusted_proxies` du `Caddyfile`, sinon un client du réseau choisit son adresse. Si `172.31.240.0/24` est déjà pris sur l'hôte, changez les quatre variables du réseau ensemble. Vérification après un déploiement : depuis deux appareils du tailnet, une série de mauvais mots de passe sur l'un ne doit pas bloquer la connexion de l'autre ; si les deux reçoivent `429`, la passerelle vue par Caddy n'est pas `SONAR_NETWORK_GATEWAY`. En mode natif sans proxy, laissez `SONAR_TRUSTED_PROXIES` vide.
 
 Le serveur marque au démarrage tout job `queued`/`running` comme `failed` code `interrupted` : un scan interrompu ne bloque plus la file.
+
+## Exposer Sonar sur internet
+
+Le transfert d'écoute, la liste des appareils et la télécommande passent par le serveur : ils marchent entre deux réseaux dès que chaque appareil ouvre la même instance Sonar avec le même compte. Devant Caddy, le proxy public doit :
+
+- servir en HTTPS, et `SONAR_PUBLIC_URL` porter cette adresse ;
+- figurer dans `SONAR_TRUSTED_PROXIES`, sinon les limites de débit voient une seule adresse ;
+- transmettre `GET /api/v1/playback/events` sans tampon ni compression, et tolérer plus de 25 secondes de silence : le serveur envoie un battement à ce rythme.
+
+Si un appareil n'apparaît pas dans le panneau **Appareils**, vérifiez que cette requête reste ouverte et reçoit `: ping` toutes les 25 secondes.
 
 ## Clients Subsonic (Symfonium, Feishin, DSub…)
 

@@ -324,6 +324,32 @@ export const createClient = (options: ClientOptions) => {
           path: "/api/v1/playback/players",
           body,
         }),
+      listPlayers: (proof: string) =>
+        requestJson(ApiSchemas.PlaybackPlayerList, {
+          method: "GET",
+          path: "/api/v1/playback/players",
+          headers: { "x-sonar-playback-player": proof },
+        }),
+      updatePresence: (input: {
+        readonly proof: string;
+        readonly body: { readonly trackId: string | null; readonly playing: boolean };
+      }) =>
+        requestVoid({
+          method: "PUT",
+          path: "/api/v1/playback/presence",
+          body: input.body,
+          headers: { "x-sonar-playback-player": input.proof },
+        }),
+      startTransfer: (input: {
+        readonly proof: string;
+        readonly body: { readonly sourcePlayerId: string; readonly destinationPlayerId: string };
+      }) =>
+        requestJson(ApiSchemas.PlaybackTransfer, {
+          method: "POST",
+          path: "/api/v1/playback/transfers",
+          body: input.body,
+          headers: { "x-sonar-playback-player": input.proof },
+        }),
       listOffers: (proof: string, query?: Query) =>
         requestJson(ApiSchemas.PlaybackOfferList, {
           method: "GET",

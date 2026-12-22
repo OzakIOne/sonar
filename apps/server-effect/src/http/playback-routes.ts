@@ -13,6 +13,11 @@ import {
   requestPlaybackHandoff,
   sendPlaybackRemoteCommand,
 } from "../repositories/playback-handoff.ts";
+import {
+  listConnectedPlaybackPlayers,
+  reportPlaybackPresence,
+  startPlaybackTransfer,
+} from "../repositories/playback-transfer.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
 import { requireUser, requireUserSession } from "./guards.ts";
@@ -39,6 +44,16 @@ const ConfirmHandoffEnvelope = Schema.Struct({
   requestId: Schema.String,
   controlVersion: Schema.Number,
   snapshot: Schema.Unknown,
+});
+
+const PresenceBody = Schema.Struct({
+  trackId: Schema.NullOr(Schema.String),
+  playing: Schema.Boolean,
+});
+
+const StartTransferBody = Schema.Struct({
+  sourcePlayerId: Schema.String,
+  destinationPlayerId: Schema.String,
 });
 
 const RemoteCommandBody = Schema.Struct({
@@ -363,6 +378,96 @@ const remoteCommandRoute = HttpRouter.add(
   ),
 );
 
+const listPlayersRoute = HttpRouter.add(
+  "GET",
+  "/api/v1/playback/players",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const config = yield* ServerConfig;
+      const session = yield* requireUser(request, config);
+      const player = yield* authenticatePlaybackPlayer({
+        userId: session.user.id,
+        sessionId: session.session.session_id,
+        proof: request.headers[PLAYER_PROOF_HEADER],
+      });
+      const items = yield* listConnectedPlaybackPlayers({
+        userId: session.user.id,
+        exceptPlayerId: player.id,
+      });
+      return yield* HttpServerResponse.json({ items });
+    }),
+  ),
+);
+
+const updatePresenceRoute = HttpRouter.add(
+  "PUT",
+  "/api/v1/playback/presence",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const config = yield* ServerConfig;
+      const session = yield* requireUserSession(request, config);
+      const player = yield* authenticatePlaybackPlayer({
+        userId: session.user.id,
+        sessionId: session.session.session_id,
+        proof: request.headers[PLAYER_PROOF_HEADER],
+      });
+      const raw = yield* parseJsonBody(request);
+      const body = yield* Schema.decodeUnknownEffect(PresenceBody)(raw).pipe(
+        Effect.mapError(() =>
+          httpError({
+            status: 422,
+            code: "invalid_body",
+            detail: "Invalid playback presence body",
+          }),
+        ),
+      );
+      yield* reportPlaybackPresence({
+        userId: session.user.id,
+        playerId: player.id,
+        trackId: body.trackId,
+        playing: body.playing,
+      });
+      return HttpServerResponse.empty({ status: 204 });
+    }),
+  ),
+);
+
+const startTransferRoute = HttpRouter.add(
+  "POST",
+  "/api/v1/playback/transfers",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const config = yield* ServerConfig;
+      const session = yield* requireUserSession(request, config);
+      const player = yield* authenticatePlaybackPlayer({
+        userId: session.user.id,
+        sessionId: session.session.session_id,
+        proof: request.headers[PLAYER_PROOF_HEADER],
+      });
+      const raw = yield* parseJsonBody(request);
+      const body = yield* Schema.decodeUnknownEffect(StartTransferBody)(raw).pipe(
+        Effect.mapError(() =>
+          httpError({
+            status: 422,
+            code: "invalid_body",
+            detail: "Invalid playback transfer body",
+          }),
+        ),
+      );
+      const transfer = yield* startPlaybackTransfer({
+        userId: session.user.id,
+        caller: player,
+        sourcePlayerId: body.sourcePlayerId,
+        destinationPlayerId: body.destinationPlayerId,
+      });
+      return yield* HttpServerResponse.json(transfer);
+    }),
+  ),
+);
+
 const streamEventsRoute = HttpRouter.add(
   "GET",
   "/api/v1/playback/events",
@@ -384,6 +489,7 @@ const streamEventsRoute = HttpRouter.add(
         userId: session.user.id,
         sessionId: session.session.session_id,
         playerId: player.id,
+        name: player.name,
         send: (event) => {
           Queue.offerUnsafe(
             queue,
@@ -420,5 +526,8 @@ export const playbackRoutes = Layer.mergeAll(
   requestHandoffRoute,
   confirmHandoffRoute,
   remoteCommandRoute,
+  listPlayersRoute,
+  updatePresenceRoute,
+  startTransferRoute,
   streamEventsRoute,
 );

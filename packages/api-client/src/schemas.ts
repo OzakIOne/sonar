@@ -345,6 +345,19 @@ export const PlaybackHandoff = Schema.Union([
   PlaybackExpired,
 ]);
 
+export const PlaybackTransfer = Schema.Union([PlaybackOffered, PlaybackPending, PlaybackGranted]);
+
+export const OnlinePlaybackPlayer = Schema.Struct({
+  playerId: Uuid,
+  name: Schema.String,
+  trackTitle: Schema.NullOr(Schema.String),
+  playing: Schema.Boolean,
+});
+
+export const PlaybackPlayerList = Schema.Struct({
+  items: Schema.mutable(Schema.Array(OnlinePlaybackPlayer)),
+});
+
 export const RequestedPlaybackHandoff = Schema.Union([
   PlaybackPending,
   PlaybackGranted,
@@ -1105,6 +1118,8 @@ type _OpenApiChecks = RequireAllTrue<
     AssertCompatible<typeof PlaybackPending.Type, OpenApiSchemas["PlaybackPending"]>,
     AssertCompatible<typeof PlaybackGranted.Type, OpenApiSchemas["PlaybackGranted"]>,
     AssertCompatible<typeof PlaybackExpired.Type, OpenApiSchemas["PlaybackExpired"]>,
+    AssertCompatible<typeof PlaybackTransfer.Type, OpenApiSchemas["PlaybackTransfer"]>,
+    AssertCompatible<typeof PlaybackPlayerList.Type, OpenApiSchemas["PlaybackPlayerList"]>,
     AssertCompatible<typeof PlaybackHandoff.Type, OpenApiSchemas["PlaybackHandoff"]>,
     AssertCompatible<
       typeof RequestedPlaybackHandoff.Type,

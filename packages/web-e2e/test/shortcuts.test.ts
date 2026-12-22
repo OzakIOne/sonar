@@ -240,7 +240,7 @@ test("les conflits, les touches réservées et Échap n'altèrent ni le lecteur 
   await Effect.runPromise(
     app
       .play()
-      .expect(HtmlLocator.role("region", { name: "Palette de commandes" }))
+      .expect(HtmlLocator.role("dialog", { name: "Palette de commandes" }))
       .toBeAbsent(),
   );
   await Effect.runPromise(app.play().keydown(captureBox, "Escape"));
@@ -276,7 +276,7 @@ test("les conflits, les touches réservées et Échap n'altèrent ni le lecteur 
   await Effect.runPromise(app.play().expect(queueDialog).toBeAbsent());
 
   await pressGlobal(app, "k", { ctrl: true });
-  const paletteInput = HtmlLocator.role("textbox", { name: "Recherche" });
+  const paletteInput = HtmlLocator.role("combobox", { name: "Recherche" });
   await app.waitFor(() => Effect.runPromise(app.play().expect(paletteInput).toExist()));
   await Effect.runPromise(app.play().type(paletteInput, "m"));
   await pressGlobal(app, "Escape");
@@ -301,13 +301,13 @@ test("Espace réaffectée laisse les boutons focalisés s'activer normalement", 
   await expectMuted(app, false);
 
   await pressGlobal(app, "k", { ctrl: true });
-  const palette = HtmlLocator.role("region", { name: "Palette de commandes" });
+  const palette = HtmlLocator.role("dialog", { name: "Palette de commandes" });
   await app.waitFor(() =>
     Effect.runPromise(
       app
         .play()
         .expect(
-          Locator.inside(palette, HtmlLocator.role("button", { name: /^Lecture \/ Pause\s*B$/ })),
+          Locator.inside(palette, HtmlLocator.role("option", { name: /^Lecture \/ Pause\s*B$/ })),
         )
         .toExist(),
     ),

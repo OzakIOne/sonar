@@ -234,9 +234,18 @@ export const ContextMenu = component(() =>
     const overlay = yield* useMachine(overlayMachine);
 
     let popupElement: HTMLElement | undefined;
+    let returnFocusTo: HTMLElement | null = null;
+    const restoreFocus = () => {
+      if (returnFocusTo?.isConnected === true) returnFocusTo.focus();
+    };
     const doc = globalThis.document;
     if (doc !== undefined) {
       const onKeyDown = (event: KeyboardEvent) => {
+        if (event.key === "Tab" && request() !== null) {
+          event.preventDefault();
+          dismiss();
+          return;
+        }
         const step = menuKeySteps[event.key];
         if (step !== undefined && request() !== null && popupElement !== undefined) {
           event.preventDefault();
@@ -246,12 +255,12 @@ export const ContextMenu = component(() =>
         if (event.key !== "Escape") return;
         if (request() !== null) {
           event.preventDefault();
-          closeContextMenu();
+          dismiss();
           return;
         }
         if (overlay.value().tagging !== null) {
           event.preventDefault();
-          overlay.send.CloseTag();
+          closeTag();
         }
       };
       doc.addEventListener("keydown", onKeyDown);
@@ -262,6 +271,12 @@ export const ContextMenu = component(() =>
 
     const dismiss = () => {
       closeContextMenu();
+      restoreFocus();
+    };
+
+    const closeTag = () => {
+      overlay.send.CloseTag();
+      restoreFocus();
     };
 
     const shareTarget = (target: ContextMenuTarget) => {
@@ -376,6 +391,12 @@ export const ContextMenu = component(() =>
                 style: () => ({ left: `${pos().left}px`, top: `${pos().top}px` }),
                 ref: (element) => {
                   popupElement = element;
+                  const active = element.ownerDocument.activeElement;
+                  returnFocusTo =
+                    active instanceof HTMLElement && active !== element.ownerDocument.body
+                      ? active
+                      : null;
+                  queueMicrotask(() => focusMenuItem(element, "first"));
                 },
               },
               () => {
@@ -474,11 +495,14 @@ export const ContextMenu = component(() =>
             { class: "context-menu-tag-overlay" },
             h.div({
               class: `context-menu-backdrop ${ui.dialogBackdrop}`,
-              onClick: () => overlay.send.CloseTag(),
+              onClick: closeTag,
             }),
             h.div(
               {
                 class: `context-menu-tag-dialog ${ui.dialogContent}`,
+                ref: (element) => {
+                  queueMicrotask(() => element.querySelector<HTMLElement>("input")?.focus());
+                },
                 role: "dialog",
                 "aria-modal": "true",
                 "aria-label": () => t("track.tags.title", { title: tagging().title }),
@@ -493,7 +517,7 @@ export const ContextMenu = component(() =>
                     type: "button",
                     class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
                     "aria-label": t("track.tags.close"),
-                    onClick: () => overlay.send.CloseTag(),
+                    onClick: closeTag,
                   },
                   "×",
                 ),

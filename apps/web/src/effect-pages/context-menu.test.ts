@@ -73,7 +73,7 @@ describe("ContextMenu", () => {
     );
   });
 
-  test("arrow keys walk the menu items with their icons", async () => {
+  test("the menu takes focus, arrow keys walk its items and Tab closes it", async () => {
     openContextMenu({
       x: 40,
       y: 40,
@@ -94,13 +94,14 @@ describe("ContextMenu", () => {
           expect(items.length).toBe(8);
           expect(items.every((item) => item.querySelector("svg") !== null)).toBe(true);
 
-          yield* scene.press("ArrowDown");
           expect(document.activeElement?.textContent).toBe("Lire maintenant");
           yield* scene.press("ArrowUp");
           expect(document.activeElement?.textContent).toBe("Aller à l'artiste");
           yield* scene.press("ArrowDown");
           yield* scene.press("ArrowDown");
           expect(document.activeElement?.textContent).toBe("Lire ensuite");
+          yield* scene.press("Tab");
+          yield* scene.expect(role("menu", { name: "Actions rapides" })).toBeAbsent;
         }),
       ).pipe(Effect.provide(TestClock.layer())),
     );

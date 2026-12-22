@@ -16,7 +16,7 @@ import {
   queueRoute,
   settingsRoute,
 } from "../app-route.ts";
-import { css } from "../design.ts";
+import { paletteStyles as styles } from "./command-palette-styles.ts";
 import { api } from "../lib/client.ts";
 import { next, player, playQueue, togglePlay, toggleShuffle } from "../lib/player.ts";
 import {
@@ -54,126 +54,6 @@ const paletteOpenRequests = makeState(0);
 
 export const requestOpenCommandPalette = (): void => {
   paletteOpenRequests.update((count) => count + 1);
-};
-
-const styles = {
-  backdrop: css.class({
-    position: "fixed",
-    inset: "0",
-    backgroundColor: "scrim",
-    zIndex: 60,
-  }),
-  viewport: css.class({
-    position: "fixed",
-    inset: "0",
-    display: "flex",
-    alignItems: "flex-start",
-    justifyContent: "center",
-    paddingTop: "12dvh",
-    paddingInline: "4",
-    mobile: { paddingTop: "calc(8px + var(--safe-top))", paddingInline: "2" },
-    zIndex: 61,
-    pointerEvents: "none",
-  }),
-  palette: css.class({
-    pointerEvents: "auto",
-    width: "min(560px, 100%)",
-    maxHeight: "70dvh",
-    mobile: { maxHeight: "calc(100dvh - 16px - var(--safe-top))" },
-    display: "flex",
-    flexDirection: "column",
-    backgroundColor: "surfaceOverlay",
-    borderWidth: "1px",
-    borderStyle: "solid",
-    borderColor: "border",
-    borderRadius: "lg",
-    boxShadow: "modal",
-    overflow: "hidden",
-  }),
-  input: css.class({
-    width: "full",
-    paddingInline: "4",
-    paddingBlock: "3",
-    borderWidth: "0",
-    borderBottomWidth: "1px",
-    borderBottomStyle: "solid",
-    borderBottomColor: "borderSubtle",
-    backgroundColor: "transparent",
-    color: "fg",
-    fontSize: "md",
-    coarse: { fontSize: "16px" },
-    outlineStyle: "none",
-  }),
-  list: css.class({
-    overflowY: "auto",
-    padding: "2",
-    display: "flex",
-    flexDirection: "column",
-    gap: "2",
-  }),
-  group: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.5",
-  }),
-  groupLabel: css.class({
-    paddingInline: "2",
-    paddingBlock: "1",
-    fontSize: "xs",
-    fontWeight: "semibold",
-    color: "fgMuted",
-    textTransform: "uppercase",
-    letterSpacing: "0.04em",
-  }),
-  row: css.class({
-    display: "flex",
-    alignItems: "center",
-    gap: "3",
-    width: "full",
-    paddingInline: "3",
-    paddingBlock: "2",
-    borderRadius: "sm",
-    borderWidth: "0",
-    backgroundColor: "transparent",
-    color: "fg",
-    fontSize: "sm",
-    textAlign: "left",
-    cursor: "pointer",
-    coarse: { minHeight: "controlLg" },
-    _hover: { backgroundColor: "surface2" },
-    _selected: { backgroundColor: "accentSoft" },
-  }),
-  rowIcon: css.class({
-    display: "inline-flex",
-    width: "iconMd",
-    height: "iconMd",
-    flexShrink: 0,
-    color: "fgMuted",
-  }),
-  rowLabel: css.class({
-    flex: "1",
-    minWidth: "0",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  }),
-  match: css.class({
-    color: "accent",
-    fontWeight: "semibold",
-  }),
-  hint: css.class({
-    fontFamily: "mono",
-    fontSize: "xs",
-    color: "fgMuted",
-    flexShrink: 0,
-  }),
-  empty: css.class({
-    margin: "0",
-    padding: "4",
-    textAlign: "center",
-    color: "fgMuted",
-    fontSize: "sm",
-  }),
 };
 
 const SearchResults = Schema.Struct({
@@ -640,10 +520,27 @@ export const CommandPalette = component(() =>
     };
 
     let inputEl: HTMLInputElement | undefined;
+    let listEl: HTMLElement | undefined;
+    let returnFocusTo: HTMLElement | null = null;
+    let wasOpen = false;
     watch(() => {
-      if (state.value().open && inputEl !== undefined) {
+      const open = state.value().open;
+      if (open && !wasOpen) {
+        const active = globalThis.document?.activeElement;
+        returnFocusTo = active instanceof HTMLElement ? active : null;
+      }
+      if (!open && wasOpen && returnFocusTo?.isConnected === true) {
+        returnFocusTo.focus();
+        returnFocusTo = null;
+      }
+      wasOpen = open;
+      if (open && inputEl !== undefined) {
         inputEl.focus();
       }
+    });
+    watch(() => {
+      const selected = state.value().selected;
+      listEl?.querySelector(`[data-index="${selected}"]`)?.scrollIntoView({ block: "nearest" });
     });
 
     const doc = globalThis.document;
@@ -676,6 +573,11 @@ export const CommandPalette = component(() =>
           if (event.key === "Enter") {
             event.preventDefault();
             pickRow(state.value().selected);
+            return;
+          }
+          if (event.key === "Tab") {
+            event.preventDefault();
+            inputEl?.focus();
           }
           return;
         }
@@ -731,11 +633,18 @@ export const CommandPalette = component(() =>
               h.div(
                 {
                   class: `palette ${styles.palette}`,
-                  role: "region",
+                  role: "dialog",
+                  "aria-modal": "true",
                   "aria-label": t("palette.label"),
                 },
                 h.input({
                   class: styles.input,
+                  role: "combobox",
+                  "aria-expanded": "true",
+                  "aria-controls": "palette-listbox",
+                  "aria-autocomplete": "list",
+                  "aria-activedescendant": () =>
+                    flatRows().length > 0 ? `palette-option-${state.value().selected}` : undefined,
                   "aria-label": t("nav.search"),
                   placeholder: t("palette.placeholder"),
                   value: () => state.value().query,
@@ -747,48 +656,73 @@ export const CommandPalette = component(() =>
                     state.send.SetQuery({ query: event.currentTarget.value });
                   },
                 }),
-                h.div({ class: `palette-list ${styles.list}` }, () => {
-                  const currentSections = sections();
-                  const query = state.value().query.trim();
-                  if (currentSections.length === 0 && query.length > 0) {
-                    return h.p(
-                      { class: `palette-empty ${styles.empty}` },
-                      t("palette.empty", { query }),
+                h.div(
+                  {
+                    class: `palette-list ${styles.list}`,
+                    id: "palette-listbox",
+                    role: "listbox",
+                    "aria-label": t("palette.label"),
+                    ref: (element) => {
+                      listEl = element;
+                    },
+                  },
+                  () => {
+                    const currentSections = sections();
+                    const query = state.value().query.trim();
+                    if (currentSections.length === 0 && query.length > 0) {
+                      const result = searchResult();
+                      const message = AsyncResult.isFailure(result)
+                        ? t("palette.failed")
+                        : query.length >= 2 && (AsyncResult.isInitial(result) || result.waiting)
+                          ? t("palette.searching")
+                          : t("palette.empty", { query });
+                      return h.p(
+                        { class: `palette-empty ${styles.empty}`, role: "status" },
+                        message,
+                      );
+                    }
+                    let cursor = 0;
+                    return currentSections.map((section) =>
+                      h.div(
+                        {
+                          class: `palette-group ${styles.group}`,
+                          role: "group",
+                          "aria-label": section.title,
+                        },
+                        h.div({ class: `palette-group-label ${styles.groupLabel}` }, section.title),
+                        ...section.items.map((row) => {
+                          const index = cursor;
+                          cursor += 1;
+                          return h.button(
+                            {
+                              type: "button",
+                              class: [
+                                `palette-row ${styles.row}`,
+                                () => index === state.value().selected && "selected",
+                              ],
+                              id: `palette-option-${index}`,
+                              role: "option",
+                              tabindex: "-1",
+                              "data-index": String(index),
+                              "aria-selected": () =>
+                                index === state.value().selected ? "true" : "false",
+                              onPointerEnter: () => state.send.SetSelected({ index }),
+                              onClick: () => pickRow(index),
+                            },
+                            h.span({ class: styles.rowIcon }, SvgIcon(row.icon)),
+                            h.span(
+                              { class: `palette-label ${styles.rowLabel}` },
+                              ...highlightLabel(row.label, query),
+                            ),
+                            h.span({ class: `mono muted ${styles.hint}` }, () =>
+                              rowHint(row, shortcuts()),
+                            ),
+                          );
+                        }),
+                      ),
                     );
-                  }
-                  let cursor = 0;
-                  return currentSections.map((section) =>
-                    h.div(
-                      { class: `palette-group ${styles.group}` },
-                      h.div({ class: `palette-group-label ${styles.groupLabel}` }, section.title),
-                      ...section.items.map((row) => {
-                        const index = cursor;
-                        cursor += 1;
-                        return h.button(
-                          {
-                            type: "button",
-                            class: [
-                              `palette-row ${styles.row}`,
-                              () => index === state.value().selected && "selected",
-                            ],
-                            "data-selected": () =>
-                              index === state.value().selected ? "true" : undefined,
-                            onPointerEnter: () => state.send.SetSelected({ index }),
-                            onClick: () => pickRow(index),
-                          },
-                          h.span({ class: styles.rowIcon }, SvgIcon(row.icon)),
-                          h.span(
-                            { class: `palette-label ${styles.rowLabel}` },
-                            ...highlightLabel(row.label, query),
-                          ),
-                          h.span({ class: `mono muted ${styles.hint}` }, () =>
-                            rowHint(row, shortcuts()),
-                          ),
-                        );
-                      }),
-                    ),
-                  );
-                }),
+                  },
+                ),
               ),
             ),
           ),

@@ -21,6 +21,8 @@ export const paletteCatalog = defineCatalog({
     "palette.hint.album": "Album",
     "palette.hint.artist": "Artiste",
     "palette.empty": "Aucun résultat pour « {query} ».",
+    "palette.searching": "Recherche…",
+    "palette.failed": "La recherche a échoué.",
   },
   en: {
     "palette.label": "Command palette",
@@ -42,5 +44,7 @@ export const paletteCatalog = defineCatalog({
     "palette.hint.album": "Album",
     "palette.hint.artist": "Artist",
     "palette.empty": "No result for “{query}”.",
+    "palette.searching": "Searching…",
+    "palette.failed": "Search failed.",
   },
 });

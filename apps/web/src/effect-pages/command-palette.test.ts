@@ -64,11 +64,11 @@ test("command palette: opens with Ctrl+K and lists Actions before Aller à", asy
 
       yield* scene.expect(text("Actions")).toBeVisible;
       yield* scene.expect(text("Aller à")).toBeVisible;
-      yield* scene.expect(role("button", { name: /Lecture \/ Pause/ })).toBeVisible;
-      yield* scene.expect(role("button", { name: /Morceau suivant/ })).toBeVisible;
-      yield* scene.expect(role("button", { name: /Lecture aléatoire/ })).toBeVisible;
-      yield* scene.expect(role("button", { name: /Nouvelle playlist/ })).toBeVisible;
-      yield* scene.expect(role("button", { name: /Bibliothèque/ })).toBeVisible;
+      yield* scene.expect(role("option", { name: /Lecture \/ Pause/ })).toBeVisible;
+      yield* scene.expect(role("option", { name: /Morceau suivant/ })).toBeVisible;
+      yield* scene.expect(role("option", { name: /Lecture aléatoire/ })).toBeVisible;
+      yield* scene.expect(role("option", { name: /Nouvelle playlist/ })).toBeVisible;
+      yield* scene.expect(role("option", { name: /Bibliothèque/ })).toBeVisible;
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });
@@ -82,10 +82,10 @@ test("command palette: picking a player action toggles playback and closes", asy
       });
 
       yield* scene.run(Effect.sync(() => requestOpenCommandPalette()));
-      yield* scene.expect(role("button", { name: /Lecture \/ Pause/ })).toBeVisible;
+      yield* scene.expect(role("option", { name: /Lecture \/ Pause/ })).toBeVisible;
 
-      yield* scene.click(role("button", { name: /Lecture \/ Pause/ }));
-      yield* scene.expect(role("button", { name: /Lecture \/ Pause/ })).toBeAbsent;
+      yield* scene.click(role("option", { name: /Lecture \/ Pause/ }));
+      yield* scene.expect(role("option", { name: /Lecture \/ Pause/ })).toBeAbsent;
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });
@@ -100,12 +100,12 @@ test("command palette: picking Bibliothèque navigates to /library and Nouvelle 
 
       yield* scene.run(Effect.sync(() => requestOpenCommandPalette()));
       yield* scene.type(label("Recherche"), "Bibliothèque");
-      yield* scene.click(role("button", { name: /Bibliothèque/ }));
+      yield* scene.click(role("option", { name: /Bibliothèque/ }));
       yield* scene.expectUrl("/library");
 
       yield* scene.run(Effect.sync(() => requestOpenCommandPalette()));
       yield* scene.type(label("Recherche"), "Nouvelle playlist");
-      yield* scene.click(role("button", { name: /Nouvelle playlist/ }));
+      yield* scene.click(role("option", { name: /Nouvelle playlist/ }));
       yield* scene.expectUrl("/playlists");
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
@@ -121,7 +121,7 @@ test("command palette: fuzzy matches initials, highlights them and shows icons",
 
       yield* scene.run(Effect.sync(() => requestOpenCommandPalette()));
       yield* scene.type(label("Recherche"), "nvpl");
-      yield* scene.expect(role("button", { name: /Nouvelle playlist/ })).toBeVisible;
+      yield* scene.expect(role("option", { name: /Nouvelle playlist/ })).toBeVisible;
       const firstRow = document.querySelector(".palette-row");
       expect(firstRow?.querySelector("svg")).not.toBeNull();
       expect(
@@ -145,12 +145,12 @@ test("command palette: an exact hit hides scattered fuzzy matches", async () => 
 
       yield* scene.run(Effect.sync(() => requestOpenCommandPalette()));
       yield* scene.type(label("Recherche"), "lcps");
-      yield* scene.expect(role("button", { name: /Lecture \/ Pause/ })).toBeVisible;
+      yield* scene.expect(role("option", { name: /Lecture \/ Pause/ })).toBeVisible;
       yield* scene.run(Effect.sync(() => requestOpenCommandPalette()));
       yield* scene.run(Effect.sync(() => requestOpenCommandPalette()));
       yield* scene.type(label("Recherche"), "ta");
-      yield* scene.expect(role("button", { name: /Tags/ })).toBeVisible;
-      yield* scene.expect(role("button", { name: /Lecture \/ Pause/ })).toBeAbsent;
+      yield* scene.expect(role("option", { name: /Tags/ })).toBeVisible;
+      yield* scene.expect(role("option", { name: /Lecture \/ Pause/ })).toBeAbsent;
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });
@@ -215,7 +215,34 @@ test("command palette: lists current album action when a track is playing", asyn
 
       expect(player.current()?.albumId).toBe("album-42");
       yield* scene.run(Effect.sync(() => requestOpenCommandPalette()));
-      yield* scene.expect(role("button", { name: /Aller à l'album en cours/ })).toBeVisible;
+      yield* scene.expect(role("option", { name: /Aller à l'album en cours/ })).toBeVisible;
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
+  );
+});
+
+test("command palette: a failed search says so and closing returns focus", async () => {
+  vi.spyOn(api.library, "search").mockRejectedValue(new Error("offline"));
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(
+        h.div(h.button({ type: "button", class: "opener" }, "Ouvrir"), CommandPalette()),
+        { url: "/", layers: [QueryClient.layer, makeRouterLayer()] },
+      );
+      const opener = document.querySelector<HTMLButtonElement>(".opener");
+      opener?.focus();
+
+      yield* scene.run(Effect.sync(() => requestOpenCommandPalette()));
+      yield* scene.type(label("Recherche"), "zzzz-introuvable");
+      yield* scene.expect(text("La recherche a échoué.")).toBeVisible;
+      yield* scene.run(
+        Effect.sync(() => {
+          document.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+          );
+        }),
+      );
+      yield* scene.expect(label("Recherche")).toBeAbsent;
+      expect(document.activeElement).toBe(opener);
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });

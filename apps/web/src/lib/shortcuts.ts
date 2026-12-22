@@ -28,7 +28,10 @@ export type GoRoute =
 export const isApple = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
 
 export const hasOpenDialog = (): boolean =>
-  globalThis.document !== undefined && globalThis.document.querySelector("dialog[open]") !== null;
+  globalThis.document !== undefined &&
+  globalThis.document.querySelector(
+    "dialog[open], [aria-modal='true']:not([data-state='closed']), [role='menu']",
+  ) !== null;
 
 export const hasInteractiveFocus = (): boolean => {
   if (globalThis.document === undefined) return false;

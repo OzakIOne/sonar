@@ -31,8 +31,8 @@ test("la recherche rapide ouvre la palette et la bibliothèque", async () => {
   await Effect.runPromise(
     app.play().click(nth(HtmlLocator.role("button", { name: /Rechercher/ }), 0)),
   );
-  const palette = HtmlLocator.role("region", { name: "Palette de commandes" });
-  const search = Locator.inside(palette, HtmlLocator.role("textbox", { name: "Recherche" }));
+  const palette = HtmlLocator.role("dialog", { name: "Palette de commandes" });
+  const search = Locator.inside(palette, HtmlLocator.role("combobox", { name: "Recherche" }));
   await app.waitFor(() => Effect.runPromise(app.play().expect(search).toExist()));
   await Effect.runPromise(
     Effect.gen(function* () {
@@ -360,8 +360,8 @@ test("plugins : liste et page d'exemple", async () => {
 
 test("la palette navigue au clavier", async () => {
   await Effect.runPromise(app.play().press("k", { ctrl: true }));
-  const palette = HtmlLocator.role("region", { name: "Palette de commandes" });
-  const search = Locator.inside(palette, HtmlLocator.role("textbox", { name: "Recherche" }));
+  const palette = HtmlLocator.role("dialog", { name: "Palette de commandes" });
+  const search = Locator.inside(palette, HtmlLocator.role("combobox", { name: "Recherche" }));
   await app.waitFor(() => Effect.runPromise(app.play().expect(search).toExist()));
   await Effect.runPromise(
     Effect.gen(function* () {

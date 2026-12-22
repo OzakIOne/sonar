@@ -158,6 +158,7 @@ export const ui = {
     backgroundColor: "surface1",
     color: "fg",
     fontSize: "sm",
+    coarse: { fontSize: "16px" },
   }),
   select: css.class({
     minHeight: "controlMd",
@@ -170,6 +171,7 @@ export const ui = {
     backgroundColor: "surface1",
     color: "fg",
     fontSize: "sm",
+    coarse: { fontSize: "16px" },
   }),
   textarea: css.class({
     width: "full",
@@ -182,6 +184,7 @@ export const ui = {
     backgroundColor: "surface1",
     color: "fg",
     fontSize: "sm",
+    coarse: { fontSize: "16px" },
     fontFamily: "mono",
   }),
   label: css.class({

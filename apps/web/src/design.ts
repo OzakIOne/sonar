@@ -494,6 +494,7 @@ const basePreset = define.preset(
     strict: false,
     conditions: {
       ...presetConditions,
+      _hover: ["@media (hover: hover)", "&:is(:hover, [data-hover])"],
       _current: '&[aria-current="true"]',
       _parentChecked: '[aria-checked="true"] > &',
       _light: '[data-theme="sonar-light"] &',
@@ -589,6 +590,9 @@ const basePreset = define.preset(
         colorScheme: "light",
       },
       html: {
+        WebkitTapHighlightColor: "transparent",
+        WebkitTextSizeAdjust: "100%",
+        overscrollBehavior: "none",
         height: "full",
         backgroundColor: "surface0",
         color: "fg",

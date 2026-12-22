@@ -76,7 +76,7 @@ test("recommendations: explains an empty selection per reason", async () => {
         });
         yield* scene.expect(
           text(
-            "Écoute quelques morceaux ou lie ton compte ListenBrainz pour obtenir des recommandations.",
+            "Lie ton compte ListenBrainz et écoute quelques morceaux pour obtenir des recommandations.",
           ),
         ).toBeVisible;
       }),

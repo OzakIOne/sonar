@@ -366,6 +366,18 @@ describe("recommendations", () => {
     }
   });
 
+  test("sends no listening data to ListenBrainz for an unlinked account", async () => {
+    const fake = await startFake(() => undefined);
+    try {
+      app = await createApp(upstreamFor(fake));
+      const body = await readJson(await recommendations(app));
+      expect(body).toEqual({ state: "empty", reason: "no_signal" });
+      expect(fake.requests).toHaveLength(0);
+    } finally {
+      fake.server.close();
+    }
+  });
+
   test("answers no_signal when a source answers without any candidate", async () => {
     const fake = await startFake((path) => {
       if (path === "/1/validate-token") return { status: 200, body: validToken };

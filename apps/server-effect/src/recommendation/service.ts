@@ -71,6 +71,7 @@ interface ListenBrainzLink {
   readonly token: string;
   readonly tokenEnc: string;
   readonly storedName: string | null;
+  readonly sharesListens: boolean;
 }
 
 interface CachedIdentity {
@@ -234,7 +235,10 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
           return answered;
         });
 
-        const seeds = yield* library.similaritySeeds({ userId: input.userId, limit: SEED_COUNT });
+        const seeds =
+          link?.sharesListens === true
+            ? yield* library.similaritySeeds({ userId: input.userId, limit: SEED_COUNT })
+            : [];
         const similarSource = Effect.forEach(
           seeds,
           (seed) =>
@@ -371,6 +375,7 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
                 token,
                 tokenEnc,
                 storedName: settings.value.listenbrainzUsername,
+                sharesListens: settings.value.listenbrainzEnabled,
               }
             : null;
         const collected = yield* collect({ userId: input.userId, limit: input.limit, link });

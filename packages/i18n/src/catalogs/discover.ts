@@ -18,7 +18,7 @@ export const discoverCatalog = defineCatalog({
     "discover.recommendations.saveFailed": "Impossible de créer la playlist.",
     "discover.recommendations.saveName": "Recommandé pour toi — {date}",
     "discover.recommendations.empty.noSignal":
-      "Écoute quelques morceaux ou lie ton compte ListenBrainz pour obtenir des recommandations.",
+      "Lie ton compte ListenBrainz et écoute quelques morceaux pour obtenir des recommandations.",
     "discover.recommendations.empty.noLocalMatch":
       "Aucune de ces propositions n'est dans ta bibliothèque pour l'instant.",
     "discover.recommendations.empty.disabled":
@@ -79,7 +79,7 @@ export const discoverCatalog = defineCatalog({
     "discover.recommendations.saveFailed": "Couldn't create the playlist.",
     "discover.recommendations.saveName": "Recommended for you — {date}",
     "discover.recommendations.empty.noSignal":
-      "Play a few tracks or link your ListenBrainz account to get recommendations.",
+      "Link your ListenBrainz account and play a few tracks to get recommendations.",
     "discover.recommendations.empty.noLocalMatch":
       "None of these suggestions is in your library yet.",
     "discover.recommendations.empty.disabled": "This server turned external recommendations off.",

@@ -459,6 +459,14 @@ describe("streamrip credentials never leave the plugin in clear", () => {
     });
   });
 
+  it("leaves an empty Deezer cookie empty so a client can tell it is missing", async () => {
+    const { context } = makeContext();
+    await plugin.actions.config({ credentials: { deezer: { arl: "" } } }, context);
+
+    const shown = await plugin.actions.config(null, context);
+    expect(shown).toMatchObject({ config: { deezer: { arl: "" } } });
+  });
+
   it("keeps every non-secret field a credential section carries", async () => {
     const { context, read } = makeContext();
     const secret = "0123456789abcdef-secret";

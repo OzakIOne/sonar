@@ -272,12 +272,21 @@ test("search page: an unreachable service shows the unavailable message", async 
   );
 });
 
+const streamripWith = (options: { readonly arl: string | null; readonly download: unknown }) =>
+  vi.spyOn(api.plugins, "action").mockImplementation(async (request) => ({
+    ok: true,
+    result:
+      request.action === "config"
+        ? { config: { deezer: options.arl === null ? null : { arl: options.arl } } }
+        : options.download,
+  }));
+
 test("search page: Acquérir sends a Deezer link to streamrip", async () => {
   vi.spyOn(api.library, "search").mockResolvedValue(localResults);
   vi.spyOn(api.library, "searchRemote").mockResolvedValue(deezerResults);
-  const action = vi.spyOn(api.plugins, "action").mockResolvedValue({
-    ok: true,
-    result: {
+  const action = streamripWith({
+    arl: "***",
+    download: {
       url: "https://www.deezer.com/track/3135556",
       status: "done",
       files: [],
@@ -302,14 +311,9 @@ test("search page: Acquérir sends a Deezer link to streamrip", async () => {
 test("search page: a streamrip failure names the cause and opens the streamrip settings", async () => {
   vi.spyOn(api.library, "search").mockResolvedValue(localResults);
   vi.spyOn(api.library, "searchRemote").mockResolvedValue(deezerResults);
-  vi.spyOn(api.plugins, "action").mockResolvedValue({
-    ok: true,
-    result: {
-      url: "",
-      status: "failed",
-      files: [],
-      error: "No Deezer ARL cookie configured",
-    },
+  streamripWith({
+    arl: "***",
+    download: { url: "", status: "failed", files: [], error: "Deezer rejected the ARL cookie" },
   });
 
   await runScene((scene) =>
@@ -317,7 +321,7 @@ test("search page: a streamrip failure names the cause and opens the streamrip s
       const shown = yield* collectToasts(scene);
       yield* scene.click(role("button", { name: "Acquérir Harder, Better, Faster, Stronger" }));
       expect(shown).toContainEqual({
-        message: "Streamrip n’a pas pu télécharger : No Deezer ARL cookie configured",
+        message: "Streamrip n’a pas pu télécharger : Deezer rejected the ARL cookie",
         tone: "danger",
       });
       const location = yield* scene.run(
@@ -328,6 +332,32 @@ test("search page: a streamrip failure names the cause and opens the streamrip s
             Option.flatMap((entries) => Option.fromNullishOr(entries[0])),
           );
           if (Option.isSome(configure)) yield* toasts.runAction(configure.value.id);
+          const router = yield* Router;
+          return router.location().pathname;
+        }),
+      );
+      expect(location).toBe("/plugins/streamrip");
+    }),
+  );
+});
+
+test("search page: Acquérir without a Deezer cookie opens the streamrip settings", async () => {
+  vi.spyOn(api.library, "search").mockResolvedValue(localResults);
+  vi.spyOn(api.library, "searchRemote").mockResolvedValue(deezerResults);
+  const action = streamripWith({ arl: "", download: null });
+
+  await runScene((scene) =>
+    Effect.gen(function* () {
+      const shown = yield* collectToasts(scene);
+      yield* scene.click(role("button", { name: "Acquérir Harder, Better, Faster, Stronger" }));
+      expect(shown).toContainEqual({
+        message:
+          "Deezer n’est pas encore connecté : colle ton cookie ARL dans Streamrip pour acquérir.",
+        tone: "neutral",
+      });
+      expect(action.mock.calls.map(([request]) => request.action)).toEqual(["config"]);
+      const location = yield* scene.run(
+        Effect.gen(function* () {
           const router = yield* Router;
           return router.location().pathname;
         }),

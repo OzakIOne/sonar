@@ -34,7 +34,7 @@ type RemoteAlbum = RemoteResults["albums"][number];
 type RemoteArtist = RemoteResults["artists"][number];
 type Acquisition = NonNullable<RemoteTrack["acquisition"]>;
 type AcquireOutcome =
-  | { readonly kind: "sent" | "duplicate" | "failed" | "ownerOnly" }
+  | { readonly kind: "sent" | "duplicate" | "failed" | "ownerOnly" | "notConfigured" }
   | { readonly kind: "streamripFailed"; readonly reason: string };
 
 const providers: ReadonlyArray<Provider> = ["deezer", "musicbrainz"];
@@ -134,7 +134,18 @@ const AcquireEvent = Event({
   $Done: {},
 });
 
-const acquireThroughStreamrip = (reference: string) =>
+const DeezerCredentials = Schema.Struct({
+  config: Schema.Struct({ deezer: Schema.NullOr(Schema.Struct({ arl: Schema.String })) }),
+});
+
+const deezerConfigured = callStreamripDecoded({ schema: DeezerCredentials, action: "config" }).pipe(
+  Effect.map((response) => (response.config.deezer?.arl ?? "").length > 0),
+  Effect.catch((failure: ApiFailure) =>
+    failure.code === "plugin_not_found" ? Effect.succeed(false) : Effect.fail(failure),
+  ),
+);
+
+const downloadThroughStreamrip = (reference: string) =>
   callStreamripDecoded({
     schema: DownloadResponseSchema,
     action: "download",
@@ -150,6 +161,15 @@ const acquireThroughStreamrip = (reference: string) =>
     }),
   );
 
+const acquireThroughStreamrip = (reference: string) =>
+  deezerConfigured.pipe(
+    Effect.flatMap((configured) =>
+      configured
+        ? downloadThroughStreamrip(reference)
+        : Effect.succeed<AcquireOutcome>({ kind: "notConfigured" }),
+    ),
+  );
+
 const acquireThroughLidarr = (reference: string) =>
   fetchFailure(() => api.acquisition.create({ provider: "lidarr", providerId: reference })).pipe(
     Effect.map((outcome): AcquireOutcome => {
@@ -160,7 +180,7 @@ const acquireThroughLidarr = (reference: string) =>
 
 const outcomeToasts: Readonly<
   Record<
-    Exclude<AcquireOutcome["kind"], "streamripFailed">,
+    Exclude<AcquireOutcome["kind"], "streamripFailed" | "notConfigured">,
     { readonly message: MessageKey; readonly tone: ToastTone }
   >
 > = {
@@ -171,6 +191,11 @@ const outcomeToasts: Readonly<
 };
 
 const showOutcome = Effect.fn("SearchPage.showOutcome")(function* (outcome: AcquireOutcome) {
+  if (outcome.kind === "notConfigured") {
+    const router = yield* Router;
+    yield* router.navigate(pluginRoute, { params: { pluginId: "streamrip" } }).pipe(Effect.ignore);
+    return yield* showToast({ message: t("search.remote.deezerNotConfigured"), tone: "neutral" });
+  }
   if (outcome.kind !== "streamripFailed") {
     const toast = outcomeToasts[outcome.kind];
     return yield* showToast({ message: t(toast.message), tone: toast.tone });

@@ -318,7 +318,7 @@ const redactTidal = (credentials: NonNullable<StreamripConfig["tidal"]>) => ({
 
 const redactDeezer = (credentials: NonNullable<StreamripConfig["deezer"]>) => ({
   ...credentials,
-  arl: mask,
+  arl: credentials.arl.length === 0 ? "" : mask,
 });
 
 const redactSoundcloud = (credentials: NonNullable<StreamripConfig["soundcloud"]>) => ({

@@ -37,6 +37,8 @@ export const searchCatalog = defineCatalog({
     "search.remote.streamripFailed": "Streamrip n’a pas pu télécharger : {reason}",
     "search.remote.configureStreamrip": "Configurer",
     "search.remote.ownerOnly": "Seul le propriétaire du serveur peut acquérir de la musique.",
+    "search.remote.deezerNotConfigured":
+      "Deezer n’est pas encore connecté : colle ton cookie ARL dans Streamrip pour acquérir.",
   },
   en: {
     "search.label": "Search",
@@ -74,5 +76,7 @@ export const searchCatalog = defineCatalog({
     "search.remote.streamripFailed": "Streamrip could not download: {reason}",
     "search.remote.configureStreamrip": "Configure",
     "search.remote.ownerOnly": "Only the server owner can acquire music.",
+    "search.remote.deezerNotConfigured":
+      "Deezer is not connected yet: paste your ARL cookie in Streamrip to acquire.",
   },
 });

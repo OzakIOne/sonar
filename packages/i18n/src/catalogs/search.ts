@@ -37,6 +37,8 @@ export const searchCatalog = defineCatalog({
     "search.remote.streamripFailed": "Streamrip n’a pas pu télécharger : {reason}",
     "search.remote.configureStreamrip": "Configurer",
     "search.remote.ownerOnly": "Seul le propriétaire du serveur peut acquérir de la musique.",
+    "search.remote.lidarrUnavailable":
+      "Lidarr n’est pas configuré ou ne répond pas : renseigne SONAR_LIDARR_URL et SONAR_LIDARR_API_KEY sur le serveur.",
     "search.remote.deezerNotConfigured":
       "Deezer n’est pas encore connecté : colle ton cookie ARL dans Streamrip pour acquérir.",
   },
@@ -76,6 +78,8 @@ export const searchCatalog = defineCatalog({
     "search.remote.streamripFailed": "Streamrip could not download: {reason}",
     "search.remote.configureStreamrip": "Configure",
     "search.remote.ownerOnly": "Only the server owner can acquire music.",
+    "search.remote.lidarrUnavailable":
+      "Lidarr is not configured or not answering: set SONAR_LIDARR_URL and SONAR_LIDARR_API_KEY on the server.",
     "search.remote.deezerNotConfigured":
       "Deezer is not connected yet: paste your ARL cookie in Streamrip to acquire.",
   },

@@ -34,7 +34,15 @@ type RemoteAlbum = RemoteResults["albums"][number];
 type RemoteArtist = RemoteResults["artists"][number];
 type Acquisition = NonNullable<RemoteTrack["acquisition"]>;
 type AcquireOutcome =
-  | { readonly kind: "sent" | "duplicate" | "failed" | "ownerOnly" | "notConfigured" }
+  | {
+      readonly kind:
+        | "sent"
+        | "duplicate"
+        | "failed"
+        | "ownerOnly"
+        | "notConfigured"
+        | "lidarrUnavailable";
+    }
   | { readonly kind: "streamripFailed"; readonly reason: string };
 
 const providers: ReadonlyArray<Provider> = ["deezer", "musicbrainz"];
@@ -187,6 +195,7 @@ const outcomeToasts: Readonly<
   sent: { message: "search.remote.sent", tone: "success" },
   duplicate: { message: "search.remote.duplicate", tone: "neutral" },
   failed: { message: "search.remote.failed", tone: "danger" },
+  lidarrUnavailable: { message: "search.remote.lidarrUnavailable", tone: "danger" },
   ownerOnly: { message: "search.remote.ownerOnly", tone: "danger" },
 };
 
@@ -230,7 +239,11 @@ const acquireMachine = Machine.make({
     ).pipe(
       Effect.catch((failure: ApiFailure) =>
         Effect.succeed<AcquireOutcome>({
-          kind: isOwnerOnlyFailure(failure) ? "ownerOnly" : "failed",
+          kind: isOwnerOnlyFailure(failure)
+            ? "ownerOnly"
+            : state.via === "lidarr" && failure.code === "provider_unavailable"
+              ? "lidarrUnavailable"
+              : "failed",
         }),
       ),
       Effect.flatMap(showOutcome),

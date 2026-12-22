@@ -1,5 +1,4 @@
 import { Clock, Context, Effect, Layer, Ref } from "effect";
-import { lidarrConfigured } from "../acquisition/lidarr.ts";
 import { outboundUserAgent, ServerConfig } from "../auth/server-config.ts";
 import { httpError, type HttpError } from "../http/problem.ts";
 import { ownedAlbumIds, ownedArtistIds, ownedTrackIds } from "../library/ownership.ts";
@@ -106,7 +105,6 @@ export const searchRemote = Effect.fn("Search.remote")(function* (input: {
   readonly userId: string;
 }) {
   const remote = yield* RemoteSearch;
-  const config = yield* ServerConfig;
   const plugins = yield* PluginHost;
   const hits = yield* remote.search({
     provider: input.provider,
@@ -129,7 +127,7 @@ export const searchRemote = Effect.fn("Search.remote")(function* (input: {
     readonly providerId: string;
   }): Acquisition | null => {
     if (input.provider === "deezer") return deezerAcquisition(album.url);
-    return lidarrConfigured(config) ? { via: "lidarr", reference: album.providerId } : null;
+    return { via: "lidarr", reference: album.providerId };
   };
 
   const [trackOwners, albumOwners, artistOwners] = yield* Effect.all([

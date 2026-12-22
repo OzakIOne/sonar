@@ -367,6 +367,34 @@ test("search page: Acquérir without a Deezer cookie opens the streamrip setting
   );
 });
 
+test("search page: Acquérir without Lidarr names the server settings to fill", async () => {
+  vi.spyOn(api.library, "search").mockResolvedValue(localResults);
+  vi.spyOn(api.library, "searchRemote").mockImplementation(async (query) =>
+    query.provider === "deezer" ? deezerResults : musicbrainzResults,
+  );
+  vi.spyOn(api.acquisition, "create").mockRejectedValue(
+    new SonarApiError({
+      status: 503,
+      code: "provider_unavailable",
+      detail: "lidarr is not configured",
+      problem: null,
+    }),
+  );
+
+  await runScene((scene) =>
+    Effect.gen(function* () {
+      const shown = yield* collectToasts(scene);
+      yield* scene.click(role("tab", { name: "MusicBrainz" }));
+      yield* scene.click(role("button", { name: "Acquérir Homework" }));
+      expect(shown).toContainEqual({
+        message:
+          "Lidarr n’est pas configuré ou ne répond pas : renseigne SONAR_LIDARR_URL et SONAR_LIDARR_API_KEY sur le serveur.",
+        tone: "danger",
+      });
+    }),
+  );
+});
+
 test("search page: Acquérir through Lidarr explains that only the owner may acquire", async () => {
   vi.spyOn(api.library, "search").mockResolvedValue(localResults);
   vi.spyOn(api.library, "searchRemote").mockImplementation(async (query) =>

@@ -308,12 +308,15 @@ describe("remote search", () => {
     }
   });
 
-  test("leaves MusicBrainz albums without acquisition when Lidarr is not configured", async () => {
+  test("still routes MusicBrainz albums to Lidarr when Lidarr is not configured", async () => {
     const app = await open({});
     const body = await readJsonObject(
       await get(app, "q=homework&provider=musicbrainz&types=album"),
     );
-    expect(asStrictRecordArray(body["albums"])[0]?.["acquisition"]).toBeNull();
+    expect(asStrictRecordArray(body["albums"])[0]?.["acquisition"]).toEqual({
+      via: "lidarr",
+      reference: releaseGroupId,
+    });
   });
 
   test("spaces MusicBrainz calls by the configured interval", async () => {

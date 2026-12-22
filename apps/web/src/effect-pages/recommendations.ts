@@ -10,17 +10,10 @@ import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { countLabel, formatDuration } from "../lib/format.ts";
 import { t } from "../lib/locale.ts";
-import { playQueue } from "../lib/player.ts";
-import { session } from "../lib/session.ts";
 import { showToast } from "../lib/toast.ts";
 import { LoadError, PlayIcon, ui } from "./page-kit.ts";
 import { apiFailure } from "./queries.ts";
-
-export const RecommendationsScope = Schema.Struct({
-  userId: Schema.String,
-  version: Schema.Number,
-});
-export type RecommendationsScope = typeof RecommendationsScope.Type;
+import { ensureCurrent, playTrackIds, SelectionScope } from "./scoped-play.ts";
 
 const scopeKeys = Route.keys<{ recommendations: string }>();
 
@@ -53,12 +46,9 @@ const emptyReasonKey = (reason: string) =>
       ? ("discover.recommendations.empty.noLocalMatch" as const)
       : ("discover.recommendations.empty.noSignal" as const);
 
-const ensureCurrent = (scope: RecommendationsScope) =>
-  Effect.suspend(() => (session.isCurrent(scope) ? Effect.void : Effect.interrupt));
-
 const GetRecommendationsQuery = Query.make({
   name: "discover/GetRecommendations",
-  arg: RecommendationsScope,
+  arg: SelectionScope,
   lookup: Effect.fn("Recommendations.list")(function* () {
     // The scope is part of the query key: another account reads another cache entry, so a
     // fetch that lands after an account switch cannot reach the wrong component.
@@ -73,14 +63,14 @@ const GetRecommendationsQuery = Query.make({
 
 const PlayState = State({
   Idle: {},
-  Playing: { scope: RecommendationsScope, trackIds: Schema.Array(Schema.String) },
-  Saving: { scope: RecommendationsScope, trackIds: Schema.Array(Schema.String) },
+  Playing: { scope: SelectionScope, trackIds: Schema.Array(Schema.String) },
+  Saving: { scope: SelectionScope, trackIds: Schema.Array(Schema.String) },
   Failed: {},
 });
 
 const PlayEvent = Event({
-  Play: { scope: RecommendationsScope, trackIds: Schema.Array(Schema.String) },
-  Save: { scope: RecommendationsScope, trackIds: Schema.Array(Schema.String) },
+  Play: { scope: SelectionScope, trackIds: Schema.Array(Schema.String) },
+  Save: { scope: SelectionScope, trackIds: Schema.Array(Schema.String) },
   $Succeeded: {},
   $Saved: {},
   $Failed: {},
@@ -104,26 +94,7 @@ const actionMachine = Machine.make({
   .on([PlayState.Playing, PlayState.Saving], PlayEvent.$Failed, () => PlayState.Failed)
   .onAny(PlayEvent.Reset, () => PlayState.Idle)
   .task(PlayState.Playing, ({ state }) =>
-    Effect.forEach(
-      state.trackIds,
-      (id) =>
-        ensureCurrent(state.scope).pipe(
-          Effect.andThen(
-            Effect.tryPromise({
-              try: (signal) => api.library.track(id, signal),
-              catch: apiFailure,
-            }),
-          ),
-        ),
-      { concurrency: 4 },
-    ).pipe(
-      Effect.flatMap((tracks) =>
-        Effect.sync(() => {
-          if (session.isCurrent(state.scope)) {
-            playQueue({ tracks, start: 0, preserveOrder: true });
-          }
-        }),
-      ),
+    playTrackIds({ scope: state.scope, trackIds: state.trackIds }).pipe(
       Effect.as(PlayEvent.$Succeeded),
       Effect.catch(() => Effect.succeed(PlayEvent.$Failed)),
     ),
@@ -160,7 +131,7 @@ const panelKeys = {
   saving: "discover.recommendations.saving",
 } as const;
 
-export const Recommendations = component((props: RecommendationsScope) =>
+export const Recommendations = component((props: SelectionScope) =>
   Effect.gen(function* () {
     const reactivity = yield* Reactivity.Reactivity;
     const run = yield* FiberSet.makeRuntime();

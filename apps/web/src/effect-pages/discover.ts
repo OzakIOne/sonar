@@ -20,7 +20,8 @@ import {
   DiscoverResult,
 } from "./schemas.ts";
 import { Recommendations } from "./recommendations.ts";
-import { WeeklyMix, type WeeklyMixScope } from "./weekly-mix.ts";
+import type { SelectionScope } from "./scoped-play.ts";
+import { WeeklyMix } from "./weekly-mix.ts";
 import { t } from "../lib/locale.ts";
 
 const discoverKeys = Route.keys<{
@@ -186,7 +187,7 @@ const failureOf = <Value>(
 ): ApiFailure | undefined =>
   AsyncResult.isFailure(result) ? Option.getOrUndefined(AsyncResult.error(result)) : undefined;
 
-export const DiscoverPage = component((props: { readonly scope: WeeklyMixScope | null }) =>
+export const DiscoverPage = component((props: { readonly scope: SelectionScope | null }) =>
   Effect.gen(function* () {
     const reactivity = yield* Reactivity.Reactivity;
     const run = yield* FiberSet.makeRuntime();

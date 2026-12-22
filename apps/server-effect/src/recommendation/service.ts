@@ -67,6 +67,12 @@ interface SourceOutcome {
   readonly candidates: ReadonlyArray<Candidate>;
 }
 
+interface ListenBrainzLink {
+  readonly token: string;
+  readonly tokenEnc: string;
+  readonly storedName: string | null;
+}
+
 interface CachedIdentity {
   readonly identity: Option.Option<RecordingIdentity>;
   readonly storedAt: number;
@@ -109,6 +115,7 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
         config.musicbrainzContact.length > 0 ? ` ( ${config.musicbrainzContact} )` : "";
       const userAgent = `Sonar/${config.version}${contact}`;
       const identities = yield* Ref.make<ReadonlyMap<string, CachedIdentity>>(new Map());
+      const rejectedTokens = yield* Ref.make<ReadonlySet<string>>(new Set());
 
       const remember = (input: {
         readonly mbid: string;
@@ -167,42 +174,38 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
         return described;
       });
 
-      const accountName = (input: { readonly userId: string; readonly token: string }) =>
+      const accountName = (input: { readonly userId: string; readonly link: ListenBrainzLink }) =>
         Effect.gen(function* () {
-          const result = yield* Effect.result(
-            listenBrainzAccount({
-              apiUrl: config.listenbrainzApiUrl,
-              userAgent,
-              token: input.token,
-            }),
-          );
-          if (result._tag === "Failure") return yield* Effect.fail(result.failure);
-          if (Option.isNone(result.success)) return Option.none<string>();
-          const name = result.success.value;
-          yield* scrobbles.writeSettings(input.userId, {
-            lastfm: undefined,
-            listenbrainz: undefined,
-            listenbrainzTokenEnc: undefined,
-            listenbrainzUsername: name,
-            lastfmSessionEnc: undefined,
-            lastfmUsername: undefined,
+          if (input.link.storedName !== null) return Option.some(input.link.storedName);
+          if ((yield* Ref.get(rejectedTokens)).has(input.link.tokenEnc)) return Option.none();
+          const name = yield* listenBrainzAccount({
+            apiUrl: config.listenbrainzApiUrl,
+            userAgent,
+            token: input.link.token,
           });
-          return Option.some(name);
+          if (Option.isNone(name)) {
+            yield* Ref.update(rejectedTokens, (current) =>
+              new Set(current).add(input.link.tokenEnc),
+            );
+            return name;
+          }
+          yield* scrobbles.rememberListenbrainzUsername({
+            userId: input.userId,
+            tokenEnc: input.link.tokenEnc,
+            username: name.value,
+          });
+          return name;
         });
 
       const collect = Effect.fn("Recommendation.collect")(function* (input: {
         readonly userId: string;
         readonly limit: number;
-        readonly token: string | null;
-        readonly storedName: string | null;
+        readonly link: ListenBrainzLink | null;
       }) {
+        const link = input.link;
         const collaborativeSource = Effect.gen(function* () {
-          if (input.token === null) return sourceSkipped();
-          const named = yield* Effect.result(
-            input.storedName === null
-              ? accountName({ userId: input.userId, token: input.token })
-              : Effect.succeed(Option.some(input.storedName)),
-          );
+          if (link === null) return sourceSkipped();
+          const named = yield* Effect.result(accountName({ userId: input.userId, link }));
           if (named._tag === "Failure") return sourceFailed();
           if (Option.isNone(named.success)) return sourceSkipped();
           const page = yield* Effect.result(
@@ -360,17 +363,17 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
         if (config.recommendationsOffline) return empty("disabled");
         const startedAt = yield* Clock.currentTimeMillis;
         const settings = yield* scrobbles.readSettings(input.userId);
-        const token =
-          settings._tag === "Some" && settings.value.listenbrainzTokenEnc !== null
-            ? decryptSecret(config.secret, settings.value.listenbrainzTokenEnc)
+        const tokenEnc = settings._tag === "Some" ? settings.value.listenbrainzTokenEnc : null;
+        const token = tokenEnc === null ? null : decryptSecret(config.secret, tokenEnc);
+        const link =
+          settings._tag === "Some" && tokenEnc !== null && token !== null
+            ? {
+                token,
+                tokenEnc,
+                storedName: settings.value.listenbrainzUsername,
+              }
             : null;
-        const storedName = settings._tag === "Some" ? settings.value.listenbrainzUsername : null;
-        const collected = yield* collect({
-          userId: input.userId,
-          limit: input.limit,
-          token,
-          storedName,
-        });
+        const collected = yield* collect({ userId: input.userId, limit: input.limit, link });
         if (collected.attempted > 0 && collected.failed >= collected.attempted) {
           return yield* Effect.fail(
             httpError({

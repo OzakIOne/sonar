@@ -263,6 +263,23 @@ export const writeSettings = (
       WHERE user_id = ${userId}`;
   });
 
+/**
+ * Stores the ListenBrainz account name read from a token, unless the account linked another
+ * token or unlinked in the meantime: the name must describe the token stored beside it.
+ */
+export const rememberListenbrainzUsername = (input: {
+  readonly userId: string;
+  readonly tokenEnc: string;
+  readonly username: string;
+}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      UPDATE user_settings
+      SET listenbrainz_username = ${input.username}, updated_at = ${nowIso()}
+      WHERE user_id = ${input.userId} AND listenbrainz_token_enc = ${input.tokenEnc}`;
+  });
+
 export interface PendingScrobble {
   readonly playId: string;
   readonly service: ScrobbleService;

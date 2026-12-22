@@ -8,6 +8,7 @@ import { SqlClient } from "effect/sql";
 import { afterEach, describe, expect, test } from "vitest";
 import { databaseLayer } from "../db/database.ts";
 import { runMigrations } from "../db/migrate.ts";
+import { rememberListenbrainzUsername } from "../repositories/scrobbles.ts";
 import { createWebHandler } from "./app.ts";
 import {
   csrfOf,
@@ -531,6 +532,62 @@ describe("recommendations", () => {
     } finally {
       fake.server.close();
     }
+  });
+
+  test("asks ListenBrainz about a rejected token only once", async () => {
+    const fake = await startFake((path) => {
+      if (path === "/1/validate-token") {
+        return { status: 200, body: { code: 200, message: "Invalid token.", valid: false } };
+      }
+      if (path === "/similar-recordings/json") return { status: 200, body: [] };
+      return undefined;
+    });
+    try {
+      app = await createApp(upstreamFor(fake));
+      await linkListenBrainz(app, "expired-token");
+      await recommendations(app);
+      await recommendations(app);
+      expect(fake.requests.filter((entry) => entry.path === "/1/validate-token")).toHaveLength(1);
+
+      await linkListenBrainz(app, "fresh-token");
+      await recommendations(app);
+      expect(fake.requests.filter((entry) => entry.path === "/1/validate-token")).toHaveLength(2);
+    } finally {
+      fake.server.close();
+    }
+  });
+
+  test("drops an account name read from a token that was replaced meanwhile", async () => {
+    app = await createApp({});
+    await linkListenBrainz(app, "current-token");
+    const stored = await Effect.runPromise(
+      Effect.provide(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const rows = yield* sql<{ user_id: string; listenbrainz_token_enc: string }>`
+            SELECT user_id, listenbrainz_token_enc FROM user_settings`;
+          const row = rows[0];
+          if (row === undefined) return [];
+          yield* rememberListenbrainzUsername({
+            userId: row.user_id,
+            tokenEnc: "a-token-replaced-meanwhile",
+            username: "stale",
+          });
+          const before = yield* sql<{ listenbrainz_username: string | null }>`
+            SELECT listenbrainz_username FROM user_settings`;
+          yield* rememberListenbrainzUsername({
+            userId: row.user_id,
+            tokenEnc: row.listenbrainz_token_enc,
+            username: "clement",
+          });
+          const after = yield* sql<{ listenbrainz_username: string | null }>`
+            SELECT listenbrainz_username FROM user_settings`;
+          return [before[0]?.listenbrainz_username, after[0]?.listenbrainz_username];
+        }),
+        databaseLayer({ filename: app.filename }),
+      ),
+    );
+    expect(stored).toEqual([null, "clement"]);
   });
 
   test("requires a session", async () => {

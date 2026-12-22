@@ -33,4 +33,20 @@ describe("sse parser", () => {
       { event: "pong", data: "ok" },
     ]);
   });
+
+  it("gives up on a stream that stays silent, as after a network switch", async () => {
+    let cancelled = false;
+    const silent = new ReadableStream<Uint8Array>({
+      cancel: () => {
+        cancelled = true;
+      },
+    });
+    await consumeSseStream({
+      body: silent,
+      signal: new AbortController().signal,
+      onFrame: () => undefined,
+      idleTimeoutMs: 5,
+    });
+    expect(cancelled).toBe(true);
+  });
 });

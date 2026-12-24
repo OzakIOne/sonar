@@ -17,6 +17,7 @@ import {
   type ProviderName,
 } from "./providers.ts";
 import {
+  albumImportFailure,
   albumState,
   discoverWithLidarr,
   findAlbum,
@@ -233,23 +234,32 @@ const runLidarrRequest = (input: {
       const ready =
         state.trackFileCount > 0 &&
         (state.trackCount === 0 || state.trackFileCount >= state.trackCount);
-      if (ready) return "ready" as const;
-      if (yield* isCanceled(input.requestId)) return "canceled" as const;
+      if (ready) return { status: "ready" } as const;
+      if (yield* isCanceled(input.requestId)) return { status: "canceled" } as const;
+      if (state.albumId !== null) {
+        const failure = yield* albumImportFailure({ config: input.config, albumId: state.albumId });
+        if (failure !== null) return { status: "failed", detail: failure } as const;
+      }
       const now = yield* Clock.currentTimeMillis;
-      if (now > deadline) return "timeout" as const;
-      return "pending" as const;
+      if (now > deadline) return { status: "timeout" } as const;
+      return { status: "pending" } as const;
     });
     const outcome = yield* pollStep.pipe(
       Effect.repeat({
         schedule: Schedule.spaced(`${LIDARR_POLL_INTERVAL_MS} millis`),
-        until: (status) => status !== "pending",
+        until: (step) => step.status !== "pending",
       }),
     );
-    if (outcome === "canceled") {
+    if (outcome.status === "canceled") {
       yield* finishJob({ id: input.jobId, state: "canceled", result: null, errorCode: "canceled" });
       return;
     }
-    if (outcome === "timeout") {
+    if (outcome.status === "failed") {
+      return yield* Effect.fail(
+        httpError({ status: 502, code: "import_failed", detail: outcome.detail }),
+      );
+    }
+    if (outcome.status === "timeout") {
       return yield* Effect.fail(
         httpError({
           status: 503,
@@ -292,16 +302,22 @@ export const runAcquisition = (input: {
   readonly config: ServerConfigShape;
 }) =>
   Effect.gen(function* () {
-    const fail = (code: string) =>
+    const fail = (failure: { readonly code: string; readonly detail?: string }) =>
       Effect.gen(function* () {
         const current = yield* acquisitions.getRequest(input.requestId);
         if (current._tag === "Some" && isTerminalAcquisitionStatus(current.value.status)) {
           return;
         }
         yield* acquisitions
-          .transitionRequest(input.requestId, { status: "failed", errorCode: code })
+          .transitionRequest(input.requestId, { status: "failed", errorCode: failure.code })
           .pipe(Effect.catchTag("InvalidAcquisitionTransitionError", () => Effect.succeed(false)));
-        yield* finishJob({ id: input.jobId, state: "failed", result: { code }, errorCode: code });
+        yield* finishJob({
+          id: input.jobId,
+          state: "failed",
+          result: { code: failure.code },
+          errorCode: failure.code,
+          ...(failure.detail === undefined ? {} : { message: failure.detail }),
+        });
       });
 
     const run = Effect.gen(function* () {
@@ -390,8 +406,11 @@ export const runAcquisition = (input: {
     const result = yield* Effect.result(run);
     if (result._tag === "Failure") {
       const error = result.failure;
-      const code = error instanceof HttpError ? error.code : "import_failed";
-      yield* fail(code);
+      yield* fail(
+        error instanceof HttpError
+          ? { code: error.code, detail: error.detail }
+          : { code: "import_failed" },
+      );
     }
   });
 

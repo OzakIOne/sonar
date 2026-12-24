@@ -263,6 +263,44 @@ export const albumState = (input: {
     } satisfies LidarrAlbumState;
   });
 
+const QueueItemList = Schema.Array(
+  Schema.Struct({
+    status: Schema.optional(Schema.String),
+    trackedDownloadState: Schema.optional(Schema.String),
+    errorMessage: Schema.optional(Schema.NullOr(Schema.String)),
+    statusMessages: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          title: Schema.optional(Schema.String),
+          messages: Schema.optional(Schema.Array(Schema.String)),
+        }),
+      ),
+    ),
+  }),
+);
+
+const failedQueueStates = new Set(["importFailed", "failed"]);
+
+export const albumImportFailure = Effect.fn("Lidarr.albumImportFailure")(function* (input: {
+  readonly config: ServerConfigShape;
+  readonly albumId: number;
+}) {
+  const payload = yield* call({
+    config: input.config,
+    path: `/api/v1/queue/details?albumIds=${input.albumId}`,
+  });
+  const items = yield* Schema.decodeUnknownEffect(QueueItemList)(payload).pipe(
+    Effect.mapError(invalidPayload),
+  );
+  const failed = items.find(
+    (item) => item.status === "failed" || failedQueueStates.has(item.trackedDownloadState ?? ""),
+  );
+  if (failed === undefined) return null;
+  const reasons = (failed.statusMessages ?? []).flatMap((entry) => entry.messages ?? []);
+  if (reasons.length > 0) return reasons.join("; ");
+  return failed.errorMessage ?? "Lidarr could not import the album";
+});
+
 const firstPositive = (values: ReadonlyArray<number>): number | null =>
   values.find((value) => value > 0) ?? null;
 

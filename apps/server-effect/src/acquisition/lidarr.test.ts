@@ -39,7 +39,12 @@ interface LidarrCall {
 
 const startLidarr = async () => {
   const calls: LidarrCall[] = [];
-  const state = { artistAdded: false, albumMonitored: false, filesReady: false };
+  const state = {
+    artistAdded: false,
+    albumMonitored: false,
+    filesReady: false,
+    importFails: false,
+  };
   let url = "";
   const album = () => ({
     id: state.artistAdded ? 7 : 0,
@@ -145,8 +150,33 @@ const startLidarr = async () => {
         send(response, 202, album());
         return;
       }
+      if (parsed.pathname === "/api/v1/queue/details") {
+        const failed = state.importFails && parsed.searchParams.get("albumIds") === "7";
+        send(
+          response,
+          200,
+          failed
+            ? [
+                {
+                  albumId: 7,
+                  status: "completed",
+                  trackedDownloadStatus: "warning",
+                  trackedDownloadState: "importFailed",
+                  errorMessage: null,
+                  statusMessages: [
+                    {
+                      title: "Nuit Blanche.rar",
+                      messages: ["Invalid audio file, unsupported extension: '.rar'"],
+                    },
+                  ],
+                },
+              ]
+            : [],
+        );
+        return;
+      }
       if (parsed.pathname === "/api/v1/command") {
-        state.filesReady = true;
+        state.filesReady = !state.importFails;
         send(response, 201, { id: 1 });
         return;
       }
@@ -163,6 +193,9 @@ const startLidarr = async () => {
   return {
     url: () => url,
     calls,
+    failImports: () => {
+      state.importFails = true;
+    },
     close: () =>
       new Promise<void>((resolve, reject) => {
         server.close((error) => (error === undefined ? resolve() : reject(error)));
@@ -346,6 +379,36 @@ describe("lidarr acquisition provider", () => {
     const searchBody = search?.body as { name?: string; albumIds?: ReadonlyArray<number> };
     expect(searchBody.name).toBe("AlbumSearch");
     expect(searchBody.albumIds).toEqual([7]);
+  });
+
+  test("request fails at once with Lidarr's reason when the import fails", async () => {
+    if (app === null) throw new Error("app missing");
+    if (lidarr === null) throw new Error("lidarr missing");
+    lidarr.failImports();
+    const created = await app.handle(
+      request(app, "POST", "/api/v1/acquisition/requests", {
+        provider: "lidarr",
+        providerId: foreignAlbumId,
+      }),
+    );
+    expect(created.status).toBe(202);
+    const createdBody = (await created.json()) as { requestId: string; jobId: string };
+    let body = { status: "queued", errorCode: null as string | null };
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      const polled = await app.handle(
+        request(app, "GET", `/api/v1/acquisition/requests/${createdBody.requestId}`),
+      );
+      body = (await polled.json()) as typeof body;
+      if (body.status === "done" || body.status === "failed" || body.status === "canceled") break;
+      await sleep(50);
+    }
+    expect(body).toMatchObject({ status: "failed", errorCode: "import_failed" });
+    const job = await app.handle(request(app, "GET", `/api/v1/jobs/${createdBody.jobId}`));
+    expect(await job.json()).toMatchObject({
+      state: "failed",
+      errorCode: "import_failed",
+      message: "Invalid audio file, unsupported extension: '.rar'",
+    });
   });
 
   test("provider is rejected when Lidarr is not configured", async () => {

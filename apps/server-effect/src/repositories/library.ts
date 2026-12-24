@@ -442,12 +442,14 @@ export const finishJob = <Result>(input: {
   readonly state: "succeeded" | "failed" | "canceled";
   readonly result: Result;
   readonly errorCode: string | null;
+  readonly message?: string;
 }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     yield* sql`
       UPDATE jobs SET state = ${input.state}, progress = ${input.state === "succeeded" ? 1 : 0},
-        result = ${JSON.stringify(input.result)}, error_code = ${input.errorCode}, finished_at = ${nowIso()}
+        result = ${JSON.stringify(input.result)}, error_code = ${input.errorCode},
+        message = ${input.message ?? null}, finished_at = ${nowIso()}
       WHERE id = ${input.id}`;
     notifyJobFinished(input.id);
   });

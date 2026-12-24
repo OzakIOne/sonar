@@ -42,6 +42,7 @@ Suivre un artiste ([P9](spec/features/P9-artist-follow.md)) passe par le même c
 - `trackId` pointe la première piste importée correspondant au titre d'album et à l'artiste ; les autres pistes restent visibles dans la bibliothèque.
 - L'import n'attend qu'un état Lidarr (`statistics.trackFileCount`). Aucun fichier n'est servi par Lidarr à Sonar : le transfert passe par le volume partagé.
 - Pas de retrait automatique de la file Lidarr à l'annulation, pas de suivi de la qualité (`quality_rejected` réservé).
+- Échec d'import : à chaque sondage, `GET /api/v1/queue/details?albumIds=<id>` ; un élément en `trackedDownloadState: importFailed` ou `failed` termine la demande tout de suite en `import_failed`, et la raison de Lidarr (par exemple « unsupported extension: '.rar' ») devient le `message` du job.
 - Délai d'attente : 30 minutes, sinon `provider_unavailable`.
 
 ## Tests

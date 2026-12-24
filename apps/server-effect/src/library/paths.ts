@@ -1,5 +1,9 @@
 import { extname, isAbsolute, join, relative, sep } from "node:path";
 
+export const PEER_TRACK_PATH_PREFIX = "sonar-peer://";
+
+export const isPeerTrackPath = (path: string): boolean => path.startsWith(PEER_TRACK_PATH_PREFIX);
+
 const FORBIDDEN = /[/\\:*?"<>|]/g;
 
 const stripControlCharacters = (value: string): string =>

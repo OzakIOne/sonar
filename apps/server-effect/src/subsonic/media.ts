@@ -1,7 +1,9 @@
 import { Effect, FileSystem, Option } from "effect";
 import { type HttpServerRequest, HttpServerResponse } from "effect/http";
 import type { ServerConfigShape } from "../auth/server-config.ts";
+import { peerUnavailable, relayPeerStream } from "../federation/relay.ts";
 import { getTrackLyrics } from "../library/lyrics.ts";
+import { isPeerTrackPath } from "../library/paths.ts";
 import { serveFile } from "../media/serve.ts";
 import {
   ensureResizedCover,
@@ -87,6 +89,22 @@ export const stream = Effect.fn("Subsonic.stream")(function* (context: MediaCont
     maxBitRate: Option.getOrElse(maxBitRate, () => 0),
     sourceKbps: source.bit_rate === null ? null : Math.round(source.bit_rate / 1000),
   });
+  if (source.peer_url !== null || isPeerTrackPath(source.path)) {
+    if (source.peer_url === null || source.remote_id === null) {
+      return yield* Effect.fail(peerUnavailable());
+    }
+    return yield* relayPeerStream({
+      method: context.request.method === "HEAD" ? "HEAD" : "GET",
+      peerUrl: source.peer_url,
+      remoteId: source.remote_id,
+      tokenEnc: source.peer_token_enc,
+      secret: context.config.secret,
+      rangeHeader: context.request.headers["range"],
+      ifNoneMatch: context.request.headers["if-none-match"],
+      format: plan.kind === "transcode" ? plan.format : undefined,
+      maxBitrate: plan.kind === "transcode" ? String(plan.bitrate) : undefined,
+    });
+  }
   if (plan.kind === "original") return yield* serveOriginal({ request: context.request, source });
   const transcoded = yield* ensureTranscode({
     trackId: source.id,
@@ -111,10 +129,28 @@ export const stream = Effect.fn("Subsonic.stream")(function* (context: MediaCont
 
 export const download = Effect.fn("Subsonic.download")(function* (context: MediaContext) {
   const source = yield* requireSource(context.params);
+  const disposition = `attachment; filename="${source.id}.${source.format}"`;
+  if (source.peer_url !== null || isPeerTrackPath(source.path)) {
+    if (source.peer_url === null || source.remote_id === null) {
+      return yield* Effect.fail(peerUnavailable());
+    }
+    return yield* relayPeerStream({
+      method: context.request.method === "HEAD" ? "HEAD" : "GET",
+      peerUrl: source.peer_url,
+      remoteId: source.remote_id,
+      tokenEnc: source.peer_token_enc,
+      secret: context.config.secret,
+      rangeHeader: context.request.headers["range"],
+      ifNoneMatch: context.request.headers["if-none-match"],
+      format: undefined,
+      maxBitrate: undefined,
+      disposition,
+    });
+  }
   return yield* serveOriginal({
     request: context.request,
     source,
-    disposition: `attachment; filename="${source.id}.${source.format}"`,
+    disposition,
   });
 });
 

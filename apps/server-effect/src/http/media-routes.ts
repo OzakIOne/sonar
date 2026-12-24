@@ -1,8 +1,16 @@
 import { Effect, Layer, Option } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
-import { coverDimensions, ensureTranscode, originalContentType } from "../media/service.ts";
+import { peerUnavailable, relayPeerStream } from "../federation/relay.ts";
+import { isPeerTrackPath } from "../library/paths.ts";
+import {
+  coverDimensions,
+  ensureTranscode,
+  originalContentType,
+  type TranscodeFormat,
+} from "../media/service.ts";
 import { serveFile } from "../media/serve.ts";
+import * as federationMedia from "../repositories/federation-media.ts";
 import * as media from "../repositories/media.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
@@ -10,6 +18,7 @@ import { requireUser } from "./guards.ts";
 import { fileSize, requestUrl } from "./request.ts";
 
 const OptionIsNone = Option.isNone;
+const OptionIsSome = Option.isSome;
 
 const trackIdOf = (url: URL): string => {
   const parts = url.pathname.split("/");
@@ -29,16 +38,15 @@ const bitrateParam = (params: URLSearchParams) =>
     return value;
   });
 
-export const streamTrackMedia = (input: {
-  readonly request: HttpServerRequest.HttpServerRequest;
-  readonly config: ServerConfigShape;
-  readonly track: media.TrackMediaRow;
-}) =>
+type RequestedEncoding =
+  | { readonly format: "original"; readonly bitrate: 0 }
+  | { readonly format: TranscodeFormat; readonly bitrate: number };
+
+const requestedEncoding = (request: HttpServerRequest.HttpServerRequest) =>
   Effect.gen(function* () {
-    const { request, config, track } = input;
     const params = requestUrl(request).searchParams;
-    const requested = params.get("format") ?? "original";
-    if (requested !== "original" && requested !== "aac" && requested !== "opus") {
+    const format = params.get("format") ?? "original";
+    if (format !== "original" && format !== "aac" && format !== "opus") {
       return yield* Effect.fail(
         httpError({
           status: 422,
@@ -47,7 +55,21 @@ export const streamTrackMedia = (input: {
         }),
       );
     }
+    const encoding: RequestedEncoding =
+      format === "original"
+        ? { format, bitrate: 0 }
+        : { format, bitrate: yield* bitrateParam(params) };
+    return encoding;
+  });
 
+export const streamTrackMedia = (input: {
+  readonly request: HttpServerRequest.HttpServerRequest;
+  readonly config: ServerConfigShape;
+  readonly track: media.TrackMediaRow;
+}) =>
+  Effect.gen(function* () {
+    const { request, config, track } = input;
+    const { format: requested, bitrate } = yield* requestedEncoding(request);
     if (requested === "original") {
       const rangeHeader = request.headers["range"];
       const ifNoneMatch = request.headers["if-none-match"];
@@ -62,7 +84,6 @@ export const streamTrackMedia = (input: {
       });
     }
 
-    const bitrate = yield* bitrateParam(params);
     const transcoded = yield* ensureTranscode({
       trackId: track.id,
       sourcePath: track.path,
@@ -98,6 +119,22 @@ const streamRoute = HttpRouter.add(
           httpError({ status: 404, code: "track_not_found", detail: "Unknown track" }),
         );
       }
+      const peer = yield* federationMedia.findTrackPeerSource(track.value.id);
+      if (OptionIsSome(peer)) {
+        const encoding = yield* requestedEncoding(request);
+        return yield* relayPeerStream({
+          method: request.method === "HEAD" ? "HEAD" : "GET",
+          peerUrl: peer.value.url,
+          remoteId: peer.value.remoteId,
+          tokenEnc: peer.value.tokenEnc,
+          secret: config.secret,
+          rangeHeader: request.headers["range"],
+          ifNoneMatch: request.headers["if-none-match"],
+          format: encoding.format,
+          maxBitrate: encoding.format === "original" ? undefined : String(encoding.bitrate),
+        });
+      }
+      if (isPeerTrackPath(track.value.path)) return yield* Effect.fail(peerUnavailable());
       return yield* streamTrackMedia({ request, config, track: track.value });
     }),
   ),
@@ -112,13 +149,30 @@ const downloadRoute = HttpRouter.add(
       const config = yield* ServerConfig;
       yield* requireUser(request, config);
       const url = requestUrl(request);
-      const track = yield* media.getTrackMedia(trackIdOf(url));
+      const trackId = trackIdOf(url);
+      const track = yield* media.getTrackMedia(trackId);
       if (OptionIsNone(track)) {
         return yield* Effect.fail(
           httpError({ status: 404, code: "track_not_found", detail: "Unknown track" }),
         );
       }
       const t = track.value;
+      const peer = yield* federationMedia.findTrackPeerSource(trackId);
+      if (OptionIsSome(peer)) {
+        return yield* relayPeerStream({
+          method: request.method === "HEAD" ? "HEAD" : "GET",
+          peerUrl: peer.value.url,
+          remoteId: peer.value.remoteId,
+          tokenEnc: peer.value.tokenEnc,
+          secret: config.secret,
+          rangeHeader: request.headers["range"],
+          ifNoneMatch: request.headers["if-none-match"],
+          format: undefined,
+          maxBitrate: undefined,
+          disposition: `attachment; filename="${t.id}.${t.format}"`,
+        });
+      }
+      if (isPeerTrackPath(t.path)) return yield* Effect.fail(peerUnavailable());
       return yield* serveFile({
         method: request.method,
         path: t.path,

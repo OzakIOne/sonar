@@ -353,14 +353,16 @@ export const countMissingTracksBetween = (input: {
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<{ total: number }>`
       SELECT COUNT(*) AS total FROM tracks
-      WHERE missing = 1 AND path >= ${input.from} AND path < ${input.before}`;
+      WHERE missing = 1 AND path NOT LIKE 'sonar-peer://%'
+        AND path >= ${input.from} AND path < ${input.before}`;
     return rows[0]?.total ?? 0;
   });
 
 export const countTracksWithoutLoudness = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql<{ total: number }>`
-    SELECT COUNT(*) AS total FROM tracks WHERE loudness_lufs IS NULL AND missing = 0`;
+    SELECT COUNT(*) AS total FROM tracks
+    WHERE loudness_lufs IS NULL AND missing = 0 AND path NOT LIKE 'sonar-peer://%'`;
   return rows[0]?.total ?? 0;
 });
 
@@ -372,7 +374,8 @@ export const listTracksWithoutLoudness = (input: {
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<LoudnessCandidate>`
       SELECT id, path FROM tracks
-      WHERE loudness_lufs IS NULL AND missing = 0 AND id > ${input.after}
+      WHERE loudness_lufs IS NULL AND missing = 0 AND path NOT LIKE 'sonar-peer://%'
+        AND id > ${input.after}
       ORDER BY id
       LIMIT ${input.limit}`;
     return rows;

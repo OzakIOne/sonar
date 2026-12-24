@@ -505,6 +505,9 @@ const StreamSourceRowSchema = Schema.Struct({
   format: Schema.String,
   content_hash: Schema.NullOr(Schema.String),
   bit_rate: Schema.NullOr(Schema.Number),
+  peer_url: Schema.NullOr(Schema.String),
+  peer_token_enc: Schema.NullOr(Schema.String),
+  remote_id: Schema.NullOr(Schema.String),
 });
 
 export type StreamSource = typeof StreamSourceRowSchema.Type;
@@ -514,7 +517,12 @@ export const streamSourceOf = Effect.fn("SubsonicRepository.streamSourceOf")(fun
 ) {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql`
-    SELECT id, path, format, content_hash, bit_rate FROM tracks WHERE id = ${trackId}`;
+    SELECT t.id, t.path, t.format, t.content_hash, t.bit_rate,
+      fp.url AS peer_url, fp.token_enc AS peer_token_enc, ft.remote_id AS remote_id
+    FROM tracks t
+    LEFT JOIN federation_tracks ft ON ft.track_id = t.id
+    LEFT JOIN federation_peers fp ON fp.id = ft.peer_id
+    WHERE t.id = ${trackId}`;
   return yield* decodeRowOption(StreamSourceRowSchema, rows[0]);
 });
 

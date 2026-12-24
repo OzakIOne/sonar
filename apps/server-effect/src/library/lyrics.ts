@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { Effect, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql";
+import { isPeerTrackPath } from "./paths.ts";
 
 export interface LyricLineDto {
   readonly timeMs: number | null;
@@ -149,7 +150,10 @@ export const getTrackLyrics = (input: { readonly trackId: string; readonly offli
     const track = rows[0];
     if (track === undefined) return null;
 
-    const candidates = [track.path, ...(track.source_path === null ? [] : [track.source_path])];
+    const candidates = [
+      track.path,
+      ...(track.source_path === null ? [] : [track.source_path]),
+    ].filter((path) => !isPeerTrackPath(path));
     const localContent = yield* Effect.promise(() => readLocalLrc(candidates));
     if (localContent !== null) {
       const parsed = parseLrc(localContent);

@@ -605,7 +605,7 @@ export const libraryStats = Effect.fn("Library.stats")(function* (userId: string
   }>`
     SELECT
       (SELECT COUNT(*) FROM tracks WHERE missing = 0) AS tracks,
-      (SELECT COUNT(*) FROM tracks WHERE missing = 1) AS missing_tracks,
+      (SELECT COUNT(*) FROM tracks WHERE missing = 1 AND path NOT LIKE 'sonar-peer://%') AS missing_tracks,
       (SELECT COALESCE(SUM(size_bytes), 0) FROM tracks WHERE missing = 0) AS bytes,
       (SELECT COALESCE(SUM(duration_ms), 0) FROM tracks WHERE missing = 0) AS duration,
       (SELECT COUNT(*) FROM albums) AS albums,

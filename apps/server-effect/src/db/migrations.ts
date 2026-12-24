@@ -436,6 +436,38 @@ const federation = Effect.gen(function* () {
   yield* sql`CREATE INDEX IF NOT EXISTS federation_tracks_hash ON federation_tracks (content_hash)`;
 });
 
+const scrobbleConnections = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS scrobble_connections (
+      user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      service TEXT NOT NULL,
+      credentials_enc TEXT NOT NULL,
+      username TEXT,
+      address TEXT,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, service)
+    )`;
+  yield* sql`
+    CREATE TABLE scrobble_outbox_open (
+      play_id TEXT NOT NULL REFERENCES plays (id) ON DELETE CASCADE,
+      service TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      last_error TEXT,
+      next_attempt_at TEXT,
+      delivered_at TEXT,
+      PRIMARY KEY (play_id, service)
+    )`;
+  yield* sql`
+    INSERT INTO scrobble_outbox_open
+      (play_id, service, attempts, last_error, next_attempt_at, delivered_at)
+    SELECT play_id, service, attempts, last_error, next_attempt_at, delivered_at
+    FROM scrobble_outbox`;
+  yield* sql`DROP TABLE scrobble_outbox`;
+  yield* sql.unsafe("ALTER TABLE scrobble_outbox_open RENAME TO scrobble_outbox");
+  yield* sql`CREATE INDEX scrobble_outbox_pending ON scrobble_outbox (delivered_at, next_attempt_at)`;
+});
+
 export const migrations = {
   "1_initial_schema": initialSchema,
   "2_lidarr_provider": lidarrProvider,
@@ -456,4 +488,5 @@ export const migrations = {
   "18_user_locale": userLocale,
   "19_listenbrainz_username": listenbrainzUsername,
   "20_federation": federation,
+  "21_scrobble_connections": scrobbleConnections,
 };

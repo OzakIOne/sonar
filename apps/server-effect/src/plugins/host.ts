@@ -1,5 +1,6 @@
 import { Context, Effect, Schema } from "effect";
 import { httpError, type HttpError } from "../http/problem.ts";
+import { makeScrobblerHost, type LoadedScrobbler, type ScrobblerHost } from "./scrobbler-host.ts";
 import type {
   PluginActionHandler,
   PluginActionInfo,
@@ -33,6 +34,7 @@ export interface LoadedPlugin {
   readonly manifest: PluginManifest;
   readonly actions: Readonly<Record<string, LoadedPluginAction>>;
   readonly hooks: Readonly<Partial<Record<PluginEventName, PluginHookHandler>>>;
+  readonly scrobblers: ReadonlyArray<LoadedScrobbler>;
   readonly storage: PluginStorage;
   readonly themes?: ReadonlyArray<PluginThemeDto>;
   readonly ui?: PluginUiDto;
@@ -53,6 +55,7 @@ export interface PluginHostShape {
     readonly inboxDir: string;
   }) => Effect.Effect<PluginJson, HttpError>;
   readonly emit: (event: PluginEventName, payload: PluginJson) => Effect.Effect<void>;
+  readonly scrobblers: ScrobblerHost;
 }
 
 export class PluginHost extends Context.Service<PluginHost, PluginHostShape>()(
@@ -89,6 +92,10 @@ export const makePluginHost = (
   };
 
   return {
+    scrobblers: makeScrobblerHost(
+      plugins.flatMap((plugin) => plugin.scrobblers),
+      logger,
+    ),
     list: () =>
       plugins.map((plugin) => ({
         id: plugin.manifest.id,

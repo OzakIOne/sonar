@@ -227,9 +227,10 @@ si mode = hybrid :
 
 - Le client envoie `POST /scrobbles {trackId, playedAt, durationPlayedMs, source}` quand une piste atteint le seuil **serveur** (50 % de la durée ou 4 min, au premier atteint).
 - Le serveur refuse en 422 `below_threshold` si `durationPlayedMs` < seuil.
-- Un `Play` est créé quoi qu'il arrive ; `scrobbled` passe à vrai après livraison Last.fm/ListenBrainz.
-- Last.fm : `POST /lastfm/auth/start` → `{url}` ; `POST /lastfm/auth/finish {token}` → connecte l'utilisateur ; `DELETE /lastfm/connection`. La clé et le shared secret vivent côté serveur (env), jamais en base.
-- ListenBrainz : token par utilisateur, stocké chiffré (clé serveur), `PATCH /settings/scrobbling`.
+- Un `Play` est créé quoi qu'il arrive ; `scrobbled` passe à vrai après une livraison.
+- Last.fm : `POST /lastfm/auth/start` → `{url}` ; `POST /lastfm/auth/finish {token}` → connexion ; `DELETE /lastfm/connection`. La clé et le shared secret vivent côté serveur (env), jamais en base.
+- ListenBrainz : token par utilisateur, chiffré, `PATCH /settings/scrobbling`.
+- Autres services : par plugin, jetons chiffrés (S28).
 - Échec de livraison : retry exponentiel, 5 tentatives, `scrobbled=false` conservé, jamais perdu silencieusement.
 
 ## 10. Import YouTube Music

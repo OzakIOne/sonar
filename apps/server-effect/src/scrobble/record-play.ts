@@ -14,6 +14,7 @@ export const recordPlay = Effect.fn("Scrobble.recordPlay")(function* (input: {
   readonly durationPlayedMs: number;
   readonly source: "web" | "pwa" | "api";
 }) {
+  const plugins = yield* PluginHost;
   const recorded = yield* recordScrobble({
     userId: input.userId,
     secret: input.config.secret,
@@ -21,8 +22,8 @@ export const recordPlay = Effect.fn("Scrobble.recordPlay")(function* (input: {
     playedAt: input.playedAt,
     durationPlayedMs: input.durationPlayedMs,
     source: input.source,
+    scrobblers: plugins.scrobblers,
   });
-  const plugins = yield* PluginHost;
   yield* Effect.forkDetach(
     plugins
       .emit("play.recorded", {
@@ -38,7 +39,11 @@ export const recordPlay = Effect.fn("Scrobble.recordPlay")(function* (input: {
   if (recorded.queued > 0 && !input.config.scrobbleOffline) {
     const background = yield* BackgroundRuntime;
     yield* background.spawn(
-      deliverForUser({ userId: input.userId, config: input.config }).pipe(
+      deliverForUser({
+        userId: input.userId,
+        config: input.config,
+        scrobblers: plugins.scrobblers,
+      }).pipe(
         Effect.withSpan("scrobble.deliver"),
         Effect.tap((result) => Metric.update(scrobbleDeliveries, result.delivered + result.failed)),
       ),

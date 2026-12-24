@@ -144,7 +144,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a member account and its private data.
-         * @description Owner only, cookie session and CSRF. Irreversible. In one transaction, deletes the member and every row it owns: sessions, playback players and offers, favorites, plays and their scrobble outbox, scrobbling settings, Subsonic password, playlists with their items, saved views, share links, rooms it hosts, taste blends it sent and consents it gave, acquisition requests and imports it created. Playlist items it added elsewhere keep their track and lose `addedBy`; a room or taste blend of another account that invited it keeps its data but no longer has a recipient. The library, tags and the owner's data are not touched. Open playback event streams of the member are closed. The owner account cannot be deleted (409 `owner_protected`). An unknown account answers 404 `user_not_found`.
+         * @description Owner only, cookie session and CSRF. Irreversible. In one transaction, deletes the member and every row it owns: sessions, playback players and offers, favorites, plays and their scrobble outbox, scrobbling settings and connections, Subsonic password, playlists with their items, saved views, share links, rooms it hosts, taste blends it sent and consents it gave, acquisition requests and imports it created. Playlist items it added elsewhere keep their track and lose `addedBy`; a room or taste blend of another account that invited it keeps its data but no longer has a recipient. The library, tags and the owner's data are not touched. Open playback event streams of the member are closed. The owner account cannot be deleted (409 `owner_protected`). An unknown account answers 404 `user_not_found`.
          */
         delete: operations["deleteUser"];
         options?: never;
@@ -1815,6 +1815,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/scrobblers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the scrobble services added by plugins.
+         * @description Every service declared by an installed plugin, with the current user's connection state. A connected service whose plugin is no longer installed is listed with `available` false so it can be disconnected. Credentials are never returned.
+         */
+        get: operations["listScrobblers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/scrobblers/{pluginId}/{scrobblerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Connect the current user to a plugin scrobble service.
+         * @description Checks the credentials with the service, then stores them encrypted, replacing any previous connection. A password is exchanged for a session and never stored. Scrobbles are sent only while the scrobbling master switch is on. For a self-hosted service only the owner may send `address` (403 `address_owner_only`); without it the owner's address is used (422 `scrobbler_address_required` when there is none). Answers 422 `invalid_address` for an address that is not allowed, 422 `scrobbler_refused` when the service refuses the credentials, 422 `scrobbler_unreachable` when it does not answer as expected, 422 `invalid_body` when a required field is missing and 404 for an unknown service.
+         */
+        put: operations["connectScrobbler"];
+        post?: never;
+        /**
+         * Disconnect the current user from a plugin scrobble service.
+         * @description Removes the stored credentials and the scrobbles still waiting for this service. Plays are kept. Answers 404 when the user is not connected.
+         */
+        delete: operations["disconnectScrobbler"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/appearance": {
         parameters: {
             query?: never;
@@ -2660,6 +2704,33 @@ export interface components {
             /** @description Plays recorded with `scrobbled=false` awaiting delivery. */
             pendingScrobbles?: number;
             lastDeliveredAt?: components["schemas"]["Timestamp"] | null;
+        };
+        /** @description A scrobble service added by a plugin and the current user's connection to it. */
+        Scrobbler: {
+            pluginId: string;
+            scrobblerId: string;
+            name: string;
+            description: string;
+            /** @description Credentials the service asks for. */
+            fields: ("username" | "password" | "token")[];
+            /** @description True when the owner must give the address of the service. */
+            selfHosted: boolean;
+            /** @description Address used by this connection, else the owner's; null when none is set. */
+            address: string | null;
+            /** @description False when the plugin is no longer installed. */
+            available: boolean;
+            connected: boolean;
+            username: string | null;
+            pendingScrobbles: number;
+        };
+        ScrobblerList: {
+            items: components["schemas"]["Scrobbler"][];
+        };
+        ScrobblerConnect: {
+            address?: string;
+            username?: string;
+            password?: string;
+            token?: string;
         };
         /** @description Lightweight artist credit embedded in albums and tracks. */
         ArtistRef: {
@@ -4022,6 +4093,8 @@ export interface components {
     parameters: {
         PlaybackPlayerProof: string;
         FederationGrantIdParam: components["schemas"]["Uuid"];
+        ScrobblerPluginIdParam: string;
+        ScrobblerIdParam: string;
         FederationPeerIdParam: components["schemas"]["Uuid"];
         FederationCoverIdParam: components["schemas"]["Uuid"];
         /** @description An invalid UUIDv7 path value answers 400. */
@@ -7869,6 +7942,96 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Last.fm unlinked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listScrobblers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Services and connection state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScrobblerList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    connectScrobbler: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                pluginId: components["parameters"]["ScrobblerPluginIdParam"];
+                scrobblerId: components["parameters"]["ScrobblerIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScrobblerConnect"];
+            };
+        };
+        responses: {
+            /** @description Updated connection state, without credentials. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Scrobbler"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    disconnectScrobbler: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                pluginId: components["parameters"]["ScrobblerPluginIdParam"];
+                scrobblerId: components["parameters"]["ScrobblerIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Service disconnected. */
             204: {
                 headers: {
                     [name: string]: unknown;

@@ -115,6 +115,24 @@ export const ScrobblingStatus = Schema.Struct({
   lastDeliveredAt: Schema.optionalKey(Schema.NullOr(Timestamp)),
 });
 
+export const Scrobbler = Schema.Struct({
+  pluginId: Schema.String,
+  scrobblerId: Schema.String,
+  name: Schema.String,
+  description: Schema.String,
+  fields: Schema.mutable(Schema.Array(Schema.Literals(["username", "password", "token"]))),
+  selfHosted: Schema.Boolean,
+  address: Schema.NullOr(Schema.String),
+  available: Schema.Boolean,
+  connected: Schema.Boolean,
+  username: Schema.NullOr(Schema.String),
+  pendingScrobbles: Schema.Number,
+});
+
+export const ScrobblerList = Schema.Struct({
+  items: Schema.mutable(Schema.Array(Scrobbler)),
+});
+
 export const User = Schema.Struct({
   id: Uuid,
   username: Schema.String,
@@ -1092,6 +1110,7 @@ type _OpenApiChecks = RequireAllTrue<
   [
     AssertCompatible<typeof User.Type, OpenApiSchemas["User"]>,
     AssertCompatible<typeof ScrobblingStatus.Type, OpenApiSchemas["ScrobblingStatus"]>,
+    AssertCompatible<typeof ScrobblerList.Type, OpenApiSchemas["ScrobblerList"]>,
     AssertCompatible<typeof AppearanceSettings.Type, OpenApiSchemas["AppearanceSettings"]>,
     AssertCompatible<typeof ArtistRef.Type, OpenApiSchemas["ArtistRef"]>,
     AssertCompatible<typeof Artist.Type, OpenApiSchemas["Artist"]>,

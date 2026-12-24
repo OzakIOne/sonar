@@ -1,0 +1,43 @@
+{
+  "id": "scrobblers",
+  "name": "Autres services de scrobble",
+  "version": "1.0.0",
+  "description": "Envoie les écoutes à Libre.fm, Rocksky, Maloja, Koito ou à un serveur compatible ListenBrainz.",
+  "apiVersion": 1,
+  "enabled": true,
+  "scrobblers": [
+    {
+      "id": "librefm",
+      "name": "Libre.fm",
+      "description": "libre.fm",
+      "fields": ["username", "password"]
+    },
+    {
+      "id": "rocksky",
+      "name": "Rocksky",
+      "description": "rocksky.app/apikeys",
+      "fields": ["token"]
+    },
+    {
+      "id": "maloja",
+      "name": "Maloja",
+      "description": "github.com/krateng/maloja",
+      "fields": ["token"],
+      "selfHosted": true
+    },
+    {
+      "id": "koito",
+      "name": "Koito",
+      "description": "github.com/gabehf/Koito",
+      "fields": ["token"],
+      "selfHosted": true
+    },
+    {
+      "id": "listenbrainz-compatible",
+      "name": "ListenBrainz API",
+      "description": "/1/submit-listens",
+      "fields": ["token"],
+      "selfHosted": true
+    }
+  ]
+}

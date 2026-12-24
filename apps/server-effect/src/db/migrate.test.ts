@@ -49,6 +49,7 @@ describe("initial migration", () => {
       [18, "user_locale"],
       [19, "listenbrainz_username"],
       [20, "federation"],
+      [21, "scrobble_connections"],
     ]);
     expect(result.facets.map((facet) => facet.key)).toEqual([
       "bpm",
@@ -112,6 +113,7 @@ describe("initial migration", () => {
       [18, "user_locale"],
       [19, "listenbrainz_username"],
       [20, "federation"],
+      [21, "scrobble_connections"],
     ]);
     expect(result.views).toEqual([{ query: "special:downloaded" }]);
     expect(result.playlists).toEqual([{ rule: "-special:downloaded" }]);
@@ -149,6 +151,7 @@ describe("initial migration", () => {
       [18, "user_locale"],
       [19, "listenbrainz_username"],
       [20, "federation"],
+      [21, "scrobble_connections"],
     ]);
     expect(result.columns).toEqual(expect.arrayContaining(["loudness_lufs", "loudness_peak_db"]));
   });
@@ -206,6 +209,7 @@ describe("initial migration", () => {
       [18, "user_locale"],
       [19, "listenbrainz_username"],
       [20, "federation"],
+      [21, "scrobble_connections"],
     ]);
     expect(result.again).toEqual([]);
     expect(result.after).toEqual(result.before);
@@ -282,6 +286,7 @@ describe("initial migration", () => {
       [18, "user_locale"],
       [19, "listenbrainz_username"],
       [20, "federation"],
+      [21, "scrobble_connections"],
     ]);
     expect(result.tables).toEqual(stateTables);
     expect(result.shareColumns).toContain("description");
@@ -342,6 +347,7 @@ describe("initial migration", () => {
       [18, "user_locale"],
       [19, "listenbrainz_username"],
       [20, "federation"],
+      [21, "scrobble_connections"],
     ]);
     expect(result.playlists).toEqual([
       { id: "auto", folder_id: null, updated_at: "2026-01-01T00:00:00Z" },
@@ -376,6 +382,7 @@ describe("initial migration", () => {
         const playlistColumns = sql<{
           name: string;
         }>`SELECT name FROM pragma_table_info('playlists')`;
+        const scrobbleConnections = yield* rollbackLatestMigration();
         const federation = yield* rollbackLatestMigration();
         const federationTables = yield* sql<{ name: string }>`
           SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'federation_%'`;
@@ -405,6 +412,7 @@ describe("initial migration", () => {
         const reapplied = yield* runMigrations;
         const violations = yield* sql`PRAGMA foreign_key_check`;
         return {
+          scrobbleConnections,
           federation,
           federationTables,
           listenbrainzUsername,
@@ -430,6 +438,7 @@ describe("initial migration", () => {
         };
       }).pipe(Effect.provide(databaseLayer({ filename: ":memory:" }))),
     );
+    expect(result.scrobbleConnections).toBe("21_scrobble_connections");
     expect(result.federation).toBe("20_federation");
     expect(result.federationTables).toEqual([]);
     expect(result.listenbrainzUsername).toBe("19_listenbrainz_username");
@@ -468,6 +477,7 @@ describe("initial migration", () => {
       [18, "user_locale"],
       [19, "listenbrainz_username"],
       [20, "federation"],
+      [21, "scrobble_connections"],
     ]);
     expect(result.restored).toHaveLength(7);
     expect(result.violations).toEqual([]);
@@ -481,6 +491,7 @@ describe("initial migration", () => {
         const at = "2026-01-01T00:00:00Z";
         const searchObjects = sql<{ name: string }>`
           SELECT name FROM sqlite_master WHERE name IN ('albums_fts', 'artists_fts') ORDER BY name`;
+        yield* rollbackLatestMigration();
         yield* rollbackLatestMigration();
         yield* rollbackLatestMigration();
         yield* rollbackLatestMigration();
@@ -513,6 +524,7 @@ describe("initial migration", () => {
       [18, "user_locale"],
       [19, "listenbrainz_username"],
       [20, "federation"],
+      [21, "scrobble_connections"],
     ]);
     expect(result.albums).toEqual([{ title: "Renaissance" }]);
     expect(result.renamed).toEqual([{ title: "Renaissance" }]);

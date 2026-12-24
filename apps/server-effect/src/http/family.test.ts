@@ -100,6 +100,7 @@ const createApp = async (): Promise<TestApp> => {
 const userColumns = [
   { table: "sessions", column: "user_id" },
   { table: "user_settings", column: "user_id" },
+  { table: "scrobble_connections", column: "user_id" },
   { table: "playlist_folders", column: "owner_id" },
   { table: "playlists", column: "owner_id" },
   { table: "playlist_items", column: "added_by" },
@@ -134,6 +135,8 @@ const seedPrivateRows = (input: { readonly userId: string; readonly label: strin
     const id = (suffix: string) => `${input.label}-${suffix}`;
     yield* sql`INSERT INTO user_settings (user_id, scrobble_listenbrainz, listenbrainz_token_enc, updated_at)
       VALUES (${input.userId}, 1, ${"enc"}, ${at})`;
+    yield* sql`INSERT INTO scrobble_connections (user_id, service, credentials_enc, created_at)
+      VALUES (${input.userId}, 'scrobblers/koito', 'enc', ${at})`;
     yield* sql`INSERT INTO playlist_folders (id, owner_id, name, position, created_at, updated_at)
       VALUES (${id("folder")}, ${input.userId}, ${id("folder")}, 0, ${at}, ${at})`;
     yield* sql`INSERT INTO playlists (id, owner_id, name, created_at, updated_at, folder_id)

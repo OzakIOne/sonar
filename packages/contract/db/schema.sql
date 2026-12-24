@@ -395,7 +395,7 @@ CREATE INDEX plays_track ON plays (track_id);
 
 CREATE TABLE scrobble_outbox (
   play_id TEXT NOT NULL REFERENCES plays (id) ON DELETE CASCADE,
-  service TEXT NOT NULL CHECK (service IN ('lastfm', 'listenbrainz')),
+  service TEXT NOT NULL,
   attempts INTEGER NOT NULL DEFAULT 0,
   last_error TEXT,
   next_attempt_at TEXT,
@@ -403,6 +403,16 @@ CREATE TABLE scrobble_outbox (
   PRIMARY KEY (play_id, service)
 );
 CREATE INDEX scrobble_outbox_pending ON scrobble_outbox (delivered_at, next_attempt_at);
+
+CREATE TABLE scrobble_connections (
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  service TEXT NOT NULL,
+  credentials_enc TEXT NOT NULL,
+  username TEXT,
+  address TEXT,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, service)
+);
 
 CREATE TABLE imports (
   id TEXT PRIMARY KEY,

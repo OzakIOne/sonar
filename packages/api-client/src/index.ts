@@ -738,6 +738,26 @@ export const createClient = (options: ClientOptions) => {
         path: "/api/v1/lastfm/auth/finish",
         body: { token },
       }),
+    services: () =>
+      requestJson(ApiSchemas.ScrobblerList, {
+        method: "GET",
+        path: "/api/v1/settings/scrobblers",
+      }),
+    connectService: (input: {
+      readonly pluginId: string;
+      readonly scrobblerId: string;
+      readonly body: Schemas["ScrobblerConnect"];
+    }) =>
+      requestJson(ApiSchemas.Scrobbler, {
+        method: "PUT",
+        path: `/api/v1/settings/scrobblers/${segment(input.pluginId)}/${segment(input.scrobblerId)}`,
+        body: input.body,
+      }),
+    disconnectService: (input: { readonly pluginId: string; readonly scrobblerId: string }) =>
+      requestVoid({
+        method: "DELETE",
+        path: `/api/v1/settings/scrobblers/${segment(input.pluginId)}/${segment(input.scrobblerId)}`,
+      }),
     lastfmDisconnect: () => requestVoid({ method: "DELETE", path: "/api/v1/lastfm/connection" }),
   };
 

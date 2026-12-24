@@ -57,6 +57,16 @@ export interface PluginUiDto {
   readonly slots?: ReadonlyArray<PluginUiSlot>;
 }
 
+export type PluginScrobblerField = "username" | "password" | "token";
+
+export interface PluginScrobblerManifest {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly fields: ReadonlyArray<PluginScrobblerField>;
+  readonly selfHosted?: boolean;
+}
+
 export interface PluginManifest {
   readonly id: string;
   readonly name: string;
@@ -67,6 +77,7 @@ export interface PluginManifest {
   readonly actions?: ReadonlyArray<PluginActionManifest>;
   readonly themes?: ReadonlyArray<PluginThemeManifest>;
   readonly ui?: PluginUiManifest;
+  readonly scrobblers?: ReadonlyArray<PluginScrobblerManifest>;
 }
 
 export interface PluginInfoDto {
@@ -116,7 +127,50 @@ export type PluginHookHandler = (
   context: PluginHookContext,
 ) => void | Promise<void>;
 
+export interface PluginScrobble {
+  readonly playedAt: string;
+  readonly title: string;
+  readonly artist: string;
+  readonly album: string | null;
+  readonly durationMs: number;
+  readonly recordingMbid: string | null;
+  readonly releaseMbid: string | null;
+  readonly artistMbids: ReadonlyArray<string>;
+}
+
+export interface PluginScrobblerContext {
+  readonly address: string | null;
+  readonly version: string;
+  readonly signal: AbortSignal;
+  readonly log: (message: string) => void;
+}
+
+export type PluginScrobblerCredentials = Readonly<Record<string, string>>;
+
+export type PluginScrobblerConnectResult =
+  | {
+      readonly status: "connected";
+      readonly username: string | null;
+      readonly credentials: PluginScrobblerCredentials;
+    }
+  | { readonly status: "refused" };
+
+export interface PluginScrobbler {
+  readonly connect: (
+    fields: Readonly<Partial<Record<PluginScrobblerField, string>>>,
+    context: PluginScrobblerContext,
+  ) => Promise<PluginScrobblerConnectResult>;
+  readonly submit: (
+    input: {
+      readonly credentials: PluginScrobblerCredentials;
+      readonly scrobble: PluginScrobble;
+    },
+    context: PluginScrobblerContext,
+  ) => Promise<void>;
+}
+
 export interface PluginModule {
   readonly actions?: Readonly<Record<string, PluginActionHandler>>;
   readonly hooks?: Partial<Record<PluginEventName, PluginHookHandler>>;
+  readonly scrobblers?: Readonly<Record<string, PluginScrobbler>>;
 }

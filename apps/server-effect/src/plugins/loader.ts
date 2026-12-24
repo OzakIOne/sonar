@@ -4,6 +4,11 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Option, Predicate, Schema } from "effect";
 import {
+  decodeScrobblerManifests,
+  loadScrobblers,
+  normalizeScrobblers,
+} from "./scrobbler-loader.ts";
+import {
   makePluginHost,
   type LoadedPlugin,
   type LoadedPluginAction,
@@ -73,6 +78,7 @@ const RawManifestSchema = Schema.fromJsonString(
     actions: Schema.optionalKey(Schema.Array(Schema.Unknown)),
     themes: Schema.optionalKey(Schema.Array(Schema.Unknown)),
     ui: Schema.optionalKey(Schema.Unknown),
+    scrobblers: Schema.optionalKey(Schema.Array(Schema.Unknown)),
   }),
 );
 
@@ -199,6 +205,7 @@ const readManifest = async (directory: string, file: string): Promise<PluginMani
             };
           },
         });
+  const scrobblers = decodeScrobblerManifests(parsed.scrobblers ?? []);
   return {
     id: parsed.id,
     name: parsed.name,
@@ -209,6 +216,7 @@ const readManifest = async (directory: string, file: string): Promise<PluginMani
     actions,
     ...(themes.length > 0 ? { themes } : {}),
     ...(ui !== undefined ? { ui } : {}),
+    ...(scrobblers.length > 0 ? { scrobblers } : {}),
   };
 };
 
@@ -266,7 +274,7 @@ const normalizeModule = <Imported>(imported: Imported): PluginModule => {
       }
     }
   }
-  return { actions, hooks };
+  return { actions, hooks, scrobblers: normalizeScrobblers(candidate["scrobblers"]) };
 };
 
 const resolvePluginThemes = async (
@@ -357,6 +365,7 @@ export const loadPlugins = async (options: LoadPluginsOptions): Promise<PluginHo
         manifest,
         actions,
         hooks: module.hooks ?? {},
+        scrobblers: loadScrobblers({ manifest, module }),
         storage: createStorage(options.dataDir, manifest.id),
         ...(themes.length > 0 ? { themes } : {}),
         ...(ui !== undefined ? { ui } : {}),

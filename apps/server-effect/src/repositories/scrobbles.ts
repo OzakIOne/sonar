@@ -4,8 +4,6 @@ import { SqlClient } from "effect/sql";
 import { decodeRowOption, decodeRows } from "../db/decode.ts";
 import { nowIso, uuidv7 } from "../ids.ts";
 
-export type ScrobbleService = "lastfm" | "listenbrainz";
-
 export interface ScrobbleSettings {
   readonly lastfmEnabled: boolean;
   readonly listenbrainzEnabled: boolean;
@@ -26,7 +24,7 @@ const SettingsRowSchema = Schema.Struct({
 
 const PendingRowSchema = Schema.Struct({
   play_id: Schema.String,
-  service: Schema.Literals(["lastfm", "listenbrainz"]),
+  service: Schema.String,
   attempts: Schema.Number,
   played_at: Schema.String,
   title: Schema.String,
@@ -156,7 +154,7 @@ export const listPlays = (input: {
     };
   });
 
-export const queueOutbox = (playId: string, services: ReadonlyArray<"lastfm" | "listenbrainz">) =>
+export const queueOutbox = (playId: string, services: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     if (services.length === 0) return;
     const sql = yield* SqlClient.SqlClient;
@@ -282,7 +280,7 @@ export const rememberListenbrainzUsername = (input: {
 
 export interface PendingScrobble {
   readonly playId: string;
-  readonly service: ScrobbleService;
+  readonly service: string;
   readonly attempts: number;
   readonly playedAt: string;
   readonly title: string;
@@ -298,6 +296,14 @@ export const pendingOutbox = (userId: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const rawRows = yield* sql`
+      WITH due AS (
+        SELECT q.play_id, q.service, q.attempts, q.next_attempt_at,
+               ROW_NUMBER() OVER (PARTITION BY q.service ORDER BY w.played_at) AS place
+        FROM scrobble_outbox q
+        JOIN plays w ON w.id = q.play_id
+        WHERE w.user_id = ${userId} AND q.delivered_at IS NULL
+          AND (q.next_attempt_at IS NULL OR q.next_attempt_at <= ${nowIso()})
+      )
       SELECT o.play_id, o.service, o.attempts, o.next_attempt_at,
              p.played_at, t.title, t.duration_ms, t.mbid AS recording_mbid,
              al.title AS album_title, al.mbid AS release_mbid,
@@ -306,14 +312,12 @@ export const pendingOutbox = (userId: string) =>
               WHERE ta.track_id = t.id AND a.mbid IS NOT NULL) AS artist_mbids,
              (SELECT MIN(a.name) FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
               WHERE ta.track_id = t.id) AS artist
-      FROM scrobble_outbox o
+      FROM due o
       JOIN plays p ON p.id = o.play_id
       JOIN tracks t ON t.id = p.track_id
       LEFT JOIN albums al ON al.id = t.album_id
-      WHERE p.user_id = ${userId} AND o.delivered_at IS NULL
-        AND (o.next_attempt_at IS NULL OR o.next_attempt_at <= ${nowIso()})
-      ORDER BY p.played_at ASC
-      LIMIT 50`;
+      WHERE o.place <= 50
+      ORDER BY p.played_at ASC`;
     const rows = yield* decodeRows(PendingRowSchema, rawRows);
     return rows.map((row): PendingScrobble => ({
       playId: row.play_id,
@@ -330,27 +334,30 @@ export const pendingOutbox = (userId: string) =>
     }));
   });
 
-export const markOutboxAttempt = (playId: string, service: ScrobbleService) =>
+export const claimOutbox = (playId: string, service: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    yield* sql`
-      UPDATE scrobble_outbox SET attempts = attempts + 1,
+    const claimed = yield* sql`
+      UPDATE scrobble_outbox SET attempts = attempts + 1, last_error = NULL,
         next_attempt_at = ${new Date(Date.now() + 5 * 60 * 1000).toISOString().replace(".000Z", "Z")}
-      WHERE play_id = ${playId} AND service = ${service}`;
+      WHERE play_id = ${playId} AND service = ${service} AND delivered_at IS NULL
+        AND (next_attempt_at IS NULL OR next_attempt_at <= ${nowIso()})
+      RETURNING play_id`;
+    return claimed.length > 0;
   });
 
-export const markOutboxDelivered = (playId: string, service: ScrobbleService) =>
+export const markOutboxDelivered = (playId: string, service: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     yield* sql`
-      UPDATE scrobble_outbox SET delivered_at = ${nowIso()}, attempts = attempts + 1, last_error = NULL
+      UPDATE scrobble_outbox SET delivered_at = ${nowIso()}, last_error = NULL
       WHERE play_id = ${playId} AND service = ${service}`;
     yield* sql`UPDATE plays SET scrobbled = 1 WHERE id = ${playId}`;
   });
 
 export const markOutboxError = (input: {
   readonly playId: string;
-  readonly service: ScrobbleService;
+  readonly service: string;
   readonly message: string;
 }) =>
   Effect.gen(function* () {

@@ -11,6 +11,7 @@ import { expect, test } from "vitest";
 import { ServerConfig, serverConfigLayer } from "../auth/server-config.ts";
 import { databaseLayer } from "../db/database.ts";
 import { runMigrations } from "../db/migrate.ts";
+import { emptyPluginHost } from "../plugins/host.ts";
 import * as scrobbles from "../repositories/scrobbles.ts";
 import { insertUser } from "../repositories/users.ts";
 import { encryptSecret } from "./crypto.ts";
@@ -91,6 +92,7 @@ test("gives up on a Last.fm answer that starts and never ends", async () => {
           lastfmApiKey: "key",
           lastfmSharedSecret: "shared",
         },
+        scrobblers: emptyPluginHost().scrobblers,
       }).pipe(
         Effect.provideService(
           HttpClient.HttpClient,

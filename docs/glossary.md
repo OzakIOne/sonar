@@ -69,7 +69,7 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Cache éphémère | `media cache` | Fichiers temporaires permettant d'écouter du non-possédé sans l'importer. LRU, purgé. |
 | Transcodage | `transcode` | Conversion à la volée vers AAC/Opus pour le client. |
 | Job | `job` | Travail asynchrone suivi (scan, acquisition, import, transcodage, backfill). |
-| Scrobble | `scrobble` | Écoute déclarée à Last.fm/ListenBrainz après franchissement du seuil serveur. |
+| Scrobble | `scrobble` | Écoute déclarée à un service (Last.fm…) après franchissement du seuil serveur. |
 | Recommandation | `recommendation` | Piste possédée classée par des signaux externes, jamais non possédée. |
 | Amorce | `seed` | Piste possédée et écoutée, porteuse d'un identifiant MusicBrainz, dont partent les similarités. |
 | Stream local | `stream` | Lecture d'une piste possédée, avec support `Range`. |

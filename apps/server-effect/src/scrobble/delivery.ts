@@ -1,6 +1,11 @@
-import { Effect, Option, Schedule, Schema } from "effect";
+import { Array as Arr, Effect, Option, Schedule, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 import { outboundUserAgent, type ServerConfigShape } from "../auth/server-config.ts";
+import type { ScrobblerFailed, ScrobblerHost } from "../plugins/scrobbler-host.ts";
+import {
+  listScrobbleConnections,
+  type ScrobbleConnection,
+} from "../repositories/scrobble-connections.ts";
 import * as scrobbles from "../repositories/scrobbles.ts";
 import { decryptSecret } from "./crypto.ts";
 import { lastfmSignature } from "./service.ts";
@@ -132,92 +137,139 @@ const lastfmScrobble = Effect.fn("Scrobble.lastfmScrobble")(function* (input: {
   );
 });
 
+const CredentialsJson = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
+const decodeCredentials = Schema.decodeUnknownOption(CredentialsJson);
+
+type Sender = (
+  entry: scrobbles.PendingScrobble,
+) => Effect.Effect<void, ScrobbleDeliveryError | ScrobblerFailed, HttpClient.HttpClient>;
+
+const coreSenders = (input: {
+  readonly config: ServerConfigShape;
+  readonly settings: scrobbles.ScrobbleSettings;
+}): ReadonlyMap<string, Sender> => {
+  const { config, settings } = input;
+  const senders = new Map<string, Sender>();
+  const listenbrainzToken =
+    settings.listenbrainzTokenEnc === null
+      ? null
+      : decryptSecret(config.secret, settings.listenbrainzTokenEnc);
+  if (listenbrainzToken !== null) {
+    senders.set("listenbrainz", (pending) =>
+      listenbrainzSubmit({
+        baseUrl: config.listenbrainzApiUrl,
+        token: listenbrainzToken,
+        userAgent: outboundUserAgent(config),
+        version: config.version,
+        pending,
+      }),
+    );
+  }
+  const sessionKey =
+    settings.lastfmSessionEnc === null
+      ? null
+      : decryptSecret(config.secret, settings.lastfmSessionEnc);
+  const { lastfmApiKey: apiKey, lastfmSharedSecret: sharedSecret } = config;
+  if (sessionKey !== null && apiKey !== undefined && sharedSecret !== undefined) {
+    senders.set("lastfm", (pending) =>
+      lastfmScrobble({ baseUrl: config.lastfmApiUrl, apiKey, sharedSecret, sessionKey, pending }),
+    );
+  }
+  return senders;
+};
+
+const pluginSenders = (input: {
+  readonly config: ServerConfigShape;
+  readonly scrobblers: ScrobblerHost;
+  readonly connections: ReadonlyArray<ScrobbleConnection>;
+}): ReadonlyMap<string, Sender> =>
+  new Map(
+    input.connections.flatMap((connection): ReadonlyArray<readonly [string, Sender]> => {
+      const credentials = decodeCredentials(
+        decryptSecret(input.config.secret, connection.credentialsEnc),
+      );
+      if (Option.isNone(credentials)) return [];
+      return [
+        [
+          connection.service,
+          (pending) =>
+            input.scrobblers.submit({
+              service: connection.service,
+              credentials: credentials.value,
+              address: connection.address,
+              version: input.config.version,
+              scrobble: {
+                playedAt: pending.playedAt,
+                title: pending.title,
+                artist: pending.artist,
+                album: pending.album,
+                durationMs: pending.durationMs,
+                recordingMbid: pending.recordingMbid,
+                releaseMbid: pending.releaseMbid,
+                artistMbids: pending.artistMbids,
+              },
+            }),
+        ],
+      ];
+    }),
+  );
+
+const deliverEntry = Effect.fn("Scrobble.deliverEntry")(function* (input: {
+  readonly entry: scrobbles.PendingScrobble;
+  readonly send: Sender | undefined;
+}) {
+  const { entry, send } = input;
+  const claimed = yield* scrobbles.claimOutbox(entry.playId, entry.service);
+  if (!claimed) return { delivered: 0, failed: 0 };
+  if (send === undefined) {
+    yield* scrobbles.markOutboxError({
+      playId: entry.playId,
+      service: entry.service,
+      message: "service unavailable",
+    });
+    return { delivered: 0, failed: 1 };
+  }
+  const result = yield* Effect.result(send(entry));
+  if (result._tag === "Success") {
+    yield* scrobbles.markOutboxDelivered(entry.playId, entry.service);
+    return { delivered: 1, failed: 0 };
+  }
+  yield* scrobbles.markOutboxError({
+    playId: entry.playId,
+    service: entry.service,
+    message: result.failure.message,
+  });
+  return { delivered: 0, failed: 1 };
+});
+
 export const deliverForUser = Effect.fn("Scrobble.deliverForUser")(function* (input: {
   readonly userId: string;
   readonly config: ServerConfigShape;
+  readonly scrobblers: ScrobblerHost;
 }) {
   if (input.config.scrobbleOffline) return { delivered: 0, failed: 0 };
   const settings = yield* scrobbles.readSettings(input.userId);
   if (settings._tag === "None") return { delivered: 0, failed: 0 };
-  const listenbrainzToken =
-    settings.value.listenbrainzTokenEnc === null
-      ? null
-      : decryptSecret(input.config.secret, settings.value.listenbrainzTokenEnc);
-  const lastfmSession =
-    settings.value.lastfmSessionEnc === null
-      ? null
-      : decryptSecret(input.config.secret, settings.value.lastfmSessionEnc);
-  const lastfmKey = input.config.lastfmApiKey;
-  const lastfmSecret = input.config.lastfmSharedSecret;
-
+  const connections = yield* listScrobbleConnections(input.userId);
+  const senders = new Map([
+    ...coreSenders({ config: input.config, settings: settings.value }),
+    ...pluginSenders({
+      config: input.config,
+      scrobblers: input.scrobblers,
+      connections,
+    }),
+  ]);
   const pending = yield* scrobbles.pendingOutbox(input.userId);
-  let delivered = 0;
-  let failed = 0;
-  for (const entry of pending) {
-    switch (entry.service) {
-      case "listenbrainz": {
-        if (listenbrainzToken === null) {
-          yield* scrobbles.markOutboxAttempt(entry.playId, entry.service);
-          failed += 1;
-          break;
-        }
-        const result = yield* Effect.result(
-          listenbrainzSubmit({
-            baseUrl: input.config.listenbrainzApiUrl,
-            token: listenbrainzToken,
-            userAgent: outboundUserAgent(input.config),
-            version: input.config.version,
-            pending: entry,
-          }),
-        );
-        if (result._tag === "Success") {
-          yield* scrobbles.markOutboxDelivered(entry.playId, entry.service);
-          delivered += 1;
-        } else {
-          yield* scrobbles.markOutboxAttempt(entry.playId, entry.service);
-          yield* scrobbles.markOutboxError({
-            playId: entry.playId,
-            service: entry.service,
-            message: result.failure.message,
-          });
-          failed += 1;
-        }
-        break;
-      }
-      case "lastfm": {
-        if (lastfmSession === null || lastfmKey === undefined || lastfmSecret === undefined) {
-          yield* scrobbles.markOutboxAttempt(entry.playId, entry.service);
-          failed += 1;
-          break;
-        }
-        const result = yield* Effect.result(
-          lastfmScrobble({
-            baseUrl: input.config.lastfmApiUrl,
-            apiKey: lastfmKey,
-            sharedSecret: lastfmSecret,
-            sessionKey: lastfmSession,
-            pending: entry,
-          }),
-        );
-        if (result._tag === "Success") {
-          yield* scrobbles.markOutboxDelivered(entry.playId, entry.service);
-          delivered += 1;
-        } else {
-          yield* scrobbles.markOutboxAttempt(entry.playId, entry.service);
-          yield* scrobbles.markOutboxError({
-            playId: entry.playId,
-            service: entry.service,
-            message: result.failure.message,
-          });
-          failed += 1;
-        }
-        break;
-      }
-      default: {
-        const _exhaustive: never = entry.service;
-        return _exhaustive;
-      }
-    }
-  }
-  return { delivered, failed };
+  const byService = Object.entries(Arr.groupBy(pending, (entry) => entry.service));
+  const results = yield* Effect.forEach(
+    byService,
+    ([service, entries]) =>
+      Effect.forEach(entries, (entry) => deliverEntry({ entry, send: senders.get(service) })),
+    { concurrency: "unbounded" },
+  );
+  const outcomes = results.flat();
+  return {
+    delivered: outcomes.reduce((total, outcome) => total + outcome.delivered, 0),
+    failed: outcomes.reduce((total, outcome) => total + outcome.failed, 0),
+  };
 });

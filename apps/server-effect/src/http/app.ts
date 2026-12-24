@@ -17,6 +17,7 @@ import { playlistRoutes } from "./playlist-routes.ts";
 import { acquisitionRoutes } from "./acquisition-routes.ts";
 import { followRoutes } from "./follow-routes.ts";
 import { scrobbleRoutes } from "./scrobble-routes.ts";
+import { scrobblerRoutes } from "./scrobbler-routes.ts";
 import { importRoutes } from "./import-routes.ts";
 import { pluginRoutes } from "./plugin-routes.ts";
 import { emptyPluginHost, PluginHost, type PluginHostShape } from "../plugins/host.ts";
@@ -93,6 +94,7 @@ const appLayer = (polling: boolean) =>
     playlistFolderRoutes,
     acquisitionRoutes,
     scrobbleRoutes,
+    scrobblerRoutes,
     importRoutes,
     pluginRoutes,
     jobsRoutes,

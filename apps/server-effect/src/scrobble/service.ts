@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { Effect, Option, Schema } from "effect";
 import { httpError } from "../http/problem.ts";
+import type { ScrobblerHost } from "../plugins/scrobbler-host.ts";
+import { listScrobbleConnections } from "../repositories/scrobble-connections.ts";
 import * as scrobbles from "../repositories/scrobbles.ts";
 import { encryptSecret } from "./crypto.ts";
 
@@ -117,6 +119,7 @@ export const recordScrobble = (input: {
   readonly playedAt: string;
   readonly durationPlayedMs: number;
   readonly source: "web" | "pwa" | "api";
+  readonly scrobblers: ScrobblerHost;
 }) =>
   Effect.gen(function* () {
     const track = yield* scrobbles.getTrackInfo(input.trackId);
@@ -143,13 +146,20 @@ export const recordScrobble = (input: {
       );
     }
     const settings = yield* scrobbles.readSettings(input.userId);
-    const services: Array<scrobbles.ScrobbleService> = [];
+    const services: Array<string> = [];
     if (settings._tag === "Some") {
       if (settings.value.lastfmEnabled && settings.value.lastfmSessionEnc !== null) {
         services.push("lastfm");
       }
       if (settings.value.listenbrainzEnabled && settings.value.listenbrainzTokenEnc !== null) {
         services.push("listenbrainz");
+      }
+      if (settings.value.lastfmEnabled || settings.value.listenbrainzEnabled) {
+        const installed = new Set(input.scrobblers.list().map((entry) => entry.service));
+        const connections = yield* listScrobbleConnections(input.userId);
+        services.push(
+          ...connections.map((entry) => entry.service).filter((service) => installed.has(service)),
+        );
       }
     }
     yield* scrobbles.queueOutbox(play.id, services);
@@ -305,8 +315,9 @@ export const lastfmFinish = (input: {
 
 export const lastfmDisconnect = (userId: string) =>
   Effect.gen(function* () {
+    const connections = yield* listScrobbleConnections(userId);
     yield* scrobbles.writeSettings(userId, {
-      lastfm: false,
+      lastfm: connections.length === 0 ? false : undefined,
       listenbrainz: undefined,
       listenbrainzTokenEnc: undefined,
       listenbrainzUsername: undefined,

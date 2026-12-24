@@ -290,8 +290,8 @@ paths:
       description: >
         Owner only, cookie session and CSRF. Irreversible. In one transaction,
         deletes the member and every row it owns: sessions, playback players and
-        offers, favorites, plays and their scrobble outbox, scrobbling settings,
-        Subsonic password, playlists with their items, saved views, share links,
+        offers, favorites, plays and their scrobble outbox, scrobbling settings
+        and connections, Subsonic password, playlists with their items, saved views, share links,
         rooms it hosts, taste blends it sent and consents it gave, acquisition
         requests and imports it created. Playlist items it added elsewhere keep
         their track and lose `addedBy`; a room or taste blend of another account
@@ -3081,6 +3081,78 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/settings/scrobblers:
+    get:
+      tags: [Scrobble]
+      operationId: listScrobblers
+      summary: List the scrobble services added by plugins.
+      description: Every service declared by an installed plugin, with the current user's connection state. A connected service whose plugin is no longer installed is listed with `available` false so it can be disconnected. Credentials are never returned.
+      responses:
+        "200":
+          description: Services and connection state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScrobblerList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/settings/scrobblers/{pluginId}/{scrobblerId}:
+    put:
+      tags: [Scrobble]
+      operationId: connectScrobbler
+      summary: Connect the current user to a plugin scrobble service.
+      description: >
+        Checks the credentials with the service, then stores them encrypted,
+        replacing any previous connection. A password is exchanged for a session
+        and never stored. Scrobbles are sent only while the scrobbling master
+        switch is on. For a self-hosted service only the owner may send
+        `address` (403 `address_owner_only`); without it the owner's address is
+        used (422 `scrobbler_address_required` when there is none). Answers 422
+        `invalid_address` for an address that is not allowed, 422
+        `scrobbler_refused` when the service refuses the credentials, 422
+        `scrobbler_unreachable` when it does not answer as expected, 422
+        `invalid_body` when a required field is missing and 404 for an unknown
+        service.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/ScrobblerPluginIdParam"
+        - $ref: "#/components/parameters/ScrobblerIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ScrobblerConnect" }
+      responses:
+        "200":
+          description: Updated connection state, without credentials.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Scrobbler" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    delete:
+      tags: [Scrobble]
+      operationId: disconnectScrobbler
+      summary: Disconnect the current user from a plugin scrobble service.
+      description: Removes the stored credentials and the scrobbles still waiting for this service. Plays are kept. Answers 404 when the user is not connected.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/ScrobblerPluginIdParam"
+        - $ref: "#/components/parameters/ScrobblerIdParam"
+      responses:
+        "204":
+          description: Service disconnected.
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
   /api/v1/settings/appearance:
     get:
       tags: [Auth]
@@ -3749,6 +3821,16 @@ components:
       in: path
       required: true
       schema: { $ref: "#/components/schemas/Uuid" }
+    ScrobblerPluginIdParam:
+      name: pluginId
+      in: path
+      required: true
+      schema: { type: string }
+    ScrobblerIdParam:
+      name: scrobblerId
+      in: path
+      required: true
+      schema: { type: string }
     FederationPeerIdParam:
       name: peerId
       in: path
@@ -4932,6 +5014,57 @@ components:
           oneOf:
             - { $ref: "#/components/schemas/Timestamp" }
             - { type: "null" }
+    Scrobbler:
+      type: object
+      description: A scrobble service added by a plugin and the current user's connection to it.
+      required:
+        - pluginId
+        - scrobblerId
+        - name
+        - description
+        - fields
+        - selfHosted
+        - address
+        - available
+        - connected
+        - username
+        - pendingScrobbles
+      properties:
+        pluginId: { type: string }
+        scrobblerId: { type: string }
+        name: { type: string }
+        description: { type: string }
+        fields:
+          type: array
+          description: Credentials the service asks for.
+          items: { type: string, enum: [username, password, token] }
+        selfHosted:
+          type: boolean
+          description: True when the owner must give the address of the service.
+        address:
+          type: [string, "null"]
+          description: Address used by this connection, else the owner's; null when none is set.
+        available:
+          type: boolean
+          description: False when the plugin is no longer installed.
+        connected: { type: boolean }
+        username: { type: [string, "null"] }
+        pendingScrobbles: { type: integer, minimum: 0 }
+    ScrobblerList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Scrobbler" }
+    ScrobblerConnect:
+      type: object
+      additionalProperties: false
+      properties:
+        address: { type: string, minLength: 1, maxLength: 2048 }
+        username: { type: string, minLength: 1, maxLength: 512 }
+        password: { type: string, minLength: 1, maxLength: 512 }
+        token: { type: string, minLength: 1, maxLength: 512 }
     ArtistRef:
       type: object
       description: Lightweight artist credit embedded in albums and tracks.

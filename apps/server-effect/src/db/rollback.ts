@@ -60,6 +60,29 @@ const dropFederation = Effect.gen(function* () {
   yield* sql`DROP TABLE IF EXISTS federation_grants`;
 });
 
+const dropScrobbleConnections = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    CREATE TABLE scrobble_outbox_closed (
+      play_id TEXT NOT NULL REFERENCES plays (id) ON DELETE CASCADE,
+      service TEXT NOT NULL CHECK (service IN ('lastfm', 'listenbrainz')),
+      attempts INTEGER NOT NULL DEFAULT 0,
+      last_error TEXT,
+      next_attempt_at TEXT,
+      delivered_at TEXT,
+      PRIMARY KEY (play_id, service)
+    )`;
+  yield* sql`
+    INSERT INTO scrobble_outbox_closed
+      (play_id, service, attempts, last_error, next_attempt_at, delivered_at)
+    SELECT play_id, service, attempts, last_error, next_attempt_at, delivered_at
+    FROM scrobble_outbox WHERE service IN ('lastfm', 'listenbrainz')`;
+  yield* sql`DROP TABLE scrobble_outbox`;
+  yield* sql.unsafe("ALTER TABLE scrobble_outbox_closed RENAME TO scrobble_outbox");
+  yield* sql`CREATE INDEX scrobble_outbox_pending ON scrobble_outbox (delivered_at, next_attempt_at)`;
+  yield* sql`DROP TABLE IF EXISTS scrobble_connections`;
+});
+
 const rollbacks = new Map([
   ["12_artist_follows", dropArtistFollows],
   ["13_playlist_folders", dropPlaylistFolders],
@@ -70,6 +93,7 @@ const rollbacks = new Map([
   ["18_user_locale", dropUserLocale],
   ["19_listenbrainz_username", dropListenbrainzUsername],
   ["20_federation", dropFederation],
+  ["21_scrobble_connections", dropScrobbleConnections],
 ]);
 
 export const rollbackLatestMigration = Effect.fn("Migrations.rollbackLatest")(function* () {

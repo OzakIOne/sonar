@@ -62,6 +62,13 @@ describe.skipIf(!enabled)("lidarr provider against a real Lidarr", () => {
             }),
           );
 
+        const integrations = await call("GET", "/api/v1/settings/integrations");
+        const statusText = await integrations.text();
+        expect(statusText).not.toContain(lidarrApiKey);
+        expect(JSON.parse(statusText)).toMatchObject({
+          lidarr: { state: "ok", version: expect.any(String), rootFolder: expect.any(String) },
+        });
+
         const search = await call(
           "GET",
           `/api/v1/discover/search?q=${encodeURIComponent(query)}&providers=lidarr`,

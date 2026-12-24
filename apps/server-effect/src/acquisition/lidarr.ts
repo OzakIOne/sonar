@@ -362,6 +362,53 @@ const resolveRootFolder = (config: ServerConfigShape) =>
     return path;
   });
 
+const urlWithoutCredentials = (raw: string): string | null => {
+  if (!URL.canParse(raw)) return null;
+  const parsed = new URL(raw);
+  parsed.username = "";
+  parsed.password = "";
+  return parsed.toString();
+};
+
+const SystemStatus = Schema.Struct({ version: Schema.optional(Schema.String) });
+
+export const lidarrStatus = Effect.fn("Lidarr.status")(function* (config: ServerConfigShape) {
+  if (!lidarrConfigured(config)) {
+    return {
+      state: "unconfigured",
+      url: urlWithoutCredentials(config.lidarrUrl),
+      version: null,
+      rootFolder: null,
+      detail: null,
+    } as const;
+  }
+  const probe = Effect.gen(function* () {
+    const payload = yield* call({ config, path: "/api/v1/system/status" });
+    const system = yield* Schema.decodeUnknownEffect(SystemStatus)(payload).pipe(
+      Effect.mapError(invalidPayload),
+    );
+    const rootFolder = yield* resolveRootFolder(config);
+    return {
+      state: "ok",
+      url: urlWithoutCredentials(config.lidarrUrl),
+      version: system.version ?? null,
+      rootFolder,
+      detail: null,
+    } as const;
+  });
+  return yield* probe.pipe(
+    Effect.catchTag("HttpError", (error) =>
+      Effect.succeed({
+        state: "unreachable",
+        url: urlWithoutCredentials(config.lidarrUrl),
+        version: null,
+        rootFolder: null,
+        detail: error.detail,
+      } as const),
+    ),
+  );
+});
+
 export type LidarrArtist = Schema.Schema.Type<typeof ArtistResource>;
 
 export const listLidarrArtists = (config: ServerConfigShape) =>

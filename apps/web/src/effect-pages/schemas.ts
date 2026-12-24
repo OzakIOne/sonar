@@ -47,6 +47,7 @@ export {
   ImportReport,
   ImportSource,
   ImportStats,
+  IntegrationsStatus,
   Job,
   JobKind,
   JobList,

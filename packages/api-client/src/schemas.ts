@@ -1196,9 +1196,21 @@ type _OpenApiChecks = RequireAllTrue<
     AssertCompatible<typeof MyTasteBlends.Type, OpenApiSchemas["MyTasteBlends"]>,
     AssertCompatible<typeof TasteBlendCreated.Type, OpenApiSchemas["TasteBlendCreated"]>,
     AssertCompatible<typeof TasteBlendResult.Type, OpenApiSchemas["TasteBlendResult"]>,
+    AssertCompatible<typeof IntegrationsStatus.Type, OpenApiSchemas["IntegrationsStatus"]>,
   ]
 >;
 export type OpenApiSchemaProof = _OpenApiChecks;
+
+export const IntegrationsStatus = Schema.Struct({
+  lidarr: Schema.Struct({
+    state: Schema.Literals(["unconfigured", "ok", "unreachable"]),
+    url: Schema.NullOr(Schema.String),
+    version: Schema.NullOr(Schema.String),
+    rootFolder: Schema.NullOr(Schema.String),
+    detail: Schema.NullOr(Schema.String),
+  }),
+  lastfm: Schema.Struct({ configured: Schema.Boolean }),
+});
 
 export const SubsonicSettings = Schema.Struct({
   configured: Schema.Boolean,

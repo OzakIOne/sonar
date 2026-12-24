@@ -113,6 +113,10 @@ const startLidarr = async () => {
         send(response, 201, { id: 1 });
         return;
       }
+      if (parsed.pathname === "/api/v1/system/status") {
+        send(response, 200, { appName: "Lidarr", version: "3.1.6.4877" });
+        return;
+      }
       if (parsed.pathname === "/api/v1/qualityprofile") {
         send(response, 200, [{ id: 1, name: "Any" }]);
         return;
@@ -411,6 +415,57 @@ describe("lidarr acquisition provider", () => {
     });
   });
 
+  test("owner reads the Lidarr status without its key", async () => {
+    if (app === null) throw new Error("app missing");
+    if (lidarr === null) throw new Error("lidarr missing");
+    const response = await app.handle(request(app, "GET", "/api/v1/settings/integrations"));
+    expect(response.status).toBe(200);
+    const text = await response.text();
+    expect(text).not.toContain("lidarr-api-key-for-tests");
+    expect(JSON.parse(text)).toEqual({
+      lidarr: {
+        state: "ok",
+        url: `${lidarr.url()}/`,
+        version: "3.1.6.4877",
+        rootFolder: "/data/inbox",
+        detail: null,
+      },
+      lastfm: { configured: false },
+    });
+  });
+
+  test("a member cannot read the integration status", async () => {
+    if (app === null) throw new Error("app missing");
+    const created = await app.handle(
+      request(app, "POST", "/api/v1/users", { username: "lea", password: "member password" }),
+    );
+    expect(created.status).toBe(201);
+    const login = await app.handle(
+      new Request("http://localhost/api/v1/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ username: "lea", password: "member password" }),
+      }),
+    );
+    const cookie = login.headers.getSetCookie()[0]?.split(";")[0] ?? "";
+    const response = await app.handle(
+      new Request("http://localhost/api/v1/settings/integrations", { headers: { cookie } }),
+    );
+    expect(response.status).toBe(403);
+  });
+
+  test("status reports an unreachable Lidarr instead of failing", async () => {
+    if (app === null) throw new Error("app missing");
+    if (lidarr === null) throw new Error("lidarr missing");
+    await lidarr.close();
+    lidarr = null;
+    const response = await app.handle(request(app, "GET", "/api/v1/settings/integrations"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      lidarr: { state: "unreachable", version: null, detail: "Lidarr is unreachable" },
+    });
+  });
+
   test("provider is rejected when Lidarr is not configured", async () => {
     if (app === null) throw new Error("app missing");
     const filename = join(base, "plain.db");
@@ -432,6 +487,13 @@ describe("lidarr acquisition provider", () => {
     );
     expect(response.status).toBe(503);
     expect(setupBody.csrfToken).not.toBeUndefined();
+    const status = await plain.handler(
+      new Request("http://localhost/api/v1/settings/integrations", { headers: { cookie } }),
+    );
+    expect(await status.json()).toEqual({
+      lidarr: { state: "unconfigured", url: null, version: null, rootFolder: null, detail: null },
+      lastfm: { configured: false },
+    });
     await plain.dispose();
   });
 });

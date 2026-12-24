@@ -1935,6 +1935,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/integrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the status of the external services configured on the server.
+         * @description Owner only. Read-only: the values come from the server environment and are changed there, not through the API. Never returns a key or a secret. Probes Lidarr with `GET /api/v1/system/status` and its root folder; a failed probe answers 200 with `state: unreachable`.
+         */
+        get: operations["getIntegrationsStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plugins": {
         parameters: {
             query?: never;
@@ -3813,6 +3833,30 @@ export interface components {
         };
         ImportList: components["schemas"]["List"] & {
             items: components["schemas"]["ImportReport"][];
+        };
+        /** @description Status of the external services read from the server environment. Never contains a key or a secret. */
+        IntegrationsStatus: {
+            lidarr: components["schemas"]["LidarrStatus"];
+            lastfm: components["schemas"]["LastfmStatus"];
+        };
+        LidarrStatus: {
+            /**
+             * @description `unconfigured` when `SONAR_LIDARR_URL` or `SONAR_LIDARR_API_KEY` is empty.
+             * @enum {string}
+             */
+            state: "unconfigured" | "ok" | "unreachable";
+            /** @description Lidarr base URL from the server environment. */
+            url: string | null;
+            /** @description Lidarr version when `state` is `ok`. */
+            version: string | null;
+            /** @description Folder where Lidarr places acquired albums, from `SONAR_LIDARR_ROOT_FOLDER` or the first Lidarr root folder. */
+            rootFolder: string | null;
+            /** @description Why the probe failed when `state` is `unreachable`. */
+            detail: string | null;
+        };
+        LastfmStatus: {
+            /** @description True when both `LASTFM_API_KEY` and `LASTFM_SHARED_SECRET` are set. */
+            configured: boolean;
         };
         /** @description Subsonic password status of the current account. Never contains the password. */
         SubsonicSettings: {
@@ -8276,6 +8320,30 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getIntegrationsStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Integration status without secrets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationsStatus"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];

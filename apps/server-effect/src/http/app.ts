@@ -36,6 +36,7 @@ import { MusicBrainzLimiter } from "../search/musicbrainz-limiter.ts";
 import { socialRoutes } from "./social-routes.ts";
 import { SocialRooms } from "../social/rooms.ts";
 import { TasteBlends } from "../social/taste-blends.ts";
+import { integrationsRoutes } from "./integrations-routes.ts";
 import { subsonicSettingsRoutes } from "./subsonic-settings-routes.ts";
 import { annotationRoutes } from "./annotation-routes.ts";
 import { appearanceRoutes } from "./appearance-routes.ts";
@@ -108,6 +109,7 @@ const appLayer = (polling: boolean) =>
     recommendationRoutes,
     socialRoutes,
     subsonicSettingsRoutes,
+    integrationsRoutes,
     appearanceRoutes,
     subsonicRoutes,
     federationGrantRoutes,

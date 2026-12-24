@@ -22,6 +22,7 @@ export type Play = Schemas["Play"];
 export type ScrobblingStatus = Schemas["ScrobblingStatus"];
 export type AppearanceSettings = Schemas["AppearanceSettings"];
 export type SubsonicSettings = Schemas["SubsonicSettings"];
+export type IntegrationsStatus = Schemas["IntegrationsStatus"];
 export type LibraryPaths = Schemas["LibraryPaths"];
 export type Federation = Schemas["Federation"];
 export type FederationPeer = Schemas["FederationPeer"];
@@ -810,6 +811,14 @@ export const createClient = (options: ClientOptions) => {
     revoke: () => requestVoid({ method: "DELETE", path: "/api/v1/settings/subsonic" }),
   };
 
+  const integrations = {
+    status: () =>
+      requestJson(ApiSchemas.IntegrationsStatus, {
+        method: "GET",
+        path: "/api/v1/settings/integrations",
+      }),
+  };
+
   const discovery = {
     search: (query: { q: string; providers?: ReadonlyArray<string>; limit?: number }) =>
       requestJson(ApiSchemas.DiscoverResultList, {
@@ -1018,6 +1027,7 @@ export const createClient = (options: ClientOptions) => {
     scrobbles,
     appearance,
     subsonic,
+    integrations,
     discovery,
     mixes,
     recommendations,

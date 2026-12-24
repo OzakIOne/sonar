@@ -17,6 +17,7 @@ export type SettingsItemId =
   | "scrobbling.lastfm"
   | "scrobbling.others"
   | "library.paths"
+  | "library.integrations"
   | "library.imports"
   | "library.offline"
   | "library.export"
@@ -315,6 +316,23 @@ export const SETTINGS_SEARCH_ENTRIES: ReadonlyArray<SettingsSearchEntry> = [
       "disque",
       "disk",
       "telechargement",
+    ],
+  },
+  {
+    id: "library.integrations",
+    ownerOnly: true,
+    keywords: [
+      "bibliotheque",
+      "library",
+      "services",
+      "integrations",
+      "lidarr",
+      "last.fm",
+      "lastfm",
+      "acquisition",
+      "telechargement",
+      "etat",
+      "status",
     ],
   },
   {

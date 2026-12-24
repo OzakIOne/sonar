@@ -6,7 +6,7 @@ import { Query } from "sigil/query";
 import { Show, component } from "sigil/render";
 import { Router } from "sigil/router";
 import { computed, fromStream } from "sigil/signal";
-import { importsRoute, loginRoute, offlineRoute, pluginsRoute } from "../app-route.ts";
+import { loginRoute, pluginsRoute } from "../app-route.ts";
 import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { session, signOut } from "../lib/session.ts";
@@ -20,7 +20,7 @@ import { SettingsAutoplay } from "./settings-autoplay.ts";
 import { SettingsEqualizer } from "./settings-equalizer.ts";
 import { SettingsFamily } from "./settings-family.ts";
 import { SettingsFederation } from "./settings-federation.ts";
-import { SettingsLibraryPaths } from "./settings-library-paths.ts";
+import { SettingsLibrarySection } from "./settings-library-section.ts";
 import { SettingsLinkRow } from "./settings-link-row.ts";
 import { SettingsNormalization } from "./settings-normalization.ts";
 import { SettingsNotifications } from "./settings-notifications.ts";
@@ -119,18 +119,6 @@ const validateToken = (token: Redacted.Redacted<string>, show: boolean): Readonl
   return [];
 };
 
-const triggerJsonDownload = <Dump>(dump: Dump): void => {
-  const doc = globalThis.document;
-  if (doc === undefined || globalThis.URL?.createObjectURL === undefined) return;
-  const blob = new Blob([JSON.stringify(dump, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const anchor = doc.createElement("a");
-  anchor.href = url;
-  anchor.download = `sonar-export-${new Date().toISOString().slice(0, 10)}.json`;
-  anchor.click();
-  URL.revokeObjectURL(url);
-};
-
 const searchMachine = valueMachine({
   name: "settings-search",
   schema: Schema.String,
@@ -161,31 +149,6 @@ const signOutMachine = valueMachine({
       }).pipe(
         Effect.catch(() =>
           showToast({ message: t("auth.signOutFailed"), tone: "danger" }).pipe(Effect.asVoid),
-        ),
-      ),
-  },
-});
-
-const exportLibraryMachine = valueMachine({
-  name: "settings-export-library",
-  schema: Schema.Null,
-  initial: null,
-  task: {
-    input: Schema.Void,
-    success: Schema.Void,
-    error: Schema.Never,
-    run: () =>
-      fetchFailure(() => api.library.export()).pipe(
-        Effect.tap((dump) => Effect.sync(() => triggerJsonDownload(dump))),
-        Effect.flatMap(() =>
-          showToast({ message: t("settings.library.exportDone"), tone: "success" }).pipe(
-            Effect.asVoid,
-          ),
-        ),
-        Effect.catch(() =>
-          showToast({ message: t("settings.library.exportFailed"), tone: "danger" }).pipe(
-            Effect.asVoid,
-          ),
         ),
       ),
   },
@@ -408,7 +371,6 @@ export const SettingsPage = component(() =>
     const run = yield* FiberSet.makeRuntime();
     const search = yield* useMachine(searchMachine);
     const signOutTask = yield* useMachine(signOutMachine);
-    const exportTask = yield* useMachine(exportLibraryMachine);
     const scrobbling = yield* useMachine(scrobblingMachine);
     const username = computed(() => sessionState().user?.username ?? null);
     const owner = computed(() => sessionState().user?.role === "owner");
@@ -841,57 +803,7 @@ export const SettingsPage = component(() =>
         Show({ when: () => visible().has("scrobbling.others"), children: SettingsScrobblers }),
         Show({
           when: () => hasSettingInSection(visible(), "library"),
-          children: () =>
-            h.div(
-              { class: `settings-section ${styles.section}` },
-              h.h2({ class: ui.sectionTitle }, t("settings.library")),
-              h.div(
-                { class: `panel ${ui.card} ${ui.stack}` },
-                Show({
-                  when: () => visible().has("library.paths"),
-                  children: () => SettingsLibraryPaths(),
-                }),
-                Show({
-                  when: () => visible().has("library.imports"),
-                  children: () =>
-                    SettingsLinkRow({
-                      href: importsRoute.href(),
-                      title: t("settings.library.imports"),
-                      hint: t("settings.library.importsHint"),
-                    }),
-                }),
-                Show({
-                  when: () => visible().has("library.offline"),
-                  children: () =>
-                    SettingsLinkRow({
-                      href: offlineRoute.href(),
-                      title: t("settings.library.offline"),
-                      hint: t("settings.library.offlineHint"),
-                    }),
-                }),
-                Show({
-                  when: () => visible().has("library.export"),
-                  children: () =>
-                    h.div(
-                      { class: `row ${ui.rowBetween}` },
-                      h.div(
-                        { class: `title ${styles.titleCol}` },
-                        h.span(t("settings.library.export")),
-                        h.small({ class: ui.muted }, t("settings.library.exportHint")),
-                      ),
-                      h.button(
-                        {
-                          class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
-                          type: "button",
-                          disabled: exportTask.running,
-                          onClick: () => exportTask.run(),
-                        },
-                        t("settings.library.exportAction"),
-                      ),
-                    ),
-                }),
-              ),
-            ),
+          children: () => SettingsLibrarySection({ visible }),
         }),
         Show({ when: () => visible().has("federation.servers"), children: SettingsFederation }),
         Show({

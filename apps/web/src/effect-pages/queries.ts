@@ -81,6 +81,7 @@ export const sonarKeys = Route.keys<{
   streamrip: void;
   federation: void;
   annotations: void;
+  integrations: void;
 }>();
 
 const EmptyArg = Schema.Struct({});

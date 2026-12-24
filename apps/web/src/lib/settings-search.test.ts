@@ -26,7 +26,10 @@ describe("settings-search", () => {
     expect([...visibleSettingsItems("autoplay", owner)]).toEqual(["playback.autoplay"]);
     expect([...visibleSettingsItems("lecture automatique", owner)]).toEqual(["playback.autoplay"]);
     expect([...visibleSettingsItems("crossfade", owner)]).toEqual(["playback.transitions"]);
-    expect([...visibleSettingsItems("lastfm", owner)]).toEqual(["scrobbling.lastfm"]);
+    expect([...visibleSettingsItems("lastfm", owner)]).toEqual([
+      "scrobbling.lastfm",
+      "library.integrations",
+    ]);
     expect([...visibleSettingsItems("backup json", owner)]).toEqual(["library.export"]);
     expect([...visibleSettingsItems("subsonic", owner)]).toEqual(["account.subsonic"]);
     expect([...visibleSettingsItems("mot de passe feishin", owner)]).toEqual(["account.subsonic"]);
@@ -44,7 +47,7 @@ describe("settings-search", () => {
     expect(visibleSettingsItems("famille", owner).has("family.accounts")).toBe(true);
     expect(visibleSettingsItems("famille", member).size).toBe(0);
     const all = visibleSettingsItems("", member);
-    expect(all.size).toBe(SETTINGS_SEARCH_ENTRIES.length - 5);
+    expect(all.size).toBe(SETTINGS_SEARCH_ENTRIES.length - 6);
     for (const id of [
       "family.accounts",
       "library.paths",

@@ -3304,6 +3304,26 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/settings/integrations:
+    get:
+      tags: [System]
+      operationId: getIntegrationsStatus
+      summary: Read the status of the external services configured on the server.
+      description: >
+        Owner only. Read-only: the values come from the server environment and
+        are changed there, not through the API. Never returns a key or a
+        secret. Probes Lidarr with `GET /api/v1/system/status` and its root
+        folder; a failed probe answers 200 with `state: unreachable`.
+      responses:
+        "200":
+          description: Integration status without secrets.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegrationsStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
   /api/v1/plugins:
     get:
       tags: [Plugins]
@@ -6987,6 +7007,43 @@ components:
             items:
               type: array
               items: { $ref: "#/components/schemas/ImportReport" }
+    IntegrationsStatus:
+      type: object
+      description: Status of the external services read from the server environment. Never contains a key or a secret.
+      required: [lidarr, lastfm]
+      additionalProperties: false
+      properties:
+        lidarr: { $ref: "#/components/schemas/LidarrStatus" }
+        lastfm: { $ref: "#/components/schemas/LastfmStatus" }
+    LidarrStatus:
+      type: object
+      required: [state, url, version, rootFolder, detail]
+      additionalProperties: false
+      properties:
+        state:
+          type: string
+          enum: ["unconfigured", "ok", "unreachable"]
+          description: "`unconfigured` when `SONAR_LIDARR_URL` or `SONAR_LIDARR_API_KEY` is empty."
+        url:
+          type: [string, "null"]
+          description: Lidarr base URL from the server environment.
+        version:
+          type: [string, "null"]
+          description: Lidarr version when `state` is `ok`.
+        rootFolder:
+          type: [string, "null"]
+          description: Folder where Lidarr places acquired albums, from `SONAR_LIDARR_ROOT_FOLDER` or the first Lidarr root folder.
+        detail:
+          type: [string, "null"]
+          description: Why the probe failed when `state` is `unreachable`.
+    LastfmStatus:
+      type: object
+      required: [configured]
+      additionalProperties: false
+      properties:
+        configured:
+          type: boolean
+          description: True when both `LASTFM_API_KEY` and `LASTFM_SHARED_SECRET` are set.
     SubsonicSettings:
       type: object
       description: Subsonic password status of the current account. Never contains the password.

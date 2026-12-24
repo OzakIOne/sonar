@@ -26,6 +26,8 @@ import { playbackRoutes } from "./playback-routes.ts";
 import { shareRoutes } from "./share-routes.ts";
 import { backgroundRuntimeLayer } from "../background/runtime.ts";
 import { systemRoutes } from "./system-routes.ts";
+import { federationGrantRoutes } from "./federation-grant-routes.ts";
+import { federationProviderRoutes } from "./federation-provider-routes.ts";
 import { mixRoutes } from "./mix-routes.ts";
 import { recommendationRoutes } from "./recommendation-routes.ts";
 import { RecommendationEngine } from "../recommendation/service.ts";
@@ -94,6 +96,8 @@ const appLayer = Layer.mergeAll(
   shareRoutes,
   playbackRoutes,
   systemRoutes,
+  federationGrantRoutes,
+  federationProviderRoutes,
   mixRoutes,
   recommendationRoutes,
   socialRoutes,

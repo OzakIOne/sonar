@@ -1,6 +1,6 @@
 import { Effect, Layer, Option } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { ServerConfig } from "../auth/server-config.ts";
+import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
 import { coverDimensions, ensureTranscode, originalContentType } from "../media/service.ts";
 import { serveFile } from "../media/serve.ts";
 import * as media from "../repositories/media.ts";
@@ -29,6 +29,61 @@ const bitrateParam = (params: URLSearchParams) =>
     return value;
   });
 
+export const streamTrackMedia = (input: {
+  readonly request: HttpServerRequest.HttpServerRequest;
+  readonly config: ServerConfigShape;
+  readonly track: media.TrackMediaRow;
+}) =>
+  Effect.gen(function* () {
+    const { request, config, track } = input;
+    const params = requestUrl(request).searchParams;
+    const requested = params.get("format") ?? "original";
+    if (requested !== "original" && requested !== "aac" && requested !== "opus") {
+      return yield* Effect.fail(
+        httpError({
+          status: 422,
+          code: "invalid_format",
+          detail: "format must be original, aac or opus",
+        }),
+      );
+    }
+
+    if (requested === "original") {
+      const rangeHeader = request.headers["range"];
+      const ifNoneMatch = request.headers["if-none-match"];
+      return yield* serveFile({
+        method: request.method,
+        path: track.path,
+        size: yield* fileSize(track.path),
+        etag: `"${track.content_hash ?? track.id}-original"`,
+        contentType: originalContentType(track.format),
+        rangeHeader,
+        ifNoneMatch,
+      });
+    }
+
+    const bitrate = yield* bitrateParam(params);
+    const transcoded = yield* ensureTranscode({
+      trackId: track.id,
+      sourcePath: track.path,
+      contentHash: track.content_hash ?? track.id,
+      format: requested,
+      bitrate,
+      cacheDir: config.cacheDir,
+      maxBytes: config.transcodeCacheBytes,
+      ffmpegPath: config.ffmpegPath,
+    });
+    return yield* serveFile({
+      method: request.method,
+      path: transcoded.path,
+      size: transcoded.size,
+      etag: transcoded.etag,
+      contentType: transcoded.contentType,
+      rangeHeader: request.headers["range"],
+      ifNoneMatch: request.headers["if-none-match"],
+    });
+  });
+
 const streamRoute = HttpRouter.add(
   "GET",
   "/api/v1/stream/:trackId",
@@ -37,60 +92,13 @@ const streamRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
       yield* requireUser(request, config);
-      const url = requestUrl(request);
-      const params = url.searchParams;
-      const track = yield* media.getTrackMedia(trackIdOf(url));
+      const track = yield* media.getTrackMedia(trackIdOf(requestUrl(request)));
       if (OptionIsNone(track)) {
         return yield* Effect.fail(
           httpError({ status: 404, code: "track_not_found", detail: "Unknown track" }),
         );
       }
-      const t = track.value;
-      const requested = params.get("format") ?? "original";
-      if (requested !== "original" && requested !== "aac" && requested !== "opus") {
-        return yield* Effect.fail(
-          httpError({
-            status: 422,
-            code: "invalid_format",
-            detail: "format must be original, aac or opus",
-          }),
-        );
-      }
-
-      if (requested === "original") {
-        const rangeHeader = request.headers["range"];
-        const ifNoneMatch = request.headers["if-none-match"];
-        return yield* serveFile({
-          method: request.method,
-          path: t.path,
-          size: yield* fileSize(t.path),
-          etag: `"${t.content_hash ?? t.id}-original"`,
-          contentType: originalContentType(t.format),
-          rangeHeader,
-          ifNoneMatch,
-        });
-      }
-
-      const bitrate = yield* bitrateParam(params);
-      const transcoded = yield* ensureTranscode({
-        trackId: t.id,
-        sourcePath: t.path,
-        contentHash: t.content_hash ?? t.id,
-        format: requested,
-        bitrate,
-        cacheDir: config.cacheDir,
-        maxBytes: config.transcodeCacheBytes,
-        ffmpegPath: config.ffmpegPath,
-      });
-      return yield* serveFile({
-        method: request.method,
-        path: transcoded.path,
-        size: transcoded.size,
-        etag: transcoded.etag,
-        contentType: transcoded.contentType,
-        rangeHeader: request.headers["range"],
-        ifNoneMatch: request.headers["if-none-match"],
-      });
+      return yield* streamTrackMedia({ request, config, track: track.value });
     }),
   ),
 );

@@ -1,0 +1,68 @@
+import { Effect, Layer, Schema } from "effect";
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import { ServerConfig } from "../auth/server-config.ts";
+import { createSessionToken, hashToken } from "../auth/tokens.ts";
+import { deleteFederationGrant, insertFederationGrant } from "../repositories/federation-grants.ts";
+import { requireOwnerMutation } from "./guards.ts";
+import { httpError } from "./problem.ts";
+import { respond } from "./respond.ts";
+
+const GrantName = Schema.Trim.check(Schema.isBetweenLength(1, 80));
+
+const CreateGrantRequest = Schema.Struct({
+  name: GrantName,
+});
+
+const grantIdPath = HttpRouter.schemaPathParams(Schema.Struct({ grantId: Schema.String }));
+
+const createGrantRoute = HttpRouter.add(
+  "POST",
+  "/api/v1/federation/grants",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const config = yield* ServerConfig;
+      yield* requireOwnerMutation(request, config);
+      const payload = yield* request.json.pipe(
+        Effect.mapError(() =>
+          httpError({ status: 400, code: "invalid_body", detail: "Body must be valid JSON" }),
+        ),
+      );
+      const body = yield* Schema.decodeUnknownEffect(CreateGrantRequest)(payload, {
+        onExcessProperty: "error",
+      }).pipe(
+        Effect.mapError(() =>
+          httpError({ status: 422, code: "invalid_body", detail: "Invalid federation grant" }),
+        ),
+      );
+      const token = createSessionToken();
+      const grant = yield* insertFederationGrant({
+        name: body.name,
+        tokenHash: hashToken(token),
+      });
+      return yield* HttpServerResponse.json({ grant, token }, { status: 201 });
+    }),
+  ),
+);
+
+const deleteGrantRoute = HttpRouter.add(
+  "DELETE",
+  "/api/v1/federation/grants/:grantId",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const config = yield* ServerConfig;
+      yield* requireOwnerMutation(request, config);
+      const { grantId } = yield* grantIdPath;
+      const removed = yield* deleteFederationGrant(grantId);
+      if (!removed) {
+        return yield* Effect.fail(
+          httpError({ status: 404, code: "grant_not_found", detail: "Unknown federation grant" }),
+        );
+      }
+      return HttpServerResponse.empty({ status: 204 });
+    }),
+  ),
+);
+
+export const federationGrantRoutes = Layer.mergeAll(createGrantRoute, deleteGrantRoute);

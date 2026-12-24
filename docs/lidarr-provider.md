@@ -14,7 +14,7 @@ Toutes les variables sont lues au démarrage, côté serveur.
 | `SONAR_LIDARR_QUALITY_PROFILE_ID` | Profil qualité utilisé quand un artiste doit être ajouté. `0` = premier profil Lidarr. |
 | `SONAR_LIDARR_METADATA_PROFILE_ID` | Idem pour le profil de métadonnées. |
 
-Le propriétaire vérifie ces réglages dans **Réglages → Bibliothèque → Services externes** ([S31](spec/features/S31-etat-des-services.md)) : état, version et dossier racine, sans jamais la clé.
+Le propriétaire vérifie ces réglages dans **Réglages → Bibliothèque → Services externes** ([S31](spec/features/S31-etat-des-services.md)) : état, version et dossier racine, sans jamais la clé. Sans `SONAR_LIDARR_URL`, il y saisit l'adresse, la clé et le dossier racine ; la clé est chiffrée en base ([ADR-0037](adr/0037-reglages-des-services-en-base.md)). Une variable réglée gagne toujours sur la saisie.
 
 Exemple `docker compose` :
 

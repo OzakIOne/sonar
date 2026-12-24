@@ -1944,12 +1944,60 @@ export interface paths {
         };
         /**
          * Read the status of the external services configured on the server.
-         * @description Owner only. Read-only: the values come from the server environment and are changed there, not through the API. Never returns a key or a secret. Probes Lidarr with `GET /api/v1/system/status` and its root folder; a failed probe answers 200 with `state: unreachable`.
+         * @description Owner only. Values come from the server environment, else from what the owner stored with the PUT operations below; the environment always wins. Never returns a key or a secret. Probes Lidarr with `GET /api/v1/system/status` and its root folder; a failed probe answers 200 with `state: unreachable`.
          */
         get: operations["getIntegrationsStatus"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/integrations/lidarr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Store the Lidarr URL, API key and root folder.
+         * @description Owner only. Probes Lidarr with the given values before storing them: a failed probe answers 422 `lidarr_unreachable` and stores nothing. An omitted `apiKey` keeps the stored key. The key is encrypted with `SONAR_SECRET`. Answers 409 `integration_pinned` when `SONAR_LIDARR_URL` is set.
+         */
+        put: operations["updateLidarrSettings"];
+        post?: never;
+        /**
+         * Forget the Lidarr settings stored through the API.
+         * @description Owner only. Answers 409 `integration_pinned` when `SONAR_LIDARR_URL` is set.
+         */
+        delete: operations["clearLidarrSettings"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/integrations/lastfm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Store the Last.fm API key and shared secret.
+         * @description Owner only. Both values are encrypted with `SONAR_SECRET`. They are checked when an account first connects to Last.fm. Answers 409 `integration_pinned` when a Last.fm variable is set in the server environment.
+         */
+        put: operations["updateLastfmSettings"];
+        post?: never;
+        /**
+         * Forget the Last.fm keys stored through the API.
+         * @description Owner only. Answers 409 `integration_pinned` when a Last.fm variable is set in the server environment.
+         */
+        delete: operations["clearLastfmSettings"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3834,29 +3882,45 @@ export interface components {
         ImportList: components["schemas"]["List"] & {
             items: components["schemas"]["ImportReport"][];
         };
-        /** @description Status of the external services read from the server environment. Never contains a key or a secret. */
+        /** @description Status of the external services, from the server environment or the stored settings. Never contains a key or a secret. */
         IntegrationsStatus: {
             lidarr: components["schemas"]["LidarrStatus"];
             lastfm: components["schemas"]["LastfmStatus"];
         };
         LidarrStatus: {
+            /** @description True when `SONAR_LIDARR_URL` is set; the Lidarr settings then cannot change through the API. */
+            pinned: boolean;
             /**
-             * @description `unconfigured` when `SONAR_LIDARR_URL` or `SONAR_LIDARR_API_KEY` is empty.
+             * @description `unconfigured` when no Lidarr URL and API key are known.
              * @enum {string}
              */
             state: "unconfigured" | "ok" | "unreachable";
-            /** @description Lidarr base URL from the server environment. */
+            /** @description Lidarr base URL without credentials. */
             url: string | null;
             /** @description Lidarr version when `state` is `ok`. */
             version: string | null;
-            /** @description Folder where Lidarr places acquired albums, from `SONAR_LIDARR_ROOT_FOLDER` or the first Lidarr root folder. */
+            /** @description Folder where Lidarr places acquired albums, from the settings or the first Lidarr root folder. */
             rootFolder: string | null;
             /** @description Why the probe failed when `state` is `unreachable`. */
             detail: string | null;
         };
         LastfmStatus: {
-            /** @description True when both `LASTFM_API_KEY` and `LASTFM_SHARED_SECRET` are set. */
+            /** @description True when both an API key and a shared secret are known. */
             configured: boolean;
+            /** @description True when a Last.fm variable is set in the server environment. */
+            pinned: boolean;
+        };
+        LidarrSettingsUpdate: {
+            /** @description Lidarr base URL, http or https. */
+            url: string;
+            /** @description Lidarr API key; omit to keep the stored key. */
+            apiKey?: string;
+            /** @description Lidarr root folder for acquired albums; empty uses the first Lidarr root folder. */
+            rootFolder?: string;
+        };
+        LastfmSettingsUpdate: {
+            apiKey: string;
+            sharedSecret: string;
         };
         /** @description Subsonic password status of the current account. Never contains the password. */
         SubsonicSettings: {
@@ -8347,6 +8411,132 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    updateLidarrSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LidarrSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Integration status after the change, without secrets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationsStatus"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    clearLidarrSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Integration status after the change, without secrets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationsStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    updateLastfmSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LastfmSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Integration status after the change, without secrets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationsStatus"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    clearLastfmSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Integration status after the change, without secrets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationsStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
         };

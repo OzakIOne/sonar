@@ -429,8 +429,9 @@ describe("lidarr acquisition provider", () => {
         version: "3.1.6.4877",
         rootFolder: "/data/inbox",
         detail: null,
+        pinned: true,
       },
-      lastfm: { configured: false },
+      lastfm: { configured: false, pinned: false },
     });
   });
 
@@ -491,8 +492,15 @@ describe("lidarr acquisition provider", () => {
       new Request("http://localhost/api/v1/settings/integrations", { headers: { cookie } }),
     );
     expect(await status.json()).toEqual({
-      lidarr: { state: "unconfigured", url: null, version: null, rootFolder: null, detail: null },
-      lastfm: { configured: false },
+      lidarr: {
+        state: "unconfigured",
+        url: null,
+        version: null,
+        rootFolder: null,
+        detail: null,
+        pinned: false,
+      },
+      lastfm: { configured: false, pinned: false },
     });
     await plain.dispose();
   });

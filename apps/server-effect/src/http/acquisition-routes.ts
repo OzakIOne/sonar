@@ -1,7 +1,7 @@
 import { ACQUISITION_PROVIDERS, type AcquisitionProvider } from "@sonar/contract/domain";
 import { Effect, Layer, Option, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { ServerConfig } from "../auth/server-config.ts";
+import { integrationConfig } from "../auth/integration-settings.ts";
 import { BackgroundRuntime } from "../background/runtime.ts";
 import { createHash } from "node:crypto";
 import { extname } from "node:path";
@@ -40,7 +40,7 @@ export const discoverRoute = HttpRouter.add(
   respond(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const config = yield* ServerConfig;
+      const config = yield* integrationConfig();
       yield* requireUser(request, config);
       const params = requestUrl(request).searchParams;
       const q = textParam(params, "q");
@@ -76,7 +76,7 @@ export const createRequestRoute = HttpRouter.add(
   respond(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const config = yield* ServerConfig;
+      const config = yield* integrationConfig();
       const session = yield* requireOwnerSession(request, config);
       const payload = yield* readJsonOrNull(request);
       const body = yield* Schema.decodeUnknownEffect(CreateRequest)(payload).pipe(
@@ -145,7 +145,7 @@ export const listRequestsRoute = HttpRouter.add(
   respond(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const config = yield* ServerConfig;
+      const config = yield* integrationConfig();
       yield* requireOwner(request, config);
       const params = requestUrl(request).searchParams;
       const result = yield* acquisitions.listRequests({
@@ -164,7 +164,7 @@ export const getRequestRoute = HttpRouter.add(
   respond(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const config = yield* ServerConfig;
+      const config = yield* integrationConfig();
       yield* requireOwner(request, config);
       const parts = pathSegments(requestUrl(request));
       const found = yield* acquisitions.getRequest(parts[parts.length - 1] ?? "");
@@ -188,7 +188,7 @@ export const cancelRequestRoute = HttpRouter.add(
   respond(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const config = yield* ServerConfig;
+      const config = yield* integrationConfig();
       const session = yield* requireOwnerSession(request, config);
       const parts = pathSegments(requestUrl(request));
       const outcome = yield* cancelAcquisition({
@@ -215,7 +215,7 @@ export const cacheRoute = HttpRouter.add(
   respond(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const config = yield* ServerConfig;
+      const config = yield* integrationConfig();
       yield* requireOwner(request, config);
       const stats = yield* cacheStats(config);
       const entries = yield* acquisitions.listMediaCache;
@@ -245,7 +245,7 @@ export const clearCacheRoute = HttpRouter.add(
   respond(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const config = yield* ServerConfig;
+      const config = yield* integrationConfig();
       yield* requireOwnerSession(request, config);
       const cleared = yield* clearCache(config);
       return yield* HttpServerResponse.json(cleared);
@@ -259,7 +259,7 @@ export const remoteStreamRoute = HttpRouter.add(
   respond(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const config = yield* ServerConfig;
+      const config = yield* integrationConfig();
       yield* requireUser(request, config);
       const parts = pathSegments(requestUrl(request));
       const providerId = parts[parts.length - 1] ?? "";

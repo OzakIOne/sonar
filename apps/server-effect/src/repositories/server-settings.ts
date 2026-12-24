@@ -58,3 +58,27 @@ export const writeLibraryPaths = Effect.fn("ServerSettings.writeLibraryPaths")(f
   ].flatMap((entry) => (entry.value === undefined ? [] : [{ key: entry.key, value: entry.value }]));
   yield* sql.withTransaction(Effect.forEach(entries, upsertSetting, { discard: true }));
 });
+
+export const readSettings = Effect.fn("ServerSettings.read")(function* (
+  keys: ReadonlyArray<string>,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* decodeRows(
+    SettingRow,
+    yield* sql`SELECT key, value FROM server_settings WHERE ${sql.in("key", keys)}`,
+  );
+  return new Map(rows.map((row) => [row.key, row.value]));
+});
+
+export const replaceSettings = Effect.fn("ServerSettings.replace")(function* (input: {
+  readonly keys: ReadonlyArray<string>;
+  readonly entries: ReadonlyArray<{ readonly key: string; readonly value: string }>;
+}) {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql.withTransaction(
+    Effect.gen(function* () {
+      yield* sql`DELETE FROM server_settings WHERE ${sql.in("key", input.keys)}`;
+      yield* Effect.forEach(input.entries, upsertSetting, { discard: true });
+    }),
+  );
+});

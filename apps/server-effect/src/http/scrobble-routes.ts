@@ -1,5 +1,6 @@
 import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import { integrationConfig } from "../auth/integration-settings.ts";
 import { ServerConfig } from "../auth/server-config.ts";
 import * as scrobbles from "../repositories/scrobbles.ts";
 import { recordPlay } from "../scrobble/record-play.ts";
@@ -136,7 +137,7 @@ export const lastfmStartRoute = HttpRouter.add(
   respond(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const config = yield* ServerConfig;
+      const config = yield* integrationConfig();
       yield* requireUserSession(request, config);
       const result = yield* lastfmAuthorizeUrl({
         apiKey: config.lastfmApiKey,
@@ -153,7 +154,7 @@ export const lastfmFinishRoute = HttpRouter.add(
   respond(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const config = yield* ServerConfig;
+      const config = yield* integrationConfig();
       const session = yield* requireUserSession(request, config);
       const body = yield* Schema.decodeUnknownEffect(LastfmFinishRequest)(
         yield* readJsonOrNull(request),

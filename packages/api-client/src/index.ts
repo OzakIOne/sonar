@@ -817,6 +817,28 @@ export const createClient = (options: ClientOptions) => {
         method: "GET",
         path: "/api/v1/settings/integrations",
       }),
+    updateLidarr: (body: { url: string; apiKey?: string; rootFolder?: string }) =>
+      requestJson(ApiSchemas.IntegrationsStatus, {
+        method: "PUT",
+        path: "/api/v1/settings/integrations/lidarr",
+        body,
+      }),
+    clearLidarr: () =>
+      requestJson(ApiSchemas.IntegrationsStatus, {
+        method: "DELETE",
+        path: "/api/v1/settings/integrations/lidarr",
+      }),
+    updateLastfm: (body: { apiKey: string; sharedSecret: string }) =>
+      requestJson(ApiSchemas.IntegrationsStatus, {
+        method: "PUT",
+        path: "/api/v1/settings/integrations/lastfm",
+        body,
+      }),
+    clearLastfm: () =>
+      requestJson(ApiSchemas.IntegrationsStatus, {
+        method: "DELETE",
+        path: "/api/v1/settings/integrations/lastfm",
+      }),
   };
 
   const discovery = {

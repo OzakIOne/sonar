@@ -6,7 +6,7 @@ import {
   listFollowedReleases,
   unfollowArtistForAccount,
 } from "../acquisition/artist-follows.ts";
-import { ServerConfig } from "../auth/server-config.ts";
+import { integrationConfig } from "../auth/integration-settings.ts";
 import { integerParam, limitParam, offsetParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
@@ -42,7 +42,7 @@ const followRoute = HttpRouter.add(
   respond(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const config = yield* ServerConfig;
+      const config = yield* integrationConfig();
       const session = yield* requireUserSession(request, config);
       const path = yield* artistPath;
       const follow = yield* followArtistForAccount({
@@ -62,7 +62,7 @@ const unfollowRoute = HttpRouter.add(
   respond(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const config = yield* ServerConfig;
+      const config = yield* integrationConfig();
       const session = yield* requireUserSession(request, config);
       const path = yield* artistPath;
       yield* unfollowArtistForAccount({ userId: session.user.id, artistId: path.artistId });
@@ -77,7 +77,7 @@ const listFollowsRoute = HttpRouter.add(
   respond(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const config = yield* ServerConfig;
+      const config = yield* integrationConfig();
       const session = yield* requireUser(request, config);
       const params = searchOf(request);
       const page = yield* listArtistFollows({
@@ -96,7 +96,7 @@ const followedReleasesRoute = HttpRouter.add(
   respond(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const config = yield* ServerConfig;
+      const config = yield* integrationConfig();
       const session = yield* requireUser(request, config);
       const params = searchOf(request);
       const releases = yield* listFollowedReleases({

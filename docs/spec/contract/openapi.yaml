@@ -3310,10 +3310,11 @@ paths:
       operationId: getIntegrationsStatus
       summary: Read the status of the external services configured on the server.
       description: >
-        Owner only. Read-only: the values come from the server environment and
-        are changed there, not through the API. Never returns a key or a
-        secret. Probes Lidarr with `GET /api/v1/system/status` and its root
-        folder; a failed probe answers 200 with `state: unreachable`.
+        Owner only. Values come from the server environment, else from what
+        the owner stored with the PUT operations below; the environment always
+        wins. Never returns a key or a secret. Probes Lidarr with
+        `GET /api/v1/system/status` and its root folder; a failed probe answers
+        200 with `state: unreachable`.
       responses:
         "200":
           description: Integration status without secrets.
@@ -3322,6 +3323,109 @@ paths:
               schema: { $ref: "#/components/schemas/IntegrationsStatus" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/settings/integrations/lidarr:
+    put:
+      tags: [System]
+      operationId: updateLidarrSettings
+      summary: Store the Lidarr URL, API key and root folder.
+      description: >
+        Owner only. Probes Lidarr with the given values before storing them: a
+        failed probe answers 422 `lidarr_unreachable` and stores nothing. An
+        omitted `apiKey` keeps the stored key. The key is encrypted with
+        `SONAR_SECRET`. Answers 409 `integration_pinned` when
+        `SONAR_LIDARR_URL` is set.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LidarrSettingsUpdate" }
+      responses:
+        "200":
+          description: Integration status after the change, without secrets.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegrationsStatus" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    delete:
+      tags: [System]
+      operationId: clearLidarrSettings
+      summary: Forget the Lidarr settings stored through the API.
+      description: >
+        Owner only. Answers 409 `integration_pinned` when `SONAR_LIDARR_URL`
+        is set.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: Integration status after the change, without secrets.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegrationsStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/settings/integrations/lastfm:
+    put:
+      tags: [System]
+      operationId: updateLastfmSettings
+      summary: Store the Last.fm API key and shared secret.
+      description: >
+        Owner only. Both values are encrypted with `SONAR_SECRET`. They are
+        checked when an account first connects to Last.fm. Answers 409
+        `integration_pinned` when a Last.fm variable is set in the server
+        environment.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LastfmSettingsUpdate" }
+      responses:
+        "200":
+          description: Integration status after the change, without secrets.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegrationsStatus" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    delete:
+      tags: [System]
+      operationId: clearLastfmSettings
+      summary: Forget the Last.fm keys stored through the API.
+      description: >
+        Owner only. Answers 409 `integration_pinned` when a Last.fm variable
+        is set in the server environment.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: Integration status after the change, without secrets.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegrationsStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
   /api/v1/plugins:
@@ -7009,7 +7113,7 @@ components:
               items: { $ref: "#/components/schemas/ImportReport" }
     IntegrationsStatus:
       type: object
-      description: Status of the external services read from the server environment. Never contains a key or a secret.
+      description: Status of the external services, from the server environment or the stored settings. Never contains a key or a secret.
       required: [lidarr, lastfm]
       additionalProperties: false
       properties:
@@ -7017,33 +7121,63 @@ components:
         lastfm: { $ref: "#/components/schemas/LastfmStatus" }
     LidarrStatus:
       type: object
-      required: [state, url, version, rootFolder, detail]
+      required: [state, url, version, rootFolder, detail, pinned]
       additionalProperties: false
       properties:
+        pinned:
+          type: boolean
+          description: True when `SONAR_LIDARR_URL` is set; the Lidarr settings then cannot change through the API.
         state:
           type: string
           enum: ["unconfigured", "ok", "unreachable"]
-          description: "`unconfigured` when `SONAR_LIDARR_URL` or `SONAR_LIDARR_API_KEY` is empty."
+          description: "`unconfigured` when no Lidarr URL and API key are known."
         url:
           type: [string, "null"]
-          description: Lidarr base URL from the server environment.
+          description: Lidarr base URL without credentials.
         version:
           type: [string, "null"]
           description: Lidarr version when `state` is `ok`.
         rootFolder:
           type: [string, "null"]
-          description: Folder where Lidarr places acquired albums, from `SONAR_LIDARR_ROOT_FOLDER` or the first Lidarr root folder.
+          description: Folder where Lidarr places acquired albums, from the settings or the first Lidarr root folder.
         detail:
           type: [string, "null"]
           description: Why the probe failed when `state` is `unreachable`.
     LastfmStatus:
       type: object
-      required: [configured]
+      required: [configured, pinned]
       additionalProperties: false
       properties:
         configured:
           type: boolean
-          description: True when both `LASTFM_API_KEY` and `LASTFM_SHARED_SECRET` are set.
+          description: True when both an API key and a shared secret are known.
+        pinned:
+          type: boolean
+          description: True when a Last.fm variable is set in the server environment.
+    LidarrSettingsUpdate:
+      type: object
+      required: [url]
+      additionalProperties: false
+      properties:
+        url:
+          type: string
+          maxLength: 2048
+          description: Lidarr base URL, http or https.
+        apiKey:
+          type: string
+          maxLength: 256
+          description: Lidarr API key; omit to keep the stored key.
+        rootFolder:
+          type: string
+          maxLength: 4096
+          description: Lidarr root folder for acquired albums; empty uses the first Lidarr root folder.
+    LastfmSettingsUpdate:
+      type: object
+      required: [apiKey, sharedSecret]
+      additionalProperties: false
+      properties:
+        apiKey: { type: string, minLength: 1, maxLength: 256 }
+        sharedSecret: { type: string, minLength: 1, maxLength: 256 }
     SubsonicSettings:
       type: object
       description: Subsonic password status of the current account. Never contains the password.

@@ -1208,8 +1208,9 @@ export const IntegrationsStatus = Schema.Struct({
     version: Schema.NullOr(Schema.String),
     rootFolder: Schema.NullOr(Schema.String),
     detail: Schema.NullOr(Schema.String),
+    pinned: Schema.Boolean,
   }),
-  lastfm: Schema.Struct({ configured: Schema.Boolean }),
+  lastfm: Schema.Struct({ configured: Schema.Boolean, pinned: Schema.Boolean }),
 });
 
 export const SubsonicSettings = Schema.Struct({

@@ -1,5 +1,6 @@
 import { Array as Arr, Effect, Option, Schedule, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
+import { withStoredIntegrations } from "../auth/integration-settings.ts";
 import { outboundUserAgent, type ServerConfigShape } from "../auth/server-config.ts";
 import type { ScrobblerFailed, ScrobblerHost } from "../plugins/scrobbler-host.ts";
 import {
@@ -250,9 +251,10 @@ export const deliverForUser = Effect.fn("Scrobble.deliverForUser")(function* (in
   if (input.config.scrobbleOffline) return { delivered: 0, failed: 0 };
   const settings = yield* scrobbles.readSettings(input.userId);
   if (settings._tag === "None") return { delivered: 0, failed: 0 };
+  const config = yield* withStoredIntegrations(input.config);
   const connections = yield* listScrobbleConnections(input.userId);
   const senders = new Map([
-    ...coreSenders({ config: input.config, settings: settings.value }),
+    ...coreSenders({ config, settings: settings.value }),
     ...pluginSenders({
       config: input.config,
       scrobblers: input.scrobblers,

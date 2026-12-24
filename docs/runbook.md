@@ -29,7 +29,7 @@
 | `SONAR_MAX_BODY_BYTES` | plafond en octets des corps HTTP (serveur Effect et Caddy `request_body max_size`) | `1048576` (1 MiB) |
 | `SONAR_NETWORK_SUBNET` / `SONAR_NETWORK_GATEWAY` / `SONAR_CADDY_ADDRESS` / `SONAR_NETWORK_IP_RANGE` | réseau Compose : sous-réseau, passerelle, adresse fixe de Caddy, plage des autres conteneurs (à changer ensemble) | `172.31.240.0/24`, `.1`, `.2`, `.128/25` |
 | `SONAR_OTLP_ENDPOINT` | export OTLP HTTP (traces, métriques, logs) ; vide = désactivé | vide |
-| `LASTFM_API_KEY` / `LASTFM_SHARED_SECRET` | scrobble Last.fm | vide |
+| `LASTFM_API_KEY` / `LASTFM_SHARED_SECRET` | scrobble Last.fm ; vides, le propriétaire peut les saisir dans Réglages | vide |
 
 Les secrets vivent dans le Secret Catalog (Bitwarden) : `secret get LASTFM_API_KEY`, jamais dans un fichier du repo.
 

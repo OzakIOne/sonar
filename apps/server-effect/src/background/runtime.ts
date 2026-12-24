@@ -3,7 +3,6 @@ import { Context, Effect, FileSystem, Layer, ManagedRuntime } from "effect";
 import type { HttpClient } from "effect/http/HttpClient";
 import { SqlClient } from "effect/sql";
 import { serverConfigLayer, ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
-import { databaseLayer } from "../db/database.ts";
 
 export type WorkerServices =
   | SqlClient.SqlClient
@@ -30,10 +29,10 @@ export const backgroundRuntimeLayer = (options: BackgroundRuntimeOptions) =>
   Layer.effect(
     BackgroundRuntime,
     Effect.acquireRelease(
-      Effect.sync(() =>
+      Effect.map(SqlClient.SqlClient, (sql) =>
         ManagedRuntime.make(
           Layer.mergeAll(
-            databaseLayer({ filename: options.filename }),
+            Layer.succeed(SqlClient.SqlClient, sql),
             serverConfigLayer({
               ...options.config,
               databasePath: options.filename,

@@ -140,7 +140,7 @@ export const appServicesLayer = (options: AppOptions) => {
       filename: options.filename,
       ...secretOption,
       ...(options.config === undefined ? {} : { config: options.config }),
-    }),
+    }).pipe(Layer.provide(database)),
   );
 };
 

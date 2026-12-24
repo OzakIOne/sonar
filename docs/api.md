@@ -17,7 +17,14 @@ Réglages → Compte → Jetons d'API. Choisissez un nom, une portée et une dur
 | `write` | la même chose, et modifier tags, playlists, vues, notes, favoris et suivis ; enregistrer une écoute |
 | `full` | tout ce que fait votre compte : réglages, jetons, salons, transfert d'écoute et, pour le propriétaire, comptes, scan, acquisitions, plugins, fédération, export |
 
-Un jeton agit comme son compte, jamais plus. Un jeton `full` vaut votre compte entier : préférez `read` ou `write` quand ils suffisent, et changez votre mot de passe s'il fuit, ce qui révoque tous vos jetons. `/api/docs` indique la portée que chaque opération demande. Règles complètes : [S32](spec/features/S32-jetons-api.md). Le durcissement des jetons est décrit dans [S33](spec/features/S33-securite-des-jetons.md).
+Un jeton agit comme son compte, jamais plus. Un jeton `full` vaut votre compte entier : préférez `read` ou `write` quand ils suffisent, et changez votre mot de passe s'il fuit, ce qui révoque tous vos jetons. `/api/docs` indique la portée que chaque opération demande. Règles complètes : [S32](spec/features/S32-jetons-api.md).
+
+- Créer un jeton `full` depuis les réglages demande votre mot de passe.
+- « Réseaux autorisés » limite un jeton à des adresses ou des CIDR (`192.168.1.0/24`). Ailleurs, il reçoit `403 address_not_allowed`.
+- Un jeton créé par un jeton `full` est son enfant : il n'expire pas après lui, reste dans ses réseaux et disparaît avec lui.
+- Réglages → Compte montre le journal de sécurité et prévient d'un jeton créé, vu ou refusé à une nouvelle adresse, ou qui expire sous 7 jours.
+
+Règles : [S33](spec/features/S33-securite-des-jetons.md).
 
 Vingt jetons faux différents depuis une adresse en 15 minutes bloquent tout `Authorization: Bearer` depuis cette adresse (`429 rate_limited` avec `Retry-After`). Une session seule n'est jamais bloquée. Derrière un proxy absent de `SONAR_TRUSTED_PROXIES`, tous les clients partagent la même adresse : le blocage et les réseaux autorisés s'appliquent à tous ensemble.
 
@@ -72,6 +79,7 @@ Une erreur est un `application/problem+json`. Fiez-vous à `code`, stable, plut�
 | 401 | `invalid_api_token` | jeton inconnu, expiré ou révoqué |
 | 401 | `unauthenticated` | jeton absent, ou `SONAR_API_TOKEN` avant la création du compte |
 | 403 | `insufficient_scope` | portée du jeton trop faible |
+| 403 | `address_not_allowed` | adresse hors des réseaux autorisés du jeton |
 | 403 | `forbidden` | action réservée au propriétaire |
 | 422 | `invalid_body`, `invalid_limit`, `invalid_sort`… | requête refusée |
 | 429 | `rate_limited` | attendez la durée de `Retry-After` |

@@ -166,7 +166,7 @@ Le [lot favoris](spec/features/P0-track-favorites.md) décrit le comportement de
 
 ## Revenir sur une migration
 
-Les migrations à partir de `12_artist_follows` ont un retour arrière scripté. Il annule la **dernière** migration appliquée et refuse toute migration antérieure à 12. Il supprime les données que la migration a permis de créer : par exemple les suivis d'artistes pour 12, les dossiers de playlists pour 13 (les playlists restent), tous les jetons d'API pour 23, seulement les jetons `full` pour 24.
+Les migrations à partir de `12_artist_follows` ont un retour arrière scripté. Il annule la **dernière** migration appliquée et refuse toute migration antérieure à 12. Il supprime les données que la migration a permis de créer : par exemple les suivis d'artistes pour 12, les dossiers de playlists pour 13 (les playlists restent), tous les jetons d'API pour 23, seulement les jetons `full` pour 24, le journal de sécurité et les jetons limités à des réseaux ou créés par un jeton ou la clé du serveur pour 25.
 
 1. Arrêtez le serveur, puis faites une [sauvegarde](#sauvegarde) et gardez-la intacte.
 2. Répétez d'abord sur une copie, comme dans [Tester la restauration sur une copie](#tester-la-restauration-sur-une-copie), en remplaçant `db:migrate` par `db:rollback`.

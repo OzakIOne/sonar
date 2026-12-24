@@ -2,12 +2,14 @@ import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ApiTokenScope } from "@sonar/contract/domain";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { SqlClient } from "effect/sql";
 import { describe, expect, test } from "vitest";
+import { resolveServerKeyAccess } from "../auth/server-key.ts";
 import { serverKeyFingerprint } from "../auth/tokens.ts";
 import { databaseLayer } from "../db/database.ts";
 import { runMigrations } from "../db/migrate.ts";
+import { readServerKeyAccessSetting } from "../repositories/server-settings.ts";
 import { createWebHandler } from "./app.ts";
 import {
   asRecordOrEmpty,
@@ -177,6 +179,28 @@ describe("server key settings", () => {
       );
       expect(badJson.status).toBe(400);
       expect(await readJsonObject(badJson)).toMatchObject({ code: "invalid_body" });
+    }));
+
+  test("keeps an access chosen at the ceiling when the ceiling rises later", () =>
+    withFixture({ apiToken: SERVER_TOKEN, apiTokenScope: "read" }, async (fixture) => {
+      const owner = await setupOwner(fixture);
+      const saved = await putServerKey(fixture, owner, { access: "read" });
+      expect(saved.status).toBe(200);
+      const stored = await runSql(fixture.filename, readServerKeyAccessSetting());
+      expect(
+        resolveServerKeyAccess({
+          config: { apiToken: SERVER_TOKEN, apiTokenScope: "full" },
+          stored: Option.getOrUndefined(stored),
+        }),
+      ).toBe("read");
+      const changes = await runSql(
+        fixture.filename,
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          return yield* sql`SELECT id FROM security_events WHERE kind = 'server_key_changed'`;
+        }),
+      );
+      expect(changes).toEqual([]);
     }));
 
   test("returns 409 without a configured key", () =>

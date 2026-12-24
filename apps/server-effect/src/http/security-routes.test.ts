@@ -57,7 +57,7 @@ describe("security log and alerts", () => {
   const addMember = (input: { readonly username: string; readonly password: string }) =>
     app.addMember(input);
   const fullToken = (name: string, password: string = ownerPassword) =>
-    app.createFullToken({ session: owner, userId: app.ownerId, name, password });
+    app.createFullToken({ session: owner, name, password });
   const eventsOf = (input: Parameters<SecurityTestApp["eventsOf"]>[0]) => app.eventsOf(input);
   const seedEvent = (input: Parameters<SecurityTestApp["seedEvent"]>[0]) => app.seedEvent(input);
   const runSql: SecurityTestApp["runSql"] = (effect) => app.runSql(effect);

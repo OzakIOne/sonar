@@ -17,7 +17,7 @@ Statut : spécifié le 24 décembre 2026. Décision : [ADR-0037](../../adr/0037-
 
 ## Usage
 
-- Hors de ses réseaux : `403 address_not_allowed`, sans toucher à la dernière utilisation.
+- Hors de ses réseaux : `403 address_not_allowed`, sans toucher à la dernière utilisation. Un refus pour la portée, lui, compte comme une utilisation.
 - Une adresse absente (inconnue) est hors de tout réseau.
 - Une adresse nouvelle pour un jeton déjà utilisé écrit `token_new_address`. La première adresse ne prévient pas. Les adresses IPv6 se comparent par `/64`. Un jeton retient ses 50 dernières adresses.
 - Un refus d'adresse écrit `token_refused_address`.
@@ -25,14 +25,14 @@ Statut : spécifié le 24 décembre 2026. Décision : [ADR-0037](../../adr/0037-
 
 ## Jetons faux
 
-- 20 jetons différents et faux depuis une adresse (IPv6 : `/64`) en 15 minutes : `429 rate_limited` avec `Retry-After` pour toute requête avec `Authorization: Bearer` depuis cette adresse, même valide. Une session n'est jamais bloquée.
+- 20 jetons différents et faux depuis une adresse (IPv6 : `/64`) en 15 minutes : `429 rate_limited` avec `Retry-After` pour toute requête avec `Authorization: Bearer` depuis cette adresse, même valide. Une requête sans cet en-tête, donc une session, n'est jamais bloquée.
 - Répéter le même jeton faux compte une fois. Un jeton de fédération faux compte aussi.
 - La mémoire est bornée ; un redémarrage l'efface.
 
 ## Clé du serveur
 
 - `SONAR_API_TOKEN_SCOPE` : `read`, `write` ou `full` (défaut). Autre valeur : le serveur refuse de démarrer.
-- `GET` et `PUT /api/v1/settings/server-key`, propriétaire. L'accès effectif est le plus petit du plafond et du réglage.
+- `GET` et `PUT /api/v1/settings/server-key`, propriétaire. L'accès effectif est le plus petit du plafond et du réglage. Le réglage choisi est gardé même s'il ne change pas l'accès : relever le plafond n'élargit pas la clé.
 - `off` : `401 invalid_api_token` partout, avant la création du compte comprise. Portée trop faible : `403 insufficient_scope`.
 
 ## Journal

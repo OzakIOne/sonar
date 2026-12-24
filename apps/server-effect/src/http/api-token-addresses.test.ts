@@ -318,8 +318,8 @@ describe("API token addresses", () => {
         }),
       );
       expect(afterScopeRefusal).toEqual({
-        token: { lastUsedAt: null, lastUsedAddress: null },
-        addresses: [],
+        token: { lastUsedAt: expect.any(String), lastUsedAddress: "10.2.3.4" },
+        addresses: [{ address: "10.2.3.4" }],
         newAddressEvents: 0,
       });
       const allowed = await request({

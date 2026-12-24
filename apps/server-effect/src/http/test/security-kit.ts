@@ -2,12 +2,10 @@ import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Effect, Option } from "effect";
+import { Effect } from "effect";
 import { SqlClient } from "effect/sql";
-import { createApiToken as newApiToken, hashToken } from "../../auth/tokens.ts";
 import { databaseLayer } from "../../db/database.ts";
 import { runMigrations } from "../../db/migrate.ts";
-import { insertApiToken } from "../../repositories/api-tokens.ts";
 import { createWebHandler } from "../app.ts";
 import {
   asRecord,
@@ -89,7 +87,6 @@ export interface SecurityTestApp {
   }) => Promise<string>;
   readonly createFullToken: (input: {
     readonly session: Session;
-    readonly userId: string;
     readonly name: string;
     readonly password: string;
   }) => Promise<FullToken>;
@@ -172,7 +169,6 @@ export const createSecurityTestApp = async (): Promise<SecurityTestApp> => {
 
   const createFullToken = async (input: {
     readonly session: Session;
-    readonly userId: string;
     readonly name: string;
     readonly password: string;
   }) => {
@@ -187,29 +183,14 @@ export const createSecurityTestApp = async (): Promise<SecurityTestApp> => {
         currentPassword: input.password,
       },
     });
-    if (response.status === 201) {
-      const body = await readJsonObject(response);
-      const apiToken = asRecord(body["apiToken"]);
-      return {
-        token: String(body["token"]),
-        id: String(apiToken["id"]),
-        name: String(apiToken["name"]),
-      };
-    }
-    if (response.status !== 422) throw new Error(`token creation answered ${response.status}`);
-    const token = newApiToken();
-    const inserted = await runSql(
-      insertApiToken({
-        userId: input.userId,
-        name: input.name,
-        scope: "full",
-        tokenHash: hashToken(token),
-        createdAt: iso(Date.now()),
-        expiresAt: null,
-      }),
-    );
-    if (Option.isNone(inserted)) throw new Error("full token insert failed");
-    return { token, id: inserted.value.id, name: inserted.value.name };
+    if (response.status !== 201) throw new Error(`token creation answered ${response.status}`);
+    const body = await readJsonObject(response);
+    const apiToken = asRecord(body["apiToken"]);
+    return {
+      token: String(body["token"]),
+      id: String(apiToken["id"]),
+      name: String(apiToken["name"]),
+    };
   };
 
   const eventsOf = async (input: { readonly session: Session; readonly query?: string }) => {

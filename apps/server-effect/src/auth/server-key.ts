@@ -85,8 +85,6 @@ export const requireServerKeyScope = Effect.fn("Auth.requireServerKeyScope")(fun
   return access;
 });
 
-export const saveServerKeyAccess = (access: ServerKeyAccess) => writeServerKeyAccessSetting(access);
-
 export interface ServerKeyReconcileResult {
   readonly tokenIds: ReadonlyArray<string>;
   readonly serverSessionIds: ReadonlyArray<string>;
@@ -189,13 +187,10 @@ export const updateServerKeyAccess = Effect.fn("Auth.updateServerKeyAccess")(fun
   const result = yield* sql.withTransaction(
     Effect.gen(function* () {
       const before = yield* readEffectiveServerKeyAccess(input.config);
+      yield* writeServerKeyAccessSetting(input.access);
       if (before === input.access) {
-        return {
-          tokenIds: [],
-          serverSessionIds: [],
-        } satisfies ServerKeyReconcileResult;
+        return { tokenIds: [], serverSessionIds: [] } satisfies ServerKeyReconcileResult;
       }
-      yield* saveServerKeyAccess(input.access);
       const reconciled = yield* reconcileServerKeyTokens({
         config: input.config,
         access: input.access,

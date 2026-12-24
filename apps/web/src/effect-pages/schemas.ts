@@ -94,6 +94,8 @@ export {
   RoomQueueEntry,
   SavedView,
   SavedViewList,
+  Scrobbler,
+  ScrobblerList,
   ScrobblingStatus,
   SearchProviderName,
   SearchResponse,

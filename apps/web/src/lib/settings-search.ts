@@ -15,6 +15,7 @@ export type SettingsItemId =
   | "scrobbling.status"
   | "scrobbling.listenbrainz"
   | "scrobbling.lastfm"
+  | "scrobbling.others"
   | "library.paths"
   | "library.imports"
   | "library.offline"
@@ -282,6 +283,23 @@ export const SETTINGS_SEARCH_ENTRIES: ReadonlyArray<SettingsSearchEntry> = [
   {
     id: "scrobbling.lastfm",
     keywords: ["scrobbling", "scrobble", "last.fm", "lastfm", "connecter", "deconnecter"],
+  },
+  {
+    id: "scrobbling.others",
+    keywords: [
+      "scrobbling",
+      "scrobble",
+      "libre.fm",
+      "librefm",
+      "rocksky",
+      "maloja",
+      "koito",
+      "listenbrainz",
+      "compatible",
+      "autres services",
+      "other services",
+      "plugin",
+    ],
   },
   {
     id: "library.paths",

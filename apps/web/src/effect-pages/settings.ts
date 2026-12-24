@@ -12,7 +12,7 @@ import { api } from "../lib/client.ts";
 import { session, signOut } from "../lib/session.ts";
 import { hasSettingInSection, visibleSettingsItems } from "../lib/settings-search.ts";
 import { showToast } from "../lib/toast.ts";
-import { LoadError, PageHead, SkeletonRows, SvgIcon, ToggleSwitch, ui } from "./page-kit.ts";
+import { LoadError, PageHead, SkeletonRows, ToggleSwitch, ui } from "./page-kit.ts";
 import { PluginSlot } from "./plugin-slots.ts";
 import { ScrobblingSettingsQuery, decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
 import { SettingsAppearance } from "./settings-appearance.ts";
@@ -21,9 +21,11 @@ import { SettingsEqualizer } from "./settings-equalizer.ts";
 import { SettingsFamily } from "./settings-family.ts";
 import { SettingsFederation } from "./settings-federation.ts";
 import { SettingsLibraryPaths } from "./settings-library-paths.ts";
+import { SettingsLinkRow } from "./settings-link-row.ts";
 import { SettingsNormalization } from "./settings-normalization.ts";
 import { SettingsNotifications } from "./settings-notifications.ts";
 import { SettingsPreload } from "./settings-preload.ts";
+import { SettingsScrobblers } from "./settings-scrobblers.ts";
 import { SettingsShortcuts } from "./settings-shortcuts.ts";
 import { SettingsSleepTimer } from "./settings-sleep-timer.ts";
 import { SettingsSubsonic } from "./settings-subsonic.ts";
@@ -73,15 +75,6 @@ const styles = {
     display: "flex",
     alignItems: "center",
     gap: "2",
-  }),
-  linkRow: css.class({
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: "3",
-    padding: "2",
-    borderRadius: "sm",
-    _hover: { backgroundColor: "surface2" },
   }),
   errorList: css.class({
     listStyle: "none",
@@ -404,21 +397,6 @@ const scrobblingMachine = Machine.make({
       submitted: state.submitted,
       lastfmUnavailable: state.lastfmUnavailable,
     }),
-  );
-
-const SettingsLinkRow = (options: {
-  readonly href: string;
-  readonly title: string;
-  readonly hint: string;
-}) =>
-  h.a(
-    { class: `row settings-link-row ${styles.linkRow}`, href: options.href },
-    h.div(
-      { class: `title ${styles.titleCol}` },
-      h.span(options.title),
-      h.small({ class: ui.muted }, options.hint),
-    ),
-    SvgIcon(["m9 18 6-6-6-6"]),
   );
 
 export const SettingsPage = component(() =>
@@ -860,6 +838,7 @@ export const SettingsPage = component(() =>
                 }),
             ),
         }),
+        Show({ when: () => visible().has("scrobbling.others"), children: SettingsScrobblers }),
         Show({
           when: () => hasSettingInSection(visible(), "library"),
           children: () =>

@@ -505,27 +505,153 @@ export const RuleEditor = component((props: { readonly playlistId?: string | und
       );
     };
 
-    return () => {
-      const current = state.value();
-      const playlist = matchingPlaylist(current.playlist, props.playlistId);
-      if (playlist === null) return h.div({ class: `rule-editor ${styles.root}` });
+    const shownPlaylist = computed(
+      () => matchingPlaylist(state.value().playlist, props.playlistId),
+      {
+        equals: (previous, next) =>
+          previous?.id === next?.id &&
+          previous?.name === next?.name &&
+          previous?.mode === next?.mode,
+      },
+    );
+    const draftMode = computed(() => state.value().mode);
+    const draftRule = computed(() => state.value().rule);
 
-      const dirty = isDirty(current);
-      const tagsLoaded = AsyncResult.isSuccess(tagsResult());
-      const tags = availableTags();
-      const suggestions =
-        current.mode !== "manual" && current.rule.trim().length > 0
-          ? suggestRuleCompletions({ rule: current.rule, tags })
-          : [];
-      const missingTags =
-        current.mode !== "manual" && tagsLoaded ? findMissingRuleTags(current.rule, tags) : [];
+    const suggestionList = () => {
+      const rule = draftRule();
+      if (draftMode() === "manual" || rule.trim().length === 0) return null;
+      const suggestions = suggestRuleCompletions({ rule, tags: availableTags() });
+      if (suggestions.length === 0) return null;
+      return h.div(
+        {
+          class: `rule-autocomplete ${styles.autocomplete}`,
+          role: "listbox",
+          "aria-label": t("rules.editor.suggestions"),
+        },
+        ...suggestions.map((suggestion) =>
+          h.button(
+            {
+              type: "button",
+              role: "option",
+              class: `rule-autocomplete-item ${styles.autocompleteItem}`,
+              onClick: () => state.send.ClickedSuggestion({ insert: suggestion.insert }),
+            },
+            h.span(suggestion.label),
+            h.span({ class: `mono muted ${styles.mono} ${ui.muted}` }, suggestion.detail),
+          ),
+        ),
+      );
+    };
+
+    const missingTagList = () => {
+      if (draftMode() === "manual" || !AsyncResult.isSuccess(tagsResult())) return null;
+      const missingTags = findMissingRuleTags(draftRule(), availableTags());
+      if (missingTags.length === 0) return null;
+      return h.div(
+        { class: `rule-missing-tags ${ui.stack}` },
+        ...missingTags.map((missing) => {
+          const name = displayNameFromRuleValue(missing.rawValue);
+          return h.div(
+            { class: `rule-missing-tag-row ${styles.missingRow}` },
+            h.span(
+              { class: `muted ${ui.muted}` },
+              t("rules.editor.missingTag", { name, facet: missing.facet }),
+            ),
+            h.button(
+              {
+                type: "button",
+                class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
+                onClick: () => void run(createTagEffect(missing)),
+              },
+              t("rules.editor.createMissingTag", { name }),
+            ),
+          );
+        }),
+      );
+    };
+
+    const saveErrorMessage = () => {
+      const saveError = state.value().saveError;
+      return saveError === null
+        ? null
+        : h.p({ class: `field-error ${ui.error}`, role: "alert" }, saveError);
+    };
+
+    const saveActions = () => {
+      const current = state.value();
+      if (!isDirty(current) && !current.saving) return null;
+      return h.div(
+        { class: `rule-actions ${ui.row}` },
+        h.button(
+          {
+            type: "button",
+            class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
+            disabled:
+              current.saving || (current.mode !== "manual" && current.rule.trim().length === 0),
+            onClick: saveRule,
+          },
+          current.saving ? t("rules.editor.saving") : t("rules.editor.save"),
+        ),
+        h.button(
+          {
+            type: "button",
+            class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
+            disabled: current.saving,
+            onClick: () => state.send.ClickedDiscard(),
+          },
+          t("rules.editor.discard"),
+        ),
+      );
+    };
+
+    const pinnedList = () => {
+      const pinned = state.value().pinned;
+      if (pinned.length === 0)
+        return h.p({ class: `muted ${ui.muted}` }, t("rules.editor.pinsEmpty"));
+      return h.ul(
+        { class: `rule-pin-list ${ui.list}` },
+        ...pinned.map((item) =>
+          h.li(
+            { class: `rule-pin ${styles.pinRow}` },
+            h.span(
+              {
+                class: `chip ${ui.badge}`,
+                "data-kind": item.origin === "pin" ? "gen" : undefined,
+              },
+              item.origin === "pin" ? t("rules.editor.pinned") : t("rules.editor.excluded"),
+            ),
+            h.span(
+              { class: `rule-pin-title ${styles.pinTitle}`, title: item.track.title },
+              item.track.title,
+            ),
+            h.button(
+              {
+                type: "button",
+                class: `btn btn-ghost btn-icon btn-sm ${ui.btnGhost} ${ui.btnIcon}`,
+                "aria-label":
+                  item.origin === "pin"
+                    ? t("rules.editor.removePin", { title: item.track.title })
+                    : t("rules.editor.removeExclusion", { title: item.track.title }),
+                onClick: () => removePinned(item.trackId),
+              },
+              "×",
+            ),
+          ),
+        ),
+      );
+    };
+
+    return () => {
+      const playlist = shownPlaylist();
+      if (playlist === null) return h.div({ class: `rule-editor ${styles.root}` });
+      const mode = draftMode();
 
       const hint =
-        current.mode === "manual"
+        mode === "manual"
           ? playlist.mode === "manual"
             ? t("rules.editor.manualHint")
             : t("rules.editor.toManualHint")
-          : current.mode === "hybrid"
+          : mode === "hybrid"
             ? t("rules.editor.hybridHint")
             : t("rules.editor.autoHint");
 
@@ -538,20 +664,20 @@ export const RuleEditor = component((props: { readonly playlistId?: string | und
             role: "group",
             "aria-label": t("rules.editor.mode"),
           },
-          ...modes.map((mode) =>
+          ...modes.map((option) =>
             h.button(
               {
                 type: "button",
                 class: `segmented-option ${styles.segmentedOption}`,
-                "aria-pressed": current.mode === mode ? "true" : "false",
-                onClick: () => state.send.UpdatedMode({ mode }),
+                "aria-pressed": mode === option ? "true" : "false",
+                onClick: () => state.send.UpdatedMode({ mode: option }),
               },
-              t(`playlist.mode.${mode}`),
+              t(`playlist.mode.${option}`),
             ),
           ),
         ),
         h.p({ class: `rule-hint ${ui.muted}` }, hint),
-        current.mode === "manual" && playlist.mode === "manual"
+        mode === "manual" && playlist.mode === "manual"
           ? h.button(
               {
                 type: "button",
@@ -561,7 +687,7 @@ export const RuleEditor = component((props: { readonly playlistId?: string | und
               t("rules.editor.convert"),
             )
           : null,
-        current.mode !== "manual"
+        mode !== "manual"
           ? h.div(
               { class: ui.stack },
               h.label({ class: `field ${ui.label}`, for: ruleFieldId }, t("rules.editor.rule")),
@@ -573,65 +699,19 @@ export const RuleEditor = component((props: { readonly playlistId?: string | und
                 autocapitalize: "off",
                 placeholder: t("rules.editor.placeholder"),
                 "aria-describedby": ruleErrorId,
-                value: () => state.value().rule,
+                value: () => draftRule(),
                 onInput: (event: Event & { readonly currentTarget: HTMLTextAreaElement }) =>
                   state.send.UpdatedRule({ rule: event.currentTarget.value }),
               }),
-              suggestions.length > 0
-                ? h.div(
-                    {
-                      class: `rule-autocomplete ${styles.autocomplete}`,
-                      role: "listbox",
-                      "aria-label": t("rules.editor.suggestions"),
-                    },
-                    ...suggestions.map((suggestion) =>
-                      h.button(
-                        {
-                          type: "button",
-                          role: "option",
-                          class: `rule-autocomplete-item ${styles.autocompleteItem}`,
-                          onClick: () =>
-                            state.send.ClickedSuggestion({ insert: suggestion.insert }),
-                        },
-                        h.span(suggestion.label),
-                        h.span(
-                          { class: `mono muted ${styles.mono} ${ui.muted}` },
-                          suggestion.detail,
-                        ),
-                      ),
-                    ),
-                  )
-                : null,
-              missingTags.length > 0
-                ? h.div(
-                    { class: `rule-missing-tags ${ui.stack}` },
-                    ...missingTags.map((missing) => {
-                      const name = displayNameFromRuleValue(missing.rawValue);
-                      return h.div(
-                        { class: `rule-missing-tag-row ${styles.missingRow}` },
-                        h.span(
-                          { class: `muted ${ui.muted}` },
-                          t("rules.editor.missingTag", { name, facet: missing.facet }),
-                        ),
-                        h.button(
-                          {
-                            type: "button",
-                            class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
-                            onClick: () => void run(createTagEffect(missing)),
-                          },
-                          t("rules.editor.createMissingTag", { name }),
-                        ),
-                      );
-                    }),
-                  )
-                : null,
+              suggestionList,
+              missingTagList,
               Show({
-                when: () => state.value().rule.trim().length > 0,
+                when: () => draftRule().trim().length > 0,
                 fallback: h.p(
                   { id: ruleErrorId, class: `rule-preview muted ${ui.muted}` },
                   t("rules.editor.previewEmpty"),
                 ),
-                children: RulePreview({ rule: () => state.value().rule }),
+                children: RulePreview({ rule: draftRule }),
               }),
               h.div(
                 {
@@ -643,7 +723,8 @@ export const RuleEditor = component((props: { readonly playlistId?: string | und
                     {
                       type: "button",
                       class: `chip ${styles.chip}`,
-                      "aria-pressed": hasCriterion(current.rule, example.query) ? "true" : "false",
+                      "aria-pressed": () =>
+                        hasCriterion(draftRule(), example.query) ? "true" : "false",
                       title: example.query,
                       onClick: () => state.send.ClickedExample({ example: example.query }),
                     },
@@ -653,73 +734,13 @@ export const RuleEditor = component((props: { readonly playlistId?: string | und
               ),
             )
           : null,
-        current.saveError !== null
-          ? h.p({ class: `field-error ${ui.error}`, role: "alert" }, current.saveError)
-          : null,
-        dirty || current.saving
-          ? h.div(
-              { class: `rule-actions ${ui.row}` },
-              h.button(
-                {
-                  type: "button",
-                  class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
-                  disabled:
-                    current.saving ||
-                    (current.mode !== "manual" && current.rule.trim().length === 0),
-                  onClick: saveRule,
-                },
-                current.saving ? t("rules.editor.saving") : t("rules.editor.save"),
-              ),
-              h.button(
-                {
-                  type: "button",
-                  class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
-                  disabled: current.saving,
-                  onClick: () => state.send.ClickedDiscard(),
-                },
-                t("rules.editor.discard"),
-              ),
-            )
-          : null,
+        saveErrorMessage,
+        saveActions,
         playlist.mode !== "manual"
           ? h.section(
               { class: `rule-pins ${ui.section}` },
               h.h3(t("rules.editor.pins")),
-              current.pinned.length === 0
-                ? h.p({ class: `muted ${ui.muted}` }, t("rules.editor.pinsEmpty"))
-                : h.ul(
-                    { class: `rule-pin-list ${ui.list}` },
-                    ...current.pinned.map((item) =>
-                      h.li(
-                        { class: `rule-pin ${styles.pinRow}` },
-                        h.span(
-                          {
-                            class: `chip ${ui.badge}`,
-                            "data-kind": item.origin === "pin" ? "gen" : undefined,
-                          },
-                          item.origin === "pin"
-                            ? t("rules.editor.pinned")
-                            : t("rules.editor.excluded"),
-                        ),
-                        h.span(
-                          { class: `rule-pin-title ${styles.pinTitle}`, title: item.track.title },
-                          item.track.title,
-                        ),
-                        h.button(
-                          {
-                            type: "button",
-                            class: `btn btn-ghost btn-icon btn-sm ${ui.btnGhost} ${ui.btnIcon}`,
-                            "aria-label":
-                              item.origin === "pin"
-                                ? t("rules.editor.removePin", { title: item.track.title })
-                                : t("rules.editor.removeExclusion", { title: item.track.title }),
-                            onClick: () => removePinned(item.trackId),
-                          },
-                          "×",
-                        ),
-                      ),
-                    ),
-                  ),
+              pinnedList,
             )
           : null,
       );

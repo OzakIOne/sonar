@@ -392,3 +392,22 @@ test("saving a rule with a missing genre tag prompts auto-creation via toast and
       expect(createTagSpy).toHaveBeenCalled();
     }),
   ));
+
+test("typing in the rule keeps the same focused field", () =>
+  run(
+    Effect.gen(function* () {
+      stubBaseApis();
+      focusPlaylist(playlist);
+
+      const scene = yield* Scene.make(RuleEditor({ playlistId: "p1" }), {
+        layers: [QueryClient.layer, toastsLayer],
+      });
+      const fieldBefore = scene.root.querySelector("#rule-editor-rule");
+
+      yield* scene.type(role("textbox", { name: "Règle" }), "genre:rap");
+
+      expect(scene.root.querySelector("#rule-editor-rule")).toBe(fieldBefore);
+      yield* scene.expect(role("textbox", { name: "Règle" })).toBeFocused;
+      yield* scene.expect(role("textbox", { name: "Règle" })).toHaveValue("genre:rap");
+    }),
+  ));

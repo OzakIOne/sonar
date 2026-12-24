@@ -76,7 +76,7 @@ test("releases: upcoming and recent sections, owned link and request button", as
         yield* scene.expect(role("heading", { name: "Sorties récentes" })).toBeVisible;
         yield* scene.expect(role("button", { name: "Demander Demain" })).toBeVisible;
         yield* scene
-          .expect(role("link", { name: "Dans la bibliothèque" }))
+          .expect(role("link", { name: "Dans la bibliothèque : Hier" }))
           .toHaveAttribute("href", "/albums/al1");
         yield* scene.expect(text("15 janvier 2027")).toBeVisible;
         yield* scene.expect(text("Introuvables : Fantôme")).toBeVisible;
@@ -195,6 +195,7 @@ test("releases: singles stay hidden until asked, and MusicBrainz entries link ou
     to: "2027-03-14",
     items: [
       { ...base, provider: "musicbrainz", releaseDate: "2027", requestable: false },
+      release({ providerId: "owned", title: "Hier", upcoming: false, albumId: "al1" }),
       { ...base, providerId: "single", title: "Avant-goût", releaseType: "single" },
     ],
     artists: [{ artistId: "ar1", name: "QB9", state: "tracked" }],
@@ -207,8 +208,9 @@ test("releases: singles stay hidden until asked, and MusicBrainz entries link ou
           layers: [QueryClient.layer, toastsLayer],
         });
         yield* scene
-          .expect(role("link", { name: "Voir Un jour sur MusicBrainz" }))
+          .expect(role("link", { name: "Voir sur MusicBrainz : Un jour" }))
           .toHaveAttribute("href", "https://musicbrainz.org/release-group/mb");
+        yield* scene.expect(role("link", { name: "Dans la bibliothèque : Hier" })).toBeVisible;
         yield* scene.expect(text("2027")).toBeVisible;
         yield* scene.expect(text("Avant-goût")).toBeAbsent;
         yield* scene.click(role("button", { name: "Singles (1)" }));
@@ -241,6 +243,8 @@ test("releases: a pending artist reloads the page until its releases arrive", as
           layers: [QueryClient.layer, toastsLayer],
         });
         yield* scene.expect(text("Recherche en cours sur MusicBrainz : QB9")).toBeVisible;
+        yield* scene.expect(text("Aucune sortie récente ou à venir pour les artistes que tu suis."))
+          .toBeAbsent;
         yield* TestClock.adjust("15 seconds");
         yield* scene.expect(text("Demain")).toBeVisible;
         yield* scene.expect(text("Recherche en cours sur MusicBrainz : QB9")).toBeAbsent;

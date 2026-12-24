@@ -261,6 +261,7 @@ export const ReleasesPage = component(() =>
           {
             class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
             href: albumHref(release.albumId),
+            "aria-label": t("releases.ownedLabel", { title: release.title }),
           },
           t("releases.owned"),
         );
@@ -383,7 +384,10 @@ export const ReleasesPage = component(() =>
         children: EmptyState({ text: t("releases.noFollows") }),
       }),
       Show({
-        when: () => feed()?.items.length === 0 && feed()?.artists.length !== 0,
+        when: () =>
+          feed()?.items.length === 0 &&
+          feed()?.artists.length !== 0 &&
+          !feed()?.artists.some((artist) => artist.state === "pending"),
         children: EmptyState({ text: t("releases.empty") }),
       }),
       SinglesFilter(),

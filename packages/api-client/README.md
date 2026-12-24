@@ -27,6 +27,12 @@ await client.auth.login({ username: "owner", password: "…" });
 const { items } = await client.library.tracks({ limit: 50, sort: "-addedAt" });
 ```
 
+Un script passe un [jeton d'API](../../docs/api.md) au lieu de se connecter ; le client n'envoie alors ni cookie ni CSRF :
+
+```ts
+const client = createClient({ baseUrl: "https://sonar.example", token: process.env["SONAR_TOKEN"] });
+```
+
 - Cookies : `credentials: "include"` par défaut (surchargeable).
 - CSRF : le token est capturé depuis `setup`/`login`/`me` et envoyé sur les mutations.
 - Erreurs : `SonarApiError` expose `status`, `code`, `detail` et le `problem` brut ; le `code` est stable et testé côté serveur.

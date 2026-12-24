@@ -12,7 +12,7 @@ Permettre au propriétaire d'un serveur Sonar de créer des comptes `member` pou
 - En tant que propriétaire, je renomme un compte ou je réinitialise un mot de passe oublié ; les appareils déjà connectés du membre sont déconnectés.
 - En tant que propriétaire, je supprime le compte d'un membre qui n'utilise plus le serveur, après confirmation, sans toucher à mes playlists ni à la bibliothèque.
 - En tant que membre, je me connecte, j'écoute la bibliothèque et je gère mes favoris et mes playlists. Je ne vois ni les playlists, ni les vues, ni les favoris, ni les écoutes du propriétaire, ni les écrans d'administration.
-- En tant que membre, je change mon propre mot de passe avec mon mot de passe actuel (`PATCH /auth/me`, route existante). Ma session courante reste ouverte ; mes autres sessions, mes autres lecteurs de transfert d'écoute et mon mot de passe Subsonic (donc ma clé `apiKey`) sont révoqués dans la même transaction.
+- En tant que membre, je change mon propre mot de passe avec mon mot de passe actuel (`PATCH /auth/me`, route existante). Ma session courante reste ouverte ; mes autres sessions, mes autres lecteurs de transfert d'écoute et mon mot de passe Subsonic (donc ma clé `apiKey`) et mes [jetons d'API](S32-jetons-api.md) sont révoqués dans la même transaction.
 
 ## Règles métier
 
@@ -26,7 +26,7 @@ Permettre au propriétaire d'un serveur Sonar de créer des comptes `member` pou
 | `DELETE /api/v1/users/{userId}` | propriétaire, CSRF | `204` |
 
 - Un membre reçoit `403 forbidden` sur ces quatre opérations, une requête sans session `401 unauthenticated`, une mutation sans en-tête CSRF `403 csrf_missing`.
-- Le jeton d'API du serveur n'ouvre pas ces opérations : seule une session cookie du propriétaire le peut.
+- Ni le jeton du serveur ni un jeton personnel n'ouvrent ces opérations : seule une session cookie du propriétaire le peut.
 
 ### Création
 
@@ -38,12 +38,12 @@ Permettre au propriétaire d'un serveur Sonar de créer des comptes `member` pou
 ### Modification
 
 - Corps `{displayName?, password?}`, au moins un champ.
-- `password` remplace le mot de passe sans demander l'ancien, puis supprime dans la même transaction toutes les sessions du membre, ses lecteurs de transfert d'écoute et son mot de passe Subsonic, et ferme ses flux d'événements. Renommer seul ne déconnecte personne.
+- `password` remplace le mot de passe sans demander l'ancien, puis supprime dans la même transaction toutes les sessions du membre, ses lecteurs de transfert d'écoute, son mot de passe Subsonic et ses jetons d'API, et ferme ses flux d'événements. Renommer seul ne déconnecte personne.
 - Viser le propriétaire répond `409 owner_protected` ; un compte inconnu `404 user_not_found`.
 
 ### Suppression
 
-- Supprime le membre et toutes ses données privées dans une transaction : sessions, lecteurs et offres de transfert, favoris, écoutes et file d'envoi des scrobbles, réglages de scrobbling, mot de passe Subsonic, playlists et leurs éléments, vues, liens de partage, salons qu'il héberge, fusions de goûts qu'il a envoyées et consentements qu'il a donnés, demandes d'acquisition et imports créés par lui.
+- Supprime le membre et toutes ses données privées dans une transaction : sessions, lecteurs et offres de transfert, favoris, écoutes et file d'envoi des scrobbles, réglages de scrobbling, mot de passe Subsonic, jetons d'API, playlists et leurs éléments, vues, liens de partage, salons qu'il héberge, fusions de goûts qu'il a envoyées et consentements qu'il a donnés, demandes d'acquisition et imports créés par lui.
 - Une piste qu'il aurait ajoutée à la playlist d'un autre compte y reste, sans auteur.
 - Le salon d'un autre compte où il était invité reste à son hôte, file comprise, sans invité ; l'invitation n'est plus acceptable par personne. Une fusion de goûts d'un autre compte avec lui cesse d'être active.
 - La bibliothèque, les tags, les jobs, le cache, le stockage des extensions et les données du propriétaire ne changent pas.
@@ -65,7 +65,6 @@ Permettre au propriétaire d'un serveur Sonar de créer des comptes `member` pou
 ## Hors périmètre
 
 - Inscription publique, invitations par lien, promotion d'un membre en propriétaire, plusieurs propriétaires.
-- Jetons d'API par compte.
 - Quotas, contrôle parental, profils sans mot de passe.
 
 ## Erreurs attendues

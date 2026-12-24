@@ -14,7 +14,7 @@ La route répond `202` avec le job créé quand le scan démarre, `409 scan_alre
 | `SONAR_URL` | script Lidarr | URL du serveur, défaut `http://127.0.0.1:8080`. |
 | `SONAR_API_TOKEN` | script Lidarr | Le même jeton que côté serveur. |
 
-Le jeton authentifie les mutations owner uniquement sur `POST /api/v1/library/scan`. Toutes les autres routes gardent session + CSRF : le bearer n'y est jamais accepté.
+Le script ne s'en sert que pour `POST /api/v1/library/scan`, mais ce jeton équivaut au propriétaire : il ouvre aussi le changement des dossiers de la bibliothèque et la gestion de la fédération ([liste](api.md#autres-accès)). Gardez-le comme un mot de passe. Pour un script personnel, créez plutôt un [jeton d'API](api.md) dans les réglages : il est lié à votre compte et se révoque.
 
 ## Script
 

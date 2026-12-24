@@ -59,6 +59,10 @@ Guide complet : [docs/plugins.md](docs/plugins.md). Exemples fournis : [plugins/
 
 Logs JSON ou pretty (`SONAR_LOG_FORMAT`), request-id propagé, métriques Effect, et export OTLP optionnel (`SONAR_OTLP_ENDPOINT`) : voir [docs/observability.md](docs/observability.md).
 
+## API
+
+Un script ou une autre application utilise Sonar avec un jeton personnel : [guide de l'API](docs/api.md). Le serveur sert sa documentation sur `/api/docs`.
+
 ## MCP (LLM)
 
 Le paquet `apps/mcp` expose sonar à un client MCP (Claude Desktop, DSH, etc.) : recherche, tags, playlists, DSL, acquisition explicite.

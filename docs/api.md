@@ -1,0 +1,83 @@
+# Utiliser l'API de Sonar
+
+Tout ce que montre l'interface web passe par une API HTTP décrite par un contrat OpenAPI 3.1. Un script ou une autre application peut s'en servir.
+
+- `https://<votre-serveur>/api/docs` : toutes les opérations, lisibles dans un navigateur.
+- `https://<votre-serveur>/openapi.json` : le même contrat, pour un outil.
+
+Les exemples utilisent `https://sonar.example`.
+
+## Créer un jeton
+
+Réglages → Compte → Jetons d'API. Choisissez un nom, une portée et une durée, puis copiez la valeur : elle n'est affichée qu'une fois. Gardez-la hors de votre code, par exemple dans une variable d'environnement.
+
+| Portée | Permet |
+| --- | --- |
+| `read` | lire la bibliothèque, les tags, les playlists, les vues et les écoutes ; écouter et télécharger |
+| `write` | la même chose, et modifier tags, playlists, vues, notes, favoris et suivis ; enregistrer une écoute |
+
+Un jeton agit comme son compte, jamais plus. Les réglages, les comptes, les acquisitions et l'export demandent une session dans l'interface web. Règles complètes : [S32](spec/features/S32-jetons-api.md).
+
+## Avec curl
+
+```bash
+curl -H "Authorization: Bearer $SONAR_TOKEN" \
+  "https://sonar.example/api/v1/tracks?limit=50&sort=-addedAt"
+
+curl -H "Authorization: Bearer $SONAR_TOKEN" -H "Content-Type: application/json" \
+  -d '{"name":"Matin","mode":"manual"}' \
+  "https://sonar.example/api/v1/playlists"
+```
+
+## En TypeScript
+
+Dans ce dépôt, `@sonar/api-client` valide chaque réponse :
+
+```ts
+import { createClient } from "@sonar/api-client";
+
+const sonar = createClient({
+  baseUrl: "https://sonar.example",
+  token: process.env["SONAR_TOKEN"],
+});
+const { items } = await sonar.library.tracks({ limit: 50, sort: "-addedAt" });
+```
+
+Ce paquet n'est pas publié sur npm. Ailleurs, générez un client depuis le contrat de votre serveur, par exemple avec [typed-openapi](https://github.com/astahmer/typed-openapi) :
+
+```bash
+curl -o sonar.json https://sonar.example/openapi.json
+npx typed-openapi sonar.json -o sonar.ts
+```
+
+Tout générateur compatible OpenAPI 3.1 convient, quel que soit le langage.
+
+## Conventions
+
+- **Listes** : `{items, total, limit, offset}`. `limit` vaut 50 par défaut, 200 au plus. Avancez `offset` jusqu'à `total`.
+- **Tri** : `sort=champ` croissant, `sort=-champ` décroissant.
+- **Durées** en millisecondes, **dates** en UTC, **identifiants** opaques.
+- **Audio** : `/api/v1/stream/{trackId}` accepte `Range`.
+- **Compatibilité** : une version mineure ajoute des champs ; ignorez ceux que vous ne connaissez pas.
+
+## Erreurs
+
+Une erreur est un `application/problem+json`. Fiez-vous à `code`, stable, plutôt qu'à `detail`.
+
+| Statut | `code` | Cause |
+| --- | --- | --- |
+| 401 | `invalid_api_token` | jeton inconnu, expiré ou révoqué |
+| 401 | `unauthenticated` | jeton absent, ou route réservée à la session |
+| 403 | `insufficient_scope` | jeton `read` sur une écriture |
+| 403 | `forbidden` | action réservée au propriétaire |
+| 422 | `invalid_body`, `invalid_limit`, `invalid_sort`… | requête refusée |
+| 429 | `rate_limited` | attendez la durée de `Retry-After` |
+
+## Depuis une page web d'un autre domaine
+
+Ajoutez son origine à `SONAR_ALLOWED_ORIGINS` sur le serveur (plusieurs origines séparées par des virgules). Une balise `<audio>` ne sait pas envoyer de jeton : chargez le flux avec `fetch`. Un jeton placé dans une page est lisible par tous ses visiteurs.
+
+## Autres accès
+
+- Un lecteur Subsonic (Symfonium, Feishin…) utilise le mot de passe Subsonic, pas un jeton d'API.
+- `SONAR_API_TOKEN` est une clé du serveur, sans compte, équivalente au propriétaire. Elle lance le [scan de Lidarr](lidarr.md), change les dossiers de la bibliothèque et gère la fédération. `/api/docs` marque ces opérations « Web session or server token ». Préférez un jeton personnel partout ailleurs.

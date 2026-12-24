@@ -177,10 +177,10 @@ Redémarrer une version qui contient ces migrations les rejoue sur une base vide
 
 Le propriétaire gère les membres dans Réglages → Famille, ou par `POST`, `PATCH` et `DELETE /api/v1/users` avec sa session et le CSRF ([ADR-0017](adr/0017-family-accounts.md)). Il n'existe pas d'inscription publique.
 
-- Transmettez l'identifiant et le mot de passe provisoire en dehors de Sonar. Le membre change ensuite son mot de passe par son profil ; ce changement garde sa session et déconnecte ses autres appareils et clients Subsonic.
-- Réinitialiser un mot de passe déconnecte tous les appareils du membre, y compris ses clients Subsonic : son mot de passe Subsonic est révoqué et il en génère un nouveau dans ses réglages.
-- **Supprimer un membre est irréversible.** Ses favoris, écoutes, playlists, vues, liens de partage, réglages de scrobbling, mot de passe Subsonic, salons hébergés et fusions de goûts sont supprimés dans la même transaction ; vos salons et vos fusions avec lui restent, sans lui. Faites une [sauvegarde](#sauvegarde) juste avant ; seule une restauration complète de la base, qui annule aussi les changements postérieurs, le ramène.
-- Le compte propriétaire n'est ni supprimable ni modifiable par ces routes. Le jeton `SONAR_API_TOKEN` agit comme le propriétaire pour l'automatisation, mais n'ouvre pas la gestion des comptes.
+- Transmettez l'identifiant et le mot de passe provisoire en dehors de Sonar. Le membre change ensuite son mot de passe par son profil ; ce changement garde sa session et déconnecte ses autres appareils et clients Subsonic, et révoque ses jetons d'API.
+- Réinitialiser un mot de passe déconnecte tous les appareils du membre, y compris ses clients Subsonic : son mot de passe Subsonic est révoqué et il en génère un nouveau dans ses réglages. Ses jetons d'API sont révoqués aussi.
+- **Supprimer un membre est irréversible.** Ses favoris, écoutes, playlists, vues, liens de partage, réglages de scrobbling, mot de passe Subsonic, jetons d'API, salons hébergés et fusions de goûts sont supprimés dans la même transaction ; vos salons et vos fusions avec lui restent, sans lui. Faites une [sauvegarde](#sauvegarde) juste avant ; seule une restauration complète de la base, qui annule aussi les changements postérieurs, le ramène.
+- Le compte propriétaire n'est ni supprimable ni modifiable par ces routes. Ni `SONAR_API_TOKEN` ni un [jeton d'API personnel](api.md) n'ouvrent la gestion des comptes.
 - Après une suppression, `sqlite3 -readonly "$PWD/data/sonar.db" 'PRAGMA foreign_key_check;'` ne doit renvoyer aucune ligne.
 
 ## Export portable

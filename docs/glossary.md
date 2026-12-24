@@ -47,7 +47,7 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Propriétaire | `owner` | Compte unique créé au setup. Administre le serveur et gère les membres ; il ne peut être ni supprimé ni modifié par la gestion des comptes. |
 | Membre | `member` | Compte créé par le propriétaire. Lit la bibliothèque et gère uniquement ses favoris, écoutes, playlists et vues. |
 | Compte famille | `family account` | Compte membre du même serveur, géré dans Réglages → Famille. Pas d'inscription publique. |
-| Changement de mot de passe | `password change` | Remplacement de son propre mot de passe avec l'actuel (`PATCH /auth/me`) ; garde la session courante, supprime les autres sessions, lecteurs de transfert et mot de passe Subsonic. |
+| Changement de mot de passe | `password change` | Remplacement de son propre mot de passe avec l'actuel (`PATCH /auth/me`) ; garde la session courante, supprime les autres sessions, lecteurs de transfert, mot de passe Subsonic et jetons. |
 | Réinitialisation du mot de passe | `password reset` | Remplacement du mot de passe d'un membre par le propriétaire ; supprime toutes les sessions du membre, ses lecteurs de transfert d'écoute et son mot de passe Subsonic. |
 | Limiteur de connexion | `LoginLimiter` | Compte les échecs de connexion web et Subsonic sur 15 minutes, par compte (10) et par adresse client (30). Une tentative bloquée reçoit `429` avec `Retry-After`, ou l'erreur Subsonic 40, sans vérifier le mot de passe. |
 | Proxy de confiance | `SONAR_TRUSTED_PROXIES` | Adresse ou plage dont le serveur accepte `X-Forwarded-For`. L'adresse client est la plus à droite de l'en-tête qui n'est pas elle-même un proxy de confiance ; sans proxy de confiance, l'en-tête est ignoré. |

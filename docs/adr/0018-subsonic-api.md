@@ -8,7 +8,7 @@ Les clients natifs (Symfonium, Feishin, Substreamer, DSub, play:Sub) parlent l'A
 
 Subsonic authentifie chaque requête par des paramètres d'URL : `u` + `p` (mot de passe en clair ou `enc:` hexadécimal), ou `u` + `t` + `s` avec `t = md5(motDePasse + s)`. Le jeton exige que le serveur connaisse le mot de passe en clair. Sonar ne stocke que des hachés scrypt (ADR-0009) : le jeton est impossible avec le mot de passe de connexion. OpenSubsonic ajoute `apiKey` (extension `apiKeyAuthentication`), qui remplace `u`.
 
-`SONAR_API_TOKEN` est un jeton d'automatisation unique, sans compte, réservé aux mutations propriétaire. Il n'existe pas de jeton d'API par compte dans `auth/tokens.ts`.
+`SONAR_API_TOKEN` est un jeton d'automatisation unique, sans compte, réservé aux mutations propriétaire. Il n'existait pas de jeton d'API par compte ; [ADR-0036](0036-jetons-api-personnels.md) en a ajouté depuis, sans effet sur `/rest`.
 
 ## Décision
 

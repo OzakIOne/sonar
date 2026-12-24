@@ -2,6 +2,7 @@ export type SettingsItemId =
   | "account"
   | "family.accounts"
   | "account.subsonic"
+  | "account.apiTokens"
   | "appearance"
   | "playback.autoplay"
   | "playback.sleepTimer"
@@ -88,6 +89,25 @@ export const SETTINGS_SEARCH_ENTRIES: ReadonlyArray<SettingsSearchEntry> = [
       "serveur",
       "server",
       "generer",
+      "revoquer",
+    ],
+  },
+  {
+    id: "account.apiTokens",
+    keywords: [
+      "compte",
+      "account",
+      "api",
+      "jeton",
+      "jetons",
+      "token",
+      "tokens",
+      "script",
+      "scripts",
+      "developpeur",
+      "developer",
+      "automatisation",
+      "automation",
       "revoquer",
     ],
   },

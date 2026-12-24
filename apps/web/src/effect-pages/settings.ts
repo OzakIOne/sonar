@@ -30,7 +30,7 @@ import { SettingsPreload } from "./settings-preload.ts";
 import { SettingsScrobblingSection } from "./settings-scrobbling.ts";
 import { SettingsShortcuts } from "./settings-shortcuts.ts";
 import { SettingsSleepTimer } from "./settings-sleep-timer.ts";
-import { SettingsSubsonic } from "./settings-subsonic.ts";
+import { accountAccessPanels } from "./settings-account-access.ts";
 import { SettingsTransitions } from "./settings-transitions.ts";
 import { SettingsVolumeBoost } from "./settings-volume-boost.ts";
 
@@ -239,10 +239,7 @@ export const SettingsPage = component(() =>
                         );
                   }),
               }),
-              Show({
-                when: () => visible().has("account.subsonic"),
-                children: () => SettingsSubsonic(),
-              }),
+              accountAccessPanels(visible),
             ),
         }),
         Show({

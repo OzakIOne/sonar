@@ -58,6 +58,7 @@ const stubBaseSettingsApis = () => {
     contract: "v1",
   });
   vi.spyOn(api.subsonic, "settings").mockResolvedValue(subsonicSettings);
+  vi.spyOn(api.apiTokens, "list").mockResolvedValue({ items: [] });
   vi.spyOn(api.users, "list").mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 });
   vi.spyOn(api.library, "paths").mockResolvedValue({
     inboxDir: "/data/inbox",

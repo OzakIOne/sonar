@@ -37,6 +37,8 @@ describe("settings-search", () => {
     expect([...visibleSettingsItems("subsonic", owner)]).toEqual(["account.subsonic"]);
     expect([...visibleSettingsItems("mot de passe feishin", owner)]).toEqual(["account.subsonic"]);
 
+    expect([...visibleSettingsItems("script api", owner)]).toEqual(["account.apiTokens"]);
+
     const volumeMatches = visibleSettingsItems("volume", owner);
     expect(hasSettingInSection(volumeMatches, "playback")).toBe(true);
     expect(hasSettingInSection(volumeMatches, "library")).toBe(false);

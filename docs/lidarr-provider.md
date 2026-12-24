@@ -29,7 +29,7 @@ environment:
 
 1. `GET /api/v1/discover/search?q=...` interroge `album/lookup` et renvoie un résultat par album (`provider: lidarr`, `providerId` = MusicBrainz release-group id).
 2. `POST /api/v1/acquisition/requests { provider: "lidarr", providerId }` crée la demande. Si l'album existe déjà en bibliothèque, la réponse est `200` avec une piste représentative (`errorCode: duplicate`).
-3. Le pipeline : `resolving` (lookup) → `downloading` (ajout de l'artiste/album dans Lidarr + commande `AlbumSearch`) → attente des fichiers → `importing` (scan Sonar) → `done` avec `trackId`.
+3. Le pipeline : `resolving` (lookup) → `downloading` (artiste absent : `POST /api/v1/album` ajoute l'album suivi avec son artiste ; artiste présent : l'album est passé suivi ; puis commande `AlbumSearch`) → attente des fichiers → `importing` (scan Sonar) → `done` avec `trackId`.
 4. Annuler une demande (`POST /api/v1/acquisition/requests/{id}/cancel`) arrête le suivi et le job. Rien n'est supprimé dans Lidarr.
 
 ## Artistes suivis
@@ -46,4 +46,20 @@ Suivre un artiste ([P9](spec/features/P9-artist-follow.md)) passe par le même c
 
 ## Tests
 
-`apps/server-effect/src/acquisition/lidarr.test.ts` monte un faux Lidarr (HTTP local) et vérifie la découverte, l'ajout d'artiste (`addOptions.monitor=specificAlbum`), la commande `AlbumSearch`, et l'import réel d'un fichier dans la bibliothèque.
+`apps/server-effect/src/acquisition/lidarr.test.ts` monte un faux Lidarr (HTTP local) et vérifie la découverte, l'ajout de l'album avec son artiste (`POST /api/v1/album`, `artist.addOptions.monitor=existing`), la commande `AlbumSearch`, et l'import réel d'un fichier dans la bibliothèque. Le faux refuse un `monitor` absent de l'énumération `MonitorTypes` de Lidarr, comme le vrai.
+
+`apps/server-effect/src/acquisition/lidarr.smoke.test.ts` rejoue découverte et demande contre un vrai Lidarr, puis vérifie dans Lidarr que l'album est suivi et qu'une `AlbumSearch` est partie. Il est ignoré tant que `SONAR_LIDARR_SMOKE_URL` et `SONAR_LIDARR_SMOKE_API_KEY` sont vides ; `SONAR_LIDARR_SMOKE_ROOT_FOLDER` et `SONAR_LIDARR_SMOKE_QUERY` sont facultatifs. Un Lidarr jetable suffit, sans indexeur ni client de téléchargement :
+
+```sh
+docker run -d --name sonar-lidarr-test -p 127.0.0.1:8686:8686 \
+  -v /tmp/sonar-lidarr/config:/config -v /tmp/sonar-lidarr/music:/music \
+  lscr.io/linuxserver/lidarr:latest
+```
+
+Créer le dossier racine `/music` dans Lidarr, puis lancer le test depuis la racine du dépôt avec la clé d'API lue dans `config.xml`, jamais écrite dans un fichier :
+
+```sh
+SONAR_LIDARR_SMOKE_URL=http://127.0.0.1:8686 \
+SONAR_LIDARR_SMOKE_API_KEY="$(sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p' /tmp/sonar-lidarr/config/config.xml)" \
+pnpm exec vitest run apps/server-effect/src/acquisition/lidarr.smoke.test.ts
+```

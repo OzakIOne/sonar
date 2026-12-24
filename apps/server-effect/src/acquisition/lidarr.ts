@@ -246,11 +246,20 @@ export const albumState = (input: {
   readonly foreignAlbumId: string;
 }) =>
   Effect.gen(function* () {
-    const album = yield* findAlbum(input);
+    const payload = yield* call({
+      config: input.config,
+      path: `/api/v1/album?foreignAlbumId=${encodeURIComponent(input.foreignAlbumId)}`,
+    });
+    const album = (yield* decodeAlbums(payload))
+      .flatMap((resource) => {
+        const parsed = toAlbum(resource);
+        return parsed === null ? [] : [parsed];
+      })
+      .find((candidate) => candidate.foreignAlbumId === input.foreignAlbumId);
     return {
-      trackCount: album.trackCount,
-      trackFileCount: album.trackFileCount,
-      albumId: album.albumId,
+      trackCount: album?.trackCount ?? 0,
+      trackFileCount: album?.trackFileCount ?? 0,
+      albumId: album?.albumId ?? null,
     } satisfies LidarrAlbumState;
   });
 

@@ -87,7 +87,8 @@ const startLidarr = async () => {
         body,
       });
       if (parsed.pathname === "/api/v1/album/lookup") {
-        send(response, 200, [album()]);
+        const { statistics: _omittedByLidarr, ...lookedUp } = album();
+        send(response, 200, [lookedUp]);
         return;
       }
       if (parsed.pathname === "/api/v1/artist" && request.method === "GET") {

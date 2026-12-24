@@ -51,9 +51,22 @@ Grafana répond alors sur `http://127.0.0.1:3001`, OTLP HTTP sur `http://127.0.0
 
 `@effect/opentelemetry` exporte les trois signaux vers `/v1/traces`, `/v1/metrics` et `/v1/logs` (HTTP protobuf). Sans endpoint, aucune connexion réseau n'est ouverte. Un collecteur OpenTelemetry, Grafana Alloy ou un backend compatible OTLP peut consommer ces signaux.
 
+## Échantillonnage (`@slayers/tail-sampling`)
+
+L'export OTLP est enveloppé dans `TailSampling.layer` (voir [ADR-0038](adr/0038-slayers-observabilite-et-politiques.md)). Par défaut (`EFFECT_SAMPLE_RATE=1`), toutes les traces partent. En abaissant le taux (par exemple `EFFECT_SAMPLE_RATE=0.05`), les traces en échec, les réponses 5xx, les logs `Error`/`Fatal`, les traces dépassant `EFFECT_SAMPLE_SLOW` (défaut `1 second`) et celles marquées `TailSampling.keep` restent exportées en entier ; `/health` et `/version` portent `TailSampling.drop` pour ne pas être retenues par hasard.
+
+## Débogage local (`@slayers/effect-debug`)
+
+En développement, `SONAR_DEBUG=true` active `DebugLayer` et `ServiceMap.observe` sans lancer Grafana :
+
+- arbres de spans colorés dans le terminal ;
+- tableau de bord local sur `http://127.0.0.1:4242` (`EFFECT_DEBUG_PORT`) ;
+- serveur MCP d'observabilité sur `http://127.0.0.1:4242/mcp`.
+
+Désactivé par défaut (`false`) ; à ne pas activer en production.
+
 ## Limites
 
 - Pas de Prometheus `/metrics` : l'export OTLP est le chemin supporté.
-- Pas d'échantillonnage configurable : le SDK garde le comportement par défaut.
 - Les hooks de plugin et les erreurs de plugin sont loggés avec le `requestId` ambiant mais n'ont pas encore de span dédié.
 - Les métriques sont exportées toutes les 15 secondes ; en cas d'arrêt brutal, les dernières valeurs peuvent être perdues.

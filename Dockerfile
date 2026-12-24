@@ -18,6 +18,7 @@ COPY packages/i18n/package.json packages/i18n/
 COPY packages/web-e2e/package.json packages/web-e2e/
 COPY plugins/streamrip/package.json plugins/streamrip/
 COPY plugins/yt-dlp/package.json plugins/yt-dlp/
+COPY vendor/slayers vendor/slayers
 
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
   pnpm config set store-dir /pnpm/store \
@@ -48,6 +49,7 @@ COPY --chmod=u=rwX,go=rX packages/contract packages/contract
 COPY --chmod=u=rwX,go=rX apps/server-effect apps/server-effect
 COPY --chmod=u=rwX,go=rX docs/spec/contract docs/spec/contract
 COPY --chmod=u=rwX,go=rX plugins plugins
+COPY --chmod=u=rwX,go=rX vendor/slayers vendor/slayers
 
 ENV NODE_ENV=production \
     SONAR_HOST=0.0.0.0 \

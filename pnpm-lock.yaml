@@ -242,6 +242,15 @@ importers:
       '@effect/sql-sqlite-node':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)
+      '@slayers/effect-debug':
+        specifier: workspace:*
+        version: link:../../vendor/slayers/effect-debug
+      '@slayers/policy':
+        specifier: workspace:*
+        version: link:../../vendor/slayers/policy
+      '@slayers/tail-sampling':
+        specifier: workspace:*
+        version: link:../../vendor/slayers/tail-sampling
       '@sonar/contract':
         specifier: workspace:*
         version: link:../../packages/contract
@@ -458,6 +467,27 @@ importers:
       yumcss:
         specifier: 0.2.4
         version: 0.2.4(oxc-parser@0.148.0)(vite@8.4.4(@types/node@26.6.12)(yaml@2.9.1))
+
+  vendor/slayers/effect-debug:
+    dependencies:
+      '@effect/platform-node':
+        specifier: ^4.2.0
+        version: 4.2.1(effect@4.2.1)(redis@6.4.0)
+      effect:
+        specifier: ^4.2.0
+        version: 4.2.1
+
+  vendor/slayers/policy:
+    dependencies:
+      effect:
+        specifier: ^4.0.0
+        version: 4.2.1
+
+  vendor/slayers/tail-sampling:
+    dependencies:
+      effect:
+        specifier: ^4.0.0
+        version: 4.2.1
 
 packages:
 

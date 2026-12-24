@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { resolve } from "node:path";
+import * as TailSampling from "@slayers/tail-sampling";
 import { Cache, Duration, Effect, Exit, FileSystem, Layer, Option, Result, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { parse } from "yaml";
@@ -129,7 +130,7 @@ export const healthRoute = HttpRouter.add(
         libraryTracks: Result.isSuccess(database) ? database.success.libraryTracks : 0,
       };
       return yield* HttpServerResponse.json(body, { status: degraded ? 503 : 200 });
-    }),
+    }).pipe(TailSampling.drop),
   ),
 );
 
@@ -145,7 +146,7 @@ export const versionRoute = HttpRouter.add(
         builtAt: config.builtAt,
         contract: "v1",
       });
-    }),
+    }).pipe(TailSampling.drop),
   ),
 );
 

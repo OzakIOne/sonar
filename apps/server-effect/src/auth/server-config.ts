@@ -61,6 +61,7 @@ export interface ServerConfigShape {
   readonly pluginsDir: string;
   readonly otlpEndpoint: string;
   readonly logFormat: "json" | "pretty";
+  readonly debug: boolean;
   readonly ffmpegPath: string;
   readonly ffprobePath: string;
   readonly contractPath: string | undefined;
@@ -144,6 +145,7 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
     );
     const otlpEndpoint = yield* Config.String("SONAR_OTLP_ENDPOINT").pipe(Config.withDefault(""));
     const logFormat = yield* Config.String("SONAR_LOG_FORMAT").pipe(Config.withDefault("pretty"));
+    const debug = yield* Config.Boolean("SONAR_DEBUG").pipe(Config.withDefault(false));
     const transcodeCacheBytes = yield* Config.Int("SONAR_TRANSCODE_CACHE_BYTES").pipe(
       Config.withDefault(2 * 1024 * 1024 * 1024),
     );
@@ -326,6 +328,7 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
       dataDir,
       pluginsDir,
       otlpEndpoint,
+      debug,
       ffmpegPath,
       ffprobePath,
       contractPath,

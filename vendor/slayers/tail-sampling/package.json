@@ -1,0 +1,53 @@
+{
+  "name": "@slayers/tail-sampling",
+  "version": "0.1.1",
+  "description": "Tail sampling for Effect: every exporter keeps the traces that failed, ran slow or were marked, and a share of the rest, decided as soon as it is known.",
+  "keywords": [
+    "effect",
+    "effect-ts",
+    "opentelemetry",
+    "sampling",
+    "tail-sampling",
+    "tracing"
+  ],
+  "homepage": "https://github.com/neolectron/slayers/tree/main/packages/tail-sampling#readme",
+  "bugs": {
+    "url": "https://github.com/neolectron/slayers/issues"
+  },
+  "license": "MIT",
+  "author": "neolectron",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/neolectron/slayers.git",
+    "directory": "packages/tail-sampling"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/TailSampling.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/TailSampling.d.ts",
+        "default": "./dist/TailSampling.js"
+      }
+    },
+    "access": "public",
+    "provenance": true,
+    "registry": "https://registry.npmjs.org/"
+  },
+  "peerDependencies": {
+    "effect": "^4.0.0"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  }
+}

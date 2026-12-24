@@ -11,6 +11,7 @@
     "test-results/**",
     "playwright-report/**",
     "apps/web/public/sw.js",
-    "vendor/sigil/**"
+    "vendor/sigil/**",
+    "vendor/slayers/**"
   ]
 }

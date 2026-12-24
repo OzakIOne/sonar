@@ -15,7 +15,13 @@ import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
 import { limitParam, offsetParam } from "./params.ts";
-import { requireOwner, requireOwnerSession, requireUserSession, sessionToken } from "./guards.ts";
+import {
+  requireOwner,
+  requireOwnerSession,
+  requireUser,
+  requireUserSession,
+  sessionToken,
+} from "./guards.ts";
 import { requestUrl } from "./request.ts";
 
 const SetupRequest = Schema.Struct({
@@ -183,12 +189,7 @@ export const meRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const token = sessionToken(request, config);
-      if (token === undefined) {
-        return yield* Effect.fail(
-          httpError({ status: 401, code: "unauthenticated", detail: "Session cookie required" }),
-        );
-      }
+      const { token } = yield* requireUser(request, config);
       const user = yield* readMe(token);
       return yield* HttpServerResponse.json(meResponse({ user, token, config }));
     }),

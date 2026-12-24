@@ -3,6 +3,7 @@ packages:
   - packages/*
   - plugins/*
   - vendor/sigil/*
+  - vendor/slayers/*
 minimumReleaseAgeExclude:
   - "yumcss@0.2.4"
   - "oxc-parser@0.148.0"

@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { NodeHttpPlatform, NodeHttpServer } from "@effect/platform-node";
-import { Effect, Layer, Logger } from "effect";
+import { ServiceMap } from "@slayers/effect-debug";
+import { Effect, Layer } from "effect";
 import { HttpRouter } from "effect/http";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -12,7 +13,7 @@ import { recoverInterruptedJobs } from "./repositories/jobs.ts";
 import { withAppServices } from "./http/app.ts";
 import { subsonicRedactionLayer } from "./http/subsonic-routes.ts";
 import { loadPlugins } from "./plugins/loader.ts";
-import { telemetryLayer } from "./observability/telemetry.ts";
+import { observabilityLayer } from "./observability/telemetry.ts";
 
 const config = await Effect.runPromise(loadServerConfig());
 mkdirSync(dirname(resolve(config.databasePath)), { recursive: true });
@@ -41,15 +42,19 @@ const ServerLive = HttpRouter.serve(
   Layer.provide(subsonicRedactionLayer),
 );
 
-const loggerLayer =
-  config.logFormat === "json"
-    ? Logger.layer([Logger.consoleJson])
-    : Logger.layer([Logger.consolePretty({ colors: false })]);
-
 const RuntimeLive = ServerLive.pipe(
-  Layer.provide(loggerLayer),
-  Layer.provide(telemetryLayer(config.otlpEndpoint)),
+  Layer.provide(
+    observabilityLayer({
+      otlpEndpoint: config.otlpEndpoint,
+      logFormat: config.logFormat,
+      debug: config.debug,
+    }),
+  ),
 );
+
+const launchServer = config.debug
+  ? ServiceMap.observe(Layer.launch(RuntimeLive))
+  : Layer.launch(RuntimeLive);
 
 runCli(
   Effect.provide(
@@ -61,6 +66,6 @@ runCli(
         process.stdout.write(`sonar listening on http://${config.host}:${config.port}\n`);
       }),
     ),
-    Effect.andThen(Layer.launch(RuntimeLive)),
+    Effect.andThen(launchServer),
   ),
 );

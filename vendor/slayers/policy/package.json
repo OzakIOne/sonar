@@ -1,0 +1,58 @@
+{
+  "name": "@slayers/policy",
+  "version": "0.2.0",
+  "description": "Authorization for Effect applications: actors, named policies, decision tracing and per-request enforcement.",
+  "keywords": [
+    "access-control",
+    "authorization",
+    "effect",
+    "effect-ts",
+    "policy",
+    "rbac"
+  ],
+  "homepage": "https://github.com/neolectron/slayers/tree/main/packages/policy#readme",
+  "bugs": {
+    "url": "https://github.com/neolectron/slayers/issues"
+  },
+  "license": "MIT",
+  "author": "neolectron",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/neolectron/slayers.git",
+    "directory": "packages/policy"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/Policy.ts",
+    "./http": "./src/HttpPolicy.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/Policy.d.ts",
+        "default": "./dist/Policy.js"
+      },
+      "./http": {
+        "types": "./dist/HttpPolicy.d.ts",
+        "default": "./dist/HttpPolicy.js"
+      }
+    },
+    "access": "public",
+    "provenance": true,
+    "registry": "https://registry.npmjs.org/"
+  },
+  "peerDependencies": {
+    "effect": "^4.0.0"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  }
+}

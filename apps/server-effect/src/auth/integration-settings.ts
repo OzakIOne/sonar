@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { lidarrStatus } from "../acquisition/lidarr.ts";
+import { PolicyRequired } from "./access.ts";
 import { normalizePeerUrl } from "../federation/peer-url.ts";
 import { httpError } from "../http/problem.ts";
 import * as settings from "../repositories/server-settings.ts";
@@ -98,6 +99,7 @@ export const saveLidarrSettings = Effect.fn("Integrations.saveLidarr")(function*
   readonly apiKey?: string | undefined;
   readonly rootFolder?: string | undefined;
 }) {
+  yield* PolicyRequired;
   const config = yield* ServerConfig;
   yield* rejectPinned(lidarrPinned(config));
   const current = yield* withStoredIntegrations(config);
@@ -137,6 +139,7 @@ export const saveLidarrSettings = Effect.fn("Integrations.saveLidarr")(function*
 });
 
 export const clearLidarrSettings = Effect.fn("Integrations.clearLidarr")(function* () {
+  yield* PolicyRequired;
   yield* rejectPinned(lidarrPinned(yield* ServerConfig));
   yield* settings.replaceSettings({ keys: LIDARR_KEYS, entries: [] });
   return yield* integrationsStatus();
@@ -146,6 +149,7 @@ export const saveLastfmSettings = Effect.fn("Integrations.saveLastfm")(function*
   readonly apiKey: string;
   readonly sharedSecret: string;
 }) {
+  yield* PolicyRequired;
   const config = yield* ServerConfig;
   yield* rejectPinned(lastfmPinned(config));
   const apiKey = input.apiKey.trim();
@@ -164,6 +168,7 @@ export const saveLastfmSettings = Effect.fn("Integrations.saveLastfm")(function*
 });
 
 export const clearLastfmSettings = Effect.fn("Integrations.clearLastfm")(function* () {
+  yield* PolicyRequired;
   yield* rejectPinned(lastfmPinned(yield* ServerConfig));
   yield* settings.replaceSettings({ keys: LASTFM_KEYS, entries: [] });
   return yield* integrationsStatus();

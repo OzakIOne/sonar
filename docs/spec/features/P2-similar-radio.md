@@ -10,7 +10,7 @@ Permettre de lancer une radio ou d'obtenir les pistes similaires à un morceau d
 
 - Endpoint `GET /api/v1/tracks/{trackId}/similar?limit=20` (session requise, `limit` entier entre `1` et `50`, défaut `20`).
 - Renvoie `404` si `trackId` est inconnu.
-- Exclut la piste source et les pistes `missing = 1`.
+- Exclut la piste source, les pistes `missing = 1` et celles que le compte a notées 1 ou 2 ([S29](S29-notes-et-favoris.md)).
 - Calcul de score déterministe par piste candidate :
   - `+3` par tag effectif partagé (tags portés directement par la piste, son album ou ses artistes).
   - `+2` par playlist partagée (`playlist_items`) dans les playlists accessibles à l'utilisateur.

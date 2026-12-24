@@ -9,7 +9,7 @@ import { exportLibrary } from "../library/export.ts";
 import { getTrackLyrics } from "../library/lyrics.ts";
 import { listSimilarTracks } from "../library/similar.ts";
 import { setTrackFavorite } from "../repositories/track-favorites.ts";
-import { integerParam, limitParam, offsetParam, textParam } from "./params.ts";
+import { flagParam, integerParam, limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
 import { requireOwner, requireUser, requireUserSession } from "./guards.ts";
@@ -52,13 +52,20 @@ export const listArtistsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
+      const session = yield* requireUser(request, config);
       const params = requestUrl(request).searchParams;
       const q = textParam(params, "q");
       const sort = textParam(params, "sort");
+      const favorites = yield* flagParam(params, "favorite");
       const limit = yield* limitParam(params);
       const offset = yield* offsetParam(params);
-      const result = yield* listArtists({ q, sort, limit, offset });
+      const result = yield* listArtists({
+        q,
+        sort,
+        limit,
+        offset,
+        favoritesOf: favorites ? session.user.id : undefined,
+      });
       return yield* HttpServerResponse.json(result);
     }),
   ),
@@ -105,13 +112,14 @@ export const listAlbumsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
+      const session = yield* requireUser(request, config);
       const params = requestUrl(request).searchParams;
       const q = textParam(params, "q");
       const artistId = textParam(params, "artistId");
       const releaseType = textParam(params, "releaseType");
       const year = yield* integerParam(params, "year");
       const sort = textParam(params, "sort");
+      const favorites = yield* flagParam(params, "favorite");
       const limit = yield* limitParam(params);
       const offset = yield* offsetParam(params);
       const result = yield* read.listAlbums({
@@ -122,6 +130,7 @@ export const listAlbumsRoute = HttpRouter.add(
         sort,
         limit,
         offset,
+        favoritesOf: favorites ? session.user.id : undefined,
       });
       return yield* HttpServerResponse.json(result);
     }),

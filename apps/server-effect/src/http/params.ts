@@ -43,6 +43,15 @@ export const offsetParam = (params: URLSearchParams) =>
     return value;
   });
 
+export const flagParam = (params: URLSearchParams, name: string) => {
+  const raw = params.get(name);
+  if (raw === null || raw === "false") return Effect.succeed(false);
+  if (raw === "true") return Effect.succeed(true);
+  return Effect.fail(
+    httpError({ status: 422, code: "invalid_filter", detail: `${name} must be true or false` }),
+  );
+};
+
 export const textParam = (params: URLSearchParams, name: string) => {
   const value = params.get(name);
   return value === null || value.trim().length === 0 ? undefined : value.trim();

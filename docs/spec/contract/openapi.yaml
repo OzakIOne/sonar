@@ -729,6 +729,11 @@ paths:
           required: false
           description: Case- and accent-insensitive substring match on name.
           schema: { type: string, minLength: 1 }
+        - name: favorite
+          in: query
+          required: false
+          description: With `true`, only the current account's favorites.
+          schema: { type: boolean, default: false }
         - $ref: "#/components/parameters/ArtistSort"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
@@ -901,6 +906,11 @@ paths:
           in: query
           required: false
           schema: { $ref: "#/components/schemas/ReleaseType" }
+        - name: favorite
+          in: query
+          required: false
+          description: With `true`, only the current account's favorites.
+          schema: { type: boolean, default: false }
         - $ref: "#/components/parameters/AlbumSort"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
@@ -985,6 +995,56 @@ paths:
               schema: { $ref: "#/components/schemas/Track" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/annotations/{targetType}/{targetId}:
+    get:
+      tags: [Library]
+      operationId: getAnnotation
+      summary: Read the current account's favorite and rating for an item.
+      description: >
+        Private to the account. An item never annotated answers `favorite: false`
+        and `rating: null`. Unknown types and items answer 404 `not_found`.
+      parameters:
+        - $ref: "#/components/parameters/AnnotationTargetType"
+        - $ref: "#/components/parameters/AnnotationTargetId"
+      responses:
+        "200":
+          description: The account's annotation.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Annotation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    patch:
+      tags: [Library]
+      operationId: changeAnnotation
+      summary: Change the current account's favorite, rating, or both.
+      description: >
+        A property left out keeps its value. `rating: null` clears the rating.
+        For a track, `favorite` is the state `/api/v1/tracks/{trackId}/favorite`
+        changes. Subsonic clients read and write the same values.
+      parameters:
+        - $ref: "#/components/parameters/AnnotationTargetType"
+        - $ref: "#/components/parameters/AnnotationTargetId"
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AnnotationChange" }
+      responses:
+        "200":
+          description: The annotation after the change.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Annotation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
   /api/v1/tracks/{trackId}/favorite:
@@ -4044,6 +4104,16 @@ components:
         type: string
         enum: ["lastAccessedAt", "-lastAccessedAt", "sizeBytes", "-sizeBytes", "expiresAt", "-expiresAt"]
         default: "lastAccessedAt"
+    AnnotationTargetType:
+      name: targetType
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/AnnotationTargetType" }
+    AnnotationTargetId:
+      name: targetId
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Uuid" }
     ArtistIdParam:
       name: artistId
       in: path
@@ -5172,6 +5242,28 @@ components:
         `owner_required`: only the owner changes Lidarr. `ambiguous`: several
         Lidarr artists carry the artist's name, so none is added or tracked.
       enum: ["tracked", "not_configured", "not_found", "unavailable", "owner_required", "ambiguous"]
+    AnnotationTargetType:
+      type: string
+      enum: ["track", "album", "artist"]
+    Rating:
+      type: [integer, "null"]
+      minimum: 1
+      maximum: 5
+    Annotation:
+      type: object
+      required: [targetType, targetId, favorite, rating]
+      properties:
+        targetType: { $ref: "#/components/schemas/AnnotationTargetType" }
+        targetId: { $ref: "#/components/schemas/Uuid" }
+        favorite: { type: boolean }
+        rating: { $ref: "#/components/schemas/Rating" }
+    AnnotationChange:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        favorite: { type: boolean }
+        rating: { $ref: "#/components/schemas/Rating" }
     ArtistFollow:
       type: object
       required: [artistId, followedAt, lidarr]

@@ -27,6 +27,7 @@ La page d'accueil rassemble la bibliothèque en rayons horizontaux : « Réécou
 - Le serveur sert le fichier avec `Range`, `ETag`, `HEAD` et `304` ; les réponses 206/416 sont testées.
 - Les formats non supportés par le navigateur sont transcodés en **AAC** (priorité) ou **Opus** dans un cache LRU borné.
 - Le client utilise `<audio>` (avec double platine paresseuse pour les transitions) et **MediaSession** : titre, artiste, pochette, pause/play, précédent/suivant — y compris les boutons du casque et de l'écran verrouillé.
+- Une piste, un album ou un artiste se [note de 1 à 5 et se met en favori](spec/features/S29-notes-et-favoris.md) ; la note d'une piste sert aux règles (`rating>=4`), au mix de la semaine, aux recommandations et aux pistes similaires.
 - Le bouton **Favori** du lecteur enregistre ou retire la piste pour le compte connecté. `special:favorite` retrouve ces pistes dans les requêtes. L'inventaire des règles `special:downloaded` et l'essai de restauration avant mise en service sont dans le [relevé](favorites-upgrade-check.md).
 - Dans **Réglages → Lecture**, le [minuteur de sommeil](spec/features/P1-sleep-timer.md) met la lecture en pause après une durée ou à la prochaine fin naturelle. Il ne vide pas la file.
 - Les [notifications de changement de piste](spec/features/P1-track-notifications.md) s'activent sur demande explicite dans ces mêmes réglages (silencieuses, refusables, remplacées d'une piste à l'autre).

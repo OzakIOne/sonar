@@ -14,6 +14,7 @@ EXPECTED = %w[
   /api/v1/artists /api/v1/artists/{artistId} /api/v1/albums /api/v1/albums/{albumId}
   /api/v1/artists/{artistId}/overview /api/v1/artists/{artistId}/follow
   /api/v1/artist-follows /api/v1/artist-follows/releases
+  /api/v1/annotations/{targetType}/{targetId}
   /api/v1/tracks /api/v1/tracks/{trackId} /api/v1/tracks/{trackId}/favorite /api/v1/tracks/{trackId}/similar /api/v1/tracks/{trackId}/lyrics
   /api/v1/videos /api/v1/videos/{videoId}/stream
   /api/v1/search /api/v1/search/remote /api/v1/facets /api/v1/tags

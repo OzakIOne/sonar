@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 import { decodeRows } from "../db/decode.ts";
+import { dislikedTracks } from "./disliked-tracks.ts";
 
 const artistNames = (sql: SqlClient.SqlClient) => sql`
   (SELECT json_group_array(artists.name ORDER BY ta.position, ta.artist_id)
@@ -132,6 +133,7 @@ export const similaritySeeds = (input: { readonly userId: string; readonly limit
       SELECT t.id, t.title, t.mbid, count(p.id) AS plays
       FROM plays p JOIN tracks t ON t.id = p.track_id
       WHERE p.user_id = ${input.userId} AND t.missing = 0 AND t.mbid IS NOT NULL
+        AND t.id NOT IN (${dislikedTracks({ sql, userId: input.userId })})
       GROUP BY t.id, t.title, t.mbid
       ORDER BY plays DESC, t.id ASC
       LIMIT ${input.limit}`;
@@ -141,6 +143,13 @@ export const similaritySeeds = (input: { readonly userId: string; readonly limit
       title: row.title,
       recordingMbid: row.mbid,
     }));
+  });
+
+export const dislikedTrackIds = (userId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ track_id: string }>`${dislikedTracks({ sql, userId })}`;
+    return new Set(rows.map((row) => row.track_id));
   });
 
 export const recentTrackIds = (input: { readonly userId: string; readonly from: string }) =>

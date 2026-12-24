@@ -256,6 +256,7 @@ export const listAlbums = (input: {
   readonly limit: number;
   readonly offset: number;
   readonly rank?: boolean | undefined;
+  readonly favoritesOf?: string | undefined;
 }) =>
   Effect.gen(function* () {
     const { key, clause } = yield* sortClause({
@@ -297,6 +298,7 @@ const albumPage = (input: {
   readonly limit: number;
   readonly offset: number;
   readonly rank?: boolean | undefined;
+  readonly favoritesOf?: string | undefined;
 }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -320,6 +322,12 @@ const albumPage = (input: {
     if (input.releaseType !== undefined) {
       conditions.push("al.release_type = ?");
       params.push(input.releaseType);
+    }
+    if (input.favoritesOf !== undefined) {
+      conditions.push(
+        "EXISTS (SELECT 1 FROM album_stars s WHERE s.album_id = al.id AND s.user_id = ?)",
+      );
+      params.push(input.favoritesOf);
     }
     const whereSql = conditions.length === 0 ? "" : `WHERE ${conditions.join(" AND ")}`;
     const order =

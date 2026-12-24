@@ -1068,6 +1068,13 @@ export const LIDARR_FOLLOW_SYNCS = [
 ] as const;
 export const LidarrFollowSync = Schema.Literals(LIDARR_FOLLOW_SYNCS);
 
+export const Annotation = Schema.Struct({
+  targetType: Schema.Literals(["track", "album", "artist"]),
+  targetId: Uuid,
+  favorite: Schema.Boolean,
+  rating: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 5 }))),
+});
+
 export const ArtistFollow = Schema.Struct({
   artistId: Uuid,
   followedAt: Timestamp,
@@ -1115,6 +1122,7 @@ type _OpenApiChecks = RequireAllTrue<
     AssertCompatible<typeof ArtistRef.Type, OpenApiSchemas["ArtistRef"]>,
     AssertCompatible<typeof Artist.Type, OpenApiSchemas["Artist"]>,
     AssertCompatible<typeof ArtistOverview.Type, OpenApiSchemas["ArtistOverview"]>,
+    AssertCompatible<typeof Annotation.Type, OpenApiSchemas["Annotation"]>,
     AssertCompatible<typeof ArtistFollow.Type, OpenApiSchemas["ArtistFollow"]>,
     AssertCompatible<typeof ArtistFollowList.Type, OpenApiSchemas["ArtistFollowList"]>,
     AssertCompatible<typeof FollowedReleases.Type, OpenApiSchemas["FollowedReleases"]>,

@@ -88,8 +88,8 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Récapitulatif annuel | `year recap` | Bilan d'une année d'écoute du compte (minutes, top morceaux et artistes, genre, mois record), calculé côté client et exportable en image 9:16. |
 | Surface Subsonic | `subsonic` | Protocole tiers `/rest/*` (Subsonic + OpenSubsonic) servi pour les clients natifs, hors du contrat `/api/v1`. |
 | Mot de passe Subsonic | `subsonic password` | Secret aléatoire propre à un compte, généré dans Réglages et affiché une fois, qui authentifie un client Subsonic (`t`+`s`, `p` ou `apiKey`). Distinct du mot de passe de connexion. |
-| Étoile d'album, étoile d'artiste | `album star`, `artist star` | Marque d'un album ou d'un artiste posée par un compte depuis un client Subsonic (`star`). Distincte du favori de piste, qu'elle complète ; absente de l'interface web. |
-| Note | `rating` | Valeur de 1 à 5 donnée par un compte à une piste, un album ou un artiste depuis un client Subsonic (`setRating`) ; 0 l'efface. Privée au compte. |
+| Étoile d'album, étoile d'artiste | `album star`, `artist star` | Favori d'un album ou d'un artiste, posé par un compte dans l'interface web ou un client Subsonic (`star`). Distinct du favori de piste. |
+| Note | `rating` | Valeur de 1 à 5 donnée par un compte à une piste, un album ou un artiste ([S29](spec/features/S29-notes-et-favoris.md)). Privée au compte. |
 | File sauvegardée | `play queue` | Dernière file de lecture enregistrée par un client Subsonic pour un compte (pistes, piste courante, position), reprise par un autre client. |
 | Signet | `bookmark` | Position enregistrée par un compte dans une piste depuis un client Subsonic, avec un commentaire facultatif. |
 | Radio internet | `internet radio station` | Adresse de flux radio partagée par le serveur, gérée par le propriétaire et lue directement par les clients Subsonic. |

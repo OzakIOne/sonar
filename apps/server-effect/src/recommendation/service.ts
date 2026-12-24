@@ -322,6 +322,8 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
           ).toISOString(),
         });
 
+        const disliked = yield* library.dislikedTrackIds(input.userId);
+
         const resolved = new Map<Candidate, library.LocalTrack>();
         for (const candidate of input.candidates) {
           if (candidate.recordingMbid === null) continue;
@@ -343,7 +345,8 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
         const seen = new Set<string>();
         for (const candidate of input.candidates) {
           const track = resolved.get(candidate);
-          if (track === undefined || seen.has(track.id) || recent.has(track.id)) continue;
+          if (track === undefined || seen.has(track.id)) continue;
+          if (recent.has(track.id) || disliked.has(track.id)) continue;
           seen.add(track.id);
           items.push({
             id: track.id,

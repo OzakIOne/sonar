@@ -653,6 +653,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotations/{targetType}/{targetId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the current account's favorite and rating for an item.
+         * @description Private to the account. An item never annotated answers `favorite: false` and `rating: null`. Unknown types and items answer 404 `not_found`.
+         */
+        get: operations["getAnnotation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the current account's favorite, rating, or both.
+         * @description A property left out keeps its value. `rating: null` clears the rating. For a track, `favorite` is the state `/api/v1/tracks/{trackId}/favorite` changes. Subsonic clients read and write the same values.
+         */
+        patch: operations["changeAnnotation"];
+        trace?: never;
+    };
     "/api/v1/tracks/{trackId}/favorite": {
         parameters: {
             query?: never;
@@ -2787,6 +2811,19 @@ export interface components {
          * @enum {string}
          */
         LidarrFollowSync: "tracked" | "not_configured" | "not_found" | "unavailable" | "owner_required" | "ambiguous";
+        /** @enum {string} */
+        AnnotationTargetType: "track" | "album" | "artist";
+        Rating: number | null;
+        Annotation: {
+            targetType: components["schemas"]["AnnotationTargetType"];
+            targetId: components["schemas"]["Uuid"];
+            favorite: boolean;
+            rating: components["schemas"]["Rating"];
+        };
+        AnnotationChange: {
+            favorite?: boolean;
+            rating?: components["schemas"]["Rating"];
+        };
         ArtistFollow: {
             artistId: components["schemas"]["Uuid"];
             followedAt: components["schemas"]["Timestamp"];
@@ -4151,6 +4188,8 @@ export interface components {
         ImportSort: "createdAt" | "-createdAt";
         /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
         CacheSort: "lastAccessedAt" | "-lastAccessedAt" | "sizeBytes" | "-sizeBytes" | "expiresAt" | "-expiresAt";
+        AnnotationTargetType: components["schemas"]["AnnotationTargetType"];
+        AnnotationTargetId: components["schemas"]["Uuid"];
         ArtistIdParam: components["schemas"]["Uuid"];
         AlbumIdParam: components["schemas"]["Uuid"];
         TrackIdParam: components["schemas"]["Uuid"];
@@ -5009,6 +5048,8 @@ export interface operations {
             query?: {
                 /** @description Case- and accent-insensitive substring match on name. */
                 q?: string;
+                /** @description With `true`, only the current account's favorites. */
+                favorite?: boolean;
                 /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
                 sort?: components["parameters"]["ArtistSort"];
                 /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
@@ -5216,6 +5257,8 @@ export interface operations {
                 /** @description Exact release year. */
                 year?: number;
                 releaseType?: components["schemas"]["ReleaseType"];
+                /** @description With `true`, only the current account's favorites. */
+                favorite?: boolean;
                 /** @description Sort field, prefix with `-` for descending. Unknown values answer 422 `invalid_sort`. */
                 sort?: components["parameters"]["AlbumSort"];
                 /** @description Page size. Default 50, maximum 200; larger values answer 422 `invalid_limit`. */
@@ -5329,6 +5372,69 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getAnnotation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                targetType: components["parameters"]["AnnotationTargetType"];
+                targetId: components["parameters"]["AnnotationTargetId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account's annotation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Annotation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    changeAnnotation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                targetType: components["parameters"]["AnnotationTargetType"];
+                targetId: components["parameters"]["AnnotationTargetId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnnotationChange"];
+            };
+        };
+        responses: {
+            /** @description The annotation after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Annotation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
         };

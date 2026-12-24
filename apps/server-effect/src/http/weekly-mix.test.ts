@@ -269,3 +269,34 @@ test("retains at most 12 equally weighted tags by identifier", () =>
       }),
     ),
   ));
+
+test("drops disliked tracks and counts loved ones twice, for the account that rated them", () =>
+  Effect.runPromise(
+    withMix(({ readMix }) =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const rate = (input: { readonly number: number; readonly rating: number }) =>
+          sql`INSERT INTO track_ratings (user_id, track_id, rating, updated_at)
+            VALUES ('a', ${id(input.number)}, ${input.rating}, ${added})`;
+        yield* track({ number: 1, tags: ["rock"] });
+        yield* track({ number: 2, tags: ["jazz"] });
+        yield* track({ number: 3, tags: ["calm"] });
+        yield* track({ number: 4, tags: ["rock"] });
+        yield* track({ number: 5, tags: ["jazz"] });
+        yield* track({ number: 6, tags: ["calm"] });
+        yield* track({ number: 7, tags: ["rock"] });
+        for (const userId of ["a", "b"]) {
+          for (const number of [1, 2, 3]) {
+            yield* play({ number, at: "2026-12-01T00:00:00Z", userId });
+          }
+        }
+        expect(itemIds((yield* readMix("a")).body)).toEqual([id(4), id(5), id(6), id(7)]);
+
+        yield* rate({ number: 2, rating: 4 });
+        yield* rate({ number: 3, rating: 2 });
+        yield* rate({ number: 7, rating: 1 });
+        expect(itemIds((yield* readMix("a")).body)).toEqual([id(5), id(4)]);
+        expect(itemIds((yield* readMix("b")).body)).toEqual([id(4), id(5), id(6), id(7)]);
+      }),
+    ),
+  ));

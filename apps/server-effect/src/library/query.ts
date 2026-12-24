@@ -48,12 +48,15 @@ const SORTS = new Set([
   "-durationMs",
   "playCount",
   "-playCount",
+  "rating",
+  "-rating",
 ]);
 
 const SORT_ALIASES = new Map([
   ["added-", "-addedAt"],
   ["artist+", "artist"],
   ["playcount-", "-playCount"],
+  ["rating-", "-rating"],
 ]);
 
 type Operator = ":" | ">=" | "<=" | ">" | "<" | "=";
@@ -106,6 +109,12 @@ type Node =
       readonly kind: "playcount";
       readonly op: Operator;
       readonly value: string;
+      readonly position: number;
+    }
+  | {
+      readonly kind: "rating";
+      readonly op: Operator;
+      readonly values: ReadonlyArray<string>;
       readonly position: number;
     };
 
@@ -262,6 +271,7 @@ const compilePredicate = (predicate: Predicate): Node => {
     if (op === ":") throw new QueryError({ message: "playcount needs a comparator", position });
     return { kind: "playcount", op, value: values[0] ?? "", position };
   }
+  if (field === "rating") return { kind: "rating", op, values, position };
   throw new QueryError({ message: `Unknown field: ${field}`, position });
 };
 
@@ -630,6 +640,23 @@ const compileNode = (
         return {
           clause: `(SELECT COUNT(*) FROM plays p WHERE p.track_id = t.id AND p.user_id = ?) ${compareOperator(node.op)} ?`,
           params: [context.userId, value],
+        };
+      }
+      case "rating": {
+        const bounds = node.values.map(Number);
+        if (bounds.some((bound) => !Number.isInteger(bound) || bound < 1 || bound > 5)) {
+          return yield* Effect.fail(
+            new QueryError({
+              message: "rating takes integers between 1 and 5",
+              position: node.position,
+            }),
+          );
+        }
+        const comparison =
+          bounds.length === 2 ? "BETWEEN ? AND ?" : `${compareOperator(node.op)} ?`;
+        return {
+          clause: `EXISTS (SELECT 1 FROM track_ratings r WHERE r.track_id = t.id AND r.user_id = ? AND r.rating ${comparison})`,
+          params: [context.userId, ...bounds],
         };
       }
       default: {

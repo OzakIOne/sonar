@@ -17,6 +17,26 @@ export interface UserEntityAnnotations {
   readonly rating: number | null;
 }
 
+export const trackAnnotations = Effect.fn("SubsonicState.trackAnnotations")(function* (input: {
+  readonly userId: string;
+  readonly trackIds: ReadonlyArray<string>;
+}) {
+  if (input.trackIds.length === 0) return new Map<string, UserEntityAnnotations>();
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* decodeRows(
+    EntityRatingRow,
+    yield* sql`
+      SELECT t.id,
+        (SELECT f.created_at FROM track_favorites f
+          WHERE f.track_id = t.id AND f.user_id = ${input.userId}) AS starred_at,
+        (SELECT r.rating FROM track_ratings r
+          WHERE r.track_id = t.id AND r.user_id = ${input.userId}) AS rating
+      FROM tracks t
+      WHERE t.id IN (SELECT value FROM json_each(${JSON.stringify(input.trackIds)}))`,
+  );
+  return new Map(rows.map((row) => [row.id, { starredAt: row.starred_at, rating: row.rating }]));
+});
+
 export const albumAnnotations = Effect.fn("SubsonicState.albumAnnotations")(function* (input: {
   readonly userId: string;
   readonly albumIds: ReadonlyArray<string>;

@@ -36,6 +36,9 @@ export type TrackList = Schemas["TrackList"];
 export type AlbumList = Schemas["AlbumList"];
 export type ArtistList = Schemas["ArtistList"];
 export type ArtistOverview = Schemas["ArtistOverview"];
+export type Annotation = Schemas["Annotation"];
+export type AnnotationTargetType = Schemas["AnnotationTargetType"];
+export type AnnotationChange = Schemas["AnnotationChange"];
 export type ArtistFollow = Schemas["ArtistFollow"];
 export type FollowedReleases = Schemas["FollowedReleases"];
 export type PlaylistList = Schemas["PlaylistList"];
@@ -432,6 +435,24 @@ export const createClient = (options: ClientOptions) => {
       requestVoid({
         method: input.favorite ? "PUT" : "DELETE",
         path: `/api/v1/tracks/${segment(input.trackId)}/favorite`,
+      }),
+    annotation: (target: {
+      readonly targetType: AnnotationTargetType;
+      readonly targetId: string;
+    }) =>
+      requestJson(ApiSchemas.Annotation, {
+        method: "GET",
+        path: `/api/v1/annotations/${target.targetType}/${segment(target.targetId)}`,
+      }),
+    annotate: (input: {
+      readonly targetType: AnnotationTargetType;
+      readonly targetId: string;
+      readonly change: AnnotationChange;
+    }) =>
+      requestJson(ApiSchemas.Annotation, {
+        method: "PATCH",
+        path: `/api/v1/annotations/${input.targetType}/${segment(input.targetId)}`,
+        body: input.change,
       }),
     albums: (query?: Query) =>
       requestJson(ApiSchemas.AlbumList, { method: "GET", path: "/api/v1/albums", query }),

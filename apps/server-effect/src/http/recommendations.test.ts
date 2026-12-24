@@ -313,6 +313,39 @@ describe("recommendations", () => {
     }
   });
 
+  test("neither starts from nor proposes a track the account rated 1 or 2", async () => {
+    const fake = await startFake((path) => {
+      if (path === "/1/validate-token") return { status: 200, body: validToken };
+      if (path.startsWith("/1/cf/recommendation/user/clement/recording")) {
+        return {
+          status: 200,
+          body: collaborativeAnswer([{ recordingMbid: RECORDING_MBID, score: 0.9 }]),
+        };
+      }
+      return undefined;
+    });
+    try {
+      app = await createApp(upstreamFor(fake));
+      await linkListenBrainz(app, "lb-token");
+      const rate = await app.handle(
+        request("PATCH", `/api/v1/annotations/track/${TRACK_MBID}`, {
+          cookie: app.cookie,
+          csrf: app.csrf,
+          body: { rating: 2 },
+        }),
+      );
+      expect(rate.status).toBe(200);
+
+      expect(await readJson(await recommendations(app))).toMatchObject({
+        state: "empty",
+        reason: "no_local_match",
+      });
+      expect(fake.requests.some((entry) => entry.path === "/similar-recordings/json")).toBe(false);
+    } finally {
+      fake.server.close();
+    }
+  });
+
   test("keeps collaborative filtering when a similarity source fails", async () => {
     const fake = await startFake((path) => {
       if (path === "/1/validate-token") return { status: 200, body: validToken };

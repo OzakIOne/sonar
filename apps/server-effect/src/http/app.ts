@@ -37,6 +37,7 @@ import { socialRoutes } from "./social-routes.ts";
 import { SocialRooms } from "../social/rooms.ts";
 import { TasteBlends } from "../social/taste-blends.ts";
 import { subsonicSettingsRoutes } from "./subsonic-settings-routes.ts";
+import { annotationRoutes } from "./annotation-routes.ts";
 import { appearanceRoutes } from "./appearance-routes.ts";
 import { subsonicRoutes } from "./subsonic-routes.ts";
 import { SubsonicNowPlaying } from "../subsonic/now-playing.ts";
@@ -84,6 +85,7 @@ const appLayer = (polling: boolean) =>
   Layer.mergeAll(
     authRoutes,
     libraryRoutes,
+    annotationRoutes,
     remoteSearchRoute,
     followRoutes,
     mediaRoutes,

@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { SqlClient } from "effect/sql";
+import type { SqlParameter } from "../db/sql-parameter.ts";
 import { httpError } from "../http/problem.ts";
 import { firstNonEmpty, textFilters, type TextFilter } from "./fts.ts";
 import { sortClause, type ListResult } from "./sort-sql.ts";
@@ -96,6 +97,7 @@ export const listArtists = (input: {
   readonly limit: number;
   readonly offset: number;
   readonly rank?: boolean | undefined;
+  readonly favoritesOf?: string | undefined;
 }) =>
   Effect.gen(function* () {
     const { key, clause } = yield* sortClause({
@@ -131,16 +133,22 @@ const artistPage = (input: {
   readonly limit: number;
   readonly offset: number;
   readonly rank?: boolean | undefined;
+  readonly favoritesOf?: string | undefined;
 }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const key = input.key;
     const join = input.filter.join;
-    const whereSql =
-      input.filter.condition === null
-        ? `WHERE ${artistShown("a")}`
-        : `WHERE ${artistShown("a")} AND ${input.filter.condition}`;
-    const matchParams = input.filter.params;
+    const conditions = [artistShown("a")];
+    const matchParams: Array<SqlParameter> = [...input.filter.params];
+    if (input.filter.condition !== null) conditions.push(input.filter.condition);
+    if (input.favoritesOf !== undefined) {
+      conditions.push(
+        "EXISTS (SELECT 1 FROM artist_stars s WHERE s.artist_id = a.id AND s.user_id = ?)",
+      );
+      matchParams.push(input.favoritesOf);
+    }
+    const whereSql = `WHERE ${conditions.join(" AND ")}`;
     const order =
       input.rank === true && input.filter.ranked && input.sort === undefined
         ? "m.match_rank ASC, a.id ASC"

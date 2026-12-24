@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { SqlClient } from "effect/sql";
+import { dislikedTracks } from "../repositories/disliked-tracks.ts";
 import { tracksByIds, type TrackDto } from "./read.ts";
 
 export interface SimilarTracksResult {
@@ -93,6 +94,7 @@ export const listSimilarTracks = (input: {
       FROM combined c
       JOIN tracks t ON t.id = c.track_id
       WHERE t.missing = 0
+        AND t.id NOT IN (${dislikedTracks({ sql, userId: input.userId })})
       ORDER BY
         c.score DESC,
         (SELECT COUNT(*) FROM plays p WHERE p.user_id = ${input.userId} AND p.track_id = t.id) DESC,

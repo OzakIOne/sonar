@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect";
 import { SqlClient } from "effect/sql";
+import { dislikedTracks } from "./disliked-tracks.ts";
 
 const TrackSummary = Schema.Struct({
   id: Schema.String,
@@ -85,10 +86,17 @@ export const readWeeklyMix = Effect.fn("WeeklyMixRepository.read")(function* (in
       ORDER BY p.instant DESC, p.id DESC
       LIMIT 1000
     ),
-    listened AS MATERIALIZED (SELECT DISTINCT track_id FROM sample),
+    disliked AS MATERIALIZED (${dislikedTracks({ sql, userId: input.userId })}),
+    listened AS MATERIALIZED (
+      SELECT DISTINCT track_id FROM sample WHERE track_id NOT IN (SELECT track_id FROM disliked)
+    ),
+    loved AS MATERIALIZED (
+      SELECT track_id FROM track_ratings WHERE user_id = ${input.userId} AND rating >= 4
+    ),
     listened_tags AS (${listenedTagPairs(sql)}),
     profile AS MATERIALIZED (
-      SELECT lt.tag_id, count(*) AS weight FROM listened_tags lt
+      SELECT lt.tag_id,
+        sum(CASE WHEN lt.track_id IN (SELECT track_id FROM loved) THEN 2 ELSE 1 END) AS weight FROM listened_tags lt
       JOIN tags ON tags.id = lt.tag_id AND tags.hidden = 0
       JOIN facets ON facets.id = tags.facet_id AND facets.key IN ('genre', 'mood')
       GROUP BY lt.tag_id
@@ -123,6 +131,7 @@ export const readWeeklyMix = Effect.fn("WeeklyMixRepository.read")(function* (in
       SELECT ct.track_id, sum(profile.weight) AS score FROM candidate_tags ct
       JOIN profile ON profile.tag_id = ct.tag_id
       WHERE ct.track_id NOT IN (SELECT track_id FROM recent)
+        AND ct.track_id NOT IN (SELECT track_id FROM disliked)
       GROUP BY ct.track_id
       ORDER BY score DESC, ct.track_id ASC
       LIMIT 30

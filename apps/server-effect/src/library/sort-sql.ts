@@ -60,6 +60,11 @@ export const sortSql = (sort: string): { readonly clause: string; readonly needs
         clause: `(SELECT COUNT(*) FROM plays p WHERE p.track_id = t.id AND p.user_id = ?) ${direction}`,
         needsUser: true,
       };
+    case "rating":
+      return {
+        clause: `(SELECT r.rating FROM track_ratings r WHERE r.track_id = t.id AND r.user_id = ?) ${direction} NULLS LAST`,
+        needsUser: true,
+      };
     default:
       return { clause: `t.added_at DESC`, needsUser: false };
   }

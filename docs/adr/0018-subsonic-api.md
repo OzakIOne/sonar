@@ -94,3 +94,10 @@ La première surface servait 29 méthodes et répondait 0 aux autres. Des client
 - Une sauvegarde antérieure restaurée perd les étoiles d'album et d'artiste, les notes, les files, les signets et les radios créés depuis.
 - La lecture en cours est perdue au redémarrage du serveur ; un client la reconstitue au morceau suivant.
 - Les URL de radio sont des données fournies par le propriétaire et rendues telles quelles aux clients ; un client qui les ouvre contacte ces adresses lui-même.
+
+## Amendement du 24 décembre 2026 — notes et étoiles dans `/api/v1`
+
+- Les notes et les étoiles d'album et d'artiste ne sont plus réservées aux clients Subsonic : `/api/v1/annotations/{targetType}/{targetId}` les lit et les change ([S29](../spec/features/S29-notes-et-favoris.md)). Cette décision remplace la ligne contraire de l'amendement du 6 décembre 2026.
+- Les tables de `10_subsonic_state` servent telles quelles : pas de migration, une seule valeur par compte et par objet pour les deux surfaces.
+- L'annotation est une ressource à part, et non un champ de `Track`, `Album` et `Artist` : les listes ne paient pas la lecture des notes, et le contrat de ces objets ne change pas.
+- `averageRating` reste non servi, pour la même raison.

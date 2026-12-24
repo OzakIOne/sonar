@@ -530,6 +530,50 @@ await check("query: DSL applies precedence and parents", async () => {
   assert(asRecord(invalid.json)["code"] === "invalid_query", "wrong query error code");
 });
 
+await check("annotations: rating and favorite of a track feed the DSL", async () => {
+  const path = `/api/v1/annotations/track/${trackId}`;
+  const annotate = async (body: { readonly rating: number | null }, status: number) => {
+    const response = await call({ method: "PATCH", path, mutate: true, body });
+    assert(response.status === status, `annotation answered ${response.status}`);
+    expectSchema({
+      operationId: "changeAnnotation",
+      status,
+      body: response.json,
+      contentType: status === 200 ? "application/json" : "application/problem+json",
+    });
+    return asRecord(response.json);
+  };
+  const rated = async () => {
+    const response = await call({
+      method: "POST",
+      path: "/api/v1/query",
+      mutate: true,
+      body: { query: "rating>=4" },
+    });
+    assert(response.status === 200, `rating query answered ${response.status}`);
+    return asArray(asRecord(response.json)["items"]).some(
+      (item) => asRecord(item)["id"] === trackId,
+    );
+  };
+
+  const saved = await annotate({ rating: 4 }, 200);
+  assert(saved["rating"] === 4 && saved["favorite"] === false, "wrong annotation after a rating");
+  assert(await rated(), "a rated track is missing from rating>=4");
+  await annotate({ rating: 6 }, 422);
+  await annotate({ rating: null }, 200);
+  assert(!(await rated()), "a cleared rating still matches");
+
+  const read = await call({ method: "GET", path });
+  assert(read.status === 200, `annotation answered ${read.status}`);
+  expectSchema({
+    operationId: "getAnnotation",
+    status: 200,
+    body: read.json,
+    contentType: "application/json",
+  });
+  assert(asRecord(read.json)["rating"] === null, "a cleared rating is still read");
+});
+
 await check("favorites: authenticated mutations and the DSL share state", async () => {
   const trackPath = `/api/v1/tracks/${trackId}`;
   const favoritePath = `${trackPath}/favorite`;

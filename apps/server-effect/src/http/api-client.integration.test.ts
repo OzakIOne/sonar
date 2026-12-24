@@ -96,6 +96,20 @@ describe("api client against the real handler", () => {
     expect(resolved.items[0]?.track.title).toBe("Nuit Blanche");
   });
 
+  test("changes an annotation and lists favorite artists through the typed client", async () => {
+    await client.auth.setup({ username: "owner", password: "correct horse" });
+    const target = { targetType: "track", targetId: TRACK_ID } as const;
+    expect(await client.library.annotation(target)).toEqual({
+      ...target,
+      favorite: false,
+      rating: null,
+    });
+    const change = { favorite: true, rating: 5 };
+    expect(await client.library.annotate({ ...target, change })).toEqual({ ...target, ...change });
+    expect((await client.views.run({ query: "rating:5" })).items).toMatchObject([{ id: TRACK_ID }]);
+    expect((await client.library.artists({ favorite: true })).total).toBe(0);
+  });
+
   test("sets and clears the favorite through the typed client", async () => {
     await client.auth.setup({ username: "owner", password: "correct horse" });
     const initial = await client.library.track(TRACK_ID);

@@ -40,7 +40,9 @@ const createGrantRoute = HttpRouter.add(
         name: body.name,
         tokenHash: hashToken(token),
       });
-      return yield* HttpServerResponse.json({ grant, token }, { status: 201 });
+      return yield* HttpServerResponse.json({ grant, token }, { status: 201 }).pipe(
+        Effect.map(HttpServerResponse.setHeader("cache-control", "no-store")),
+      );
     }),
   ),
 );

@@ -180,6 +180,7 @@ describe("federation provider API", () => {
       }),
     );
     expect(created.status).toBe(201);
+    expect(created.headers.get("cache-control")).toBe("no-store");
     const createdBody = await readJsonObject(created);
     const token = stringField(createdBody, "token");
     const grant = asRecord(createdBody["grant"]);

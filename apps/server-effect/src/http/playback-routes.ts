@@ -1,7 +1,8 @@
-import { Cause, Effect, Layer, Queue, Schedule, Schema, Stream } from "effect";
+import { Cause, Effect, Layer, Queue, Schema, Stream } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { playbackSessionId } from "../auth/credential.ts";
 import { ServerConfig } from "../auth/server-config.ts";
+import { keepPlaybackStreamWhileActive } from "../playback/event-stream.ts";
 import { subscribePlaybackEvents } from "../playback/hub.ts";
 import { registerOwnedPlaybackPlayer } from "../playback/register-player.ts";
 import { isUuid } from "../playback/types.ts";
@@ -498,10 +499,11 @@ const streamEventsRoute = HttpRouter.add(
         },
       });
       const events = Stream.fromQueue(queue).pipe(Stream.ensuring(Effect.sync(unsubscribe)));
-      const heartbeats = Stream.fromSchedule(Schedule.spaced("25 seconds")).pipe(
-        Stream.map(() => encoder.encode(": ping\n\n")),
-      );
-      const bodyStream = Stream.merge(events, heartbeats, { haltStrategy: "left" });
+      const bodyStream = yield* keepPlaybackStreamWhileActive({
+        events,
+        playerId: player.id,
+        heartbeat: "25 seconds",
+      });
       return HttpServerResponse.stream(bodyStream, {
         status: 200,
         contentType: "text/event-stream; charset=utf-8",

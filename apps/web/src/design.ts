@@ -250,6 +250,33 @@ const tokens = define.tokens({
   },
 });
 
+const themePalettePrefixes = {
+  base: "dark",
+  _light: "light",
+  _oled: "oled",
+  _catppuccin: "cat",
+  _nord: "nord",
+  _rosePine: "rp",
+  _warmAmber: "wa",
+} as const;
+
+const paletteColors: Readonly<Record<string, string>> = palette;
+
+const semanticColor = (name: string) => {
+  const darkValue = paletteColors[`$dark-${name}`] ?? "";
+  const fallback = (prefix: string): string =>
+    `var(--${name}, ${paletteColors[`$${prefix}-${name}`] ?? darkValue})`;
+  return {
+    base: fallback("dark"),
+    _light: fallback("light"),
+    _oled: fallback("oled"),
+    _catppuccin: fallback("cat"),
+    _nord: fallback("nord"),
+    _rosePine: fallback("rp"),
+    _warmAmber: fallback("wa"),
+  };
+};
+
 const themed = tokens.defineSemanticTokens(
   {
     base: "",
@@ -262,224 +289,39 @@ const themed = tokens.defineSemanticTokens(
   },
   {
     semantic: {
-      surface0: {
-        base: "colors.$dark-surface-0",
-        _light: "colors.$light-surface-0",
-        _oled: "colors.$oled-surface-0",
-        _catppuccin: "colors.$cat-surface-0",
-        _nord: "colors.$nord-surface-0",
-        _rosePine: "colors.$rp-surface-0",
-        _warmAmber: "colors.$wa-surface-0",
-      },
-      surface1: {
-        base: "colors.$dark-surface-1",
-        _light: "colors.$light-surface-1",
-        _oled: "colors.$oled-surface-1",
-        _catppuccin: "colors.$cat-surface-1",
-        _nord: "colors.$nord-surface-1",
-        _rosePine: "colors.$rp-surface-1",
-        _warmAmber: "colors.$wa-surface-1",
-      },
-      surface2: {
-        base: "colors.$dark-surface-2",
-        _light: "colors.$light-surface-2",
-        _oled: "colors.$oled-surface-2",
-        _catppuccin: "colors.$cat-surface-2",
-        _nord: "colors.$nord-surface-2",
-        _rosePine: "colors.$rp-surface-2",
-        _warmAmber: "colors.$wa-surface-2",
-      },
-      surface3: {
-        base: "colors.$dark-surface-3",
-        _light: "colors.$light-surface-3",
-        _oled: "colors.$oled-surface-3",
-        _catppuccin: "colors.$cat-surface-3",
-        _nord: "colors.$nord-surface-3",
-        _rosePine: "colors.$rp-surface-3",
-        _warmAmber: "colors.$wa-surface-3",
-      },
-      surfaceOverlay: {
-        base: "colors.$dark-surface-overlay",
-        _light: "colors.$light-surface-overlay",
-        _oled: "colors.$oled-surface-overlay",
-        _catppuccin: "colors.$cat-surface-overlay",
-        _nord: "colors.$nord-surface-overlay",
-        _rosePine: "colors.$rp-surface-overlay",
-        _warmAmber: "colors.$wa-surface-overlay",
-      },
-      scrim: {
-        base: "colors.$dark-scrim",
-        _light: "colors.$light-scrim",
-        _oled: "colors.$oled-scrim",
-        _catppuccin: "colors.$cat-scrim",
-        _nord: "colors.$nord-scrim",
-        _rosePine: "colors.$rp-scrim",
-        _warmAmber: "colors.$wa-scrim",
-      },
-      fg: {
-        base: "colors.$dark-fg",
-        _light: "colors.$light-fg",
-        _oled: "colors.$oled-fg",
-        _catppuccin: "colors.$cat-fg",
-        _nord: "colors.$nord-fg",
-        _rosePine: "colors.$rp-fg",
-        _warmAmber: "colors.$wa-fg",
-      },
-      fgMuted: {
-        base: "colors.$dark-fg-muted",
-        _light: "colors.$light-fg-muted",
-        _oled: "colors.$oled-fg-muted",
-        _catppuccin: "colors.$cat-fg-muted",
-        _nord: "colors.$nord-fg-muted",
-        _rosePine: "colors.$rp-fg-muted",
-        _warmAmber: "colors.$wa-fg-muted",
-      },
-      fgSubtle: {
-        base: "colors.$dark-fg-subtle",
-        _light: "colors.$light-fg-subtle",
-        _oled: "colors.$oled-fg-subtle",
-        _catppuccin: "colors.$cat-fg-subtle",
-        _nord: "colors.$nord-fg-subtle",
-        _rosePine: "colors.$rp-fg-subtle",
-        _warmAmber: "colors.$wa-fg-subtle",
-      },
-      borderSubtle: {
-        base: "colors.$dark-border-subtle",
-        _light: "colors.$light-border-subtle",
-        _oled: "colors.$oled-border-subtle",
-        _catppuccin: "colors.$cat-border-subtle",
-        _nord: "colors.$nord-border-subtle",
-        _rosePine: "colors.$rp-border-subtle",
-        _warmAmber: "colors.$wa-border-subtle",
-      },
-      border: {
-        base: "colors.$dark-border",
-        _light: "colors.$light-border",
-        _oled: "colors.$oled-border",
-        _catppuccin: "colors.$cat-border",
-        _nord: "colors.$nord-border",
-        _rosePine: "colors.$rp-border",
-        _warmAmber: "colors.$wa-border",
-      },
-      borderStrong: {
-        base: "colors.$dark-border-strong",
-        _light: "colors.$light-border-strong",
-        _oled: "colors.$oled-border-strong",
-        _catppuccin: "colors.$cat-border-strong",
-        _nord: "colors.$nord-border-strong",
-        _rosePine: "colors.$rp-border-strong",
-        _warmAmber: "colors.$wa-border-strong",
-      },
-      accent: {
-        base: "colors.$dark-accent",
-        _light: "colors.$light-accent",
-        _oled: "colors.$oled-accent",
-        _catppuccin: "colors.$cat-accent",
-        _nord: "colors.$nord-accent",
-        _rosePine: "colors.$rp-accent",
-        _warmAmber: "colors.$wa-accent",
-      },
-      accentHover: {
-        base: "colors.$dark-accent-hover",
-        _light: "colors.$light-accent-hover",
-        _oled: "colors.$oled-accent-hover",
-        _catppuccin: "colors.$cat-accent-hover",
-        _nord: "colors.$nord-accent-hover",
-        _rosePine: "colors.$rp-accent-hover",
-        _warmAmber: "colors.$wa-accent-hover",
-      },
-      accentFg: {
-        base: "colors.$dark-accent-fg",
-        _light: "colors.$light-accent-fg",
-        _oled: "colors.$oled-accent-fg",
-        _catppuccin: "colors.$cat-accent-fg",
-        _nord: "colors.$nord-accent-fg",
-        _rosePine: "colors.$rp-accent-fg",
-        _warmAmber: "colors.$wa-accent-fg",
-      },
-      accentSoft: {
-        base: "colors.$dark-accent-soft",
-        _light: "colors.$light-accent-soft",
-        _oled: "colors.$oled-accent-soft",
-        _catppuccin: "colors.$cat-accent-soft",
-        _nord: "colors.$nord-accent-soft",
-        _rosePine: "colors.$rp-accent-soft",
-        _warmAmber: "colors.$wa-accent-soft",
-      },
-      accentMuted: {
-        base: "colors.$dark-accent-muted",
-        _light: "colors.$light-accent-muted",
-        _oled: "colors.$oled-accent-muted",
-        _catppuccin: "colors.$cat-accent-muted",
-        _nord: "colors.$nord-accent-muted",
-        _rosePine: "colors.$rp-accent-muted",
-        _warmAmber: "colors.$wa-accent-muted",
-      },
-      focusRing: {
-        base: "colors.$dark-focus-ring",
-        _light: "colors.$light-focus-ring",
-        _oled: "colors.$oled-focus-ring",
-        _catppuccin: "colors.$cat-focus-ring",
-        _nord: "colors.$nord-focus-ring",
-        _rosePine: "colors.$rp-focus-ring",
-        _warmAmber: "colors.$wa-focus-ring",
-      },
-      danger: {
-        base: "colors.$dark-danger",
-        _light: "colors.$light-danger",
-        _oled: "colors.$dark-danger",
-        _catppuccin: "colors.$cat-danger",
-        _nord: "colors.$nord-danger",
-        _rosePine: "colors.$rp-danger",
-        _warmAmber: "colors.$wa-danger",
-      },
-      dangerHover: {
-        base: "colors.$dark-danger-hover",
-        _light: "colors.$light-danger-hover",
-        _oled: "colors.$dark-danger-hover",
-        _catppuccin: "colors.$cat-danger-hover",
-        _nord: "colors.$nord-danger-hover",
-        _rosePine: "colors.$rp-danger-hover",
-        _warmAmber: "colors.$wa-danger-hover",
-      },
-      dangerSoft: {
-        base: "colors.$dark-danger-soft",
-        _light: "colors.$light-danger-soft",
-        _oled: "colors.$dark-danger-soft",
-        _catppuccin: "colors.$cat-danger-soft",
-        _nord: "colors.$nord-danger-soft",
-        _rosePine: "colors.$rp-danger-soft",
-        _warmAmber: "colors.$wa-danger-soft",
-      },
-      warning: {
-        base: "colors.$dark-warning",
-        _light: "colors.$light-warning",
-        _oled: "colors.$dark-warning",
-        _catppuccin: "colors.$cat-warning",
-        _nord: "colors.$nord-warning",
-        _rosePine: "colors.$rp-warning",
-        _warmAmber: "colors.$wa-warning",
-      },
-      warningSoft: {
-        base: "colors.$dark-warning-soft",
-        _light: "colors.$light-warning-soft",
-        _oled: "colors.$dark-warning-soft",
-        _catppuccin: "colors.$cat-warning-soft",
-        _nord: "colors.$nord-warning-soft",
-        _rosePine: "colors.$rp-warning-soft",
-        _warmAmber: "colors.$wa-warning-soft",
-      },
-      success: {
-        base: "colors.$dark-success",
-        _light: "colors.$light-success",
-        _oled: "colors.$dark-success",
-        _catppuccin: "colors.$cat-success",
-        _nord: "colors.$nord-success",
-        _rosePine: "colors.$rp-success",
-        _warmAmber: "colors.$wa-success",
-      },
+      surface0: semanticColor("surface-0"),
+      surface1: semanticColor("surface-1"),
+      surface2: semanticColor("surface-2"),
+      surface3: semanticColor("surface-3"),
+      surfaceOverlay: semanticColor("surface-overlay"),
+      scrim: semanticColor("scrim"),
+      fg: semanticColor("fg"),
+      fgMuted: semanticColor("fg-muted"),
+      fgSubtle: semanticColor("fg-subtle"),
+      borderSubtle: semanticColor("border-subtle"),
+      border: semanticColor("border"),
+      borderStrong: semanticColor("border-strong"),
+      accent: semanticColor("accent"),
+      accentHover: semanticColor("accent-hover"),
+      accentFg: semanticColor("accent-fg"),
+      accentSoft: semanticColor("accent-soft"),
+      accentMuted: semanticColor("accent-muted"),
+      focusRing: semanticColor("focus-ring"),
+      danger: semanticColor("danger"),
+      dangerHover: semanticColor("danger-hover"),
+      dangerSoft: semanticColor("danger-soft"),
+      warning: semanticColor("warning"),
+      warningSoft: semanticColor("warning-soft"),
+      success: semanticColor("success"),
     },
   },
+);
+
+const toPublicThemeToken = (key: string): string =>
+  `--${key.replace(/([a-z])([A-Z0-9])/gu, "$1-$2").toLowerCase()}`;
+
+export const PUBLIC_THEME_TOKENS: ReadonlySet<string> = new Set(
+  Object.keys(themed.semantic).map(toPublicThemeToken),
 );
 
 const config: Record<string, string | number> = {};
@@ -649,18 +491,6 @@ const basePreset = define.preset(
     },
   },
 );
-
-const themePalettePrefixes = {
-  base: "dark",
-  _light: "light",
-  _oled: "oled",
-  _catppuccin: "cat",
-  _nord: "nord",
-  _rosePine: "rp",
-  _warmAmber: "wa",
-} as const;
-
-const paletteColors: Readonly<Record<string, string>> = palette;
 
 const themedColorVariable = (input: { readonly name: string; readonly forced: string }) => ({
   ...Object.fromEntries(

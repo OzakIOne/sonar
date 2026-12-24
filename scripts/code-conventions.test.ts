@@ -4,6 +4,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { preset } from "../apps/web/src/design.ts";
+import { ACCEPTED_PLUGIN_THEME_TOKENS } from "../apps/web/src/lib/plugin-theme-css.ts";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -93,5 +94,18 @@ describe("conventions that no other check enforces", () => {
         .map((match) => `${file}: ${match[1]}: "${match[2]}" is not a spacing token`),
     );
     expect(offenders).toEqual([]);
+  });
+
+  test("reads every public plugin theme token in the generated design tokens", () => {
+    const semanticValues = Object.values(preset.tokens.semantic).flatMap((entry) =>
+      Object.values(entry),
+    );
+    const readTokens = new Set(
+      semanticValues.flatMap((value) =>
+        [...value.matchAll(/var\((--[a-z0-9-]+)\s*,/gu)].map((match) => match[1] ?? ""),
+      ),
+    );
+    const unread = [...ACCEPTED_PLUGIN_THEME_TOKENS].filter((token) => !readTokens.has(token));
+    expect(unread).toEqual([]);
   });
 });

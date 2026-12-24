@@ -179,19 +179,15 @@ describe("theme manager", () => {
     expect(env.styles.get("sonar-plugin-theme")).toBeUndefined();
   });
 
-  test("strips forbidden @import directives in buildPluginThemeCss", () => {
+  test("strips forbidden @import directives and unknown token names in buildPluginThemeCss", () => {
     const css = buildPluginThemeCss({
       id: "plugin:test:bad",
-      name: "Bad",
-      source: "plugin",
-      pluginId: "test",
       colorScheme: "dark",
-      themeColor: "#000",
-      swatch: { surface: "#000", panel: "#111", accent: "#fff" },
-      tokens: { "--surface-0": "#000" },
+      tokens: { "--surface-0": "#000", "--unknown-token": "#fff" },
       css: '@import url("https://evil.example/a.css");',
     });
     expect(css).toContain("--surface-0: #000;");
+    expect(css).not.toContain("--unknown-token");
     expect(css).not.toContain("@import");
   });
 });

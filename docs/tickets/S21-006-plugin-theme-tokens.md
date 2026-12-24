@@ -1,6 +1,6 @@
 # Ticket S21-006 — Les thèmes de plugin recolorent l'interface yumcss
 
-Statut : à faire.
+Statut : fait. Prouvé par [`code-conventions.test.ts`](../../scripts/code-conventions.test.ts), [`theme.test.ts`](../../apps/web/src/lib/theme.test.ts) et [`browser-smoke.spec.ts`](../../apps/web/e2e/browser-smoke.spec.ts).
 
 ## Contexte
 

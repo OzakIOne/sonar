@@ -147,8 +147,8 @@ Un plugin peut fournir **des thèmes complets** et **modifier l'interface** sans
       "tokens": {
         "--surface-0": "#0e081a",
         "--surface-1": "#150d26",
-        "--accent": "#ff6be6",
-        "--radius-md": "12px"
+        "--fg": "#f5ecff",
+        "--accent": "#ff6be6"
       },
       "cssFile": "theme.css"
     }

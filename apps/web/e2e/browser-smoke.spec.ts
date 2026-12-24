@@ -11,7 +11,7 @@ test("export bibliothèque déclenche un vrai téléchargement navigateur", asyn
   expect((await downloadPromise).suggestedFilename()).toContain("sonar-export");
 });
 
-test("thème plugin injecte réellement la variable CSS --accent dans le moteur CSS", async ({
+test("thème plugin recolore réellement le fond, le texte et un bouton actif, et laisse les jetons absents retomber sur le thème intégré", async ({
   page,
 }) => {
   await page.route("**/api/v1/plugins", async (route) => {
@@ -35,7 +35,7 @@ test("thème plugin injecte réellement la variable CSS --accent dans le moteur 
                 themeColor: "#0e081a",
                 tokens: {
                   "--surface-0": "#0e081a",
-                  "--surface-2": "#1e1336",
+                  "--fg": "#f5ecff",
                   "--accent": "#ff6be6",
                 },
               },
@@ -59,10 +59,21 @@ test("thème plugin injecte réellement la variable CSS --accent dans le moteur 
     "data-theme",
     "plugin:midnight-synth:synth-dark",
   );
-  const accent = await page.evaluate(() =>
-    getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(),
-  );
-  expect(accent).toBe("#ff6be6");
+  const styles = await page.evaluate(() => {
+    const active = document.querySelector('[data-theme-option="plugin:midnight-synth:synth-dark"]');
+    const idle = document.querySelector('[data-theme-option="sonar-dark"]');
+    return {
+      bodyBg: getComputedStyle(document.body).backgroundColor,
+      bodyFg: getComputedStyle(document.body).color,
+      activeBorder: active ? getComputedStyle(active).borderTopColor : "",
+      idleSurface: idle ? getComputedStyle(idle).backgroundColor : "",
+    };
+  });
+  expect(styles.bodyBg).toBe("rgb(14, 8, 26)");
+  expect(styles.bodyFg).toBe("rgb(245, 236, 255)");
+  expect(styles.activeBorder).toBe("rgb(255, 107, 230)");
+  // --surface-2 is omitted by the plugin theme and falls back to sonar-dark (#171a1f)
+  expect(styles.idleSurface).toBe("rgb(23, 26, 31)");
 });
 
 test("confirmer une composition IME Chromium ne valide pas la recherche récente", async ({

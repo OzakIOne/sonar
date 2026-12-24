@@ -5,6 +5,9 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type * as Stream from "effect/Stream";
 import { readStoredString, removeStoredKey, writeStoredString } from "./kvs.ts";
+import { ACCEPTED_PLUGIN_THEME_TOKENS, buildPluginThemeCss } from "./plugin-theme-css.ts";
+
+export { ACCEPTED_PLUGIN_THEME_TOKENS, buildPluginThemeCss };
 
 export type BuiltinThemeId =
   | "system"
@@ -44,10 +47,6 @@ export interface ThemeState {
 const STORAGE_KEY = "sonar.theme";
 const PLUGIN_CACHE_KEY = "sonar.theme.plugin-cache";
 const PLUGIN_STYLE_ID = "sonar-plugin-theme";
-const TOKEN_KEY_PATTERN = /^--[a-z0-9][a-z0-9-]{0,63}$/;
-const FORBIDDEN_TOKEN_VALUE = /[;{}<>]|@import|url\s*\(|expression\s*\(|javascript:/i;
-const FORBIDDEN_CSS_PATTERN =
-  /@import\b|expression\s*\(|javascript:|behavior\s*:|-moz-binding\s*:|<\/style/i;
 
 const DEFAULT_THEME: ThemeDescriptor = {
   id: "sonar-dark",
@@ -192,26 +191,6 @@ const writeCachedPluginTheme = (descriptor: ThemeDescriptor | null): void => {
       ...(descriptor.css !== undefined ? { css: descriptor.css } : {}),
     }),
   );
-};
-
-export const buildPluginThemeCss = (descriptor: ThemeDescriptor): string => {
-  const lines: string[] = [];
-  if (descriptor.colorScheme === "light" || descriptor.colorScheme === "dark") {
-    lines.push(`  color-scheme: ${descriptor.colorScheme};`);
-  }
-  for (const [key, value] of Object.entries(descriptor.tokens ?? {})) {
-    const trimmed = value.trim();
-    if (!TOKEN_KEY_PATTERN.test(key)) continue;
-    if (trimmed.length === 0 || trimmed.length > 120) continue;
-    if (FORBIDDEN_TOKEN_VALUE.test(trimmed)) continue;
-    lines.push(`  ${key}: ${trimmed};`);
-  }
-  const tokenBlock = `:root[data-theme="${descriptor.id}"] {\n${lines.join("\n")}\n}`;
-  const extra =
-    descriptor.css !== undefined && !FORBIDDEN_CSS_PATTERN.test(descriptor.css)
-      ? `\n${descriptor.css}`
-      : "";
-  return `${tokenBlock}${extra}`;
 };
 
 const toPluginDescriptor = (plugin: PluginInfo, item: PluginTheme): ThemeDescriptor => {

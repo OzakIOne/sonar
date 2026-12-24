@@ -76,17 +76,17 @@ export const addFederationPeerRecord = (input: {
     if (Option.isSome(existing)) {
       const record = existing.value;
       if (record.removedAt === null) return { kind: "exists" as const, id: record.id };
-      yield* revivePeer({
+      const revived = yield* revivePeer({
         id: record.id,
         name: input.name,
         url: input.url,
         tokenEnc,
         updatedAt: now,
       });
-      return { kind: "revived" as const, id: record.id };
+      return { kind: revived ? ("revived" as const) : ("exists" as const), id: record.id };
     }
     const id = uuidv7();
-    yield* insertPeer({
+    const created = yield* insertPeer({
       id,
       serverId: input.serverId,
       name: input.name,
@@ -94,7 +94,7 @@ export const addFederationPeerRecord = (input: {
       tokenEnc,
       createdAt: now,
     });
-    return { kind: "created" as const, id };
+    return { kind: created ? ("created" as const) : ("exists" as const), id };
   });
 
 export const resetPeerFailureCounts = (): void => {

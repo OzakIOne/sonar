@@ -198,6 +198,25 @@ describe("federation peers HTTP API", () => {
     }
   });
 
+  test("links a server once when two requests add it together", async () => {
+    const added = await Promise.all([addPeer(), addPeer()]);
+    expect(added.map((response) => response.status).toSorted((a, b) => a - b)).toEqual([201, 409]);
+    const linked = added.find((response) => response.status === 201);
+    if (linked === undefined) throw new Error("no server was linked");
+    const peerId = String((await readJson(linked))["id"]);
+
+    const removed = await app.handle(
+      request("DELETE", `/api/v1/federation/peers/${peerId}`, mutate()),
+    );
+    expect(removed.status).toBeLessThan(300);
+
+    const again = await Promise.all([addPeer(), addPeer()]);
+    expect(again.map((response) => response.status).toSorted((a, b) => a - b)).toEqual([201, 409]);
+    const refused = again.find((response) => response.status === 409);
+    if (refused === undefined) throw new Error("both requests linked the server");
+    expect(await readJson(refused)).toMatchObject({ code: "peer_exists" });
+  });
+
   test("enforces owner-only access, csrf, validation and peer errors", async () => {
     const created = await app.handle(
       request("POST", "/api/v1/users", {

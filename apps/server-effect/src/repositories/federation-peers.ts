@@ -138,14 +138,17 @@ export const insertPeer = Effect.fn("FederationPeers.insert")(function* (input: 
   readonly createdAt: string;
 }) {
   const sql = yield* SqlClient.SqlClient;
-  yield* sql`
+  const rows = yield* sql`
     INSERT INTO federation_peers (
       id, server_id, name, url, token_enc, status, revision, last_seen_at,
       created_at, updated_at, removed_at
     ) VALUES (
       ${input.id}, ${input.serverId}, ${input.name}, ${input.url}, ${input.tokenEnc},
       'pending', NULL, NULL, ${input.createdAt}, ${input.createdAt}, NULL
-    )`;
+    )
+    ON CONFLICT (server_id) DO NOTHING
+    RETURNING id`;
+  return rows.length > 0;
 });
 
 export const revivePeer = Effect.fn("FederationPeers.revive")(function* (input: {
@@ -156,7 +159,7 @@ export const revivePeer = Effect.fn("FederationPeers.revive")(function* (input: 
   readonly updatedAt: string;
 }) {
   const sql = yield* SqlClient.SqlClient;
-  yield* sql`
+  const rows = yield* sql`
     UPDATE federation_peers SET
       name = ${input.name},
       url = ${input.url},
@@ -166,7 +169,9 @@ export const revivePeer = Effect.fn("FederationPeers.revive")(function* (input: 
       last_seen_at = NULL,
       removed_at = NULL,
       updated_at = ${input.updatedAt}
-    WHERE id = ${input.id}`;
+    WHERE id = ${input.id} AND removed_at IS NOT NULL
+    RETURNING id`;
+  return rows.length > 0;
 });
 
 export const markPeerOnline = Effect.fn("FederationPeers.markOnline")(function* (input: {

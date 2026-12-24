@@ -9,6 +9,7 @@ import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { countLabel, formatTotalDuration } from "../lib/format.ts";
 import { albumCoverTransitionName, artistHref } from "./album-tile.ts";
+import { AnnotationControls } from "./annotation-controls.ts";
 import { CoverArt } from "./cover-art.ts";
 import { SkeletonRows, ui } from "./page-kit.ts";
 import { decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
@@ -166,6 +167,11 @@ export const AlbumDetailPage = component((props: { readonly albumId: string }) =
                     ...(firstArtist !== undefined ? { artistId: firstArtist.id } : {}),
                   }),
                   ShareButton({ kind: "album", targetId: detail.id }),
+                  AnnotationControls({
+                    targetType: "album",
+                    targetId: detail.id,
+                    withFavorite: true,
+                  }),
                 ),
               ),
             ),

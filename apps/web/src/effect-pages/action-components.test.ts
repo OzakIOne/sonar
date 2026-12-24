@@ -1,18 +1,20 @@
 // @vitest-environment happy-dom
+import type { Annotation } from "@sonar/api-client";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Schema } from "effect";
 import { TestClock } from "effect/testing";
 import { h } from "sigil/dom";
 import { useMachine, valueMachine } from "sigil/machine";
+import { QueryClient } from "sigil/query";
 import { component } from "sigil/render";
 import { role, Scene, text } from "sigil/test";
 import { afterEach, expect, test, vi } from "vitest";
 import { api } from "../lib/client.ts";
 import { offline, type OfflineTrack } from "../lib/offline.ts";
 import { toastsLayer } from "../lib/toast.ts";
+import { AnnotationControls } from "./annotation-controls.ts";
 import { ConfirmDialog } from "./confirm-dialog.ts";
 import { DownloadButton } from "./download-button.ts";
-import { FavoriteButton } from "./favorite-button.ts";
 import { ShareButton } from "./share-button.ts";
 import { ToastRegion } from "./toast-region.ts";
 
@@ -78,49 +80,86 @@ test("ShareButton: handles album target and danger toast on share failure", asyn
   );
 });
 
-test("FavoriteButton: toggles favorite on click and calls onToggled", async () => {
-  const favSpy = vi.spyOn(api.library, "setFavorite").mockResolvedValue(undefined);
-  const toggled: Array<boolean> = [];
+const annotation: Annotation = {
+  targetType: "album",
+  targetId: "al-1",
+  favorite: false,
+  rating: null,
+};
+
+const albumControls = () =>
+  h.div(
+    AnnotationControls({ targetType: "album", targetId: "al-1", withFavorite: true }),
+    ToastRegion(),
+  );
+
+test("AnnotationControls: saves the heart and the rating apart", async () => {
+  let stored: Annotation = annotation;
+  vi.spyOn(api.library, "annotation").mockImplementation(() => Promise.resolve(stored));
+  const annotate = vi.spyOn(api.library, "annotate").mockImplementation(({ change }) => {
+    stored = { ...stored, ...change };
+    return Promise.resolve(stored);
+  });
 
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const scene = yield* Scene.make(
-          FavoriteButton({
-            trackId: "t1",
-            favorited: false,
-            onToggled: (next) => toggled.push(next),
-          }),
-        );
-        const button = role("button", { name: t("player.favorite") });
-        yield* scene.expect(button).toHaveAttribute("aria-pressed", "false");
+        const scene = yield* Scene.make(albumControls(), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        const heart = role("button", { name: t("player.favorite") });
+        const rating = role("combobox", { name: t("annotation.rating") });
+        yield* scene.expect(heart).toHaveAttribute("aria-pressed", "false");
+        yield* scene.expect(rating).toHaveValue("");
 
-        yield* scene.click(button);
-        expect(favSpy).toHaveBeenCalledWith({ trackId: "t1", favorite: true });
-        expect(toggled).toEqual([true]);
-        yield* scene.expect(button).toHaveAttribute("aria-pressed", "true");
+        yield* scene.click(heart);
+        expect(annotate).toHaveBeenLastCalledWith({
+          targetType: "album",
+          targetId: "al-1",
+          change: { favorite: true },
+        });
+        yield* scene.expect(heart).toHaveAttribute("aria-pressed", "true");
 
-        yield* scene.click(button);
-        expect(favSpy).toHaveBeenCalledWith({ trackId: "t1", favorite: false });
-        expect(toggled).toEqual([true, false]);
-        yield* scene.expect(button).toHaveAttribute("aria-pressed", "false");
+        yield* scene.select(rating, "4");
+        expect(annotate).toHaveBeenLastCalledWith({
+          targetType: "album",
+          targetId: "al-1",
+          change: { rating: 4 },
+        });
+        yield* scene.expect(rating).toHaveValue("4");
+        yield* scene.expect(heart).toHaveAttribute("aria-pressed", "true");
+
+        yield* scene.select(rating, "");
+        expect(annotate).toHaveBeenLastCalledWith({
+          targetType: "album",
+          targetId: "al-1",
+          change: { rating: null },
+        });
+        yield* scene.expect(rating).toHaveValue("");
       }),
     ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
-test("FavoriteButton: rolls back and shows unavailable hint when save fails", async () => {
-  vi.spyOn(api.library, "setFavorite").mockRejectedValueOnce(new Error("offline"));
+test("AnnotationControls: a failed save restores both controls and says so", async () => {
+  vi.spyOn(api.library, "annotation").mockResolvedValue({ ...annotation, rating: 2 });
+  vi.spyOn(api.library, "annotate").mockRejectedValue(new Error("offline"));
 
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const scene = yield* Scene.make(FavoriteButton({ trackId: "t1", favorited: false }));
-        const button = role("button", { name: t("player.favorite") });
+        const scene = yield* Scene.make(albumControls(), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        const heart = role("button", { name: t("player.favorite") });
+        const rating = role("combobox", { name: t("annotation.rating") });
 
-        yield* scene.click(button);
-        yield* scene.expect(button).toHaveAttribute("aria-pressed", "false");
-        yield* scene.expect(button).toHaveAttribute("title", t("player.favoriteUnavailable"));
+        yield* scene.select(rating, "5");
+        yield* scene.expect(rating).toHaveValue("2");
+        yield* scene.expect(text(t("annotation.failed"))).toBeVisible;
+
+        yield* scene.click(heart);
+        yield* scene.expect(heart).toHaveAttribute("aria-pressed", "false");
       }),
     ).pipe(Effect.provide(TestClock.layer())),
   );

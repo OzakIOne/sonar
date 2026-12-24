@@ -11,6 +11,7 @@ import { api } from "../lib/client.ts";
 import { countLabel, formatTotalDuration, plural } from "../lib/format.ts";
 import { Toasts, showToast } from "../lib/toast.ts";
 import { AlbumTile, artistHref } from "./album-tile.ts";
+import { AnnotationControls } from "./annotation-controls.ts";
 import { CoverArt } from "./cover-art.ts";
 import { LoadError, SkeletonRows, ui } from "./page-kit.ts";
 import { playAlbum } from "./play-album.ts";
@@ -382,6 +383,11 @@ export const ArtistDetailPage = component((props: { readonly artistId: string })
                     },
                     t("library.artist.follow"),
                   ),
+                  AnnotationControls({
+                    targetType: "artist",
+                    targetId: props.artistId,
+                    withFavorite: true,
+                  }),
                 ),
               ),
             ),

@@ -48,24 +48,34 @@ const parseAlbumSort = (raw: string): AlbumSort => {
   return "title";
 };
 
-const fetchAlbumPage = (offset: number) =>
+const fetchAlbumPage = (input: { readonly offset: number; readonly favorite: boolean }) =>
   fetchFailure(() =>
     api.library.albums({
       limit: albumsPageSize,
-      offset,
+      offset: input.offset,
       sort: "title",
+      favorite: input.favorite,
     }),
   ).pipe(Effect.flatMap((page) => decodeInto(AlbumPage)({ items: page.items, total: page.total })));
 
 const AlbumsDataState = State({
-  Loading: {},
-  Failed: { error: ApiFailure },
-  Ready: { items: Schema.Array(AlbumSchema), total: Schema.Number },
-  LoadingMore: { items: Schema.Array(AlbumSchema), total: Schema.Number },
+  Loading: { favorite: Schema.Boolean },
+  Failed: { favorite: Schema.Boolean, error: ApiFailure },
+  Ready: {
+    favorite: Schema.Boolean,
+    items: Schema.Array(AlbumSchema),
+    total: Schema.Number,
+  },
+  LoadingMore: {
+    favorite: Schema.Boolean,
+    items: Schema.Array(AlbumSchema),
+    total: Schema.Number,
+  },
 });
 
 const AlbumsDataEvent = Event({
   Retry: {},
+  Reload: { favorite: Schema.Boolean },
   LoadMore: {},
   $Loaded: { items: Schema.Array(AlbumSchema), total: Schema.Number },
   $Failed: { error: ApiFailure },
@@ -88,49 +98,57 @@ const appendUniqueAlbums = (
   return merged;
 };
 
-const albumsDataMachine = Machine.make({
-  name: "albums-data",
-  state: AlbumsDataState,
-  event: AlbumsDataEvent,
-  initial: AlbumsDataState.Loading,
-})
-  .on(AlbumsDataState.Loading, AlbumsDataEvent.$Loaded, ({ event }) =>
-    AlbumsDataState.Ready({ items: event.items, total: event.total }),
-  )
-  .on(AlbumsDataState.Loading, AlbumsDataEvent.$Failed, ({ event }) =>
-    AlbumsDataState.Failed({ error: event.error }),
-  )
-  .on(AlbumsDataState.Failed, AlbumsDataEvent.Retry, () => AlbumsDataState.Loading)
-  .on(AlbumsDataState.Ready, AlbumsDataEvent.LoadMore, ({ state }) =>
-    state.items.length < state.total
-      ? AlbumsDataState.LoadingMore({ items: state.items, total: state.total })
-      : state,
-  )
-  .on(AlbumsDataState.LoadingMore, AlbumsDataEvent.$LoadedMore, ({ state, event }) =>
-    AlbumsDataState.Ready({
-      items: appendUniqueAlbums(state.items, event.items),
-      total: event.total,
-    }),
-  )
-  .on(AlbumsDataState.LoadingMore, AlbumsDataEvent.$FailedMore, ({ state }) =>
-    AlbumsDataState.Ready({ items: state.items, total: state.total }),
-  )
-  .task(AlbumsDataState.Loading, () =>
-    fetchAlbumPage(0).pipe(
-      Effect.match({
-        onSuccess: ({ items, total }) => AlbumsDataEvent.$Loaded({ items, total }),
-        onFailure: (error) => AlbumsDataEvent.$Failed({ error }),
+const albumsDataMachine = (favorite: boolean) =>
+  Machine.make({
+    name: "albums-data",
+    state: AlbumsDataState,
+    event: AlbumsDataEvent,
+    initial: () => AlbumsDataState.Loading({ favorite }),
+  })
+    .reenter(AlbumsDataState.Loading, AlbumsDataEvent.Reload, ({ event }) =>
+      AlbumsDataState.Loading({ favorite: event.favorite }),
+    )
+    .onAny(AlbumsDataEvent.Reload, ({ event }) =>
+      AlbumsDataState.Loading({ favorite: event.favorite }),
+    )
+    .on(AlbumsDataState.Loading, AlbumsDataEvent.$Loaded, ({ state, event }) =>
+      AlbumsDataState.Ready({ favorite: state.favorite, items: event.items, total: event.total }),
+    )
+    .on(AlbumsDataState.Loading, AlbumsDataEvent.$Failed, ({ state, event }) =>
+      AlbumsDataState.Failed({ favorite: state.favorite, error: event.error }),
+    )
+    .on(AlbumsDataState.Failed, AlbumsDataEvent.Retry, ({ state }) =>
+      AlbumsDataState.Loading({ favorite: state.favorite }),
+    )
+    .on(AlbumsDataState.Ready, AlbumsDataEvent.LoadMore, ({ state }) =>
+      state.items.length < state.total ? AlbumsDataState.LoadingMore(state) : state,
+    )
+    .on(AlbumsDataState.LoadingMore, AlbumsDataEvent.$LoadedMore, ({ state, event }) =>
+      AlbumsDataState.Ready({
+        favorite: state.favorite,
+        items: appendUniqueAlbums(state.items, event.items),
+        total: event.total,
       }),
-    ),
-  )
-  .task(AlbumsDataState.LoadingMore, ({ state }) =>
-    fetchAlbumPage(state.items.length).pipe(
-      Effect.match({
-        onSuccess: ({ items, total }) => AlbumsDataEvent.$LoadedMore({ items, total }),
-        onFailure: () => AlbumsDataEvent.$FailedMore,
-      }),
-    ),
-  );
+    )
+    .on(AlbumsDataState.LoadingMore, AlbumsDataEvent.$FailedMore, ({ state }) =>
+      AlbumsDataState.Ready(state),
+    )
+    .task(AlbumsDataState.Loading, ({ state }) =>
+      fetchAlbumPage({ offset: 0, favorite: state.favorite }).pipe(
+        Effect.match({
+          onSuccess: ({ items, total }) => AlbumsDataEvent.$Loaded({ items, total }),
+          onFailure: (error) => AlbumsDataEvent.$Failed({ error }),
+        }),
+      ),
+    )
+    .task(AlbumsDataState.LoadingMore, ({ state }) =>
+      fetchAlbumPage({ offset: state.items.length, favorite: state.favorite }).pipe(
+        Effect.match({
+          onSuccess: ({ items, total }) => AlbumsDataEvent.$LoadedMore({ items, total }),
+          onFailure: () => AlbumsDataEvent.$FailedMore,
+        }),
+      ),
+    );
 
 const collator = new Intl.Collator(currentLocale(), { sensitivity: "base" });
 
@@ -184,11 +202,15 @@ const isEditableTarget = (target: EventTarget | null): boolean => {
 };
 
 export const AlbumsPage = component(
-  (props: { readonly q?: string | undefined; readonly sort?: string | undefined }) =>
+  (props: {
+    readonly q?: string | undefined;
+    readonly sort?: string | undefined;
+    readonly favorite?: string | undefined;
+  }) =>
     Effect.gen(function* () {
       const routerOpt = yield* Effect.serviceOption(Router);
       const run = yield* FiberSet.makeRuntime<Toasts>();
-      const data = yield* useMachine(albumsDataMachine);
+      const data = yield* useMachine(albumsDataMachine(props.favorite === "true"));
 
       const uiMachine = valueMachine({
         name: "albums-ui",
@@ -246,6 +268,7 @@ export const AlbumsPage = component(
         const s = data.state();
         return s._tag === "Ready" || s._tag === "LoadingMore" ? s.total : 0;
       });
+      const favorite = data.select((state) => state.favorite);
       const loadingMore = () => data.matches("LoadingMore");
 
       const visible = computed(() =>
@@ -256,7 +279,21 @@ export const AlbumsPage = component(
         }),
       );
 
-      const patchSearch = (nextFilter: string, nextSort: AlbumSort) => {
+      const patchSearch = (next: {
+        readonly filter?: string;
+        readonly sort?: AlbumSort;
+        readonly favorite?: boolean;
+      }) => {
+        const {
+          filter: nextFilter,
+          sort: nextSort,
+          favorite: nextFavorite,
+        } = {
+          filter: filter(),
+          sort: sort(),
+          favorite: favorite(),
+          ...next,
+        };
         if (Option.isNone(routerOpt)) return;
         const q = nextFilter.trim().length > 0 ? nextFilter : undefined;
         const sortParam = nextSort === "title" ? undefined : nextSort;
@@ -265,6 +302,7 @@ export const AlbumsPage = component(
             search: {
               ...(q !== undefined ? { q } : {}),
               ...(sortParam !== undefined ? { sort: sortParam } : {}),
+              ...(nextFavorite ? { favorite: "true" } : {}),
             },
             replace: true,
           }),
@@ -334,7 +372,7 @@ export const AlbumsPage = component(
           },
         }),
         Show({
-          when: () => albums().length > 0,
+          when: () => albums().length > 0 || favorite() || data.matches("Loading"),
           children: () =>
             h.div(
               { class: `inline-form catalogue-toolbar ${styles.toolbar}` },
@@ -347,7 +385,7 @@ export const AlbumsPage = component(
                 onInput: (event) => {
                   const nextFilter = event.currentTarget.value;
                   uiState.send.UpdatedFilter({ filter: nextFilter });
-                  patchSearch(nextFilter, sort());
+                  patchSearch({ filter: nextFilter });
                 },
               }),
               h.select(
@@ -358,13 +396,33 @@ export const AlbumsPage = component(
                   onChange: (event) => {
                     const nextSort = parseAlbumSort(event.currentTarget.value);
                     uiState.send.SelectedSort({ sort: nextSort });
-                    patchSearch(filter(), nextSort);
+                    patchSearch({ sort: nextSort });
                   },
                 },
                 h.option({ value: "title" }, t("albums.sort.title")),
                 h.option({ value: "artist" }, t("albums.sort.artist")),
                 h.option({ value: "yearDesc" }, t("albums.sort.yearDesc")),
                 h.option({ value: "tracksDesc" }, t("albums.sort.tracksDesc")),
+              ),
+              h.button(
+                {
+                  type: "button",
+                  class: [
+                    "btn",
+                    ui.btn,
+                    () =>
+                      favorite()
+                        ? `btn-primary ${ui.btnPrimary}`
+                        : `btn-secondary ${ui.btnSecondary}`,
+                  ],
+                  "aria-pressed": () => (favorite() ? "true" : "false"),
+                  onClick: () => {
+                    const nextFavorite = !favorite();
+                    data.send.Reload({ favorite: nextFavorite });
+                    patchSearch({ favorite: nextFavorite });
+                  },
+                },
+                t("annotation.favorites"),
               ),
             ),
         }),
@@ -381,10 +439,17 @@ export const AlbumsPage = component(
             fallback: Show({
               when: () => albums().length === 0,
               children: () =>
-                EmptyState({
-                  title: t("albums.empty.title"),
-                  text: t("albums.empty.text"),
-                  action: LinkButton({ href: discoverRoute.href(), label: t("albums.empty.cta") }),
+                Show({
+                  when: favorite,
+                  children: () => EmptyState({ text: t("albums.favoritesEmpty") }),
+                  fallback: EmptyState({
+                    title: t("albums.empty.title"),
+                    text: t("albums.empty.text"),
+                    action: LinkButton({
+                      href: discoverRoute.href(),
+                      label: t("albums.empty.cta"),
+                    }),
+                  }),
                 }),
               fallback: Show({
                 when: () => visible().length === 0,

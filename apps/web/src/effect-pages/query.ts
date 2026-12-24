@@ -99,6 +99,8 @@ const sortKeys: Readonly<Record<string, MessageKey>> = {
   "-releaseDate": "rules.sort.-releaseDate",
   durationMs: "rules.sort.durationMs",
   "-durationMs": "rules.sort.-durationMs",
+  rating: "rules.sort.rating",
+  "-rating": "rules.sort.-rating",
   playCount: "rules.sort.playCount",
   "-playCount": "rules.sort.-playCount",
 };
@@ -111,6 +113,7 @@ const sortLabel = (sort: string): string => {
 const examples = [
   { query: "genre:rap-fr", label: "rules.example.rap" },
   { query: "energie>=4", label: "rules.example.energy" },
+  { query: "rating>=4", label: "rules.example.loved" },
   { query: "special:untagged", label: "rules.example.untagged" },
   { query: "-genre:pop", label: "rules.example.noPop" },
   { query: "sort:-playCount", label: "rules.example.popular" },

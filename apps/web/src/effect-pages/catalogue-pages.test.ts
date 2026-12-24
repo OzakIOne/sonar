@@ -208,10 +208,64 @@ test("albums scene: album tiles render CoverArt, link and metadata", async () =>
   );
 });
 
+test("albums scene: the favorites filter reloads the list and explains an empty one", async () => {
+  const albums = vi.spyOn(api.library, "albums").mockImplementation((query) => {
+    const items = query?.favorite === true ? [] : [album];
+    return Promise.resolve({ items, total: items.length, limit: 60, offset: 0 });
+  });
+
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const scene = yield* Scene.make(AlbumsPage({}), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        const favorites = role("button", { name: "Favoris" });
+        yield* scene.expect(favorites).toHaveAttribute("aria-pressed", "false");
+        yield* scene.click(favorites);
+        expect(albums).toHaveBeenLastCalledWith(expect.objectContaining({ favorite: true }));
+        yield* scene.expect(favorites).toHaveAttribute("aria-pressed", "true");
+        yield* scene.expect(text(/Aucun album favori/)).toBeVisible;
+        yield* scene.click(favorites);
+        expect(scene.root.querySelectorAll(".album-tile")).toHaveLength(1);
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+});
+
+test("artists scene: a favorites link opens on the favorite artists", async () => {
+  const listed = vi.spyOn(api.library, "artists").mockResolvedValue({
+    items: [artistRow],
+    total: 1,
+    limit: 60,
+    offset: 0,
+  });
+
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const scene = yield* Scene.make(ArtistsPage({ favorite: "true" }), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        expect(listed).toHaveBeenCalledWith(expect.objectContaining({ favorite: true }));
+        yield* scene
+          .expect(role("button", { name: "Favoris" }))
+          .toHaveAttribute("aria-pressed", "true");
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+});
+
 test("album detail scene: renders header meta and album tag panel", async () => {
   vi.spyOn(api.tags, "list").mockResolvedValue(emptyTagList);
   vi.spyOn(api.tags, "forAlbum").mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 });
   vi.spyOn(api.library, "album").mockResolvedValue(albumDetail);
+  vi.spyOn(api.library, "annotation").mockResolvedValue({
+    targetType: "album",
+    targetId: "a1",
+    favorite: true,
+    rating: 4,
+  });
 
   await Effect.runPromise(
     Effect.scoped(
@@ -222,6 +276,10 @@ test("album detail scene: renders header meta and album tag panel", async () => 
         expect(scene.root.querySelectorAll(".tag-panel")).toHaveLength(1);
         yield* scene.expect(text("Tags de l'album")).toBeVisible;
         yield* scene.expect(text("QB9 · 2020 · 1 piste · 3 min")).toBeVisible;
+        yield* scene
+          .expect(role("button", { name: "Favori" }))
+          .toHaveAttribute("aria-pressed", "true");
+        yield* scene.expect(role("combobox", { name: "Ta note" })).toHaveValue("4");
       }),
     ).pipe(Effect.provide(TestClock.layer())),
   );

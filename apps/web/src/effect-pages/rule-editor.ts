@@ -36,6 +36,7 @@ const modes: ReadonlyArray<PlaylistMode> = ["manual", "auto", "hybrid"];
 const examples = [
   { query: "genre:rap-fr", label: "rules.example.rap" },
   { query: "energie>=4", label: "rules.example.energy" },
+  { query: "rating>=4", label: "rules.example.loved" },
   { query: "contexte:soirée -version:live", label: "rules.example.party" },
   { query: "sort:-playCount", label: "rules.example.popular" },
 ] as const;

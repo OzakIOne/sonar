@@ -29,6 +29,7 @@ import { audibleRoomOf, roomPlayback } from "../lib/room-playback.ts";
 import { hasInteractiveFocus, hasOpenDialog } from "../lib/shortcuts.ts";
 import { makeState } from "../lib/state.ts";
 import { Toasts } from "../lib/toast.ts";
+import { AnnotationControls } from "./annotation-controls.ts";
 import { FavoriteButton, TrackFavoriteQuery } from "./favorite-button.ts";
 import { HandoffPanel, HandoffPrompt } from "./handoff-panel.ts";
 import { LyricsPanel } from "./lyrics-panel.ts";
@@ -145,20 +146,23 @@ const PlayerFavorite = component(
         userId: props.userId,
         trackId: props.trackId,
       }));
-      return () => {
-        const current = result();
-        if (!AsyncResult.isSuccess(current)) return null;
-        const state = props.favoriteState();
-        const key = favoriteKey(props.userId, props.trackId);
-        const optimistic = state.optimistic.find((entry) => entry.key === key)?.favorite;
-        return FavoriteButton({
-          trackId: props.trackId,
-          favorited: optimistic ?? current.value,
-          saving: state.saving.includes(key),
-          optimistic,
-          onToggle: props.onToggle,
-        });
-      };
+      const key = favoriteKey(props.userId, props.trackId);
+      return Show({
+        when: () => AsyncResult.isSuccess(result()),
+        children: () =>
+          FavoriteButton({
+            favorite: () => {
+              const optimistic = props
+                .favoriteState()
+                .optimistic.find((entry) => entry.key === key);
+              if (optimistic !== undefined) return optimistic.favorite;
+              const current = result();
+              return AsyncResult.isSuccess(current) && current.value;
+            },
+            saving: () => props.favoriteState().saving.includes(key),
+            onToggle: props.onToggle,
+          }),
+      });
     }),
 );
 
@@ -232,6 +236,16 @@ export const PlayerBar = component((props: PlayerBarProps) =>
         trackId: active.trackId,
         favoriteState: favoriteSnapshot,
         onToggle: (favorite) => toggleFavorite({ userId, trackId: active.trackId, favorite }),
+      });
+    };
+
+    const ratingFor = (active: { readonly trackId: string }) => {
+      const userId = props.userIdAccessor !== undefined ? props.userIdAccessor() : props.userId;
+      if (userId === undefined) return null;
+      return AnnotationControls({
+        targetType: "track",
+        targetId: active.trackId,
+        withFavorite: false,
       });
     };
 
@@ -463,7 +477,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
           return NowPlaying({
             active,
             roomId,
-            actions: [favoriteFor(active), AddToPlaylistButton(context)],
+            actions: [favoriteFor(active), ratingFor(active), AddToPlaylistButton(context)],
           });
         },
         h.div(
@@ -517,7 +531,11 @@ export const PlayerBar = component((props: PlayerBarProps) =>
             const active = track();
             return active === null
               ? null
-              : NowPlayingSheet({ context, active, favorite: favoriteFor(active) });
+              : NowPlayingSheet({
+                  context,
+                  active,
+                  annotations: [favoriteFor(active), ratingFor(active)],
+                });
           },
         }),
         Show({

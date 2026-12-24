@@ -93,6 +93,12 @@ const overview = (input: { readonly followed: boolean; readonly topTracks: boole
 const stubTagEditorApis = () => {
   vi.spyOn(api.tags, "list").mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 });
   vi.spyOn(api.tags, "forArtist").mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 });
+  vi.spyOn(api.library, "annotation").mockResolvedValue({
+    targetType: "artist",
+    targetId: "ar1",
+    favorite: false,
+    rating: null,
+  });
 };
 
 test("artist detail: header stats, most played, grouped discography and related artists", async () => {

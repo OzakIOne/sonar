@@ -146,6 +146,7 @@ const styles = {
   }),
   tools: css.class({
     display: "flex",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "center",
     gap: "4",
@@ -155,7 +156,7 @@ const styles = {
 export const NowPlayingSheet = <Requirement>(input: {
   readonly context: PlayerBarContext;
   readonly active: NowPlayingTrack;
-  readonly favorite: View<string, never, Requirement> | null;
+  readonly annotations: ReadonlyArray<View<string, never, Requirement> | null>;
 }) => {
   const context = input.context;
   const active = input.active;
@@ -237,7 +238,7 @@ export const NowPlayingSheet = <Requirement>(input: {
         Transport(context),
         h.div(
           { class: `player-sheet-tools ${styles.tools}` },
-          input.favorite,
+          ...input.annotations,
           AddToPlaylistButton(context),
           RateMenu(context),
           h.button(

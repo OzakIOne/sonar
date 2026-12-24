@@ -10,6 +10,7 @@ export {
   Album,
   AlbumDetail,
   AlbumList,
+  Annotation,
   Artist,
   ArtistFollow,
   ArtistFollowItem,

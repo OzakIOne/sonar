@@ -96,6 +96,7 @@ const STATIC_COMPLETIONS: ReadonlyArray<RuleSuggestion> = [
   },
   { id: "f:tag", label: "tag:", detail: "Facet", insert: "tag:", kind: "facet" },
   { id: "f:energie", label: "energie>=4", detail: "Scalar", insert: "energie>=4", kind: "facet" },
+  { id: "f:rating", label: "rating>=4", detail: "Scalar", insert: "rating>=4", kind: "facet" },
   { id: "f:bpm", label: "bpm>=120", detail: "Scalar", insert: "bpm>=120", kind: "facet" },
   {
     id: "f:sort",

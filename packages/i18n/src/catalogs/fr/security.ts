@@ -53,6 +53,7 @@ export const securityCatalog = defineFrench({
   "settings.security.alertsLabel": "Alertes de sécurité",
   "settings.security.alertExpiring": "Le jeton « {name} » expire le {date}.",
   "settings.security.alertsDismiss": "Compris",
+  "settings.security.dismissFailed": "Alertes non marquées comme vues. Réessaie.",
   "settings.serverKey.title": "Clé du serveur",
   "settings.serverKey.hint":
     "La clé du serveur laisse les scripts utiliser Sonar sans compte. Tu peux limiter ce qu'elle permet ou la couper.",

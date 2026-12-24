@@ -399,3 +399,24 @@ test("refreshes the security log and alerts after creating and revoking a token"
     ).pipe(Effect.provide(TestClock.layer())),
   );
 });
+
+test("an empty name is refused on the name field, even with networks filled in", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        vi.spyOn(api.apiTokens, "list").mockResolvedValue({ items: [] });
+        const create = vi.spyOn(api.apiTokens, "create");
+        const scene = yield* Scene.make(SettingsApiTokens(), {
+          layers: [QueryClient.layer, Toasts.layer],
+        });
+        yield* scene.type(label(t("settings.apiTokens.networks")), "10.0.0.0/8");
+        yield* scene.click(role("button", { name: t("settings.apiTokens.create") }));
+        yield* scene.expect(text(t("settings.apiTokens.error.name"))).toBeVisible;
+        yield* scene
+          .expect(label(t("settings.apiTokens.name")))
+          .toHaveAttribute("aria-invalid", "true");
+        expect(create).not.toHaveBeenCalled();
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+});

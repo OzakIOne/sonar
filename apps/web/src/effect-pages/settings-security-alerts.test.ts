@@ -3,6 +3,7 @@ import { SonarApiError } from "@sonar/api-client";
 import { createTranslator } from "@sonar/i18n";
 import { Effect } from "effect";
 import { TestClock } from "effect/testing";
+import { h } from "sigil/dom";
 import { QueryClient } from "sigil/query";
 import { Scene, role, text } from "sigil/test";
 import { afterEach, expect, test, vi } from "vitest";
@@ -10,6 +11,7 @@ import { api } from "../lib/client.ts";
 import { Toasts } from "../lib/toast.ts";
 import type { ApiToken, SecurityEvent } from "./schemas.ts";
 import { SettingsSecurityBanner } from "./settings-security-alerts.ts";
+import { ToastRegion } from "./toast-region.ts";
 
 const t = createTranslator("fr");
 
@@ -124,6 +126,28 @@ test("keeps load errors silent", async () => {
         yield* scene.expect(text(t("settings.security.alertsLabel"))).toBeAbsent;
         yield* scene.expect(role("alert")).toBeAbsent;
         expect(scene.root.querySelector('[role="status"]')?.textContent).toBe("");
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+});
+
+test("a failed mark keeps the alert, reads it again and says so", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const alerts = vi
+          .spyOn(api.security, "alerts")
+          .mockResolvedValue({ events: [makeEvent({})], expiringTokens: [] });
+        vi.spyOn(api.security, "markSeen").mockRejectedValue(
+          new SonarApiError({ status: 500, code: "internal", detail: "boom", problem: null }),
+        );
+        const scene = yield* Scene.make(h.div(SettingsSecurityBanner(), ToastRegion()), {
+          layers: [QueryClient.layer, Toasts.layer],
+        });
+        yield* scene.click(role("button", { name: t("settings.security.alertsDismiss") }));
+        yield* scene.expect(text(t("settings.security.dismissFailed"))).toBeVisible;
+        yield* scene.expect(text(/Jeton « Sauvegarde » créé/u)).toBeVisible;
+        expect(alerts).toHaveBeenCalledTimes(2);
       }),
     ).pipe(Effect.provide(TestClock.layer())),
   );

@@ -51,6 +51,7 @@ export const securityCatalog: Translation<typeof French> = {
   "settings.security.alertsLabel": "Security alerts",
   "settings.security.alertExpiring": "Token “{name}” expires on {date}.",
   "settings.security.alertsDismiss": "Got it",
+  "settings.security.dismissFailed": "Could not mark the alerts as seen. Try again.",
   "settings.serverKey.title": "Server key",
   "settings.serverKey.hint":
     "The server key lets scripts use Sonar without an account. You can limit what it allows or turn it off.",

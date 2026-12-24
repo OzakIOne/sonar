@@ -316,6 +316,7 @@ export const SettingsApiTokens = component(() =>
               type: "password",
               id: passwordId,
               autocomplete: "current-password",
+              maxlength: 256,
               required: true,
               "aria-invalid": () => (passwordError() === null ? undefined : "true"),
               "aria-describedby": () => (passwordError() === null ? undefined : passwordErrorId),

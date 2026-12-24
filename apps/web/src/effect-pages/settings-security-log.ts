@@ -1,15 +1,15 @@
 import { Effect, Schema } from "effect";
+import { Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
 import { Event, Machine, State, useMachine } from "sigil/machine";
 import { For, Show, component } from "sigil/render";
-import { computed, fromStream, watch } from "sigil/signal";
+import { computed } from "sigil/signal";
 import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { LoadError, SkeletonRows, ui } from "./page-kit.ts";
-import { decodeInto, fetchFailure } from "./queries.ts";
+import { decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
 import { SecurityEvent, SecurityEventList } from "./schemas.ts";
 import { securityEventSentence } from "./settings-security-format.ts";
-import { securityRefresh } from "./settings-security-refresh.ts";
 import { t } from "../lib/locale.ts";
 
 const titleId = "security-log-title";
@@ -157,14 +157,12 @@ const makeLogMachine = () =>
 export const SettingsSecurityLog = component(() =>
   Effect.gen(function* () {
     const machine = yield* useMachine(makeLogMachine());
-    const generation = yield* fromStream(securityRefresh.changes, securityRefresh.current());
-    let lastGeneration = generation();
-    watch(() => {
-      const next = generation();
-      if (next === lastGeneration) return;
-      lastGeneration = next;
-      machine.send.Refresh();
-    });
+    const reactivity = yield* Reactivity.Reactivity;
+    const stopRefresh = reactivity.registerUnsafe(
+      [sonarKeys("auth"), sonarKeys("federation")],
+      () => machine.send.Refresh(),
+    );
+    yield* Effect.addFinalizer(() => Effect.sync(stopRefresh));
 
     const events = computed(() => {
       const state = machine.state();

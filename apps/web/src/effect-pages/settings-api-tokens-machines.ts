@@ -5,7 +5,6 @@ import { api } from "../lib/client.ts";
 import { showToast } from "../lib/toast.ts";
 import { decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
 import { ApiTokenCreated, ApiTokenScope } from "./schemas.ts";
-import { securityRefresh } from "./settings-security-refresh.ts";
 import { t } from "../lib/locale.ts";
 
 const TokenLifetime = Schema.Literals(["30", "90", "365", "never"]);
@@ -111,6 +110,13 @@ export const apiTokenFormMachine = Machine.make({
     FormState.Idle({ ...state, createdToken: null }),
   )
   .on(FormState.Idle, FormEvent.Submit, ({ state }) => {
+    if (state.name.trim().length === 0) {
+      return FormState.Idle({
+        ...state,
+        password: Redacted.make(""),
+        error: { field: "name", code: "invalid_body", status: 0 },
+      });
+    }
     if (state.scope === "full" && Redacted.value(state.password).length === 0) {
       return FormState.Idle({
         ...state,
@@ -149,7 +155,6 @@ export const apiTokenFormMachine = Machine.make({
           }),
         ).pipe(Effect.flatMap(decodeInto(ApiTokenCreated)));
         yield* reactivity.invalidate([sonarKeys("auth")]);
-        securityRefresh.bump();
         yield* showToast({ message: t("settings.apiTokens.created"), tone: "success" });
         return Redacted.make(created.token);
       }),
@@ -230,7 +235,6 @@ export const apiTokenRevokeMachine = Machine.make({
         const reactivity = yield* Reactivity.Reactivity;
         yield* fetchFailure(() => api.apiTokens.revoke(state.tokenId));
         yield* reactivity.invalidate([sonarKeys("auth")]);
-        securityRefresh.bump();
         yield* showToast({ message: t("settings.apiTokens.revoked"), tone: "success" });
       }).pipe(
         Effect.tapError(() =>

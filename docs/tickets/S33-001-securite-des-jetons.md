@@ -1,6 +1,6 @@
 # S33-001. Durcir les jetons d'API
 
-Statut : en cours. Décision : [ADR-0037](../adr/0037-durcir-les-jetons.md). Règles : [S33](../spec/features/S33-securite-des-jetons.md).
+Statut : fait ; relu par deux agents qui n'ont pas écrit le code, leurs défauts sont corrigés. Revue des permissions faite par l'agent. Décision : [ADR-0037](../adr/0037-durcir-les-jetons.md). Règles : [S33](../spec/features/S33-securite-des-jetons.md).
 
 ## Objectif
 

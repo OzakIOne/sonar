@@ -14,7 +14,6 @@ import { LoadError, SkeletonRows, ui } from "./page-kit.ts";
 import { decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
 import { ServerKey, ServerKeyAccess } from "./schemas.ts";
 import { accessText } from "./settings-security-format.ts";
-import { securityRefresh } from "./settings-security-refresh.ts";
 import { t } from "../lib/locale.ts";
 
 type ServerKeyAccessValue = typeof ServerKeyAccess.Type;
@@ -92,7 +91,6 @@ const serverKeyMachine = Machine.make({
           Effect.flatMap(decodeInto(ServerKey)),
         );
         yield* reactivity.invalidate([sonarKeys("auth")]);
-        securityRefresh.bump();
         yield* showToast({ message: t("settings.serverKey.saved"), tone: "success" });
       }).pipe(
         Effect.tapError(() =>

@@ -8,6 +8,7 @@ import { computed } from "sigil/signal";
 import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { session } from "../lib/session.ts";
+import { showToast } from "../lib/toast.ts";
 import { ui } from "./page-kit.ts";
 import { decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
 import { SecurityAlerts } from "./schemas.ts";
@@ -98,9 +99,12 @@ const alertsMachine = Machine.make({
           chunksOf(state.ids, 50),
           (chunk) => fetchFailure(() => api.security.markSeen(chunk)),
           { discard: true },
-        );
-        yield* reactivity.invalidate([sonarKeys("auth")]);
-      }),
+        ).pipe(Effect.ensuring(reactivity.invalidate([sonarKeys("auth")])));
+      }).pipe(
+        Effect.tapError(() =>
+          showToast({ message: t("settings.security.dismissFailed"), tone: "danger" }),
+        ),
+      ),
     {
       onSuccess: () => AlertsEvent.$Marked,
       onFailure: () => AlertsEvent.$Failed,

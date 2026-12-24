@@ -1,7 +1,7 @@
 services:
   server:
     build: .
-    image: sonar-server:dev
+    image: sonar-server:${SONAR_VERSION:-1.0.0}
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -10,7 +10,7 @@ services:
       SONAR_VERSION: ${SONAR_VERSION:-1.0.0}
       SONAR_TRANSCODE_CACHE_BYTES: ${SONAR_TRANSCODE_CACHE_BYTES:-2147483648}
       SONAR_LOG_FORMAT: ${SONAR_LOG_FORMAT:-pretty}
-      SONAR_OTLP_ENDPOINT: ${SONAR_OTLP_ENDPOINT:-http://otlp:4318}
+      SONAR_OTLP_ENDPOINT: ${SONAR_OTLP_ENDPOINT:-}
       SONAR_API_TOKEN: ${SONAR_API_TOKEN:-}
       SONAR_TRUSTED_PROXIES: ${SONAR_CADDY_ADDRESS:-172.31.240.2},${SONAR_NETWORK_GATEWAY:-172.31.240.1}
       SONAR_PUBLIC_URL: ${SONAR_PUBLIC_URL:-}
@@ -44,6 +44,8 @@ services:
 
   otlp:
     image: grafana/otel-lgtm:0.41.2
+    profiles:
+      - observability
     restart: unless-stopped
     ports:
       - "127.0.0.1:3001:3000"
@@ -56,7 +58,7 @@ services:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
-    image: sonar-web:dev
+    image: sonar-web:${SONAR_VERSION:-1.0.0}
     restart: unless-stopped
     read_only: true
     tmpfs:

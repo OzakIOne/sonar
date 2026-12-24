@@ -8,7 +8,7 @@
 	@documents {
 		method GET HEAD
 		header Accept *text/html*
-		not path /assets/* /api/* /sonar-api/* /download/* /health /version /openapi.json /sw.js /manifest.webmanifest /icon.svg /favicon.ico
+		not path /assets/* /api/* /sonar-api/* /download/* /health /version /openapi.json /sw.js /manifest.webmanifest /icon.svg /icon-180.png /icon-192.png /icon-512.png /favicon.ico
 	}
 	handle @documents {
 		try_files {path} /index.html

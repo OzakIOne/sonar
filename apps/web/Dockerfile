@@ -2,7 +2,7 @@
 
 FROM node:24-bookworm-slim AS build
 
-RUN npm install -g pnpm@12.26.0
+RUN npm install -g pnpm@12.30.1
 
 WORKDIR /app
 

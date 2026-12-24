@@ -108,7 +108,7 @@ Voir le [relevé de vérification](docs/verification.md) pour les résultats loc
 - Providers distants (Qobuz, Deezer, YouTube) : interface prête, implémentations **non branchées** faute de credentials, qui répondent `503 provider_unavailable`. La file d'acquisition ne branche que `local` (manifeste de développement) et `lidarr` quand il est configuré.
 - Import YouTube Music : format JSON documenté uniquement ; l'API `ytmusicapi` n'est pas branchée, les envois `headers` répondent `422 import_requires_export`.
 - Pas d'importeur inverse pour l'export JSON (sortie seulement).
-- Pas de mode clair, pas de CarPlay natif ; ces choix sont des ADR, pas des oublis.
+- Pas de CarPlay ni d'application mobile native dédiée (PWA + clients Subsonic tiers) ; ces choix sont des ADR, pas des oublis.
 - Le fork Navidrome en Go est abandonné et supprimé ([ADR-0025](docs/adr/0025-cloture-arene-backend-effect.md)) : `apps/server-effect` est l'unique backend, et la conformité le vérifie.
 
 ## Arborescence

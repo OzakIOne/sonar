@@ -33,7 +33,7 @@ Point de reprise pour une session humaine ou un agent. Le produit est **utilisab
 - Retirer un pin supprime toutes les lignes de cette piste dans la playlist.
 - 5 onglets mobiles ; le reste via Réglages → Navigation.
 - Pas d'importeur inverse pour l'export JSON.
-- Pas de gapless, pas de mode clair, pas de natif/CarPlay (ADR-0011).
+- Pas d'application native / CarPlay (ADR-0011). Le mode clair et la lecture enchaînée / fondu (`S9-002`) sont livrés.
 
 ## Reprendre en 5 minutes
 

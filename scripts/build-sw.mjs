@@ -17,7 +17,7 @@ const walk = async (dir) => {
 
 const allFiles = (await walk(root))
   .map((path) => relative(root, path))
-  .filter((path) => path !== "sw.js" && path !== "mobile-preview.html")
+  .filter((path) => path !== "sw.js")
   .sort();
 
 const manifest = allFiles.map((path) => `/${path}`);

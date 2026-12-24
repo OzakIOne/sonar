@@ -92,3 +92,12 @@ describe("Dockerfiles copy every pnpm patch their frozen install applies", () =>
     expect(missing).toEqual([]);
   });
 });
+
+describe("Dockerfiles pin the same pnpm version as package.json", () => {
+  const packageManager = /"packageManager"\s*:\s*"([^"]+)"/u.exec(read("package.json"))?.[1] ?? "";
+
+  test.each(dockerfiles)("%s", (dockerfile) => {
+    expect(packageManager).toMatch(/^pnpm@\d+\.\d+\.\d+$/u);
+    expect(read(dockerfile)).toContain(`npm install -g ${packageManager}`);
+  });
+});

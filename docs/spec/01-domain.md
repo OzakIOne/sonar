@@ -215,7 +215,7 @@ si mode = hybrid :
 - Recherche distante : `GET /discover/search?q=&providers=qobuz,deezer,youtube&limit=`. Chaque résultat : `{provider, providerId, title, artist, album, durationMs, isrc, year, coverUrl, qualityHint}`.
 - Demande : `POST /acquisition/requests` `{provider, providerId, query?}` → 202 `{requestId, jobId}`.
 - Machine à états : `queued → resolving → downloading → importing → done`, échec terminal `failed` avec `errorCode` (`provider_unavailable, not_found, quality_rejected, duplicate, import_failed, canceled`). `canceled` possible depuis `queued|resolving|downloading`.
-- Import : fichier → inbox → hardlink vers l'arbre géré → métadonnées → tags `import` → `trackId`. Dossier de bibliothèque : lu sur place, jamais écrit. Doublon (ISRC, MBID, hash audio) : `errorCode=duplicate`, `trackId` existant, 200 au lieu de 202.
+- Import : fichier → inbox → hardlink vers l'arbre géré → métadonnées → tags `import` → `trackId`. Dossier de bibliothèque : lu sur place, jamais écrit. Doublon : ISRC, MBID ou hash audio (§13, 7).
 - Pas d'acquisition automatique : aucun job sans `POST` explicite.
 - Le serveur ne journalise jamais le contenu des fichiers ; uniquement provider/id/statut.
 
@@ -259,7 +259,7 @@ Ces précisions viennent de la rédaction du contrat. Elles le rendent cohérent
 | 4 | `POST /library/scan` accepte `{paths?, full?}` et `?wait=true` : 200 avec le Job terminal, 202 sinon. |
 | 5 | `GET /search` renvoie une liste par type (pistes, albums, artistes, playlists) ; `limit`/`offset` s'appliquent par type. |
 | 6 | `kind` de pochette ∈ `album, artist, playlist`. Image par défaut ; `Cover` JSON si `Accept: application/json`. |
-| 7 | Doublon d'acquisition : 200 `{trackId, errorCode: "duplicate"}`. Demande acceptée : 202 `{requestId, jobId}`. |
+| 7 | Doublon d'acquisition : 200 `{trackId, errorCode: "duplicate"}`. Demande acceptée, ou déjà en cours : 202 `{requestId, jobId}`. Redémarrage : `failed`, `interrupted`. |
 | 8 | Playlist auto/hybride exige `rule` ; pins et exclusions refusés en mode manuel (422 `invalid_playlist_mode`) ; pin + exclusion sur la même piste = 409 `conflicting_item`. `freeze` vide `rule` ; geler une playlist déjà manuelle est idempotent (200). |
 | 9 | `PlaylistResolveResult` = `{playlistId, mode, items, itemCount, durationMs}`. |
 | 10 | `POST /query` renvoie la requête normalisée, le tri effectif et les filtres `special` reconnus. `limit:` va de 1 à 500, défaut 200. |

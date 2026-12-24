@@ -104,13 +104,25 @@ export const createRequestRoute = HttpRouter.add(
         }
       }
 
+      const background = yield* BackgroundRuntime;
       const outcome = yield* createAcquisitionRequest({
         userId: session.user.id,
         provider: body.provider,
         providerId: body.providerId,
         query: body.query ?? null,
         config,
-      });
+      }).pipe(
+        Effect.tap((created) =>
+          created.kind === "accepted"
+            ? background.spawn(
+                runAcquisition({ ...created.body, config }).pipe(
+                  Effect.withSpan("acquisition.run"),
+                ),
+              )
+            : Effect.void,
+        ),
+        Effect.uninterruptible,
+      );
 
       if (idempotencyKey !== null) {
         yield* acquisitions.putIdempotency({
@@ -122,13 +134,6 @@ export const createRequestRoute = HttpRouter.add(
         });
       }
 
-      if (outcome.kind === "accepted") {
-        const { requestId, jobId } = outcome;
-        const background = yield* BackgroundRuntime;
-        yield* background.spawn(
-          runAcquisition({ requestId, jobId, config }).pipe(Effect.withSpan("acquisition.run")),
-        );
-      }
       return yield* HttpServerResponse.json(outcome.body, { status: outcome.status });
     }),
   ),

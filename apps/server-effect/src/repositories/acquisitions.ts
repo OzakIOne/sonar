@@ -88,6 +88,21 @@ export const insertRequest = (input: {
     return id;
   });
 
+export const findActiveRequest = Effect.fn("Acquisitions.findActiveRequest")(function* (input: {
+  readonly provider: AcquisitionProvider;
+  readonly providerId: string;
+}) {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql<{ requestId: string; jobId: string }>`
+    SELECT r.id AS "requestId", j.id AS "jobId"
+    FROM acquisition_requests r JOIN jobs j ON j.id = r.job_id
+    WHERE r.provider = ${input.provider} AND r.provider_id = ${input.providerId}
+      AND r.status NOT IN ('done', 'failed', 'canceled')
+      AND j.state IN ('queued', 'running')
+    ORDER BY r.created_at, r.id LIMIT 1`;
+  return Option.fromUndefinedOr(rows[0]);
+});
+
 export const transitionRequest = (
   id: string,
   input: {
@@ -236,6 +251,8 @@ export const getJobId = (requestId: string) =>
 
 const decodeStoredBody = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json));
 
+const IDEMPOTENCY_SECONDS = 24 * 60 * 60;
+
 export const getIdempotency = (endpoint: string, key: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -246,7 +263,8 @@ export const getIdempotency = (endpoint: string, key: string) =>
       created_at: string;
     }>`
       SELECT response_body, status, request_hash, created_at FROM idempotency_keys
-      WHERE endpoint = ${endpoint} AND key = ${key}`;
+      WHERE endpoint = ${endpoint} AND key = ${key}
+        AND unixepoch(created_at) > unixepoch('now') - ${IDEMPOTENCY_SECONDS}`;
     return Option.map(Option.fromUndefinedOr(rows[0]), (row) => ({
       status: row.status,
       body: decodeStoredBody(row.response_body),
@@ -269,7 +287,7 @@ export const putIdempotency = <Body>(input: {
       VALUES (${input.endpoint}, ${input.key}, ${input.requestHash}, ${JSON.stringify(input.body)}, ${input.status}, ${nowIso()})`;
   });
 
-export const insertMediaCache = (input: {
+export const claimMediaCache = (input: {
   readonly id: string;
   readonly provider: string;
   readonly providerId: string;
@@ -278,9 +296,12 @@ export const insertMediaCache = (input: {
 }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    yield* sql`
-      INSERT OR REPLACE INTO media_cache (id, provider, provider_id, path, size_bytes, last_accessed_at, expires_at)
-      VALUES (${input.id}, ${input.provider}, ${input.providerId}, ${input.path}, ${input.sizeBytes}, ${nowIso()}, NULL)`;
+    const rows = yield* sql<{ id: string; path: string; size_bytes: number }>`
+      INSERT INTO media_cache (id, provider, provider_id, path, size_bytes, last_accessed_at, expires_at)
+      VALUES (${input.id}, ${input.provider}, ${input.providerId}, ${input.path}, ${input.sizeBytes}, ${nowIso()}, NULL)
+      ON CONFLICT (provider, provider_id) DO UPDATE SET last_accessed_at = excluded.last_accessed_at
+      RETURNING id, path, size_bytes`;
+    return rows[0] ?? { id: input.id, path: input.path, size_bytes: input.sizeBytes };
   });
 
 export const findMediaCache = (provider: string, providerId: string) =>

@@ -1,13 +1,16 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
+import { SqlClient } from "effect/sql";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { hashPassword } from "../auth/password.ts";
 import { databaseLayer } from "../db/database.ts";
 import { runMigrations } from "../db/migrate.ts";
+import { insertRequest, transitionRequest } from "../repositories/acquisitions.ts";
+import { recoverInterruptedJobs, startJob } from "../repositories/jobs.ts";
 import { insertUser } from "../repositories/users.ts";
 import { createWebHandler } from "./app.ts";
 import { jsonRequest as request, readJsonObject as readJson } from "./test-helpers.ts";
@@ -216,6 +219,100 @@ describe("acquisition", () => {
 
     const listed = await app.handle(request("GET", "/api/v1/acquisition/requests", auth()));
     expect((await readJson(listed))["total"]).toBe(1);
+  });
+
+  test("frees an idempotency key after 24 hours", async () => {
+    const ask = (providerId: string) =>
+      app.handle(
+        request("POST", "/api/v1/acquisition/requests", {
+          ...mutate(),
+          headers: { "idempotency-key": "aging-key" },
+          body: { provider: "local", providerId },
+        }),
+      );
+    const age = (hours: number) =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const createdAt = new Date(Date.now() - hours * 3_600_000).toISOString();
+          yield* sql`UPDATE idempotency_keys SET created_at = ${createdAt}`;
+        }).pipe(Effect.provide(databaseLayer({ filename: app.filename }))),
+      );
+    expect((await ask("local-2")).status).toBe(202);
+    await age(23);
+    expect((await ask("local-1")).status).toBe(409);
+    await age(25);
+    expect((await ask("local-1")).status).not.toBe(409);
+  });
+
+  test("answers the running request when the same item is asked twice at once", async () => {
+    const ask = () =>
+      app.handle(
+        request("POST", "/api/v1/acquisition/requests", {
+          ...mutate(),
+          body: { provider: "local", providerId: "local-1" },
+        }),
+      );
+    const [first, second] = await Promise.all([ask(), ask()]);
+    expect([first.status, second.status]).toEqual([202, 202]);
+    const firstBody = await readJson(first);
+    expect(await readJson(second)).toEqual(firstBody);
+
+    const listed = await app.handle(request("GET", "/api/v1/acquisition/requests", auth()));
+    expect((await readJson(listed))["total"]).toBe(1);
+    expect((await waitForRequest(app, String(firstBody["requestId"])))["status"]).toBe("done");
+  });
+
+  test("accepts an item again after a restart interrupted its request", async () => {
+    const interrupted = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const owners = yield* sql<{ id: string }>`SELECT id FROM users`;
+        const jobId = yield* startJob("acquire");
+        const requestId = yield* insertRequest({
+          userId: owners[0]?.id ?? "",
+          provider: "local",
+          providerId: "local-1",
+          query: null,
+          title: "Nuit Blanche",
+          artist: "QB9",
+          album: "Nuit Blanche",
+          jobId,
+        });
+        yield* transitionRequest(requestId, { status: "resolving" });
+        yield* recoverInterruptedJobs;
+        return requestId;
+      }).pipe(Effect.provide(databaseLayer({ filename: app.filename }))),
+    );
+    const left = await app.handle(
+      request("GET", `/api/v1/acquisition/requests/${interrupted}`, auth()),
+    );
+    expect(await readJson(left)).toMatchObject({ status: "failed", errorCode: "interrupted" });
+
+    const retried = await app.handle(
+      request("POST", "/api/v1/acquisition/requests", {
+        ...mutate(),
+        body: { provider: "local", providerId: "local-1" },
+      }),
+    );
+    expect(retried.status).toBe(202);
+    const requestId = String((await readJson(retried))["requestId"]);
+    expect(requestId).not.toBe(interrupted);
+    expect((await waitForRequest(app, requestId))["status"]).toBe("done");
+  });
+
+  test("keeps one cached copy when two listeners open the same remote track", async () => {
+    const listen = async () => {
+      const response = await app.handle(
+        request("GET", "/api/v1/stream/remote/local/local-1", auth()),
+      );
+      return { status: response.status, bytes: (await response.arrayBuffer()).byteLength };
+    };
+    const [first, second] = await Promise.all([listen(), listen()]);
+    expect(first.status).toBe(200);
+    expect(first.bytes).toBeGreaterThan(0);
+    expect(second).toEqual(first);
+    expect(await readdir(join(base, "cache", "media"))).toHaveLength(1);
   });
 
   test("streams from the ephemeral cache and clears it", async () => {

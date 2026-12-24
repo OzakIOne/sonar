@@ -1,4 +1,5 @@
-import { Clock, Effect, FileSystem, Schedule } from "effect";
+import { Clock, Effect, FileSystem, Option, Schedule } from "effect";
+import { SqlClient } from "effect/sql";
 import { basename, join } from "node:path";
 import type { ServerConfigShape } from "../auth/server-config.ts";
 import { HttpError, httpError } from "../http/problem.ts";
@@ -6,7 +7,7 @@ import { uuidv7 } from "../ids.ts";
 import { scanLibrary } from "../library/scan.ts";
 import * as acquisitions from "../repositories/acquisitions.ts";
 import { isTerminalAcquisitionStatus } from "./lifecycle.ts";
-import { finishJob } from "../repositories/library.ts";
+import { finishJob, startJob } from "../repositories/library.ts";
 import { effectiveLibraryPaths } from "../library/library-paths.ts";
 import {
   discoverWithLocalProvider,
@@ -106,121 +107,96 @@ export type RequestOutcome =
       readonly body: { readonly trackId: string; readonly errorCode: "duplicate" };
     }
   | {
-      readonly kind: "accepted";
+      readonly kind: "accepted" | "running";
       readonly status: 202;
       readonly body: { readonly requestId: string; readonly jobId: string };
-      readonly requestId: string;
-      readonly jobId: string;
     };
 
-export const createAcquisitionRequest = (input: {
+const requestedItem = Effect.fn("Acquisition.requestedItem")(function* (input: {
+  readonly provider: ProviderName;
+  readonly providerId: string;
+  readonly config: ServerConfigShape;
+}) {
+  if (input.provider === "lidarr") {
+    const album = yield* findAlbum({ config: input.config, foreignAlbumId: input.providerId });
+    return { title: album.title, artist: album.artist, album: album.title, durationMs: null };
+  }
+  if (input.provider !== "local") {
+    return yield* Effect.fail(
+      httpError({
+        status: 503,
+        code: "provider_unavailable",
+        detail: `${input.provider} is not configured`,
+      }),
+    );
+  }
+  if (input.config.acquisitionManifestPath.length === 0) {
+    return yield* Effect.fail(localUnavailable());
+  }
+  const entry = yield* localEntryById(input.providerId, input.config.acquisitionManifestPath);
+  return {
+    title: entry.title,
+    artist: entry.artist,
+    album: entry.album,
+    durationMs: entry.durationMs,
+  };
+});
+
+const findOwnedTrack = Effect.fn("Acquisition.findOwnedTrack")(function* (item: {
+  readonly title: string;
+  readonly artist: string;
+  readonly durationMs: number | null;
+}) {
+  if (item.durationMs !== null) {
+    return yield* acquisitions.findDuplicateTrack({
+      title: item.title,
+      artist: item.artist,
+      durationMs: item.durationMs,
+    });
+  }
+  const album = yield* acquisitions.findAlbumByTitleAndArtist(item);
+  if (Option.isNone(album)) return Option.none();
+  return yield* acquisitions.findFirstTrackOfAlbum(album.value.id);
+});
+
+export const createAcquisitionRequest = Effect.fn("Acquisition.createRequest")(function* (input: {
   readonly userId: string;
   readonly provider: ProviderName;
   readonly providerId: string;
   readonly query: string | null;
   readonly config: ServerConfigShape;
-}) =>
-  Effect.gen(function* () {
-    if (input.provider === "lidarr") {
-      const album = yield* findAlbum({
-        config: input.config,
-        foreignAlbumId: input.providerId,
-      });
-      const existing = yield* acquisitions.findAlbumByTitleAndArtist({
-        title: album.title,
-        artist: album.artist,
-      });
-      if (existing._tag === "Some") {
-        const track = yield* acquisitions.findFirstTrackOfAlbum(existing.value.id);
-        if (track._tag === "Some") {
-          return {
-            kind: "duplicate",
-            status: 200,
-            body: { trackId: track.value.id, errorCode: "duplicate" },
-          } satisfies RequestOutcome;
-        }
+}) {
+  const item = yield* requestedItem(input);
+  const sql = yield* SqlClient.SqlClient;
+  return yield* sql.withTransaction(
+    Effect.gen(function* () {
+      const owned = yield* findOwnedTrack(item);
+      if (Option.isSome(owned)) {
+        return {
+          kind: "duplicate",
+          status: 200,
+          body: { trackId: owned.value.id, errorCode: "duplicate" },
+        } satisfies RequestOutcome;
       }
-      const { startJob } = yield* Effect.tryPromise({
-        try: () => import("../repositories/jobs.ts"),
-        catch: () =>
-          httpError({
-            status: 500,
-            code: "internal_error",
-            detail: "Cannot load the job repository",
-          }),
-      });
+      const active = yield* acquisitions.findActiveRequest(input);
+      if (Option.isSome(active)) {
+        return { kind: "running", status: 202, body: active.value } satisfies RequestOutcome;
+      }
       const jobId = yield* startJob("acquire");
       const requestId = yield* acquisitions.insertRequest({
         userId: input.userId,
         provider: input.provider,
         providerId: input.providerId,
         query: input.query,
-        title: album.title,
-        artist: album.artist,
-        album: album.title,
+        title: item.title,
+        artist: item.artist,
+        album: item.album,
         jobId,
       });
-      return {
-        kind: "accepted",
-        status: 202,
-        body: { requestId, jobId },
-        requestId,
-        jobId,
-      } satisfies RequestOutcome;
-    }
-    if (input.provider !== "local") {
-      return yield* Effect.fail(
-        httpError({
-          status: 503,
-          code: "provider_unavailable",
-          detail: `${input.provider} is not configured`,
-        }),
-      );
-    }
-    if (input.config.acquisitionManifestPath.length === 0) {
-      return yield* Effect.fail(localUnavailable());
-    }
-    const entry = yield* localEntryById(input.providerId, input.config.acquisitionManifestPath);
-    const duplicate = yield* acquisitions.findDuplicateTrack({
-      title: entry.title,
-      artist: entry.artist,
-      durationMs: entry.durationMs,
-    });
-    if (duplicate._tag === "Some") {
-      return {
-        kind: "duplicate",
-        status: 200,
-        body: { trackId: duplicate.value.id, errorCode: "duplicate" },
-      } satisfies RequestOutcome;
-    }
-    const { startJob } = yield* Effect.tryPromise({
-      try: () => import("../repositories/jobs.ts"),
-      catch: () =>
-        httpError({
-          status: 500,
-          code: "internal_error",
-          detail: "Cannot load the job repository",
-        }),
-    });
-    const jobId = yield* startJob("acquire");
-    const requestId = yield* acquisitions.insertRequest({
-      userId: input.userId,
-      provider: input.provider,
-      providerId: input.providerId,
-      query: input.query,
-      title: entry.title,
-      artist: entry.artist,
-      album: entry.album,
-      jobId,
-    });
-    return {
-      kind: "accepted",
-      status: 202,
-      body: { requestId, jobId },
-      requestId,
-      jobId,
-    } satisfies RequestOutcome;
-  });
+      return { kind: "accepted", status: 202, body: { requestId, jobId } } satisfies RequestOutcome;
+    }),
+  );
+});
 
 const isCanceled = (requestId: string) =>
   Effect.gen(function* () {
@@ -514,13 +490,13 @@ export const ensureRemoteCache = (input: {
       );
     }
     const info = yield* fs.stat(target);
-    const id = uuidv7();
-    yield* acquisitions.insertMediaCache({
-      id,
+    const cached = yield* acquisitions.claimMediaCache({
+      id: uuidv7(),
       provider: input.provider,
       providerId: input.providerId,
       path: target,
       sizeBytes: Number(info.size),
     });
-    return { id, path: target, size_bytes: Number(info.size) };
+    if (cached.path !== target) yield* Effect.ignore(fs.remove(target));
+    return cached;
   });

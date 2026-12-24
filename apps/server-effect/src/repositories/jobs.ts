@@ -118,7 +118,12 @@ export const claimScanJob = Effect.gen(function* () {
 
 export const recoverInterruptedJobs = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+  const timestamp = nowIso();
   yield* sql`
-    UPDATE jobs SET state = 'failed', error_code = 'interrupted', finished_at = ${new Date().toISOString()}
+    UPDATE jobs SET state = 'failed', error_code = 'interrupted', finished_at = ${timestamp}
     WHERE state IN ('queued', 'running')`;
+  yield* sql`
+    UPDATE acquisition_requests SET status = 'failed', error_code = 'interrupted',
+      updated_at = ${timestamp}
+    WHERE status NOT IN ('done', 'failed', 'canceled')`;
 });

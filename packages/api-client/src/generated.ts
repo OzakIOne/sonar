@@ -1614,7 +1614,7 @@ export interface paths {
         put?: never;
         /**
          * Request the acquisition of a remote track.
-         * @description Explicit acquisition only. Answers 202 with `{requestId, jobId}`. When the track already exists (ISRC, MBID or audio hash) it answers 200 with `errorCode: duplicate` and the existing `trackId`, without creating a job. `Idempotency-Key` replays the same response for 24 h. Owner only.
+         * @description Explicit acquisition only. Answers 202 with `{requestId, jobId}`. When the track already exists (ISRC, MBID or audio hash) it answers 200 with `errorCode: duplicate` and the existing `trackId`, without creating a job. When the same provider item is already being acquired it answers 202 with the running request and job. `Idempotency-Key` replays the same response for 24 h. Owner only.
          */
         post: operations["createAcquisitionRequest"];
         delete?: never;

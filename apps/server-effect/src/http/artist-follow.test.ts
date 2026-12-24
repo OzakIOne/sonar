@@ -58,7 +58,12 @@ const send = (response: ServerResponse, status: number, body: unknown) => {
 
 const startLidarr = async (options?: { readonly artistPayload: unknown }) => {
   const calls: Array<LidarrCall> = [];
-  const artists = [
+  const artists: Array<{
+    readonly id: number;
+    readonly artistName: string;
+    readonly foreignArtistId: string;
+    readonly monitored?: boolean;
+  }> = [
     { id: 1, artistName: "Known", foreignArtistId: knownMbid },
     { id: 2, artistName: "Other", foreignArtistId: otherMbid },
     { id: 3, artistName: "Accented Band", foreignArtistId: "55555555-5555-4555-8555-555555555555" },
@@ -145,7 +150,13 @@ const startLidarr = async (options?: { readonly artistPayload: unknown }) => {
         return;
       }
       if (parsed.pathname === "/api/v1/artist" && request.method === "POST") {
-        artists.push({ id: 4, artistName: "Fresh", foreignArtistId: freshMbid });
+        const addOptions = asRecord(asRecord(body)["addOptions"]);
+        artists.push({
+          id: 4,
+          artistName: "Fresh",
+          foreignArtistId: freshMbid,
+          monitored: asRecord(body)["monitored"] === true && addOptions["monitor"] !== "none",
+        });
         send(response, 201, { id: 4 });
         return;
       }
@@ -172,6 +183,7 @@ const startLidarr = async (options?: { readonly artistPayload: unknown }) => {
   return {
     url: `http://127.0.0.1:${port}`,
     calls,
+    artists,
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
 };
@@ -290,8 +302,11 @@ describe("artist follows with Lidarr", () => {
       foreignArtistId: freshMbid,
       monitored: true,
       monitorNewItems: "none",
-      addOptions: { monitor: "none", searchForMissingAlbums: false },
+      addOptions: { monitor: "unknown", albumsToMonitor: [], searchForMissingAlbums: false },
     });
+    expect(lidarr.artists.find((artist) => artist.foreignArtistId === freshMbid)?.monitored).toBe(
+      true,
+    );
     const again = await follow(app, "owner", fresh);
     expect(again.body["followedAt"]).toBe(first.body["followedAt"]);
     expect(lidarr.calls.filter((call) => call.method === "POST")).toHaveLength(1);

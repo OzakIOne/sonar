@@ -397,7 +397,7 @@ const postArtist = (input: {
           foreignArtistId: input.foreignArtistId,
           artistName: input.artistName,
           ...placement,
-          addOptions: { monitor: "none", searchForMissingAlbums: false },
+          addOptions: { monitor: "unknown", albumsToMonitor: [], searchForMissingAlbums: false },
         }),
       },
     });

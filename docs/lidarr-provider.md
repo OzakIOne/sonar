@@ -34,7 +34,7 @@ environment:
 
 ## Artistes suivis
 
-Suivre un artiste ([P9](spec/features/P9-artist-follow.md)) passe par le même client : le propriétaire ajoute un artiste absent avec `monitored: true`, `monitorNewItems: "none"` et `addOptions.monitor: "none"`, sans recherche. Les nouvelles sorties viennent de `GET /api/v1/calendar?unmonitored=true&includeArtist=true`, filtrées sur les artistes suivis du compte. Lidarr absent ou injoignable : `503 provider_unavailable` sur `GET /api/v1/artist-follows/releases`, le suivi local reste enregistré.
+Suivre un artiste ([P9](spec/features/P9-artist-follow.md)) passe par le même client : le propriétaire ajoute un artiste absent avec `monitored: true`, `monitorNewItems: "none"` et `addOptions: { monitor: "unknown", albumsToMonitor: [] }`, sans recherche. `monitor: "none"` ferait passer Lidarr l'artiste à `monitored: false`. Les nouvelles sorties viennent de `GET /api/v1/calendar?unmonitored=true&includeArtist=true`, filtrées sur les artistes suivis du compte. Lidarr absent ou injoignable : `503 provider_unavailable` sur `GET /api/v1/artist-follows/releases`, le suivi local reste enregistré.
 
 ## Limites assumées
 

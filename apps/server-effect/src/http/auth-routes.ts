@@ -12,16 +12,18 @@ import {
 } from "../auth/service.ts";
 import { createMember, deleteMember, listAccounts, updateMember } from "../auth/members.ts";
 import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
+import {
+  credentialOwner,
+  requireFullRead,
+  requireFullWrite,
+  requireOwnerFullRead,
+  requireOwnerFullWrite,
+  type Access,
+} from "./access-guards.ts";
+import { requireUserSession, sessionToken } from "./guards.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
 import { limitParam, offsetParam } from "./params.ts";
-import {
-  requireOwner,
-  requireOwnerSession,
-  requireUser,
-  requireUserSession,
-  sessionToken,
-} from "./guards.ts";
 import { requestUrl } from "./request.ts";
 
 const SetupRequest = Schema.Struct({
@@ -98,6 +100,14 @@ const meResponse = (input: {
   user: input.user,
   csrfToken: deriveCsrfToken(input.config.secret, input.token),
 });
+
+const accessCsrfToken = (input: {
+  readonly access: Access;
+  readonly config: ServerConfigShape;
+}): string | null =>
+  input.access.credential.kind === "session"
+    ? deriveCsrfToken(input.config.secret, input.access.credential.token)
+    : null;
 
 export const statusRoute = HttpRouter.add(
   "GET",
@@ -189,9 +199,12 @@ export const meRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const { token } = yield* requireUser(request, config);
-      const user = yield* readMe(token);
-      return yield* HttpServerResponse.json(meResponse({ user, token, config }));
+      const access = yield* requireFullRead(request, config);
+      const user = yield* readMe(credentialOwner(access));
+      return yield* HttpServerResponse.json({
+        user,
+        csrfToken: accessCsrfToken({ access, config }),
+      });
     }),
   ),
 );
@@ -203,7 +216,7 @@ export const updateMeRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const token = (yield* requireUserSession(request, config)).token;
+      const access = yield* requireFullWrite(request, config);
       const payload = yield* request.json.pipe(
         Effect.mapError(() =>
           httpError({ status: 400, code: "invalid_body", detail: "Body must be valid JSON" }),
@@ -215,13 +228,16 @@ export const updateMeRoute = HttpRouter.add(
         ),
       );
       const user = yield* changeProfile({
-        token,
+        ...credentialOwner(access),
         ip: Option.getOrNull(request.remoteAddress),
         displayName: body.displayName,
         currentPassword: body.currentPassword,
         newPassword: body.newPassword,
       });
-      return yield* HttpServerResponse.json(meResponse({ user, token, config }));
+      return yield* HttpServerResponse.json({
+        user,
+        csrfToken: accessCsrfToken({ access, config }),
+      });
     }),
   ),
 );
@@ -233,7 +249,7 @@ export const listUsersRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireOwner(request, config);
+      yield* requireOwnerFullRead(request, config);
       const url = requestUrl(request);
       const limit = yield* limitParam(url.searchParams);
       const offset = yield* offsetParam(url.searchParams);
@@ -242,10 +258,10 @@ export const listUsersRoute = HttpRouter.add(
   ),
 );
 
-const ownerSessionRequest = Effect.gen(function* () {
+const ownerRequest = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const config = yield* ServerConfig;
-  yield* requireOwnerSession(request, config);
+  yield* requireOwnerFullWrite(request, config);
   return request;
 });
 
@@ -273,7 +289,7 @@ export const createUserRoute = HttpRouter.add(
   "/api/v1/users",
   respond(
     Effect.gen(function* () {
-      const request = yield* ownerSessionRequest;
+      const request = yield* ownerRequest;
       const body = yield* readBody(request, CreateUserRequest);
       const user = yield* createMember({
         username: body.username,
@@ -290,7 +306,7 @@ export const updateUserRoute = HttpRouter.add(
   "/api/v1/users/:userId",
   respond(
     Effect.gen(function* () {
-      const request = yield* ownerSessionRequest;
+      const request = yield* ownerRequest;
       const body = yield* readBody(request, UpdateUserRequest);
       const user = yield* updateMember({
         userId: (yield* userIdPath).userId,
@@ -307,7 +323,7 @@ export const deleteUserRoute = HttpRouter.add(
   "/api/v1/users/:userId",
   respond(
     Effect.gen(function* () {
-      yield* ownerSessionRequest;
+      yield* ownerRequest;
       yield* deleteMember((yield* userIdPath).userId);
       return HttpServerResponse.empty({ status: 204 });
     }),

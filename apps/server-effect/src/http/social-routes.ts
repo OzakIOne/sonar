@@ -12,8 +12,8 @@ import { SocialRooms } from "../social/rooms.ts";
 import { TasteBlends } from "../social/taste-blends.ts";
 import { limitParam, offsetParam } from "./params.ts";
 import { httpError, type HttpError } from "./problem.ts";
+import { requireFullRead, requireFullWrite } from "./access-guards.ts";
 import { respond } from "./respond.ts";
-import { requireUser, requireUserSession } from "./guards.ts";
 import { requestUrl } from "./request.ts";
 
 const SocialRecipient = Schema.Struct({
@@ -63,14 +63,14 @@ const privateRoute = <E, R>(effect: Effect.Effect<HttpServerResponse.HttpServerR
 const authenticated = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const config = yield* ServerConfig;
-  const session = yield* requireUser(request, config);
+  const session = yield* requireFullRead(request, config);
   return { request, userId: session.user.id };
 });
 
 const authenticatedMutation = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const config = yield* ServerConfig;
-  const session = yield* requireUserSession(request, config);
+  const session = yield* requireFullWrite(request, config);
   return { request, userId: session.user.id };
 });
 

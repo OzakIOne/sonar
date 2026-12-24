@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Sonar API
-  version: 1.7.0
+  version: 1.8.0
   summary: Frozen HTTP contract for the Sonar self-hosted music server.
   description: >
     Frozen contract for sonar, the self-hosted music application. Every
@@ -23,6 +23,8 @@ servers:
     description: Local or Tailscale-reachable server. The base URL is configurable, no operation assumes localhost.
 security:
   - sonarSession: []
+  - personalToken: [full]
+  - serverToken: []
 tags:
   - name: Auth
     description: Accounts, sessions, the current user and the user directory.
@@ -56,7 +58,7 @@ tags:
     description: Installed server plugins and their actions, run by the owner.
   - name: Social
     description: |
-      Private two-account rooms with a co-edited upcoming queue, and separate two-account taste consent. All operations require the existing authenticated session and all writes require CSRF. Neither feature grants any existing account, library, P4 or playback permissions. Every response is private and uses `Cache-Control: private, no-store`, including errors. A social ID is an identifier, not a credential. There is no public listing or endpoint to look up invitation recipients. Do not log recipient usernames or payloads containing queue entries, favorites or results.
+      Private two-account rooms with a co-edited upcoming queue, and separate two-account taste consent. All operations require an authenticated account and all writes require CSRF with a session cookie. Neither feature grants any existing account, library, P4 or playback permissions. Every response is private and uses `Cache-Control: private, no-store`, including errors. A social ID is an identifier, not a credential. There is no public listing or endpoint to look up invitation recipients. Do not log recipient usernames or payloads containing queue entries, favorites or results.
   - name: System
     description: Health, version and the served contract.
 paths:
@@ -149,6 +151,8 @@ paths:
     post:
       tags: [Auth]
       operationId: logout
+      security:
+        - sonarSession: []
       summary: Revoke the current session.
       description: Deletes the server-side session and clears the `sonar_session` cookie.
       parameters:
@@ -165,7 +169,7 @@ paths:
       tags: [Auth]
       operationId: getMe
       summary: Read the current user and CSRF token.
-      description: The returned `csrfToken` must be sent as `X-Sonar-CSRF` on every mutation made with the session cookie.
+      description: The returned `csrfToken` must be sent as `X-Sonar-CSRF` on every mutation made with the session cookie. It is null with a bearer token, which needs none.
       responses:
         "200":
           description: Current user and CSRF token.
@@ -181,7 +185,7 @@ paths:
       summary: Update the current user profile or password.
       description: Partial update. Changing the password requires `currentPassword`, whose failed checks share the login limit of the account and client address (429 with `Retry-After`). Every field is validated before anything is written. A password change keeps the calling session and, in the same transaction, deletes the account's other sessions, its playback players not bound to this session and its Subsonic password together with its `apiKey`. A stale `If-Unmodified-Since` answers 409 `stale_write`.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
         - $ref: "#/components/parameters/IfUnmodifiedSince"
       requestBody:
         required: true
@@ -227,12 +231,12 @@ paths:
       operationId: createUser
       summary: Create a member account.
       description: >
-        Owner only, cookie session and CSRF. Creates a `member` account with the
+        Owner only. Creates a `member` account with the
         same username and password rules as setup. `displayName` defaults to the
         username. A username already used by any account, compared without case,
         answers 409 `username_taken`. The new member starts without a session.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -258,7 +262,7 @@ paths:
       operationId: updateUser
       summary: Rename a member or reset its password.
       description: >
-        Owner only, cookie session and CSRF. Changes `displayName`, `password`
+        Owner only. Changes `displayName`, `password`
         or both. Resetting the password revokes every session of the member, the
         playback players attached to them and its Subsonic password, in the same
         transaction; the member must sign in again with the new password. The owner account is
@@ -267,7 +271,7 @@ paths:
         account answers 404 `user_not_found`.
       parameters:
         - $ref: "#/components/parameters/UserIdParam"
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -293,7 +297,7 @@ paths:
       operationId: deleteUser
       summary: Delete a member account and its private data.
       description: >
-        Owner only, cookie session and CSRF. Irreversible. In one transaction,
+        Owner only. Irreversible. In one transaction,
         deletes the member and every row it owns: sessions, playback players and
         offers, favorites, plays and their scrobble outbox, scrobbling settings
         and connections, Subsonic password, playlists with their items, saved views, share links,
@@ -306,7 +310,7 @@ paths:
         account answers 404 `user_not_found`.
       parameters:
         - $ref: "#/components/parameters/UserIdParam"
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "204":
           description: Member and its private data deleted.
@@ -323,6 +327,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Read aggregate library counters.
       description: Computed on read. `lastScanAt` is null until the first successful scan.
       responses:
@@ -357,9 +362,6 @@ paths:
     put:
       tags: [Library]
       operationId: updateLibraryPaths
-      security:
-        - sonarSession: []
-        - serverToken: []
       summary: Change the inbox, the managed library or the in-place library folders.
       description: >
         Stores the given fields and leaves absent ones unchanged. Paths must be
@@ -369,7 +371,7 @@ paths:
         or unreadable leaves its tracks marked missing, never deleted. Does not
         start a scan. Owner only.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -409,15 +411,12 @@ paths:
     post:
       tags: [Federation]
       operationId: createFederationGrant
-      security:
-        - sonarSession: []
-        - serverToken: []
       summary: Allow another server to read this library.
       description: >
         Owner only. Returns the access token once; only its hash is stored. The
         token reads the federation catalogue, audio and covers, and nothing else.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -440,14 +439,11 @@ paths:
     delete:
       tags: [Federation]
       operationId: revokeFederationGrant
-      security:
-        - sonarSession: []
-        - serverToken: []
       summary: Revoke a server access token immediately.
       description: Owner only.
       parameters:
         - $ref: "#/components/parameters/FederationGrantIdParam"
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "204":
           description: Grant revoked.
@@ -460,9 +456,6 @@ paths:
     post:
       tags: [Federation]
       operationId: addFederationPeer
-      security:
-        - sonarSession: []
-        - serverToken: []
       summary: Read the library of another server.
       description: >
         Owner only. Contacts the server before storing anything, then imports its
@@ -471,7 +464,7 @@ paths:
         `peer_unreachable` or `peer_unauthorized`, and 409 `peer_is_self` or
         `peer_exists`. A server removed earlier gets its tracks back.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -495,16 +488,13 @@ paths:
     delete:
       tags: [Federation]
       operationId: removeFederationPeer
-      security:
-        - sonarSession: []
-        - serverToken: []
       summary: Stop reading another server.
       description: >
         Owner only. Erases the stored token and hides the tracks of that server.
         Tags, playlists, favorites and plays are kept.
       parameters:
         - $ref: "#/components/parameters/FederationPeerIdParam"
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "204":
           description: Server removed.
@@ -517,14 +507,11 @@ paths:
     post:
       tags: [Federation]
       operationId: syncFederationPeer
-      security:
-        - sonarSession: []
-        - serverToken: []
       summary: Check another server now and import its catalogue.
       description: Owner only. Waits for the outcome and returns the updated server.
       parameters:
         - $ref: "#/components/parameters/FederationPeerIdParam"
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "200":
           description: Server state after the check.
@@ -646,9 +633,6 @@ paths:
     post:
       tags: [Library]
       operationId: startScan
-      security:
-        - sonarSession: []
-        - serverToken: []
       summary: Start an incremental or full library scan.
       description: >
         Enqueues a `scan` job and answers 202 with it. The request body is
@@ -656,7 +640,7 @@ paths:
         the same key and the same body. With `wait=true` the call blocks until
         the scan reaches a terminal state and returns that job. Owner only.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
         - $ref: "#/components/parameters/IdempotencyKey"
         - name: wait
           in: query
@@ -693,6 +677,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: List imported video clips.
       description: >
         Returns video clips imported from the inbox, newest first. Files marked
@@ -722,6 +707,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Stream a video clip with byte ranges.
       description: >
         Serves the original video file. Answers 206 for a satisfiable `Range`,
@@ -746,6 +732,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Read video stream headers without a body.
       parameters:
         - $ref: "#/components/parameters/VideoIdParam"
@@ -763,6 +750,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: List artists.
       description: Unknown sort values answer 422 `invalid_sort`.
       parameters:
@@ -796,6 +784,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Read one artist.
       parameters:
         - $ref: "#/components/parameters/ArtistIdParam"
@@ -816,6 +805,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Read the artist page aggregate for the current account.
       description: >
         Local data only. `stats.playCount`, `stats.lastPlayedAt`, `topTracks`
@@ -842,6 +832,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Follow an artist for the current account.
       description: >
         Idempotent. The follow is stored before any Lidarr call and survives a
@@ -869,6 +860,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Stop following an artist.
       description: Idempotent. Never changes Lidarr.
       parameters:
@@ -889,6 +881,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: List the artists followed by the current account.
       description: Most recent follow first.
       parameters:
@@ -911,6 +904,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: List recent and upcoming releases of followed artists.
       description: >
         Merges the MusicBrainz releases the server collected in the background
@@ -951,6 +945,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: List albums.
       parameters:
         - name: q
@@ -997,6 +992,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Read one album with its tracks.
       description: The detail response embeds the album tracks ordered by disc number then track number.
       parameters:
@@ -1018,6 +1014,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: List tracks.
       description: Filters compose with AND.
       parameters:
@@ -1059,6 +1056,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Read one track.
       parameters:
         - $ref: "#/components/parameters/TrackIdParam"
@@ -1079,6 +1077,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Read the current account's favorite and rating for an item.
       description: >
         Private to the account. An item never annotated answers `favorite: false`
@@ -1102,6 +1101,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Change the current account's favorite, rating, or both.
       description: >
         A property left out keeps its value. `rating: null` clears the rating.
@@ -1135,6 +1135,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Mark a track as a favorite for the current user.
       description: Repeating this operation preserves the original creation timestamp.
       parameters:
@@ -1152,6 +1153,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Remove the current user's favorite for a track.
       description: Succeeds if the track exists, even if it is not a favorite.
       parameters:
@@ -1170,6 +1172,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: List tracks similar to a seed track using effective tags, playlist co-occurrence and shared artists.
       parameters:
         - $ref: "#/components/parameters/TrackIdParam"
@@ -1197,6 +1200,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Fetch synchronized or plain lyrics for a track from local .lrc sidecar files or LRCLIB.
       parameters:
         - $ref: "#/components/parameters/TrackIdParam"
@@ -1227,7 +1231,7 @@ paths:
       operationId: createShareLink
       summary: Create a revocable public share link for a track, album, or playlist.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -1255,7 +1259,7 @@ paths:
           in: path
           required: true
           schema: { $ref: "#/components/schemas/Uuid" }
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "204": { description: Share link revoked. }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -1311,6 +1315,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Search tracks, albums, artists and tags.
       description: One paginated sub-list per requested type; `limit` and `offset` apply to each type.
       parameters:
@@ -1395,6 +1400,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: List tag facets with their current values.
       description: Facets are typed columns, never string prefixes. Counts are computed over effective tags.
       parameters:
@@ -1417,6 +1423,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: List tags.
       parameters:
         - name: facet
@@ -1457,6 +1464,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Create a tag.
       description: Slug must be unique per facet; a duplicate answers 409 `slug_conflict`. Owner only.
       parameters:
@@ -1487,6 +1495,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Get one tag.
       parameters:
         - $ref: "#/components/parameters/TagIdParam"
@@ -1506,6 +1515,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Update a tag.
       description: Partial update of presentation fields. A stale `If-Unmodified-Since` answers 409 `stale_write`. Owner only.
       parameters:
@@ -1538,6 +1548,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Delete a tag and its assertions.
       description: Cascades to every assertion targeting this tag (domain rule 7). Owner only.
       parameters:
@@ -1558,6 +1569,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Add an alias to a tag.
       description: Aliases resolve at write time and at query time. Owner only.
       parameters:
@@ -1590,6 +1602,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Remove an alias from a tag.
       parameters:
         - $ref: "#/components/parameters/TagIdParam"
@@ -1614,6 +1627,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Replace the parents of a tag.
       description: Multi-parent tags substitute in search transitively. A cycle answers 409 `parent_cycle`. Owner only.
       parameters:
@@ -1646,6 +1660,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: List tracks effectively carrying a tag.
       parameters:
         - $ref: "#/components/parameters/TagIdParam"
@@ -1670,6 +1685,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Read the effective tags of a track.
       description: Includes inherited album and artist assertions with their provenance.
       parameters:
@@ -1695,6 +1711,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Replace the manual assertions of a track.
       description: Replaces only `manual` assertions for this track; `auto` and `import` assertions are preserved. Owner only.
       parameters:
@@ -1726,6 +1743,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Read the effective tags of an album.
       description: Includes inherited artist assertions with their provenance.
       parameters:
@@ -1751,6 +1769,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Replace the manual assertions of an album.
       description: Replaces only `manual` assertions for this album; `auto` and `import` assertions are preserved. Does not copy onto tracks. Owner only.
       parameters:
@@ -1782,6 +1801,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Read the effective tags of an artist.
       parameters:
         - $ref: "#/components/parameters/ArtistIdParam"
@@ -1806,6 +1826,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Replace the manual assertions of an artist.
       description: Replaces only `manual` assertions for this artist; `auto` and `import` assertions are preserved. Owner only.
       parameters:
@@ -1837,6 +1858,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Add and remove tags across many targets.
       description: >
         Applies `add` and `remove` tag ids to every target. Replacement happens
@@ -1871,6 +1893,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: List playlists.
       description: >
         Returns the current user's playlists. `ownerId` narrows the list explicitly.
@@ -1908,6 +1931,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Create a playlist.
       description: >
         A playlist in `auto` or `hybrid` mode requires `rule`; otherwise 422 `invalid_playlist_mode`.
@@ -1940,6 +1964,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Read one playlist.
       description: Returns metadata even when the stored rule is invalid. Counts are zero until the rule is repaired.
       parameters:
@@ -1960,6 +1985,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Update a playlist.
       description: >
         Partial update. Switching to `auto` or `hybrid` requires a `rule`.
@@ -1998,6 +2024,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Delete a playlist.
       parameters:
         - $ref: "#/components/parameters/PlaylistIdParam"
@@ -2017,6 +2044,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: List resolved playlist items.
       description: >
         In `auto` and `hybrid` modes the items are resolved from the rule, then
@@ -2048,6 +2076,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Add an item to a playlist.
       description: >
         `manual` playlists only accept origin `manual`. `auto` and `hybrid`
@@ -2084,6 +2113,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Update a playlist item position or origin.
       description: Changing origin between pin and exclusion on a hybrid playlist is validated like an add.
       parameters:
@@ -2117,6 +2147,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Remove an item from a playlist.
       parameters:
         - $ref: "#/components/parameters/PlaylistIdParam"
@@ -2137,6 +2168,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Resolve a playlist without persisting it.
       description: Runs the domain §5 resolution (rule, exclusions, pins) and returns the ordered content. An invalid rule answers 422 `invalid_query` with `position`. No body.
       parameters:
@@ -2161,6 +2193,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Freeze a playlist into manual mode.
       description: Materializes the resolved content as manual items at their current positions, switches mode to `manual` and clears `rule`. Irreversible. Freezing an already-manual playlist is an idempotent no-op returning 200; an invalid auto or hybrid rule answers 422 `invalid_query`. No body.
       parameters:
@@ -2185,6 +2218,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: List playlist folders.
       description: >
         Returns the current user's playlist folders ordered by `position`, then
@@ -2209,6 +2243,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Create a playlist folder.
       description: >
         The name is trimmed and must keep 1 to 200 characters, otherwise 422
@@ -2240,6 +2275,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Read one playlist folder.
       description: Another account's folder answers 404 `playlist_folder_not_found`.
       parameters:
@@ -2260,6 +2296,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Rename or reposition a playlist folder.
       parameters:
         - $ref: "#/components/parameters/FolderIdParam"
@@ -2289,6 +2326,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Delete a playlist folder.
       description: >
         Never deletes a playlist. The folder's playlists move back to the root
@@ -2311,6 +2349,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: List saved views.
       parameters:
         - $ref: "#/components/parameters/ViewSort"
@@ -2332,6 +2371,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Save a named query.
       description: The query is validated before persisting; an invalid DSL answers 422 `invalid_query` with `position`.
       parameters:
@@ -2361,6 +2401,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Update a saved view.
       description: An invalid replacement query answers 422 without updating the view. Metadata edits may leave an invalid stored query unchanged.
       parameters:
@@ -2393,6 +2434,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Delete a saved view.
       parameters:
         - $ref: "#/components/parameters/ViewIdParam"
@@ -2412,6 +2454,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Execute a DSL query without persisting it.
       description: >
         Validates and executes the textual DSL from domain §4. Invalid syntax
@@ -2447,6 +2490,10 @@ paths:
       security:
         - sonarSession: []
           playbackPlayerProof: []
+        - personalToken: [full]
+          playbackPlayerProof: []
+        - serverToken: []
+          playbackPlayerProof: []
       description: >
         A player is connected while it holds an open playback event stream, whatever network it
         uses. The calling player is excluded. The list is never persisted and never includes a
@@ -2468,11 +2515,11 @@ paths:
       operationId: registerPlaybackPlayer
       summary: Register one playback client instance.
       description: >
-        Requires a cookie session and CSRF. Each registration creates a new player and issues a
-        secret proof once. The proof belongs to this cookie session and player, never extends
+        Each registration creates a new player and issues a
+        secret proof once. The proof belongs to the session or token that registered this player, never extends
         the session, and must not be used by another tab. Logout or session expiry revokes it.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -2503,13 +2550,17 @@ paths:
       security:
         - sonarSession: []
           playbackPlayerProof: []
+        - personalToken: [full]
+          playbackPlayerProof: []
+        - serverToken: []
+          playbackPlayerProof: []
       description: >
         Kept in memory only while the player holds an open event stream, and ignored otherwise.
         The server resolves the title itself. A track it cannot serve is reported as no track,
         because it could not be transferred. Other players receive a players.updated event.
       parameters:
         - $ref: "#/components/parameters/PlaybackPlayerProof"
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -2532,6 +2583,10 @@ paths:
       security:
         - sonarSession: []
           playbackPlayerProof: []
+        - personalToken: [full]
+          playbackPlayerProof: []
+        - serverToken: []
+          playbackPlayerProof: []
       description: >
         The caller must be the source or the destination, otherwise 403 playback_player_forbidden.
         Called by the destination, the handoff is immediately pending and the source must confirm.
@@ -2545,7 +2600,7 @@ paths:
         players of other accounts answer 404 playback_player_not_found.
       parameters:
         - $ref: "#/components/parameters/PlaybackPlayerProof"
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -2574,6 +2629,10 @@ paths:
       security:
         - sonarSession: []
           playbackPlayerProof: []
+        - personalToken: [full]
+          playbackPlayerProof: []
+        - serverToken: []
+          playbackPlayerProof: []
       description: >
         Lists only unexpired offers from players with valid sessions in the offered state,
         excluding the calling player and offers reserved for one destination.
@@ -2600,6 +2659,10 @@ paths:
       security:
         - sonarSession: []
           playbackPlayerProof: []
+        - personalToken: [full]
+          playbackPlayerProof: []
+        - serverToken: []
+          playbackPlayerProof: []
       description: >
         A player may have at most one offered or pending offer. Repeating while offered returns
         the same ID, version and deadline. Repeating while pending answers 409 handoff_in_progress.
@@ -2607,7 +2670,7 @@ paths:
         scoped to the offer ID. No track, queue or position is published at this step.
       parameters:
         - $ref: "#/components/parameters/PlaybackPlayerProof"
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "201":
           description: New offer.
@@ -2631,6 +2694,10 @@ paths:
       summary: Read the current outcome of a handoff.
       security:
         - sonarSession: []
+          playbackPlayerProof: []
+        - personalToken: [full]
+          playbackPlayerProof: []
+        - serverToken: []
           playbackPlayerProof: []
       description: >
         An offered handoff is visible to the account unless it is reserved for one destination.
@@ -2662,6 +2729,10 @@ paths:
       security:
         - sonarSession: []
           playbackPlayerProof: []
+        - personalToken: [full]
+          playbackPlayerProof: []
+        - serverToken: []
+          playbackPlayerProof: []
       description: >
         The caller must be another player of the same account. Atomically associates one
         destination with the offer. Its deadline becomes the earlier of the offer deadline and
@@ -2674,7 +2745,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/PlaybackPlayerProof"
         - $ref: "#/components/parameters/PlaybackOfferIdParam"
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -2703,6 +2774,10 @@ paths:
       security:
         - sonarSession: []
           playbackPlayerProof: []
+        - personalToken: [full]
+          playbackPlayerProof: []
+        - serverToken: []
+          playbackPlayerProof: []
       description: >
         Only the registered source may confirm after stopping its audio and fencing further playback
         for that offer. The server verifies both player bindings, account, request ID, unexpired
@@ -2719,7 +2794,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/PlaybackPlayerProof"
         - $ref: "#/components/parameters/PlaybackOfferIdParam"
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -2750,10 +2825,14 @@ paths:
       security:
         - sonarSession: []
           playbackPlayerProof: []
+        - personalToken: [full]
+          playbackPlayerProof: []
+        - serverToken: []
+          playbackPlayerProof: []
       parameters:
         - $ref: "#/components/parameters/PlaybackOfferIdParam"
         - $ref: "#/components/parameters/PlaybackPlayerProof"
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -2781,6 +2860,10 @@ paths:
       security:
         - sonarSession: []
           playbackPlayerProof: []
+        - personalToken: [full]
+          playbackPlayerProof: []
+        - serverToken: []
+          playbackPlayerProof: []
       parameters:
         - $ref: "#/components/parameters/PlaybackPlayerProof"
       responses:
@@ -2799,6 +2882,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Stream a library track with byte ranges and on-the-fly transcode.
       description: >
         Serves the original file or an AAC/Opus transcode. Answers 206 for a
@@ -2833,6 +2917,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Read stream headers without a body.
       description: Returns the same headers as `GET /stream/{trackId}`, including `Accept-Ranges` and `ETag`, with an empty body.
       parameters:
@@ -2864,6 +2949,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Download the original file for offline playback.
       description: >
         Serves the original file with `Content-Disposition: attachment`.
@@ -2894,6 +2980,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Read a cached cover image.
       description: >
         Returns derived cover bytes. The cache is derived from source files,
@@ -2937,6 +3024,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Read the current account's weekly mix.
       description: >
         Uses only the current authenticated account's listening signal and the local library.
@@ -2964,6 +3052,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: Read the current account's recommendations from ListenBrainz and MusicBrainz.
       description: >
         Ranks owned, non-missing tracks by external signals: ListenBrainz collaborative
@@ -3101,7 +3190,7 @@ paths:
         it answers 202 with the running request and job.
         `Idempotency-Key` replays the same response for 24 h. Owner only.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
@@ -3181,7 +3270,7 @@ paths:
       description: Allowed from `queued`, `resolving` and `downloading`. A terminal request answers 409 `invalid_state`. Owner only.
       parameters:
         - $ref: "#/components/parameters/RequestIdParam"
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "200":
           description: Canceled acquisition request.
@@ -3263,7 +3352,7 @@ paths:
           required: false
           description: Purge only entries from this provider. Omit to purge everything.
           schema: { $ref: "#/components/schemas/AcquisitionProvider" }
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "200":
           description: Purge summary.
@@ -3282,6 +3371,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [write]
+        - serverToken: []
       summary: Report a play that reached the scrobble threshold.
       description: >
         The client reports once the server threshold is reached (50 percent of
@@ -3316,6 +3406,7 @@ paths:
       security:
         - sonarSession: []
         - personalToken: [read]
+        - serverToken: []
       summary: List the current user plays.
       description: "`from` and `to` are RFC 3339 instants and filter on `playedAt`."
       parameters:
@@ -3368,7 +3459,7 @@ paths:
         string replaces it. The response is the same safe status object and
         never echoes the token. Last.fm credentials stay in server env.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
         - $ref: "#/components/parameters/IfUnmodifiedSince"
       requestBody:
         required: true
@@ -3414,7 +3505,7 @@ paths:
       summary: Start the Last.fm desktop auth flow.
       description: Returns the Last.fm authorization URL. A pending request is kept server-side per user. No body.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "200":
           description: Authorization URL.
@@ -3432,7 +3523,7 @@ paths:
       summary: Finish the Last.fm auth flow with the callback token.
       description: Exchanges the Last.fm token for a session key and links the current user. Answers 422 `invalid_token` for an unknown or expired token.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -3458,7 +3549,7 @@ paths:
       summary: Unlink the Last.fm account.
       description: Removes the stored Last.fm session for the current user. Answers 404 when no connection exists.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "204":
           description: Last.fm unlinked.
@@ -3500,7 +3591,7 @@ paths:
         `invalid_body` when a required field is missing and 404 for an unknown
         service.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
         - $ref: "#/components/parameters/ScrobblerPluginIdParam"
         - $ref: "#/components/parameters/ScrobblerIdParam"
       requestBody:
@@ -3528,7 +3619,7 @@ paths:
       summary: Disconnect the current user from a plugin scrobble service.
       description: Removes the stored credentials and the scrobbles still waiting for this service. Plays are kept. Answers 404 when the user is not connected.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
         - $ref: "#/components/parameters/ScrobblerPluginIdParam"
         - $ref: "#/components/parameters/ScrobblerIdParam"
       responses:
@@ -3560,7 +3651,7 @@ paths:
       summary: Update the current account's appearance settings.
       description: An omitted field keeps its stored value and `null` clears it. The server stores the theme id without resolving it, because plugin themes come and go; the client falls back to its default theme when the id is unknown.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -3603,7 +3694,7 @@ paths:
         once. The previous password stops working immediately. The same value
         authenticates `/rest` requests with `t`+`s`, `p` or `apiKey`. No body.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "200":
           description: The new password, shown once.
@@ -3620,7 +3711,7 @@ paths:
       summary: Revoke the Subsonic password of the current account.
       description: Idempotent. Answers 204 whether or not a password existed.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "204":
           description: Subsonic password revoked.
@@ -3974,7 +4065,7 @@ paths:
         keeps at most 50 tokens (409 `api_token_limit`). Changing or resetting the
         account password revokes all of them.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -4004,7 +4095,7 @@ paths:
           in: path
           required: true
           schema: { $ref: "#/components/schemas/Uuid" }
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "204":
           description: Token revoked.
@@ -4038,7 +4129,7 @@ paths:
       description: >
         Actions are declared by the plugin manifest and executed in-process.
         The body is free-form `input`, validated by the plugin, not the server.
-        The server requires an authenticated owner session and CSRF for every
+        The server requires the owner account for every
         action because plugin state can be shared across accounts.
       parameters:
         - name: pluginId
@@ -4049,7 +4140,7 @@ paths:
           in: path
           required: true
           schema: { type: string, pattern: "^[a-z][a-z0-9-]{0,48}$" }
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -4080,7 +4171,7 @@ paths:
         both. Answers 202 with `{importId, jobId}`. Nothing is acquired
         automatically; unresolved entries land in the report.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -4224,7 +4315,7 @@ paths:
       description: >
         The caller is the host. The room starts with an empty upcoming queue at version 1. Its one invitation can admit one guest. Its expiry is one hour after creation. The host shares the invitation ID privately out of band. Creating or previewing an invitation does not join the room. The recipient lookup matches the username case-insensitively, like login; usernames are unique without regard to case, so the match is never ambiguous. An unknown, inactive or self recipient creates the same 201 response but binds no recipient, including if the username later becomes valid. Never expose the lookup outcome to the host before an eligible recipient accepts. The host may close the room and start a different room to invite another account.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -4275,7 +4366,7 @@ paths:
 
         For a new key, compare expectedVersion to the current queue version. On a mismatch return 409 `room_queue_stale`. Validate the edit against the current queue and available tracks. Check authorization, version, cap and apply the edit and record its success atomically. Increment the queue version exactly once for each new successful edit, even a move that leaves the order unchanged. A failure changes nothing and does not reserve the key. Concurrent duplicates produce one write. Reuse an identical request only within the replay window. After a conflict, fetch the latest snapshot and use a new key for a new edit.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
         - $ref: "#/components/parameters/RoomMutationKey"
       requestBody:
         required: true
@@ -4321,7 +4412,7 @@ paths:
       description: >
         Closure invalidates the invitation and removes all room read and edit access in one transition. It does not control any local player. Later requests, including repeated closure, return 404. A guest cannot close the room, receives 404 like any caller without this operation, and leaves by deleting the invitation instead.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "204": { description: Room closed. }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -4357,7 +4448,7 @@ paths:
       description: >
         The host can cancel an unexpired invitation or remove its guest. Only the accepted guest can leave. A pending recipient can ignore the invitation, but cannot change a state visible to the host before acceptance. Cancellation, removal and departure invalidate the invitation permanently and remove guest access atomically. The room and queue remain open to the host. Guest access cannot be restored in this room. Later requests to remove the same invitation return 404.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "204": { description: Invitation or guest membership ended. }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -4376,7 +4467,7 @@ paths:
       description: >
         Only the bound recipient can accept a pending, unexpired invitation for an open room. Acceptance grants guest access in one atomic transition. The acceptance deadline does not expire an active membership. Repeating the PUT as the same still-authorized guest returns the same room ID. After revocation or closure it returns 404 and must not restore access. This operation does not consent to a taste blend.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "200":
           description: The room the recipient has joined.
@@ -4417,7 +4508,7 @@ paths:
       description: >
         This action records only the sender's explicit consent. Both accounts consent independently to use their current available favorites and see the resulting selection and aggregate score. Those outputs can reveal preferences even without raw favorites. Explain that before each action. Room membership never implies consent. The invitation expires after one hour if not accepted. The sender shares its ID privately out of band. Use the same case-insensitive username lookup and non-disclosing creation response as for rooms. An unbound invitation cannot later acquire a recipient.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -4462,7 +4553,7 @@ paths:
       description: >
         The sender can cancel a pending, unexpired invitation. A pending recipient can ignore the invitation but has no consent to revoke. Either party can revoke an active blend. Revocation is terminal and ends access to future results for both accounts. It cannot retract results already received. A repeat DELETE returns 404. A new blend requires a new invitation and separate explicit consent from both accounts.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "204": { description: Invitation or consent ended. }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -4481,7 +4572,7 @@ paths:
       description: >
         Only the bound recipient can accept before expiry while the sender's consent is active. Acceptance records the recipient's consent atomically. An active blend does not expire at the acceptance deadline. An authorized repeat returns 204 while both consents are active. Expiry before acceptance or revocation returns 404 and cannot be reversed by a retry.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "204": { description: Both consents are active. }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -4571,26 +4662,29 @@ components:
       description: >
         Personal API token (`sonar_pat_…`) created in the account settings, sent as
         `Authorization: Bearer`. It acts as the account that created it, with the
-        role that account has now. The scope is `read` or `write`; `write` includes
-        `read`. Only the operations that list this scheme accept it: the others
-        ignore it and answer 401. No CSRF header is needed. When present, it is the
-        only credential considered: 401 `invalid_api_token` if unknown, expired or
-        revoked, 403 `insufficient_scope` if it cannot write.
+        role that account has now. The scope is `read`, `write` or `full`; each
+        includes the previous one. A `full` token does everything its account can do,
+        account settings and other tokens included: keep it like the password. Every
+        operation lists the scope it needs, except those that are public, reserved
+        to linked servers, or `POST /auth/logout`. No CSRF header is needed. When
+        present, it is the only credential considered: 401 `invalid_api_token` if
+        unknown, expired or revoked, 403 `insufficient_scope` if its scope is too low.
     serverToken:
       type: http
       scheme: bearer
       description: >
-        Operator key set by the `SONAR_API_TOKEN` server variable. It belongs to no
-        account and acts as the owner, only on the operations that list this scheme.
-        No CSRF header is needed.
+        Operator key set by the `SONAR_API_TOKEN` server variable. It acts as the
+        owner account on every operation that lists this scheme. It answers 401
+        `unauthenticated` before the setup, except on the scan, the library folders
+        and the federation settings. No CSRF header is needed.
     playbackPlayerProof:
       type: apiKey
       in: header
       name: X-Sonar-Playback-Player
       description: >
-        Secret proof issued by player registration. It is valid only with the same
-        authenticated cookie session. Missing, invalid or revoked proof with a valid
-        session returns 403 playback_player_forbidden. The proof is never part of a URL.
+        Secret proof issued by player registration. It is valid only with the
+        cookie session or the token that registered the player. Missing, invalid or
+        revoked proof with a valid credential returns 403 playback_player_forbidden. The proof is never part of a URL.
     sonarSession:
       type: apiKey
       in: cookie
@@ -4681,7 +4775,7 @@ components:
       name: X-Sonar-CSRF
       in: header
       required: false
-      description: CSRF token returned by `GET /auth/me`. Required with a session cookie, useless with a personal API token.
+      description: CSRF token returned by `GET /auth/me`. Required with a session cookie, useless with a bearer token.
       schema: { type: string, minLength: 1 }
     CsrfTokenBootstrap:
       name: X-Sonar-CSRF
@@ -4942,7 +5036,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
     Forbidden:
-      description: "Authenticated but not allowed, usually a member writing owner-only state or a missing or invalid CSRF header. `code=forbidden` or `code=csrf_missing`. `code=insufficient_scope` when a personal API token cannot write."
+      description: "Authenticated but not allowed, usually a member writing owner-only state or a missing or invalid CSRF header. `code=forbidden` or `code=csrf_missing`. `code=insufficient_scope` when the scope of a personal API token is too low."
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
@@ -6883,11 +6977,11 @@ components:
             - { type: "null" }
     Me:
       type: object
-      description: Current session payload. `csrfToken` is required via `X-Sonar-CSRF` on every mutation made with the session cookie.
+      description: Current account. `csrfToken` is required via `X-Sonar-CSRF` on every mutation made with the session cookie, and null when the caller used a bearer token.
       required: [user, csrfToken]
       properties:
         user: { $ref: "#/components/schemas/User" }
-        csrfToken: { type: string, minLength: 1 }
+        csrfToken: { type: [string, "null"], minLength: 1 }
     LoginRequest:
       type: object
       required: [username, password]
@@ -7981,8 +8075,8 @@ components:
         online: { type: boolean }
     ApiTokenScope:
       type: string
-      enum: [read, write]
-      description: "`write` includes `read`."
+      enum: [read, write, full]
+      description: "`write` includes `read`; `full` includes `write` and everything else the account can do."
     ApiToken:
       type: object
       additionalProperties: false

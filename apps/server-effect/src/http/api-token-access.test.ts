@@ -59,6 +59,7 @@ describe("personal API tokens against the contract", () => {
   let cookie = "";
   let readToken = "";
   let writeToken = "";
+  let fullToken = "";
 
   const createToken = async (input: { readonly csrf: string; readonly scope: string }) => {
     const response = await web.handler(
@@ -115,6 +116,7 @@ describe("personal API tokens against the contract", () => {
     const csrf = csrfOf(asRecordOrEmpty(await setup.json()));
     readToken = await createToken({ csrf, scope: "read" });
     writeToken = await createToken({ csrf, scope: "write" });
+    fullToken = await createToken({ csrf, scope: "full" });
   });
 
   afterAll(async () => {
@@ -122,12 +124,19 @@ describe("personal API tokens against the contract", () => {
     await rm(base, { recursive: true, force: true });
   });
 
-  test("the contract opens some operations to each scope and keeps account settings closed", () => {
+  test("the contract opens every operation to a token except public, federation and logout ones", () => {
     const scopes = new Map(operations.map((operation) => [operation.name, operation.scope]));
     expect(scopes.get("GET /api/v1/tracks")).toBe("read");
     expect(scopes.get("POST /api/v1/playlists")).toBe("write");
-    expect(scopes.get("POST /api/v1/settings/api-tokens")).toBeUndefined();
-    expect(scopes.get("GET /api/v1/users")).toBeUndefined();
+    expect(scopes.get("POST /api/v1/settings/api-tokens")).toBe("full");
+    expect(scopes.get("GET /api/v1/users")).toBe("full");
+    expect(closed.map((operation) => operation.name)).toEqual([
+      "POST /api/v1/auth/logout",
+      "GET /api/v1/federation/catalog",
+      "GET /api/v1/federation/stream/{trackId}",
+      "GET /api/v1/federation/covers/{coverId}",
+    ]);
+    expect(opened.filter((operation) => !operation.acceptsServerToken)).toEqual([]);
   });
 
   const opened = operations.filter((operation) => operation.scope !== undefined);
@@ -135,6 +144,7 @@ describe("personal API tokens against the contract", () => {
     (operation) => operation.scope === undefined && !operation.public,
   );
   const writes = opened.filter((operation) => operation.scope === "write");
+  const fulls = opened.filter((operation) => operation.scope === "full");
   const reads = opened.filter((operation) => operation.scope === "read");
 
   test.each(opened)("$name refuses an unknown token, even beside a session", async (operation) => {
@@ -157,8 +167,17 @@ describe("personal API tokens against the contract", () => {
     expect([401, 403, 500]).not.toContain(status);
   });
 
+  test.each(fulls)("$name needs the full scope and no CSRF header", async (operation) => {
+    const lowScope = { status: 403, code: "insufficient_scope" };
+    expect(await outcome({ ...operation, token: readToken })).toEqual(lowScope);
+    expect(await outcome({ ...operation, token: writeToken })).toEqual(lowScope);
+    const { status, code } = await outcome({ ...operation, token: fullToken });
+    expect([401, 500]).not.toContain(status);
+    expect([undefined, "playback_player_forbidden"]).toContain(status === 403 ? code : undefined);
+  });
+
   test.each(closed)("$name ignores personal tokens", async (operation) => {
-    const { status, code } = await outcome({ ...operation, token: writeToken });
+    const { status, code } = await outcome({ ...operation, token: fullToken });
     expect(status).toBe(401);
     expect(code).not.toBe("invalid_api_token");
   });
@@ -166,8 +185,9 @@ describe("personal API tokens against the contract", () => {
   test.each(operations.filter((operation) => operation.acceptsServerToken))(
     "$name accepts the server token",
     async (operation) => {
-      const { status } = await outcome({ ...operation, token: serverToken });
-      expect([401, 403, 500]).not.toContain(status);
+      const { status, code } = await outcome({ ...operation, token: serverToken });
+      expect([401, 500]).not.toContain(status);
+      expect([undefined, "playback_player_forbidden"]).toContain(status === 403 ? code : undefined);
     },
   );
 

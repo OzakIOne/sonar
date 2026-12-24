@@ -6,16 +6,16 @@ import {
   rotateSubsonicPassword,
   subsonicSettings,
 } from "../subsonic/credentials.ts";
+import { requireFullRead, requireFullWrite } from "./access-guards.ts";
 import { respond } from "./respond.ts";
-import { requireUser, requireUserSession } from "./guards.ts";
 
 const SETTINGS_PATH = "/api/v1/settings/subsonic";
 
 const settingsActor = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const config = yield* ServerConfig;
-  const session = yield* requireUserSession(request, config);
-  return { user: session.user, sessionToken: session.token, secret: config.secret };
+  const session = yield* requireFullWrite(request, config);
+  return { user: session.user, credential: session.credential, secret: config.secret };
 });
 
 const getSettingsRoute = HttpRouter.add(
@@ -25,7 +25,7 @@ const getSettingsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
+      const session = yield* requireFullRead(request, config);
       return yield* HttpServerResponse.json(yield* subsonicSettings(session.user));
     }),
   ),
@@ -39,7 +39,7 @@ const rotateRoute = HttpRouter.add(
       const actor = yield* settingsActor;
       const created = yield* rotateSubsonicPassword({
         user: actor.user,
-        sessionToken: actor.sessionToken,
+        credential: actor.credential,
         secret: actor.secret,
       });
       return yield* HttpServerResponse.json(created).pipe(

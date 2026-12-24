@@ -5,9 +5,9 @@ import { launchLibraryScan } from "../background/scan-jobs.ts";
 import * as jobs from "../repositories/jobs.ts";
 import { waitForJobSignal } from "../repositories/library.ts";
 import { limitParam, offsetParam, textParam } from "./params.ts";
+import { requireOwnerFullRead, requireServerOperator } from "./access-guards.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
-import { requireOwner, requireOwnerMutation } from "./guards.ts";
 import { readJsonOrNull, requestUrl } from "./request.ts";
 
 const pathParam = (url: URL): string => url.pathname.slice(url.pathname.lastIndexOf("/") + 1);
@@ -24,7 +24,7 @@ export const listJobsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireOwner(request, config);
+      yield* requireOwnerFullRead(request, config);
       const params = requestUrl(request).searchParams;
       const state = textParam(params, "state");
       const kind = textParam(params, "kind");
@@ -43,7 +43,7 @@ export const getJobRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireOwner(request, config);
+      yield* requireOwnerFullRead(request, config);
       const job = yield* jobs.getJob(pathParam(requestUrl(request)));
       if (Option.isNone(job)) {
         return yield* Effect.fail(
@@ -82,7 +82,7 @@ export const scanRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireOwnerMutation(request, config);
+      yield* requireServerOperator(request, config);
 
       const url = requestUrl(request);
       const wait = url.searchParams.get("wait") === "true";

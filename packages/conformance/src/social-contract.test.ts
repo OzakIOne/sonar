@@ -34,7 +34,7 @@ const validateQueueBody = ajv.compile({
 
 test("queue request selects one edit by entry ID and requires a version", () => {
   expectTypeOf<Endpoints.patch_MutateRoomQueue["parameters"]["header"]>().toEqualTypeOf<{
-    "X-Sonar-CSRF": string;
+    "X-Sonar-CSRF"?: string;
     "Idempotency-Key": string;
   }>();
   const edits: ReadonlyArray<Schemas.RoomQueueMutation["edit"]> = [

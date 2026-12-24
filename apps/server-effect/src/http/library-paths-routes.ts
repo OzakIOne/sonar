@@ -8,7 +8,7 @@ import {
   type LibraryPaths,
   updateLibraryPaths,
 } from "../library/library-paths.ts";
-import { requireOwner, requireOwnerMutation } from "./guards.ts";
+import { requireOwnerFullRead, requireServerOperator } from "./access-guards.ts";
 import { httpError } from "./problem.ts";
 import { readJsonOrNull } from "./request.ts";
 import { respond } from "./respond.ts";
@@ -37,7 +37,7 @@ const getLibraryPathsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireOwner(request, config);
+      yield* requireOwnerFullRead(request, config);
       const paths = yield* effectiveLibraryPaths();
       return yield* HttpServerResponse.json(yield* describePaths(paths));
     }),
@@ -51,7 +51,7 @@ const putLibraryPathsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireOwnerMutation(request, config);
+      yield* requireServerOperator(request, config);
       const body = yield* Schema.decodeUnknownEffect(LibraryPathsRequest)(
         yield* readJsonOrNull(request),
       ).pipe(

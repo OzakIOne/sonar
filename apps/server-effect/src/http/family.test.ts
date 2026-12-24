@@ -386,7 +386,7 @@ describe("family accounts", () => {
     expect(await readJsonObject(unknown)).toMatchObject({ code: "user_not_found" });
   });
 
-  test("account management needs the owner cookie session and its CSRF token", async () => {
+  test("account management needs the owner session with its CSRF token, or the server token", async () => {
     const memberId = await idOf(
       await createMember({ username: "lea", password: "first password" }),
     );
@@ -402,11 +402,6 @@ describe("family accounts", () => {
         const body = await readJsonObject(response);
         return { ...attempt, status: response.status, code: body["code"] };
       };
-      expect(await outcome({ body: attempt.body, headers: bearer })).toEqual({
-        ...attempt,
-        status: 401,
-        code: "unauthenticated",
-      });
       expect(await outcome({ body: attempt.body })).toEqual({
         ...attempt,
         status: 401,
@@ -418,8 +413,6 @@ describe("family accounts", () => {
         code: "csrf_missing",
       });
     }
-    const listed = await app.handle(request("GET", "/api/v1/users", { headers: bearer }));
-    expect(listed.status).toBe(401);
     const unchanged = await app.handle(
       request("GET", "/api/v1/users", { cookie: app.owner.cookie }),
     );
@@ -430,6 +423,14 @@ describe("family accounts", () => {
         expect.objectContaining({ displayName: "lea" }),
       ],
     });
+    const statuses = await Effect.runPromise(
+      Effect.forEach(attempts, ({ method, path, body }) =>
+        Effect.promise(() => app.handle(request(method, path, { body, headers: bearer }))).pipe(
+          Effect.map((response) => response.status),
+        ),
+      ),
+    );
+    expect(statuses).toEqual([201, 200, 204]);
   });
 
   test("deleting a member keeps the owner's room and fusion and admits nobody else", async () => {

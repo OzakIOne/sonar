@@ -507,6 +507,29 @@ const apiTokens = Effect.gen(function* () {
   yield* sql`CREATE INDEX IF NOT EXISTS api_tokens_user ON api_tokens (user_id)`;
 });
 
+const fullApiTokens = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    CREATE TABLE api_tokens_full (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      scope TEXT NOT NULL CHECK (scope IN ('read', 'write', 'full')),
+      created_at TEXT NOT NULL,
+      expires_at TEXT,
+      last_used_at TEXT
+    )`;
+  yield* sql`
+    INSERT INTO api_tokens_full
+      (id, user_id, name, token_hash, scope, created_at, expires_at, last_used_at)
+    SELECT id, user_id, name, token_hash, scope, created_at, expires_at, last_used_at
+    FROM api_tokens`;
+  yield* sql`DROP TABLE api_tokens`;
+  yield* sql.unsafe("ALTER TABLE api_tokens_full RENAME TO api_tokens");
+  yield* sql`CREATE INDEX api_tokens_user ON api_tokens (user_id)`;
+});
+
 export const migrations = {
   "1_initial_schema": initialSchema,
   "2_lidarr_provider": lidarrProvider,
@@ -530,4 +553,5 @@ export const migrations = {
   "21_scrobble_connections": scrobbleConnections,
   "22_musicbrainz_releases": musicbrainzReleases,
   "23_api_tokens": apiTokens,
+  "24_full_api_tokens": fullApiTokens,
 };

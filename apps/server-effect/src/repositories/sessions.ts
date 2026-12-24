@@ -39,6 +39,42 @@ export const insertSession = (input: {
       VALUES (${input.id}, ${input.userId}, ${input.tokenHash}, ${input.createdAt}, ${input.createdAt}, ${input.expiresAt}, ${input.userAgent}, ${input.ip})`;
   });
 
+const NEVER = "9999-12-31T23:59:59Z";
+
+interface TokenSession {
+  readonly id: string;
+  readonly unusedTokenHash: string;
+  readonly createdAt: string;
+}
+
+export const insertApiTokenSession = Effect.fn("Sessions.insertForApiToken")(function* (
+  input: TokenSession,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    INSERT INTO sessions (id, user_id, token_hash, created_at, last_used_at, expires_at)
+    SELECT id, user_id, ${input.unusedTokenHash}, ${input.createdAt}, ${input.createdAt},
+      COALESCE(expires_at, ${NEVER})
+    FROM api_tokens WHERE id = ${input.id}
+    ON CONFLICT (id) DO NOTHING`;
+});
+
+export const insertServerTokenSession = Effect.fn("Sessions.insertForServerToken")(function* (
+  input: TokenSession & { readonly userId: string },
+) {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    INSERT INTO sessions (id, user_id, token_hash, created_at, last_used_at, expires_at)
+    VALUES (${input.id}, ${input.userId}, ${input.unusedTokenHash}, ${input.createdAt},
+      ${input.createdAt}, ${NEVER})
+    ON CONFLICT (id) DO NOTHING`;
+});
+
+export const deleteSessionById = Effect.fn("Sessions.deleteById")(function* (id: string) {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`DELETE FROM sessions WHERE id = ${id}`;
+});
+
 export const findSession = (tokenHash: string, now: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -106,9 +142,9 @@ export const deleteUserSessions = (userId: string) =>
 
 export const deleteOtherUserSessions = (input: {
   readonly userId: string;
-  readonly keepSessionId: string;
+  readonly keepSessionId: string | null;
 }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    yield* sql`DELETE FROM sessions WHERE user_id = ${input.userId} AND id <> ${input.keepSessionId}`;
+    yield* sql`DELETE FROM sessions WHERE user_id = ${input.userId} AND id IS NOT ${input.keepSessionId}`;
   });

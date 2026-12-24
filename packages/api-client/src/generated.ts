@@ -480,7 +480,7 @@ export type AuthStatus = __TypedOpenapi.Schemas.AuthStatus;
 export const AuthStatus = Schema.Struct({ setupRequired: Schema.Boolean, authenticated: Schema.Boolean, user: Schema.optional(Schema.NullOr(User)) });
 
 export type Me = __TypedOpenapi.Schemas.Me;
-export const Me = Schema.Struct({ user: User, csrfToken: Schema.String });
+export const Me = Schema.Struct({ user: User, csrfToken: Schema.NullOr(Schema.String) });
 
 export type LoginRequest = __TypedOpenapi.Schemas.LoginRequest;
 export const LoginRequest = Schema.Struct({ username: Schema.String, password: Schema.String });
@@ -762,7 +762,7 @@ export type LyricsSettingsUpdate = __TypedOpenapi.Schemas.LyricsSettingsUpdate;
 export const LyricsSettingsUpdate = Schema.Struct({ online: Schema.Boolean });
 
 export type ApiTokenScope = __TypedOpenapi.Schemas.ApiTokenScope;
-export const ApiTokenScope = Schema.Literals(["read", "write"]);
+export const ApiTokenScope = Schema.Literals(["read", "write", "full"]);
 
 export type ApiToken = __TypedOpenapi.Schemas.ApiToken;
 export const ApiToken = Schema.Struct({ id: Uuid, name: Schema.String, scope: ApiTokenScope, createdAt: Schema.String, expiresAt: Schema.NullOr(Schema.String), lastUsedAt: Schema.NullOr(Schema.String) });

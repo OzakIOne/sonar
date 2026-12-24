@@ -829,9 +829,9 @@ export type AuthStatus = {
   user?: (User | null);
 }
 /**
- * Current session payload. `csrfToken` is required via `X-Sonar-CSRF` on every mutation made with the session cookie.
+ * Current account. `csrfToken` is required via `X-Sonar-CSRF` on every mutation made with the session cookie, and null when the caller used a bearer token.
  */
-export type Me = { user: User, csrfToken: string }
+export type Me = { user: User, csrfToken: (string | null) }
 export type LoginRequest = { username: string, password: string }
 /**
  * First owner account. `username` must not start or end with whitespace (422).
@@ -1281,9 +1281,9 @@ export type DiscogsDiscoverResponse = { items: Array<DiscogsDiscoverItem> }
 export type ListenbrainzSettingsUpdate = { apiUrl: string, labsUrl: string, recommendationsEnabled: boolean }
 export type LyricsSettingsUpdate = { online: boolean }
 /**
- * `write` includes `read`.
+ * `write` includes `read`; `full` includes `write` and everything else the account can do.
  */
-export type ApiTokenScope = ("read" | "write")
+export type ApiTokenScope = ("read" | "write" | "full")
 export type ApiToken = {
   id: Uuid;
   name: string;
@@ -1439,7 +1439,7 @@ export type post_Logout = {
 },
     }
 /**
- * The returned `csrfToken` must be sent as `X-Sonar-CSRF` on every mutation made with the session cookie.
+ * The returned `csrfToken` must be sent as `X-Sonar-CSRF` on every mutation made with the session cookie. It is null with a bearer token, which needs none.
  */
 export type get_GetMe = {
       method: "GET",
@@ -1466,7 +1466,7 @@ export type patch_UpdateMe = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string, "If-Unmodified-Since"?: string },
+        header?:  Partial<{ "X-Sonar-CSRF": string, "If-Unmodified-Since": string }>,
         
         body:  Schemas.UpdateMeRequest,
           }
@@ -1509,7 +1509,7 @@ export type get_ListUsers = {
 },
     }
 /**
- * Owner only, cookie session and CSRF. Creates a `member` account with the same username and password rules as setup. `displayName` defaults to the username. A username already used by any account, compared without case, answers 409 `username_taken`. The new member starts without a session.
+ * Owner only. Creates a `member` account with the same username and password rules as setup. `displayName` defaults to the username. A username already used by any account, compared without case, answers 409 `username_taken`. The new member starts without a session.
  */
 export type post_CreateUser = {
       method: "POST",
@@ -1519,7 +1519,7 @@ export type post_CreateUser = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.CreateUserRequest,
           }
@@ -1537,7 +1537,7 @@ export type post_CreateUser = {
 },
     }
 /**
- * Owner only, cookie session and CSRF. Changes `displayName`, `password` or both. Resetting the password revokes every session of the member, the playback players attached to them and its Subsonic password, in the same transaction; the member must sign in again with the new password. The owner account is never managed here: targeting it answers 409 `owner_protected`, and the owner changes its own profile through `PATCH /auth/me`. An unknown account answers 404 `user_not_found`.
+ * Owner only. Changes `displayName`, `password` or both. Resetting the password revokes every session of the member, the playback players attached to them and its Subsonic password, in the same transaction; the member must sign in again with the new password. The owner account is never managed here: targeting it answers 409 `owner_protected`, and the owner changes its own profile through `PATCH /auth/me`. An unknown account answers 404 `user_not_found`.
  */
 export type patch_UpdateUser = {
       method: "PATCH",
@@ -1547,7 +1547,7 @@ export type patch_UpdateUser = {
       parameters: {
             
         path:  { userId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.UpdateUserRequest,
           }
@@ -1566,7 +1566,7 @@ export type patch_UpdateUser = {
 },
     }
 /**
- * Owner only, cookie session and CSRF. Irreversible. In one transaction, deletes the member and every row it owns: sessions, playback players and offers, favorites, plays and their scrobble outbox, scrobbling settings and connections, Subsonic password, playlists with their items, saved views, share links, rooms it hosts, taste blends it sent and consents it gave, acquisition requests and imports it created. Playlist items it added elsewhere keep their track and lose `addedBy`; a room or taste blend of another account that invited it keeps its data but no longer has a recipient. The library, tags and the owner's data are not touched. Open playback event streams of the member are closed. The owner account cannot be deleted (409 `owner_protected`). An unknown account answers 404 `user_not_found`.
+ * Owner only. Irreversible. In one transaction, deletes the member and every row it owns: sessions, playback players and offers, favorites, plays and their scrobble outbox, scrobbling settings and connections, Subsonic password, playlists with their items, saved views, share links, rooms it hosts, taste blends it sent and consents it gave, acquisition requests and imports it created. Playlist items it added elsewhere keep their track and lose `addedBy`; a room or taste blend of another account that invited it keeps its data but no longer has a recipient. The library, tags and the owner's data are not touched. Open playback event streams of the member are closed. The owner account cannot be deleted (409 `owner_protected`). An unknown account answers 404 `user_not_found`.
  */
 export type delete_DeleteUser = {
       method: "DELETE",
@@ -1576,7 +1576,7 @@ export type delete_DeleteUser = {
       parameters: {
             
         path:  { userId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -1637,7 +1637,7 @@ export type put_UpdateLibraryPaths = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.LibraryPathsUpdate,
           }
@@ -1683,7 +1683,7 @@ export type post_CreateFederationGrant = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.FederationGrantCreate,
           }
@@ -1710,7 +1710,7 @@ export type delete_RevokeFederationGrant = {
       parameters: {
             
         path:  { grantId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -1735,7 +1735,7 @@ export type post_AddFederationPeer = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.FederationPeerCreate,
           }
@@ -1763,7 +1763,7 @@ export type delete_RemoveFederationPeer = {
       parameters: {
             
         path:  { peerId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -1788,7 +1788,7 @@ export type post_SyncFederationPeer = {
       parameters: {
             
         path:  { peerId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -1913,7 +1913,7 @@ export type post_StartScan = {
       parameters: {
             query?:  Partial<{ wait: boolean }>,
         
-        header:  { "X-Sonar-CSRF": string, "Idempotency-Key"?: string },
+        header?:  Partial<{ "X-Sonar-CSRF": string, "Idempotency-Key": string }>,
         
         body:  Schemas.ScanRequest,
           }
@@ -2420,7 +2420,7 @@ export type post_CreateShareLink = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.CreateShareLinkRequest,
           }
@@ -2442,7 +2442,7 @@ export type delete_DeleteShareLink = {
       parameters: {
             
         path:  { shareId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -3531,7 +3531,7 @@ export type get_ListPlaybackPlayers = {
 },
     }
 /**
- * Requires a cookie session and CSRF. Each registration creates a new player and issues a secret proof once. The proof belongs to this cookie session and player, never extends the session, and must not be used by another tab. Logout or session expiry revokes it.
+ * Each registration creates a new player and issues a secret proof once. The proof belongs to the session or token that registered this player, never extends the session, and must not be used by another tab. Logout or session expiry revokes it.
  */
 export type post_RegisterPlaybackPlayer = {
       method: "POST",
@@ -3541,7 +3541,7 @@ export type post_RegisterPlaybackPlayer = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.RegisterPlaybackPlayerRequest,
           }
@@ -3569,7 +3569,7 @@ export type put_UpdatePlaybackPresence = {
       parameters: {
             
         
-        header:  { "X-Sonar-Playback-Player": string, "X-Sonar-CSRF": string },
+        header:  { "X-Sonar-Playback-Player": string, "X-Sonar-CSRF"?: string },
         
         body:  Schemas.PlaybackPresenceRequest,
           }
@@ -3596,7 +3596,7 @@ export type post_StartPlaybackTransfer = {
       parameters: {
             
         
-        header:  { "X-Sonar-Playback-Player": string, "X-Sonar-CSRF": string },
+        header:  { "X-Sonar-Playback-Player": string, "X-Sonar-CSRF"?: string },
         
         body:  Schemas.StartPlaybackTransferRequest,
           }
@@ -3650,7 +3650,7 @@ export type post_CreatePlaybackOffer = {
       parameters: {
             
         
-        header:  { "X-Sonar-Playback-Player": string, "X-Sonar-CSRF": string },
+        header:  { "X-Sonar-Playback-Player": string, "X-Sonar-CSRF"?: string },
         
         
           }
@@ -3702,7 +3702,7 @@ export type post_RequestPlaybackHandoff = {
       parameters: {
             
         path:  { offerId: Schemas.Uuid },
-        header:  { "X-Sonar-Playback-Player": string, "X-Sonar-CSRF": string },
+        header:  { "X-Sonar-Playback-Player": string, "X-Sonar-CSRF"?: string },
         
         body:  Schemas.RequestPlaybackHandoffRequest,
           }
@@ -3731,7 +3731,7 @@ export type put_ConfirmPlaybackHandoff = {
       parameters: {
             
         path:  { offerId: Schemas.Uuid },
-        header:  { "X-Sonar-Playback-Player": string, "X-Sonar-CSRF": string },
+        header:  { "X-Sonar-Playback-Player": string, "X-Sonar-CSRF"?: string },
         
         body:  Schemas.ConfirmPlaybackHandoffRequest,
           }
@@ -3757,7 +3757,7 @@ export type post_SendPlaybackRemoteCommand = {
       parameters: {
             
         path:  { offerId: Schemas.Uuid },
-        header:  { "X-Sonar-Playback-Player": string, "X-Sonar-CSRF": string },
+        header:  { "X-Sonar-Playback-Player": string, "X-Sonar-CSRF"?: string },
         
         body:  Schemas.PlaybackRemoteCommandRequest,
           }
@@ -4022,7 +4022,7 @@ export type post_CreateAcquisitionRequest = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string, "Idempotency-Key"?: string },
+        header?:  Partial<{ "X-Sonar-CSRF": string, "Idempotency-Key": string }>,
         
         body:  Schemas.AcquisitionCreateRequest,
           }
@@ -4100,7 +4100,7 @@ export type post_CancelAcquisitionRequest = {
       parameters: {
             
         path:  { requestId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -4184,7 +4184,7 @@ export type delete_PurgeCache = {
       parameters: {
             query?:  Partial<{ provider: Schemas.AcquisitionProvider }>,
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -4278,7 +4278,7 @@ export type patch_UpdateScrobblingSettings = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string, "If-Unmodified-Since"?: string },
+        header?:  Partial<{ "X-Sonar-CSRF": string, "If-Unmodified-Since": string }>,
         
         body:  Schemas.ScrobbleSettingsUpdate,
           }
@@ -4330,7 +4330,7 @@ export type post_StartLastfmAuth = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -4354,7 +4354,7 @@ export type post_FinishLastfmAuth = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.LastfmFinish,
           }
@@ -4381,7 +4381,7 @@ export type delete_DisconnectLastfm = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -4423,7 +4423,7 @@ export type put_ConnectScrobbler = {
       parameters: {
             
         path:  { pluginId: string, scrobblerId: string },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.ScrobblerConnect,
           }
@@ -4451,7 +4451,7 @@ export type delete_DisconnectScrobbler = {
       parameters: {
             
         path:  { pluginId: string, scrobblerId: string },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -4493,7 +4493,7 @@ export type put_UpdateAppearanceSettings = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.AppearanceUpdate,
           }
@@ -4537,7 +4537,7 @@ export type put_RotateSubsonicPassword = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -4561,7 +4561,7 @@ export type delete_RevokeSubsonicPassword = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -4938,7 +4938,7 @@ export type post_CreateApiToken = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.ApiTokenCreate,
           }
@@ -4965,7 +4965,7 @@ export type delete_RevokeApiToken = {
       parameters: {
             
         path:  { tokenId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -4997,7 +4997,7 @@ export type get_ListPlugins = {
 },
     }
 /**
- * Actions are declared by the plugin manifest and executed in-process. The body is free-form `input`, validated by the plugin, not the server. The server requires an authenticated owner session and CSRF for every action because plugin state can be shared across accounts.
+ * Actions are declared by the plugin manifest and executed in-process. The body is free-form `input`, validated by the plugin, not the server. The server requires the owner account for every action because plugin state can be shared across accounts.
  */
 export type post_RunPluginAction = {
       method: "POST",
@@ -5007,7 +5007,7 @@ export type post_RunPluginAction = {
       parameters: {
             
         path:  { pluginId: string, action: string },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.PluginActionRequest,
           }
@@ -5035,7 +5035,7 @@ export type post_ImportYtmusic = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.ImportRequest,
           }
@@ -5188,7 +5188,7 @@ export type post_CreateRoom = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.SocialRecipient,
           }
@@ -5242,7 +5242,7 @@ export type patch_MutateRoomQueue = {
       parameters: {
             
         path:  { roomId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string, "Idempotency-Key": string },
+        header:  { "X-Sonar-CSRF"?: string, "Idempotency-Key": string },
         
         body:  Schemas.RoomQueueMutation,
           }
@@ -5271,7 +5271,7 @@ export type delete_CloseRoom = {
       parameters: {
             
         path:  { roomId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -5322,7 +5322,7 @@ export type delete_RevokeRoomInvitation = {
       parameters: {
             
         path:  { invitationId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -5348,7 +5348,7 @@ export type put_AcceptRoomInvitation = {
       parameters: {
             
         path:  { invitationId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -5399,7 +5399,7 @@ export type post_InviteTasteBlend = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.SocialRecipient,
           }
@@ -5450,7 +5450,7 @@ export type delete_RevokeTasteBlend = {
       parameters: {
             
         path:  { blendId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -5476,7 +5476,7 @@ export type put_AcceptTasteBlend = {
       parameters: {
             
         path:  { blendId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }

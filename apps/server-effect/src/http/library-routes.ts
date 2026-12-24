@@ -13,8 +13,7 @@ import { setTrackFavorite } from "../repositories/track-favorites.ts";
 import { flagParam, integerParam, limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
-import { requireOwner } from "./guards.ts";
-import { requireReader, requireWriter } from "./access-guards.ts";
+import { requireOwnerFullRead, requireReader, requireWriter } from "./access-guards.ts";
 import { requestUrl } from "./request.ts";
 
 const pathParam = (url: URL): string => url.pathname.slice(url.pathname.lastIndexOf("/") + 1);
@@ -26,7 +25,7 @@ export const exportRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireOwner(request, config);
+      yield* requireOwnerFullRead(request, config);
       const payload = yield* exportLibrary();
       return yield* HttpServerResponse.json(payload);
     }),

@@ -3,7 +3,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig } from "../auth/server-config.ts";
 import { createSessionToken, hashToken } from "../auth/tokens.ts";
 import { deleteFederationGrant, insertFederationGrant } from "../repositories/federation-grants.ts";
-import { requireOwnerMutation } from "./guards.ts";
+import { requireServerOperator } from "./access-guards.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
 
@@ -22,7 +22,7 @@ const createGrantRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireOwnerMutation(request, config);
+      yield* requireServerOperator(request, config);
       const payload = yield* request.json.pipe(
         Effect.mapError(() =>
           httpError({ status: 400, code: "invalid_body", detail: "Body must be valid JSON" }),
@@ -52,7 +52,7 @@ const deleteGrantRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireOwnerMutation(request, config);
+      yield* requireServerOperator(request, config);
       const { grantId } = yield* grantIdPath;
       const removed = yield* deleteFederationGrant(grantId);
       if (!removed) {

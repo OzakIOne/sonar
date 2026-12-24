@@ -3,7 +3,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig } from "../auth/server-config.ts";
 import { PluginHost } from "../plugins/host.ts";
 import { connectScrobbler, disconnectScrobbler, listScrobblers } from "../scrobble/connections.ts";
-import { requireUser, requireUserSession } from "./guards.ts";
+import { requireFullRead, requireFullWrite } from "./access-guards.ts";
 import { httpError } from "./problem.ts";
 import { readJsonOrNull } from "./request.ts";
 import { respond } from "./respond.ts";
@@ -28,7 +28,7 @@ const listScrobblersRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
+      const session = yield* requireFullRead(request, config);
       const { scrobblers } = yield* PluginHost;
       const items = yield* listScrobblers({ userId: session.user.id, scrobblers });
       return yield* HttpServerResponse.json({ items });
@@ -43,7 +43,7 @@ const connectScrobblerRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireFullWrite(request, config);
       const path = yield* scrobblerPath;
       const body = yield* Schema.decodeUnknownEffect(ConnectRequest, {
         onExcessProperty: "error",
@@ -73,7 +73,7 @@ const disconnectScrobblerRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireFullWrite(request, config);
       const path = yield* scrobblerPath;
       yield* disconnectScrobbler({
         userId: session.user.id,

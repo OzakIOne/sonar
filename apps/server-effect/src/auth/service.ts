@@ -10,6 +10,7 @@ import { deleteSubsonicCredential } from "../repositories/subsonic-credentials.t
 import * as users from "../repositories/users.ts";
 import { UNKNOWN_USER_HASH, hashPassword, verifyPassword } from "./password.ts";
 import { LoginLimiter } from "./login-limiter.ts";
+import { requireLiveCredential, type CredentialOwner } from "./credential.ts";
 import { createSessionToken, hashToken } from "./tokens.ts";
 
 export interface PublicUser {
@@ -119,24 +120,6 @@ export const getAuthStatus = Effect.fn("Auth.getAuthStatus")(function* (token: s
     return { setupRequired: false, authenticated: false, user: null };
   }
   return { setupRequired: false, authenticated: true, user: toPublicUser(found.value.user) };
-});
-
-export const requireSession = Effect.fn("Auth.requireSession")(function* (
-  token: string | undefined,
-) {
-  if (token === undefined) {
-    return yield* Effect.fail(
-      httpError({ status: 401, code: "unauthenticated", detail: "Session cookie required" }),
-    );
-  }
-  const tokenHash = hashToken(token);
-  const found = yield* sessions.findSessionWithUser(tokenHash, nowIso());
-  if (Option.isNone(found)) {
-    return yield* Effect.fail(
-      httpError({ status: 401, code: "unauthenticated", detail: "Session expired or unknown" }),
-    );
-  }
-  return { user: found.value.user, session: found.value.session, token };
 });
 
 const alreadySetup = () =>
@@ -251,11 +234,23 @@ export const logoutSession = Effect.fn("Auth.logoutSession")(function* (token: s
   }
 });
 
-export const readMe = Effect.fn("Auth.readMe")(function* (token: string) {
-  const context = yield* requireSession(token);
-  yield* sessions.touchSession(context.session.session_id, nowIso());
-  yield* users.updateLastSeen(context.user.id, nowIso());
-  return toPublicUser(context.user);
+const readAccount = Effect.fn("Auth.readAccount")(function* (userId: string) {
+  const record = yield* users.findUserById(userId);
+  if (Option.isNone(record)) {
+    return yield* Effect.fail(
+      httpError({ status: 401, code: "unauthenticated", detail: "The account no longer exists" }),
+    );
+  }
+  return record.value;
+});
+
+export const readMe = Effect.fn("Auth.readMe")(function* (input: CredentialOwner) {
+  const user = yield* readAccount(input.userId);
+  if (input.credential.kind === "session") {
+    yield* sessions.touchSession(input.credential.sessionId, nowIso());
+    yield* users.updateLastSeen(user.id, nowIso());
+  }
+  return toPublicUser(user);
 });
 
 const newPasswordHash = Effect.fn("Auth.newPasswordHash")(function* (input: {
@@ -306,27 +301,28 @@ const newPasswordHash = Effect.fn("Auth.newPasswordHash")(function* (input: {
   return yield* hashPassword(input.newPassword);
 });
 
-export const changeProfile = Effect.fn("Auth.changeProfile")(function* (input: {
-  readonly token: string;
-  readonly ip: string | null;
-  readonly displayName: string | undefined;
-  readonly currentPassword: string | undefined;
-  readonly newPassword: string | undefined;
-}) {
-  const context = yield* requireSession(input.token);
+export const changeProfile = Effect.fn("Auth.changeProfile")(function* (
+  input: CredentialOwner & {
+    readonly ip: string | null;
+    readonly displayName: string | undefined;
+    readonly currentPassword: string | undefined;
+    readonly newPassword: string | undefined;
+  },
+) {
+  const { userId, credential } = input;
+  const user = yield* readAccount(userId);
   if (input.displayName !== undefined) yield* validateDisplayName(input.displayName);
   const passwordHash = yield* newPasswordHash({
-    user: context.user,
+    user,
     ip: input.ip,
     currentPassword: input.currentPassword,
     newPassword: input.newPassword,
   });
-  const userId = context.user.id;
-  const keepSessionId = context.session.session_id;
+  const keepSessionId = credential.kind === "session" ? credential.sessionId : null;
   const sql = yield* SqlClient.SqlClient;
   yield* sql.withTransaction(
     Effect.gen(function* () {
-      yield* requireSession(input.token);
+      yield* requireLiveCredential(credential);
       if (input.displayName !== undefined) {
         yield* users.updateDisplayName(userId, input.displayName);
       }
@@ -342,11 +338,5 @@ export const changeProfile = Effect.fn("Auth.changeProfile")(function* (input: {
   if (passwordHash !== undefined) {
     yield* Effect.sync(() => disconnectOtherPlaybackSessions({ userId, keepSessionId }));
   }
-  const record = yield* users.findUserById(userId);
-  if (Option.isNone(record)) {
-    return yield* Effect.fail(
-      httpError({ status: 500, code: "internal_error", detail: "User vanished after update" }),
-    );
-  }
-  return toPublicUser(record.value);
+  return toPublicUser(yield* readAccount(userId));
 });

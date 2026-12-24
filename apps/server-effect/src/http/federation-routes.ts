@@ -11,7 +11,7 @@ import {
   removeFederationPeer,
   syncFederationPeer,
 } from "../federation/sync.ts";
-import { requireOwner, requireOwnerMutation } from "./guards.ts";
+import { requireOwnerFullRead, requireServerOperator } from "./access-guards.ts";
 import { httpError } from "./problem.ts";
 import { readJsonOrNull } from "./request.ts";
 import { respond } from "./respond.ts";
@@ -49,7 +49,7 @@ const getFederationRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireOwner(request, config);
+      yield* requireOwnerFullRead(request, config);
       const serverId = yield* federationServerId();
       const grants = yield* listFederationGrants();
       const peers = yield* listActivePeers();
@@ -65,7 +65,7 @@ const addFederationPeerRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireOwnerMutation(request, config);
+      yield* requireServerOperator(request, config);
       const body = yield* decodePeerCreate(request);
       const url = normalizePeerUrl(body.url);
       if (url === null) {
@@ -120,7 +120,7 @@ const removeFederationPeerRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireOwnerMutation(request, config);
+      yield* requireServerOperator(request, config);
       const path = yield* peerPath;
       const removed = yield* removeFederationPeer(path.peerId);
       if (!removed) {
@@ -140,7 +140,7 @@ const syncFederationPeerRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireOwnerMutation(request, config);
+      yield* requireServerOperator(request, config);
       const path = yield* peerPath;
       const view = yield* syncFederationPeer(path.peerId);
       if (Option.isNone(view)) {

@@ -96,6 +96,31 @@ const dropApiTokens = Effect.gen(function* () {
   yield* sql`DROP TABLE IF EXISTS api_tokens`;
 });
 
+const closeFullApiTokens = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    CREATE TABLE api_tokens_closed (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      scope TEXT NOT NULL CHECK (scope IN ('read', 'write')),
+      created_at TEXT NOT NULL,
+      expires_at TEXT,
+      last_used_at TEXT
+    )`;
+  yield* sql`
+    INSERT INTO api_tokens_closed
+      (id, user_id, name, token_hash, scope, created_at, expires_at, last_used_at)
+    SELECT id, user_id, name, token_hash, scope, created_at, expires_at, last_used_at
+    FROM api_tokens WHERE scope IN ('read', 'write')`;
+  yield* sql`DELETE FROM sessions
+    WHERE id LIKE 'server-token:%' OR id IN (SELECT id FROM api_tokens)`;
+  yield* sql`DROP TABLE api_tokens`;
+  yield* sql.unsafe("ALTER TABLE api_tokens_closed RENAME TO api_tokens");
+  yield* sql`CREATE INDEX api_tokens_user ON api_tokens (user_id)`;
+});
+
 const rollbacks = new Map([
   ["12_artist_follows", dropArtistFollows],
   ["13_playlist_folders", dropPlaylistFolders],
@@ -109,6 +134,7 @@ const rollbacks = new Map([
   ["21_scrobble_connections", dropScrobbleConnections],
   ["22_musicbrainz_releases", dropMusicbrainzReleases],
   ["23_api_tokens", dropApiTokens],
+  ["24_full_api_tokens", closeFullApiTokens],
 ]);
 
 export const rollbackLatestMigration = Effect.fn("Migrations.rollbackLatest")(function* () {

@@ -100,6 +100,13 @@ export const findUserById = (id: string) =>
     return yield* decodeRowOption(UserRowSchema, rows[0]);
   });
 
+export const findOwner = Effect.fn("Users.findOwner")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql`${sql.literal(selectUser)}
+    WHERE role = 'owner' ORDER BY created_at, id LIMIT 1`;
+  return yield* decodeRowOption(UserRowSchema, rows[0]);
+});
+
 export const updateLastSeen = (id: string, lastSeenAt: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;

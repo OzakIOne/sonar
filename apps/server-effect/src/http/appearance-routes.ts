@@ -2,9 +2,9 @@ import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig } from "../auth/server-config.ts";
 import { readAppearance, writeAppearance } from "../repositories/user-appearance.ts";
+import { requireFullRead, requireFullWrite } from "./access-guards.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
-import { requireUser, requireUserSession } from "./guards.ts";
 import { readJsonOrNull } from "./request.ts";
 
 const APPEARANCE_PATH = "/api/v1/settings/appearance";
@@ -25,7 +25,7 @@ const getAppearanceRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
+      const session = yield* requireFullRead(request, config);
       return yield* HttpServerResponse.json(yield* readAppearance(session.user.id));
     }),
   ),
@@ -38,7 +38,7 @@ const updateAppearanceRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireFullWrite(request, config);
       const body = yield* Schema.decodeUnknownEffect(AppearanceUpdate)(
         yield* readJsonOrNull(request),
       ).pipe(

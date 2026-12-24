@@ -1,14 +1,10 @@
 import { API_TOKEN_SCOPES } from "@sonar/contract/domain";
 import { Effect, Layer, Option, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { issueApiToken } from "../auth/api-tokens.ts";
+import { issueApiToken, revokeApiToken } from "../auth/api-tokens.ts";
 import { ServerConfig } from "../auth/server-config.ts";
-import {
-  API_TOKENS_PER_ACCOUNT,
-  deleteApiToken,
-  listApiTokens,
-} from "../repositories/api-tokens.ts";
-import { requireUser, requireUserSession } from "./guards.ts";
+import { API_TOKENS_PER_ACCOUNT, listApiTokens } from "../repositories/api-tokens.ts";
+import { requireFullRead, requireFullWrite } from "./access-guards.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
 
@@ -28,7 +24,7 @@ const listRoute = HttpRouter.add(
   respond(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const session = yield* requireUser(request, yield* ServerConfig);
+      const session = yield* requireFullRead(request, yield* ServerConfig);
       return yield* HttpServerResponse.json({ items: yield* listApiTokens(session.user.id) });
     }),
   ),
@@ -40,7 +36,7 @@ const createRoute = HttpRouter.add(
   respond(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const session = yield* requireUserSession(request, yield* ServerConfig);
+      const session = yield* requireFullWrite(request, yield* ServerConfig);
       const payload = yield* request.json.pipe(
         Effect.mapError(() =>
           httpError({ status: 400, code: "invalid_body", detail: "Body must be valid JSON" }),
@@ -54,7 +50,7 @@ const createRoute = HttpRouter.add(
         ),
       );
       const created = yield* issueApiToken({
-        sessionToken: session.token,
+        credential: session.credential,
         userId: session.user.id,
         name: body.name,
         scope: body.scope,
@@ -82,9 +78,9 @@ const revokeRoute = HttpRouter.add(
   respond(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const session = yield* requireUserSession(request, yield* ServerConfig);
+      const session = yield* requireFullWrite(request, yield* ServerConfig);
       const { tokenId } = yield* tokenIdPath;
-      const removed = yield* deleteApiToken({ userId: session.user.id, tokenId });
+      const removed = yield* revokeApiToken({ userId: session.user.id, tokenId });
       if (!removed) {
         return yield* Effect.fail(
           httpError({ status: 404, code: "api_token_not_found", detail: "Unknown API token" }),

@@ -18,9 +18,9 @@ import { serveFile } from "../media/serve.ts";
 import { originalContentType } from "../media/service.ts";
 import * as acquisitions from "../repositories/acquisitions.ts";
 import { limitParam, offsetParam, textParam } from "./params.ts";
+import { requireFullRead, requireOwnerFullRead, requireOwnerFullWrite } from "./access-guards.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
-import { requireOwner, requireOwnerSession, requireUser } from "./guards.ts";
 import { pathSegments, readJsonOrNull, requestUrl } from "./request.ts";
 
 const ProviderName = Schema.Literals(ACQUISITION_PROVIDERS);
@@ -41,7 +41,7 @@ export const discoverRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* integrationConfig();
-      yield* requireUser(request, config);
+      yield* requireFullRead(request, config);
       const params = requestUrl(request).searchParams;
       const q = textParam(params, "q");
       if (q === undefined)
@@ -77,7 +77,7 @@ export const createRequestRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* integrationConfig();
-      const session = yield* requireOwnerSession(request, config);
+      const session = yield* requireOwnerFullWrite(request, config);
       const payload = yield* readJsonOrNull(request);
       const body = yield* Schema.decodeUnknownEffect(CreateRequest)(payload).pipe(
         Effect.mapError(() =>
@@ -146,7 +146,7 @@ export const listRequestsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* integrationConfig();
-      yield* requireOwner(request, config);
+      yield* requireOwnerFullRead(request, config);
       const params = requestUrl(request).searchParams;
       const result = yield* acquisitions.listRequests({
         status: textParam(params, "status"),
@@ -165,7 +165,7 @@ export const getRequestRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* integrationConfig();
-      yield* requireOwner(request, config);
+      yield* requireOwnerFullRead(request, config);
       const parts = pathSegments(requestUrl(request));
       const found = yield* acquisitions.getRequest(parts[parts.length - 1] ?? "");
       if (found._tag === "None") {
@@ -189,7 +189,7 @@ export const cancelRequestRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* integrationConfig();
-      const session = yield* requireOwnerSession(request, config);
+      const session = yield* requireOwnerFullWrite(request, config);
       const parts = pathSegments(requestUrl(request));
       const outcome = yield* cancelAcquisition({
         userId: session.user.id,
@@ -216,7 +216,7 @@ export const cacheRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* integrationConfig();
-      yield* requireOwner(request, config);
+      yield* requireOwnerFullRead(request, config);
       const stats = yield* cacheStats(config);
       const entries = yield* acquisitions.listMediaCache;
       const items = entries.map((entry) => ({
@@ -246,7 +246,7 @@ export const clearCacheRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* integrationConfig();
-      yield* requireOwnerSession(request, config);
+      yield* requireOwnerFullWrite(request, config);
       const cleared = yield* clearCache(config);
       return yield* HttpServerResponse.json(cleared);
     }),
@@ -260,7 +260,7 @@ export const remoteStreamRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* integrationConfig();
-      yield* requireUser(request, config);
+      yield* requireFullRead(request, config);
       const parts = pathSegments(requestUrl(request));
       const providerId = parts[parts.length - 1] ?? "";
       const provider = decodeProvider(parts[parts.length - 2] ?? "");

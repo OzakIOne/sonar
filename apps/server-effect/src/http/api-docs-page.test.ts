@@ -41,10 +41,9 @@ describe("API documentation page", () => {
       page.slice(page.indexOf(operation)).match(/<i>([^<]*)<\/i>/)?.[1];
     expect(accessOf("<b>GET</b> <code>/api/v1/tracks</code>")).toBe("Personal token: read");
     expect(accessOf("<b>POST</b> <code>/api/v1/playlists</code>")).toBe("Personal token: write");
-    expect(accessOf("<b>GET</b> <code>/api/v1/users</code>")).toBe("Web session only");
-    expect(accessOf("<b>POST</b> <code>/api/v1/library/scan</code>")).toBe(
-      "Web session or server token",
-    );
+    expect(accessOf("<b>GET</b> <code>/api/v1/users</code>")).toBe("Personal token: full");
+    expect(accessOf("<b>POST</b> <code>/api/v1/library/scan</code>")).toBe("Personal token: full");
+    expect(accessOf("<b>POST</b> <code>/api/v1/auth/logout</code>")).toBe("Web session only");
     expect(accessOf("<b>GET</b> <code>/health</code>")).toBe("Public");
 
     const anchors = new Set([...page.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]));

@@ -1647,7 +1647,7 @@ await runSocialChecks({
   check,
 });
 
-await check("api tokens: create, read, scope, session-only routes and revoke", async () => {
+await check("api tokens: create, read, scope, full access and revoke", async () => {
   const created = await call({
     method: "POST",
     path: "/api/v1/settings/api-tokens",
@@ -1682,7 +1682,28 @@ await check("api tokens: create, read, scope, session-only routes and revoke", a
     "write with a read token is not insufficient_scope",
   );
   const users = await withToken("/api/v1/users");
-  assert(users.status === 401, `a session-only route answered ${users.status} to a token`);
+  assert(users.status === 403, `a full route answered ${users.status} to a read token`);
+
+  const createdFull = await call({
+    method: "POST",
+    path: "/api/v1/settings/api-tokens",
+    body: { name: "Conformance full", scope: "full", expiresInDays: 1 },
+    mutate: true,
+  });
+  assert(createdFull.status === 201, `full token creation answered ${createdFull.status}`);
+  const full = { authorization: `Bearer ${asString(asRecord(createdFull.json)["token"])}` };
+  const me = await fetch(`${baseUrl}/api/v1/auth/me`, { headers: full });
+  const meBody = parseJsonText(await me.text());
+  expectSchema({ operationId: "getMe", status: 200, body: meBody });
+  assert(asRecord(meBody)["csrfToken"] === null, "a token received a CSRF token");
+  const allUsers = await fetch(`${baseUrl}/api/v1/users`, { headers: full });
+  assert(allUsers.status === 200, `a full route answered ${allUsers.status} to a full token`);
+  const fullId = asString(asRecord(asRecord(createdFull.json)["apiToken"])["id"]);
+  const selfRevoked = await fetch(`${baseUrl}/api/v1/settings/api-tokens/${fullId}`, {
+    method: "DELETE",
+    headers: full,
+  });
+  assert(selfRevoked.status === 204, `a token revoking itself answered ${selfRevoked.status}`);
 
   const revoked = await call({
     method: "DELETE",

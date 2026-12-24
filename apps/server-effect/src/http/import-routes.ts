@@ -8,9 +8,9 @@ import { runYtmusicImport } from "../imports/ytmusic.ts";
 import * as imports from "../repositories/imports.ts";
 import { finishJob, startJob } from "../repositories/library.ts";
 import { limitParam, offsetParam, textParam } from "./params.ts";
+import { requireOwnerFullRead, requireOwnerFullWrite } from "./access-guards.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
-import { requireOwner, requireOwnerSession } from "./guards.ts";
 import { readJsonOrNull, requestUrl } from "./request.ts";
 
 const withinImportRoot = (root: string, candidate: string): boolean =>
@@ -69,7 +69,7 @@ export const startImportRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireOwnerSession(request, config);
+      const session = yield* requireOwnerFullWrite(request, config);
       const body = yield* Schema.decodeUnknownEffect(ImportRequest)(
         yield* readJsonOrNull(request),
       ).pipe(
@@ -135,7 +135,7 @@ export const listImportsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireOwner(request, config);
+      yield* requireOwnerFullRead(request, config);
       const params = requestUrl(request).searchParams;
       const result = yield* imports.listImports({
         status: textParam(params, "status"),
@@ -154,7 +154,7 @@ export const getImportRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireOwner(request, config);
+      yield* requireOwnerFullRead(request, config);
       const parts = requestUrl(request)
         .pathname.split("/")
         .filter((part) => part.length > 0);

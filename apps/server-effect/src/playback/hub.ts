@@ -112,7 +112,7 @@ export const disconnectPlaybackUser = (userId: string): void => {
 
 export const disconnectOtherPlaybackSessions = (input: {
   readonly userId: string;
-  readonly keepSessionId: string;
+  readonly keepSessionId: string | null;
 }): void => {
   disconnectMatching({
     userId: input.userId,

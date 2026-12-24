@@ -6,9 +6,9 @@ import { scanAfterRunningScan } from "../background/scan-jobs.ts";
 import { effectiveLibraryPaths } from "../library/library-paths.ts";
 import { PluginHost } from "../plugins/host.ts";
 import { ServerConfig } from "../auth/server-config.ts";
+import { requireFullRead, requireFullWrite } from "./access-guards.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
-import { requireUser, requireUserSession } from "./guards.ts";
 import { pathSegments, readJsonOrNull, requestUrl } from "./request.ts";
 
 const ActionRequest = Schema.Struct({
@@ -22,7 +22,7 @@ export const listPluginsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
+      yield* requireFullRead(request, config);
       const host = yield* PluginHost;
       const items = host.list();
       return yield* HttpServerResponse.json({
@@ -42,7 +42,7 @@ export const runPluginActionRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireFullWrite(request, config);
       const parts = pathSegments(requestUrl(request));
       const pluginId = parts[3] ?? "";
       const action = parts[5] ?? "";

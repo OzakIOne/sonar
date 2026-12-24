@@ -86,7 +86,6 @@ const accessText = (security: typeof Security.Type): string => {
   const scope = security.flatMap((entry) => entry["personalToken"] ?? [])[0];
   if (scope !== undefined) return `Personal token: ${scope}`;
   if (security.some((entry) => "federationToken" in entry)) return "Linked server token";
-  if (security.some((entry) => "serverToken" in entry)) return "Web session or server token";
   return "Web session only";
 };
 
@@ -182,7 +181,7 @@ const pageMarkup = (contract: Contract): string => {
 <h1>${title}</h1>
 ${paragraph(contract.info.description)}
 <h2>Start</h2>
-<p>Create a personal token in Settings, Account, API tokens, then send it as a bearer token. A <code>read</code> token reads, a <code>write</code> token also changes data. No CSRF header is needed with a token.</p>
+<p>Create a personal token in Settings, Account, API tokens, then send it as a bearer token. A <code>read</code> token reads, a <code>write</code> token also changes the library data, a <code>full</code> token does everything its account can do. The <code>SONAR_API_TOKEN</code> server key acts as the owner account wherever a personal token is accepted. No CSRF header is needed with a token.</p>
 <pre>${escapeHtml(example)}</pre>
 <p>Machine-readable contract: <a href="/openapi.json">/openapi.json</a>.</p>
 <nav>${links}</nav>

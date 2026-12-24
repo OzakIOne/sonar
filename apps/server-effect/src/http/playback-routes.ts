@@ -1,7 +1,9 @@
 import { Cause, Effect, Layer, Queue, Schedule, Schema, Stream } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import { playbackSessionId } from "../auth/credential.ts";
 import { ServerConfig } from "../auth/server-config.ts";
 import { subscribePlaybackEvents } from "../playback/hub.ts";
+import { registerOwnedPlaybackPlayer } from "../playback/register-player.ts";
 import { isUuid } from "../playback/types.ts";
 import {
   authenticatePlaybackPlayer,
@@ -9,7 +11,6 @@ import {
   createPlaybackOffer,
   getPlaybackHandoff,
   listPlaybackOffers,
-  registerPlaybackPlayer,
   requestPlaybackHandoff,
   sendPlaybackRemoteCommand,
 } from "../repositories/playback-handoff.ts";
@@ -18,9 +19,9 @@ import {
   reportPlaybackPresence,
   startPlaybackTransfer,
 } from "../repositories/playback-transfer.ts";
+import { credentialOwner, requireFullRead, requireFullWrite } from "./access-guards.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
-import { requireUser, requireUserSession } from "./guards.ts";
 import { requestUrl } from "./request.ts";
 
 const PLAYER_PROOF_HEADER = "x-sonar-playback-player";
@@ -105,7 +106,7 @@ const registerPlayerRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const owner = yield* requireFullWrite(request, config).pipe(Effect.map(credentialOwner));
       const raw = yield* parseJsonBody(request);
       const body = yield* Schema.decodeUnknownEffect(RegisterPlayerBody)(raw).pipe(
         Effect.mapError(() =>
@@ -116,11 +117,7 @@ const registerPlayerRoute = HttpRouter.add(
           }),
         ),
       );
-      const registered = yield* registerPlaybackPlayer({
-        userId: session.user.id,
-        sessionId: session.session.session_id,
-        name: body.name,
-      });
+      const registered = yield* registerOwnedPlaybackPlayer({ owner, name: body.name });
       return yield* HttpServerResponse.json(registered, {
         status: 201,
         headers: { "cache-control": "private, no-store" },
@@ -136,10 +133,10 @@ const listOffersRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
+      const owner = yield* requireFullRead(request, config).pipe(Effect.map(credentialOwner));
       const player = yield* authenticatePlaybackPlayer({
-        userId: session.user.id,
-        sessionId: session.session.session_id,
+        userId: owner.userId,
+        sessionId: playbackSessionId(owner),
         proof: request.headers[PLAYER_PROOF_HEADER],
       });
       const url = requestUrl(request);
@@ -160,7 +157,7 @@ const listOffersRoute = HttpRouter.add(
         code: "invalid_offset",
       });
       const result = yield* listPlaybackOffers({
-        userId: session.user.id,
+        userId: owner.userId,
         callerPlayerId: player.id,
         limit,
         offset,
@@ -177,14 +174,14 @@ const createOfferRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const owner = yield* requireFullWrite(request, config).pipe(Effect.map(credentialOwner));
       const player = yield* authenticatePlaybackPlayer({
-        userId: session.user.id,
-        sessionId: session.session.session_id,
+        userId: owner.userId,
+        sessionId: playbackSessionId(owner),
         proof: request.headers[PLAYER_PROOF_HEADER],
       });
       const result = yield* createPlaybackOffer({
-        userId: session.user.id,
+        userId: owner.userId,
         player,
       });
       return yield* HttpServerResponse.json(result.offer, {
@@ -201,15 +198,15 @@ const getOfferRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
+      const owner = yield* requireFullRead(request, config).pipe(Effect.map(credentialOwner));
       const player = yield* authenticatePlaybackPlayer({
-        userId: session.user.id,
-        sessionId: session.session.session_id,
+        userId: owner.userId,
+        sessionId: playbackSessionId(owner),
         proof: request.headers[PLAYER_PROOF_HEADER],
       });
       const { offerId } = yield* offerIdPath;
       const handoff = yield* getPlaybackHandoff({
-        userId: session.user.id,
+        userId: owner.userId,
         callerPlayerId: player.id,
         offerId,
       });
@@ -225,10 +222,10 @@ const requestHandoffRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const owner = yield* requireFullWrite(request, config).pipe(Effect.map(credentialOwner));
       const player = yield* authenticatePlaybackPlayer({
-        userId: session.user.id,
-        sessionId: session.session.session_id,
+        userId: owner.userId,
+        sessionId: playbackSessionId(owner),
         proof: request.headers[PLAYER_PROOF_HEADER],
       });
       const { offerId } = yield* offerIdPath;
@@ -257,7 +254,7 @@ const requestHandoffRoute = HttpRouter.add(
         );
       }
       const handoff = yield* requestPlaybackHandoff({
-        userId: session.user.id,
+        userId: owner.userId,
         caller: player,
         offerId,
         controlVersion: body.controlVersion,
@@ -274,10 +271,10 @@ const confirmHandoffRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const owner = yield* requireFullWrite(request, config).pipe(Effect.map(credentialOwner));
       const player = yield* authenticatePlaybackPlayer({
-        userId: session.user.id,
-        sessionId: session.session.session_id,
+        userId: owner.userId,
+        sessionId: playbackSessionId(owner),
         proof: request.headers[PLAYER_PROOF_HEADER],
       });
       const { offerId } = yield* offerIdPath;
@@ -323,7 +320,7 @@ const confirmHandoffRoute = HttpRouter.add(
         ),
       );
       const granted = yield* confirmPlaybackHandoff({
-        userId: session.user.id,
+        userId: owner.userId,
         caller: player,
         offerId,
         requestId: envelope.requestId,
@@ -342,10 +339,10 @@ const remoteCommandRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const owner = yield* requireFullWrite(request, config).pipe(Effect.map(credentialOwner));
       const player = yield* authenticatePlaybackPlayer({
-        userId: session.user.id,
-        sessionId: session.session.session_id,
+        userId: owner.userId,
+        sessionId: playbackSessionId(owner),
         proof: request.headers[PLAYER_PROOF_HEADER],
       });
       const { offerId } = yield* offerIdPath;
@@ -367,7 +364,7 @@ const remoteCommandRoute = HttpRouter.add(
       const positionMs =
         body.positionMs === undefined || body.positionMs === null ? undefined : body.positionMs;
       const ack = yield* sendPlaybackRemoteCommand({
-        userId: session.user.id,
+        userId: owner.userId,
         caller: player,
         offerId,
         action: body.action,
@@ -385,14 +382,14 @@ const listPlayersRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
+      const owner = yield* requireFullRead(request, config).pipe(Effect.map(credentialOwner));
       const player = yield* authenticatePlaybackPlayer({
-        userId: session.user.id,
-        sessionId: session.session.session_id,
+        userId: owner.userId,
+        sessionId: playbackSessionId(owner),
         proof: request.headers[PLAYER_PROOF_HEADER],
       });
       const items = yield* listConnectedPlaybackPlayers({
-        userId: session.user.id,
+        userId: owner.userId,
         exceptPlayerId: player.id,
       });
       return yield* HttpServerResponse.json({ items });
@@ -407,10 +404,10 @@ const updatePresenceRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const owner = yield* requireFullWrite(request, config).pipe(Effect.map(credentialOwner));
       const player = yield* authenticatePlaybackPlayer({
-        userId: session.user.id,
-        sessionId: session.session.session_id,
+        userId: owner.userId,
+        sessionId: playbackSessionId(owner),
         proof: request.headers[PLAYER_PROOF_HEADER],
       });
       const raw = yield* parseJsonBody(request);
@@ -424,7 +421,7 @@ const updatePresenceRoute = HttpRouter.add(
         ),
       );
       yield* reportPlaybackPresence({
-        userId: session.user.id,
+        userId: owner.userId,
         playerId: player.id,
         trackId: body.trackId,
         playing: body.playing,
@@ -441,10 +438,10 @@ const startTransferRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const owner = yield* requireFullWrite(request, config).pipe(Effect.map(credentialOwner));
       const player = yield* authenticatePlaybackPlayer({
-        userId: session.user.id,
-        sessionId: session.session.session_id,
+        userId: owner.userId,
+        sessionId: playbackSessionId(owner),
         proof: request.headers[PLAYER_PROOF_HEADER],
       });
       const raw = yield* parseJsonBody(request);
@@ -458,7 +455,7 @@ const startTransferRoute = HttpRouter.add(
         ),
       );
       const transfer = yield* startPlaybackTransfer({
-        userId: session.user.id,
+        userId: owner.userId,
         caller: player,
         sourcePlayerId: body.sourcePlayerId,
         destinationPlayerId: body.destinationPlayerId,
@@ -475,19 +472,19 @@ const streamEventsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
+      const owner = yield* requireFullRead(request, config).pipe(Effect.map(credentialOwner));
       const proof = request.headers[PLAYER_PROOF_HEADER];
       const player = yield* authenticatePlaybackPlayer({
-        userId: session.user.id,
-        sessionId: session.session.session_id,
+        userId: owner.userId,
+        sessionId: playbackSessionId(owner),
         proof,
       });
       const encoder = new TextEncoder();
       const queue = yield* Queue.unbounded<Uint8Array, Cause.Done>();
       Queue.offerUnsafe(queue, encoder.encode(": connected\n\n"));
       const unsubscribe = subscribePlaybackEvents({
-        userId: session.user.id,
-        sessionId: session.session.session_id,
+        userId: owner.userId,
+        sessionId: playbackSessionId(owner),
         playerId: player.id,
         name: player.name,
         send: (event) => {

@@ -8,10 +8,10 @@ import {
   renderPublicShareHtml,
   resolvePublicShare,
 } from "../repositories/shares.ts";
+import { requireFullRead, requireFullWrite } from "./access-guards.ts";
 import { httpError } from "./problem.ts";
 import { publicUrlOf } from "./public-url.ts";
 import { respond } from "./respond.ts";
-import { requireUser, requireUserSession } from "./guards.ts";
 
 const CreateShareBody = Schema.Struct({
   targetType: Schema.Literals(["track", "album", "playlist"]),
@@ -29,7 +29,7 @@ const listSharesRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
+      const session = yield* requireFullRead(request, config);
       const items = yield* listShareLinks(session.user.id);
       return yield* HttpServerResponse.json({ items });
     }),
@@ -43,7 +43,7 @@ const createShareRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireFullWrite(request, config);
       const raw = yield* request.json.pipe(
         Effect.mapError(() =>
           httpError({ status: 400, code: "invalid_json", detail: "Invalid JSON body" }),
@@ -92,7 +92,7 @@ const deleteShareRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireFullWrite(request, config);
       const { shareId } = yield* shareIdPath;
       const deleted = yield* deleteShareLink({ userId: session.user.id, shareId });
       if (!deleted) {

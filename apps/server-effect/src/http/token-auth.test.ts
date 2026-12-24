@@ -130,9 +130,22 @@ describe("api token authentication", () => {
     expect(await readJsonObject(accepted)).toMatchObject({ kind: "scan" });
   });
 
-  test("does not accept bearer auth on other routes", async () => {
-    const response = await app.handle(jsonRequest("GET", "/api/v1/tracks", { token: apiToken }));
-    expect(response.status).toBe(401);
-    expect(await readJsonObject(response)).toMatchObject({ code: "unauthenticated" });
+  test("acts as the owner on the other routes once the setup is done", async () => {
+    const readUsers = () => app.handle(jsonRequest("GET", "/api/v1/users", { token: apiToken }));
+    const beforeSetup = await readUsers();
+    expect(beforeSetup.status).toBe(401);
+    expect(await readJsonObject(beforeSetup)).toMatchObject({ code: "unauthenticated" });
+
+    await loginAsOwner(app);
+    expect((await readUsers()).status).toBe(200);
+    const me = await app.handle(jsonRequest("GET", "/api/v1/auth/me", { token: apiToken }));
+    expect(await readJsonObject(me)).toMatchObject({
+      user: { username: "owner", role: "owner" },
+      csrfToken: null,
+    });
+    const wrong = await app.handle(
+      jsonRequest("GET", "/api/v1/users", { token: "wrong-api-token-0123456789abcdef" }),
+    );
+    expect(wrong.status).toBe(401);
   });
 });

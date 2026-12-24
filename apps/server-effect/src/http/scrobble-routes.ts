@@ -16,8 +16,12 @@ import {
 import { limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
-import { requireUser, requireUserSession } from "./guards.ts";
-import { requireReader, requireWriter } from "./access-guards.ts";
+import {
+  requireFullRead,
+  requireFullWrite,
+  requireReader,
+  requireWriter,
+} from "./access-guards.ts";
 import { readJsonOrNull, requestUrl } from "./request.ts";
 
 const ScrobbleRequest = Schema.Struct({
@@ -101,7 +105,7 @@ export const scrobblingSettingsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
+      const session = yield* requireFullRead(request, config);
       const status = yield* scrobblingStatus(session.user.id);
       return yield* HttpServerResponse.json(status);
     }),
@@ -115,7 +119,7 @@ export const updateScrobblingSettingsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireFullWrite(request, config);
       const body = yield* Schema.decodeUnknownEffect(SettingsUpdate)(
         yield* readJsonOrNull(request),
       ).pipe(
@@ -141,7 +145,7 @@ export const retryScrobblesRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireFullWrite(request, config);
       const { scrobblers } = yield* PluginHost;
       yield* scrobbles.resetRetrySchedule(session.user.id);
       const result = yield* deliverForUser({
@@ -161,7 +165,7 @@ export const lastfmStartRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* integrationConfig();
-      yield* requireUserSession(request, config);
+      yield* requireFullWrite(request, config);
       const result = yield* lastfmAuthorizeUrl({
         apiKey: config.lastfmApiKey,
         sharedSecret: config.lastfmSharedSecret,
@@ -178,7 +182,7 @@ export const lastfmFinishRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* integrationConfig();
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireFullWrite(request, config);
       const body = yield* Schema.decodeUnknownEffect(LastfmFinishRequest)(
         yield* readJsonOrNull(request),
       ).pipe(
@@ -205,7 +209,7 @@ export const lastfmDisconnectRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireFullWrite(request, config);
       yield* lastfmDisconnect(session.user.id);
       return HttpServerResponse.empty({ status: 204 });
     }),

@@ -1,6 +1,6 @@
 id: http-routes-use-shared-request-guards
 language: TypeScript
-message: Route modules parse the request with http/request.ts and check access with the composed guards in http/guards.ts (requireUserSession, requireOwnerSession, requireOwnerMutation).
+message: Route modules parse the request with http/request.ts and check access with the composed guards in http/access-guards.ts (requireReader, requireWriter, requireFullRead, requireFullWrite, requireServerOperator).
 severity: error
 files:
   - "apps/server-effect/src/http/**/*.ts"

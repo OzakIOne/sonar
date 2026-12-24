@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import type { HttpServerRequest } from "effect/http";
 import { Access, type SonarActor, SonarPolicy } from "../auth/access.ts";
 import { deriveCsrfToken, csrfMatches } from "../auth/tokens.ts";
-import { requireSession } from "../auth/service.ts";
+import { requireSession } from "../auth/credential.ts";
 import type { ServerConfigShape } from "../auth/server-config.ts";
 import type { UserRow } from "../repositories/users.ts";
 import { bearerToken } from "./bearer-token.ts";
@@ -107,7 +107,7 @@ type MutationActor =
   | { readonly kind: "api-token" }
   | { readonly kind: "session"; readonly user: UserRow; readonly token: string };
 
-const hasValidApiToken = (
+export const hasServerToken = (
   request: HttpServerRequest.HttpServerRequest,
   config: ServerConfigShape,
 ): boolean => {
@@ -125,7 +125,7 @@ const ownerMutationActor = (
   config: ServerConfigShape,
 ) =>
   Effect.gen(function* () {
-    if (hasValidApiToken(request, config)) {
+    if (hasServerToken(request, config)) {
       const apiToken: MutationActor = { kind: "api-token" };
       return apiToken;
     }

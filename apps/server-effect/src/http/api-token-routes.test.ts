@@ -119,7 +119,7 @@ describe("personal API tokens", () => {
     expect(JSON.stringify(stored)).not.toContain(token);
   });
 
-  test("rejects invalid bodies, a missing CSRF header and a token managing tokens", async () => {
+  test("rejects invalid bodies, a missing CSRF header and a write token managing tokens", async () => {
     for (const body of [
       { name: "  " },
       { name: "x".repeat(81) },
@@ -149,7 +149,8 @@ describe("personal API tokens", () => {
       scope: "write",
       expiresInDays: null,
     });
-    expect(escalation.status).toBe(401);
+    expect(escalation.status).toBe(403);
+    expect(await readJsonObject(escalation)).toMatchObject({ code: "insufficient_scope" });
   });
 
   test("an expired token stops working, one without expiry keeps working", async () => {
@@ -231,6 +232,79 @@ describe("personal API tokens", () => {
     );
     expect(changed.status).toBe(200);
     expect((await withToken("GET", "/api/v1/tracks", ownerToken)).status).toBe(401);
+  });
+
+  test("a full token manages tokens and changes the password, which revokes it", async () => {
+    const { token } = await createToken(owner, { scope: "full" });
+    const second = await withToken("POST", TOKENS, token, {
+      name: "second",
+      scope: "read",
+      expiresInDays: null,
+    });
+    expect(second.status).toBe(201);
+    const secondToken = String((await readJsonObject(second))["token"]);
+
+    const wrongPassword = await withToken("PATCH", "/api/v1/auth/me", token, {
+      currentPassword: "not the password",
+      newPassword: "battery staple",
+    });
+    expect(wrongPassword.status).not.toBe(200);
+    const changed = await withToken("PATCH", "/api/v1/auth/me", token, {
+      currentPassword: "correct horse",
+      newPassword: "battery staple",
+    });
+    expect(changed.status).toBe(200);
+    expect(await readJsonObject(changed)).toMatchObject({ csrfToken: null });
+
+    expect((await withToken("GET", "/api/v1/tracks", token)).status).toBe(401);
+    expect((await withToken("GET", "/api/v1/tracks", secondToken)).status).toBe(401);
+    expect((await web.handler(jsonRequest("GET", "/api/v1/auth/me", owner))).status).toBe(401);
+  });
+
+  test("a full member token never acts as an owner", async () => {
+    await addMember();
+    const { token } = await createToken(await login("lea", "first password"), { scope: "full" });
+    expect((await withToken("GET", "/api/v1/auth/me", token)).status).toBe(200);
+    for (const [method, path] of [
+      ["GET", "/api/v1/users"],
+      ["GET", "/api/v1/jobs"],
+      ["POST", "/api/v1/library/scan"],
+      ["DELETE", "/api/v1/cache"],
+    ] as const) {
+      const refused = await withToken(method, path, token);
+      expect({ path, status: refused.status }).toEqual({ path, status: 403 });
+      expect(await readJsonObject(refused)).toMatchObject({ code: "forbidden" });
+    }
+  });
+
+  test("revoking a full token closes its playback stream and its player", async () => {
+    const { token, apiToken } = await createToken(owner, { scope: "full" });
+    const registered = await withToken("POST", "/api/v1/playback/players", token, {
+      name: "Robot",
+    });
+    expect(registered.status).toBe(201);
+    const proof = String((await readJsonObject(registered))["proof"]);
+    const players = (headers: Record<string, string>) =>
+      web.handler(
+        jsonRequest("GET", "/api/v1/playback/events", {
+          headers: { "x-sonar-playback-player": proof, ...headers },
+        }),
+      );
+    expect((await players({ cookie: owner.cookie })).status).toBe(403);
+    const stream = await players({ authorization: `Bearer ${token}` });
+    expect(stream.status).toBe(200);
+
+    const path = `${TOKENS}/${String(apiToken["id"])}`;
+    expect((await web.handler(jsonRequest("DELETE", path, owner))).status).toBe(204);
+    expect(await stream.text()).toContain(": connected");
+    expect((await players({ authorization: `Bearer ${token}` })).status).toBe(401);
+    const left = await runSql(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        return yield* sql`SELECT id FROM playback_players`;
+      }),
+    );
+    expect(left).toEqual([]);
   });
 
   test("an account stops at 50 tokens", async () => {

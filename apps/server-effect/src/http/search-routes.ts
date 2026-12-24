@@ -4,7 +4,7 @@ import { ServerConfig } from "../auth/server-config.ts";
 import { DiscogsResourceType } from "../search/discogs.ts";
 import { RemoteProviderName, RemoteSearchType } from "../search/provider.ts";
 import { discoverDiscogsRemote, searchRemote } from "../search/remote-search.ts";
-import { requireUser } from "./guards.ts";
+import { requireFullRead } from "./access-guards.ts";
 import { httpError } from "./problem.ts";
 import { requestUrl } from "./request.ts";
 import { respond } from "./respond.ts";
@@ -54,7 +54,7 @@ export const remoteSearchRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
+      const session = yield* requireFullRead(request, config);
       const params = requestUrl(request).searchParams;
       const query = textParam(params, "q");
       if (query === undefined) return yield* Effect.fail(invalid("q is required"));
@@ -84,7 +84,7 @@ export const discoverDiscogsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
+      yield* requireFullRead(request, config);
       const params = requestUrl(request).searchParams;
       const q = yield* boundedFilter({ params, name: "q", maxLength: 200 });
       const genre = yield* boundedFilter({ params, name: "genre", maxLength: 100 });

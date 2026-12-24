@@ -7,6 +7,7 @@ import { ServerConfig } from "../auth/server-config.ts";
 import { nowIso, uuidv7 } from "../ids.ts";
 import { storeCover } from "../media/service.ts";
 import * as library from "../repositories/library.ts";
+import { recomputeFederationAvailability } from "../repositories/federation-peers.ts";
 import { probeAudioWithHash, type TrackProbe } from "./metadata.ts";
 import { effectiveLibraryPaths } from "./library-paths.ts";
 import { isInside, managedTrackPath } from "./paths.ts";
@@ -581,6 +582,7 @@ export const scanLibrary = (options: { readonly full?: boolean; readonly jobId?:
         );
       }
 
+      yield* recomputeFederationAvailability();
       const missingMillis = Math.round(performance.now() - missingStartedAt);
       const loudnessPending = yield* library.countTracksWithoutLoudness;
       const videoSummary = yield* scanVideos(options);

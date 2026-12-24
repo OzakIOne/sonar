@@ -74,7 +74,10 @@ export const findTrackByHash = (contentHash: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<{ id: string; title: string }>`
-      SELECT id, title FROM tracks WHERE content_hash = ${contentHash} LIMIT 1`;
+      SELECT id, title FROM tracks
+      WHERE content_hash = ${contentHash}
+        AND NOT EXISTS (SELECT 1 FROM federation_tracks ft WHERE ft.track_id = tracks.id)
+      LIMIT 1`;
     return Option.fromUndefinedOr(rows[0]);
   });
 

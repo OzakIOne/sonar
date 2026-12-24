@@ -23,7 +23,12 @@ const pluginHost = await loadPlugins({
 });
 
 const ServerLive = HttpRouter.serve(
-  withAppServices({ filename: resolve(config.databasePath), config, plugins: pluginHost }),
+  withAppServices({
+    filename: resolve(config.databasePath),
+    config,
+    plugins: pluginHost,
+    federationPolling: true,
+  }),
 ).pipe(
   Layer.provide(
     NodeHttpServer.layer(() => createServer(), {

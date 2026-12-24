@@ -41,6 +41,8 @@ import { subsonicRoutes } from "./subsonic-routes.ts";
 import { SubsonicNowPlaying } from "../subsonic/now-playing.ts";
 import { limitRequestBody } from "./body-limit.ts";
 import { forwardedClientAddress } from "./trusted-proxies.ts";
+import { federationRoutes } from "./federation-routes.ts";
+import { federationPollingLayer } from "../federation/poll.ts";
 
 const corsLayer = Layer.unwrap(
   Effect.map(ServerConfig, (config) =>
@@ -74,39 +76,43 @@ export interface AppOptions {
   readonly secret?: string;
   readonly config?: Partial<ServerConfigShape>;
   readonly plugins?: PluginHostShape;
+  readonly federationPolling?: boolean;
 }
 
-const appLayer = Layer.mergeAll(
-  authRoutes,
-  libraryRoutes,
-  remoteSearchRoute,
-  followRoutes,
-  mediaRoutes,
-  videoRoutes,
-  tagRoutes,
-  queryRoutes,
-  playlistRoutes,
-  playlistFolderRoutes,
-  acquisitionRoutes,
-  scrobbleRoutes,
-  importRoutes,
-  pluginRoutes,
-  jobsRoutes,
-  libraryPathsRoutes,
-  shareRoutes,
-  playbackRoutes,
-  systemRoutes,
-  federationGrantRoutes,
-  federationProviderRoutes,
-  mixRoutes,
-  recommendationRoutes,
-  socialRoutes,
-  subsonicSettingsRoutes,
-  appearanceRoutes,
-  subsonicRoutes,
-  requestPolicyLayer,
-  corsLayer,
-);
+const appLayer = (polling: boolean) =>
+  Layer.mergeAll(
+    authRoutes,
+    libraryRoutes,
+    remoteSearchRoute,
+    followRoutes,
+    mediaRoutes,
+    videoRoutes,
+    tagRoutes,
+    queryRoutes,
+    playlistRoutes,
+    playlistFolderRoutes,
+    acquisitionRoutes,
+    scrobbleRoutes,
+    importRoutes,
+    pluginRoutes,
+    jobsRoutes,
+    libraryPathsRoutes,
+    shareRoutes,
+    playbackRoutes,
+    systemRoutes,
+    mixRoutes,
+    recommendationRoutes,
+    socialRoutes,
+    subsonicSettingsRoutes,
+    appearanceRoutes,
+    subsonicRoutes,
+    federationGrantRoutes,
+    federationProviderRoutes,
+    federationRoutes,
+    requestPolicyLayer,
+    corsLayer,
+    polling ? federationPollingLayer : Layer.empty,
+  );
 
 export const appServicesLayer = (options: AppOptions) => {
   const database = databaseLayer({ filename: options.filename });
@@ -140,7 +146,10 @@ export const appServicesLayer = (options: AppOptions) => {
 
 export const withAppServices = (options: AppOptions) => {
   const services = appServicesLayer(options);
-  return appLayer.pipe(HttpRouter.provideRequest(services), Layer.provide(services));
+  return appLayer(options.federationPolling === true).pipe(
+    HttpRouter.provideRequest(services),
+    Layer.provide(services),
+  );
 };
 
 export const createWebHandler = (options: AppOptions) =>

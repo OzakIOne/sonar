@@ -19,6 +19,7 @@ export type SettingsItemId =
   | "library.imports"
   | "library.offline"
   | "library.export"
+  | "federation.servers"
   | "extensions.plugins"
   | "about.version";
 
@@ -330,6 +331,21 @@ export const SETTINGS_SEARCH_ENTRIES: ReadonlyArray<SettingsSearchEntry> = [
       "tags",
       "playlists",
       "vues",
+    ],
+  },
+  {
+    id: "federation.servers",
+    ownerOnly: true,
+    keywords: [
+      "federation",
+      "serveurs relies",
+      "linked servers",
+      "serveurs",
+      "servers",
+      "pair",
+      "peer",
+      "jeton",
+      "token",
     ],
   },
   {

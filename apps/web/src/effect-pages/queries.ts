@@ -79,6 +79,7 @@ export const sonarKeys = Route.keys<{
   videos: void;
   ytdlp: void;
   streamrip: void;
+  federation: void;
 }>();
 
 const EmptyArg = Schema.Struct({});

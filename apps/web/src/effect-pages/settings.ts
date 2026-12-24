@@ -19,6 +19,7 @@ import { SettingsAppearance } from "./settings-appearance.ts";
 import { SettingsAutoplay } from "./settings-autoplay.ts";
 import { SettingsEqualizer } from "./settings-equalizer.ts";
 import { SettingsFamily } from "./settings-family.ts";
+import { SettingsFederation } from "./settings-federation.ts";
 import { SettingsLibraryPaths } from "./settings-library-paths.ts";
 import { SettingsNormalization } from "./settings-normalization.ts";
 import { SettingsNotifications } from "./settings-notifications.ts";
@@ -427,12 +428,10 @@ export const SettingsPage = component(() =>
     const sessionState = yield* fromStream(session.changes, session.state());
     const reactivity = yield* Reactivity.Reactivity;
     const run = yield* FiberSet.makeRuntime();
-
     const search = yield* useMachine(searchMachine);
     const signOutTask = yield* useMachine(signOutMachine);
     const exportTask = yield* useMachine(exportLibraryMachine);
     const scrobbling = yield* useMachine(scrobblingMachine);
-
     const username = computed(() => sessionState().user?.username ?? null);
     const owner = computed(() => sessionState().user?.role === "owner");
 
@@ -915,6 +914,7 @@ export const SettingsPage = component(() =>
               ),
             ),
         }),
+        Show({ when: () => visible().has("federation.servers"), children: SettingsFederation }),
         Show({
           when: () => visible().has("extensions.plugins"),
           children: () =>

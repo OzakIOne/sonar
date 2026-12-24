@@ -58,6 +58,11 @@ const stubBaseSettingsApis = () => {
   });
   vi.spyOn(api.subsonic, "settings").mockResolvedValue(subsonicSettings);
   vi.spyOn(api.users, "list").mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 });
+  vi.spyOn(api.federation, "get").mockResolvedValue({
+    serverId: "01a24381-0000-7000-8000-000000000099",
+    grants: [],
+    peers: [],
+  });
 };
 
 const makeSettingsScene = (toastsLayer: Layer.Layer<Toasts>) =>

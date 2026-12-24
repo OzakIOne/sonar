@@ -11,6 +11,7 @@ import { role, Scene, text } from "sigil/test";
 import { afterEach, expect, test, vi } from "vitest";
 import { api } from "../lib/client.ts";
 import { offline, type OfflineTrack } from "../lib/offline.ts";
+import { signIn } from "../lib/session.ts";
 import { toastsLayer } from "../lib/toast.ts";
 import { AnnotationControls } from "./annotation-controls.ts";
 import { ConfirmDialog } from "./confirm-dialog.ts";
@@ -135,6 +136,46 @@ test("AnnotationControls: saves the heart and the rating apart", async () => {
           targetId: "al-1",
           change: { rating: null },
         });
+        yield* scene.expect(rating).toHaveValue("");
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+});
+
+test("AnnotationControls: another account signing in never sees the previous account's note", async () => {
+  vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
+  vi.spyOn(api.auth, "login").mockImplementation(({ username }) =>
+    Promise.resolve({
+      user: {
+        id: username,
+        username,
+        displayName: username,
+        role: "member",
+        createdAt: "2026-01-01T00:00:00Z",
+        lastSeenAt: null,
+        scrobbling: { lastfmConnected: false, listenbrainzConnected: false },
+      },
+      csrfToken: "x",
+    }),
+  );
+  await signIn({ username: "alice", password: "pw" });
+  const read = vi
+    .spyOn(api.library, "annotation")
+    .mockResolvedValue({ ...annotation, favorite: true, rating: 5 });
+
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const scene = yield* Scene.make(albumControls(), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        const heart = role("button", { name: t("player.favorite") });
+        const rating = role("combobox", { name: t("annotation.rating") });
+        yield* scene.expect(rating).toHaveValue("5");
+
+        read.mockResolvedValue(annotation);
+        yield* scene.run(Effect.promise(() => signIn({ username: "bob", password: "pw" })));
+        yield* scene.expect(heart).toHaveAttribute("aria-pressed", "false");
         yield* scene.expect(rating).toHaveValue("");
       }),
     ).pipe(Effect.provide(TestClock.layer())),

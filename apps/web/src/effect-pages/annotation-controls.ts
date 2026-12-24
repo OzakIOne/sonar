@@ -4,8 +4,8 @@ import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
 import { Event, Machine, State, useMachine } from "sigil/machine";
 import { Query } from "sigil/query";
-import { component, Show } from "sigil/render";
-import { computed, watch } from "sigil/signal";
+import { component, For, Show } from "sigil/render";
+import { computed, fromStream, watch } from "sigil/signal";
 import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { t } from "../lib/locale.ts";
@@ -97,15 +97,17 @@ const annotationMachine = Machine.make({
     }),
   );
 
-export const AnnotationControls = component(
-  (props: {
-    readonly targetType: AnnotationTargetType;
-    readonly targetId: string;
-    readonly withFavorite: boolean;
-  }) =>
+interface AnnotationControlsProps {
+  readonly targetType: AnnotationTargetType;
+  readonly targetId: string;
+  readonly withFavorite: boolean;
+}
+
+const AccountAnnotationControls = component(
+  (props: AnnotationControlsProps & { readonly userId: string }) =>
     Effect.gen(function* () {
       const result = yield* AnnotationQuery.use(() => ({
-        userId: session.state().user?.id ?? "",
+        userId: props.userId,
         targetType: props.targetType,
         targetId: props.targetId,
       }));
@@ -163,4 +165,14 @@ export const AnnotationControls = component(
           ),
       });
     }),
+);
+
+export const AnnotationControls = component((props: AnnotationControlsProps) =>
+  Effect.gen(function* () {
+    const current = yield* fromStream(session.changes, session.state());
+    return For({
+      each: () => [current().user?.id ?? ""],
+      children: (userId) => AccountAnnotationControls({ ...props, userId }),
+    });
+  }),
 );

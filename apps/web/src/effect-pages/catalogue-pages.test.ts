@@ -3,8 +3,10 @@ import { SonarApiError } from "@sonar/api-client";
 import { Effect } from "effect";
 import { TestClock } from "effect/testing";
 import { QueryClient } from "sigil/query";
+import { Route, Router, RouterView } from "sigil/router";
 import { label, role, Scene, text } from "sigil/test";
 import { afterEach, expect, test, vi } from "vitest";
+import { albumsRoute, artistsRoute, rootRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
 import { toastsLayer } from "../lib/toast.ts";
 import { AlbumDetailPage } from "./album-detail.ts";
@@ -191,7 +193,7 @@ test("albums scene: album tiles render CoverArt, link and metadata", async () =>
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const scene = yield* Scene.make(AlbumsPage({}), {
+        const scene = yield* Scene.make(AlbumsPage({ search: () => ({}) }), {
           layers: [QueryClient.layer, toastsLayer],
         });
         expect(scene.root.querySelector(".album-grid")).not.toBeNull();
@@ -217,7 +219,7 @@ test("albums scene: the favorites filter reloads the list and explains an empty 
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const scene = yield* Scene.make(AlbumsPage({}), {
+        const scene = yield* Scene.make(AlbumsPage({ search: () => ({}) }), {
           layers: [QueryClient.layer, toastsLayer],
         });
         const favorites = role("button", { name: "Favoris" });
@@ -244,7 +246,7 @@ test("artists scene: a favorites link opens on the favorite artists", async () =
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const scene = yield* Scene.make(ArtistsPage({ favorite: "true" }), {
+        const scene = yield* Scene.make(ArtistsPage({ search: () => ({ favorite: true }) }), {
           layers: [QueryClient.layer, toastsLayer],
         });
         expect(listed).toHaveBeenCalledWith(expect.objectContaining({ favorite: true }));
@@ -255,6 +257,41 @@ test("artists scene: a favorites link opens on the favorite artists", async () =
     ).pipe(Effect.provide(TestClock.layer())),
   );
 });
+
+const catalogueRouterLayer = Router.layer({
+  root: rootRoute,
+  pages: [
+    Route.page(albumsRoute, (match) => AlbumsPage({ search: match.search })),
+    Route.page(artistsRoute, (match) => ArtistsPage({ search: match.search })),
+  ],
+});
+
+test.each(["/albums", "/artists"])(
+  "%s follows the favorites filter of its address while mounted",
+  async (path) => {
+    const page = { total: 1, limit: 60, offset: 0 };
+    vi.spyOn(api.library, "albums").mockResolvedValue({ ...page, items: [album] });
+    vi.spyOn(api.library, "artists").mockResolvedValue({ ...page, items: [artistRow] });
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const scene = yield* Scene.make(RouterView(), {
+            url: `${path}?favorite=true`,
+            layers: [QueryClient.layer, toastsLayer, catalogueRouterLayer],
+          });
+          const favorites = role("button", { name: "Favoris" });
+          yield* scene.expect(favorites).toHaveAttribute("aria-pressed", "true");
+          yield* scene.navigate(path);
+          yield* scene.expect(favorites).toHaveAttribute("aria-pressed", "false");
+          yield* scene.click(favorites);
+          yield* scene.expectUrl(`${path}?favorite=true`);
+          yield* scene.expect(favorites).toHaveAttribute("aria-pressed", "true");
+        }),
+      ).pipe(Effect.provide(TestClock.layer())),
+    );
+  },
+);
 
 test("album detail scene: renders header meta and album tag panel", async () => {
   vi.spyOn(api.tags, "list").mockResolvedValue(emptyTagList);
@@ -313,7 +350,7 @@ test("artists scene: round generated cover and singular/plural counters", async 
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const scene = yield* Scene.make(ArtistsPage({}), {
+        const scene = yield* Scene.make(ArtistsPage({ search: () => ({}) }), {
           layers: [QueryClient.layer, toastsLayer],
         });
         const tile = scene.root.querySelector(".artist-tile");

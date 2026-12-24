@@ -3,7 +3,7 @@ import { h } from "sigil/dom";
 import { Event, Machine, State, useMachine, valueMachine } from "sigil/machine";
 import { component, For, Show } from "sigil/render";
 import { Router } from "sigil/router";
-import { computed, onCleanup } from "sigil/signal";
+import { type Accessor, computed, onCleanup, untrack, watch } from "sigil/signal";
 import { artistRoute, artistsRoute, discoverRoute } from "../app-route.ts";
 import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
@@ -184,14 +184,17 @@ const isEditableTarget = (target: EventTarget | null): boolean => {
 
 export const ArtistsPage = component(
   (props: {
-    readonly q?: string | undefined;
-    readonly sort?: string | undefined;
-    readonly favorite?: string | undefined;
+    readonly search: Accessor<{
+      readonly q?: string | undefined;
+      readonly sort?: string | undefined;
+      readonly favorite?: boolean | undefined;
+    }>;
   }) =>
     Effect.gen(function* () {
+      const initial = untrack(props.search);
       const routerOpt = yield* Effect.serviceOption(Router);
       const run = yield* FiberSet.makeRuntime();
-      const data = yield* useMachine(artistsDataMachine(props.favorite === "true"));
+      const data = yield* useMachine(artistsDataMachine(initial.favorite === true));
 
       const uiMachine = valueMachine({
         name: "artists-ui",
@@ -204,8 +207,8 @@ export const ArtistsPage = component(
         initial: {
           selected: -1,
           focusRequested: false,
-          filter: props.q ?? "",
-          sort: parseArtistSort(props.sort ?? ""),
+          filter: initial.q ?? "",
+          sort: parseArtistSort(initial.sort ?? ""),
         },
         events: {
           UpdatedFilter: { filter: Schema.String },
@@ -250,6 +253,10 @@ export const ArtistsPage = component(
         return s._tag === "Ready" || s._tag === "LoadingMore" ? s.total : 0;
       });
       const favorite = data.select((state) => state.favorite);
+      watch(() => {
+        const requested = props.search().favorite === true;
+        if (requested !== untrack(favorite)) data.send.Reload({ favorite: requested });
+      });
       const loadingMore = () => data.matches("LoadingMore");
 
       const visible = computed(() =>
@@ -283,7 +290,7 @@ export const ArtistsPage = component(
             search: {
               ...(q !== undefined ? { q } : {}),
               ...(sortParam !== undefined ? { sort: sortParam } : {}),
-              ...(nextFavorite ? { favorite: "true" } : {}),
+              ...(nextFavorite ? { favorite: true } : {}),
             },
             replace: true,
           }),

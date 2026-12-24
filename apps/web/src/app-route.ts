@@ -35,7 +35,7 @@ export const albumsRoute = Route.make(rootRoute, {
   search: {
     q: OptionalString,
     sort: OptionalString,
-    favorite: OptionalString,
+    favorite: Schema.optional(Schema.Boolean),
   },
   meta: () => ({ title: `${t("nav.albums")} · sonar` }),
 });
@@ -51,7 +51,7 @@ export const artistsRoute = Route.make(rootRoute, {
   search: {
     q: OptionalString,
     sort: OptionalString,
-    favorite: OptionalString,
+    favorite: Schema.optional(Schema.Boolean),
   },
   meta: () => ({ title: `${t("nav.artists")} · sonar` }),
 });

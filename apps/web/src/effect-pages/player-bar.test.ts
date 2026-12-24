@@ -6,6 +6,7 @@ import { Outlet, Route, Router } from "sigil/router";
 import { Scene, role, text } from "sigil/test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { rootRoute } from "../app-route.ts";
+import { api } from "../lib/client.ts";
 import {
   clearQueue,
   playQueue,
@@ -319,6 +320,49 @@ test("player bar: volume slider extends to 200% only when volume boost is enable
       expect(volumeSlider?.getAttribute("max")).toBe("2");
       expect(volumeSlider?.getAttribute("aria-valuetext")).toBe("Volume 150 %");
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
+  );
+});
+
+test("player bar: a failed change keeps the last confirmed favorite", async () => {
+  playQueue({ tracks: [trackOne], start: 0 });
+  vi.spyOn(api.library, "track").mockResolvedValue({
+    ...trackOne,
+    trackNo: 1,
+    discNo: null,
+    addedAt: "",
+    releaseDate: null,
+    isrc: null,
+    mbid: null,
+    path: "/x",
+    format: "flac",
+    bitRate: null,
+    sampleRate: null,
+    channels: null,
+    sizeBytes: 1,
+    explicit: false,
+    favorite: false,
+    playCount: 0,
+    lastPlayedAt: null,
+    tags: [],
+  });
+  vi.spyOn(api.library, "setFavorite")
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new Error("offline"));
+
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const scene = yield* Scene.make(PlayerBar({ userId: "u1" }), {
+          layers: [QueryClient.layer, toastsLayer, testRouterLayer],
+        });
+        const heart = role("button", { name: "Favori" });
+        yield* scene.expect(heart).toHaveAttribute("aria-pressed", "false");
+        yield* scene.click(heart);
+        yield* scene.expect(heart).toHaveAttribute("aria-pressed", "true");
+        yield* scene.click(heart);
+        yield* scene.expect(heart).toHaveAttribute("aria-pressed", "true");
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 

@@ -201,6 +201,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
       const { userId, trackId, favorite } = input;
       const key = favoriteKey(userId, trackId);
       if (favorites.get().saving.includes(key)) return;
+      const confirmed = favorites.get().optimistic.filter((entry) => entry.key === key);
       favorites.update((state) => ({
         saving: state.saving.includes(key) ? state.saving : [...state.saving, key],
         optimistic: [...state.optimistic.filter((entry) => entry.key !== key), { key, favorite }],
@@ -219,7 +220,10 @@ export const PlayerBar = component((props: PlayerBarProps) =>
               Effect.gen(function* () {
                 favorites.update((state) => ({
                   saving: state.saving.filter((item) => item !== key),
-                  optimistic: state.optimistic.filter((entry) => entry.key !== key),
+                  optimistic: [
+                    ...state.optimistic.filter((entry) => entry.key !== key),
+                    ...confirmed,
+                  ],
                 }));
                 yield* toasts.show({ message: t("player.favoriteFailed"), tone: "danger" });
               }),

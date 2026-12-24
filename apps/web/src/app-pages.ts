@@ -67,7 +67,8 @@ export const appPages = [
     Route.lazy(async () => {
       const mod = await import("./effect-pages/albums.ts");
       return {
-        default: (match: Route.MatchHandle<typeof albumsRoute>) => mod.AlbumsPage(match.search()),
+        default: (match: Route.MatchHandle<typeof albumsRoute>) =>
+          mod.AlbumsPage({ search: match.search }),
       };
     }),
   ),
@@ -85,7 +86,8 @@ export const appPages = [
     Route.lazy(async () => {
       const mod = await import("./effect-pages/artists.ts");
       return {
-        default: (match: Route.MatchHandle<typeof artistsRoute>) => mod.ArtistsPage(match.search()),
+        default: (match: Route.MatchHandle<typeof artistsRoute>) =>
+          mod.ArtistsPage({ search: match.search }),
       };
     }),
   ),

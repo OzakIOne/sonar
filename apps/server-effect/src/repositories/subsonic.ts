@@ -517,6 +517,7 @@ const StreamSourceRowSchema = Schema.Struct({
   format: Schema.String,
   content_hash: Schema.NullOr(Schema.String),
   bit_rate: Schema.NullOr(Schema.Number),
+  duration_ms: Schema.Number,
   peer_url: Schema.NullOr(Schema.String),
   peer_token_enc: Schema.NullOr(Schema.String),
   remote_id: Schema.NullOr(Schema.String),
@@ -529,7 +530,7 @@ export const streamSourceOf = Effect.fn("SubsonicRepository.streamSourceOf")(fun
 ) {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql`
-    SELECT t.id, t.path, t.format, t.content_hash, t.bit_rate,
+    SELECT t.id, t.path, t.format, t.content_hash, t.bit_rate, t.duration_ms,
       fp.url AS peer_url,
       CASE WHEN fp.removed_at IS NULL AND fp.status != 'unauthorized' THEN fp.token_enc ELSE NULL END AS peer_token_enc,
       ft.remote_id AS remote_id

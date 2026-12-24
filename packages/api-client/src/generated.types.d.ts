@@ -1801,7 +1801,7 @@ export type get_StreamFederationTrack = {
       requestFormat: "json",
       responseFormat: "json",
       parameters: {
-            query?:  Partial<{ format: ("original" | "aac" | "opus"), maxBitrate: number }>,
+            query?:  Partial<{ format: ("original" | "aac" | "opus"), maxBitrate: number, timeOffset: number }>,
         path:  { trackId: Schemas.Uuid },
         header?:  Partial<{ Range: string, "If-None-Match": string }>,
         
@@ -3746,7 +3746,7 @@ export type get_StreamTrack = {
       requestFormat: "json",
       responseFormat: "json",
       parameters: {
-            query?:  Partial<{ format: ("original" | "aac" | "opus"), maxBitrate: number }>,
+            query?:  Partial<{ format: ("original" | "aac" | "opus"), maxBitrate: number, timeOffset: number }>,
         path:  { trackId: Schemas.Uuid },
         header?:  Partial<{ Range: string, "If-None-Match": string }>,
         
@@ -3779,7 +3779,7 @@ export type head_HeadTrack = {
       requestFormat: "json",
       responseFormat: "json",
       parameters: {
-            query?:  Partial<{ format: ("original" | "aac" | "opus"), maxBitrate: number }>,
+            query?:  Partial<{ format: ("original" | "aac" | "opus"), maxBitrate: number, timeOffset: number }>,
         path:  { trackId: Schemas.Uuid },
         header?:  Partial<{ Range: string, "If-None-Match": string }>,
         

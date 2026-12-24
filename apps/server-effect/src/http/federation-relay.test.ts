@@ -439,7 +439,7 @@ describe("federation audio relay", () => {
     await scenario({
       run: async ({ base, cookie, peer }) => {
         const response = await fetch(
-          `${base}/api/v1/stream/${TRACK_ID}?format=aac&maxBitrate=128&unrelated=leak`,
+          `${base}/api/v1/stream/${TRACK_ID}?format=aac&maxBitrate=128&timeOffset=42&unrelated=leak`,
           { headers: { cookie } },
         );
         expect(response.status).toBe(200);
@@ -448,6 +448,7 @@ describe("federation audio relay", () => {
         const query = new URL(lastRequest(peer).url, "http://peer.local").searchParams;
         expect(query.get("format")).toBe("aac");
         expect(query.get("maxBitrate")).toBe("128");
+        expect(query.get("timeOffset")).toBe("42");
         expect(query.get("unrelated")).toBeNull();
       },
     });
@@ -508,7 +509,7 @@ describe("federation audio relay", () => {
         expect(streamQuery.get("format")).toBeNull();
 
         const transcoded = await fetch(
-          `${base}/rest/stream?id=${TRACK_ID}&${auth}&format=opus&maxBitRate=128`,
+          `${base}/rest/stream?id=${TRACK_ID}&${auth}&format=opus&maxBitRate=128&timeOffset=42`,
           { headers: { cookie } },
         );
         expect(transcoded.status).toBe(200);
@@ -517,6 +518,7 @@ describe("federation audio relay", () => {
         const transcodedQuery = new URL(lastRequest(peer).url, "http://peer.local").searchParams;
         expect(transcodedQuery.get("format")).toBe("opus");
         expect(transcodedQuery.get("maxBitrate")).toBe("128");
+        expect(transcodedQuery.get("timeOffset")).toBe("42");
 
         const downloadResponse = await fetch(`${base}/rest/download?id=${TRACK_ID}&${auth}`, {
           headers: { cookie },
@@ -686,6 +688,21 @@ describe("federation audio relay", () => {
         for (const bitrate of ["0x80", "1e2", "128.0"]) {
           const response = await fetch(
             `${base}/api/v1/stream/${TRACK_ID}?format=aac&maxBitrate=${bitrate}`,
+            { headers: { cookie } },
+          );
+          await expectProblem(response, 422, "invalid_format");
+        }
+        expect(peer.requests).toHaveLength(0);
+      },
+    });
+  });
+
+  test("accepts only whole seconds as timeOffset", async () => {
+    await scenario({
+      run: async ({ base, cookie, peer }) => {
+        for (const offset of ["-1", "1.5", "0x10", ""]) {
+          const response = await fetch(
+            `${base}/api/v1/stream/${TRACK_ID}?format=aac&timeOffset=${offset}`,
             { headers: { cookie } },
           );
           await expectProblem(response, 422, "invalid_format");

@@ -555,6 +555,7 @@ paths:
         - $ref: "#/components/parameters/IfNoneMatch"
         - $ref: "#/components/parameters/StreamFormat"
         - $ref: "#/components/parameters/MaxBitrate"
+        - $ref: "#/components/parameters/TimeOffset"
       responses:
         "304": { $ref: "#/components/responses/NotModified" }
         "200": { $ref: "#/components/responses/AudioFull" }
@@ -2585,6 +2586,7 @@ paths:
         - $ref: "#/components/parameters/IfNoneMatch"
         - $ref: "#/components/parameters/StreamFormat"
         - $ref: "#/components/parameters/MaxBitrate"
+        - $ref: "#/components/parameters/TimeOffset"
       responses:
         "304": { $ref: "#/components/responses/NotModified" }
         "200": { $ref: "#/components/responses/AudioFull" }
@@ -2611,6 +2613,7 @@ paths:
         - $ref: "#/components/parameters/IfNoneMatch"
         - $ref: "#/components/parameters/StreamFormat"
         - $ref: "#/components/parameters/MaxBitrate"
+        - $ref: "#/components/parameters/TimeOffset"
       responses:
         "200": { $ref: "#/components/responses/AudioHead" }
         "206": { $ref: "#/components/responses/AudioHead" }
@@ -4399,6 +4402,16 @@ components:
       required: false
       description: Bitrate ceiling in kbps for transcoded output.
       schema: { type: integer, minimum: 64, maximum: 320 }
+    TimeOffset:
+      name: timeOffset
+      in: query
+      required: false
+      description: >
+        Start of the transcoded output, in whole seconds from the start of the
+        track. The answer is a complete file that begins there, so `Range` and
+        the ETag apply to that file. Past the end, it starts at the last second.
+        Ignored for `original`.
+      schema: { type: integer, minimum: 0 }
     ArtistSort:
       name: sort
       in: query

@@ -56,7 +56,7 @@ Codes Subsonic du [contrat](../contract/subsonic.md#codes-derreur) : 50 pour une
 
 - Méthodes listées comme non prises en charge dans le contrat.
 - Plusieurs mots de passe Subsonic par compte, nommés par appareil.
-- Transcodage MP3, HLS, `timeOffset`.
+- Transcodage MP3, HLS.
 - Podcasts, vidéos, jukebox et chat (lectures vides, écritures refusées).
 - Biographies et images d'artiste venues de Last.fm.
 - Smoke test avec un vrai client natif (manuel, hors CI).

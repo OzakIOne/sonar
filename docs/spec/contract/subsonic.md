@@ -167,7 +167,7 @@ Bilan : 66 implémentées, 4 vides, 17 refusées (87 méthodes).
 
 ### Extensions annoncées
 
-`getOpenSubsonicExtensions` annonce seulement ce qui est servi : `formPost` 1, `apiKeyAuthentication` 1 (`tokenInfo` compris), `songLyrics` 1, `indexBasedQueue` 1 et `topSongsByArtistId` 1. Non annoncées : `transcodeOffset` (`timeOffset` est ignoré), `transcoding`, `playbackReport`, `sonicSimilarity` et `getPodcastEpisode`.
+`getOpenSubsonicExtensions` annonce seulement ce qui est servi : `formPost` 1, `apiKeyAuthentication` 1 (`tokenInfo` compris), `songLyrics` 1, `indexBasedQueue` 1, `topSongsByArtistId` 1 et `transcodeOffset` 1. Non annoncées : `transcoding`, `playbackReport`, `sonicSimilarity` et `getPodcastEpisode`.
 
 ### Types de liste d'albums
 
@@ -257,4 +257,4 @@ Un membre qui appelle ces méthodes reçoit 50. Viser le compte propriétaire (y
 | `format=opus` ou `format=ogg` | Opus `audio/ogg`, `maxBitRate` borné à 64..320 (défaut 256) |
 | autre `format` (`mp3`, `aac`, `m4a`…) ou `maxBitRate` < débit source | AAC `audio/mp4`, même bornes |
 
-`maxBitRate=0` signifie « sans limite ». `timeOffset` et `estimateContentLength` sont ignorés. MP3 n'est pas produit.
+`maxBitRate=0` signifie « sans limite ». `timeOffset` (secondes entières) fait commencer un transcode à cet instant : la réponse est un fichier complet, avec son propre `ETag` et ses `Range` ; au-delà de la fin, elle commence à la dernière seconde ; un fichier original l'ignore ; une valeur invalide → 0. `estimateContentLength` est ignoré. MP3 n'est pas produit.

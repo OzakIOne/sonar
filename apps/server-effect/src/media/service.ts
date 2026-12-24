@@ -7,7 +7,8 @@ import {
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { Effect, FileSystem, Option, Result, Schema } from "effect";
-import { extname, join } from "node:path";
+import { rename } from "node:fs/promises";
+import { dirname, extname, join } from "node:path";
 import { httpError } from "../http/problem.ts";
 import { uuidv7 } from "../ids.ts";
 import * as media from "../repositories/media.ts";
@@ -37,12 +38,16 @@ const runFfmpeg = (ffmpegPath: string, args: ReadonlyArray<string>): Promise<voi
     });
   });
 
-export const transcodeEtag = (input: {
+const transcodeEtag = (input: {
   readonly contentHash: string;
   readonly format: TranscodeFormat;
   readonly bitrate: number;
-}): string =>
-  `"${createHash("sha256").update(`${input.contentHash}-${input.format}-${input.bitrate}`).digest("hex").slice(0, 32)}"`;
+  readonly start: number;
+}): string => {
+  const whole = `${input.contentHash}-${input.format}-${input.bitrate}`;
+  const variant = input.start === 0 ? whole : `${whole}-${input.start}s`;
+  return `"${createHash("sha256").update(variant).digest("hex").slice(0, 32)}"`;
+};
 
 const temporaryOf = (target: string): string => {
   const extension = extname(target);
@@ -50,31 +55,38 @@ const temporaryOf = (target: string): string => {
   return `${stem}.tmp-${uuidv7()}${extension}`;
 };
 
-const evict = (directory: string, maxBytes: number) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const listed = yield* Effect.result(fs.readDirectory(directory));
-    if (Result.isSuccess(listed)) {
-      const entries = yield* Effect.forEach(listed.success, (name) =>
-        Effect.gen(function* () {
-          const path = join(directory, name);
-          const info = yield* fs.stat(path);
-          return {
-            path,
-            size: Number(info.size),
-            mtime: Option.getOrNull(info.mtime)?.getTime() ?? 0,
-          };
-        }),
-      );
-      let total = entries.reduce((sum, entry) => sum + entry.size, 0);
-      const ordered = [...entries].sort((left, right) => left.mtime - right.mtime);
-      for (const entry of ordered) {
-        if (total <= maxBytes) break;
-        yield* Effect.result(fs.remove(entry.path));
-        total -= entry.size;
-      }
-    }
+const evict = Effect.fn("Media.evict")(function* (input: {
+  readonly directory: string;
+  readonly maxBytes: number;
+  readonly keep: string;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const names = yield* fs
+    .readDirectory(input.directory)
+    .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+  const inspected = yield* Effect.forEach(names, (name) => {
+    const path = join(input.directory, name);
+    return fs.stat(path).pipe(
+      Effect.map((info) => ({
+        path,
+        size: Number(info.size),
+        mtime: Option.getOrNull(info.mtime)?.getTime() ?? 0,
+      })),
+      Effect.option,
+    );
   });
+  const entries = inspected.flatMap((entry) => (Option.isSome(entry) ? [entry.value] : []));
+  let total = entries.reduce((sum, entry) => sum + entry.size, 0);
+  const candidates = entries
+    .filter((entry) => entry.path !== input.keep)
+    .sort((left, right) => left.mtime - right.mtime);
+  for (const entry of candidates) {
+    if (total <= input.maxBytes) break;
+    // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- la boucle s'arrête dès que le cache tient sous sa limite
+    yield* Effect.result(fs.remove(entry.path));
+    total -= entry.size;
+  }
+});
 
 const ensuredDirectories = new Set<string>();
 const lastUtimesAt = new Map<string, number>();
@@ -91,94 +103,97 @@ const runFfmpegSingleflight = (key: string, run: () => Promise<void>): Promise<v
   return promise;
 };
 
-export const ensureTranscode = Effect.fn("Media.ensureTranscode")(function* (input: {
-  readonly trackId: string;
-  readonly sourcePath: string;
-  readonly contentHash: string;
-  readonly format: TranscodeFormat;
-  readonly bitrate: number;
-  readonly cacheDir: string;
+const produceCachedFile = Effect.fn("Media.produceCachedFile")(function* (input: {
+  readonly target: string;
   readonly maxBytes: number;
   readonly ffmpegPath: string;
+  readonly args: ReadonlyArray<string>;
 }) {
   const fs = yield* FileSystem.FileSystem;
-  const directory = join(input.cacheDir, "transcode");
+  const directory = dirname(input.target);
   if (!ensuredDirectories.has(directory)) {
     yield* fs.makeDirectory(directory, { recursive: true });
     ensuredDirectories.add(directory);
   }
-  const target = join(
-    directory,
-    `${input.trackId}-${input.format}-${input.bitrate}.${EXTENSIONS[input.format]}`,
-  );
-  const exists = yield* fs.exists(target);
-  if (exists) {
-    const info = yield* fs.stat(target);
+  if (yield* fs.exists(input.target)) {
     const now = Date.now();
-    const prev = lastUtimesAt.get(target) ?? 0;
-    if (now - prev >= UTIMES_THROTTLE_MS) {
-      lastUtimesAt.set(target, now);
-      yield* Effect.result(fs.utimes(target, new Date(now), new Date(now)));
+    const previous = lastUtimesAt.get(input.target) ?? 0;
+    if (now - previous >= UTIMES_THROTTLE_MS) {
+      lastUtimesAt.set(input.target, now);
+      yield* Effect.result(fs.utimes(input.target, new Date(now), new Date(now)));
     }
-    return {
-      path: target,
-      size: Number(info.size),
-      contentType: MIME[input.format],
-      etag: transcodeEtag({
-        contentHash: input.contentHash,
-        format: input.format,
-        bitrate: input.bitrate,
+    return Number((yield* fs.stat(input.target)).size);
+  }
+  const temporary = temporaryOf(input.target);
+  yield* Effect.tryPromise({
+    try: () =>
+      runFfmpegSingleflight(`transcode:${input.target}`, async () => {
+        await runFfmpeg(input.ffmpegPath, ["-v", "error", "-y", ...input.args, temporary]);
+        await rename(temporary, input.target);
       }),
-    };
-  }
+    catch: () =>
+      httpError({
+        status: 500,
+        code: "transcode_failed",
+        detail: "ffmpeg could not transcode the track",
+      }),
+  }).pipe(Effect.tapError(() => Effect.ignore(fs.remove(temporary))));
+  const info = yield* fs.stat(input.target);
+  yield* evict({ directory, maxBytes: input.maxBytes, keep: input.target });
+  return Number(info.size);
+});
 
-  const temporary = temporaryOf(target);
-  const codec =
-    input.format === "aac" ? ["-c:a", "aac", "-movflags", "+faststart"] : ["-c:a", "libopus"];
-  const transcoded = yield* Effect.result(
-    Effect.tryPromise({
-      try: () =>
-        runFfmpegSingleflight(`transcode:${target}`, () =>
-          runFfmpeg(input.ffmpegPath, [
-            "-v",
-            "error",
-            "-y",
-            "-i",
-            input.sourcePath,
-            "-vn",
-            ...codec,
-            "-b:a",
-            `${input.bitrate}k`,
-            temporary,
-          ]),
-        ),
-      catch: () =>
-        httpError({
-          status: 500,
-          code: "transcode_failed",
-          detail: "ffmpeg could not transcode the track",
-        }),
-    }),
+const startSecond = (input: { readonly offsetSeconds: number; readonly durationMs: number }) =>
+  Math.min(input.offsetSeconds, Math.max(0, Math.ceil(input.durationMs / 1000) - 1));
+
+export const ensureTranscode = Effect.fn("Media.ensureTranscode")(function* (input: {
+  readonly trackId: string;
+  readonly sourcePath: string;
+  readonly contentHash: string;
+  readonly durationMs: number;
+  readonly format: TranscodeFormat;
+  readonly bitrate: number;
+  readonly offsetSeconds: number;
+  readonly cacheDir: string;
+  readonly maxBytes: number;
+  readonly ffmpegPath: string;
+}) {
+  const stem = join(
+    input.cacheDir,
+    "transcode",
+    `${input.trackId}-${input.format}-${input.bitrate}`,
   );
-  if (Result.isFailure(transcoded)) {
-    yield* Effect.ignore(fs.remove(temporary));
-    return yield* Effect.fail(transcoded.failure);
-  }
-  if (yield* fs.exists(temporary)) {
-    yield* fs.rename(temporary, target);
-    yield* evict(directory, input.maxBytes);
-  }
-  const info = yield* fs.stat(target);
-  return {
-    path: target,
-    size: Number(info.size),
-    contentType: MIME[input.format],
-    etag: transcodeEtag({
-      contentHash: input.contentHash,
-      format: input.format,
-      bitrate: input.bitrate,
-    }),
-  };
+  const extension = EXTENSIONS[input.format];
+  const container = input.format === "aac" ? ["-movflags", "+faststart"] : [];
+  const encoder = input.format === "aac" ? "aac" : "libopus";
+  const start = startSecond(input);
+  const whole = `${stem}.${extension}`;
+  const wholeSize = yield* produceCachedFile({
+    target: whole,
+    maxBytes: input.maxBytes,
+    ffmpegPath: input.ffmpegPath,
+    args: [
+      "-i",
+      input.sourcePath,
+      "-vn",
+      "-c:a",
+      encoder,
+      ...container,
+      "-b:a",
+      `${input.bitrate}k`,
+    ],
+  });
+  const etag = transcodeEtag({ ...input, start });
+  const contentType = MIME[input.format];
+  if (start === 0) return { path: whole, size: wholeSize, contentType, etag };
+  const cut = `${stem}-${start}s.${extension}`;
+  const cutSize = yield* produceCachedFile({
+    target: cut,
+    maxBytes: input.maxBytes,
+    ffmpegPath: input.ffmpegPath,
+    args: ["-ss", String(start), "-i", whole, "-c", "copy", ...container],
+  });
+  return { path: cut, size: cutSize, contentType, etag };
 });
 
 export const storeCover = Effect.fn("Media.storeCover")(function* (input: {

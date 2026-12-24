@@ -180,7 +180,7 @@ si mode = hybrid :
 ## 6. Stream, transcodage, cache
 
 - `GET /stream/{trackId}` : `200` ou `206` avec `Accept-Ranges: bytes`, `Content-Range`, `ETag` fort (hash du fichier + paramètres de transcode), `Cache-Control: private, max-age=0`.
-- Paramètres : `?format=original|aac|opus` (défaut **serveur** = `original` ; les clients mobiles envoient explicitement `aac`), `?maxBitrate=64..320`. Un `format` inconnu → 422 `invalid_format`.
+- Paramètres : `?format=original|aac|opus` (défaut `original` ; les mobiles envoient `aac`), `?maxBitrate=64..320`, `?timeOffset=` (secondes, transcode seul). Un `format` inconnu → 422 `invalid_format`.
 - `HEAD /stream/{trackId}` renvoie les mêmes en-têtes sans corps.
 - Le transcode est à la volée, jamais bloquant pour la première octet < 3 s ; cache disque borné et LRU.
 - `GET /download/{trackId}` : fichier original, `Content-Disposition: attachment`, pour l'offline.

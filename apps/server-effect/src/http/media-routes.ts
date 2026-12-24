@@ -38,9 +38,30 @@ const bitrateParam = (params: URLSearchParams) =>
     return value;
   });
 
+const timeOffsetParam = (params: URLSearchParams) =>
+  Effect.gen(function* () {
+    const raw = params.get("timeOffset");
+    if (raw === null) return 0;
+    const value = Number(raw);
+    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(value)) {
+      return yield* Effect.fail(
+        httpError({
+          status: 422,
+          code: "invalid_format",
+          detail: "timeOffset must be a whole number of seconds",
+        }),
+      );
+    }
+    return value;
+  });
+
 type RequestedEncoding =
-  | { readonly format: "original"; readonly bitrate: 0 }
-  | { readonly format: TranscodeFormat; readonly bitrate: number };
+  | { readonly format: "original"; readonly bitrate: 0; readonly offsetSeconds: 0 }
+  | {
+      readonly format: TranscodeFormat;
+      readonly bitrate: number;
+      readonly offsetSeconds: number;
+    };
 
 const requestedEncoding = (request: HttpServerRequest.HttpServerRequest) =>
   Effect.gen(function* () {
@@ -57,8 +78,12 @@ const requestedEncoding = (request: HttpServerRequest.HttpServerRequest) =>
     }
     const encoding: RequestedEncoding =
       format === "original"
-        ? { format, bitrate: 0 }
-        : { format, bitrate: yield* bitrateParam(params) };
+        ? { format, bitrate: 0, offsetSeconds: 0 }
+        : {
+            format,
+            bitrate: yield* bitrateParam(params),
+            offsetSeconds: yield* timeOffsetParam(params),
+          };
     return encoding;
   });
 
@@ -69,7 +94,7 @@ export const streamTrackMedia = (input: {
 }) =>
   Effect.gen(function* () {
     const { request, config, track } = input;
-    const { format: requested, bitrate } = yield* requestedEncoding(request);
+    const { format: requested, bitrate, offsetSeconds } = yield* requestedEncoding(request);
     if (requested === "original") {
       const rangeHeader = request.headers["range"];
       const ifNoneMatch = request.headers["if-none-match"];
@@ -88,8 +113,10 @@ export const streamTrackMedia = (input: {
       trackId: track.id,
       sourcePath: track.path,
       contentHash: track.content_hash ?? track.id,
+      durationMs: track.duration_ms,
       format: requested,
       bitrate,
+      offsetSeconds,
       cacheDir: config.cacheDir,
       maxBytes: config.transcodeCacheBytes,
       ffmpegPath: config.ffmpegPath,
@@ -132,6 +159,7 @@ const streamRoute = HttpRouter.add(
           ifNoneMatch: request.headers["if-none-match"],
           format: encoding.format,
           maxBitrate: encoding.format === "original" ? undefined : String(encoding.bitrate),
+          timeOffset: encoding.offsetSeconds,
         });
       }
       if (isPeerTrackPath(track.value.path)) return yield* Effect.fail(peerUnavailable());

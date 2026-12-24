@@ -129,6 +129,7 @@ describe("Subsonic authentication", () => {
       "songLyrics",
       "indexBasedQueue",
       "topSongsByArtistId",
+      "transcodeOffset",
     ]);
   });
 

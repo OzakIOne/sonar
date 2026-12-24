@@ -951,8 +951,10 @@ export const createClient = (options: ClientOptions) => {
   };
 
   const urls = {
-    stream: (trackId: string, query?: { format?: string; maxBitrate?: number }) =>
-      `${baseUrl}/api/v1/stream/${segment(trackId)}${queryString(query)}`,
+    stream: (
+      trackId: string,
+      query?: { format?: string; maxBitrate?: number; timeOffset?: number },
+    ) => `${baseUrl}/api/v1/stream/${segment(trackId)}${queryString(query)}`,
     download: (trackId: string) => `${baseUrl}/api/v1/download/${segment(trackId)}`,
     videoStream: (videoId: string) => `${baseUrl}/api/v1/videos/${segment(videoId)}/stream`,
     cover: (kind: CoverKind, coverId: string) =>

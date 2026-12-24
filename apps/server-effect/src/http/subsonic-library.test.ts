@@ -1,3 +1,8 @@
+import { execFile } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
 import { Schema } from "effect";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { jsonRequest, readJsonObject } from "./test-helpers.ts";
@@ -7,6 +12,20 @@ import {
   rotateSubsonicPassword,
   type SubsonicTestApp,
 } from "./test/subsonic-kit.ts";
+
+const execFileAsync = promisify(execFile);
+
+const audioSeconds = async (response: Response): Promise<number> => {
+  const directory = await mkdtemp(join(tmpdir(), "sonar-audio-"));
+  const path = join(directory, "audio");
+  await writeFile(path, new Uint8Array(await response.arrayBuffer()));
+  const probe = await execFileAsync("ffprobe", [
+    ..."-v error -show_entries format=duration -of csv=p=0".split(" "),
+    path,
+  ]);
+  await rm(directory, { recursive: true });
+  return Number(probe.stdout);
+};
 
 const Child = Schema.Struct({
   id: Schema.String,
@@ -273,6 +292,40 @@ describe("Subsonic library surface", () => {
     expect(download.headers.get("content-disposition")).toContain("attachment");
     const missing = decodeBody(await (await raw("stream", "id=nope&f=json")).json());
     expect(missing["subsonic-response"].error?.code).toBe(70);
+  });
+
+  test("starts a transcode at timeOffset and leaves the original whole", async () => {
+    for (const format of ["mp3", "opus"]) {
+      const whole = await raw("stream", `id=${ids.track}&format=${format}`);
+      const cut = await raw("stream", `id=${ids.track}&format=${format}&timeOffset=1`);
+      expect(cut.status).toBe(200);
+      expect(cut.headers.get("content-type")).toBe(whole.headers.get("content-type"));
+      expect(cut.headers.get("etag")).not.toBe(whole.headers.get("etag"));
+      expect(await audioSeconds(whole)).toBeCloseTo(2, 1);
+      expect(await audioSeconds(cut)).toBeCloseTo(1, 1);
+      const past = await raw("stream", `id=${ids.track}&format=${format}&timeOffset=9999`);
+      expect(past.headers.get("etag")).toBe(cut.headers.get("etag"));
+      expect(await audioSeconds(past)).toBeCloseTo(1, 1);
+    }
+    const partial = await raw("stream", `id=${ids.track}&format=opus&timeOffset=1`, ownerAuth, {
+      range: "bytes=0-9",
+    });
+    expect(partial.status).toBe(206);
+    const original = await raw("stream", `id=${ids.track}&timeOffset=1`);
+    expect((await original.arrayBuffer()).byteLength).toBe(app.audioSize);
+    expect(await errorOf("stream", `id=${ids.track}&format=opus&timeOffset=-1`)).toBe(0);
+  });
+
+  test("answers identical transcodes requested at the same time", async () => {
+    const answers = await Promise.all(
+      Array.from({ length: 6 }, () =>
+        raw("stream", `id=${ids.secondTrack}&format=opus&maxBitRate=96&timeOffset=1`),
+      ),
+    );
+    expect(answers.map((answer) => answer.status)).toEqual([200, 200, 200, 200, 200, 200]);
+    expect(answers.map((answer) => answer.headers.get("content-type"))).toEqual(
+      answers.map(() => "audio/ogg"),
+    );
   });
 
   test("serves cover art by album or song id, resized on demand", async () => {

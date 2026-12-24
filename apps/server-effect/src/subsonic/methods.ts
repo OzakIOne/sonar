@@ -58,6 +58,7 @@ const OPEN_SUBSONIC_EXTENSIONS = [
   { name: "songLyrics", versions: [1] },
   { name: "indexBasedQueue", versions: [1] },
   { name: "topSongsByArtistId", versions: [1] },
+  { name: "transcodeOffset", versions: [1] },
 ];
 
 export const publicSubsonicMethods = {

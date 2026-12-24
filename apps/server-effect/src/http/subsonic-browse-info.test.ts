@@ -176,6 +176,7 @@ describe("Subsonic browse, info, search, lyrics, and fields", () => {
       { name: "songLyrics", versions: [1] },
       { name: "indexBasedQueue", versions: [1] },
       { name: "topSongsByArtistId", versions: [1] },
+      { name: "transcodeOffset", versions: [1] },
     ]);
 
     const info = await subsonicJson(app, "tokenInfo", ownerKey);

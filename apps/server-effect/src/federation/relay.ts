@@ -55,6 +55,7 @@ export interface RelayPeerStreamInput {
   readonly ifNoneMatch: string | undefined;
   readonly format: string | undefined;
   readonly maxBitrate: string | undefined;
+  readonly timeOffset?: number;
   readonly disposition?: string;
 }
 
@@ -74,6 +75,9 @@ export const relayPeerStream = Effect.fn("Federation.relayPeerStream")(function*
   });
   if (input.format !== undefined) target.searchParams.set("format", input.format);
   if (input.maxBitrate !== undefined) target.searchParams.set("maxBitrate", input.maxBitrate);
+  if (input.timeOffset !== undefined && input.timeOffset > 0) {
+    target.searchParams.set("timeOffset", String(input.timeOffset));
+  }
 
   const headers: Record<string, string> = {
     authorization: `Bearer ${token}`,

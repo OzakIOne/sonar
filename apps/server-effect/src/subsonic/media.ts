@@ -14,7 +14,13 @@ import {
 } from "../media/service.ts";
 import * as repository from "../repositories/subsonic.ts";
 import type { UserRow } from "../repositories/users.ts";
-import { integerParam, notFound, requiredParam, type SubsonicParams } from "./model.ts";
+import {
+  integerParam,
+  notFound,
+  offsetParam,
+  requiredParam,
+  type SubsonicParams,
+} from "./model.ts";
 
 interface MediaContext {
   readonly params: SubsonicParams;
@@ -85,6 +91,7 @@ export const stream = Effect.fn("Subsonic.stream")(function* (context: MediaCont
     min: 0,
     max: 100_000,
   });
+  const offsetSeconds = yield* offsetParam(context.params, "timeOffset");
   const plan = planStream({
     format: context.params.first("format"),
     maxBitRate: Option.getOrElse(maxBitRate, () => 0),
@@ -104,6 +111,7 @@ export const stream = Effect.fn("Subsonic.stream")(function* (context: MediaCont
       ifNoneMatch: context.request.headers["if-none-match"],
       format: plan.kind === "transcode" ? plan.format : undefined,
       maxBitrate: plan.kind === "transcode" ? String(plan.bitrate) : undefined,
+      timeOffset: plan.kind === "transcode" ? offsetSeconds : 0,
     });
   }
   if (plan.kind === "original") return yield* serveOriginal({ request: context.request, source });
@@ -111,8 +119,10 @@ export const stream = Effect.fn("Subsonic.stream")(function* (context: MediaCont
     trackId: source.id,
     sourcePath: source.path,
     contentHash: source.content_hash ?? source.id,
+    durationMs: source.duration_ms,
     format: plan.format,
     bitrate: plan.bitrate,
+    offsetSeconds,
     cacheDir: context.config.cacheDir,
     maxBytes: context.config.transcodeCacheBytes,
     ffmpegPath: context.config.ffmpegPath,

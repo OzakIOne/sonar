@@ -31,7 +31,7 @@ export const decodePluginResult =
 export const runPluginAction = (options: {
   readonly pluginId: string;
   readonly action: string;
-  readonly input?: Schema.Json | undefined;
+  readonly input?: Schema.JsonObject | undefined;
 }) =>
   fetchFailure(() =>
     api.plugins.action({
@@ -46,7 +46,7 @@ export const pluginActionClient =
   <Decoded extends Schema.Top>(options: {
     readonly schema: Decoded;
     readonly action: string;
-    readonly input?: Schema.Json;
+    readonly input?: Schema.JsonObject;
   }) =>
     runPluginAction({ pluginId, action: options.action, input: options.input ?? {} }).pipe(
       Effect.flatMap((response) => decodePluginResult(options.schema)(response.result)),

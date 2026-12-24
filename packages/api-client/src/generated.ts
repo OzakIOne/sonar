@@ -5,9 +5,8 @@ import type * as __TypedOpenapi from "./generated.types.js";
 
 // <DefaultSchemas>
 const Boolean_default_false_prop = Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(false)));
-const Int_default_50_prop = Schema.Int.pipe(Schema.withDecodingDefaultType(Effect.succeed(50)));
-const Int_default_0_prop = Schema.Int.pipe(Schema.withDecodingDefaultType(Effect.succeed(0)));
 const Int_default_200_prop = Schema.Int.pipe(Schema.withDecodingDefaultType(Effect.succeed(200)));
+const Int_default_0_prop = Schema.Int.pipe(Schema.withDecodingDefaultType(Effect.succeed(0)));
 
 // </DefaultSchemas>
 
@@ -547,7 +546,7 @@ export type SearchTopResult = __TypedOpenapi.Schemas.SearchTopResult;
 export const SearchTopResult = Schema.Struct({ type: Schema.Literals(["track", "album", "artist", "tag"]), id: Uuid });
 
 export type List = __TypedOpenapi.Schemas.List;
-export const List = Schema.Struct({ items: Schema.Array(Schema.Unknown), total: Schema.Int, limit: Int_default_50_prop, offset: Int_default_0_prop });
+export const List = Schema.Struct({ items: Schema.Array(Schema.Unknown), total: Schema.Int, limit: Schema.Int, offset: Schema.Int });
 
 export type TrackList = __TypedOpenapi.Schemas.TrackList;
 export const TrackList = List.mapFields(Struct.assign((Schema.Struct({ items: Schema.Array(Track) })).fields));

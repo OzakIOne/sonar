@@ -183,7 +183,17 @@ test("plugin detail: picks action, edits JSON input, runs action and renders res
 
         yield* scene.type(label("Paramètres (JSON)"), "{not-json");
         yield* scene.click(role("button", { name: "Lancer" }));
-        yield* scene.expect(role("alert")).toHaveText("Les paramètres ne sont pas du JSON valide.");
+        yield* scene
+          .expect(role("alert"))
+          .toHaveText("Les paramètres doivent être un objet JSON, par exemple {}.");
+
+        yield* scene.type(label("Paramètres (JSON)"), "[1]");
+        yield* scene.expect(role("alert")).toBeAbsent;
+        yield* scene.click(role("button", { name: "Lancer" }));
+        yield* scene
+          .expect(role("alert"))
+          .toHaveText("Les paramètres doivent être un objet JSON, par exemple {}.");
+        expect(actionSpy).toHaveBeenCalledTimes(1);
         yield* scene.expect(text("Résultat")).toBeAbsent;
       }),
     ).pipe(Effect.provide(TestClock.layer())),

@@ -7194,8 +7194,8 @@ components:
           type: array
           items: {}
         total: { type: integer, minimum: 0 }
-        limit: { type: integer, minimum: 1, maximum: 200, default: 50 }
-        offset: { type: integer, minimum: 0, default: 0 }
+        limit: { type: integer, minimum: 1, maximum: 200 }
+        offset: { type: integer, minimum: 0 }
     UserList:
       allOf:
         - { $ref: "#/components/schemas/List" }

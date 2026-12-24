@@ -270,3 +270,23 @@ test("accepts only the query parameters of the contract", async () => {
   // @ts-expect-error An unknown filter must not compile.
   await client.library.tracks({ favorite: true });
 });
+
+test("types the stream format and the plugin input from the contract", async () => {
+  const fake = fakeFetch(() => json({ ok: true, result: null }));
+  const client = createClient({ baseUrl: "http://server", fetch: fake.fetch });
+
+  expect(client.urls.stream("t1", { format: "opus", timeOffset: 30 })).toBe(
+    "http://server/api/v1/stream/t1?format=opus&timeOffset=30",
+  );
+  // @ts-expect-error The server refuses a format outside the contract.
+  client.urls.stream("t1", { format: "mp3" });
+  // @ts-expect-error The server refuses an input that is not an object.
+  await client.plugins.action({ pluginId: "echo", action: "echo", input: ["a"] });
+});
+
+test("refuses a list answered without its page", async () => {
+  const fake = fakeFetch(() => json({ items: [], total: 0 }));
+  const client = createClient({ baseUrl: "http://server", fetch: fake.fetch });
+
+  await expect(client.library.tracks()).rejects.toMatchObject({ code: "invalid_response" });
+});

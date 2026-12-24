@@ -92,7 +92,7 @@ export const loadLocalManifest = Effect.fn("Acquisition.loadLocalManifest")(func
         file: entry.file,
         durationMs: Math.round(entry.durationMs ?? 0),
         ...(entry.isrc === undefined ? {} : { isrc: entry.isrc }),
-        ...(entry.year === undefined ? {} : { year: entry.year }),
+        ...(entry.year === undefined ? {} : { year: Math.trunc(entry.year) }),
       },
     ];
   });

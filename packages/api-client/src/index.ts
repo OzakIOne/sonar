@@ -537,7 +537,7 @@ export const createClient = (options: ClientOptions) => {
       }),
     remove: (tagId: string) =>
       requestVoid({ method: "DELETE", path: `/api/v1/tags/${segment(tagId)}` }),
-    addAlias: (tagId: string, alias: string) =>
+    addAlias: (tagId: string, alias: BodyOf<"post", "/api/v1/tags/{tagId}/aliases">["alias"]) =>
       requestJson(ApiSchemas.Tag, {
         method: "POST",
         path: `/api/v1/tags/${segment(tagId)}/aliases`,
@@ -548,7 +548,10 @@ export const createClient = (options: ClientOptions) => {
         method: "DELETE",
         path: `/api/v1/tags/${segment(tagId)}/aliases/${segment(alias)}`,
       }),
-    replaceParents: (tagId: string, parents: ReadonlyArray<string>) =>
+    replaceParents: (
+      tagId: string,
+      parents: BodyOf<"put", "/api/v1/tags/{tagId}/parents">["parents"],
+    ) =>
       requestJson(ApiSchemas.Tag, {
         method: "PUT",
         path: `/api/v1/tags/${segment(tagId)}/parents`,
@@ -568,7 +571,7 @@ export const createClient = (options: ClientOptions) => {
       }),
     replaceForTrack: (
       trackId: string,
-      assertions: ReadonlyArray<{ tagId: string; value?: string | number | null }>,
+      assertions: BodyOf<"put", "/api/v1/tracks/{trackId}/tags">["assertions"],
     ) =>
       requestJson(ApiSchemas.AssertionViewList, {
         method: "PUT",
@@ -577,7 +580,7 @@ export const createClient = (options: ClientOptions) => {
       }),
     replaceForAlbum: (
       albumId: string,
-      assertions: ReadonlyArray<{ tagId: string; value?: string | number | null }>,
+      assertions: BodyOf<"put", "/api/v1/albums/{albumId}/tags">["assertions"],
     ) =>
       requestJson(ApiSchemas.AssertionViewList, {
         method: "PUT",
@@ -586,7 +589,7 @@ export const createClient = (options: ClientOptions) => {
       }),
     replaceForArtist: (
       artistId: string,
-      assertions: ReadonlyArray<{ tagId: string; value?: string | number | null }>,
+      assertions: BodyOf<"put", "/api/v1/artists/{artistId}/tags">["assertions"],
     ) =>
       requestJson(ApiSchemas.AssertionViewList, {
         method: "PUT",
@@ -727,7 +730,7 @@ export const createClient = (options: ClientOptions) => {
       }),
     lastfmStart: () =>
       requestJson(ApiSchemas.LastfmStart, { method: "POST", path: "/api/v1/lastfm/auth/start" }),
-    lastfmFinish: (token: string) =>
+    lastfmFinish: (token: BodyOf<"post", "/api/v1/lastfm/auth/finish">["token"]) =>
       requestJson(ApiSchemas.ScrobblingStatus, {
         method: "POST",
         path: "/api/v1/lastfm/auth/finish",
@@ -934,7 +937,9 @@ export const createClient = (options: ClientOptions) => {
     action: (request: {
       readonly pluginId: string;
       readonly action: string;
-      readonly input?: Schema.Json | undefined;
+      readonly input?:
+        | BodyOf<"post", "/api/v1/plugins/{pluginId}/actions/{action}">["input"]
+        | undefined;
     }) =>
       requestJson(ApiSchemas.PluginActionResult, {
         method: "POST",
@@ -951,10 +956,8 @@ export const createClient = (options: ClientOptions) => {
   };
 
   const urls = {
-    stream: (
-      trackId: string,
-      query?: { format?: string; maxBitrate?: number; timeOffset?: number },
-    ) => `${baseUrl}/api/v1/stream/${segment(trackId)}${queryString(query)}`,
+    stream: (trackId: string, query?: QueryOf<"/api/v1/stream/{trackId}">) =>
+      `${baseUrl}/api/v1/stream/${segment(trackId)}${queryString(query)}`,
     download: (trackId: string) => `${baseUrl}/api/v1/download/${segment(trackId)}`,
     videoStream: (videoId: string) => `${baseUrl}/api/v1/videos/${segment(videoId)}/stream`,
     cover: (kind: CoverKind, coverId: string) =>

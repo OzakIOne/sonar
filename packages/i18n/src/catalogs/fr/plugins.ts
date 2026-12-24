@@ -16,7 +16,7 @@ export const pluginsCatalog = defineFrench({
   "plugins.run.input": "Paramètres (JSON)",
   "plugins.run.submit": "Lancer",
   "plugins.run.result": "Résultat",
-  "plugins.run.invalidJson": "Les paramètres ne sont pas du JSON valide.",
+  "plugins.run.invalidJson": "Les paramètres doivent être un objet JSON, par exemple {}.",
   "plugins.run.failed": "L'action a échoué.",
   "plugins.noActions": "Cette extension n'expose aucune action manuelle.",
   "plugins.noActionsSettings": "Cette extension se configure dans les réglages.",

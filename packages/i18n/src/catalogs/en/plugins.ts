@@ -17,7 +17,7 @@ export const pluginsCatalog: Translation<typeof French> = {
   "plugins.run.input": "Parameters (JSON)",
   "plugins.run.submit": "Run",
   "plugins.run.result": "Result",
-  "plugins.run.invalidJson": "The parameters are not valid JSON.",
+  "plugins.run.invalidJson": "The parameters must be a JSON object, for example {}.",
   "plugins.run.failed": "The action failed.",
   "plugins.noActions": "This extension exposes no manual actions.",
   "plugins.noActionsSettings": "This extension is configured in Settings.",

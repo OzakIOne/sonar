@@ -87,7 +87,8 @@ const createApp = async (): Promise<TestApp> => {
         title: "Soleil",
         artist: "QB9",
         album: "Nuit Blanche",
-        durationMs: 1000,
+        durationMs: 1000.4,
+        year: 2024.5,
         file: second,
       },
     ]),
@@ -162,7 +163,12 @@ describe("acquisition", () => {
     const body = await readJson(response);
     expect(body["total"]).toBe(1);
     const item = (body["items"] as ReadonlyArray<Record<string, unknown>>)[0];
-    expect(item).toMatchObject({ provider: "local", title: "Soleil" });
+    expect(item).toMatchObject({
+      provider: "local",
+      title: "Soleil",
+      durationMs: 1000,
+      year: 2024,
+    });
 
     const unavailable = await app.handle(
       request("GET", "/api/v1/discover/search?q=soleil&providers=qobuz", auth()),

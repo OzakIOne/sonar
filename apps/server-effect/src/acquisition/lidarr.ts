@@ -174,7 +174,7 @@ const toAlbum = (resource: Schema.Schema.Type<typeof AlbumResource>): LidarrAlbu
     albumType: resource.albumType ?? "album",
     year,
     releaseDate: partialDate(resource.releaseDate),
-    durationMs: resource.duration ?? 0,
+    durationMs: Math.round(resource.duration ?? 0),
     monitored: resource.monitored === true,
     trackCount: resource.statistics?.trackCount ?? 0,
     trackFileCount: resource.statistics?.trackFileCount ?? 0,

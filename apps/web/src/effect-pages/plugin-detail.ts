@@ -17,7 +17,7 @@ import { runPluginAction } from "./plugin-action.ts";
 import { t } from "../lib/locale.ts";
 
 const DEFAULT_INPUT = "{}";
-const JsonInput = Schema.fromJsonString(Schema.Json);
+const JsonInput = Schema.fromJsonString(Schema.JsonObject);
 
 const styles = {
   form: css.class({

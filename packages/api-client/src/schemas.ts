@@ -727,6 +727,34 @@ export const LibraryPaths = Schema.Struct({
   }),
 });
 
+export const FederationGrant = Schema.Struct({
+  id: Uuid,
+  name: Schema.String,
+  createdAt: Timestamp,
+  lastUsedAt: Schema.NullOr(Timestamp),
+});
+
+export const FederationGrantCreated = Schema.Struct({
+  grant: FederationGrant,
+  token: Schema.String,
+});
+
+export const FederationPeer = Schema.Struct({
+  id: Uuid,
+  name: Schema.String,
+  url: Schema.String,
+  status: Schema.Literals(["pending", "online", "offline", "unauthorized"]),
+  tracks: Schema.Number,
+  duplicates: Schema.Number,
+  lastSeenAt: Schema.NullOr(Timestamp),
+});
+
+export const Federation = Schema.Struct({
+  serverId: Uuid,
+  grants: Schema.mutable(Schema.Array(FederationGrant)),
+  peers: Schema.mutable(Schema.Array(FederationPeer)),
+});
+
 export const LibraryExport = Schema.Struct({
   version: Schema.Number,
   exportedAt: Timestamp,
@@ -1102,6 +1130,8 @@ type _OpenApiChecks = RequireAllTrue<
     AssertCompatible<typeof Me.Type, OpenApiSchemas["Me"]>,
     AssertCompatible<typeof LibraryStats.Type, OpenApiSchemas["LibraryStats"]>,
     AssertCompatible<typeof LibraryPaths.Type, OpenApiSchemas["LibraryPaths"]>,
+    AssertCompatible<typeof Federation.Type, OpenApiSchemas["Federation"]>,
+    AssertCompatible<typeof FederationGrantCreated.Type, OpenApiSchemas["FederationGrantCreated"]>,
     AssertCompatible<typeof BulkTagResult.Type, OpenApiSchemas["BulkTagResult"]>,
     AssertCompatible<typeof LastfmStart.Type, OpenApiSchemas["LastfmStart"]>,
     AssertCompatible<typeof PluginInfo.Type, OpenApiSchemas["PluginInfo"]>,

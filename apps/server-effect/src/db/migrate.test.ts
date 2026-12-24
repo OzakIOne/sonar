@@ -48,6 +48,7 @@ describe("initial migration", () => {
       [17, "user_theme"],
       [18, "user_locale"],
       [19, "listenbrainz_username"],
+      [20, "federation"],
     ]);
     expect(result.facets.map((facet) => facet.key)).toEqual([
       "bpm",
@@ -110,6 +111,7 @@ describe("initial migration", () => {
       [17, "user_theme"],
       [18, "user_locale"],
       [19, "listenbrainz_username"],
+      [20, "federation"],
     ]);
     expect(result.views).toEqual([{ query: "special:downloaded" }]);
     expect(result.playlists).toEqual([{ rule: "-special:downloaded" }]);
@@ -146,6 +148,7 @@ describe("initial migration", () => {
       [17, "user_theme"],
       [18, "user_locale"],
       [19, "listenbrainz_username"],
+      [20, "federation"],
     ]);
     expect(result.columns).toEqual(expect.arrayContaining(["loudness_lufs", "loudness_peak_db"]));
   });
@@ -202,6 +205,7 @@ describe("initial migration", () => {
       [17, "user_theme"],
       [18, "user_locale"],
       [19, "listenbrainz_username"],
+      [20, "federation"],
     ]);
     expect(result.again).toEqual([]);
     expect(result.after).toEqual(result.before);
@@ -277,6 +281,7 @@ describe("initial migration", () => {
       [17, "user_theme"],
       [18, "user_locale"],
       [19, "listenbrainz_username"],
+      [20, "federation"],
     ]);
     expect(result.tables).toEqual(stateTables);
     expect(result.shareColumns).toContain("description");
@@ -336,6 +341,7 @@ describe("initial migration", () => {
       [17, "user_theme"],
       [18, "user_locale"],
       [19, "listenbrainz_username"],
+      [20, "federation"],
     ]);
     expect(result.playlists).toEqual([
       { id: "auto", folder_id: null, updated_at: "2026-01-01T00:00:00Z" },
@@ -370,6 +376,9 @@ describe("initial migration", () => {
         const playlistColumns = sql<{
           name: string;
         }>`SELECT name FROM pragma_table_info('playlists')`;
+        const federation = yield* rollbackLatestMigration();
+        const federationTables = yield* sql<{ name: string }>`
+          SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'federation_%'`;
         const listenbrainzUsername = yield* rollbackLatestMigration();
         const usernameColumns = yield* sql<{
           name: string;
@@ -396,6 +405,8 @@ describe("initial migration", () => {
         const reapplied = yield* runMigrations;
         const violations = yield* sql`PRAGMA foreign_key_check`;
         return {
+          federation,
+          federationTables,
           listenbrainzUsername,
           usernameColumns: usernameColumns.map((row) => row.name),
           userLocale,
@@ -419,6 +430,8 @@ describe("initial migration", () => {
         };
       }).pipe(Effect.provide(databaseLayer({ filename: ":memory:" }))),
     );
+    expect(result.federation).toBe("20_federation");
+    expect(result.federationTables).toEqual([]);
     expect(result.listenbrainzUsername).toBe("19_listenbrainz_username");
     expect(result.usernameColumns).not.toContain("listenbrainz_username");
     expect(result.usernameColumns).toContain("locale");
@@ -454,6 +467,7 @@ describe("initial migration", () => {
       [17, "user_theme"],
       [18, "user_locale"],
       [19, "listenbrainz_username"],
+      [20, "federation"],
     ]);
     expect(result.restored).toHaveLength(7);
     expect(result.violations).toEqual([]);
@@ -467,6 +481,7 @@ describe("initial migration", () => {
         const at = "2026-01-01T00:00:00Z";
         const searchObjects = sql<{ name: string }>`
           SELECT name FROM sqlite_master WHERE name IN ('albums_fts', 'artists_fts') ORDER BY name`;
+        yield* rollbackLatestMigration();
         yield* rollbackLatestMigration();
         yield* rollbackLatestMigration();
         yield* rollbackLatestMigration();
@@ -497,6 +512,7 @@ describe("initial migration", () => {
       [17, "user_theme"],
       [18, "user_locale"],
       [19, "listenbrainz_username"],
+      [20, "federation"],
     ]);
     expect(result.albums).toEqual([{ title: "Renaissance" }]);
     expect(result.renamed).toEqual([{ title: "Renaissance" }]);

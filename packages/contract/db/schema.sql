@@ -131,6 +131,39 @@ CREATE INDEX tracks_release ON tracks (release_date);
 CREATE INDEX tracks_hash ON tracks (content_hash);
 CREATE INDEX tracks_source ON tracks (source_path);
 
+CREATE TABLE federation_grants (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL,
+  last_used_at TEXT
+);
+
+CREATE TABLE federation_peers (
+  id TEXT PRIMARY KEY,
+  server_id TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  url TEXT NOT NULL,
+  token_enc TEXT,
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'online', 'offline', 'unauthorized')),
+  revision TEXT,
+  last_seen_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  removed_at TEXT
+);
+
+CREATE TABLE federation_tracks (
+  track_id TEXT PRIMARY KEY REFERENCES tracks (id) ON DELETE CASCADE,
+  peer_id TEXT NOT NULL REFERENCES federation_peers (id) ON DELETE RESTRICT,
+  remote_id TEXT NOT NULL,
+  content_hash TEXT,
+  listed INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (peer_id, remote_id)
+);
+CREATE INDEX federation_tracks_hash ON federation_tracks (content_hash);
+
 CREATE TABLE videos (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL,

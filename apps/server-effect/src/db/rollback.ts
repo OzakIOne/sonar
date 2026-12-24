@@ -52,6 +52,14 @@ const dropListenbrainzUsername = Effect.gen(function* () {
   yield* sql.unsafe("ALTER TABLE user_settings DROP COLUMN listenbrainz_username");
 });
 
+const dropFederation = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`UPDATE tracks SET missing = 1 WHERE id IN (SELECT track_id FROM federation_tracks)`;
+  yield* sql`DROP TABLE IF EXISTS federation_tracks`;
+  yield* sql`DROP TABLE IF EXISTS federation_peers`;
+  yield* sql`DROP TABLE IF EXISTS federation_grants`;
+});
+
 const rollbacks = new Map([
   ["12_artist_follows", dropArtistFollows],
   ["13_playlist_folders", dropPlaylistFolders],
@@ -61,6 +69,7 @@ const rollbacks = new Map([
   ["17_user_theme", dropUserTheme],
   ["18_user_locale", dropUserLocale],
   ["19_listenbrainz_username", dropListenbrainzUsername],
+  ["20_federation", dropFederation],
 ]);
 
 export const rollbackLatestMigration = Effect.fn("Migrations.rollbackLatest")(function* () {

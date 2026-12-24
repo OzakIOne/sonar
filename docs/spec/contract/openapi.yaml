@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Sonar API
-  version: 1.5.0
+  version: 1.6.0
   summary: Frozen HTTP contract for the Sonar self-hosted music server.
   description: >
     Frozen contract for sonar, the self-hosted music application. Every
@@ -27,6 +27,8 @@ tags:
     description: Accounts, sessions, the current user and the user directory.
   - name: Library
     description: Artists, albums, tracks, library statistics and full-text search.
+  - name: Federation
+    description: Reading the library of another Sonar server (ADR-0034).
   - name: Tags
     description: Facets, tags, aliases, parents, assertions and bulk tagging.
   - name: Playlists
@@ -374,6 +376,212 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/federation:
+    get:
+      tags: [Federation]
+      operationId: getFederation
+      summary: List the servers allowed to read this one and the servers it reads.
+      description: Owner only. Never returns a token.
+      responses:
+        "200":
+          description: Federation state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Federation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/federation/grants:
+    post:
+      tags: [Federation]
+      operationId: createFederationGrant
+      summary: Allow another server to read this library.
+      description: >
+        Owner only. Returns the access token once; only its hash is stored. The
+        token reads the federation catalogue, audio and covers, and nothing else.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FederationGrantCreate" }
+      responses:
+        "201":
+          description: Grant created, with its token.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FederationGrantCreated" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/federation/grants/{grantId}:
+    delete:
+      tags: [Federation]
+      operationId: revokeFederationGrant
+      summary: Revoke a server access token immediately.
+      description: Owner only.
+      parameters:
+        - $ref: "#/components/parameters/FederationGrantIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "204":
+          description: Grant revoked.
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/federation/peers:
+    post:
+      tags: [Federation]
+      operationId: addFederationPeer
+      summary: Read the library of another server.
+      description: >
+        Owner only. Contacts the server before storing anything, then imports its
+        catalogue in the background. Plain HTTP is accepted only for a private
+        address or a local name. Answers 422 `invalid_peer_url`,
+        `peer_unreachable` or `peer_unauthorized`, and 409 `peer_is_self` or
+        `peer_exists`. A server removed earlier gets its tracks back.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FederationPeerCreate" }
+      responses:
+        "201":
+          description: Server added.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FederationPeer" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/federation/peers/{peerId}:
+    delete:
+      tags: [Federation]
+      operationId: removeFederationPeer
+      summary: Stop reading another server.
+      description: >
+        Owner only. Erases the stored token and hides the tracks of that server.
+        Tags, playlists, favorites and plays are kept.
+      parameters:
+        - $ref: "#/components/parameters/FederationPeerIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "204":
+          description: Server removed.
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/federation/peers/{peerId}/sync:
+    post:
+      tags: [Federation]
+      operationId: syncFederationPeer
+      summary: Check another server now and import its catalogue.
+      description: Owner only. Waits for the outcome and returns the updated server.
+      parameters:
+        - $ref: "#/components/parameters/FederationPeerIdParam"
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: Server state after the check.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FederationPeer" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/federation/catalog:
+    get:
+      tags: [Federation]
+      operationId: getFederationCatalog
+      summary: Read one page of the local tracks of this server.
+      description: >
+        For another server, with a grant token. Lists tracks whose file is here,
+        never those imported from a third server. `revision` changes whenever
+        the listed content does; `limit=0` returns it without any item.
+      security:
+        - federationToken: []
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          description: Value of `nextCursor` in the previous page.
+          schema: { $ref: "#/components/schemas/Uuid" }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, maximum: 500, default: 500 }
+      responses:
+        "200":
+          description: Catalogue page.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FederationCatalog" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/federation/stream/{trackId}:
+    get:
+      tags: [Federation]
+      operationId: streamFederationTrack
+      summary: Stream a local track to another server.
+      description: Same formats, ranges and ETags as `GET /stream/{trackId}`, with a grant token.
+      security:
+        - federationToken: []
+      parameters:
+        - $ref: "#/components/parameters/TrackIdParam"
+        - $ref: "#/components/parameters/RangeHeader"
+        - $ref: "#/components/parameters/IfNoneMatch"
+        - $ref: "#/components/parameters/StreamFormat"
+        - $ref: "#/components/parameters/MaxBitrate"
+      responses:
+        "304": { $ref: "#/components/responses/NotModified" }
+        "200": { $ref: "#/components/responses/AudioFull" }
+        "206": { $ref: "#/components/responses/AudioPartial" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/federation/covers/{coverId}:
+    get:
+      tags: [Federation]
+      operationId: getFederationCover
+      summary: Read the cover of a local album for another server.
+      security:
+        - federationToken: []
+      parameters:
+        - $ref: "#/components/parameters/FederationCoverIdParam"
+      responses:
+        "200":
+          description: Cover bytes.
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
   /api/v1/library/export:
@@ -2314,6 +2522,11 @@ paths:
         "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
+        "503":
+          description: The track lives on another server that does not answer (`code=peer_unavailable`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
     head:
       tags: [Playback]
       operationId: headTrack
@@ -2352,6 +2565,11 @@ paths:
         "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
+        "503":
+          description: The track lives on another server that does not answer (`code=peer_unavailable`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
   /api/v1/cover/{kind}/{coverId}:
     get:
       tags: [Playback]
@@ -3479,6 +3697,10 @@ paths:
                 description: OpenAPI 3.1.0 document matching the frozen contract.
 components:
   securitySchemes:
+    federationToken:
+      type: http
+      scheme: bearer
+      description: Token of a federation grant. Valid only on the federation read operations.
     playbackPlayerProof:
       type: apiKey
       in: header
@@ -3501,6 +3723,21 @@ components:
       in: header
       required: true
       schema: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+    FederationGrantIdParam:
+      name: grantId
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Uuid" }
+    FederationPeerIdParam:
+      name: peerId
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Uuid" }
+    FederationCoverIdParam:
+      name: coverId
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Uuid" }
     PlaybackOfferIdParam:
       name: offerId
       in: path
@@ -5704,6 +5941,128 @@ components:
           type: integer
           minimum: 0
           description: Tracks under this folder hidden because their file was not found at the last scan.
+    Federation:
+      type: object
+      additionalProperties: false
+      required: [serverId, grants, peers]
+      properties:
+        serverId: { $ref: "#/components/schemas/Uuid" }
+        grants:
+          type: array
+          items: { $ref: "#/components/schemas/FederationGrant" }
+        peers:
+          type: array
+          items: { $ref: "#/components/schemas/FederationPeer" }
+    FederationGrant:
+      type: object
+      additionalProperties: false
+      required: [id, name, createdAt, lastUsedAt]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        name: { type: string }
+        createdAt: { type: string, format: date-time }
+        lastUsedAt: { type: [string, "null"], format: date-time }
+    FederationGrantCreate:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+    FederationGrantCreated:
+      type: object
+      additionalProperties: false
+      required: [grant, token]
+      properties:
+        grant: { $ref: "#/components/schemas/FederationGrant" }
+        token:
+          type: string
+          description: Shown once.
+    FederationPeer:
+      type: object
+      additionalProperties: false
+      required: [id, name, url, status, tracks, duplicates, lastSeenAt]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        name: { type: string }
+        url: { type: string }
+        status:
+          type: string
+          enum: [pending, online, offline, unauthorized]
+          description: >
+            `pending` until the first import ends; `unauthorized` when the other
+            server refuses the token.
+        tracks:
+          type: integer
+          minimum: 0
+          description: Tracks in its last known catalogue, duplicates included.
+        duplicates:
+          type: integer
+          minimum: 0
+          description: Tracks hidden because the same file is available elsewhere.
+        lastSeenAt: { type: [string, "null"], format: date-time }
+    FederationPeerCreate:
+      type: object
+      additionalProperties: false
+      required: [name, url, token]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        url: { type: string, maxLength: 2048 }
+        token: { type: string, minLength: 1, maxLength: 256 }
+    FederationCatalog:
+      type: object
+      additionalProperties: false
+      required: [serverId, revision, items, nextCursor]
+      properties:
+        serverId: { $ref: "#/components/schemas/Uuid" }
+        revision: { type: string }
+        items:
+          type: array
+          maxItems: 500
+          items: { $ref: "#/components/schemas/FederationTrack" }
+        nextCursor:
+          anyOf:
+            - { $ref: "#/components/schemas/Uuid" }
+            - { type: "null" }
+    FederationTrack:
+      type: object
+      additionalProperties: false
+      required:
+        [id, title, artists, album, trackNo, discNo, durationMs, format, bitRate, sampleRate, channels, sizeBytes, contentHash, explicit, releaseDate, loudnessLufs, loudnessPeakDb]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        title: { type: string }
+        artists:
+          type: array
+          description: Names in credit order, the primary artist first.
+          items: { type: string }
+        album:
+          anyOf:
+            - { $ref: "#/components/schemas/FederationAlbum" }
+            - { type: "null" }
+        trackNo: { type: [integer, "null"] }
+        discNo: { type: [integer, "null"] }
+        durationMs: { type: integer, minimum: 0 }
+        format: { type: string, enum: [flac, m4a, mp3, opus, ogg, wav] }
+        bitRate: { type: [integer, "null"] }
+        sampleRate: { type: [integer, "null"] }
+        channels: { type: [integer, "null"] }
+        sizeBytes: { type: [integer, "null"] }
+        contentHash: { type: [string, "null"] }
+        explicit: { type: boolean }
+        releaseDate: { type: [string, "null"] }
+        loudnessLufs: { type: [number, "null"] }
+        loudnessPeakDb: { type: [number, "null"] }
+    FederationAlbum:
+      type: object
+      additionalProperties: false
+      required: [title, artist, coverId]
+      properties:
+        title: { type: string }
+        artist: { type: string }
+        coverId:
+          anyOf:
+            - { $ref: "#/components/schemas/Uuid" }
+            - { type: "null" }
     LibraryPathsUpdate:
       type: object
       additionalProperties: false

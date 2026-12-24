@@ -200,6 +200,183 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/federation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the servers allowed to read this one and the servers it reads.
+         * @description Owner only. Never returns a token.
+         */
+        get: operations["getFederation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/federation/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Allow another server to read this library.
+         * @description Owner only. Returns the access token once; only its hash is stored. The token reads the federation catalogue, audio and covers, and nothing else.
+         */
+        post: operations["createFederationGrant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/federation/grants/{grantId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a server access token immediately.
+         * @description Owner only.
+         */
+        delete: operations["revokeFederationGrant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/federation/peers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the library of another server.
+         * @description Owner only. Contacts the server before storing anything, then imports its catalogue in the background. Plain HTTP is accepted only for a private address or a local name. Answers 422 `invalid_peer_url`, `peer_unreachable` or `peer_unauthorized`, and 409 `peer_is_self` or `peer_exists`. A server removed earlier gets its tracks back.
+         */
+        post: operations["addFederationPeer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/federation/peers/{peerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Stop reading another server.
+         * @description Owner only. Erases the stored token and hides the tracks of that server. Tags, playlists, favorites and plays are kept.
+         */
+        delete: operations["removeFederationPeer"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/federation/peers/{peerId}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check another server now and import its catalogue.
+         * @description Owner only. Waits for the outcome and returns the updated server.
+         */
+        post: operations["syncFederationPeer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/federation/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one page of the local tracks of this server.
+         * @description For another server, with a grant token. Lists tracks whose file is here, never those imported from a third server. `revision` changes whenever the listed content does; `limit=0` returns it without any item.
+         */
+        get: operations["getFederationCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/federation/stream/{trackId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream a local track to another server.
+         * @description Same formats, ranges and ETags as `GET /stream/{trackId}`, with a grant token.
+         */
+        get: operations["streamFederationTrack"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/federation/covers/{coverId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the cover of a local album for another server. */
+        get: operations["getFederationCover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/export": {
         parameters: {
             query?: never;
@@ -3095,6 +3272,80 @@ export interface components {
             /** @description Tracks under this folder hidden because their file was not found at the last scan. */
             missingTracks: number;
         };
+        Federation: {
+            serverId: components["schemas"]["Uuid"];
+            grants: components["schemas"]["FederationGrant"][];
+            peers: components["schemas"]["FederationPeer"][];
+        };
+        FederationGrant: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastUsedAt: string | null;
+        };
+        FederationGrantCreate: {
+            name: string;
+        };
+        FederationGrantCreated: {
+            grant: components["schemas"]["FederationGrant"];
+            /** @description Shown once. */
+            token: string;
+        };
+        FederationPeer: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            url: string;
+            /**
+             * @description `pending` until the first import ends; `unauthorized` when the other server refuses the token.
+             * @enum {string}
+             */
+            status: "pending" | "online" | "offline" | "unauthorized";
+            /** @description Tracks in its last known catalogue, duplicates included. */
+            tracks: number;
+            /** @description Tracks hidden because the same file is available elsewhere. */
+            duplicates: number;
+            /** Format: date-time */
+            lastSeenAt: string | null;
+        };
+        FederationPeerCreate: {
+            name: string;
+            url: string;
+            token: string;
+        };
+        FederationCatalog: {
+            serverId: components["schemas"]["Uuid"];
+            revision: string;
+            items: components["schemas"]["FederationTrack"][];
+            nextCursor: components["schemas"]["Uuid"] | null;
+        };
+        FederationTrack: {
+            id: components["schemas"]["Uuid"];
+            title: string;
+            /** @description Names in credit order, the primary artist first. */
+            artists: string[];
+            album: components["schemas"]["FederationAlbum"] | null;
+            trackNo: number | null;
+            discNo: number | null;
+            durationMs: number;
+            /** @enum {string} */
+            format: "flac" | "m4a" | "mp3" | "opus" | "ogg" | "wav";
+            bitRate: number | null;
+            sampleRate: number | null;
+            channels: number | null;
+            sizeBytes: number | null;
+            contentHash: string | null;
+            explicit: boolean;
+            releaseDate: string | null;
+            loudnessLufs: number | null;
+            loudnessPeakDb: number | null;
+        };
+        FederationAlbum: {
+            title: string;
+            artist: string;
+            coverId: components["schemas"]["Uuid"] | null;
+        };
         LibraryPathsUpdate: {
             inboxDir?: string;
             libraryDir?: string;
@@ -3770,6 +4021,9 @@ export interface components {
     };
     parameters: {
         PlaybackPlayerProof: string;
+        FederationGrantIdParam: components["schemas"]["Uuid"];
+        FederationPeerIdParam: components["schemas"]["Uuid"];
+        FederationCoverIdParam: components["schemas"]["Uuid"];
         /** @description An invalid UUIDv7 path value answers 400. */
         PlaybackOfferIdParam: components["schemas"]["Uuid"];
         RoomIdParam: components["schemas"]["Uuid"];
@@ -4230,6 +4484,274 @@ export interface operations {
             409: components["responses"]["Conflict"];
             413: components["responses"]["PayloadTooLarge"];
             422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getFederation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Federation state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Federation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createFederationGrant: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FederationGrantCreate"];
+            };
+        };
+        responses: {
+            /** @description Grant created, with its token. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationGrantCreated"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    revokeFederationGrant: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                grantId: components["parameters"]["FederationGrantIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Grant revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    addFederationPeer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FederationPeerCreate"];
+            };
+        };
+        responses: {
+            /** @description Server added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationPeer"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    removeFederationPeer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                peerId: components["parameters"]["FederationPeerIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    syncFederationPeer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                peerId: components["parameters"]["FederationPeerIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server state after the check. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationPeer"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getFederationCatalog: {
+        parameters: {
+            query?: {
+                /** @description Value of `nextCursor` in the previous page. */
+                cursor?: components["schemas"]["Uuid"];
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Catalogue page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationCatalog"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    streamFederationTrack: {
+        parameters: {
+            query?: {
+                /** @description Output format. Omitted means `original`; mobile clients send `aac` explicitly. `aac` targets 256 kbps and `opus` targets 160 kbps unless `maxBitrate` narrows it. */
+                format?: components["parameters"]["StreamFormat"];
+                /** @description Bitrate ceiling in kbps for transcoded output. */
+                maxBitrate?: components["parameters"]["MaxBitrate"];
+            };
+            header?: {
+                /**
+                 * @description Single byte range, for example `bytes=0-1023`. A satisfiable range answers 206.
+                 * @example bytes=0-1023
+                 */
+                Range?: components["parameters"]["RangeHeader"];
+                /** @description Previously returned strong ETag. A matching value answers 304 with no body. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatch"];
+            };
+            path: {
+                trackId: components["parameters"]["TrackIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["AudioFull"];
+            206: components["responses"]["AudioPartial"];
+            304: components["responses"]["NotModified"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            416: components["responses"]["RangeNotSatisfiable"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getFederationCover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                coverId: components["parameters"]["FederationCoverIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cover bytes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
         };
@@ -6673,6 +7195,15 @@ export interface operations {
             416: components["responses"]["RangeNotSatisfiable"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
+            /** @description The track lives on another server that does not answer (`code=peer_unavailable`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     headTrack: {
@@ -6731,6 +7262,15 @@ export interface operations {
             416: components["responses"]["RangeNotSatisfiable"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
+            /** @description The track lives on another server that does not answer (`code=peer_unavailable`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     getCover: {

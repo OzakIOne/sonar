@@ -8,6 +8,9 @@ CONTRACT = File.join(ROOT, "docs/spec/contract/openapi.yaml")
 EXPECTED = %w[
   /api/v1/auth/status /api/v1/auth/setup /api/v1/auth/login /api/v1/auth/logout
   /api/v1/auth/me /api/v1/users /api/v1/users/{userId} /api/v1/library/stats /api/v1/library/scan /api/v1/library/paths /api/v1/library/export
+  /api/v1/federation /api/v1/federation/grants /api/v1/federation/grants/{grantId} /api/v1/federation/peers
+  /api/v1/federation/peers/{peerId} /api/v1/federation/peers/{peerId}/sync /api/v1/federation/catalog
+  /api/v1/federation/stream/{trackId} /api/v1/federation/covers/{coverId}
   /api/v1/artists /api/v1/artists/{artistId} /api/v1/albums /api/v1/albums/{albumId}
   /api/v1/artists/{artistId}/overview /api/v1/artists/{artistId}/follow
   /api/v1/artist-follows /api/v1/artist-follows/releases

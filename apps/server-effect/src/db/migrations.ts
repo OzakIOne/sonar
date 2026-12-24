@@ -398,6 +398,43 @@ const userLocale = Effect.gen(function* () {
   }
 });
 
+const federation = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS federation_grants (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL,
+      last_used_at TEXT
+    )`;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS federation_peers (
+      id TEXT PRIMARY KEY,
+      server_id TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      url TEXT NOT NULL,
+      token_enc TEXT,
+      status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'online', 'offline', 'unauthorized')),
+      revision TEXT,
+      last_seen_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      removed_at TEXT
+    )`;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS federation_tracks (
+      track_id TEXT PRIMARY KEY REFERENCES tracks (id) ON DELETE CASCADE,
+      peer_id TEXT NOT NULL REFERENCES federation_peers (id) ON DELETE RESTRICT,
+      remote_id TEXT NOT NULL,
+      content_hash TEXT,
+      listed INTEGER NOT NULL DEFAULT 1,
+      UNIQUE (peer_id, remote_id)
+    )`;
+  yield* sql`CREATE INDEX IF NOT EXISTS federation_tracks_hash ON federation_tracks (content_hash)`;
+});
+
 export const migrations = {
   "1_initial_schema": initialSchema,
   "2_lidarr_provider": lidarrProvider,
@@ -417,4 +454,5 @@ export const migrations = {
   "17_user_theme": userTheme,
   "18_user_locale": userLocale,
   "19_listenbrainz_username": listenbrainzUsername,
+  "20_federation": federation,
 };

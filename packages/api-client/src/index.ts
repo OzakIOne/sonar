@@ -23,6 +23,9 @@ export type ScrobblingStatus = Schemas["ScrobblingStatus"];
 export type AppearanceSettings = Schemas["AppearanceSettings"];
 export type SubsonicSettings = Schemas["SubsonicSettings"];
 export type LibraryPaths = Schemas["LibraryPaths"];
+export type Federation = Schemas["Federation"];
+export type FederationPeer = Schemas["FederationPeer"];
+export type FederationGrantCreated = Schemas["FederationGrantCreated"];
 export type SubsonicPassword = Schemas["SubsonicPassword"];
 export type DiscoverResult = Schemas["DiscoverResult"];
 export type AcquisitionRequest = Schemas["AcquisitionRequest"];
@@ -933,6 +936,31 @@ export const createClient = (options: ClientOptions) => {
     },
   };
 
+  const federation = {
+    get: () => requestJson(ApiSchemas.Federation, { method: "GET", path: "/api/v1/federation" }),
+    createGrant: (body: { readonly name: string }) =>
+      requestJson(ApiSchemas.FederationGrantCreated, {
+        method: "POST",
+        path: "/api/v1/federation/grants",
+        body,
+      }),
+    revokeGrant: (grantId: string) =>
+      requestVoid({ method: "DELETE", path: `/api/v1/federation/grants/${segment(grantId)}` }),
+    addPeer: (body: { readonly name: string; readonly url: string; readonly token: string }) =>
+      requestJson(ApiSchemas.FederationPeer, {
+        method: "POST",
+        path: "/api/v1/federation/peers",
+        body,
+      }),
+    removePeer: (peerId: string) =>
+      requestVoid({ method: "DELETE", path: `/api/v1/federation/peers/${segment(peerId)}` }),
+    syncPeer: (peerId: string) =>
+      requestJson(ApiSchemas.FederationPeer, {
+        method: "POST",
+        path: `/api/v1/federation/peers/${segment(peerId)}/sync`,
+      }),
+  };
+
   const system = {
     health: () => requestJson(ApiSchemas.Health, { method: "GET", path: "/health" }),
     version: () => requestJson(ApiSchemas.Version, { method: "GET", path: "/version" }),
@@ -958,6 +986,7 @@ export const createClient = (options: ClientOptions) => {
     jobs,
     urls,
     social,
+    federation,
     system,
   };
 };

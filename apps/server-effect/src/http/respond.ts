@@ -5,6 +5,11 @@ import { httpRequestDuration, httpRequests } from "../observability/metrics.ts";
 import { HttpError, httpError, problemResponse } from "./problem.ts";
 import { requestUrl } from "./request.ts";
 
+const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/u;
+
+const safeRequestId = (raw: string | undefined): string =>
+  raw !== undefined && REQUEST_ID_PATTERN.test(raw) ? raw : uuidv7();
+
 const statusOf = <E>(error: E): number => (error instanceof HttpError ? error.status : 500);
 
 export const respond = <E, R>(
@@ -16,7 +21,7 @@ export const respond = <E, R>(
 > =>
   Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const requestId = request.headers["x-request-id"] ?? uuidv7();
+    const requestId = safeRequestId(request.headers["x-request-id"]);
     const method = request.method;
     const path = requestUrl(request).pathname;
     const [duration, result] = yield* Effect.timed(

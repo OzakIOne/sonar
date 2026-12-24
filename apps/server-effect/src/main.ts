@@ -48,6 +48,7 @@ const RuntimeLive = ServerLive.pipe(
       otlpEndpoint: config.otlpEndpoint,
       logFormat: config.logFormat,
       debug: config.debug,
+      serviceVersion: config.version,
     }),
   ),
 );

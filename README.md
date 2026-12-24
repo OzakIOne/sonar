@@ -18,7 +18,7 @@ pnpm --filter @sonar/server-effect db:migrate
 pnpm --filter @sonar/server-effect server   # http://127.0.0.1:8080
 ```
 
-Première utilisation : `GET /auth/status` renvoie `setupRequired: true`, puis `POST /auth/setup` crée l'owner. Le scan se déclenche par `POST /library/scan?wait=true` (session + `X-Sonar-CSRF`).
+Première utilisation : `GET /api/v1/auth/status` renvoie `setupRequired: true`, puis `POST /api/v1/auth/setup` crée l'owner. Le scan se déclenche par `POST /api/v1/library/scan?wait=true` (session + `X-Sonar-CSRF`).
 
 ## Client web
 
@@ -81,7 +81,7 @@ curl -fsS -H 'Accept: text/html' -o /dev/null -w '%{http_code}\n' http://127.0.0
 
 Trois services : `server` (API Effect), `web` (client Sigil statique) et `caddy` (passerelle). Caddy sert le client et l'API sur la même origine pour les cookies de session. Seul Caddy publie un port sur `127.0.0.1`. Pour l'accès distant, utilisez Tailscale (`tailscale serve`).
 
-Image vérifiée le 2026-11-27 : build Docker OK, conteneur `/health` 200, `POST /auth/setup` 201, migrations au démarrage.
+Image vérifiée : build Docker OK, conteneur `/health` 200, `POST /api/v1/auth/setup` 201, migrations au démarrage.
 
 Un seul volume `/data` : inbox, bibliothèque et base doivent être sur le même système de fichiers pour que l'import par **hardlink** ne duplique rien.
 

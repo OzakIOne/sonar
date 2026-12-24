@@ -84,6 +84,10 @@ export const outboundUserAgent = (
     : `Sonar/${config.version}`;
 
 const DEFAULT_SECRETS = new Set(["dev-secret-change-me", "change-me", "test-secret"]);
+const PLACEHOLDER_SECRET_PATTERN = /^(?:change[-_]?me|dev[-_]?secret|test[-_]?secret)/i;
+
+const isPlaceholderSecret = (value: string): boolean =>
+  DEFAULT_SECRETS.has(value) || PLACEHOLDER_SECRET_PATTERN.test(value);
 const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
 const DEFAULT_BUILT_AT = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 
@@ -161,7 +165,7 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
     const effectiveSecret = overrides?.secret ?? secret;
     if (
       nodeEnv === "production" &&
-      (DEFAULT_SECRETS.has(effectiveSecret) || effectiveSecret.length < 32)
+      (isPlaceholderSecret(effectiveSecret) || effectiveSecret.length < 32)
     ) {
       return yield* Effect.fail(
         new ServerConfigError({

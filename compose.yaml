@@ -2,20 +2,29 @@ services:
   server:
     build: .
     image: sonar-server:${SONAR_VERSION:-1.0.0}
+    init: true
+    stop_grace_period: 15s
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
     environment:
       SONAR_SECRET: ${SONAR_SECRET:?SONAR_SECRET must be set to at least 32 characters}
       SONAR_VERSION: ${SONAR_VERSION:-1.0.0}
+      SONAR_COMMIT: ${SONAR_COMMIT:-dev}
       SONAR_TRANSCODE_CACHE_BYTES: ${SONAR_TRANSCODE_CACHE_BYTES:-2147483648}
       SONAR_LOG_FORMAT: ${SONAR_LOG_FORMAT:-pretty}
       SONAR_OTLP_ENDPOINT: ${SONAR_OTLP_ENDPOINT:-}
+      SONAR_DEBUG: ${SONAR_DEBUG:-false}
+      EFFECT_SAMPLE_RATE: ${EFFECT_SAMPLE_RATE:-1}
+      EFFECT_SAMPLE_SLOW: ${EFFECT_SAMPLE_SLOW:-1 second}
       SONAR_API_TOKEN: ${SONAR_API_TOKEN:-}
-      SONAR_TRUSTED_PROXIES: ${SONAR_CADDY_ADDRESS:-172.31.240.2},${SONAR_NETWORK_GATEWAY:-172.31.240.1}
+      SONAR_TRUSTED_PROXIES: ${SONAR_TRUSTED_PROXIES:-${SONAR_CADDY_ADDRESS:-172.31.240.2},${SONAR_NETWORK_GATEWAY:-172.31.240.1}}
       SONAR_PUBLIC_URL: ${SONAR_PUBLIC_URL:-}
       SONAR_ALLOWED_ORIGINS: ${SONAR_ALLOWED_ORIGINS:-}
       SONAR_MAX_BODY_BYTES: ${SONAR_MAX_BODY_BYTES:-1048576}
+      SONAR_INBOX_DIR: ${SONAR_INBOX_DIR:-}
+      SONAR_LIBRARY_DIR: ${SONAR_LIBRARY_DIR:-}
+      SONAR_LIBRARY_FOLDERS: ${SONAR_LIBRARY_FOLDERS:-}
       SONAR_LIDARR_URL: ${SONAR_LIDARR_URL:-}
       SONAR_LIDARR_API_KEY: ${SONAR_LIDARR_API_KEY:-}
       SONAR_LIDARR_ROOT_FOLDER: ${SONAR_LIDARR_ROOT_FOLDER:-}
@@ -27,6 +36,9 @@ services:
       SONAR_DEEZER_API_URL: ${SONAR_DEEZER_API_URL:-https://api.deezer.com}
       SONAR_MUSICBRAINZ_API_URL: ${SONAR_MUSICBRAINZ_API_URL:-https://musicbrainz.org/ws/2}
       SONAR_MUSICBRAINZ_CONTACT: ${SONAR_MUSICBRAINZ_CONTACT:-}
+      SONAR_RECOMMENDATIONS_OFFLINE: ${SONAR_RECOMMENDATIONS_OFFLINE:-}
+      SONAR_LISTENBRAINZ_URL: ${SONAR_LISTENBRAINZ_URL:-https://api.listenbrainz.org}
+      SONAR_LISTENBRAINZ_LABS_URL: ${SONAR_LISTENBRAINZ_LABS_URL:-https://labs.api.listenbrainz.org}
     volumes:
       - ./data:/data
       # Disques de musique en lecture seule, à ajouter dans Réglages → Bibliothèque :

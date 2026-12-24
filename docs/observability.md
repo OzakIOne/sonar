@@ -49,7 +49,7 @@ SONAR_OTLP_ENDPOINT=http://otlp:4318 docker compose --profile observability up -
 
 Grafana répond alors sur `http://127.0.0.1:3001`, OTLP HTTP sur `http://127.0.0.1:4318`, et le volume `otel-data` conserve les signaux. Sans ce profil ni `SONAR_OTLP_ENDPOINT`, le serveur n'ouvre aucune connexion OTLP. Identifiants Grafana par défaut de l'image : `admin` / `admin` (à changer pour un usage partagé).
 
-`@effect/opentelemetry` exporte les trois signaux vers `/v1/traces`, `/v1/metrics` et `/v1/logs` (HTTP protobuf). Sans endpoint, aucune connexion réseau n'est ouverte. Un collecteur OpenTelemetry, Grafana Alloy ou un backend compatible OTLP peut consommer ces signaux.
+`@effect/opentelemetry` exporte les trois signaux vers `/v1/traces`, `/v1/metrics` et `/v1/logs` (HTTP JSON). Sans endpoint, aucune connexion réseau n'est ouverte. Un collecteur OpenTelemetry, Grafana Alloy ou un backend compatible OTLP peut consommer ces signaux.
 
 ## Échantillonnage (`@slayers/tail-sampling`)
 

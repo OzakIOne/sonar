@@ -24,6 +24,7 @@ export const backupDatabase = (input: {
 
   const database = new DatabaseSync(input.source);
   try {
+    database.exec("PRAGMA busy_timeout = 5000");
     database.exec(`VACUUM INTO '${input.destination.replace(/'/g, "''")}'`);
   } finally {
     database.close();

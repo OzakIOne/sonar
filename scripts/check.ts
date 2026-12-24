@@ -43,6 +43,7 @@ const fullCoreTasks: ReadonlyArray<CheckTask> = [
     ],
     env: { TSRS_FAST: "1" },
   },
+  { name: "typecheck", command: process.execPath, args: ["scripts/typecheck.ts"] },
   { name: "test", command: bin("vitest"), args: ["run", "--silent"] },
 ];
 

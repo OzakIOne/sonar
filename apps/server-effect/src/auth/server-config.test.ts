@@ -124,3 +124,11 @@ describe("server config search providers", () => {
     expect((await Effect.runPromise(loadServerConfig())).searchProviders).toEqual(["musicbrainz"]);
   });
 });
+
+describe("server config production secret guard", () => {
+  test("refuses the .env.example placeholder secret in production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SONAR_SECRET", "change-me-to-a-long-random-secret");
+    await expect(Effect.runPromise(loadServerConfig())).rejects.toThrow(/SONAR_SECRET must be set/);
+  });
+});

@@ -3,7 +3,7 @@ import { SqlClient } from "effect/sql";
 import { isFollowing } from "../repositories/artist-follows.ts";
 import { albumsByIds, tracksByIds, type AlbumDto } from "./read.ts";
 import { getArtist } from "./read-artists.ts";
-import { albumShown, trackShown } from "../repositories/track-visibility.ts";
+import { albumShown, artistShown, trackShown } from "../repositories/track-visibility.ts";
 
 const TOP_TRACK_LIMIT = 10;
 const RELATED_ARTIST_LIMIT = 8;
@@ -131,7 +131,8 @@ const relatedArtists = Effect.fn("ArtistOverview.related")(function* (input: {
       WHERE aa.artist_id = ${input.artistId}
       UNION
       SELECT tt.tag_id FROM track_artists ta JOIN track_tags tt ON tt.track_id = ta.track_id
-      WHERE ta.artist_id = ${input.artistId}
+      JOIN tracks t ON t.id = ta.track_id
+      WHERE ta.artist_id = ${input.artistId} AND ${sql.unsafe(trackShown("t"))}
     ),
     visible_seed AS MATERIALIZED (
       SELECT s.tag_id FROM seed_tags s JOIN tags tg ON tg.id = s.tag_id
@@ -153,6 +154,8 @@ const relatedArtists = Effect.fn("ArtistOverview.related")(function* (input: {
       SELECT ta.artist_id, tt.tag_id
       FROM track_tags tt JOIN visible_seed v ON v.tag_id = tt.tag_id
       JOIN track_artists ta ON ta.track_id = tt.track_id
+      JOIN tracks t ON t.id = tt.track_id
+      WHERE ${sql.unsafe(trackShown("t"))}
     ),
     shared AS (
       SELECT artist_id, COUNT(*) AS shared_tags FROM shared_pairs
@@ -183,6 +186,7 @@ const relatedArtists = Effect.fn("ArtistOverview.related")(function* (input: {
     JOIN artists a ON a.id = k.artist_id
     LEFT JOIN shared s ON s.artist_id = k.artist_id
     LEFT JOIN co_listens c ON c.artist_id = k.artist_id
+    WHERE ${sql.unsafe(artistShown("a"))}
     ORDER BY COALESCE(s.shared_tags, 0) + COALESCE(c.days, 0) DESC,
       COALESCE(s.shared_tags, 0) DESC, a.name COLLATE NOCASE, a.id
     LIMIT ${RELATED_ARTIST_LIMIT}`;

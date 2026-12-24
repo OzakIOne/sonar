@@ -114,9 +114,9 @@ const exportedTrackRows = (input: { readonly after: string | null; readonly limi
       FROM tracks t
       LEFT JOIN albums al ON al.id = t.album_id
       LEFT JOIN federation_tracks ft ON ft.track_id = t.id
-      WHERE t.missing = 0
+      WHERE +t.missing = 0
         AND ft.track_id IS NULL
-        AND (${input.after} IS NULL OR t.id > ${input.after})
+        AND t.id > ${input.after ?? ""}
       ORDER BY t.id
       LIMIT ${input.limit}`;
     return yield* decodeRows(CatalogTrackRow, rows);

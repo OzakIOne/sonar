@@ -1,4 +1,4 @@
-import { Effect, Option, Result } from "effect";
+import { Clock, Effect, Option, Result } from "effect";
 import { ServerConfig } from "../auth/server-config.ts";
 import { storeCover } from "../media/service.ts";
 import { getAlbumCoverId } from "../repositories/media.ts";
@@ -8,6 +8,8 @@ export interface CoverRequest {
   readonly albumId: string;
   readonly coverId: string;
 }
+
+const PASS_BUDGET_MS = 20_000;
 
 const pendingCovers = new Map<string, Map<string, string>>();
 
@@ -47,6 +49,10 @@ const storePeerCover = (input: {
       return;
     }
     const config = yield* ServerConfig;
+    const retryLater = () => {
+      pending.delete(input.albumId);
+      pending.set(input.albumId, input.coverId);
+    };
     const fetched = yield* Effect.result(
       fetchFederationCover({
         baseUrl: input.baseUrl,
@@ -55,7 +61,7 @@ const storePeerCover = (input: {
       }),
     );
     if (Result.isFailure(fetched)) {
-      pending.set(input.albumId, input.coverId);
+      retryLater();
       return;
     }
     const stored = yield* Effect.result(
@@ -67,7 +73,7 @@ const storePeerCover = (input: {
       }),
     );
     if (Result.isSuccess(stored)) pending.delete(input.albumId);
-    else pending.set(input.albumId, input.coverId);
+    else retryLater();
   });
 
 export const reconcilePeerCovers = (input: {
@@ -80,15 +86,19 @@ export const reconcilePeerCovers = (input: {
     const pending = pendingFor(input.peerId);
     for (const request of input.requests) pending.set(request.albumId, request.coverId);
     const entries = [...pending.entries()].map(([albumId, coverId]) => ({ albumId, coverId }));
+    const deadline = (yield* Clock.currentTimeMillis) + PASS_BUDGET_MS;
     yield* Effect.forEach(
       entries,
       (entry) =>
-        storePeerCover({
-          peerId: input.peerId,
-          baseUrl: input.baseUrl,
-          token: input.token,
-          albumId: entry.albumId,
-          coverId: entry.coverId,
+        Effect.gen(function* () {
+          if ((yield* Clock.currentTimeMillis) >= deadline) return;
+          yield* storePeerCover({
+            peerId: input.peerId,
+            baseUrl: input.baseUrl,
+            token: input.token,
+            albumId: entry.albumId,
+            coverId: entry.coverId,
+          });
         }).pipe(Effect.catchCause(() => Effect.void)),
       { concurrency: 4, discard: true },
     );

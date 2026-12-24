@@ -50,7 +50,7 @@ const catalogCursor = (params: URLSearchParams) =>
     if (raw === null) return undefined;
     if (!UUID_PATTERN.test(raw)) {
       return yield* Effect.fail(
-        httpError({ status: 422, code: "invalid_query", detail: "cursor must be a UUID" }),
+        httpError({ status: 422, code: "invalid_cursor", detail: "cursor must be a UUID" }),
       );
     }
     return raw;

@@ -250,7 +250,7 @@ export const insertFederationTrack = Effect.fn("FederationPeers.insertTrack")(fu
   yield* sql`
     INSERT INTO federation_tracks (track_id, peer_id, remote_id, content_hash, fingerprint, listed)
     VALUES (${input.trackId}, ${input.peerId}, ${input.remoteId}, ${input.contentHash},
-      ${input.fingerprint}, 1)`;
+      ${input.fingerprint}, 0)`;
 });
 
 export const updateFederationTrack = Effect.fn("FederationPeers.updateTrack")(function* (input: {

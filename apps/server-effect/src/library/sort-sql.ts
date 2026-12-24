@@ -34,3 +34,33 @@ export const primaryArtistName = (trackAlias: string): string =>
     (SELECT a.name FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
       WHERE ta.track_id = ${trackAlias}.id ORDER BY ta.position LIMIT 1)
   )`;
+
+export const sortSql = (sort: string): { readonly clause: string; readonly needsUser: boolean } => {
+  const descending = sort.startsWith("-");
+  const field = descending ? sort.slice(1) : sort;
+  const direction = descending ? "DESC" : "ASC";
+  switch (field) {
+    case "title":
+      return { clause: `t.title COLLATE NOCASE ${direction}`, needsUser: false };
+    case "artist":
+      return {
+        clause: `${primaryArtistName("t")} COLLATE NOCASE ${direction}`,
+        needsUser: false,
+      };
+    case "album":
+      return { clause: `al.title COLLATE NOCASE ${direction}`, needsUser: false };
+    case "addedAt":
+      return { clause: `t.added_at ${direction}`, needsUser: false };
+    case "releaseDate":
+      return { clause: `t.release_date ${direction}`, needsUser: false };
+    case "durationMs":
+      return { clause: `t.duration_ms ${direction}`, needsUser: false };
+    case "playCount":
+      return {
+        clause: `(SELECT COUNT(*) FROM plays p WHERE p.track_id = t.id AND p.user_id = ?) ${direction}`,
+        needsUser: true,
+      };
+    default:
+      return { clause: `t.added_at DESC`, needsUser: false };
+  }
+};

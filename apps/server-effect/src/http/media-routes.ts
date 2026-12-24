@@ -30,7 +30,7 @@ const bitrateParam = (params: URLSearchParams) =>
     const raw = params.get("maxBitrate");
     if (raw === null) return 256;
     const value = Number(raw);
-    if (!Number.isInteger(value) || value < 64 || value > 320) {
+    if (!/^\d+$/.test(raw) || value < 64 || value > 320) {
       return yield* Effect.fail(
         httpError({ status: 422, code: "invalid_format", detail: "maxBitrate must be 64..320" }),
       );

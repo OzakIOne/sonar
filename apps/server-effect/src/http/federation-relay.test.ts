@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import { mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { NodeHttpPlatform, NodeHttpServer } from "@effect/platform-node";
 import { Effect, Layer } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
@@ -31,7 +32,15 @@ const AUDIO_SIZE = 8192;
 const AUDIO = Uint8Array.from({ length: AUDIO_SIZE }, (_, index) => (index * 7 + 13) % 251);
 const OWNER_PASSWORD = "correct horse";
 
-type PeerMode = "audio" | "unauthorized" | "redirect" | "html" | "error500" | "hold" | "holdNoBody";
+type PeerMode =
+  | "audio"
+  | "gzip"
+  | "unauthorized"
+  | "redirect"
+  | "html"
+  | "error500"
+  | "hold"
+  | "holdNoBody";
 
 interface PeerRequest {
   readonly method: string;
@@ -112,6 +121,16 @@ const startPeer = async (options: PeerOptions = {}): Promise<Peer> => {
       outgoing.end("<html>not audio</html>");
       return;
     }
+    if (mode === "gzip") {
+      const compressed = gzipSync(AUDIO);
+      outgoing.writeHead(200, {
+        "content-type": "audio/flac",
+        "content-encoding": "gzip",
+        "content-length": String(compressed.byteLength),
+      });
+      outgoing.end(compressed);
+      return;
+    }
     if (mode === "error500") {
       outgoing.writeHead(500, { "content-type": "text/plain" });
       outgoing.end("peer failure");
@@ -129,7 +148,7 @@ const startPeer = async (options: PeerOptions = {}): Promise<Peer> => {
       "content-type": contentTypeFor(format),
       "accept-ranges": "bytes",
       etag: PEER_ETAG,
-      "cache-control": "private, max-age=0",
+      "cache-control": "public, max-age=31536000",
       "x-peer-secret": "must-not-forward",
       "set-cookie": "peer_cookie=must-not-forward",
     };
@@ -368,7 +387,7 @@ describe("federation audio relay", () => {
         expect(response.headers.get("content-length")).toBe(String(AUDIO_SIZE));
         expect(response.headers.get("accept-ranges")).toBe("bytes");
         expect(response.headers.get("etag")).toBe(PEER_ETAG);
-        expect(response.headers.get("cache-control")).toBe("private, max-age=0");
+        expect(response.headers.get("cache-control")).toBe("private, max-age=0, must-revalidate");
         expect(response.headers.get("x-peer-secret")).toBeNull();
         expect(response.headers.get("set-cookie")).toBeNull();
         await expectAudio(response, AUDIO);
@@ -624,6 +643,54 @@ describe("federation audio relay", () => {
         const text = await expectProblem(response, 503, "peer_unavailable");
         expectNoLeak({ text, response, peerUrl: peer.url });
         expect(text).not.toContain("not audio");
+      },
+    });
+  });
+
+  test("refuses a compressed body, whose length would not match what is relayed", async () => {
+    await scenario({
+      peer: { mode: "gzip" },
+      run: async ({ base, cookie }) => {
+        for (const method of ["GET", "HEAD"]) {
+          const response = await fetch(`${base}/api/v1/stream/${TRACK_ID}`, {
+            method,
+            headers: { cookie },
+          });
+          expect(response.status).toBe(503);
+          await response.arrayBuffer();
+        }
+      },
+    });
+  });
+
+  test("tells a Subsonic client that the peer is unavailable", async () => {
+    await scenario({
+      run: async ({ base, peer }) => {
+        await peer.stop();
+        const response = await fetch(
+          `${base}/rest/stream?id=${TRACK_ID}&f=json&u=owner&p=${encodeURIComponent(OWNER_PASSWORD)}`,
+        );
+        expect(await readJsonObject(response)).toMatchObject({
+          "subsonic-response": {
+            status: "failed",
+            error: { message: "The server hosting this track is unavailable" },
+          },
+        });
+      },
+    });
+  });
+
+  test("accepts only a decimal maxBitrate", async () => {
+    await scenario({
+      run: async ({ base, cookie, peer }) => {
+        for (const bitrate of ["0x80", "1e2", "128.0"]) {
+          const response = await fetch(
+            `${base}/api/v1/stream/${TRACK_ID}?format=aac&maxBitrate=${bitrate}`,
+            { headers: { cookie } },
+          );
+          await expectProblem(response, 422, "invalid_format");
+        }
+        expect(peer.requests).toHaveLength(0);
       },
     });
   });

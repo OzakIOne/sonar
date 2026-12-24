@@ -574,14 +574,23 @@ paths:
         - federationToken: []
       parameters:
         - $ref: "#/components/parameters/FederationCoverIdParam"
+        - $ref: "#/components/parameters/RangeHeader"
+        - $ref: "#/components/parameters/IfNoneMatch"
       responses:
         "200":
           description: Cover bytes.
           content:
             image/*:
               schema: { type: string, format: binary }
+        "206":
+          description: Part of the cover, for a satisfiable `Range`.
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        "304": { $ref: "#/components/responses/NotModified" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
   /api/v1/library/export:
@@ -2520,6 +2529,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
         "503":
@@ -2535,14 +2545,24 @@ paths:
       parameters:
         - $ref: "#/components/parameters/TrackIdParam"
         - $ref: "#/components/parameters/RangeHeader"
+        - $ref: "#/components/parameters/IfNoneMatch"
         - $ref: "#/components/parameters/StreamFormat"
         - $ref: "#/components/parameters/MaxBitrate"
       responses:
         "200": { $ref: "#/components/responses/AudioHead" }
+        "206": { $ref: "#/components/responses/AudioHead" }
+        "304": { $ref: "#/components/responses/NotModified" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
+        "503":
+          description: The track lives on another server that does not answer (`code=peer_unavailable`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
   /api/v1/download/{trackId}:
     get:
       tags: [Playback]

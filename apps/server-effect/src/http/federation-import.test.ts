@@ -53,10 +53,10 @@ describe("federation catalog import", () => {
     return peerId;
   };
 
-  const sync = async (peerId: string) =>
-    readJson(
-      await app.handle(request("POST", `/api/v1/federation/peers/${peerId}/sync`, mutate())),
-    );
+  const syncRequest = (peerId: string) =>
+    request("POST", `/api/v1/federation/peers/${peerId}/sync`, mutate());
+
+  const sync = async (peerId: string) => readJson(await app.handle(syncRequest(peerId)));
 
   const creditsByTitle = () =>
     runDb(
@@ -72,6 +72,53 @@ describe("federation catalog import", () => {
           ORDER BY t.title, ta.position`;
       }),
     );
+
+  test("keeps an interrupted import hidden, then finishes it with the same tracks", async () => {
+    peer.state.tracks = Array.from({ length: 300 }, (_, index) =>
+      makeTrack(`aaaaaaaa-aaaa-7aaa-8aaa-${String(index).padStart(12, "0")}`, {
+        title: index === 299 ? "Blocked" : `Track ${index}`,
+      }),
+    );
+    await runDb(
+      app.filename,
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`
+          CREATE TRIGGER block_import BEFORE INSERT ON tracks WHEN new.title = 'Blocked'
+          BEGIN SELECT RAISE(ABORT, 'blocked'); END`;
+      }),
+    );
+    const added = await app.handle(
+      request("POST", "/api/v1/federation/peers", {
+        ...mutate(),
+        body: { name: "PC", url: peer.url(), token: PEER_TOKEN },
+      }),
+    );
+    const peerId = String((await readJson(added))["id"]);
+    expect((await app.handle(syncRequest(peerId))).status).toBe(500);
+
+    const partial = await dbTracks(app.filename);
+    expect(partial).toHaveLength(250);
+    expect(partial.every((track) => track.missing === 1)).toBe(true);
+    const federation = await readJson(
+      await app.handle(request("GET", "/api/v1/federation", { cookie: app.cookie })),
+    );
+    expect(federation["peers"]).toMatchObject([{ status: "pending", tracks: 0 }]);
+
+    await runDb(
+      app.filename,
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`DROP TRIGGER block_import`;
+      }),
+    );
+    expect(await sync(peerId)).toMatchObject({ status: "online", tracks: 300 });
+    const complete = await dbTracks(app.filename);
+    expect(complete).toHaveLength(300);
+    expect(complete.every((track) => track.missing === 0)).toBe(true);
+    const completeIds = new Set(complete.map((track) => track.id));
+    expect(partial.every((track) => completeIds.has(track.id))).toBe(true);
+  });
 
   test("rewrites only the tracks that changed on the peer", async () => {
     peer.state.tracks = [
@@ -150,6 +197,27 @@ describe("federation catalog import", () => {
     expect(await creditsByTitle()).toEqual([
       { title: "Nameless", artist: "Unknown Artist", album: "Unknown Album" },
     ]);
+  });
+
+  test("refuses an oversized cursor and an empty page that announces another one", async () => {
+    peer.state.tracks = [makeTrack(FIRST, { title: "Stable" })];
+    const peerId = await link(1);
+    const catalogReads = () =>
+      peer.requests.filter((item) => item.query.includes("limit=500")).length;
+
+    peer.state.tracks = [makeTrack(FIRST, { title: "Changed" })];
+    peer.state.revision = "rev-2";
+    peer.state.forcedCursor = "x".repeat(65);
+    const beforeOversized = catalogReads();
+    await sync(peerId);
+    expect(catalogReads() - beforeOversized).toBe(1);
+
+    peer.state.tracks = [];
+    peer.state.forcedCursor = SECOND;
+    const beforeEmpty = catalogReads();
+    await sync(peerId);
+    expect(catalogReads() - beforeEmpty).toBe(1);
+    expect((await dbTracks(app.filename)).map((track) => track.title)).toEqual(["Stable"]);
   });
 
   test("records the use of an access at most once a minute", async () => {

@@ -47,7 +47,7 @@ const asSubsonicError = <E>(error: E) => {
       new SubsonicError({ code: SubsonicErrorCode.notFound, message: error.detail }),
     );
   }
-  if (error instanceof HttpError && error.status < 500) {
+  if (error instanceof HttpError && (error.status < 500 || error.status === 503)) {
     return Effect.succeed(
       new SubsonicError({ code: SubsonicErrorCode.generic, message: error.detail }),
     );

@@ -3,6 +3,7 @@ import { Effect, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 import { planAcquisitionTransition } from "../acquisition/lifecycle.ts";
 import { nowIso, uuidv7 } from "../ids.ts";
+import { albumShown, trackShown } from "./track-visibility.ts";
 
 export type { AcquisitionProvider, AcquisitionStatus };
 
@@ -165,6 +166,7 @@ export const findDuplicateTrack = (input: {
           SELECT 1 FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
           WHERE ta.track_id = t.id AND a.name = ${input.artist} COLLATE NOCASE
         )
+        AND ${sql.unsafe(trackShown("t"))}
       LIMIT 1`;
     return Option.fromUndefinedOr(rows[0]);
   });
@@ -182,6 +184,7 @@ export const findAlbumByTitleAndArtist = (input: {
           SELECT 1 FROM album_artists aa JOIN artists a ON a.id = aa.artist_id
           WHERE aa.album_id = al.id AND a.name = ${input.artist} COLLATE NOCASE
         )
+        AND ${sql.unsafe(albumShown("al"))}
       LIMIT 1`;
     return Option.fromUndefinedOr(rows[0]);
   });
@@ -190,8 +193,9 @@ export const findFirstTrackOfAlbum = (albumId: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<{ id: string }>`
-      SELECT id FROM tracks WHERE album_id = ${albumId}
-      ORDER BY disc_no, track_no LIMIT 1`;
+      SELECT t.id FROM tracks t
+      WHERE t.album_id = ${albumId} AND ${sql.unsafe(trackShown("t"))}
+      ORDER BY t.disc_no, t.track_no LIMIT 1`;
     return Option.fromUndefinedOr(rows[0]);
   });
 
@@ -208,6 +212,7 @@ export const findTrackByAlbumAndArtist = (input: {
           SELECT 1 FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
           WHERE ta.track_id = t.id AND a.name = ${input.artist} COLLATE NOCASE
         )
+        AND NOT EXISTS (SELECT 1 FROM federation_tracks ft WHERE ft.track_id = t.id)
       ORDER BY t.added_at DESC LIMIT 1`;
     return Option.fromUndefinedOr(rows[0]);
   });

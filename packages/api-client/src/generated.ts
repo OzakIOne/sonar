@@ -4733,7 +4733,15 @@ export interface operations {
     getFederationCover: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Single byte range, for example `bytes=0-1023`. A satisfiable range answers 206.
+                 * @example bytes=0-1023
+                 */
+                Range?: components["parameters"]["RangeHeader"];
+                /** @description Previously returned strong ETag. A matching value answers 304 with no body. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatch"];
+            };
             path: {
                 coverId: components["parameters"]["FederationCoverIdParam"];
             };
@@ -4750,8 +4758,19 @@ export interface operations {
                     "image/*": string;
                 };
             };
+            /** @description Part of the cover, for a satisfiable `Range`. */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            304: components["responses"]["NotModified"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            416: components["responses"]["RangeNotSatisfiable"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
         };
@@ -7193,6 +7212,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             416: components["responses"]["RangeNotSatisfiable"];
+            422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
             /** @description The track lives on another server that does not answer (`code=peer_unavailable`). */
@@ -7220,6 +7240,8 @@ export interface operations {
                  * @example bytes=0-1023
                  */
                 Range?: components["parameters"]["RangeHeader"];
+                /** @description Previously returned strong ETag. A matching value answers 304 with no body. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatch"];
             };
             path: {
                 trackId: components["parameters"]["TrackIdParam"];
@@ -7229,10 +7251,23 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["AudioHead"];
+            206: components["responses"]["AudioHead"];
+            304: components["responses"]["NotModified"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            416: components["responses"]["RangeNotSatisfiable"];
+            422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
+            /** @description The track lives on another server that does not answer (`code=peer_unavailable`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     downloadTrack: {

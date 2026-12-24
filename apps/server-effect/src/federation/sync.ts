@@ -40,7 +40,9 @@ import {
 
 const MAX_CATALOG_TRACKS = 200_000;
 const MAX_CATALOG_PAGES = 10_000;
+const MAX_CATALOG_BYTES = 256 * 1024 * 1024;
 const PAGE_LIMIT = 500;
+const IMPORT_BATCH_SIZE = 250;
 const UNKNOWN_ARTIST = "Unknown Artist";
 const UNKNOWN_ALBUM = "Unknown Album";
 
@@ -162,6 +164,7 @@ const readAllCatalogPages = (input: {
   readonly collected: Array<FederationTrack>;
   readonly seenCursors: Set<string>;
   readonly pageCount: number;
+  readonly byteCount: number;
 }): Effect.Effect<ReadonlyArray<FederationTrack>, PeerClientError> =>
   Effect.gen(function* () {
     if (input.pageCount >= MAX_CATALOG_PAGES) {
@@ -184,13 +187,14 @@ const readAllCatalogPages = (input: {
       );
     }
     for (const item of page.items) input.collected.push(item);
-    if (input.collected.length > MAX_CATALOG_TRACKS) {
+    const byteCount = input.byteCount + page.byteLength;
+    if (input.collected.length > MAX_CATALOG_TRACKS || byteCount > MAX_CATALOG_BYTES) {
       return yield* Effect.fail(
         new PeerInvalidResponseError({ message: "Peer catalog is too large" }),
       );
     }
     if (page.nextCursor === null) return input.collected;
-    if (input.seenCursors.has(page.nextCursor)) {
+    if (page.items.length === 0 || input.seenCursors.has(page.nextCursor)) {
       return yield* Effect.fail(
         new PeerInvalidResponseError({ message: "Peer catalog cursor looped" }),
       );
@@ -200,6 +204,7 @@ const readAllCatalogPages = (input: {
       ...input,
       cursor: page.nextCursor,
       pageCount: input.pageCount + 1,
+      byteCount,
     });
   });
 
@@ -240,64 +245,57 @@ const applyCatalogImport = (input: {
 }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    return yield* sql.withTransaction(
+    const mappings = yield* getPeerTrackMappings(input.peer.id);
+    const mappingByRemote = new Map(mappings.map((mapping) => [mapping.remoteId, mapping]));
+    const known = yield* library.listExistingArtistsAndAlbums;
+    const artistCache = new Map(
+      known.artists.map((artist) => [artist.name.toLowerCase(), artist.id]),
+    );
+    const albumCache = new Map(
+      known.albums.map((album) => [
+        albumKey({ title: album.title, artistId: album.artist_id }),
+        album.id,
+      ]),
+    );
+    const coverById = new Map<string, string>();
+
+    const resolveArtist = (name: string) =>
       Effect.gen(function* () {
-        const seenAt = nowIso();
-        yield* markPeerOnline({
-          id: input.peer.id,
-          revision: input.revision,
-          lastSeenAt: seenAt,
-          updatedAt: seenAt,
+        const key = name.toLowerCase();
+        const cached = artistCache.get(key);
+        if (cached !== undefined) return cached;
+        const id = yield* library.findOrCreateArtist(name);
+        artistCache.set(key, id);
+        return id;
+      });
+
+    const resolveAlbum = (inputAlbum: {
+      readonly title: string;
+      readonly artistId: string;
+      readonly releaseDate: string | null;
+    }) =>
+      Effect.gen(function* () {
+        const key = albumKey(inputAlbum);
+        const cached = albumCache.get(key);
+        if (cached !== undefined) return cached;
+        const id = yield* library.findOrCreateAlbum({
+          title: inputAlbum.title,
+          year: yearOf(inputAlbum.releaseDate),
+          releaseDate: inputAlbum.releaseDate,
+          artistId: inputAlbum.artistId,
         });
-        const mappings = yield* getPeerTrackMappings(input.peer.id);
-        const mappingByRemote = new Map(mappings.map((mapping) => [mapping.remoteId, mapping]));
-        const known = yield* library.listExistingArtistsAndAlbums;
-        const artistCache = new Map(
-          known.artists.map((artist) => [artist.name.toLowerCase(), artist.id]),
-        );
-        const albumCache = new Map(
-          known.albums.map((album) => [
-            albumKey({ title: album.title, artistId: album.artist_id }),
-            album.id,
-          ]),
-        );
+        albumCache.set(key, id);
+        return id;
+      });
+
+    const importBatch = (batch: ReadonlyArray<FederationTrack>) =>
+      Effect.gen(function* () {
         const artistRowsByTrack = new Map<
           string,
           Array<{ readonly trackId: string; readonly artistId: string; readonly position: number }>
         >();
-        const coverById = new Map<string, string>();
-
-        const resolveArtist = (name: string) =>
-          Effect.gen(function* () {
-            const key = name.toLowerCase();
-            const cached = artistCache.get(key);
-            if (cached !== undefined) return cached;
-            const id = yield* library.findOrCreateArtist(name);
-            artistCache.set(key, id);
-            return id;
-          });
-
-        const resolveAlbum = (inputAlbum: {
-          readonly title: string;
-          readonly artistId: string;
-          readonly releaseDate: string | null;
-        }) =>
-          Effect.gen(function* () {
-            const key = albumKey(inputAlbum);
-            const cached = albumCache.get(key);
-            if (cached !== undefined) return cached;
-            const id = yield* library.findOrCreateAlbum({
-              title: inputAlbum.title,
-              year: yearOf(inputAlbum.releaseDate),
-              releaseDate: inputAlbum.releaseDate,
-              artistId: inputAlbum.artistId,
-            });
-            albumCache.set(key, id);
-            return id;
-          });
-
         yield* Effect.forEach(
-          input.tracks,
+          batch,
           (remote) =>
             Effect.gen(function* () {
               const fingerprint = fingerprintOf(remote);
@@ -379,20 +377,36 @@ const applyCatalogImport = (input: {
             }),
           { concurrency: 1, discard: true },
         );
-        for (const rows of artistRowsByTrack.values()) {
-          yield* library.insertTrackArtistsBatch(rows);
-        }
+        yield* library.insertTrackArtistsBatch([...artistRowsByTrack.values()].flat());
+      });
+
+    yield* Effect.forEach(
+      Array.from({ length: Math.ceil(input.tracks.length / IMPORT_BATCH_SIZE) }, (_, index) =>
+        input.tracks.slice(index * IMPORT_BATCH_SIZE, (index + 1) * IMPORT_BATCH_SIZE),
+      ),
+      (batch) => sql.withTransaction(importBatch(batch)),
+      { concurrency: 1, discard: true },
+    );
+    yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const seenAt = nowIso();
+        yield* markPeerOnline({
+          id: input.peer.id,
+          revision: input.revision,
+          lastSeenAt: seenAt,
+          updatedAt: seenAt,
+        });
         yield* markListedPeerTracks({
           peerId: input.peer.id,
           remoteIds: input.tracks.map((track) => track.id),
         });
         yield* recomputeFederationAvailability();
-        return [...coverById.entries()].map(([albumId, coverId]): CoverRequest => ({
-          albumId,
-          coverId,
-        }));
       }),
     );
+    return [...coverById.entries()].map(([albumId, coverId]): CoverRequest => ({
+      albumId,
+      coverId,
+    }));
   });
 
 const applyOnlineCheck = (input: {
@@ -466,6 +480,7 @@ export const syncFederationPeer = (peerId: string) =>
             collected: [],
             seenCursors: new Set<string>(),
             pageCount: 0,
+            byteCount: 0,
           }),
         );
         if (Result.isFailure(read)) {

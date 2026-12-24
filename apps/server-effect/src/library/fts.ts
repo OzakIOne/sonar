@@ -70,3 +70,12 @@ export const firstNonEmpty = <A extends { readonly total: number }, E, R>(input:
     }
     return input.empty;
   });
+
+export const ftsText = (value: string): string => {
+  const tokens = value
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .split(/\s+/)
+    .filter((token) => token.length > 0)
+    .map((token) => `"${token}"`);
+  return tokens.join(" AND ");
+};

@@ -72,6 +72,7 @@ export interface PeerState {
   mode: "ok" | "unauthorized" | "redirect" | "invalid";
   importFailure: "invalid" | "oversize" | null;
   reviseOnCursor: string | null;
+  forcedCursor: string | null;
   coverId: string | null;
   coverBytes: Uint8Array;
   coverMime: string;
@@ -161,6 +162,7 @@ export const startFakePeer = async (initial: Partial<PeerState> = {}): Promise<F
     mode: "ok",
     importFailure: null,
     reviseOnCursor: null,
+    forcedCursor: null,
     coverId: null,
     coverBytes: PNG_BYTES,
     coverMime: "image/png",
@@ -251,7 +253,7 @@ export const startFakePeer = async (initial: Partial<PeerState> = {}): Promise<F
       serverId: state.serverId,
       revision,
       items,
-      nextCursor,
+      nextCursor: state.forcedCursor ?? nextCursor,
     });
   };
 

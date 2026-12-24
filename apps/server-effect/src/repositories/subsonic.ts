@@ -3,7 +3,7 @@ import { SqlClient } from "effect/sql";
 import { decodeRowOption, decodeRows } from "../db/decode.ts";
 import { nowIso } from "../ids.ts";
 import type { SqlParameter } from "../db/sql-parameter.ts";
-import { albumShown, trackShown } from "./track-visibility.ts";
+import { albumShown, artistShown, trackShown } from "./track-visibility.ts";
 
 export type AlbumListOrder =
   | "newest"
@@ -40,7 +40,8 @@ export const albumIdsForList = Effect.fn("SubsonicRepository.albumIdsForList")(f
       ? null
       : (yield* sql<{ album_id: string }>`
           SELECT DISTINCT album_id FROM tracks
-          WHERE id IN (${genreTracksFor(sql, input.genreTagId)})`).map((row) => row.album_id);
+          WHERE id IN (${genreTracksFor(sql, input.genreTagId)})
+            AND ${sql.unsafe(trackShown("tracks"))}`).map((row) => row.album_id);
   if (genreAlbumIds !== null && genreAlbumIds.length === 0) return [];
 
   const conditions: Array<string> = [albumShown("al")];
@@ -115,7 +116,7 @@ export const albumIdsForList = Effect.fn("SubsonicRepository.albumIdsForList")(f
          SELECT t.album_id, COUNT(*) AS play_count, MAX(p.played_at) AS last_played
          FROM plays p
          JOIN tracks t ON t.id = p.track_id
-         WHERE p.user_id = ? AND t.album_id IS NOT NULL
+         WHERE p.user_id = ? AND t.album_id IS NOT NULL AND ${trackShown("t")}
          GROUP BY t.album_id
        )
        SELECT al.id FROM play_stats ps
@@ -208,9 +209,11 @@ export const albumsByIds = Effect.fn("SubsonicRepository.albumsByIds")(function*
         (SELECT COALESCE(SUM(t.duration_ms), 0) FROM tracks t
           WHERE t.album_id = al.id AND ${sql.unsafe(trackShown("t"))}) AS duration_ms,
         (SELECT COUNT(*) FROM plays p JOIN tracks t ON t.id = p.track_id
-          WHERE t.album_id = al.id AND p.user_id = ${input.userId}) AS play_count,
+          WHERE t.album_id = al.id AND p.user_id = ${input.userId}
+            AND ${sql.unsafe(trackShown("t"))}) AS play_count,
         (SELECT MAX(p.played_at) FROM plays p JOIN tracks t ON t.id = p.track_id
-          WHERE t.album_id = al.id AND p.user_id = ${input.userId}) AS last_played_at,
+          WHERE t.album_id = al.id AND p.user_id = ${input.userId}
+            AND ${sql.unsafe(trackShown("t"))}) AS last_played_at,
         (SELECT s.created_at FROM album_stars s
           WHERE s.album_id = al.id AND s.user_id = ${input.userId}) AS starred_at,
         (SELECT r.rating FROM album_ratings r
@@ -457,8 +460,9 @@ export const starredTrackIds = Effect.fn("SubsonicRepository.starredTrackIds")(f
 ) {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql`
-    SELECT track_id AS id FROM track_favorites WHERE user_id = ${userId}
-    ORDER BY created_at DESC, track_id ASC`;
+    SELECT t.id FROM track_favorites tf JOIN tracks t ON t.id = tf.track_id
+    WHERE tf.user_id = ${userId} AND ${sql.unsafe(trackShown("t"))}
+    ORDER BY tf.created_at DESC, t.id ASC`;
   return (yield* decodeRows(IdRow, rows)).map((row) => row.id);
 });
 
@@ -591,7 +595,8 @@ export const similarArtistIds = Effect.fn("SubsonicRepository.similarArtistIds")
       UNION
       SELECT tt.tag_id FROM track_tags tt
       JOIN track_artists ta ON ta.track_id = tt.track_id
-      WHERE ta.artist_id = ${input.artistId}
+      JOIN tracks t ON t.id = tt.track_id
+      WHERE ta.artist_id = ${input.artistId} AND ${sql.unsafe(trackShown("t"))}
     ),
     candidate_tags AS (
       SELECT art.artist_id, art.tag_id FROM seed_tags st
@@ -606,10 +611,12 @@ export const similarArtistIds = Effect.fn("SubsonicRepository.similarArtistIds")
       SELECT ta.artist_id, tt.tag_id FROM seed_tags st
       JOIN track_tags tt ON tt.tag_id = st.tag_id
       JOIN track_artists ta ON ta.track_id = tt.track_id
-      WHERE ta.artist_id <> ${input.artistId}
+      JOIN tracks t ON t.id = tt.track_id
+      WHERE ta.artist_id <> ${input.artistId} AND ${sql.unsafe(trackShown("t"))}
     )
     SELECT a.id FROM candidate_tags ct
     JOIN artists a ON a.id = ct.artist_id
+    WHERE ${sql.unsafe(artistShown("a"))}
     GROUP BY a.id, a.name
     ORDER BY COUNT(DISTINCT ct.tag_id) DESC, a.name COLLATE NOCASE ASC, a.id ASC
     LIMIT ${input.count}`;

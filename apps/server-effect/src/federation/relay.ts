@@ -4,14 +4,8 @@ import { httpError, type HttpError } from "../http/problem.ts";
 import { decryptSecret } from "../scrobble/crypto.ts";
 
 const HEADER_TIMEOUT_MS = 120_000;
-const COPIED_HEADERS = [
-  "content-type",
-  "content-length",
-  "content-range",
-  "accept-ranges",
-  "etag",
-  "cache-control",
-];
+const COPIED_HEADERS = ["content-type", "content-length", "content-range", "accept-ranges", "etag"];
+const LOCAL_CACHE_CONTROL = "private, max-age=0, must-revalidate";
 
 export const peerUnavailable = (): HttpError =>
   httpError({
@@ -26,13 +20,18 @@ const peerTrackNotFound = (): HttpError =>
 const isAllowedStatus = (status: number): boolean =>
   status === 200 || status === 206 || status === 304 || status === 416;
 
+const isPlainBody = (headers: Headers): boolean => {
+  const encoding = headers.get("content-encoding")?.trim().toLowerCase() ?? "";
+  return encoding === "" || encoding === "identity";
+};
+
 const isAudioContentType = (value: string): boolean => {
   const essence = value.split(";")[0]?.trim().toLowerCase() ?? "";
   return essence.startsWith("audio/") || essence === "video/mp4" || essence === "application/ogg";
 };
 
 const copiedHeaders = (headers: Headers): Record<string, string> => {
-  const copied: Record<string, string> = {};
+  const copied: Record<string, string> = { "cache-control": LOCAL_CACHE_CONTROL };
   for (const name of COPIED_HEADERS) {
     const value = headers.get(name);
     if (value !== null) copied[name] = value;
@@ -100,7 +99,7 @@ export const relayPeerStream = Effect.fn("Federation.relayPeerStream")(function*
     yield* discardResponse(response, controller);
     return yield* Effect.fail(peerTrackNotFound());
   }
-  if (!isAllowedStatus(response.status)) {
+  if (!isAllowedStatus(response.status) || !isPlainBody(response.headers)) {
     yield* discardResponse(response, controller);
     return yield* Effect.fail(peerUnavailable());
   }
@@ -111,6 +110,7 @@ export const relayPeerStream = Effect.fn("Federation.relayPeerStream")(function*
   }
 
   if (response.status === 304 || response.status === 416) {
+    delete headersToCopy["content-length"];
     yield* discardResponse(response, controller);
     return HttpServerResponse.empty({ status: response.status, headers: headersToCopy });
   }

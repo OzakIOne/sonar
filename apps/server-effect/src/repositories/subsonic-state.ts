@@ -2,6 +2,7 @@ import { Effect, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 import { decodeRowOption, decodeRows } from "../db/decode.ts";
 import { nowIso, uuidv7 } from "../ids.ts";
+import { albumShown, artistShown } from "./track-visibility.ts";
 
 const IdRow = Schema.Struct({ id: Schema.String });
 
@@ -113,8 +114,9 @@ export const starredAlbumIds = Effect.fn("SubsonicState.starredAlbumIds")(functi
 ) {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql`
-    SELECT album_id AS id FROM album_stars WHERE user_id = ${userId}
-    ORDER BY created_at DESC, album_id ASC`;
+    SELECT al.id FROM album_stars s JOIN albums al ON al.id = s.album_id
+    WHERE s.user_id = ${userId} AND ${sql.unsafe(albumShown("al"))}
+    ORDER BY s.created_at DESC, al.id ASC`;
   return (yield* decodeRows(IdRow, rows)).map((row) => row.id);
 });
 
@@ -123,8 +125,9 @@ export const starredArtistIds = Effect.fn("SubsonicState.starredArtistIds")(func
 ) {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql`
-    SELECT artist_id AS id FROM artist_stars WHERE user_id = ${userId}
-    ORDER BY created_at DESC, artist_id ASC`;
+    SELECT a.id FROM artist_stars s JOIN artists a ON a.id = s.artist_id
+    WHERE s.user_id = ${userId} AND ${sql.unsafe(artistShown("a"))}
+    ORDER BY s.created_at DESC, a.id ASC`;
   return (yield* decodeRows(IdRow, rows)).map((row) => row.id);
 });
 

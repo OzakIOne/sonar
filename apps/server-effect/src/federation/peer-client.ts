@@ -5,6 +5,7 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 const MAX_CATALOG_PAGE_BYTES = 16 * 1024 * 1024;
 const MAX_COVER_BYTES = 10 * 1024 * 1024;
 const MAX_PAGE_ITEMS = 500;
+const MAX_CURSOR_LENGTH = 64;
 
 export class PeerUnreachableError extends Schema.TaggedError<
   PeerUnreachableError,
@@ -62,12 +63,16 @@ const FederationCatalogSchema = Schema.Struct({
   serverId: Schema.String,
   revision: Schema.String,
   items: Schema.Array(FederationTrackSchema),
-  nextCursor: Schema.NullOr(Schema.String),
+  nextCursor: Schema.NullOr(Schema.String.check(Schema.isMaxLength(MAX_CURSOR_LENGTH))),
 });
 
 export type FederationAlbum = typeof FederationAlbumSchema.Type;
 export type FederationTrack = typeof FederationTrackSchema.Type;
 export type FederationCatalogPage = typeof FederationCatalogSchema.Type;
+
+interface ReceivedCatalogPage extends FederationCatalogPage {
+  readonly byteLength: number;
+}
 
 const unreachable = () => new PeerUnreachableError({ message: "Peer is unreachable" });
 
@@ -160,7 +165,7 @@ export const fetchFederationCatalogPage = (input: {
   readonly cursor: string | null;
   readonly limit: number;
   readonly timeoutMs?: number;
-}): Effect.Effect<FederationCatalogPage, PeerClientError> =>
+}): Effect.Effect<ReceivedCatalogPage, PeerClientError> =>
   Effect.gen(function* () {
     const params = new URLSearchParams();
     params.set("limit", String(input.limit));
@@ -189,7 +194,7 @@ export const fetchFederationCatalogPage = (input: {
       Schema.fromJsonString(FederationCatalogSchema),
     )(text).pipe(Effect.mapError(invalid));
     if (decoded.items.length > MAX_PAGE_ITEMS) return yield* Effect.fail(invalid());
-    return decoded;
+    return { ...decoded, byteLength: read.bytes.byteLength };
   });
 
 const looksLikeImage = (bytes: Uint8Array): boolean => {

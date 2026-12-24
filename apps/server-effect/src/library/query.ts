@@ -4,8 +4,10 @@ import type { SqlError } from "effect/sql/SqlError";
 import { httpError, invalidQueryAt } from "../http/problem.ts";
 import type { SqlParameter } from "../db/sql-parameter.ts";
 
+import { trackShown } from "../repositories/track-visibility.ts";
 import { tracksByIds, type TrackDto } from "./read.ts";
-import { primaryArtistName, withTieBreak } from "./sort-sql.ts";
+import { ftsText } from "./fts.ts";
+import { sortSql, withTieBreak } from "./sort-sql.ts";
 
 export class QueryError extends Schema.TaggedError<QueryError, { readonly brand: unique symbol }>()(
   "QueryError",
@@ -399,15 +401,6 @@ const relativeDate = (value: string): string | null => {
   return new Date(Date.now() - milliseconds).toISOString().replace(".000Z", "Z");
 };
 
-const ftsText = (value: string): string => {
-  const tokens = value
-    .replace(/[^\p{L}\p{N}\s]/gu, " ")
-    .split(/\s+/)
-    .filter((token) => token.length > 0)
-    .map((token) => `"${token}"`);
-  return tokens.join(" AND ");
-};
-
 interface SqlPart {
   readonly clause: string;
   readonly params: ReadonlyArray<SqlParameter>;
@@ -646,36 +639,6 @@ const compileNode = (
     }
   });
 
-const sortSql = (sort: string): { readonly clause: string; readonly needsUser: boolean } => {
-  const descending = sort.startsWith("-");
-  const field = descending ? sort.slice(1) : sort;
-  const direction = descending ? "DESC" : "ASC";
-  switch (field) {
-    case "title":
-      return { clause: `t.title COLLATE NOCASE ${direction}`, needsUser: false };
-    case "artist":
-      return {
-        clause: `${primaryArtistName("t")} COLLATE NOCASE ${direction}`,
-        needsUser: false,
-      };
-    case "album":
-      return { clause: `al.title COLLATE NOCASE ${direction}`, needsUser: false };
-    case "addedAt":
-      return { clause: `t.added_at ${direction}`, needsUser: false };
-    case "releaseDate":
-      return { clause: `t.release_date ${direction}`, needsUser: false };
-    case "durationMs":
-      return { clause: `t.duration_ms ${direction}`, needsUser: false };
-    case "playCount":
-      return {
-        clause: `(SELECT COUNT(*) FROM plays p WHERE p.track_id = t.id AND p.user_id = ?) ${direction}`,
-        needsUser: true,
-      };
-    default:
-      return { clause: `t.added_at DESC`, needsUser: false };
-  }
-};
-
 export interface QueryResultDto {
   readonly query: string;
   readonly sort: string;
@@ -724,56 +687,62 @@ const compileQuery = (input: { readonly query: string; readonly userId: string }
                   }),
             ),
           );
-    return { parsed, ...compiled };
+    return {
+      parsed,
+      clause: `(${compiled.clause}) AND ${trackShown("t")}`,
+      params: compiled.params,
+    };
   });
 
 export const validateQuery = (input: { readonly query: string; readonly userId: string }) =>
   compileQuery(input).pipe(Effect.asVoid);
 
-export const runQueryTrackSummaries = (input: {
+interface QuerySelection {
   readonly query: string;
   readonly limit: number;
   readonly offset: number;
   readonly userId: string;
-}) =>
+}
+
+const planSelection = (input: QuerySelection) =>
   Effect.gen(function* () {
     const { parsed, clause, params } = yield* compileQuery(input);
     const sort = parsed.sort ?? "-addedAt";
     const sortSpec = sortSql(sort);
-    const effectiveLimit =
-      parsed.limit === null ? input.limit : Math.min(input.limit, parsed.limit);
+    return {
+      parsed,
+      clause,
+      params,
+      sort,
+      order: withTieBreak(sortSpec.clause, "t.id"),
+      sortParams: sortSpec.needsUser ? [input.userId] : [],
+      effectiveLimit: parsed.limit === null ? input.limit : Math.min(input.limit, parsed.limit),
+    };
+  });
 
+export const runQueryTrackSummaries = (input: QuerySelection) =>
+  Effect.gen(function* () {
+    const { clause, params, order, sortParams, effectiveLimit } = yield* planSelection(input);
     const sql = yield* SqlClient.SqlClient;
-    const sortParams = sortSpec.needsUser ? [input.userId] : [];
     const rows = yield* sql.unsafe<{ id: string; duration_ms: number }>(
       `SELECT t.id, t.duration_ms FROM tracks t LEFT JOIN albums al ON al.id = t.album_id
        WHERE ${clause}
-       ORDER BY ${withTieBreak(sortSpec.clause, "t.id")}
+       ORDER BY ${order}
        LIMIT ? OFFSET ?`,
       [...params, ...sortParams, effectiveLimit, input.offset],
     );
     return rows;
   });
 
-export const runQuery = (input: {
-  readonly query: string;
-  readonly limit: number;
-  readonly offset: number;
-  readonly userId: string;
-}) =>
+export const runQuery = (input: QuerySelection) =>
   Effect.gen(function* () {
-    const { parsed, clause, params } = yield* compileQuery(input);
-    const sort = parsed.sort ?? "-addedAt";
-    const sortSpec = sortSql(sort);
-    const effectiveLimit =
-      parsed.limit === null ? input.limit : Math.min(input.limit, parsed.limit);
-
+    const { parsed, clause, params, sort, order, sortParams, effectiveLimit } =
+      yield* planSelection(input);
     const sql = yield* SqlClient.SqlClient;
-    const sortParams = sortSpec.needsUser ? [input.userId] : [];
     const rows = yield* sql.unsafe<{ id: string }>(
       `SELECT t.id FROM tracks t LEFT JOIN albums al ON al.id = t.album_id
        WHERE ${clause}
-       ORDER BY ${withTieBreak(sortSpec.clause, "t.id")}
+       ORDER BY ${order}
        LIMIT ? OFFSET ?`,
       [...params, ...sortParams, effectiveLimit, input.offset],
     );

@@ -1,11 +1,10 @@
 import type { ApiTokenScope } from "@sonar/contract/domain";
 import { Clock, Effect, Option } from "effect";
 import { SqlClient } from "effect/sql";
-import { disconnectPlaybackSession } from "../playback/hub.ts";
-import { deleteApiToken, insertApiToken } from "../repositories/api-tokens.ts";
-import { deleteSessionPlaybackPlayers } from "../repositories/playback-handoff.ts";
-import { deleteSessionById } from "../repositories/sessions.ts";
+import { insertApiToken } from "../repositories/api-tokens.ts";
+import type { SecurityActor } from "../repositories/security-events.ts";
 import { requireLiveCredential, type Credential } from "./credential.ts";
+import { disconnectTokens, removeTokenFamily } from "./token-families.ts";
 import { createApiToken, hashToken } from "./tokens.ts";
 
 const DAY_MS = 86_400_000;
@@ -44,16 +43,9 @@ export const issueApiToken = Effect.fn("Auth.issueApiToken")(function* (input: {
 export const revokeApiToken = Effect.fn("Auth.revokeApiToken")(function* (input: {
   readonly userId: string;
   readonly tokenId: string;
+  readonly actor: SecurityActor;
 }) {
-  const sql = yield* SqlClient.SqlClient;
-  const removed = yield* sql.withTransaction(
-    Effect.gen(function* () {
-      if (!(yield* deleteApiToken(input))) return false;
-      yield* deleteSessionPlaybackPlayers(input.tokenId);
-      yield* deleteSessionById(input.tokenId);
-      return true;
-    }),
-  );
-  if (removed) yield* Effect.sync(() => disconnectPlaybackSession(input.tokenId));
-  return removed;
+  const removed = yield* removeTokenFamily(input);
+  yield* disconnectTokens(removed);
+  return removed.length > 0;
 });

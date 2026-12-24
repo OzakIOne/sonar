@@ -11,6 +11,15 @@ export const isApiToken = (token: string): boolean => token.startsWith(API_TOKEN
 export const hashToken = (token: string): string =>
   createHash("sha256").update(token).digest("hex");
 
+/** Recognises tokens created with a former `SONAR_API_TOKEN` without storing the key. */
+export const serverKeyFingerprint = (input: {
+  readonly secret: string;
+  readonly apiToken: string;
+}): string =>
+  createHmac("sha256", createHash("sha256").update(`sonar-server-key\0${input.secret}`).digest())
+    .update(input.apiToken)
+    .digest("hex");
+
 const csrfKey = (secret: string): Buffer =>
   createHash("sha256").update(`sonar-csrf\0${secret}`).digest();
 

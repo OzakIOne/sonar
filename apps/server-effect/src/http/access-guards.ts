@@ -17,6 +17,19 @@ export interface Access {
   readonly actor: SecurityActor;
 }
 
+/** `ownerId` is null when the server key acts before the setup: there is no log to write to. */
+interface OperatorAccess {
+  readonly ownerId: string | null;
+  readonly actor: SecurityActor;
+}
+
+const serverKeyActor = (address: string | null): SecurityActor => ({
+  kind: "server_key",
+  tokenId: null,
+  name: null,
+  address,
+});
+
 export const credentialOwner = (access: Access): CredentialOwner => ({
   userId: access.user.id,
   credential: access.credential,
@@ -65,7 +78,7 @@ const requireServerTokenOwner = Effect.fn("Access.requireServerTokenOwner")(func
   return {
     user: { id, username, role },
     credential: { kind: "server-token" },
-    actor: { kind: "server_key", tokenId: null, name: null, address },
+    actor: serverKeyActor(address),
   } satisfies Access;
 });
 
@@ -171,6 +184,13 @@ export const requireServerOperator = Effect.fn("Access.requireServerOperator")(f
   request: HttpServerRequest.HttpServerRequest,
   config: ServerConfigShape,
 ) {
-  if (hasServerToken(request, config)) return;
-  yield* requireOwnerFullWrite(request, config);
+  if (hasServerToken(request, config)) {
+    const owner = yield* findOwner();
+    return {
+      ownerId: Option.getOrNull(Option.map(owner, ({ id }) => id)),
+      actor: serverKeyActor(Option.getOrNull(request.remoteAddress)),
+    } satisfies OperatorAccess;
+  }
+  const access = yield* requireOwnerFullWrite(request, config);
+  return { ownerId: access.user.id, actor: access.actor } satisfies OperatorAccess;
 });

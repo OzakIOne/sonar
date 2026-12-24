@@ -57,14 +57,26 @@ export const insertApiToken = Effect.fn("ApiTokens.insert")(function* (input: {
   return yield* decodeRowOption(ApiTokenRow, rows[0]);
 });
 
-export const deleteApiToken = Effect.fn("ApiTokens.delete")(function* (input: {
+const RemovedTokenRow = Schema.Struct({ id: Schema.String, name: Schema.String });
+
+/** Lists the family first: the foreign key would delete the children without returning them. */
+export const deleteTokenFamily = Effect.fn("ApiTokens.deleteFamily")(function* (input: {
   readonly userId: string;
   readonly tokenId: string;
 }) {
   const sql = yield* SqlClient.SqlClient;
-  const rows = yield* sql`
-    DELETE FROM api_tokens WHERE id = ${input.tokenId} AND user_id = ${input.userId} RETURNING id`;
-  return rows.length > 0;
+  const family = yield* decodeRows(
+    RemovedTokenRow,
+    yield* sql`
+      WITH RECURSIVE family (id, name) AS (
+        SELECT id, name FROM api_tokens WHERE id = ${input.tokenId} AND user_id = ${input.userId}
+        UNION
+        SELECT child.id, child.name FROM api_tokens child JOIN family ON child.parent_id = family.id
+      )
+      SELECT id, name FROM family`,
+  );
+  yield* sql`DELETE FROM api_tokens WHERE id = ${input.tokenId} AND user_id = ${input.userId}`;
+  return family;
 });
 
 export const deleteUserApiTokens = Effect.fn("ApiTokens.deleteForUser")(function* (userId: string) {

@@ -80,7 +80,11 @@ const revokeRoute = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const session = yield* requireFullWrite(request, yield* ServerConfig);
       const { tokenId } = yield* tokenIdPath;
-      const removed = yield* revokeApiToken({ userId: session.user.id, tokenId });
+      const removed = yield* revokeApiToken({
+        userId: session.user.id,
+        tokenId,
+        actor: session.actor,
+      });
       if (!removed) {
         return yield* Effect.fail(
           httpError({ status: 404, code: "api_token_not_found", detail: "Unknown API token" }),

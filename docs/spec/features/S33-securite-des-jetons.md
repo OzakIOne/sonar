@@ -12,6 +12,7 @@ Statut : spécifié le 24 décembre 2026. Décision : [ADR-0037](../../adr/0037-
 ## Révocation
 
 - Révoquer un jeton révoque ses descendants, à tous les niveaux, avec leurs lecteurs et leurs flux.
+- Changer ou réinitialiser un mot de passe révoque les jetons du compte (S32) : le journal ne garde que la ligne du mot de passe.
 - Au démarrage et à chaque changement de la clé du serveur, les jetons liés à une clé différente, coupée ou de portée devenue inférieure sont révoqués de la même façon.
 
 ## Usage

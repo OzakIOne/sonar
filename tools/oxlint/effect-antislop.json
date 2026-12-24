@@ -16,7 +16,8 @@
           "/tests/",
           ".test.ts",
           "/fixtures/",
-          "/generated.ts"
+          "/generated.ts",
+          "-test-helpers.ts"
         ]
       }
     ],
@@ -109,7 +110,7 @@
       "error",
       {
         "paths": ["/apps/server-effect/src/http/"],
-        "excludePaths": ["/test/", "/tests/", ".test.ts", "/fixtures/"]
+        "excludePaths": ["/test/", "/tests/", ".test.ts", "/fixtures/", "-test-helpers.ts"]
       }
     ],
     "effect-antislop/no-throw-in-effect-gen": [
@@ -141,13 +142,57 @@
     ],
     "effect-antislop/no-effect-sleep-in-tests": [
       "error",
-      { "paths": [".test.ts"], "excludePaths": [] }
+      {
+        "paths": [".test.ts"],
+        "excludePaths": []
+      }
     ],
     "effect-antislop/no-effect-sleep-in-web-pages": [
       "error",
       {
         "paths": ["/apps/web/src/effect-pages/"],
         "excludePaths": ["/test/", "/tests/", ".test.ts", "/fixtures/"]
+      }
+    ],
+    "effect-antislop/no-second-database-connection": [
+      "error",
+      {
+        "implementationPaths": ["/src/"],
+        "excludePaths": [
+          "/apps/server-effect/src/db/",
+          "/apps/server-effect/src/cli/",
+          "/apps/server-effect/src/main.ts",
+          "/apps/server-effect/src/testing.ts",
+          "/apps/server-effect/src/http/app.ts",
+          "-test-helpers.ts",
+          "/plugins/streamrip/src/database.ts",
+          "/test/",
+          "/tests/",
+          ".test.ts",
+          "/fixtures/"
+        ]
+      }
+    ],
+    "effect-antislop/no-slow-work-in-transaction": [
+      "error",
+      {
+        "implementationPaths": ["/src/"],
+        "excludePaths": ["/test/", "/tests/", ".test.ts", "/fixtures/"]
+      }
+    ],
+    "effect-antislop/no-blocking-node-call": [
+      "error",
+      {
+        "implementationPaths": ["/src/"],
+        "excludePaths": [
+          "/packages/conformance/src/",
+          "/apps/server-effect/src/cli/",
+          "/plugins/streamrip/src/cli.ts",
+          "/test/",
+          "/tests/",
+          ".test.ts",
+          "/fixtures/"
+        ]
       }
     ]
   }

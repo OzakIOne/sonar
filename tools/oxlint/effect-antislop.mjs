@@ -5,7 +5,9 @@ const pathMatches = (filename, pattern) => {
   const normalizedPattern = normalizePath(pattern);
   if (normalizedFilename.includes(normalizedPattern)) return true;
 
-  const segments = normalizedPattern.split(/[*\\/]+/u).filter(Boolean);
+  if (!normalizedPattern.includes("*")) return false;
+
+  const segments = normalizedPattern.split(/\*+/u).filter(Boolean);
   let offset = 0;
   for (const segment of segments) {
     const next = normalizedFilename.indexOf(segment, offset);
@@ -40,6 +42,127 @@ const isEffectExecution = (node) =>
   isEffectMethod(node, "runPromiseExit") ||
   isEffectMethod(node, "runSync") ||
   isEffectMethod(node, "runSyncExit");
+
+const DATABASE_DRIVERS = /^(?:node:sqlite|@effect\/sql-sqlite-node(?:\/.*)?|better-sqlite3)$/u;
+const DATABASE_MODULE = /(?:^|\/)db\/database(?:\.ts)?$/u;
+
+const SLOW_MEMBERS = {
+  Effect: new Set(["sleep", "promise", "tryPromise", "callback", "never"]),
+  Deferred: new Set(["await"]),
+  Fiber: new Set(["await", "join"]),
+  Queue: new Set(["take", "takeAll"]),
+  Semaphore: new Set(["take", "withPermit", "withPermits"]),
+};
+const SLOW_SERVICES = { HttpClient: "HttpClient", FileSystem: "FileSystem" };
+
+const slowMember = (node) => {
+  if (node.type !== "MemberExpression" || node.object?.type !== "Identifier") return undefined;
+  const owner = node.object.name;
+  const name = memberName(node);
+  if (name === undefined) return undefined;
+  const slow =
+    (Object.hasOwn(SLOW_MEMBERS, owner) && SLOW_MEMBERS[owner].has(name)) ||
+    (Object.hasOwn(SLOW_SERVICES, owner) && SLOW_SERVICES[owner] === name);
+  return slow ? `${owner}.${name}` : undefined;
+};
+
+const findVariable = (context, identifier) => {
+  let scope = context.sourceCode.getScope(identifier);
+  while (scope) {
+    const variable = scope.set.get(identifier.name);
+    if (variable !== undefined) return variable;
+    scope = scope.upper;
+  }
+  return undefined;
+};
+
+const runsWork = (init) => {
+  if (init.type === "ArrowFunctionExpression" || init.type === "FunctionExpression") return true;
+  if (init.type === "MemberExpression") return slowMember(init) !== undefined;
+  if (init.type !== "CallExpression") return false;
+  if (init.callee.type === "Identifier") return true;
+  if (init.callee.type === "CallExpression") return runsWork(init.callee);
+  if (init.callee.type !== "MemberExpression") return false;
+  const owner = init.callee.object;
+  return (
+    memberName(init.callee) === "pipe" ||
+    (owner.type === "Identifier" && Object.hasOwn(SLOW_MEMBERS, owner.name))
+  );
+};
+
+const followedNode = (context, identifier) => {
+  const definition = findVariable(context, identifier)?.defs[0]?.node;
+  if (definition?.type === "FunctionDeclaration") return definition.body;
+  if (definition?.type !== "VariableDeclarator" || definition.id?.type !== "Identifier")
+    return undefined;
+  const init = definition.init;
+  if (init?.type === "AwaitExpression") return undefined;
+  if (init?.type !== "YieldExpression") return init && runsWork(init) ? init : undefined;
+  return init.argument && slowMember(init.argument) !== undefined ? init.argument : undefined;
+};
+
+const TYPE_KEYS = new Set([
+  "parent",
+  "returnType",
+  "typeAnnotation",
+  "typeArguments",
+  "typeParameters",
+]);
+
+const childNodes = (node) =>
+  Object.entries(node).flatMap(([key, value]) => {
+    if (TYPE_KEYS.has(key)) return [];
+    if (key === "property" && node.type === "MemberExpression" && !node.computed) return [];
+    if (key === "key" && node.type === "Property" && !node.computed) return [];
+    return (Array.isArray(value) ? value : [value]).filter(
+      (child) => typeof child?.type === "string",
+    );
+  });
+
+const findSlowWork = (context, roots) => {
+  const visited = new Set();
+  const pending = [...roots];
+  while (pending.length > 0) {
+    const node = pending.pop();
+    if (visited.has(node)) continue;
+    visited.add(node);
+    const slow = slowMember(node);
+    if (slow !== undefined) return slow;
+    if (node.type === "Identifier") {
+      const variable = findVariable(context, node);
+      if (node.name === "fetch" && (variable === undefined || variable.defs.length === 0))
+        return "fetch";
+      const followed = followedNode(context, node);
+      if (followed !== undefined) pending.push(followed);
+    }
+    pending.push(...childNodes(node));
+  }
+  return undefined;
+};
+
+const transactionBody = (node) => {
+  const call = node.parent;
+  if (call?.type !== "CallExpression") return [];
+  if (call.callee === node) return call.arguments;
+  const position = call.arguments.indexOf(node);
+  if (position === -1) return [];
+  const before = call.arguments.slice(0, position);
+  return call.callee.type === "MemberExpression" ? [call.callee.object, ...before] : before;
+};
+
+const NON_BLOCKING_SYNC = new Set(["hkdfSync"]);
+
+const importedSyncName = (context, callee) => {
+  const identifier = callee.type === "MemberExpression" ? callee.object : callee;
+  if (identifier?.type !== "Identifier") return undefined;
+  const definition = findVariable(context, identifier)?.defs[0];
+  if (definition?.type !== "ImportBinding") return undefined;
+  const declaration = definition.parent ?? definition.node.parent;
+  if (!String(declaration?.source?.value ?? "").startsWith("node:")) return undefined;
+  const name =
+    callee.type === "MemberExpression" ? memberName(callee) : definition.node.imported?.name;
+  return name?.endsWith("Sync") && !NON_BLOCKING_SYNC.has(name) ? name : undefined;
+};
 
 const effectOptionsSchema = [
   {
@@ -258,6 +381,75 @@ const plugin = {
               node,
               message:
                 "Read configuration through ServerConfig / Effect Config instead of process.env directly.",
+            });
+          },
+        };
+      },
+    },
+    "no-second-database-connection": {
+      meta: { schema: effectOptionsSchema },
+      create(context) {
+        const check = (node) => {
+          if (!inScope(context, "implementationPaths", ["/src/"])) return;
+          if (node.importKind === "type" || node.exportKind === "type") return;
+          const source = String(node.source?.value ?? "");
+          if (!DATABASE_DRIVERS.test(source) && !DATABASE_MODULE.test(source)) return;
+          context.report({
+            node,
+            message:
+              "Use the SqlClient already provided instead of opening another SQLite connection: two connections in one process block the event loop while they wait for each other's lock.",
+          });
+        };
+        return {
+          ImportDeclaration: check,
+          ImportExpression: check,
+          ExportNamedDeclaration: check,
+          ExportAllDeclaration: check,
+        };
+      },
+    },
+    "no-slow-work-in-transaction": {
+      meta: { schema: effectOptionsSchema },
+      create(context) {
+        return {
+          MemberExpression(node) {
+            if (!inScope(context, "implementationPaths", ["/src/"])) return;
+            if (memberName(node) !== "withTransaction") return;
+            const slow = findSlowWork(context, transactionBody(node));
+            if (slow === undefined) return;
+            context.report({
+              node,
+              message: `This transaction runs ${slow} while it holds the only SQLite connection, so every other query waits. Do that work before or after the transaction.`,
+            });
+          },
+        };
+      },
+    },
+    "no-blocking-node-call": {
+      meta: { schema: effectOptionsSchema },
+      create(context) {
+        let depth = 0;
+        const enter = () => {
+          depth += 1;
+        };
+        const exit = () => {
+          depth -= 1;
+        };
+        return {
+          FunctionExpression: enter,
+          "FunctionExpression:exit": exit,
+          FunctionDeclaration: enter,
+          "FunctionDeclaration:exit": exit,
+          ArrowFunctionExpression: enter,
+          "ArrowFunctionExpression:exit": exit,
+          CallExpression(node) {
+            if (depth === 0) return;
+            if (!inScope(context, "implementationPaths", ["/src/"])) return;
+            const name = importedSyncName(context, node.callee);
+            if (name === undefined) return;
+            context.report({
+              node,
+              message: `${name} freezes the event loop for every request; use the asynchronous version or an Effect service.`,
             });
           },
         };

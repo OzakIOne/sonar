@@ -28,10 +28,9 @@ forbids.
 
 ## Pinned versions
 
-Oxlint is pinned to a version `@effect/tsgo` supports: `1.95.0` for
-`@effect/tsgo` `0.74.2`, whose window is 1.93.0 to 1.95.0. `effect-tsgo`
-refuses to start on any other version, so upgrading Oxlint means upgrading
-`@effect/tsgo` in the same change.
+Oxlint is pinned to a version `@effect/tsgo` supports: `package.json` holds the
+exact pair. `effect-tsgo` refuses to start on any other version, so upgrading
+Oxlint means upgrading `@effect/tsgo` in the same change.
 
 ## Type-aware rules
 
@@ -98,6 +97,25 @@ has a narrow allowance, and nothing else is excluded:
 - `no-object-parameters` bans a function, function type or method signature that declares three
   or more parameters. A callback passed straight to a call is allowed, because the callee owns its
   shape (`items.reduce((sum, item, index) => ...)`). Take one object instead.
+
+## Event-loop rules
+
+The server has one thread and one SQLite connection, so one blocking call or one
+slow transaction delays every request. Three `effect-antislop` rules cover that:
+
+| Rule | What it refuses |
+| --- | --- |
+| `no-second-database-connection` | Importing a SQLite driver or `db/database.ts` outside the modules that own the connection. Two connections in one process block the event loop on each other's lock |
+| `no-slow-work-in-transaction` | Network, file, promise, sleep or lock waits inside `withTransaction` |
+| `no-blocking-node-call` | A `node:*` function ending in `Sync` called inside a function. Startup code and commands may use them; `hkdfSync` is allowed because it only derives a short key |
+
+`no-slow-work-in-transaction` follows helpers declared in the same file. It does
+not see a slow helper imported from another file.
+
+No rule catches a check followed by a write in two queries, such as "no scan is
+running" then "create a scan". Write it as one statement
+(`INSERT … SELECT … WHERE NOT EXISTS … RETURNING`), as `claimScanJob` and
+`insertFirstOwner` do, and test it with simultaneous calls.
 
 ## Scope
 

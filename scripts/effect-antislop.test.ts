@@ -118,6 +118,42 @@ const invalidErr = `export class CustomError extends Error {}\n`;
 const validErr = `import { Schema } from "effect";\nexport class CustomError extends Schema.TaggedError<CustomError>()("CustomError", {}) {}\n`;
 const sleepSnippet = `import { Effect } from "effect";\nexport const wait = Effect.sleep("100 millis");\n`;
 
+const databaseImport = `import { databaseLayer } from "../db/database.ts";\nexport const layer = databaseLayer;\n`;
+const driverImport = `import { DatabaseSync } from "node:sqlite";\nexport const open = (file: string) => new DatabaseSync(file);\n`;
+const driverTypeImport = `import type { DatabaseSync } from "node:sqlite";\nexport type Database = DatabaseSync;\n`;
+const transactionSnippet = (body: string) =>
+  [
+    `import { Deferred, Effect, FileSystem } from "effect";`,
+    `import { HttpClient, SqlClient } from "effect/sql";`,
+    body,
+  ].join("\n");
+const slowTransactions = {
+  "tx-direct": `export const bad = (sql) => sql.withTransaction(Effect.promise(() => work()));`,
+  "tx-fetch": `export const bad = (sql) => sql.withTransaction(Effect.gen(function* () { yield* call(() => fetch("https://peer")); }));`,
+  "tx-helper": `const pause = () => Effect.sleep("1 second");\nexport const bad = (sql) => sql.withTransaction(Effect.gen(function* () { yield* pause(); }));`,
+  "tx-named-helper": `const load = Effect.fn("load")(function* () { yield* Effect.tryPromise(() => work()); });\nexport const bad = (sql) => sql.withTransaction(load());`,
+  "tx-pipe": `export const bad = (sql, gate) => Deferred.await(gate).pipe(sql.withTransaction);`,
+  "tx-client": `export const bad = Effect.gen(function* () { const sql = yield* SqlClient.SqlClient; const client = yield* HttpClient.HttpClient; yield* sql.withTransaction(client.get("https://peer")); });`,
+  "tx-files": `export const bad = (sql) => sql.withTransaction(Effect.gen(function* () { const fs = yield* FileSystem.FileSystem; yield* fs.remove("a"); }));`,
+};
+const quickTransactions = {
+  "tx-sql": `const save = (sql, id) => sql\`DELETE FROM jobs WHERE id = \${id}\`;\nexport const ok = (sql) => sql.withTransaction(Effect.gen(function* () { yield* save(sql, "a"); }));`,
+  "tx-before": `export const ok = (sql) => Effect.gen(function* () { const rows = yield* Effect.promise(() => work()); const kept = rows.filter(Boolean); yield* sql.withTransaction(save(sql, kept)); });`,
+};
+const blockingCalls = {
+  "sync-named": `import { existsSync } from "node:fs";\nexport const bad = (path: string) => existsSync(path);\n`,
+  "sync-renamed": `import { readFileSync as read } from "node:fs";\nexport const bad = (path: string) => read(path);\n`,
+  "sync-namespace": `import * as fs from "node:fs";\nexport const bad = (path: string) => fs.statSync(path);\n`,
+  "sync-process": `import { spawnSync } from "node:child_process";\nexport const bad = () => spawnSync("ffmpeg");\n`,
+};
+const harmlessCalls = {
+  "sync-startup": `import { mkdirSync } from "node:fs";\nmkdirSync("data", { recursive: true });\n`,
+  "sync-schema": `import { Schema } from "effect";\nexport const ok = (value: string) => Schema.decodeSync(Schema.String)(value);\n`,
+  "sync-key": `import { hkdfSync } from "node:crypto";\nexport const ok = () => hkdfSync("sha256", "a", "b", "c", 32);\n`,
+  "sync-async": `import { stat } from "node:fs/promises";\nexport const ok = (path: string) => stat(path);\n`,
+};
+const libraryPath = (name: string) => `apps/server-effect/src/library/${name}.ts`;
+
 const workspaceSrcRoots = ["apps", "packages", "plugins"].flatMap((group) =>
   readdirSync(join(repoRoot, group), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
@@ -186,6 +222,21 @@ const allResults = lintBatch([
   ["apps/server-effect/src/library/sleep.test.ts", sleepSnippet],
   ["apps/web/src/effect-pages/poll.ts", sleepSnippet],
   ["apps/server-effect/src/acquisition/poll.ts", sleepSnippet],
+  ["apps/server-effect/src/background/second.ts", databaseImport],
+  ["apps/server-effect/src/federation/peer-client.ts", databaseImport],
+  [libraryPath("driver"), driverImport],
+  [libraryPath("driver-type"), driverTypeImport],
+  ["apps/server-effect/src/http/app.ts", databaseImport],
+  ["apps/server-effect/src/cli/driver.ts", driverImport],
+  ["apps/server-effect/src/library/driver.test.ts", databaseImport],
+  ...Object.entries({ ...slowTransactions, ...quickTransactions }).map(
+    ([name, body]) => [libraryPath(name), transactionSnippet(body)] as const,
+  ),
+  ...Object.entries({ ...blockingCalls, ...harmlessCalls }).map(
+    ([name, source]) => [libraryPath(name), source] as const,
+  ),
+  ["plugins/yt-dlp/src/sync.ts", blockingCalls["sync-named"]],
+  ["apps/server-effect/src/cli/sync.ts", blockingCalls["sync-named"]],
   ...workspaceSrcRoots.map((root) => [join(root, "coverage-probe.ts"), invalidThrowGen] as const),
 ]);
 
@@ -317,6 +368,54 @@ describe("effect-antislop oxlint rules", () => {
       { code: "effect-antislop(no-effect-sleep-in-web-pages)", severity: "error" },
     ]);
     expect(diagnosticsFor("apps/server-effect/src/acquisition/poll.ts")).toEqual([]);
+  });
+
+  it("enforces no-second-database-connection outside the modules that own the connection", () => {
+    for (const path of [
+      "apps/server-effect/src/background/second.ts",
+      "apps/server-effect/src/federation/peer-client.ts",
+      libraryPath("driver"),
+    ]) {
+      expect(diagnosticsFor(path), path).toEqual([
+        { code: "effect-antislop(no-second-database-connection)", severity: "error" },
+      ]);
+    }
+    for (const path of [
+      libraryPath("driver-type"),
+      "apps/server-effect/src/http/app.ts",
+      "apps/server-effect/src/cli/driver.ts",
+      "apps/server-effect/src/library/driver.test.ts",
+    ]) {
+      expect(diagnosticsFor(path), path).toEqual([]);
+    }
+  });
+
+  it("enforces no-slow-work-in-transaction through helpers of the same file", () => {
+    for (const name of Object.keys(slowTransactions)) {
+      expect(diagnosticsFor(libraryPath(name)), name).toEqual([
+        { code: "effect-antislop(no-slow-work-in-transaction)", severity: "error" },
+      ]);
+    }
+    for (const name of Object.keys(quickTransactions)) {
+      expect(diagnosticsFor(libraryPath(name)), name).toEqual([]);
+    }
+  });
+
+  it("enforces no-blocking-node-call inside functions, not at startup or in commands", () => {
+    for (const path of [
+      ...Object.keys(blockingCalls).map(libraryPath),
+      "plugins/yt-dlp/src/sync.ts",
+    ]) {
+      expect(diagnosticsFor(path), path).toEqual([
+        { code: "effect-antislop(no-blocking-node-call)", severity: "error" },
+      ]);
+    }
+    for (const path of [
+      ...Object.keys(harmlessCalls).map(libraryPath),
+      "apps/server-effect/src/cli/sync.ts",
+    ]) {
+      expect(diagnosticsFor(path), path).toEqual([]);
+    }
   });
 
   it("requires every workspace src root to be in scope", () => {

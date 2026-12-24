@@ -205,10 +205,13 @@ export const listFollowedReleases = Effect.fn("ReleaseFeed.list")(function* (inp
   const names = new Map(follows.map((follow) => [follow.id, follow.name]));
   const unique = new Map<string, FoundRelease>();
   for (const release of [...musicbrainz.releases, ...lidarr.releases]) {
-    if (!inWindow({ releaseDate: release.releaseDate, window })) continue;
-    unique.set(`${release.artistId} ${release.providerId}`, release);
+    const key = `${release.artistId} ${release.providerId}`;
+    const releaseDate = release.releaseDate ?? unique.get(key)?.releaseDate ?? null;
+    unique.set(key, { ...release, releaseDate });
   }
-  const releases = [...unique.values()];
+  const releases = [...unique.values()].filter(({ releaseDate }) =>
+    inWindow({ releaseDate, window }),
+  );
   const owned = yield* ownedAlbumsOf([...new Set(releases.map((release) => release.artistId))]);
   const byMbid = yield* albumIdsByMbid(releases.map((release) => release.providerId));
   const siteUrl = new URL(input.config.musicbrainzApiUrl).origin;

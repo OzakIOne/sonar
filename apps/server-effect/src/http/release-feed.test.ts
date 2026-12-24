@@ -1,4 +1,4 @@
-import { createServer } from "node:http";
+import { createServer, type Server } from "node:http";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,11 +21,14 @@ const day = (offset: number) =>
   new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 const nextYear = String(new Date(Date.now() + 365 * 86_400_000).getUTCFullYear());
 
+const yearAgo = day(-365).slice(0, 4);
+
 const band = id(1);
 const twin = id(2);
 const unknown = id(3);
 const tagged = id(4);
 const loner = id(5);
+const mistagged = id(6);
 
 const usBand = { id: mbid(1), name: "Guns N’ Roses" };
 const otherBand = { id: mbid(2), name: "Guns N' Roses" };
@@ -50,7 +53,16 @@ const groups: ReadonlyArray<Group> = [
   { id: "rg-year", title: "Someday", artist: usBand, type: "EP", date: nextYear },
   { id: "rg-tagged", title: "Tagged Single", artist: taggedArtist, type: "Single", date: day(-3) },
   { id: "rg-loner", title: "Alone", artist: lonerArtist, type: "Album", date: day(-300) },
+  { id: "rg-vague", title: "Vague", artist: lonerArtist, type: "Album", date: yearAgo },
 ];
+
+const listen = (server: Server) =>
+  new Promise<number>((resolve) => {
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      resolve(address !== null && typeof address === "object" ? address.port : 0);
+    });
+  });
 
 const startMusicbrainz = async () => {
   const queries: Array<string> = [];
@@ -62,8 +74,11 @@ const startMusicbrainz = async () => {
           query.includes(`"${artist.name}"`),
         ),
       };
+    const [, from = "", to = ""] = /firstreleasedate:\[(\S+) TO (\S+)\]/u.exec(query) ?? [];
     const found = query.startsWith("arid:")
-      ? groups.filter((group) => query.includes(group.artist.id) && group.date >= day(-365))
+      ? groups.filter(
+          (group) => query.includes(group.artist.id) && group.date >= from && group.date <= to,
+        )
       : groups.filter((group) => query.includes(`"${group.title}"`));
     return {
       count: found.length,
@@ -83,12 +98,7 @@ const startMusicbrainz = async () => {
     response.writeHead(busy ? 500 : 200, { "content-type": "application/json" });
     response.end(JSON.stringify(busy ? {} : answer(url.pathname, query)));
   });
-  const port = await new Promise<number>((resolve) => {
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      resolve(address !== null && typeof address === "object" ? address.port : 0);
-    });
-  });
+  const port = await listen(server);
   return {
     url: `http://127.0.0.1:${port}/ws/2`,
     queries,
@@ -112,6 +122,7 @@ const seed = Effect.gen(function* () {
     [unknown, "Nobody Knows", null],
     [tagged, "Tagged", taggedArtist.id],
     [loner, "Loner", null],
+    [mistagged, "Mistagged", "x) OR status:bootleg OR arid:(y"],
   ];
   for (const [artistId, name, artistMbid] of artists)
     yield* sql`INSERT INTO artists (id, name, sort_name, mbid, added_at, updated_at)
@@ -216,7 +227,7 @@ test("a follow brings MusicBrainz releases without Lidarr, using owned albums to
 
 test("homonyms, unknown artists and tagged artists each get their own state", async () => {
   const app = await open();
-  for (const artist of [twin, unknown, tagged, loner]) await app.follow(artist);
+  for (const artist of [twin, unknown, tagged, loner, mistagged]) await app.follow(artist);
   await vi.waitFor(
     async () =>
       expect(await app.states()).toEqual({
@@ -224,13 +235,15 @@ test("homonyms, unknown artists and tagged artists each get their own state", as
         [unknown]: "not_found",
         [tagged]: "tracked",
         [loner]: "tracked",
+        [mistagged]: "not_found",
       }),
     WAIT,
   );
   const titles = async (window: string) =>
     asStrictRecordArray((await app.feed(window)).body["items"]).map((item) => item["title"]);
   expect(await titles("")).toEqual(["Tagged Single"]);
-  expect(await titles("?pastDays=365")).toEqual(["Tagged Single", "Alone"]);
+  expect(await titles("?pastDays=365")).toEqual(["Tagged Single", "Alone", "Vague"]);
+  expect(musicbrainz.queries.some((query) => query.includes("bootleg"))).toBe(false);
   expect(musicbrainz.queries.some((query) => query.includes('"Tagged"'))).toBe(false);
 });
 
@@ -256,6 +269,41 @@ test("an unreachable Lidarr does not hide MusicBrainz releases", async () => {
   expect(result.status).toBe(200);
   expect(asStrictRecordArray(result.body["items"])).toEqual([
     expect.objectContaining({ providerId: "rg-tagged", requestable: true }),
+  ]);
+});
+
+test("the MusicBrainz identity settles Lidarr homonyms and keeps a date Lidarr does not know", async () => {
+  const lidarr = createServer((request, response) => {
+    const path = new URL(request.url ?? "/", "http://localhost").pathname;
+    const artists = [usBand, otherBand].map((artist, index) => ({
+      id: index + 1,
+      artistName: "Guns N' Roses",
+      foreignArtistId: artist.id,
+      monitored: false,
+    }));
+    const albums = [
+      {
+        foreignAlbumId: "rg-next",
+        title: "Next Record",
+        albumType: "Album",
+        releaseDate: "",
+        artist: artists[0],
+      },
+    ];
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify(path.endsWith("/calendar") ? albums : artists));
+  });
+  const port = await listen(lidarr);
+  opened.push(async () => {
+    await new Promise<void>((resolve) => lidarr.close(() => resolve()));
+  });
+  const app = await open({ lidarrUrl: `http://127.0.0.1:${port}`, lidarrApiKey: "unused" });
+  expect((await app.follow(band)).body["lidarr"]).toBe("ambiguous");
+  await vi.waitFor(async () => expect(await app.states()).toEqual({ [band]: "tracked" }), WAIT);
+  expect((await app.follow(band)).body["lidarr"]).toBe("tracked");
+  const items = asStrictRecordArray((await app.feed()).body["items"]);
+  expect(items.filter((item) => item["providerId"] === "rg-next")).toEqual([
+    expect.objectContaining({ provider: "lidarr", releaseDate: day(20) }),
   ]);
 });
 

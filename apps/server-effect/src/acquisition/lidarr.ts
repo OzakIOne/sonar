@@ -151,6 +151,13 @@ const decodeAlbumRecord = (payload: unknown) =>
     Effect.mapError(invalidPayload),
   );
 
+const PARTIAL_DATE = /^\d{4}(-\d{2}(-\d{2})?)?$/u;
+
+const partialDate = (value: string | undefined): string | null => {
+  const day = value?.slice(0, 10) ?? "";
+  return PARTIAL_DATE.test(day) ? day : null;
+};
+
 const toAlbum = (resource: Schema.Schema.Type<typeof AlbumResource>): LidarrAlbum | null => {
   const foreignAlbumId = resource.foreignAlbumId;
   const title = resource.title;
@@ -166,7 +173,7 @@ const toAlbum = (resource: Schema.Schema.Type<typeof AlbumResource>): LidarrAlbu
     foreignArtistId,
     albumType: resource.albumType ?? "album",
     year,
-    releaseDate: resource.releaseDate === undefined ? null : resource.releaseDate.slice(0, 10),
+    releaseDate: partialDate(resource.releaseDate),
     durationMs: resource.duration ?? 0,
     monitored: resource.monitored === true,
     trackCount: resource.statistics?.trackCount ?? 0,

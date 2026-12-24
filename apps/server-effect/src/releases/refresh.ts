@@ -17,6 +17,7 @@ const RELEASES_TTL_MS = 12 * 3_600_000;
 const IDENTITY_RETRY_MS = 7 * DAY_MS;
 const ARTISTS_PER_SEARCH = 25;
 const MAX_CONSECUTIVE_FAILURES = 3;
+const MBID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/iu;
 const IDLE_WAIT = Duration.hours(1);
 const FAILURE_WAIT = Duration.minutes(5);
 
@@ -45,17 +46,19 @@ const identityOf = Effect.fn("ReleaseRefresh.identity")(function* (input: {
   readonly artist: DueArtist;
 }) {
   const { artist } = input;
-  if (artist.known_mbid !== null && (artist.tagged_mbid ?? artist.known_mbid) === artist.known_mbid)
+  const taggedMbid =
+    artist.tagged_mbid !== null && MBID.test(artist.tagged_mbid) ? artist.tagged_mbid : null;
+  if (artist.known_mbid !== null && (taggedMbid ?? artist.known_mbid) === artist.known_mbid)
     return artist.known_mbid;
-  const albums = artist.tagged_mbid === null ? yield* ownedAlbumsOf([artist.id]) : [];
+  const albums = taggedMbid === null ? yield* ownedAlbumsOf([artist.id]) : [];
   const identity =
-    artist.tagged_mbid === null
+    taggedMbid === null
       ? yield* identifyArtist({
           catalog: input.catalog,
           name: artist.name,
           albumTitles: albums.map((album) => album.title),
         })
-      : { state: "identified" as const, mbid: artist.tagged_mbid };
+      : { state: "identified" as const, mbid: taggedMbid };
   const checkedAt = new Date(yield* Clock.currentTimeMillis).toISOString();
   yield* saveArtistIdentity({ artistId: artist.id, identity, checkedAt });
   return identity.mbid;

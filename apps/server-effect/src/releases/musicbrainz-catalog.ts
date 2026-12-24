@@ -159,7 +159,7 @@ export const listReleases = Effect.fn("MusicbrainzCatalog.releases")(function* (
   const wanted = new Set(input.artistMbids);
   const query = [
     `arid:(${input.artistMbids.join(" OR ")})`,
-    `firstreleasedate:[${input.from} TO ${input.to}]`,
+    `firstreleasedate:[${input.from.slice(0, 4)} TO ${input.to}]`,
     "status:official",
     "NOT primarytype:(broadcast OR other)",
   ].join(" AND ");
@@ -187,7 +187,8 @@ export const listReleases = Effect.fn("MusicbrainzCatalog.releases")(function* (
         });
       }
     }
-    if (offset + PAGE_SIZE >= found.count) break;
+    if (offset + PAGE_SIZE >= found.count) return releases;
   }
+  yield* Effect.logWarning("releases.truncated", { artistMbids: input.artistMbids });
   return releases;
 });

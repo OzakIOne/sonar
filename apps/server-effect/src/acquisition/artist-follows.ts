@@ -3,6 +3,7 @@ import type { ServerConfigShape } from "../auth/server-config.ts";
 import { httpError } from "../http/problem.ts";
 import { artistsByIds } from "../library/read-artists.ts";
 import { followArtist, listFollowPage, unfollowArtist } from "../repositories/artist-follows.ts";
+import { musicbrainzIdentities } from "../repositories/musicbrainz-releases.ts";
 import { lidarrConfigured, trackLidarrArtist } from "./lidarr.ts";
 
 type LidarrFollowSync =
@@ -27,9 +28,10 @@ const syncWithLidarr = Effect.fn("ArtistFollows.syncLidarr")(function* (input: {
   if (!input.isOwner) return outcome("owner_required");
   const [artist] = yield* artistsByIds([input.artistId]);
   if (artist === undefined) return yield* Effect.fail(artistNotFound());
+  const identities = yield* musicbrainzIdentities([artist.id]);
   return yield* trackLidarrArtist({
     config: input.config,
-    mbid: artist.mbid,
+    mbid: identities.get(artist.id)?.mbid ?? artist.mbid,
     name: artist.name,
   }).pipe(
     Effect.map(outcome),

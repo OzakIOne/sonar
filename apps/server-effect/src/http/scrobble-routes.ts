@@ -22,7 +22,7 @@ import { readJsonOrNull, requestUrl } from "./request.ts";
 const ScrobbleRequest = Schema.Struct({
   trackId: Schema.String,
   playedAt: Schema.String,
-  durationPlayedMs: Schema.Number,
+  durationPlayedMs: Schema.Int,
   source: Schema.Literals(["web", "pwa", "api"]),
 });
 const SettingsUpdate = Schema.Struct({

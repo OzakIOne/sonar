@@ -122,6 +122,15 @@ describe("scrobbling", () => {
     expect(unknown.status).toBe(404);
   });
 
+  test("refuses a fractional duration that the contract cannot return", async () => {
+    const fractional = await scrobble(1000.5);
+    expect(fractional.status).toBe(422);
+    expect(await readJson(fractional)).toMatchObject({ code: "invalid_body" });
+
+    const listed = await app.handle(request("GET", "/api/v1/scrobbles", auth()));
+    expect((await readJson(listed))["total"]).toBe(0);
+  });
+
   test("stores the ListenBrainz token without ever returning it", async () => {
     const updated = await app.handle(
       request("PATCH", "/api/v1/settings/scrobbling", {

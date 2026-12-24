@@ -90,7 +90,7 @@ export const loadLocalManifest = Effect.fn("Acquisition.loadLocalManifest")(func
         artist: entry.artist,
         album: entry.album,
         file: entry.file,
-        durationMs: entry.durationMs ?? 0,
+        durationMs: Math.round(entry.durationMs ?? 0),
         ...(entry.isrc === undefined ? {} : { isrc: entry.isrc }),
         ...(entry.year === undefined ? {} : { year: entry.year }),
       },

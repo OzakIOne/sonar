@@ -6,7 +6,7 @@ import {
   RECOMMENDATION_LIMIT_MAX,
   RecommendationEngine,
 } from "../recommendation/service.ts";
-import { requireUser } from "./guards.ts";
+import { requireReader } from "./access-guards.ts";
 import { limitParam } from "./params.ts";
 import { requestUrl } from "./request.ts";
 import { respond } from "./respond.ts";
@@ -18,7 +18,7 @@ export const recommendationRoutes = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
+      const session = yield* requireReader(request, config);
       const limit = yield* limitParam(requestUrl(request).searchParams, {
         fallback: RECOMMENDATION_LIMIT_DEFAULT,
         max: RECOMMENDATION_LIMIT_MAX,

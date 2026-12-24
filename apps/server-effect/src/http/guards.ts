@@ -6,6 +6,7 @@ import { deriveCsrfToken, csrfMatches } from "../auth/tokens.ts";
 import { requireSession } from "../auth/service.ts";
 import type { ServerConfigShape } from "../auth/server-config.ts";
 import type { UserRow } from "../repositories/users.ts";
+import { bearerToken } from "./bearer-token.ts";
 import { httpError } from "./problem.ts";
 
 export const sessionToken = (
@@ -111,12 +112,9 @@ const hasValidApiToken = (
   config: ServerConfigShape,
 ): boolean => {
   if (config.apiToken.length === 0) return false;
-  const header = request.headers["authorization"];
-  if (header === undefined) return false;
-  const separator = header.indexOf(" ");
-  if (separator < 1) return false;
-  if (header.slice(0, separator).toLowerCase() !== "bearer") return false;
-  const received = Buffer.from(header.slice(separator + 1));
+  const token = bearerToken(request);
+  if (token === undefined) return false;
+  const received = Buffer.from(token);
   const expected = Buffer.from(config.apiToken);
   if (received.length !== expected.length) return false;
   return timingSafeEqual(received, expected);

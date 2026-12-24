@@ -12,7 +12,7 @@ import { MAX_WINDOW_DAYS } from "../releases/window.ts";
 import { integerParam, limitParam, offsetParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
-import { requireUser, requireUserSession } from "./guards.ts";
+import { requireReader, requireWriter } from "./access-guards.ts";
 import { requestUrl } from "./request.ts";
 
 const DEFAULT_WINDOW_DAYS = 90;
@@ -44,7 +44,7 @@ const followRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* integrationConfig();
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireWriter(request, config);
       const path = yield* artistPath;
       const follow = yield* followArtistForAccount({
         config,
@@ -65,7 +65,7 @@ const unfollowRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* integrationConfig();
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireWriter(request, config);
       const path = yield* artistPath;
       yield* unfollowArtistForAccount({ userId: session.user.id, artistId: path.artistId });
       return HttpServerResponse.empty({ status: 204 });
@@ -80,7 +80,7 @@ const listFollowsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* integrationConfig();
-      const session = yield* requireUser(request, config);
+      const session = yield* requireReader(request, config);
       const params = searchOf(request);
       const page = yield* listArtistFollows({
         userId: session.user.id,
@@ -99,7 +99,7 @@ const followedReleasesRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* integrationConfig();
-      const session = yield* requireUser(request, config);
+      const session = yield* requireReader(request, config);
       const params = searchOf(request);
       const releases = yield* listFollowedReleases({
         config,

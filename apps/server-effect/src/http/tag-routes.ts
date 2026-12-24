@@ -6,7 +6,7 @@ import * as read from "../library/read.ts";
 import { limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
-import { requireOwnerSession, requireUser } from "./guards.ts";
+import { requireOwnerWriter, requireReader } from "./access-guards.ts";
 import { pathSegments, readJsonOrNull, requestUrl } from "./request.ts";
 
 const TagValue = Schema.Union([Schema.String, Schema.Number, Schema.Null]);
@@ -43,7 +43,7 @@ export const facetsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
+      yield* requireReader(request, config);
       const items = yield* tags.facetSummary;
       return yield* HttpServerResponse.json({
         items,
@@ -62,7 +62,7 @@ export const listTagsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
+      yield* requireReader(request, config);
       const params = requestUrl(request).searchParams;
       const hiddenRaw = params.get("hidden");
       const result = yield* tags.listTags({
@@ -86,7 +86,7 @@ export const createTagRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireOwnerSession(request, config);
+      yield* requireOwnerWriter(request, config);
       const body = yield* Schema.decodeUnknownEffect(CreateTagRequest)(
         yield* readJsonOrNull(request),
       ).pipe(
@@ -115,7 +115,7 @@ export const getTagRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
+      yield* requireReader(request, config);
       const parts = pathSegments(requestUrl(request));
       const tagId = parts[parts.length - 1] ?? "";
       const tag = yield* tags.getTag(tagId);
@@ -135,7 +135,7 @@ export const updateTagRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireOwnerSession(request, config);
+      yield* requireOwnerWriter(request, config);
       const parts = pathSegments(requestUrl(request));
       const tagId = parts[parts.length - 1] ?? "";
       const body = yield* Schema.decodeUnknownEffect(UpdateTagRequest)(
@@ -166,7 +166,7 @@ export const deleteTagRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireOwnerSession(request, config);
+      yield* requireOwnerWriter(request, config);
       const parts = pathSegments(requestUrl(request));
       const tagId = parts[parts.length - 1] ?? "";
       const removed = yield* tags.deleteTag(tagId);
@@ -186,7 +186,7 @@ export const addAliasRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireOwnerSession(request, config);
+      yield* requireOwnerWriter(request, config);
       const parts = pathSegments(requestUrl(request));
       const tagId = parts[parts.length - 2] ?? "";
       const body = yield* Schema.decodeUnknownEffect(AliasInput)(
@@ -213,7 +213,7 @@ export const removeAliasRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireOwnerSession(request, config);
+      yield* requireOwnerWriter(request, config);
       const parts = pathSegments(requestUrl(request));
       const alias = decodeURIComponent(parts[parts.length - 1] ?? "");
       const tagId = parts[parts.length - 3] ?? "";
@@ -234,7 +234,7 @@ export const replaceParentsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireOwnerSession(request, config);
+      yield* requireOwnerWriter(request, config);
       const parts = pathSegments(requestUrl(request));
       const tagId = parts[parts.length - 2] ?? "";
       const body = yield* Schema.decodeUnknownEffect(ParentsInput)(
@@ -282,8 +282,8 @@ const assertionTargetRoute = (route: {
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
         const config = yield* ServerConfig;
-        if (route.method === "PUT") yield* requireOwnerSession(request, config);
-        else yield* requireUser(request, config);
+        if (route.method === "PUT") yield* requireOwnerWriter(request, config);
+        else yield* requireReader(request, config);
         const parts = pathSegments(requestUrl(request));
         const id = parts[parts.length - 2] ?? "";
         yield* assertTargetExists(route.target, id);
@@ -362,7 +362,7 @@ export const listTagTracksRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
+      const session = yield* requireReader(request, config);
       const parts = pathSegments(requestUrl(request));
       const tagId = parts[parts.length - 2] ?? "";
       const tag = yield* tags.getTag(tagId);
@@ -391,7 +391,7 @@ export const bulkTagRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireOwnerSession(request, config);
+      yield* requireOwnerWriter(request, config);
       const body = yield* Schema.decodeUnknownEffect(BulkTagRequest)(
         yield* readJsonOrNull(request),
       ).pipe(

@@ -7,7 +7,7 @@ import * as videos from "../repositories/videos.ts";
 import { httpError } from "./problem.ts";
 import { limitParam, offsetParam, textParam } from "./params.ts";
 import { respond } from "./respond.ts";
-import { requireUser } from "./guards.ts";
+import { requireReader } from "./access-guards.ts";
 import { fileSize, requestUrl } from "./request.ts";
 
 const videoIdOf = (url: URL): string => {
@@ -22,7 +22,7 @@ const listVideosRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
+      yield* requireReader(request, config);
       const params = requestUrl(request).searchParams;
       const q = textParam(params, "q");
       const limit = yield* limitParam(params);
@@ -40,7 +40,7 @@ const streamVideoRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
+      yield* requireReader(request, config);
       const media = yield* videos.getVideoMedia(videoIdOf(requestUrl(request)));
       if (Option.isNone(media)) {
         return yield* Effect.fail(

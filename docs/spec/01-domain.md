@@ -16,8 +16,8 @@ Ce document est **normatif**. `openapi.yaml`, le schéma SQL et la suite de conf
 | Pagination | `?limit=` (défaut 50, max 200) et `?offset=` (défaut 0). `total` = total filtré. `limit > 200` → 422 `invalid_limit`. |
 | Tri | `?sort=champ` croissant, `?sort=-champ` décroissant. Allowlist par endpoint ; 422 sinon. Défaut stable et documenté. |
 | Erreurs | `application/problem+json` : `{type, title, status, detail, instance, code}`. `code` est stable et testé. |
-| Auth | Cookie `sonar_session` (httpOnly, Secure en prod, SameSite=Lax). Mutations : header `X-Sonar-CSRF` = `csrfToken` renvoyé par `GET /auth/me`. Bootstrap : `POST /auth/setup` et `POST /auth/login` acceptent l'absence du header (aucun token n'existe encore) ; toute autre mutation sans header = 403 `csrf_missing`. |
-| Autorisation | Rôle `owner` (tout) et `member` (bibliothèque en lecture, ses propres favoris/playlists/vues/scrobbles). Un seul `owner`, créé au setup ; les `member` sont créés, modifiés et supprimés par lui (ADR-0017). Les lectures d'administration (export global, jobs, imports, acquisitions, cache) sont réservées à l'`owner`. |
+| Auth | Cookie `sonar_session` (httpOnly, Secure en prod, SameSite=Lax). Mutations : header `X-Sonar-CSRF` = `csrfToken` renvoyé par `GET /auth/me`. Sans ce header : 403 `csrf_missing`, sauf `POST /auth/setup` et `/auth/login`. Un jeton d'API (`Authorization: Bearer`) remplace cookie et CSRF (S32). |
+| Autorisation | Rôle `owner` (tout) et `member` (bibliothèque en lecture, ses propres favoris/playlists/vues/scrobbles). Un seul `owner`, créé au setup, gère les `member` (ADR-0017). Un jeton n'a jamais plus que son compte. Les lectures d'administration (export global, jobs, imports, acquisitions, cache) sont réservées à l'`owner`. |
 | Idempotence | `POST /acquisition/requests` et `POST /library/scan` acceptent `Idempotency-Key` ; même clé + même corps = même réponse pendant 24 h. |
 | Concurrence | `PATCH` accepte `If-Unmodified-Since` optionnel ; conflit = 409 `stale_write`. |
 | Rate limit | 429 `rate_limited` + `Retry-After`. |

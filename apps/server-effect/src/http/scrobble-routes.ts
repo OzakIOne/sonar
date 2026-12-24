@@ -17,6 +17,7 @@ import { limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
 import { requireUser, requireUserSession } from "./guards.ts";
+import { requireReader, requireWriter } from "./access-guards.ts";
 import { readJsonOrNull, requestUrl } from "./request.ts";
 
 const ScrobbleRequest = Schema.Struct({
@@ -38,7 +39,7 @@ export const createScrobbleRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireWriter(request, config);
       const body = yield* Schema.decodeUnknownEffect(ScrobbleRequest)(
         yield* readJsonOrNull(request),
       ).pipe(
@@ -71,7 +72,7 @@ export const listScrobblesRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
+      const session = yield* requireReader(request, config);
       const params = requestUrl(request).searchParams;
       const sort = textParam(params, "sort") ?? "-playedAt";
       if (sort !== "playedAt" && sort !== "-playedAt") {

@@ -51,6 +51,7 @@ describe("initial migration", () => {
       [20, "federation"],
       [21, "scrobble_connections"],
       [22, "musicbrainz_releases"],
+      [23, "api_tokens"],
     ]);
     expect(result.facets.map((facet) => facet.key)).toEqual([
       "bpm",
@@ -116,6 +117,7 @@ describe("initial migration", () => {
       [20, "federation"],
       [21, "scrobble_connections"],
       [22, "musicbrainz_releases"],
+      [23, "api_tokens"],
     ]);
     expect(result.views).toEqual([{ query: "special:downloaded" }]);
     expect(result.playlists).toEqual([{ rule: "-special:downloaded" }]);
@@ -155,6 +157,7 @@ describe("initial migration", () => {
       [20, "federation"],
       [21, "scrobble_connections"],
       [22, "musicbrainz_releases"],
+      [23, "api_tokens"],
     ]);
     expect(result.columns).toEqual(expect.arrayContaining(["loudness_lufs", "loudness_peak_db"]));
   });
@@ -214,6 +217,7 @@ describe("initial migration", () => {
       [20, "federation"],
       [21, "scrobble_connections"],
       [22, "musicbrainz_releases"],
+      [23, "api_tokens"],
     ]);
     expect(result.again).toEqual([]);
     expect(result.after).toEqual(result.before);
@@ -292,6 +296,7 @@ describe("initial migration", () => {
       [20, "federation"],
       [21, "scrobble_connections"],
       [22, "musicbrainz_releases"],
+      [23, "api_tokens"],
     ]);
     expect(result.tables).toEqual(stateTables);
     expect(result.shareColumns).toContain("description");
@@ -354,6 +359,7 @@ describe("initial migration", () => {
       [20, "federation"],
       [21, "scrobble_connections"],
       [22, "musicbrainz_releases"],
+      [23, "api_tokens"],
     ]);
     expect(result.playlists).toEqual([
       { id: "auto", folder_id: null, updated_at: "2026-01-01T00:00:00Z" },
@@ -388,6 +394,9 @@ describe("initial migration", () => {
         const playlistColumns = sql<{
           name: string;
         }>`SELECT name FROM pragma_table_info('playlists')`;
+        const apiTokens = yield* rollbackLatestMigration();
+        const apiTokenTables = yield* sql`
+          SELECT name FROM sqlite_master WHERE name LIKE 'api_tokens%'`;
         const musicbrainzReleases = yield* rollbackLatestMigration();
         const musicbrainzTables = yield* sql<{ name: string }>`
           SELECT name FROM sqlite_master WHERE name LIKE 'musicbrainz_%'`;
@@ -421,6 +430,8 @@ describe("initial migration", () => {
         const reapplied = yield* runMigrations;
         const violations = yield* sql`PRAGMA foreign_key_check`;
         return {
+          apiTokens,
+          apiTokenTables,
           musicbrainzReleases,
           musicbrainzTables,
           scrobbleConnections,
@@ -449,6 +460,8 @@ describe("initial migration", () => {
         };
       }).pipe(Effect.provide(databaseLayer({ filename: ":memory:" }))),
     );
+    expect(result.apiTokens).toBe("23_api_tokens");
+    expect(result.apiTokenTables).toEqual([]);
     expect(result.musicbrainzReleases).toBe("22_musicbrainz_releases");
     expect(result.musicbrainzTables).toEqual([]);
     expect(result.scrobbleConnections).toBe("21_scrobble_connections");
@@ -492,6 +505,7 @@ describe("initial migration", () => {
       [20, "federation"],
       [21, "scrobble_connections"],
       [22, "musicbrainz_releases"],
+      [23, "api_tokens"],
     ]);
     expect(result.restored).toHaveLength(7);
     expect(result.violations).toEqual([]);
@@ -505,6 +519,7 @@ describe("initial migration", () => {
         const at = "2026-01-01T00:00:00Z";
         const searchObjects = sql<{ name: string }>`
           SELECT name FROM sqlite_master WHERE name IN ('albums_fts', 'artists_fts') ORDER BY name`;
+        yield* rollbackLatestMigration();
         yield* rollbackLatestMigration();
         yield* rollbackLatestMigration();
         yield* rollbackLatestMigration();
@@ -541,6 +556,7 @@ describe("initial migration", () => {
       [20, "federation"],
       [21, "scrobble_connections"],
       [22, "musicbrainz_releases"],
+      [23, "api_tokens"],
     ]);
     expect(result.albums).toEqual([{ title: "Renaissance" }]);
     expect(result.renamed).toEqual([{ title: "Renaissance" }]);

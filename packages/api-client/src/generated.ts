@@ -761,6 +761,21 @@ export const ListenbrainzSettingsUpdate = Schema.Struct({ apiUrl: Schema.String,
 export type LyricsSettingsUpdate = __TypedOpenapi.Schemas.LyricsSettingsUpdate;
 export const LyricsSettingsUpdate = Schema.Struct({ online: Schema.Boolean });
 
+export type ApiTokenScope = __TypedOpenapi.Schemas.ApiTokenScope;
+export const ApiTokenScope = Schema.Literals(["read", "write"]);
+
+export type ApiToken = __TypedOpenapi.Schemas.ApiToken;
+export const ApiToken = Schema.Struct({ id: Uuid, name: Schema.String, scope: ApiTokenScope, createdAt: Schema.String, expiresAt: Schema.NullOr(Schema.String), lastUsedAt: Schema.NullOr(Schema.String) });
+
+export type ApiTokenList = __TypedOpenapi.Schemas.ApiTokenList;
+export const ApiTokenList = Schema.Struct({ items: Schema.Array(ApiToken) });
+
+export type ApiTokenCreate = __TypedOpenapi.Schemas.ApiTokenCreate;
+export const ApiTokenCreate = Schema.Struct({ name: Schema.String, scope: ApiTokenScope, expiresInDays: Schema.NullOr(Schema.Int) });
+
+export type ApiTokenCreated = __TypedOpenapi.Schemas.ApiTokenCreated;
+export const ApiTokenCreated = Schema.Struct({ apiToken: ApiToken, token: Schema.String });
+
 export type SubsonicSettings = __TypedOpenapi.Schemas.SubsonicSettings;
 export const SubsonicSettings = Schema.Struct({ configured: Schema.Boolean, username: Schema.String, restPath: Schema.Literal("/rest"), createdAt: Schema.NullOr(Timestamp) });
 

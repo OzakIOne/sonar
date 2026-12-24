@@ -491,6 +491,22 @@ const musicbrainzReleases = Effect.gen(function* () {
     )`;
 });
 
+const apiTokens = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS api_tokens (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      scope TEXT NOT NULL CHECK (scope IN ('read', 'write')),
+      created_at TEXT NOT NULL,
+      expires_at TEXT,
+      last_used_at TEXT
+    )`;
+  yield* sql`CREATE INDEX IF NOT EXISTS api_tokens_user ON api_tokens (user_id)`;
+});
+
 export const migrations = {
   "1_initial_schema": initialSchema,
   "2_lidarr_provider": lidarrProvider,
@@ -513,4 +529,5 @@ export const migrations = {
   "20_federation": federation,
   "21_scrobble_connections": scrobbleConnections,
   "22_musicbrainz_releases": musicbrainzReleases,
+  "23_api_tokens": apiTokens,
 };

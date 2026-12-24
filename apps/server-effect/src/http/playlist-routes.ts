@@ -6,7 +6,7 @@ import { PluginHost } from "../plugins/host.ts";
 import { limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
-import { requireUser, requireUserSession } from "./guards.ts";
+import { requirePostReader, requireReader, requireWriter } from "./access-guards.ts";
 import { pathSegments, readJsonOrNull, requestUrl } from "./request.ts";
 
 const Origin = Schema.Literals(["manual", "pin", "exclusion"]);
@@ -61,7 +61,7 @@ export const listPlaylistsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
+      const session = yield* requireReader(request, config);
       const params = requestUrl(request).searchParams;
       const result = yield* playlists.listPlaylists({
         ownerId: session.user.id,
@@ -81,7 +81,7 @@ export const createPlaylistRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireWriter(request, config);
       const body = yield* Schema.decodeUnknownEffect(CreatePlaylistRequest)(
         yield* readJsonOrNull(request),
       ).pipe(
@@ -121,7 +121,7 @@ export const getPlaylistRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
+      const session = yield* requireReader(request, config);
       const playlist = yield* playlists.getPlaylist(
         session.user.id,
         playlistIdOf(requestUrl(request)),
@@ -139,7 +139,7 @@ export const updatePlaylistRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireWriter(request, config);
       const body = yield* Schema.decodeUnknownEffect(UpdatePlaylistRequest)(
         yield* readJsonOrNull(request),
       ).pipe(
@@ -175,7 +175,7 @@ export const deletePlaylistRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireWriter(request, config);
       const removed = yield* playlists.deletePlaylist(
         session.user.id,
         playlistIdOf(requestUrl(request)),
@@ -193,7 +193,7 @@ export const listItemsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
+      const session = yield* requireReader(request, config);
       const params = requestUrl(request).searchParams;
       const resolved = yield* playlists.getResolved(
         session.user.id,
@@ -238,7 +238,7 @@ export const addItemRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireWriter(request, config);
       const body = yield* Schema.decodeUnknownEffect(ItemInput)(
         yield* readJsonOrNull(request),
       ).pipe(
@@ -266,7 +266,7 @@ export const updateItemRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireWriter(request, config);
       const body = yield* Schema.decodeUnknownEffect(UpdateItemRequest)(
         yield* readJsonOrNull(request),
       ).pipe(
@@ -294,7 +294,7 @@ export const removeItemRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireWriter(request, config);
       const removed = yield* playlists.removePlaylistItem({
         ownerId: session.user.id,
         playlistId: playlistIdOf(requestUrl(request)),
@@ -316,7 +316,7 @@ export const resolvePlaylistRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requirePostReader(request, config);
       const resolved = yield* playlists.resolvePlaylist(
         session.user.id,
         playlistIdOf(requestUrl(request)),
@@ -344,7 +344,7 @@ export const freezePlaylistRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireWriter(request, config);
       const frozen = yield* playlists.freezePlaylist(
         session.user.id,
         playlistIdOf(requestUrl(request)),

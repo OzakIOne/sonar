@@ -5,7 +5,7 @@ import { runQuery } from "../library/query.ts";
 import * as views from "../repositories/views.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
-import { requireUser, requireUserSession } from "./guards.ts";
+import { requirePostReader, requireReader, requireWriter } from "./access-guards.ts";
 import { pathSegments, readJsonOrNull, requestUrl } from "./request.ts";
 
 const QueryRequest = Schema.Struct({
@@ -31,7 +31,7 @@ export const queryRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requirePostReader(request, config);
       const body = yield* Schema.decodeUnknownEffect(QueryRequest)(
         yield* readJsonOrNull(request),
       ).pipe(
@@ -59,7 +59,7 @@ export const listViewsRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
+      const session = yield* requireReader(request, config);
       const items = yield* views.listViews(session.user.id);
       return yield* HttpServerResponse.json({
         items,
@@ -78,7 +78,7 @@ export const createViewRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireWriter(request, config);
       const body = yield* Schema.decodeUnknownEffect(CreateViewRequest)(
         yield* readJsonOrNull(request),
       ).pipe(
@@ -109,7 +109,7 @@ export const updateViewRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireWriter(request, config);
       const parts = pathSegments(requestUrl(request));
       const viewId = parts[parts.length - 1] ?? "";
       const body = yield* Schema.decodeUnknownEffect(UpdateViewRequest)(
@@ -143,7 +143,7 @@ export const deleteViewRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireWriter(request, config);
       const parts = pathSegments(requestUrl(request));
       const viewId = parts[parts.length - 1] ?? "";
       const removed = yield* views.deleteView(session.user.id, viewId);

@@ -5,7 +5,7 @@ import * as folders from "../repositories/playlist-folders.ts";
 import { limitParam, offsetParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
-import { requireUser, requireUserSession } from "./guards.ts";
+import { requireReader, requireWriter } from "./access-guards.ts";
 import { requestUrl } from "./request.ts";
 
 const FolderName = Schema.Trim.check(Schema.isBetweenLength(1, 200));
@@ -43,14 +43,14 @@ const readBody = <S extends Schema.Decoder<unknown, never>>(
 const sessionUser = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const config = yield* ServerConfig;
-  const session = yield* requireUser(request, config);
+  const session = yield* requireReader(request, config);
   return { request, userId: session.user.id };
 });
 
 const mutatingUser = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const config = yield* ServerConfig;
-  const session = yield* requireUserSession(request, config);
+  const session = yield* requireWriter(request, config);
   return { request, userId: session.user.id };
 });
 

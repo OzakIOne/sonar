@@ -2,7 +2,7 @@ import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig } from "../auth/server-config.ts";
 import { changeAnnotation, readAnnotation } from "../repositories/annotations.ts";
-import { requireUser, requireUserSession } from "./guards.ts";
+import { requireReader, requireWriter } from "./access-guards.ts";
 import { httpError } from "./problem.ts";
 import { readJsonOrNull } from "./request.ts";
 import { respond } from "./respond.ts";
@@ -32,7 +32,7 @@ const readAnnotationRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUser(request, config);
+      const session = yield* requireReader(request, config);
       const path = yield* annotationPath;
       const annotation = yield* readAnnotation({ userId: session.user.id, ...path });
       if (annotation === null) return yield* Effect.fail(unknownItem);
@@ -48,7 +48,7 @@ const changeAnnotationRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      const session = yield* requireUserSession(request, config);
+      const session = yield* requireWriter(request, config);
       const path = yield* annotationPath;
       const change = yield* Schema.decodeUnknownEffect(AnnotationChange, {
         onExcessProperty: "error",

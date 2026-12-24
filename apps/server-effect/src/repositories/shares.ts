@@ -3,6 +3,7 @@ import { Effect, Option } from "effect";
 import { SqlClient } from "effect/sql";
 import { uuidv7 } from "../ids.ts";
 import { resolvePlaylist } from "./playlists.ts";
+import { escapeHtml } from "../http/escape-html.ts";
 
 export type ShareTargetType = "track" | "album" | "playlist";
 
@@ -336,14 +337,6 @@ export const resolvePublicShare = (token: string) =>
     };
     return result;
   }).pipe(Effect.withSpan("shares.resolvePublic"));
-
-const escapeHtml = (value: string): string =>
-  value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
 
 const formatDuration = (durationMs: number): string => {
   const totalSeconds = Math.max(0, Math.round(durationMs / 1000));

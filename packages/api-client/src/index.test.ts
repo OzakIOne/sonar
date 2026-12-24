@@ -290,3 +290,57 @@ test("refuses a list answered without its page", async () => {
 
   await expect(client.library.tracks()).rejects.toMatchObject({ code: "invalid_response" });
 });
+
+test("sends a personal token instead of cookies and CSRF", async () => {
+  const requests: RequestInit[] = [];
+  const client = createClient({
+    baseUrl: "http://server",
+    token: "sonar_pat_secret",
+    credentials: "include",
+    fetch: async (_input, init) => {
+      requests.push(init ?? {});
+      return init?.method === "POST"
+        ? json({ user: validUser, csrfToken: "csrf-1" })
+        : new Response(null, { status: 204 });
+    },
+  });
+
+  await client.auth.login({ username: "owner", password: "pw" });
+  await client.library.setFavorite({ trackId: "track-1", favorite: true });
+
+  expect(requests.map((init) => init.credentials)).toEqual(["omit", "omit"]);
+  const headers = new Headers(requests[1]?.headers);
+  expect(headers.get("authorization")).toBe("Bearer sonar_pat_secret");
+  expect(headers.has("x-sonar-csrf")).toBe(false);
+});
+
+test("creates, lists and revokes personal tokens", async () => {
+  const apiToken = {
+    id: "token/1",
+    name: "script",
+    scope: "read" as const,
+    createdAt: "2026-01-01T00:00:00Z",
+    expiresAt: null,
+    lastUsedAt: null,
+  };
+  const fake = fakeFetch((captured) => {
+    if (captured.method === "POST") return json({ apiToken, token: "sonar_pat_secret" }, 201);
+    if (captured.method === "DELETE") return new Response(null, { status: 204 });
+    return json({ items: [apiToken] });
+  });
+  const client = createClient({ baseUrl: "http://server", fetch: fake.fetch });
+
+  const created = await client.apiTokens.create({
+    name: "script",
+    scope: "read",
+    expiresInDays: null,
+  });
+  expect(created.token).toBe("sonar_pat_secret");
+  expect((await client.apiTokens.list()).items).toEqual([apiToken]);
+  await client.apiTokens.revoke(apiToken.id);
+  expect(fake.calls.map((call) => `${call.method} ${call.url}`)).toEqual([
+    "POST http://server/api/v1/settings/api-tokens",
+    "GET http://server/api/v1/settings/api-tokens",
+    "DELETE http://server/api/v1/settings/api-tokens/token%2F1",
+  ]);
+});

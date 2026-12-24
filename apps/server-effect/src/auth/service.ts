@@ -5,6 +5,7 @@ import { nowIso, uuidv7 } from "../ids.ts";
 import * as sessions from "../repositories/sessions.ts";
 import { disconnectOtherPlaybackSessions, disconnectPlaybackSession } from "../playback/hub.ts";
 import { deleteOtherSessionPlaybackPlayers } from "../repositories/playback-handoff.ts";
+import { deleteUserApiTokens } from "../repositories/api-tokens.ts";
 import { deleteSubsonicCredential } from "../repositories/subsonic-credentials.ts";
 import * as users from "../repositories/users.ts";
 import { UNKNOWN_USER_HASH, hashPassword, verifyPassword } from "./password.ts";
@@ -334,6 +335,7 @@ export const changeProfile = Effect.fn("Auth.changeProfile")(function* (input: {
         yield* deleteOtherSessionPlaybackPlayers({ userId, keepSessionId });
         yield* sessions.deleteOtherUserSessions({ userId, keepSessionId });
         yield* deleteSubsonicCredential(userId);
+        yield* deleteUserApiTokens(userId);
       }
     }),
   );

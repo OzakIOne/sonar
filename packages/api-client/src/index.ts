@@ -86,6 +86,7 @@ export interface ClientOptions {
   readonly fetch?: FetchLike;
   readonly credentials?: "omit" | "same-origin" | "include";
   readonly csrfCookieName?: string;
+  readonly token?: string | undefined;
 }
 
 type DeepReadonly<Value> =
@@ -163,7 +164,9 @@ const segment = (value: string): string => encodeURIComponent(value);
 export const createClient = (options: ClientOptions) => {
   const baseUrl = options.baseUrl.replace(/\/+$/, "");
   const fetchImpl: FetchLike = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
-  const credentials = options.credentials ?? "include";
+  const authorization: Readonly<Record<string, string>> =
+    options.token === undefined ? {} : { authorization: `Bearer ${options.token}` };
+  const credentials = options.token === undefined ? (options.credentials ?? "include") : "omit";
   const csrfCookie = options.csrfCookieName ?? "sonar_csrf";
   let csrfToken: string | undefined;
 
@@ -180,9 +183,9 @@ export const createClient = (options: ClientOptions) => {
     readonly headers?: Readonly<Record<string, string>> | undefined;
     readonly signal?: AbortSignal | undefined;
   }): Promise<Response> => {
-    const headers: Record<string, string> = { ...input.headers };
+    const headers: Record<string, string> = { ...input.headers, ...authorization };
     if (input.body !== undefined) headers["content-type"] = "application/json";
-    if (input.method !== "GET" && input.method !== "HEAD") {
+    if (options.token === undefined && input.method !== "GET" && input.method !== "HEAD") {
       const token = csrfToken ?? readCookie(csrfCookie);
       if (token !== undefined) headers["x-sonar-csrf"] = token;
     }
@@ -430,6 +433,7 @@ export const createClient = (options: ClientOptions) => {
           method: "GET",
           credentials,
           headers: {
+            ...authorization,
             accept: "text/event-stream",
             "x-sonar-playback-player": proof,
           },
@@ -861,6 +865,25 @@ export const createClient = (options: ClientOptions) => {
       }),
   };
 
+  const apiTokens = {
+    list: () =>
+      requestJson(ApiSchemas.ApiTokenList, {
+        method: "GET",
+        path: "/api/v1/settings/api-tokens",
+      }),
+    create: (body: BodyOf<"post", "/api/v1/settings/api-tokens">) =>
+      requestJson(ApiSchemas.ApiTokenCreated, {
+        method: "POST",
+        path: "/api/v1/settings/api-tokens",
+        body,
+      }),
+    revoke: (tokenId: string) =>
+      requestVoid({
+        method: "DELETE",
+        path: `/api/v1/settings/api-tokens/${segment(tokenId)}`,
+      }),
+  };
+
   const discovery = {
     search: (query: QueryOf<"/api/v1/discover/search">) =>
       requestJson(ApiSchemas.DiscoverResultList, {
@@ -956,6 +979,7 @@ export const createClient = (options: ClientOptions) => {
   };
 
   const urls = {
+    apiDocs: () => `${baseUrl}/api/docs`,
     stream: (trackId: string, query?: QueryOf<"/api/v1/stream/{trackId}">) =>
       `${baseUrl}/api/v1/stream/${segment(trackId)}${queryString(query)}`,
     download: (trackId: string) => `${baseUrl}/api/v1/download/${segment(trackId)}`,
@@ -1078,6 +1102,7 @@ export const createClient = (options: ClientOptions) => {
     appearance,
     subsonic,
     integrations,
+    apiTokens,
     discovery,
     mixes,
     recommendations,

@@ -2,6 +2,12 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 
 export const createSessionToken = (): string => randomBytes(32).toString("base64url");
 
+const API_TOKEN_PREFIX = "sonar_pat_";
+
+export const createApiToken = (): string => `${API_TOKEN_PREFIX}${createSessionToken()}`;
+
+export const isApiToken = (token: string): boolean => token.startsWith(API_TOKEN_PREFIX);
+
 export const hashToken = (token: string): string =>
   createHash("sha256").update(token).digest("hex");
 

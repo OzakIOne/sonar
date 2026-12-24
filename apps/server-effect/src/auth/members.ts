@@ -5,6 +5,7 @@ import { nowIso, uuidv7 } from "../ids.ts";
 import { disconnectPlaybackUser } from "../playback/hub.ts";
 import { deleteUserPlaybackPlayers } from "../repositories/playback-handoff.ts";
 import * as sessions from "../repositories/sessions.ts";
+import { deleteUserApiTokens } from "../repositories/api-tokens.ts";
 import { deleteSubsonicCredential } from "../repositories/subsonic-credentials.ts";
 import * as users from "../repositories/users.ts";
 import { hashPassword } from "./password.ts";
@@ -102,6 +103,7 @@ export const updateMember = Effect.fn("Members.update")(function* (input: {
         yield* deleteUserPlaybackPlayers(input.userId);
         yield* sessions.deleteUserSessions(input.userId);
         yield* deleteSubsonicCredential(input.userId);
+        yield* deleteUserApiTokens(input.userId);
       }
     }),
   );

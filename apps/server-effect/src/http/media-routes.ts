@@ -14,7 +14,7 @@ import * as federationMedia from "../repositories/federation-media.ts";
 import * as media from "../repositories/media.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
-import { requireUser } from "./guards.ts";
+import { requireReader } from "./access-guards.ts";
 import { fileSize, requestUrl } from "./request.ts";
 
 const OptionIsNone = Option.isNone;
@@ -139,7 +139,7 @@ const streamRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
+      yield* requireReader(request, config);
       const track = yield* media.getTrackMedia(trackIdOf(requestUrl(request)));
       if (OptionIsNone(track)) {
         return yield* Effect.fail(
@@ -175,7 +175,7 @@ const downloadRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
+      yield* requireReader(request, config);
       const url = requestUrl(request);
       const trackId = trackIdOf(url);
       const track = yield* media.getTrackMedia(trackId);
@@ -222,7 +222,7 @@ const coverRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireUser(request, config);
+      yield* requireReader(request, config);
       const parts = requestUrl(request).pathname.split("/");
       const kind = parts[parts.length - 2] ?? "";
       const coverId = parts[parts.length - 1] ?? "";

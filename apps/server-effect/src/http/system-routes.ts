@@ -6,6 +6,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { parse } from "yaml";
 import { ServerConfig } from "../auth/server-config.ts";
 import { checkHealth } from "../repositories/library.ts";
+import { renderApiDocs } from "./api-docs-page.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
 import { requestUrl } from "./request.ts";
@@ -150,24 +151,37 @@ export const versionRoute = HttpRouter.add(
   ),
 );
 
-export const openapiRoute = Layer.unwrap(
+export const contractRoutes = Layer.unwrap(
   Effect.gen(function* () {
     const contractCache = yield* Cache.makeWith(readContractUncached, {
       capacity: 4,
       timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.infinity : Duration.zero),
     });
-    return HttpRouter.add(
-      "GET",
-      "/openapi.json",
-      respond(
-        Effect.gen(function* () {
-          const config = yield* ServerConfig;
-          const contract = yield* Cache.get(
-            contractCache,
-            yield* findContractPath(config.contractPath),
-          );
-          return yield* HttpServerResponse.json(contract);
-        }),
+    const contract = Effect.gen(function* () {
+      const config = yield* ServerConfig;
+      return yield* Cache.get(contractCache, yield* findContractPath(config.contractPath));
+    });
+    return Layer.merge(
+      HttpRouter.add(
+        "GET",
+        "/openapi.json",
+        respond(Effect.flatMap(contract, (document) => HttpServerResponse.json(document))),
+      ),
+      HttpRouter.add(
+        "GET",
+        "/api/docs",
+        respond(
+          Effect.map(Effect.flatMap(contract, renderApiDocs), (page) =>
+            HttpServerResponse.text(page, {
+              contentType: "text/html; charset=utf-8",
+              headers: {
+                "content-security-policy":
+                  "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+                "x-content-type-options": "nosniff",
+              },
+            }),
+          ),
+        ),
       ),
     );
   }),
@@ -201,5 +215,5 @@ const prototypeRoute = HttpRouter.add(
 
 export const systemRoutes = Layer.merge(
   healthRoute,
-  Layer.merge(versionRoute, Layer.merge(openapiRoute, prototypeRoute)),
+  Layer.merge(versionRoute, Layer.merge(contractRoutes, prototypeRoute)),
 );

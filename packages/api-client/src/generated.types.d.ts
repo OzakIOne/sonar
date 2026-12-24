@@ -829,7 +829,7 @@ export type AuthStatus = {
   user?: (User | null);
 }
 /**
- * Current session payload. `csrfToken` is required on every mutation via `X-Sonar-CSRF`.
+ * Current session payload. `csrfToken` is required via `X-Sonar-CSRF` on every mutation made with the session cookie.
  */
 export type Me = { user: User, csrfToken: string }
 export type LoginRequest = { username: string, password: string }
@@ -1281,6 +1281,40 @@ export type DiscogsDiscoverResponse = { items: Array<DiscogsDiscoverItem> }
 export type ListenbrainzSettingsUpdate = { apiUrl: string, labsUrl: string, recommendationsEnabled: boolean }
 export type LyricsSettingsUpdate = { online: boolean }
 /**
+ * `write` includes `read`.
+ */
+export type ApiTokenScope = ("read" | "write")
+export type ApiToken = {
+  id: Uuid;
+  name: string;
+  scope: ApiTokenScope;
+  createdAt: string;
+  /**
+   * Null when the token never expires.
+   */
+  expiresAt: (string | null);
+  /**
+   * Precise to the minute.
+   */
+  lastUsedAt: (string | null);
+}
+export type ApiTokenList = { items: Array<ApiToken> }
+export type ApiTokenCreate = {
+  name: string;
+  scope: ApiTokenScope;
+  /**
+   * Null for a token that never expires.
+   */
+  expiresInDays: (number | null);
+}
+export type ApiTokenCreated = {
+  apiToken: ApiToken;
+  /**
+   * Shown once.
+   */
+  token: string;
+}
+/**
  * Subsonic password status of the current account. Never contains the password.
  */
 export type SubsonicSettings = {
@@ -1405,7 +1439,7 @@ export type post_Logout = {
 },
     }
 /**
- * The returned `csrfToken` must be sent as `X-Sonar-CSRF` on every mutation.
+ * The returned `csrfToken` must be sent as `X-Sonar-CSRF` on every mutation made with the session cookie.
  */
 export type get_GetMe = {
       method: "GET",
@@ -2053,7 +2087,7 @@ export type put_FollowArtist = {
       parameters: {
             
         path:  { artistId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -2078,7 +2112,7 @@ export type delete_UnfollowArtist = {
       parameters: {
             
         path:  { artistId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -2266,7 +2300,7 @@ export type patch_ChangeAnnotation = {
       parameters: {
             
         path:  { targetType: Schemas.AnnotationTargetType_schemas, targetId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.AnnotationChange,
           }
@@ -2292,7 +2326,7 @@ export type put_AddTrackFavorite = {
       parameters: {
             
         path:  { trackId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -2315,7 +2349,7 @@ export type delete_RemoveTrackFavorite = {
       parameters: {
             
         path:  { trackId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -2562,7 +2596,7 @@ export type post_CreateTag = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.CreateTagRequest,
           }
@@ -2573,6 +2607,27 @@ export type post_CreateTag = {
 409: Schemas.Problem,
 413: Schemas.Problem,
 422: Schemas.Problem,
+429: Schemas.Problem,
+500: Schemas.Problem,
+},
+      responseHeaders: {429: { "Retry-After": number },
+},
+    }
+export type get_GetTag = {
+      method: "GET",
+      path: "/api/v1/tags/{tagId}",
+      requestFormat: "json",
+      responseFormat: "json",
+      parameters: {
+            
+        path:  { tagId: Schemas.Uuid },
+        
+        
+        
+          }
+      responses: {200: Schemas.Tag,
+401: Schemas.Problem,
+404: Schemas.Problem,
 429: Schemas.Problem,
 500: Schemas.Problem,
 },
@@ -2590,7 +2645,7 @@ export type patch_UpdateTag = {
       parameters: {
             
         path:  { tagId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string, "If-Unmodified-Since"?: string },
+        header?:  Partial<{ "X-Sonar-CSRF": string, "If-Unmodified-Since": string }>,
         
         body:  Schemas.UpdateTagRequest,
           }
@@ -2619,7 +2674,7 @@ export type delete_DeleteTag = {
       parameters: {
             
         path:  { tagId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -2644,7 +2699,7 @@ export type post_AddTagAlias = {
       parameters: {
             
         path:  { tagId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.AliasInput,
           }
@@ -2670,7 +2725,7 @@ export type delete_RemoveTagAlias = {
       parameters: {
             
         path:  { tagId: Schemas.Uuid, alias: string },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -2695,7 +2750,7 @@ export type put_ReplaceTagParents = {
       parameters: {
             
         path:  { tagId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.ParentsInput,
           }
@@ -2770,7 +2825,7 @@ export type put_ReplaceTrackTags = {
       parameters: {
             
         path:  { trackId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.TagWriteRequest,
           }
@@ -2822,7 +2877,7 @@ export type put_ReplaceAlbumTags = {
       parameters: {
             
         path:  { albumId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.TagWriteRequest,
           }
@@ -2871,7 +2926,7 @@ export type put_ReplaceArtistTags = {
       parameters: {
             
         path:  { artistId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.TagWriteRequest,
           }
@@ -2899,7 +2954,7 @@ export type post_BulkTag = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.BulkTagRequest,
           }
@@ -2951,7 +3006,7 @@ export type post_CreatePlaylist = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.CreatePlaylistRequest,
           }
@@ -3003,7 +3058,7 @@ export type patch_UpdatePlaylist = {
       parameters: {
             
         path:  { playlistId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string, "If-Unmodified-Since"?: string },
+        header?:  Partial<{ "X-Sonar-CSRF": string, "If-Unmodified-Since": string }>,
         
         body:  Schemas.UpdatePlaylistRequest,
           }
@@ -3029,7 +3084,7 @@ export type delete_DeletePlaylist = {
       parameters: {
             
         path:  { playlistId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -3079,7 +3134,7 @@ export type post_AddPlaylistItem = {
       parameters: {
             
         path:  { playlistId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.PlaylistItemInput,
           }
@@ -3108,7 +3163,7 @@ export type patch_UpdatePlaylistItem = {
       parameters: {
             
         path:  { playlistId: Schemas.Uuid, trackId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string, "If-Unmodified-Since"?: string },
+        header?:  Partial<{ "X-Sonar-CSRF": string, "If-Unmodified-Since": string }>,
         
         body:  Schemas.UpdatePlaylistItemRequest,
           }
@@ -3134,7 +3189,7 @@ export type delete_RemovePlaylistItem = {
       parameters: {
             
         path:  { playlistId: Schemas.Uuid, trackId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -3159,7 +3214,7 @@ export type post_ResolvePlaylist = {
       parameters: {
             
         path:  { playlistId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -3185,7 +3240,7 @@ export type post_FreezePlaylist = {
       parameters: {
             
         path:  { playlistId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -3235,7 +3290,7 @@ export type post_CreatePlaylistFolder = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.CreatePlaylistFolderRequest,
           }
@@ -3283,7 +3338,7 @@ export type patch_UpdatePlaylistFolder = {
       parameters: {
             
         path:  { folderId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.UpdatePlaylistFolderRequest,
           }
@@ -3311,7 +3366,7 @@ export type delete_DeletePlaylistFolder = {
       parameters: {
             
         path:  { folderId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -3357,7 +3412,7 @@ export type post_CreateView = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.CreateViewRequest,
           }
@@ -3384,7 +3439,7 @@ export type patch_UpdateView = {
       parameters: {
             
         path:  { viewId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string, "If-Unmodified-Since"?: string },
+        header?:  Partial<{ "X-Sonar-CSRF": string, "If-Unmodified-Since": string }>,
         
         body:  Schemas.UpdateViewRequest,
           }
@@ -3410,7 +3465,7 @@ export type delete_DeleteView = {
       parameters: {
             
         path:  { viewId: Schemas.Uuid },
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -3425,7 +3480,7 @@ export type delete_DeleteView = {
 },
     }
 /**
- * Validates and executes the textual DSL from domain §4. Invalid syntax answers 422 `invalid_query` with `position`. The request `limit` and `offset` override the DSL `limit:` directive; sorting comes from the DSL `sort:` directive. This POST is read-only but still requires the CSRF header.
+ * Validates and executes the textual DSL from domain §4. Invalid syntax answers 422 `invalid_query` with `position`. The request `limit` and `offset` override the DSL `limit:` directive; sorting comes from the DSL `sort:` directive. This POST is read-only but still requires the CSRF header with a session cookie.
  */
 export type post_RunQuery = {
       method: "POST",
@@ -3435,7 +3490,7 @@ export type post_RunQuery = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.QueryRequest,
           }
@@ -4154,7 +4209,7 @@ export type post_CreateScrobble = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.ScrobbleRequest,
           }
@@ -4856,6 +4911,75 @@ export type delete_ClearLyricsSettings = {
 },
     }
 /**
+ * Session only. Never returns a token value.
+ */
+export type get_ListApiTokens = {
+      method: "GET",
+      path: "/api/v1/settings/api-tokens",
+      requestFormat: "json",
+      responseFormat: "json",
+      parameters: never,
+      responses: {200: Schemas.ApiTokenList,
+401: Schemas.Problem,
+429: Schemas.Problem,
+500: Schemas.Problem,
+},
+      responseHeaders: {429: { "Retry-After": number },
+},
+    }
+/**
+ * Session only. Returns the token once; only its hash is stored. An account keeps at most 50 tokens (409 `api_token_limit`). Changing or resetting the account password revokes all of them.
+ */
+export type post_CreateApiToken = {
+      method: "POST",
+      path: "/api/v1/settings/api-tokens",
+      requestFormat: "json",
+      responseFormat: "json",
+      parameters: {
+            
+        
+        header:  { "X-Sonar-CSRF": string },
+        
+        body:  Schemas.ApiTokenCreate,
+          }
+      responses: {201: Schemas.ApiTokenCreated,
+400: Schemas.Problem,
+401: Schemas.Problem,
+403: Schemas.Problem,
+409: Schemas.Problem,
+422: Schemas.Problem,
+429: Schemas.Problem,
+500: Schemas.Problem,
+},
+      responseHeaders: {429: { "Retry-After": number },
+},
+    }
+/**
+ * Session only. 404 `api_token_not_found` for an unknown token or one of another account.
+ */
+export type delete_RevokeApiToken = {
+      method: "DELETE",
+      path: "/api/v1/settings/api-tokens/{tokenId}",
+      requestFormat: "json",
+      responseFormat: "json",
+      parameters: {
+            
+        path:  { tokenId: Schemas.Uuid },
+        header:  { "X-Sonar-CSRF": string },
+        
+        
+          }
+      responses: {204: unknown,
+401: Schemas.Problem,
+403: Schemas.Problem,
+404: Schemas.Problem,
+429: Schemas.Problem,
+500: Schemas.Problem,
+},
+      responseHeaders: {429: { "Retry-After": number },
+},
+    }
+/**
  * Plugins are trusted local modules loaded by the server from `SONAR_PLUGINS_DIR`. The list is safe to display: it never contains code.
  */
 export type get_ListPlugins = {
@@ -5472,6 +5596,7 @@ export type get_GetOpenapiDocument = {
 "/api/v1/search/remote": Endpoints.get_SearchRemote,
 "/api/v1/facets": Endpoints.get_ListFacets,
 "/api/v1/tags": Endpoints.get_ListTags,
+"/api/v1/tags/{tagId}": Endpoints.get_GetTag,
 "/api/v1/tags/{tagId}/tracks": Endpoints.get_ListTagTracks,
 "/api/v1/tracks/{trackId}/tags": Endpoints.get_GetTrackTags,
 "/api/v1/albums/{albumId}/tags": Endpoints.get_GetAlbumTags,
@@ -5503,6 +5628,7 @@ export type get_GetOpenapiDocument = {
 "/api/v1/settings/appearance": Endpoints.get_GetAppearanceSettings,
 "/api/v1/settings/subsonic": Endpoints.get_GetSubsonicSettings,
 "/api/v1/settings/integrations": Endpoints.get_GetIntegrationsStatus,
+"/api/v1/settings/api-tokens": Endpoints.get_ListApiTokens,
 "/api/v1/plugins": Endpoints.get_ListPlugins,
 "/api/v1/imports": Endpoints.get_ListImports,
 "/api/v1/imports/{importId}": Endpoints.get_GetImport,
@@ -5549,6 +5675,7 @@ post: {
 "/api/v1/settings/scrobbling/retry": Endpoints.post_RetryPendingScrobbles,
 "/api/v1/lastfm/auth/start": Endpoints.post_StartLastfmAuth,
 "/api/v1/lastfm/auth/finish": Endpoints.post_FinishLastfmAuth,
+"/api/v1/settings/api-tokens": Endpoints.post_CreateApiToken,
 "/api/v1/plugins/{pluginId}/actions/{action}": Endpoints.post_RunPluginAction,
 "/api/v1/imports/ytmusic": Endpoints.post_ImportYtmusic,
 "/api/v1/rooms": Endpoints.post_CreateRoom,
@@ -5589,6 +5716,7 @@ delete: {
 "/api/v1/settings/integrations/search": Endpoints.delete_ClearSearchSettings,
 "/api/v1/settings/integrations/listenbrainz": Endpoints.delete_ClearListenbrainzSettings,
 "/api/v1/settings/integrations/lyrics": Endpoints.delete_ClearLyricsSettings,
+"/api/v1/settings/api-tokens/{tokenId}": Endpoints.delete_RevokeApiToken,
 "/api/v1/rooms/{roomId}": Endpoints.delete_CloseRoom,
 "/api/v1/room-invitations/{invitationId}": Endpoints.delete_RevokeRoomInvitation,
 "/api/v1/taste-blends/{blendId}": Endpoints.delete_RevokeTasteBlend

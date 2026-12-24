@@ -1647,6 +1647,59 @@ await runSocialChecks({
   check,
 });
 
+await check("api tokens: create, read, scope, session-only routes and revoke", async () => {
+  const created = await call({
+    method: "POST",
+    path: "/api/v1/settings/api-tokens",
+    body: { name: "Conformance", scope: "read", expiresInDays: 1 },
+    mutate: true,
+  });
+  assert(created.status === 201, `token creation answered ${created.status}`);
+  expectSchema({ operationId: "createApiToken", status: 201, body: created.json });
+  const token = asString(asRecord(created.json)["token"]);
+  const tokenId = asString(asRecord(asRecord(created.json)["apiToken"])["id"]);
+
+  const listed = await call({ method: "GET", path: "/api/v1/settings/api-tokens" });
+  expectSchema({ operationId: "listApiTokens", status: 200, body: listed.json });
+  assert(!listed.text.includes(token), "the token list echoed a token");
+
+  const withToken = (path: string, init: RequestInit = {}) =>
+    fetch(`${baseUrl}${path}`, {
+      ...init,
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    });
+  const read = await withToken("/api/v1/tracks?limit=1");
+  assert(read.status === 200, `read with a token answered ${read.status}`);
+  expectSchema({ operationId: "listTracks", status: 200, body: parseJsonText(await read.text()) });
+
+  const write = await withToken("/api/v1/playlists", {
+    method: "POST",
+    body: JSON.stringify({ name: "Refused", mode: "manual" }),
+  });
+  assert(write.status === 403, `write with a read token answered ${write.status}`);
+  assert(
+    asRecord(parseJsonText(await write.text()))["code"] === "insufficient_scope",
+    "write with a read token is not insufficient_scope",
+  );
+  const users = await withToken("/api/v1/users");
+  assert(users.status === 401, `a session-only route answered ${users.status} to a token`);
+
+  const revoked = await call({
+    method: "DELETE",
+    path: `/api/v1/settings/api-tokens/${tokenId}`,
+    mutate: true,
+  });
+  assert(revoked.status === 204, `token revocation answered ${revoked.status}`);
+  const refused = await withToken("/api/v1/tracks?limit=1");
+  assert(refused.status === 401, `a revoked token answered ${refused.status}`);
+});
+
+await check("api docs: readable contract page", async () => {
+  const page = await fetch(`${baseUrl}/api/docs`);
+  assert(page.status === 200, `api docs answered ${page.status}`);
+  assert((await page.text()).includes("/api/v1/tracks"), "api docs do not list the tracks");
+});
+
 await check("subsonic: password, authentication modes, browse and stream", async () => {
   const empty = await call({ method: "GET", path: "/api/v1/settings/subsonic" });
   assert(empty.status === 200, `subsonic settings answered ${empty.status}`);

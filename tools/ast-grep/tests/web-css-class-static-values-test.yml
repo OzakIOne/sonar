@@ -1,0 +1,9 @@
+id: web-css-class-static-values
+valid:
+  - |
+    const bar = css.class({ animation: { motionSafe: "countdown var(--duration) linear" } });
+  - |
+    const label = `${name} ${count}`;
+invalid:
+  - |
+    const bar = css.class({ animation: { motionSafe: `countdown ${durationMs}ms linear` } });

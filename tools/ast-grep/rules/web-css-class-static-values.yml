@@ -1,0 +1,11 @@
+id: web-css-class-static-values
+language: TypeScript
+message: css.class values must be static so yumcss extracts them at build; pass a runtime value through a CSS variable set in `style`.
+severity: error
+files:
+  - apps/web/src/**
+rule:
+  kind: template_substitution
+  inside:
+    stopBy: end
+    pattern: css.class($$$)

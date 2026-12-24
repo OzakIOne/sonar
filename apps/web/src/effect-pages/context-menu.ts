@@ -77,7 +77,6 @@ const styles = {
   }),
   popup: css.class({
     position: "fixed",
-    width: `${MENU_WIDTH}px`,
     maxWidth: "calc(100vw - 16px)",
     maxHeight: "calc(100dvh - 16px)",
     overflowY: "auto",
@@ -388,7 +387,11 @@ export const ContextMenu = component(() =>
                 class: `menu-popup context-menu-popup ${styles.popup}`,
                 role: "menu",
                 "aria-label": t("track.menu.contextMenu"),
-                style: () => ({ left: `${pos().left}px`, top: `${pos().top}px` }),
+                style: () => ({
+                  left: `${pos().left}px`,
+                  top: `${pos().top}px`,
+                  width: `${MENU_WIDTH}px`,
+                }),
                 ref: (element) => {
                   popupElement = element;
                   const active = element.ownerDocument.activeElement;

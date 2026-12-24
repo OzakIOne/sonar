@@ -43,6 +43,7 @@ nouveaux commits. Messages : `type(scope): impératif`, sans emoji ni point fina
 | Règle | Vérifié par |
 | --- | --- |
 | Pas de `as`, `!`, `any` ; SQL au repository, gardes HTTP et actions de plugin partagées ; Effect natif | `pnpm lint`, `tools/oxlint/`, `tools/ast-grep/` |
+| Valeurs de `css.class` statiques, extraites au build | `tools/ast-grep/` |
 | Fichiers kebab-case, client sans import serveur, texte visible par l'i18n | `scripts/code-conventions.test.ts` |
 | Contrat OpenAPI = fichier gelé ; liens de docs ; tickets ; Dockerfiles | `scripts/check-contract.rb`, `scripts/{docs-links,tickets,dockerfiles}.test.ts` |
 | Variables et scripts cités dans les docs | `scripts/docs-claims.test.ts` |

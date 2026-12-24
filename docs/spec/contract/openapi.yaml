@@ -1092,7 +1092,7 @@ paths:
             default: 20
       responses:
         "200":
-          description: Ranked list of similar tracks (excluding the seed track).
+          description: Ranked list of similar tracks, without the seed track, missing tracks and those the account rated 1 or 2.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/TrackList" }
@@ -2698,6 +2698,7 @@ paths:
       description: >
         Uses only the current authenticated account's listening signal and the local library.
         The week starts Monday at 00:00:00 UTC. No pagination or account parameter.
+        Tracks the account rated 1 or 2 are left out; those rated 4 or 5 weigh twice.
         Identical inputs produce the same order within the week. Library or tag edits and
         backdated plays may update the result. No play, playlist or favorite is written.
       security:
@@ -2726,6 +2727,7 @@ paths:
         recordings seeded on the account's most played tracks that carry a MusicBrainz
         recording ID. MusicBrainz only resolves identities; it is never a recommender.
         Tracks played by the account in the last 28 days are excluded and no track repeats.
+        Tracks the account rated 1 or 2 are neither seeds nor results.
         Items are ordered best first from source 1 then source 2, so scores are not exposed.
         No play, playlist or favorite is written. An unreachable source is skipped; the
         request fails only when every source it queried failed.
@@ -4219,7 +4221,7 @@ components:
       description: >
         Semantically invalid request. Stable codes include `invalid_query`
         (with `position`), `below_threshold`, `invalid_playlist_mode`,
-        `invalid_sort` and `invalid_token`.
+        `invalid_filter`, `invalid_sort` and `invalid_token`.
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }

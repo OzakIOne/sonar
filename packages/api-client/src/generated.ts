@@ -1572,7 +1572,7 @@ export interface paths {
         };
         /**
          * Read the current account's weekly mix.
-         * @description Uses only the current authenticated account's listening signal and the local library. The week starts Monday at 00:00:00 UTC. No pagination or account parameter. Identical inputs produce the same order within the week. Library or tag edits and backdated plays may update the result. No play, playlist or favorite is written.
+         * @description Uses only the current authenticated account's listening signal and the local library. The week starts Monday at 00:00:00 UTC. No pagination or account parameter. Tracks the account rated 1 or 2 are left out; those rated 4 or 5 weigh twice. Identical inputs produce the same order within the week. Library or tag edits and backdated plays may update the result. No play, playlist or favorite is written.
          */
         get: operations["getWeeklyMix"];
         put?: never;
@@ -1592,7 +1592,7 @@ export interface paths {
         };
         /**
          * Read the current account's recommendations from ListenBrainz and MusicBrainz.
-         * @description Ranks owned, non-missing tracks by external signals: ListenBrainz collaborative filtering for the linked ListenBrainz account, then ListenBrainz Labs similar recordings seeded on the account's most played tracks that carry a MusicBrainz recording ID. MusicBrainz only resolves identities; it is never a recommender. Tracks played by the account in the last 28 days are excluded and no track repeats. Items are ordered best first from source 1 then source 2, so scores are not exposed. No play, playlist or favorite is written. An unreachable source is skipped; the request fails only when every source it queried failed.
+         * @description Ranks owned, non-missing tracks by external signals: ListenBrainz collaborative filtering for the linked ListenBrainz account, then ListenBrainz Labs similar recordings seeded on the account's most played tracks that carry a MusicBrainz recording ID. MusicBrainz only resolves identities; it is never a recommender. Tracks played by the account in the last 28 days are excluded and no track repeats. Tracks the account rated 1 or 2 are neither seeds nor results. Items are ordered best first from source 1 then source 2, so scores are not exposed. No play, playlist or favorite is written. An unreachable source is skipped; the request fails only when every source it queried failed.
          */
         get: operations["getRecommendations"];
         put?: never;
@@ -3892,7 +3892,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description Semantically invalid request. Stable codes include `invalid_query` (with `position`), `below_threshold`, `invalid_playlist_mode`, `invalid_sort` and `invalid_token`. */
+        /** @description Semantically invalid request. Stable codes include `invalid_query` (with `position`), `below_threshold`, `invalid_playlist_mode`, `invalid_filter`, `invalid_sort` and `invalid_token`. */
         UnprocessableEntity: {
             headers: {
                 [name: string]: unknown;
@@ -5506,7 +5506,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Ranked list of similar tracks (excluding the seed track). */
+            /** @description Ranked list of similar tracks, without the seed track, missing tracks and those the account rated 1 or 2. */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -63,7 +63,7 @@ Tags et playlists (S3), UI de curation (S2/S3), acquisition et stream distant (S
 
 ## Erreurs attendues
 
-`unauthenticated`, `csrf_missing`, `invalid_credentials`, `already_setup`, `track_not_found`, `album_not_found`, `artist_not_found`, `invalid_sort`, `invalid_query`, `range_not_satisfiable`, `scan_already_running`, `rate_limited`, `internal_error`.
+`unauthenticated`, `csrf_missing`, `invalid_credentials`, `already_setup`, `track_not_found`, `album_not_found`, `artist_not_found`, `invalid_sort`, `invalid_filter`, `invalid_query`, `range_not_satisfiable`, `scan_already_running`, `rate_limited`, `internal_error`.
 
 ## Acceptation
 

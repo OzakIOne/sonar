@@ -245,7 +245,7 @@ si mode = hybrid :
 
 ## 12. Hors périmètre v1 (documenté pour ne pas le réinventer)
 
-Partage public de playlists, federation, radio multi-utilisateurs temps réel, paroles, podcasts, CarPlay, OAuth/OIDC/passkeys, Postgres obligatoire, multi-tenant.
+Partage public de playlists, radio multi-utilisateurs temps réel, paroles, podcasts, CarPlay, OAuth/OIDC/passkeys, Postgres obligatoire, multi-tenant.
 
 ## 13. Amendements issus du contrat gelé (v1.0.0)
 

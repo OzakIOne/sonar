@@ -1,3 +1,4 @@
+import { API_TOKEN_SCOPES, type ApiTokenScope } from "@sonar/contract/domain";
 import { Config, ConfigProvider, Context, Effect, Layer, Option, Result, Schema } from "effect";
 import { IpInterface, IpNetwork } from "effect/net";
 import { delimiter, join } from "node:path";
@@ -37,6 +38,7 @@ export interface ServerConfigShape {
   readonly databasePath: string;
   readonly acquisitionManifestPath: string;
   readonly apiToken: string;
+  readonly apiTokenScope: ApiTokenScope;
   readonly trustedProxies: ReadonlyArray<IpNetwork.IpNetwork>;
   readonly allowedOrigins: ReadonlyArray<string>;
   readonly publicOrigin: string | undefined;
@@ -141,6 +143,12 @@ const parseSearchProviders = (raw: string): ReadonlyArray<string> =>
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0);
 
+const parseApiTokenScope = (raw: string): ApiTokenScope | undefined => {
+  const value = raw.trim();
+  const candidate = value.length === 0 ? "full" : value;
+  return API_TOKEN_SCOPES.find((scope) => scope === candidate);
+};
+
 const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
   Effect.gen(function* () {
     const nodeEnv = yield* Config.String("NODE_ENV").pipe(Config.withDefault("development"));
@@ -195,6 +203,17 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
       return yield* Effect.fail(
         new ServerConfigError({
           message: "SONAR_API_TOKEN must be at least 24 characters when set",
+        }),
+      );
+    }
+    const rawApiTokenScope = yield* Config.String("SONAR_API_TOKEN_SCOPE").pipe(
+      Config.withDefault("full"),
+    );
+    const parsedApiTokenScope = parseApiTokenScope(rawApiTokenScope);
+    if (parsedApiTokenScope === undefined) {
+      return yield* Effect.fail(
+        new ServerConfigError({
+          message: "SONAR_API_TOKEN_SCOPE must be read, write or full",
         }),
       );
     }
@@ -388,6 +407,7 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
       ...overrides,
       secret: effectiveSecret,
       apiToken,
+      apiTokenScope: overrides?.apiTokenScope ?? parsedApiTokenScope,
       lidarrUrl: lidarrUrl.replace(/\/+$/, ""),
       lidarrApiKey,
       logFormat: (overrides?.logFormat ?? logFormat) === "json" ? "json" : "pretty",

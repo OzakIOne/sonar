@@ -7,6 +7,8 @@ import {
   insertApiTokenSession,
   insertServerTokenSession,
 } from "../repositories/sessions.ts";
+import { ServerConfig } from "./server-config.ts";
+import { requireServerKeyScope } from "./server-key.ts";
 import { createSessionToken, hashToken } from "./tokens.ts";
 
 export type Credential =
@@ -48,8 +50,11 @@ export const requireLiveCredential = Effect.fn("Auth.requireLiveCredential")(fun
         return yield* Effect.fail(invalidApiToken());
       }
       return;
-    case "server-token":
+    case "server-token": {
+      const config = yield* ServerConfig;
+      yield* requireServerKeyScope({ config, scope: "full" });
       return;
+    }
   }
 });
 

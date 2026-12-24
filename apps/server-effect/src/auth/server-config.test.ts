@@ -33,6 +33,26 @@ describe("server config secret", () => {
   });
 });
 
+describe("server config API token scope", () => {
+  test("defaults to full, treats empty as full and accepts read and write", async () => {
+    vi.stubEnv("SONAR_API_TOKEN_SCOPE", undefined);
+    expect((await Effect.runPromise(loadServerConfig())).apiTokenScope).toBe("full");
+    for (const scope of ["read", "write", "full"]) {
+      vi.stubEnv("SONAR_API_TOKEN_SCOPE", scope);
+      expect((await Effect.runPromise(loadServerConfig())).apiTokenScope).toBe(scope);
+    }
+    vi.stubEnv("SONAR_API_TOKEN_SCOPE", "");
+    expect((await Effect.runPromise(loadServerConfig())).apiTokenScope).toBe("full");
+  });
+
+  test("refuses any other value", async () => {
+    for (const value of ["admin", "READ", "read,write"]) {
+      vi.stubEnv("SONAR_API_TOKEN_SCOPE", value);
+      await expect(Effect.runPromise(loadServerConfig())).rejects.toThrow(/SONAR_API_TOKEN_SCOPE/);
+    }
+  });
+});
+
 describe("server config trusted proxies", () => {
   test("trusts no proxy by default", async () => {
     vi.stubEnv("SONAR_TRUSTED_PROXIES", "");

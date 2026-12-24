@@ -1,8 +1,10 @@
 import { NodeFileSystem, NodeHttpClient, NodeHttpPlatform } from "@effect/platform-node";
-import { Effect, Layer } from "effect";
-import { HttpRouter } from "effect/http";
+import { Effect, Layer, Option, Result } from "effect";
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from "effect/http";
 import { LoginLimiter } from "../auth/login-limiter.ts";
 import { ServerConfig, serverConfigLayer, type ServerConfigShape } from "../auth/server-config.ts";
+import { reconcileServerKeyOnStartup } from "../auth/server-key.ts";
+import { TokenLimiter } from "../auth/token-limiter.ts";
 import { databaseLayer } from "../db/database.ts";
 import { authRoutes } from "./auth-routes.ts";
 import { libraryRoutes } from "./library-routes.ts";
@@ -39,11 +41,14 @@ import { TasteBlends } from "../social/taste-blends.ts";
 import { integrationsRoutes } from "./integrations-routes.ts";
 import { subsonicSettingsRoutes } from "./subsonic-settings-routes.ts";
 import { apiTokenRoutes } from "./api-token-routes.ts";
+import { serverKeyRoutes } from "./server-key-routes.ts";
 import { annotationRoutes } from "./annotation-routes.ts";
 import { appearanceRoutes } from "./appearance-routes.ts";
 import { subsonicRoutes } from "./subsonic-routes.ts";
 import { SubsonicNowPlaying } from "../subsonic/now-playing.ts";
 import { limitRequestBody } from "./body-limit.ts";
+import { bearerToken } from "./bearer-token.ts";
+import { problemResponse, rateLimited } from "./problem.ts";
 import { forwardedClientAddress } from "./trusted-proxies.ts";
 import { federationRoutes } from "./federation-routes.ts";
 import { federationPollingLayer } from "../federation/poll.ts";
@@ -66,12 +71,36 @@ const corsLayer = Layer.unwrap(
 const requestPolicyLayer = HttpRouter.middleware(
   Effect.gen(function* () {
     const config = yield* ServerConfig;
+    const tokenLimiter = yield* TokenLimiter;
     const resolveClient = forwardedClientAddress(config.trustedProxies);
     const enforceBodyLimit = limitRequestBody({
       maxBodyBytes: config.maxBodyBytes,
       serverVersion: config.version,
     });
-    return (effect) => resolveClient(enforceBodyLimit(effect));
+    const enforceTokenLimit = <E, R>(
+      effect: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
+    ): Effect.Effect<
+      HttpServerResponse.HttpServerResponse,
+      E,
+      R | HttpServerRequest.HttpServerRequest
+    > =>
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest;
+        if (bearerToken(request) === undefined) return yield* effect;
+        const allowed = yield* Effect.result(
+          tokenLimiter.assertAllowed({ address: Option.getOrNull(request.remoteAddress) }),
+        );
+        if (Result.isFailure(allowed)) {
+          return problemResponse(
+            rateLimited({
+              detail: "Too many wrong API tokens from this address",
+              retryAfterSeconds: allowed.failure.retryAfterSeconds,
+            }),
+          );
+        }
+        return yield* effect;
+      });
+    return (effect) => resolveClient(enforceTokenLimit(enforceBodyLimit(effect)));
   }),
   { global: true },
 );
@@ -114,6 +143,7 @@ const appLayer = (polling: boolean) =>
     subsonicSettingsRoutes,
     integrationsRoutes,
     apiTokenRoutes,
+    serverKeyRoutes,
     appearanceRoutes,
     subsonicRoutes,
     federationGrantRoutes,
@@ -133,6 +163,9 @@ export const appServicesLayer = (options: AppOptions) => {
     ...secretOption,
   });
   const musicbrainz = MusicBrainzLimiter.layer.pipe(Layer.provide(config));
+  const serverKeyReconcile = Layer.effectDiscard(reconcileServerKeyOnStartup()).pipe(
+    Layer.provide(Layer.merge(database, config)),
+  );
   return Layer.mergeAll(
     database,
     Layer.merge(SocialRooms.layer, TasteBlends.layer).pipe(Layer.provide(database)),
@@ -146,6 +179,8 @@ export const appServicesLayer = (options: AppOptions) => {
     NodeHttpClient.layerNodeHttp,
     Layer.succeed(PluginHost, options.plugins ?? emptyPluginHost()),
     LoginLimiter.layer,
+    TokenLimiter.layer,
+    serverKeyReconcile,
     SubsonicNowPlaying.layer,
     backgroundRuntimeLayer({
       filename: options.filename,

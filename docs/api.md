@@ -17,7 +17,9 @@ Réglages → Compte → Jetons d'API. Choisissez un nom, une portée et une dur
 | `write` | la même chose, et modifier tags, playlists, vues, notes, favoris et suivis ; enregistrer une écoute |
 | `full` | tout ce que fait votre compte : réglages, jetons, salons, transfert d'écoute et, pour le propriétaire, comptes, scan, acquisitions, plugins, fédération, export |
 
-Un jeton agit comme son compte, jamais plus. Un jeton `full` vaut votre compte entier : préférez `read` ou `write` quand ils suffisent, et changez votre mot de passe s'il fuit, ce qui révoque tous vos jetons. `/api/docs` indique la portée que chaque opération demande. Règles complètes : [S32](spec/features/S32-jetons-api.md).
+Un jeton agit comme son compte, jamais plus. Un jeton `full` vaut votre compte entier : préférez `read` ou `write` quand ils suffisent, et changez votre mot de passe s'il fuit, ce qui révoque tous vos jetons. `/api/docs` indique la portée que chaque opération demande. Règles complètes : [S32](spec/features/S32-jetons-api.md). Le durcissement des jetons est décrit dans [S33](spec/features/S33-securite-des-jetons.md).
+
+Vingt jetons faux différents depuis une adresse en 15 minutes bloquent tout `Authorization: Bearer` depuis cette adresse (`429 rate_limited` avec `Retry-After`). Une session seule n'est jamais bloquée. Derrière un proxy absent de `SONAR_TRUSTED_PROXIES`, tous les clients partagent la même adresse : le blocage et les réseaux autorisés s'appliquent à tous ensemble.
 
 ## Avec curl
 
@@ -81,4 +83,4 @@ Ajoutez son origine à `SONAR_ALLOWED_ORIGINS` sur le serveur (plusieurs origine
 ## Autres accès
 
 - Un lecteur Subsonic (Symfonium, Feishin…) utilise le mot de passe Subsonic, pas un jeton d'API.
-- `SONAR_API_TOKEN` est une clé du serveur, réglée par une variable d'environnement. Elle agit comme le propriétaire sur toute l'API, sans expirer, et sert par exemple au [scan de Lidarr](lidarr.md). Elle se change en redémarrant le serveur. Un jeton personnel se révoque, lui, depuis les réglages.
+- `SONAR_API_TOKEN` est une clé du serveur, réglée par une variable d'environnement. Elle agit comme le propriétaire sur toute l'API, sans expirer, et sert par exemple au [scan de Lidarr](lidarr.md). Elle se change en redémarrant le serveur. `SONAR_API_TOKEN_SCOPE` (`read`, `write` ou `full`, défaut `full`) fixe son plafond. Le propriétaire peut la réduire ou la couper dans Réglages → Compte → Clé du serveur, ou par `GET` et `PUT /api/v1/settings/server-key` : la requête suivante en tient compte et répond `401 invalid_api_token` si elle est coupée. Un jeton personnel se révoque, lui, depuis les réglages.

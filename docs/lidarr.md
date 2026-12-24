@@ -11,6 +11,7 @@ La route répond `202` avec le job créé quand le scan démarre, `409 scan_alre
 | Variable | Où | Rôle |
 | --- | --- | --- |
 | `SONAR_API_TOKEN` | serveur sonar | Jeton bearer, **vide = désactivé**, 24 caractères minimum. |
+| `SONAR_API_TOKEN_SCOPE` | serveur sonar | Plafond de la clé : `read`, `write` ou `full` (défaut). Le scan demande `full`. |
 | `SONAR_URL` | script Lidarr | URL du serveur, défaut `http://127.0.0.1:8080`. |
 | `SONAR_API_TOKEN` | script Lidarr | Le même jeton que côté serveur. |
 
@@ -54,6 +55,8 @@ Le corps est optionnel : `{ "full": true }` pour forcer un scan complet.
 
 - Le jeton vaut **owner** sur toute l'API : traite-le comme un secret, jamais dans un dépôt, un ticket ou une URL.
 - `SONAR_API_TOKEN` vide désactive complètement le bearer ; un jeton non vide doit faire au moins 24 caractères, sinon le serveur refuse de démarrer.
+- `SONAR_API_TOKEN_SCOPE` borne la clé. Le propriétaire peut aussi la réduire ou la couper dans Réglages → Compte → Clé du serveur. Une clé coupée refuse le scan à la requête suivante.
+- Derrière un proxy absent de `SONAR_TRUSTED_PROXIES`, tous les clients partagent la même adresse : le blocage après vingt jetons faux et les réseaux autorisés s'appliquent à tous ensemble.
 - La comparaison est à temps constant. Le jeton reste néanmoins dans l'environnement du script et de Lidarr : protège ces environnements.
 - Compromission = rotation : remplace la variable côté serveur et côté script, puis redémarre les deux.
 - Garde sonar sur une interface privée ou derrière un reverse proxy : le jeton ne remplace pas TLS.

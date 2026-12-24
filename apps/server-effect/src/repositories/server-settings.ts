@@ -1,9 +1,12 @@
 import { Effect, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql";
-import { decodeRows } from "../db/decode.ts";
+import { decodeRowOption, decodeRows } from "../db/decode.ts";
 import { nowIso } from "../ids.ts";
 
 const SettingRow = Schema.Struct({ key: Schema.String, value: Schema.String });
+const SettingValueRow = Schema.Struct({ value: Schema.String });
+
+const SERVER_KEY_ACCESS_KEY = "server-key-access";
 
 const decodeFolders = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Array(Schema.String)),
@@ -43,6 +46,21 @@ const upsertSetting = Effect.fn("ServerSettings.upsert")(function* (input: {
     VALUES (${input.key}, ${input.value}, ${updatedAt})
     ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`;
 });
+
+export const readServerKeyAccessSetting = Effect.fn("ServerSettings.readServerKeyAccess")(
+  function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql`SELECT value FROM server_settings WHERE key = ${SERVER_KEY_ACCESS_KEY}`;
+    const row = yield* decodeRowOption(SettingValueRow, rows[0]);
+    return Option.map(row, (value) => value.value);
+  },
+);
+
+export const writeServerKeyAccessSetting = Effect.fn("ServerSettings.writeServerKeyAccess")(
+  function* (value: string) {
+    yield* upsertSetting({ key: SERVER_KEY_ACCESS_KEY, value });
+  },
+);
 
 export const writeLibraryPaths = Effect.fn("ServerSettings.writeLibraryPaths")(function* (
   input: StoredLibraryPaths,

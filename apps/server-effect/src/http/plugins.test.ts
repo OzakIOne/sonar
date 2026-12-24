@@ -43,6 +43,10 @@ const createApp = async (options: { readonly installEcho?: boolean } = {}): Prom
           { name: "bump", description: "Read, wait, write" },
           { name: "double", description: "Write twice at once" },
           { name: "scan", description: "Request a library scan" },
+          { name: "hold", description: "Wait for release", queue: "slow" },
+          { name: "release", description: "Let hold finish" },
+          { name: "overlap", description: "Report simultaneous runs", queue: "slow" },
+          { name: "sneak", description: "Write outside the storage queue", queue: "slow" },
         ],
       }),
     );
@@ -50,6 +54,9 @@ const createApp = async (options: { readonly installEcho?: boolean } = {}): Prom
       join(pluginDir, "plugin.js"),
       [
         "const pause = () => new Promise((resolve) => setTimeout(resolve, 20));",
+        "let release = () => undefined;",
+        "const released = new Promise((resolve) => { release = resolve; });",
+        "let running = 0;",
         "export default { actions: {",
         "  echo: async (input, context) => { await context.storage.write(input); return { echoed: input }; },",
         "  bump: async (_input, context) => {",
@@ -64,6 +71,16 @@ const createApp = async (options: { readonly installEcho?: boolean } = {}): Prom
         "    return { ok: true };",
         "  },",
         "  scan: async (_input, context) => { await context.requestLibraryScan(); return { requested: true }; },",
+        "  hold: async () => { await released; return { held: true }; },",
+        "  release: async () => { release(); return { released: true }; },",
+        "  overlap: async () => {",
+        "    running += 1;",
+        "    const seen = running;",
+        "    await pause();",
+        "    running -= 1;",
+        "    return { running: seen };",
+        "  },",
+        "  sneak: async (_input, context) => { await context.storage.write({ lost: true }); return {}; },",
         "} };",
         "",
       ].join("\n"),
@@ -240,6 +257,34 @@ describe("plugin HTTP API", () => {
       await readFile(join(app.root, "plugins", "echo", "state.json"), "utf8"),
     ) as Record<string, unknown>;
     expect([{ a: 1 }, { b: 2 }]).toContainEqual(stored);
+  });
+
+  const act = (action: string) =>
+    app.handle(
+      request("POST", `/api/v1/plugins/echo/actions/${action}`, {
+        cookie: app.cookie,
+        csrf: app.csrf,
+        body: {},
+      }),
+    );
+
+  test("runs the other actions while one with its own queue is still working", async () => {
+    const held = act("hold");
+    expect((await act("release")).status).toBe(200);
+    expect(await readJson(await held)).toMatchObject({ result: { held: true } });
+  });
+
+  test("runs the actions of one queue in turn", async () => {
+    const [first, second] = await Promise.all([act("overlap"), act("overlap")]);
+    expect(await readJson(first)).toMatchObject({ result: { running: 1 } });
+    expect(await readJson(second)).toMatchObject({ result: { running: 1 } });
+  });
+
+  test("refuses a storage write from an action with its own queue", async () => {
+    const refused = await act("sneak");
+    expect(refused.status).toBe(500);
+    expect(await readJson(refused)).toMatchObject({ code: "plugin_error" });
+    await expect(readFile(join(app.root, "plugins", "echo", "state.json"))).rejects.toThrow();
   });
 
   test("denies plugin actions to an authenticated member with valid CSRF", async () => {

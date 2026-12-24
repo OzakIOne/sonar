@@ -59,7 +59,9 @@ POST /api/v1/plugins/{pluginId}/actions/{action}
 { "input": { ... } }
 ```
 
-La réponse est `{ "ok": true, "result": ... }`. Session de propriétaire et CSRF obligatoires, erreurs du plugin → `500 plugin_error`. Les actions sont exécutées **en série** dans la requête : garde-les rapides, ou délègue à un job.
+La réponse est `{ "ok": true, "result": ... }`. Session de propriétaire et CSRF obligatoires, erreurs du plugin → `500 plugin_error`. Les actions sont exécutées **en série** dans la requête : garde-les rapides, donne aux longues leur propre file, ou délègue à un job.
+
+Une action qui déclare `"queue": "<nom>"` dans `plugin.json` attend seulement les actions de la même file : les autres actions et les hooks du plugin continuent pendant qu'elle travaille. En échange, son `storage` est en lecture seule et `write` lève une erreur. `plugins/streamrip/` y place `download`, `file`, `id` et `repair`.
 
 Pour un travail long, le plugin détache le processus et rend un identifiant, puis expose une action de suivi qui lit l'état sur disque : `plugins/yt-dlp/` suit ce modèle avec `download`, `jobs` et `cancel`.
 
@@ -77,7 +79,7 @@ Un hook qui lève une erreur est journalisé et n'interrompt pas la requête.
 - `userId`, `username`, `role` (actions) ;
 - `inboxDir` (actions) : chemin absolu de l'inbox effective (`SONAR_INBOX_DIR`, sinon le réglage **Bibliothèque**, sinon `./data/inbox`) ; un téléchargeur y écrit ses fichiers au lieu de lire l'environnement ;
 - `requestLibraryScan()` (actions) : lance un scan incrémental de l'inbox en arrière-plan, après le scan en cours s'il y en a un ; un plugin qui écrit des fichiers dans l'inbox l'appelle une fois ses fichiers en place, pour que la bibliothèque les voie sans scan manuel ;
-- `storage.read()` / `storage.write(value)` : JSON persistant dans `${SONAR_DATA_DIR}/plugins/<id>/state.json` ; l'écriture passe par un temporaire unique puis un `rename`, et les actions comme les hooks d'un même plugin s'exécutent en série, si bien qu'un `read` puis `write` ne perd pas la modification d'un autre appel ;
+- `storage.read()` / `storage.write(value)` : JSON persistant dans `${SONAR_DATA_DIR}/plugins/<id>/state.json` ; l'écriture passe par un temporaire unique puis un `rename`, et les actions sans `queue` comme les hooks d'un même plugin s'exécutent en série, si bien qu'un `read` puis `write` ne perd pas la modification d'un autre appel ;
 - `log(message)`.
 
 Pas d'accès direct aux services Effect en v1 ; un plugin peut appeler l'API HTTP sonar s'il a besoin de plus.

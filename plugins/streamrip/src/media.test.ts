@@ -507,16 +507,11 @@ describe("media pipeline", () => {
     });
   });
 
-  it("supprime les restes .part du dossier de téléchargement au démarrage", async () => {
+  it("laisse en place le .part d'une piste téléchargée en même temps", async () => {
     await withWorkspace(async ({ downloadsFolder, audio, dbPath }) => {
       await mkdir(downloadsFolder, { recursive: true });
-      const stale = [
-        join(downloadsFolder, "01. Stale - Leftover.part.flac"),
-        join(downloadsFolder, "02. Stale - Leftover.part.mp3"),
-      ];
-      for (const path of stale) await writeFile(path, "partial");
-      const kept = join(downloadsFolder, "cover.jpg");
-      await writeFile(kept, "image");
+      const neighbour = join(downloadsFolder, "02. Neighbour - Running.part.flac");
+      await writeFile(neighbour, "partial");
       const { size } = await stat(audio);
       const stub = makeHttpStub({ audio, size });
 
@@ -529,8 +524,7 @@ describe("media pipeline", () => {
       });
 
       expect(result.status).toBe("done");
-      expect(await stageLeftovers(downloadsFolder)).toEqual([]);
-      expect(await fileExists(kept)).toBe(true);
+      expect(await fileExists(neighbour)).toBe(true);
     });
   });
 

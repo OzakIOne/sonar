@@ -5,7 +5,6 @@ import { ClientRegistry } from "./clients.ts";
 import { defaultDbPath } from "./config.ts";
 import { DownloadDb } from "./database.ts";
 import { HttpClient } from "./http-client.ts";
-import { sweepStalePartials } from "./media.ts";
 import type { StreamripConfig } from "./types.ts";
 
 export class RuntimeFailure extends Schema.TaggedError<
@@ -89,7 +88,6 @@ const runProgram = <A, E>(
   input: WithRuntimeInput<A, E>,
 ): Effect.Effect<A, E | RuntimeFailure, Scope.Scope> =>
   Effect.gen(function* () {
-    yield* sweepStalePartials(input.config.downloadsFolder);
     const dbPath = resolveDbPath(input);
     if (dbEnabled(input.config)) yield* prepareDatabaseFolder(dbPath);
     const context = yield* Layer.build(servicesLayer({ config: input.config, dbPath })).pipe(

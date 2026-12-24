@@ -8,14 +8,17 @@
   "actions": [
     {
       "name": "download",
+      "queue": "download",
       "description": "Download one or more URLs (track, album, playlist, artist, label, last.fm playlist). Input: { url?: string, urls?: string[], quality?: 0-4, codec?: 'flac'|'alac'|'opus'|'mp3'|'vorbis'|'aac', source?: source for last.fm resolution }"
     },
     {
       "name": "file",
+      "queue": "download",
       "description": "Download every URL listed in a file, or in the urls array. Input: { path?: string, urls?: string[] }"
     },
     {
       "name": "id",
+      "queue": "download",
       "description": "Download an item by source and id. Input: { source, mediaType: 'track'|'album'|'playlist'|'artist'|'label', id, quality? }"
     },
     {
@@ -32,6 +35,7 @@
     },
     {
       "name": "repair",
+      "queue": "download",
       "description": "Retry the failed downloads recorded in the database. Returns { repaired, remaining }: repaired counts the rows actually deleted, and a row that cannot be replayed (an unknown source, or an id that is not a provider media id) is reported in results and stays in remaining. Input: none."
     },
     {

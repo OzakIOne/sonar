@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Effect, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 import { SqliteClient } from "@effect/sql-sqlite-node";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import plugin, { parseFileEntries, searchResultWithSource } from "../plugin.ts";
@@ -28,6 +28,14 @@ afterAll(async () => {
   else process.env["SONAR_DATA_DIR"] = previousDataDir;
   await rm(dataDir, { recursive: true, force: true });
 });
+
+const ManifestQueues = Schema.fromJsonString(
+  Schema.Struct({
+    actions: Schema.Array(
+      Schema.Struct({ name: Schema.String, queue: Schema.optionalKey(Schema.String) }),
+    ),
+  }),
+);
 
 type Row = {
   readonly source: string;
@@ -124,6 +132,32 @@ describe("streamrip plugin actions", () => {
     const { context } = makeContext();
     const result = await plugin.actions.download({ url: "not a url" }, context);
     expect(result).toMatchObject({ status: "failed" });
+  });
+
+  it("clears leftover partial files when a download starts, not when another action runs", async () => {
+    await withDownloads({ failedTable: true }, async ({ folder, context }) => {
+      await writeFile(join(folder, "01. Running - Track.part.flac"), "partial");
+      await writeFile(join(folder, "cover.jpg"), "image");
+
+      await plugin.actions.failed({}, context);
+      expect(await readdir(folder)).toContain("01. Running - Track.part.flac");
+
+      await plugin.actions.download({ url: "not a url" }, context);
+      const left = await readdir(folder);
+      expect(left).not.toContain("01. Running - Track.part.flac");
+      expect(left).toContain("cover.jpg");
+    });
+  });
+
+  it("gives the downloading actions their own queue and no other", async () => {
+    const manifest = Schema.decodeUnknownSync(ManifestQueues)(
+      await readFile(new URL("../plugin.json", import.meta.url), "utf8"),
+    );
+    const queued = manifest.actions.filter((action) => action.queue !== undefined);
+    expect(new Set(queued.map((action) => action.queue)).size).toBe(1);
+    expect(new Set(queued.map((action) => action.name))).toEqual(
+      new Set(["download", "file", "id", "repair"]),
+    );
   });
 
   it("refuses a login it cannot verify and stores nothing", async () => {

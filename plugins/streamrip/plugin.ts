@@ -20,7 +20,7 @@ import {
 import { cleanFilepath } from "./src/filepath-utils.ts";
 import { HttpClient } from "./src/http-client.ts";
 import { lastfmToDownloadIds } from "./src/lastfm.ts";
-import { ripMedia, resolveMedia } from "./src/media.ts";
+import { ripMedia, resolveMedia, sweepStalePartials } from "./src/media.ts";
 import {
   extractDeezerDynamicInfo,
   extractQobuzInterpreterId,
@@ -32,6 +32,7 @@ import {
   type ParsedUrl,
 } from "./src/parse-url.ts";
 import { toPluginJson } from "./src/plugin-json.ts";
+import { redactConfig } from "./src/redact-config.ts";
 import { withRuntime } from "./src/runtime.ts";
 import {
   Codec,
@@ -293,6 +294,16 @@ const withServices = <Value, Failure>(input: {
     }),
   );
 
+const withDownloadServices = <Value, Failure>(input: {
+  readonly context: PluginContext;
+  readonly build: (config: StreamripConfig) => Effect.Effect<Value, Failure, Services>;
+}): Promise<PluginJson> =>
+  withServices({
+    context: input.context,
+    build: (config) =>
+      Effect.andThen(sweepStalePartials(config.downloadsFolder), input.build(config)),
+  });
+
 const resolvedUrl = (parsed: ParsedUrl): ParsedUrlResolution => ({ ok: true, parsed });
 
 const unresolvedUrl = (error: string): ParsedUrlResolution => ({ ok: false, error });
@@ -301,38 +312,6 @@ const withCodec = (config: StreamripConfig, codec: Codec | undefined): Streamrip
   codec === undefined
     ? config
     : { ...config, conversion: { ...config.conversion, enabled: true, codec } };
-
-const mask = "***";
-
-const redactQobuz = (credentials: NonNullable<StreamripConfig["qobuz"]>) => ({
-  ...credentials,
-  passwordOrToken: mask,
-  secrets: credentials.secrets.map(() => mask),
-});
-
-const redactTidal = (credentials: NonNullable<StreamripConfig["tidal"]>) => ({
-  ...credentials,
-  accessToken: mask,
-  refreshToken: mask,
-});
-
-const redactDeezer = (credentials: NonNullable<StreamripConfig["deezer"]>) => ({
-  ...credentials,
-  arl: credentials.arl.length === 0 ? "" : mask,
-});
-
-const redactSoundcloud = (credentials: NonNullable<StreamripConfig["soundcloud"]>) => ({
-  ...credentials,
-  clientId: mask,
-});
-
-const redactConfig = (config: StreamripConfig) => ({
-  ...config,
-  qobuz: config.qobuz === undefined ? null : redactQobuz(config.qobuz),
-  tidal: config.tidal === undefined ? null : redactTidal(config.tidal),
-  deezer: config.deezer === undefined ? null : redactDeezer(config.deezer),
-  soundcloud: config.soundcloud === undefined ? null : redactSoundcloud(config.soundcloud),
-});
 
 const readListFile = async (input: {
   readonly path: string;
@@ -623,7 +602,7 @@ const downloadAction: PluginActionHandler = (input, context) => {
   }
   const urls = [...(parsed.urls ?? []), ...(parsed.url === undefined ? [] : [parsed.url])];
   if (urls.length === 0) return { error: "Missing url in input" };
-  return withServices({
+  return withDownloadServices({
     context,
     build: (config) =>
       downloadAll({
@@ -640,7 +619,7 @@ const downloadAction: PluginActionHandler = (input, context) => {
 const fileAction: PluginActionHandler = (input, context) => {
   const parsed = parse(FileInput, input);
   if (parsed === null) return { error: "Invalid input: { path?, urls? }" };
-  return withServices({
+  return withDownloadServices({
     context,
     build: (config) =>
       Effect.gen(function* () {
@@ -684,7 +663,7 @@ const idAction: PluginActionHandler = (input, context) => {
   if (parsed === null) {
     return { error: "Invalid input: { source, mediaType, id, quality?, codec? }" };
   }
-  return withServices({
+  return withDownloadServices({
     context,
     build: (config) =>
       downloadById({
@@ -799,7 +778,7 @@ const failedAction: PluginActionHandler = (_input, context) =>
   });
 
 const repairAction: PluginActionHandler = (_input, context) =>
-  withServices({
+  withDownloadServices({
     context,
     build: (config) =>
       Effect.gen(function* () {

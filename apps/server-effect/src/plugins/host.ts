@@ -23,11 +23,15 @@ class PluginHookFailed extends Schema.TaggedError<
   cause: Schema.Defect(),
 }) {}
 
+export interface LoadedPluginAction {
+  readonly description: string;
+  readonly handler: PluginActionHandler;
+  readonly queue?: string;
+}
+
 export interface LoadedPlugin {
   readonly manifest: PluginManifest;
-  readonly actions: Readonly<
-    Record<string, { readonly description: string; readonly handler: PluginActionHandler }>
-  >;
+  readonly actions: Readonly<Record<string, LoadedPluginAction>>;
   readonly hooks: Readonly<Partial<Record<PluginEventName, PluginHookHandler>>>;
   readonly storage: PluginStorage;
   readonly themes?: ReadonlyArray<PluginThemeDto>;
@@ -58,6 +62,12 @@ export class PluginHost extends Context.Service<PluginHost, PluginHostShape>()(
 const actionInfos = (actions: LoadedPlugin["actions"]): ReadonlyArray<PluginActionInfo> =>
   Object.entries(actions).map(([name, action]) => ({ name, description: action.description }));
 
+const readOnlyStorage = (storage: PluginStorage): PluginStorage => ({
+  read: storage.read,
+  write: () =>
+    Promise.reject(new Error("an action with its own queue cannot write the plugin storage")),
+});
+
 export const makePluginHost = (
   plugins: ReadonlyArray<LoadedPlugin>,
   logger: (message: string) => void = (message) => process.stderr.write(`${message}\n`),
@@ -65,11 +75,11 @@ export const makePluginHost = (
   const byId = new Map(plugins.map((plugin) => [plugin.manifest.id, plugin]));
   const queues = new Map<string, Promise<void>>();
 
-  const serialized = <T>(pluginId: string, task: () => Promise<T>): Promise<T> => {
-    const previous = queues.get(pluginId) ?? Promise.resolve();
+  const serialized = <T>(queue: string, task: () => Promise<T>): Promise<T> => {
+    const previous = queues.get(queue) ?? Promise.resolve();
     const current = previous.then(task, task);
     queues.set(
-      pluginId,
+      queue,
       current.then(
         () => undefined,
         () => undefined,
@@ -105,8 +115,8 @@ export const makePluginHost = (
             httpError({ status: 404, code: "plugin_not_found", detail: "Unknown plugin" }),
           );
         }
-        const handler = plugin.actions[action]?.handler;
-        if (handler === undefined) {
+        const requested = plugin.actions[action];
+        if (requested === undefined) {
           return yield* Effect.fail(
             httpError({ status: 404, code: "action_not_found", detail: "Unknown plugin action" }),
           );
@@ -117,11 +127,12 @@ export const makePluginHost = (
           role: user.role,
           requestLibraryScan,
           inboxDir,
-          storage: plugin.storage,
+          storage: requested.queue === undefined ? plugin.storage : readOnlyStorage(plugin.storage),
           log: (message) => logger(`[plugin ${pluginId}] ${message}`),
         };
+        const queue = requested.queue === undefined ? pluginId : `${pluginId}/${requested.queue}`;
         const result = yield* Effect.tryPromise({
-          try: () => serialized(pluginId, async () => handler(input, context)),
+          try: () => serialized(queue, async () => requested.handler(input, context)),
           catch: (error) =>
             httpError({
               status: 500,

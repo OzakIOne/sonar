@@ -15,6 +15,10 @@ export interface PluginActionInfo {
   readonly description: string;
 }
 
+export interface PluginActionManifest extends PluginActionInfo {
+  readonly queue?: string;
+}
+
 export interface PluginThemeManifest {
   readonly id: string;
   readonly name: string;
@@ -60,7 +64,7 @@ export interface PluginManifest {
   readonly description: string;
   readonly apiVersion: 1;
   readonly enabled?: boolean;
-  readonly actions?: ReadonlyArray<PluginActionInfo>;
+  readonly actions?: ReadonlyArray<PluginActionManifest>;
   readonly themes?: ReadonlyArray<PluginThemeManifest>;
   readonly ui?: PluginUiManifest;
 }

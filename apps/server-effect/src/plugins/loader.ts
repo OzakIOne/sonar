@@ -3,7 +3,12 @@ import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/p
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Option, Predicate, Schema } from "effect";
-import { makePluginHost, type LoadedPlugin, type PluginHostShape } from "./host.ts";
+import {
+  makePluginHost,
+  type LoadedPlugin,
+  type LoadedPluginAction,
+  type PluginHostShape,
+} from "./host.ts";
 import type {
   PluginActionHandler,
   PluginEventName,
@@ -27,9 +32,10 @@ const MAX_CSS_BYTES = 64 * 1024;
 const EVENTS: ReadonlyArray<PluginEventName> = ["play.recorded", "playlist.resolved"];
 const CANDIDATES = ["plugin.js", "plugin.mjs", "plugin.ts", "index.js", "index.mjs", "index.ts"];
 
-const PluginActionInfoSchema = Schema.Struct({
+const PluginActionManifestSchema = Schema.Struct({
   name: Schema.String,
   description: Schema.String,
+  queue: Schema.optionalKey(Schema.String),
 });
 
 const PluginThemeManifestSchema = Schema.Struct({
@@ -71,7 +77,7 @@ const RawManifestSchema = Schema.fromJsonString(
 );
 
 const decodeManifestJson = Schema.decodeUnknownSync(RawManifestSchema);
-const decodeActionInfo = Schema.decodeUnknownOption(PluginActionInfoSchema);
+const decodeActionInfo = Schema.decodeUnknownOption(PluginActionManifestSchema);
 const decodeThemeManifest = Schema.decodeUnknownOption(PluginThemeManifestSchema);
 const decodeUiManifest = Schema.decodeUnknownOption(PluginUiManifestSchema);
 const decodeStorageJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json));
@@ -337,12 +343,15 @@ export const loadPlugins = async (options: LoadPluginsOptions): Promise<PluginHo
       }
       const module: PluginModule =
         moduleFile === null ? {} : normalizeModule(await import(pathToFileURL(moduleFile).href));
-      const declared = new Set((manifest.actions ?? []).map((action) => action.name));
-      const actions: Record<string, { description: string; handler: PluginActionHandler }> = {};
+      const actions: Record<string, LoadedPluginAction> = {};
       for (const [name, handler] of Object.entries(module.actions ?? {})) {
-        if (!declared.has(name)) continue;
         const info = (manifest.actions ?? []).find((action) => action.name === name);
-        actions[name] = { description: info?.description ?? "", handler };
+        if (info === undefined) continue;
+        actions[name] = {
+          description: info.description,
+          handler,
+          ...(info.queue === undefined ? {} : { queue: info.queue }),
+        };
       }
       loaded.push({
         manifest,

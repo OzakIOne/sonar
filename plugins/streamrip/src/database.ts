@@ -301,6 +301,7 @@ const logQuarantine = (quarantine: Quarantine) =>
 const applyMigrations = Effect.fn("DownloadDb.applyMigrations")(function* (
   sql: SqlClient.SqlClient,
 ) {
+  if ((yield* readVersion(sql)) === SCHEMA_VERSION) return;
   const quarantined = yield* sql
     .withTransaction(migrate(sql))
     .pipe(

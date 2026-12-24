@@ -796,7 +796,6 @@ export const ripMedia = (input: {
       source: input.source,
       override: input.quality,
     });
-    yield* sweepStalePartials(input.config.downloadsFolder);
     const state: RipState = {
       tempDirs: [],
       downloadPermits: yield* TxSemaphore.make(Math.max(1, input.config.maxConnections)),

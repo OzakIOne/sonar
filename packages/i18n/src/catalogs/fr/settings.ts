@@ -24,6 +24,9 @@ export const settingsCatalog = defineFrench({
   "settings.apiTokens.scope": "Droits",
   "settings.apiTokens.scopeRead": "Lecture seule",
   "settings.apiTokens.scopeWrite": "Lecture et écriture",
+  "settings.apiTokens.scopeFull": "Accès complet",
+  "settings.apiTokens.fullWarning":
+    "Ce jeton peut tout faire à ta place, réglages et autres jetons compris. Garde-le comme ton mot de passe.",
   "settings.apiTokens.lifetime": "Durée",
   "settings.apiTokens.lifetimeDays": "{count} jours",
   "settings.apiTokens.lifetimeNever": "Sans expiration",

@@ -25,6 +25,9 @@ export const settingsCatalog: Translation<typeof French> = {
   "settings.apiTokens.scope": "Access",
   "settings.apiTokens.scopeRead": "Read only",
   "settings.apiTokens.scopeWrite": "Read and write",
+  "settings.apiTokens.scopeFull": "Full access",
+  "settings.apiTokens.fullWarning":
+    "This token can do everything you can, settings and other tokens included. Keep it like your password.",
   "settings.apiTokens.lifetime": "Lifetime",
   "settings.apiTokens.lifetimeDays": "{count} days",
   "settings.apiTokens.lifetimeNever": "No expiry",

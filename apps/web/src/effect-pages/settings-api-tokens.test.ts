@@ -69,6 +69,33 @@ test("creates a token with the chosen access and shows its value once", async ()
   );
 });
 
+test("warns before creating a token with full access and labels it", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const full = { ...backup, name: "Robot", scope: "full" as const };
+        vi.spyOn(api.apiTokens, "list")
+          .mockResolvedValueOnce({ items: [] })
+          .mockResolvedValue({ items: [full] });
+        const create = vi
+          .spyOn(api.apiTokens, "create")
+          .mockResolvedValue({ apiToken: full, token: secret });
+
+        const scene = yield* mountPanel;
+        yield* scene.expect(role("note")).toBeAbsent;
+        yield* scene.type(label(t("settings.apiTokens.name")), "Robot");
+        yield* scene.select(label(t("settings.apiTokens.scope")), "full");
+        yield* scene.expect(role("note")).toHaveText(t("settings.apiTokens.fullWarning"));
+        yield* scene.click(role("button", { name: t("settings.apiTokens.create") }));
+        expect(create).toHaveBeenCalledWith({ name: "Robot", scope: "full", expiresInDays: 90 });
+        yield* scene.expect(
+          role("button", { name: t("settings.apiTokens.revokeNamed", { name: "Robot" }) }),
+        ).toBeVisible;
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+});
+
 test("marks an expired token and revokes it after confirmation", async () => {
   await Effect.runPromise(
     Effect.scoped(

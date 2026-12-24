@@ -98,6 +98,12 @@ const errorText = (code: string): string => {
   return t("settings.apiTokens.error.generic");
 };
 
+const scopeText = (scope: ApiTokenValue["scope"]): string => {
+  if (scope === "full") return t("settings.apiTokens.scopeFull");
+  if (scope === "write") return t("settings.apiTokens.scopeWrite");
+  return t("settings.apiTokens.scopeRead");
+};
+
 const expiryText = (expiresAt: string | null): string => {
   if (expiresAt === null) return t("settings.apiTokens.expiresNever");
   const date = formatDate(expiresAt);
@@ -139,12 +145,7 @@ export const SettingsApiTokens = component(() =>
         h.div(
           { class: styles.info },
           h.span({ class: styles.name }, token.name),
-          h.span(
-            { class: styles.meta },
-            token.scope === "write"
-              ? t("settings.apiTokens.scopeWrite")
-              : t("settings.apiTokens.scopeRead"),
-          ),
+          h.span({ class: styles.meta }, scopeText(token.scope)),
           h.span({ class: styles.meta }, expiryText(token.expiresAt)),
           h.span(
             { class: styles.meta },
@@ -199,7 +200,13 @@ export const SettingsApiTokens = component(() =>
           },
           h.option({ value: "read" }, t("settings.apiTokens.scopeRead")),
           h.option({ value: "write" }, t("settings.apiTokens.scopeWrite")),
+          h.option({ value: "full" }, t("settings.apiTokens.scopeFull")),
         ),
+        Show({
+          when: () => scope() === "full",
+          children: () =>
+            h.p({ class: styles.warning, role: "note" }, t("settings.apiTokens.fullWarning")),
+        }),
       ),
       h.div(
         { class: styles.field },

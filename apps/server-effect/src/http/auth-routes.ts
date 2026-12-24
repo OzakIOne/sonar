@@ -229,6 +229,7 @@ export const updateMeRoute = HttpRouter.add(
       );
       const user = yield* changeProfile({
         ...credentialOwner(access),
+        actor: access.actor,
         ip: Option.getOrNull(request.remoteAddress),
         displayName: body.displayName,
         currentPassword: body.currentPassword,
@@ -258,11 +259,11 @@ export const listUsersRoute = HttpRouter.add(
   ),
 );
 
-const ownerRequest = Effect.gen(function* () {
+const ownerAccess = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const config = yield* ServerConfig;
-  yield* requireOwnerFullWrite(request, config);
-  return request;
+  const access = yield* requireOwnerFullWrite(request, config);
+  return { request, access };
 });
 
 const readBody = <S extends Schema.Decoder<unknown, never>>(
@@ -289,9 +290,11 @@ export const createUserRoute = HttpRouter.add(
   "/api/v1/users",
   respond(
     Effect.gen(function* () {
-      const request = yield* ownerRequest;
+      const { request, access } = yield* ownerAccess;
       const body = yield* readBody(request, CreateUserRequest);
       const user = yield* createMember({
+        ownerId: access.user.id,
+        actor: access.actor,
         username: body.username,
         password: body.password,
         displayName: body.displayName,
@@ -306,9 +309,11 @@ export const updateUserRoute = HttpRouter.add(
   "/api/v1/users/:userId",
   respond(
     Effect.gen(function* () {
-      const request = yield* ownerRequest;
+      const { request, access } = yield* ownerAccess;
       const body = yield* readBody(request, UpdateUserRequest);
       const user = yield* updateMember({
+        ownerId: access.user.id,
+        actor: access.actor,
         userId: (yield* userIdPath).userId,
         displayName: body.displayName,
         password: body.password,
@@ -323,8 +328,12 @@ export const deleteUserRoute = HttpRouter.add(
   "/api/v1/users/:userId",
   respond(
     Effect.gen(function* () {
-      yield* ownerRequest;
-      yield* deleteMember((yield* userIdPath).userId);
+      const { access } = yield* ownerAccess;
+      yield* deleteMember({
+        ownerId: access.user.id,
+        actor: access.actor,
+        userId: (yield* userIdPath).userId,
+      });
       return HttpServerResponse.empty({ status: 204 });
     }),
   ),

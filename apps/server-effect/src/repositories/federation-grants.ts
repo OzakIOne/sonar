@@ -57,12 +57,14 @@ export const insertFederationGrant = Effect.fn("FederationGrants.insert")(functi
   return grant;
 });
 
+const DeletedGrantRow = Schema.Struct({ id: Schema.String, name: Schema.String });
+
 export const deleteFederationGrant = Effect.fn("FederationGrants.delete")(function* (
   grantId: string,
 ) {
   const sql = yield* SqlClient.SqlClient;
-  const rows = yield* sql`DELETE FROM federation_grants WHERE id = ${grantId} RETURNING id`;
-  return rows.length > 0;
+  const rows = yield* sql`DELETE FROM federation_grants WHERE id = ${grantId} RETURNING id, name`;
+  return yield* decodeRowOption(DeletedGrantRow, rows[0]);
 });
 
 export const useFederationGrant = Effect.fn("FederationGrants.use")(function* (tokenHash: string) {

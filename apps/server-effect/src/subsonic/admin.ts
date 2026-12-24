@@ -6,6 +6,7 @@ import { launchLibraryScan } from "../background/scan-jobs.ts";
 import { libraryStats } from "../library/read.ts";
 import * as jobs from "../repositories/jobs.ts";
 import * as playlists from "../repositories/playlists.ts";
+import type { SecurityActor } from "../repositories/security-events.ts";
 import * as shares from "../repositories/shares.ts";
 import * as state from "../repositories/subsonic-state.ts";
 import * as repository from "../repositories/subsonic.ts";
@@ -27,6 +28,13 @@ interface AdminContext {
   readonly config: ServerConfigShape;
   readonly request: HttpServerRequest.HttpServerRequest;
 }
+
+const sessionActor = (context: AdminContext): SecurityActor => ({
+  kind: "session",
+  tokenId: null,
+  name: null,
+  address: Option.getOrNull(context.request.remoteAddress),
+});
 
 const HEX_PATTERN = /^(?:[0-9a-f]{2})+$/i;
 const SAFE_HOST_RE = /^[A-Za-z0-9.-]+(?::\d{1,5})?$/;
@@ -323,7 +331,13 @@ export const createUser = Effect.fn("Subsonic.createUser")(function* (context: A
     );
   }
   const password = yield* decodeSubsonicPassword(rawPassword);
-  yield* createMember({ username, password, displayName: undefined });
+  yield* createMember({
+    ownerId: context.user.id,
+    actor: sessionActor(context),
+    username,
+    password,
+    displayName: undefined,
+  });
   return {};
 });
 
@@ -350,7 +364,13 @@ export const updateUser = Effect.fn("Subsonic.updateUser")(function* (context: A
   const rawPassword = context.params.first("password");
   if (rawPassword === undefined || rawPassword.length === 0) return {};
   const password = yield* decodeSubsonicPassword(rawPassword);
-  yield* updateMember({ userId: target.id, displayName: undefined, password });
+  yield* updateMember({
+    ownerId: context.user.id,
+    actor: sessionActor(context),
+    userId: target.id,
+    displayName: undefined,
+    password,
+  });
   return {};
 });
 
@@ -358,7 +378,11 @@ export const deleteUser = Effect.fn("Subsonic.deleteUser")(function* (context: A
   yield* requireOwner(context.user);
   const username = yield* requiredParam(context.params, "username");
   const target = yield* requireManagedMemberByUsername(username);
-  yield* deleteMember(target.id);
+  yield* deleteMember({
+    ownerId: context.user.id,
+    actor: sessionActor(context),
+    userId: target.id,
+  });
   return {};
 });
 
@@ -370,7 +394,13 @@ export const changePassword = Effect.fn("Subsonic.changePassword")(function* (
   const rawPassword = yield* requiredParam(context.params, "password");
   const target = yield* requireManagedMemberByUsername(username);
   const password = yield* decodeSubsonicPassword(rawPassword);
-  yield* updateMember({ userId: target.id, displayName: undefined, password });
+  yield* updateMember({
+    ownerId: context.user.id,
+    actor: sessionActor(context),
+    userId: target.id,
+    displayName: undefined,
+    password,
+  });
   return {};
 });
 

@@ -693,7 +693,11 @@ describe("family accounts", () => {
 
     const memberAfter = await runSql(app.filename, countRows(memberId));
     expect(Object.values(memberAfter).every((total) => total === 0)).toBe(true);
-    expect(await runSql(app.filename, countRows(app.ownerId))).toEqual(ownerBefore);
+    const ownerAfter = await runSql(app.filename, countRows(app.ownerId));
+    expect(ownerAfter).toEqual({
+      ...ownerBefore,
+      "security_events.user_id": (ownerBefore["security_events.user_id"] ?? 0) + 1,
+    });
     const integrity = await runSql(
       app.filename,
       Effect.gen(function* () {

@@ -11,10 +11,10 @@ export const API_TOKENS_PER_ACCOUNT = 50;
 
 const LAST_USED_PRECISION_MS = 60_000;
 const ADDRESS_EVENT_WINDOW_MS = 86_400_000;
+const EXPIRING_SOON_MS = 7 * 86_400_000;
 const MAX_ADDRESS_EVENTS = 20;
 const MAX_RECORDED_ADDRESSES = 50;
 const ADDRESS_EVENT_KINDS = ["token_new_address", "token_refused_address"] as const;
-const SCOPE_RANK: Readonly<Record<ApiTokenScope, number>> = { read: 0, write: 1, full: 2 };
 
 const ApiTokenRow = Schema.Struct({
   id: Schema.String,
@@ -259,7 +259,6 @@ const tokenResult = (token: LoadedToken, addressAllowed: boolean) => ({
 export const useApiToken = Effect.fn("ApiTokens.use")(function* (input: {
   readonly tokenHash: string;
   readonly address: string | null;
-  readonly scope?: ApiTokenScope;
 }) {
   const sql = yield* SqlClient.SqlClient;
   const nowMs = yield* Clock.currentTimeMillis;
@@ -276,9 +275,6 @@ export const useApiToken = Effect.fn("ApiTokens.use")(function* (input: {
       }),
     );
     return Option.some(tokenResult(token, false));
-  }
-  if (input.scope !== undefined && SCOPE_RANK[token.scope] < SCOPE_RANK[input.scope]) {
-    return Option.some(tokenResult(token, true));
   }
   const minuteDue =
     token.lastUsedAt === null || nowMs - Date.parse(token.lastUsedAt) >= LAST_USED_PRECISION_MS;
@@ -315,4 +311,20 @@ export const useApiToken = Effect.fn("ApiTokens.use")(function* (input: {
     }),
   );
   return recorded;
+});
+
+export const listExpiringApiTokens = Effect.fn("ApiTokens.listExpiring")(function* (
+  userId: string,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  const now = nowIso();
+  const deadline = new Date(Date.parse(now) + EXPIRING_SOON_MS).toISOString().replace(".000Z", "Z");
+  const rows = yield* decodeRows(
+    ApiTokenRow,
+    yield* sql`
+      SELECT ${sql.literal(tokenColumns)} FROM api_tokens
+      WHERE user_id = ${userId} AND expires_at > ${now} AND expires_at <= ${deadline}
+      ORDER BY expires_at ASC, id ASC`,
+  );
+  return rows.map(toApiToken);
 });

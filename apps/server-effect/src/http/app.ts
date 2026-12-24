@@ -42,6 +42,7 @@ import { integrationsRoutes } from "./integrations-routes.ts";
 import { subsonicSettingsRoutes } from "./subsonic-settings-routes.ts";
 import { apiTokenRoutes } from "./api-token-routes.ts";
 import { serverKeyRoutes } from "./server-key-routes.ts";
+import { securityRoutes } from "./security-routes.ts";
 import { annotationRoutes } from "./annotation-routes.ts";
 import { appearanceRoutes } from "./appearance-routes.ts";
 import { subsonicRoutes } from "./subsonic-routes.ts";
@@ -144,6 +145,7 @@ const appLayer = (polling: boolean) =>
     integrationsRoutes,
     apiTokenRoutes,
     serverKeyRoutes,
+    securityRoutes,
     appearanceRoutes,
     subsonicRoutes,
     federationGrantRoutes,

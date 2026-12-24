@@ -10,6 +10,7 @@ import {
 import { Clock, Effect, Option } from "effect";
 import { SqlClient } from "effect/sql";
 import { requireLiveCredential, type Credential } from "../auth/credential.ts";
+import { insertSecurityEvent, type SecurityActor } from "../repositories/security-events.ts";
 import * as credentials from "../repositories/subsonic-credentials.ts";
 
 const SUBSONIC_REST_PATH = "/rest";
@@ -95,6 +96,7 @@ export const subsonicSettings = Effect.fn("Subsonic.settings")(function* (user: 
 export const rotateSubsonicPassword = Effect.fn("Subsonic.rotatePassword")(function* (input: {
   readonly user: { readonly id: string; readonly username: string };
   readonly credential: Credential;
+  readonly actor: SecurityActor;
   readonly secret: string;
 }) {
   const password = randomBytes(18).toString("base64url");
@@ -114,15 +116,39 @@ export const rotateSubsonicPassword = Effect.fn("Subsonic.rotatePassword")(funct
           createdAt,
         }),
       ),
+      Effect.andThen(
+        insertSecurityEvent({
+          userId: input.user.id,
+          kind: "subsonic_password_set",
+          actor: input.actor,
+          subject: null,
+        }),
+      ),
     ),
   );
   return { username: input.user.username, password, createdAt };
 });
 
-export const revokeSubsonicPassword = Effect.fn("Subsonic.revokePassword")(function* (
-  userId: string,
-) {
-  yield* credentials.deleteSubsonicCredential(userId);
+export const revokeSubsonicPassword = Effect.fn("Subsonic.revokePassword")(function* (input: {
+  readonly userId: string;
+  readonly credential: Credential;
+  readonly actor: SecurityActor;
+}) {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql.withTransaction(
+    Effect.gen(function* () {
+      yield* requireLiveCredential(input.credential);
+      const existing = yield* credentials.findSubsonicCredential(input.userId);
+      if (Option.isNone(existing)) return;
+      yield* credentials.deleteSubsonicCredential(input.userId);
+      yield* insertSecurityEvent({
+        userId: input.userId,
+        kind: "subsonic_password_removed",
+        actor: input.actor,
+        subject: null,
+      });
+    }),
+  );
 });
 
 export const subsonicPasswordOf = Effect.fn("Subsonic.passwordOf")(function* (input: {

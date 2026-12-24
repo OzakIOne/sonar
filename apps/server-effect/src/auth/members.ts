@@ -4,6 +4,7 @@ import { httpError } from "../http/problem.ts";
 import { nowIso, uuidv7 } from "../ids.ts";
 import { disconnectPlaybackUser } from "../playback/hub.ts";
 import { deleteUserPlaybackPlayers } from "../repositories/playback-handoff.ts";
+import { insertSecurityEvent, type SecurityActor } from "../repositories/security-events.ts";
 import * as sessions from "../repositories/sessions.ts";
 import { deleteUserApiTokens } from "../repositories/api-tokens.ts";
 import { deleteSubsonicCredential } from "../repositories/subsonic-credentials.ts";
@@ -49,6 +50,8 @@ export const listAccounts = Effect.fn("Members.list")(function* (page: {
 });
 
 export const createMember = Effect.fn("Members.create")(function* (input: {
+  readonly ownerId: string;
+  readonly actor: SecurityActor;
   readonly username: string;
   readonly password: string;
   readonly displayName: string | undefined;
@@ -57,22 +60,35 @@ export const createMember = Effect.fn("Members.create")(function* (input: {
   if (input.displayName !== undefined) yield* validateDisplayName(input.displayName);
   const passwordHash = yield* hashPassword(input.password);
   const id = uuidv7();
-  const inserted = yield* users.insertMemberIfAvailable({
-    id,
-    username: input.username,
-    displayName: input.displayName ?? input.username,
-    passwordHash,
-    createdAt: nowIso(),
-  });
-  if (!inserted) {
-    return yield* Effect.fail(
-      httpError({ status: 409, code: "username_taken", detail: "Username is already used" }),
-    );
-  }
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql.withTransaction(
+    Effect.gen(function* () {
+      const inserted = yield* users.insertMemberIfAvailable({
+        id,
+        username: input.username,
+        displayName: input.displayName ?? input.username,
+        passwordHash,
+        createdAt: nowIso(),
+      });
+      if (!inserted) {
+        return yield* Effect.fail(
+          httpError({ status: 409, code: "username_taken", detail: "Username is already used" }),
+        );
+      }
+      yield* insertSecurityEvent({
+        userId: input.ownerId,
+        kind: "account_created",
+        actor: input.actor,
+        subject: input.username,
+      });
+    }),
+  );
   return yield* readListedUser(id);
 });
 
 export const updateMember = Effect.fn("Members.update")(function* (input: {
+  readonly ownerId: string;
+  readonly actor: SecurityActor;
   readonly userId: string;
   readonly displayName: string | undefined;
   readonly password: string | undefined;
@@ -94,7 +110,7 @@ export const updateMember = Effect.fn("Members.update")(function* (input: {
   const sql = yield* SqlClient.SqlClient;
   yield* sql.withTransaction(
     Effect.gen(function* () {
-      yield* requireMember(input.userId);
+      const member = yield* requireMember(input.userId);
       if (input.displayName !== undefined) {
         yield* users.updateDisplayName(input.userId, input.displayName);
       }
@@ -104,6 +120,17 @@ export const updateMember = Effect.fn("Members.update")(function* (input: {
         yield* sessions.deleteUserSessions(input.userId);
         yield* deleteSubsonicCredential(input.userId);
         yield* deleteUserApiTokens(input.userId);
+        yield* Effect.forEach(
+          [input.ownerId, input.userId],
+          (userId) =>
+            insertSecurityEvent({
+              userId,
+              kind: "account_password_reset",
+              actor: input.actor,
+              subject: member.username,
+            }),
+          { discard: true },
+        );
       }
     }),
   );
@@ -111,13 +138,23 @@ export const updateMember = Effect.fn("Members.update")(function* (input: {
   return yield* readListedUser(input.userId);
 });
 
-export const deleteMember = Effect.fn("Members.delete")(function* (userId: string) {
+export const deleteMember = Effect.fn("Members.delete")(function* (input: {
+  readonly ownerId: string;
+  readonly actor: SecurityActor;
+  readonly userId: string;
+}) {
   const sql = yield* SqlClient.SqlClient;
   yield* sql.withTransaction(
     Effect.gen(function* () {
-      yield* requireMember(userId);
-      yield* users.deleteMember(userId);
+      const member = yield* requireMember(input.userId);
+      yield* users.deleteMember(input.userId);
+      yield* insertSecurityEvent({
+        userId: input.ownerId,
+        kind: "account_deleted",
+        actor: input.actor,
+        subject: member.username,
+      });
     }),
   );
-  yield* Effect.sync(() => disconnectPlaybackUser(userId));
+  yield* Effect.sync(() => disconnectPlaybackUser(input.userId));
 });

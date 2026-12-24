@@ -6,6 +6,7 @@ import * as sessions from "../repositories/sessions.ts";
 import { disconnectOtherPlaybackSessions, disconnectPlaybackSession } from "../playback/hub.ts";
 import { deleteOtherSessionPlaybackPlayers } from "../repositories/playback-handoff.ts";
 import { deleteUserApiTokens } from "../repositories/api-tokens.ts";
+import { insertSecurityEvent, type SecurityActor } from "../repositories/security-events.ts";
 import { deleteSubsonicCredential } from "../repositories/subsonic-credentials.ts";
 import * as users from "../repositories/users.ts";
 import { UNKNOWN_USER_HASH, hashPassword, verifyPassword } from "./password.ts";
@@ -282,6 +283,7 @@ const newPasswordHash = Effect.fn("Auth.newPasswordHash")(function* (input: {
 
 export const changeProfile = Effect.fn("Auth.changeProfile")(function* (
   input: CredentialOwner & {
+    readonly actor: SecurityActor;
     readonly ip: string | null;
     readonly displayName: string | undefined;
     readonly currentPassword: string | undefined;
@@ -311,6 +313,12 @@ export const changeProfile = Effect.fn("Auth.changeProfile")(function* (
         yield* sessions.deleteOtherUserSessions({ userId, keepSessionId });
         yield* deleteSubsonicCredential(userId);
         yield* deleteUserApiTokens(userId);
+        yield* insertSecurityEvent({
+          userId,
+          kind: "password_changed",
+          actor: input.actor,
+          subject: null,
+        });
       }
     }),
   );

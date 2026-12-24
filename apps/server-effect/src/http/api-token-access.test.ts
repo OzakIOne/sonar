@@ -140,6 +140,7 @@ describe("personal API tokens against the contract", () => {
       "GET /api/v1/federation/catalog",
       "GET /api/v1/federation/stream/{trackId}",
       "GET /api/v1/federation/covers/{coverId}",
+      "POST /api/v1/settings/security-alerts/seen",
     ]);
     expect(opened.filter((operation) => !operation.acceptsServerToken)).toEqual([]);
   });

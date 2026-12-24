@@ -3,7 +3,7 @@ import { Effect, Option } from "effect";
 import type { HttpServerRequest } from "effect/http";
 import { invalidApiToken, type Credential, type CredentialOwner } from "../auth/credential.ts";
 import type { ServerConfigShape } from "../auth/server-config.ts";
-import { requireServerKeyScope } from "../auth/server-key.ts";
+import { apiTokenScopeRank, requireServerKeyScope } from "../auth/server-key.ts";
 import { TokenLimiter } from "../auth/token-limiter.ts";
 import { hashToken, isApiToken } from "../auth/tokens.ts";
 import type { SecurityActor } from "../repositories/security-events.ts";
@@ -37,8 +37,6 @@ export const credentialOwner = (access: Access): CredentialOwner => ({
   credential: access.credential,
 });
 
-const SCOPE_RANK: Readonly<Record<ApiTokenScope, number>> = { read: 0, write: 1, full: 2 };
-
 const requireApiToken = Effect.fn("Access.requireApiToken")(function* (input: {
   readonly token: string;
   readonly scope: ApiTokenScope;
@@ -47,7 +45,6 @@ const requireApiToken = Effect.fn("Access.requireApiToken")(function* (input: {
   const found = yield* useApiToken({
     tokenHash: hashToken(input.token),
     address: input.address,
-    scope: input.scope,
   });
   if (Option.isNone(found)) return yield* Effect.fail(invalidApiToken());
   const { name, scope, tokenId, user, addressAllowed } = found.value;
@@ -60,7 +57,7 @@ const requireApiToken = Effect.fn("Access.requireApiToken")(function* (input: {
       }),
     );
   }
-  if (SCOPE_RANK[scope] < SCOPE_RANK[input.scope]) {
+  if (apiTokenScopeRank[scope] < apiTokenScopeRank[input.scope]) {
     return yield* Effect.fail(
       httpError({
         status: 403,

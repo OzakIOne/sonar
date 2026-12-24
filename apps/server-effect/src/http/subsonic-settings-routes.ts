@@ -15,7 +15,12 @@ const settingsActor = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const config = yield* ServerConfig;
   const session = yield* requireFullWrite(request, config);
-  return { user: session.user, credential: session.credential, secret: config.secret };
+  return {
+    user: session.user,
+    credential: session.credential,
+    actor: session.actor,
+    secret: config.secret,
+  };
 });
 
 const getSettingsRoute = HttpRouter.add(
@@ -40,6 +45,7 @@ const rotateRoute = HttpRouter.add(
       const created = yield* rotateSubsonicPassword({
         user: actor.user,
         credential: actor.credential,
+        actor: actor.actor,
         secret: actor.secret,
       });
       return yield* HttpServerResponse.json(created).pipe(
@@ -55,7 +61,11 @@ const revokeRoute = HttpRouter.add(
   respond(
     Effect.gen(function* () {
       const actor = yield* settingsActor;
-      yield* revokeSubsonicPassword(actor.user.id);
+      yield* revokeSubsonicPassword({
+        userId: actor.user.id,
+        credential: actor.credential,
+        actor: actor.actor,
+      });
       return HttpServerResponse.empty({ status: 204 });
     }),
   ),

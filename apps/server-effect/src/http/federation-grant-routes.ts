@@ -2,7 +2,7 @@ import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig } from "../auth/server-config.ts";
 import { createSessionToken, hashToken } from "../auth/tokens.ts";
-import { deleteFederationGrant, insertFederationGrant } from "../repositories/federation-grants.ts";
+import { createFederationGrant, revokeFederationGrant } from "../federation/grants.ts";
 import { requireServerOperator } from "./access-guards.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
@@ -22,7 +22,7 @@ const createGrantRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireServerOperator(request, config);
+      const access = yield* requireServerOperator(request, config);
       const payload = yield* request.json.pipe(
         Effect.mapError(() =>
           httpError({ status: 400, code: "invalid_body", detail: "Body must be valid JSON" }),
@@ -36,7 +36,9 @@ const createGrantRoute = HttpRouter.add(
         ),
       );
       const token = createSessionToken();
-      const grant = yield* insertFederationGrant({
+      const grant = yield* createFederationGrant({
+        ownerId: access.ownerId,
+        actor: access.actor,
         name: body.name,
         tokenHash: hashToken(token),
       });
@@ -54,9 +56,13 @@ const deleteGrantRoute = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const config = yield* ServerConfig;
-      yield* requireServerOperator(request, config);
+      const access = yield* requireServerOperator(request, config);
       const { grantId } = yield* grantIdPath;
-      const removed = yield* deleteFederationGrant(grantId);
+      const removed = yield* revokeFederationGrant({
+        ownerId: access.ownerId,
+        actor: access.actor,
+        grantId,
+      });
       if (!removed) {
         return yield* Effect.fail(
           httpError({ status: 404, code: "grant_not_found", detail: "Unknown federation grant" }),

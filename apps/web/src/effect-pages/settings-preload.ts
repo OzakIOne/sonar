@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { h } from "sigil/dom";
 import { component } from "sigil/render";
-import { computed, fromStream } from "sigil/signal";
+import { fromStream } from "sigil/signal";
 import { css } from "../design.ts";
 import {
   MAX_PRELOAD_MINUTES,
@@ -21,39 +21,23 @@ const styles = {
   }),
 };
 
-const tracksLabel = (count: number): string =>
-  count === 1
+const tracksLabel = (count: number): string => {
+  if (count <= 0) return t("settings.preload.off");
+  return count === 1
     ? t("settings.preload.tracksCountOne")
     : t("settings.preload.tracksCountMany", { count: String(count) });
+};
 
-const minutesLabel = (count: number): string =>
-  count === 1
+const minutesLabel = (count: number): string => {
+  if (count <= 0) return t("settings.preload.off");
+  return count === 1
     ? t("settings.preload.minutesCountOne")
     : t("settings.preload.minutesCountMany", { count: String(count) });
-
-const formatPreloadStatus = (setting: PreloadAhead): string => {
-  if (setting.tracks <= 0 && setting.minutes <= 0) return t("settings.preload.off");
-  if (setting.tracks <= 0) {
-    return setting.minutes === 1
-      ? t("settings.preload.minutesOne")
-      : t("settings.preload.minutesMany", { count: String(setting.minutes) });
-  }
-  if (setting.minutes <= 0) {
-    return setting.tracks === 1
-      ? t("settings.preload.tracksOne")
-      : t("settings.preload.tracksMany", { count: String(setting.tracks) });
-  }
-  return t("settings.preload.combined", {
-    tracks: tracksLabel(setting.tracks),
-    minutes: minutesLabel(setting.minutes),
-  });
 };
 
 export const SettingsPreload = component(() =>
   Effect.gen(function* () {
     const current = yield* fromStream(player.preloadAheadChanges(), player.preloadAhead());
-
-    const statusText = computed(() => formatPreloadStatus(current()));
 
     const update = (patch: Partial<PreloadAhead>) => {
       setPreloadAhead(clampPreloadAhead({ ...current(), ...patch }));
@@ -69,7 +53,11 @@ export const SettingsPreload = component(() =>
     }) =>
       h.div(
         { class: `row ${ui.rowBetween}` },
-        h.div({ class: `title ${styles.titleCol}` }, h.label({ for: options.id }, options.label)),
+        h.div(
+          { class: `title ${styles.titleCol}` },
+          h.label({ for: options.id }, options.label),
+          h.small({ id: `${options.id}-value`, class: ui.muted }, options.valueText),
+        ),
         h.input({
           id: options.id,
           type: "range",
@@ -94,7 +82,6 @@ export const SettingsPreload = component(() =>
       },
       h.h3({ id: "preload-title" }, t("settings.preload.title")),
       h.p({ class: `muted ${ui.muted}` }, t("settings.preload.hint")),
-      h.small({ class: ui.muted, role: "status" }, statusText),
       slider({
         id: "preload-tracks",
         label: t("settings.preload.tracksLabel"),

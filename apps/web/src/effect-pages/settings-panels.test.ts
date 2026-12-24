@@ -360,7 +360,7 @@ test("SettingsVolumeBoost: toggles volume boost", async () => {
   );
 });
 
-test("SettingsPreload: adjusts both OR thresholds and formats status", async () => {
+test("SettingsPreload: adjusts both OR thresholds and shows each value beside its slider", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -372,12 +372,13 @@ test("SettingsPreload: adjusts both OR thresholds and formats status", async () 
 
         const scene = yield* Scene.make(SettingsPreload());
 
-        yield* scene.expect(role("status")).toHaveText(
-          t("settings.preload.combined", {
-            tracks: t("settings.preload.tracksCountMany", { count: "3" }),
-            minutes: t("settings.preload.minutesCountMany", { count: "5" }),
-          }),
+        expect(scene.root.querySelector("#preload-tracks-value")?.textContent).toBe(
+          t("settings.preload.tracksCountMany", { count: "3" }),
         );
+        expect(scene.root.querySelector("#preload-minutes-value")?.textContent).toBe(
+          t("settings.preload.minutesCountMany", { count: "5" }),
+        );
+        expect(scene.root.querySelector('[role="status"]')).toBeNull();
         yield* scene.expect(label(t("settings.preload.tracksLabel"))).toHaveValue("3");
         yield* scene.expect(label(t("settings.preload.minutesLabel"))).toHaveValue("5");
 

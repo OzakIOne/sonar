@@ -25,7 +25,8 @@ afterEach(async () => {
 });
 
 const preloadPanel = HtmlLocator.role("region", { name: "Précharger la suite" });
-const preloadStatus = Locator.inside(preloadPanel, HtmlLocator.role("status"));
+const tracksSlider = Locator.inside(preloadPanel, HtmlLocator.label("Pistes d'avance"));
+const minutesSlider = Locator.inside(preloadPanel, HtmlLocator.label("Minutes d'avance"));
 const playerBar = Locator.className("player");
 const playerTitle = Locator.inside(playerBar, Locator.className("player-title"));
 
@@ -42,24 +43,29 @@ test("précharge deux pistes d'avance et passe à la suivante sans requête de f
   await app.goto("/settings");
   await app.waitFor(() =>
     Effect.runPromise(
-      app.play().expect(preloadStatus).toHaveText("3 pistes ou 5 minutes d'avance"),
+      Effect.gen(function* () {
+        yield* app.play().expect(tracksSlider).toHaveValue("3");
+        yield* app.play().expect(minutesSlider).toHaveValue("5");
+      }),
     ),
   );
   await Effect.runPromise(
     Effect.gen(function* () {
-      yield* app
-        .play()
-        .type(Locator.inside(preloadPanel, HtmlLocator.label("Minutes d'avance")), "0");
-      yield* app
-        .play()
-        .type(Locator.inside(preloadPanel, HtmlLocator.label("Pistes d'avance")), "2");
-      yield* app.play().expect(preloadStatus).toHaveText("2 pistes d'avance");
+      yield* app.play().type(minutesSlider, "0");
+      yield* app.play().type(tracksSlider, "2");
+      yield* app.play().expect(tracksSlider).toHaveValue("2");
+      yield* app.play().expect(minutesSlider).toHaveValue("0");
     }),
   );
 
   await app.reload();
   await app.waitFor(() =>
-    Effect.runPromise(app.play().expect(preloadStatus).toHaveText("2 pistes d'avance")),
+    Effect.runPromise(
+      Effect.gen(function* () {
+        yield* app.play().expect(tracksSlider).toHaveValue("2");
+        yield* app.play().expect(minutesSlider).toHaveValue("0");
+      }),
+    ),
   );
 
   await app.goto("/library");

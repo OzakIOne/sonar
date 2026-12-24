@@ -42,8 +42,8 @@ test("hors ligne sans copie locale : bannière, boucle sur la piste courante, re
         .type(Locator.inside(preloadPanel, HtmlLocator.label("Minutes d'avance")), "0");
       yield* app
         .play()
-        .expect(Locator.inside(preloadPanel, HtmlLocator.role("status")))
-        .toHaveText("Désactivé (0)");
+        .expect(Locator.inside(preloadPanel, HtmlLocator.label("Minutes d'avance")))
+        .toHaveValue("0");
     }),
   );
 

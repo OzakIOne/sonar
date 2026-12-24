@@ -15,8 +15,9 @@ Réglages → Compte → Jetons d'API. Choisissez un nom, une portée et une dur
 | --- | --- |
 | `read` | lire la bibliothèque, les tags, les playlists, les vues et les écoutes ; écouter et télécharger |
 | `write` | la même chose, et modifier tags, playlists, vues, notes, favoris et suivis ; enregistrer une écoute |
+| `full` | tout ce que fait votre compte : réglages, jetons, salons, transfert d'écoute et, pour le propriétaire, comptes, scan, acquisitions, plugins, fédération, export |
 
-Un jeton agit comme son compte, jamais plus. Les réglages, les comptes, les acquisitions et l'export demandent une session dans l'interface web. Règles complètes : [S32](spec/features/S32-jetons-api.md).
+Un jeton agit comme son compte, jamais plus. Un jeton `full` vaut votre compte entier : préférez `read` ou `write` quand ils suffisent, et changez votre mot de passe s'il fuit, ce qui révoque tous vos jetons. `/api/docs` indique la portée que chaque opération demande. Règles complètes : [S32](spec/features/S32-jetons-api.md).
 
 ## Avec curl
 
@@ -67,8 +68,8 @@ Une erreur est un `application/problem+json`. Fiez-vous à `code`, stable, plut�
 | Statut | `code` | Cause |
 | --- | --- | --- |
 | 401 | `invalid_api_token` | jeton inconnu, expiré ou révoqué |
-| 401 | `unauthenticated` | jeton absent, ou route réservée à la session |
-| 403 | `insufficient_scope` | jeton `read` sur une écriture |
+| 401 | `unauthenticated` | jeton absent, ou `SONAR_API_TOKEN` avant la création du compte |
+| 403 | `insufficient_scope` | portée du jeton trop faible |
 | 403 | `forbidden` | action réservée au propriétaire |
 | 422 | `invalid_body`, `invalid_limit`, `invalid_sort`… | requête refusée |
 | 429 | `rate_limited` | attendez la durée de `Retry-After` |
@@ -80,4 +81,4 @@ Ajoutez son origine à `SONAR_ALLOWED_ORIGINS` sur le serveur (plusieurs origine
 ## Autres accès
 
 - Un lecteur Subsonic (Symfonium, Feishin…) utilise le mot de passe Subsonic, pas un jeton d'API.
-- `SONAR_API_TOKEN` est une clé du serveur, sans compte, équivalente au propriétaire. Elle lance le [scan de Lidarr](lidarr.md), change les dossiers de la bibliothèque et gère la fédération. `/api/docs` marque ces opérations « Web session or server token ». Préférez un jeton personnel partout ailleurs.
+- `SONAR_API_TOKEN` est une clé du serveur, réglée par une variable d'environnement. Elle agit comme le propriétaire sur toute l'API, sans expirer, et sert par exemple au [scan de Lidarr](lidarr.md). Elle se change en redémarrant le serveur. Un jeton personnel se révoque, lui, depuis les réglages.

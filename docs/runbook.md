@@ -160,27 +160,27 @@ Le [lot favoris](spec/features/P0-track-favorites.md) décrit le comportement de
 
 ## Revenir sur une migration
 
-Seules les migrations `12_artist_follows` et `13_playlist_folders` ont un retour arrière scripté. Il annule la **dernière** migration appliquée et refuse toute autre. Il supprime des données : les suivis d'artistes pour 12, les dossiers de playlists et le rangement des playlists pour 13 ; les playlists elles-mêmes restent.
+Les migrations à partir de `12_artist_follows` ont un retour arrière scripté. Il annule la **dernière** migration appliquée et refuse toute migration antérieure à 12. Il supprime les données que la migration a permis de créer : par exemple les suivis d'artistes pour 12, les dossiers de playlists pour 13 (les playlists restent), tous les jetons d'API pour 23, seulement les jetons `full` pour 24.
 
 1. Arrêtez le serveur, puis faites une [sauvegarde](#sauvegarde) et gardez-la intacte.
 2. Répétez d'abord sur une copie, comme dans [Tester la restauration sur une copie](#tester-la-restauration-sur-une-copie), en remplaçant `db:migrate` par `db:rollback`.
-3. Sur la base réelle, lancez la commande une fois par migration à annuler, 13 avant 12. Chaque appel affiche `rolled back <migration>`.
+3. Sur la base réelle, lancez la commande une fois par migration à annuler, de la plus récente à la plus ancienne. Chaque appel affiche `rolled back <migration>`.
 
 ```bash
 pnpm --filter @sonar/server-effect db:rollback
 sqlite3 -readonly "${SONAR_DB_PATH:?chemin de la base requis}" 'PRAGMA integrity_check; PRAGMA foreign_key_check;'
 ```
 
-Redémarrer une version qui contient ces migrations les rejoue sur une base vide de suivis et de dossiers ; seule la sauvegarde les ramène.
+Redémarrer une version qui contient ces migrations les rejoue sans les données supprimées ; seule la sauvegarde les ramène.
 
 ## Comptes famille
 
-Le propriétaire gère les membres dans Réglages → Famille, ou par `POST`, `PATCH` et `DELETE /api/v1/users` avec sa session et le CSRF ([ADR-0017](adr/0017-family-accounts.md)). Il n'existe pas d'inscription publique.
+Le propriétaire gère les membres dans Réglages → Famille, ou par `POST`, `PATCH` et `DELETE /api/v1/users` avec sa session et le CSRF, un [jeton d'API](api.md) `full` ou `SONAR_API_TOKEN` ([ADR-0017](adr/0017-family-accounts.md)). Il n'existe pas d'inscription publique.
 
 - Transmettez l'identifiant et le mot de passe provisoire en dehors de Sonar. Le membre change ensuite son mot de passe par son profil ; ce changement garde sa session et déconnecte ses autres appareils et clients Subsonic, et révoque ses jetons d'API.
 - Réinitialiser un mot de passe déconnecte tous les appareils du membre, y compris ses clients Subsonic : son mot de passe Subsonic est révoqué et il en génère un nouveau dans ses réglages. Ses jetons d'API sont révoqués aussi.
 - **Supprimer un membre est irréversible.** Ses favoris, écoutes, playlists, vues, liens de partage, réglages de scrobbling, mot de passe Subsonic, jetons d'API, salons hébergés et fusions de goûts sont supprimés dans la même transaction ; vos salons et vos fusions avec lui restent, sans lui. Faites une [sauvegarde](#sauvegarde) juste avant ; seule une restauration complète de la base, qui annule aussi les changements postérieurs, le ramène.
-- Le compte propriétaire n'est ni supprimable ni modifiable par ces routes. Ni `SONAR_API_TOKEN` ni un [jeton d'API personnel](api.md) n'ouvrent la gestion des comptes.
+- Le compte propriétaire n'est ni supprimable ni modifiable par ces routes.
 - Après une suppression, `sqlite3 -readonly "$PWD/data/sonar.db" 'PRAGMA foreign_key_check;'` ne doit renvoyer aucune ligne.
 
 ## Export portable

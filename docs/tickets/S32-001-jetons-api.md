@@ -1,6 +1,6 @@
 # S32-001. Ouvrir l'API par des jetons personnels
 
-Statut : en cours ; reste due la revue humaine des permissions. Décision : [ADR-0036](../adr/0036-jetons-api-personnels.md). Règles : [S32](../spec/features/S32-jetons-api.md).
+Statut : fait ; la revue des permissions a été faite par l'agent, à la demande du propriétaire du projet. Décision : [ADR-0036](../adr/0036-jetons-api-personnels.md). Règles : [S32](../spec/features/S32-jetons-api.md).
 
 ## Objectif
 
@@ -12,6 +12,7 @@ Permettre à un script ou à une autre application d'utiliser Sonar au nom d'un 
 - **B. Contrat et client** : `personalToken` par opération, option `token` du client typé.
 - **C. Interface** : panneau « Jetons d'API », en français et en anglais.
 - **D. Documentation** : page `/api/docs` et guide `docs/api.md`.
+- **E. Accès complet** : portée `full` et `SONAR_API_TOKEN` sur toute l'API.
 
 ## Critères d'acceptation
 

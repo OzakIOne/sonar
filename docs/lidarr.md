@@ -14,7 +14,7 @@ La route répond `202` avec le job créé quand le scan démarre, `409 scan_alre
 | `SONAR_URL` | script Lidarr | URL du serveur, défaut `http://127.0.0.1:8080`. |
 | `SONAR_API_TOKEN` | script Lidarr | Le même jeton que côté serveur. |
 
-Le script ne s'en sert que pour `POST /api/v1/library/scan`, mais ce jeton équivaut au propriétaire : il ouvre aussi le changement des dossiers de la bibliothèque et la gestion de la fédération ([liste](api.md#autres-accès)). Gardez-le comme un mot de passe. Pour un script personnel, créez plutôt un [jeton d'API](api.md) dans les réglages : il est lié à votre compte et se révoque.
+Le script ne s'en sert que pour `POST /api/v1/library/scan`, mais ce jeton équivaut au compte propriétaire sur [toute l'API](api.md#autres-accès), gestion des comptes comprise. Gardez-le comme un mot de passe. Le script accepte aussi un [jeton personnel](api.md) `full` dans la même variable : il expire et se révoque depuis les réglages, sans redémarrage.
 
 ## Script
 
@@ -52,7 +52,7 @@ Le corps est optionnel : `{ "full": true }` pour forcer un scan complet.
 
 ## Sécurité
 
-- Le jeton vaut **owner** sur le scan : traite-le comme un secret, jamais dans un dépôt, un ticket ou une URL.
+- Le jeton vaut **owner** sur toute l'API : traite-le comme un secret, jamais dans un dépôt, un ticket ou une URL.
 - `SONAR_API_TOKEN` vide désactive complètement le bearer ; un jeton non vide doit faire au moins 24 caractères, sinon le serveur refuse de démarrer.
 - La comparaison est à temps constant. Le jeton reste néanmoins dans l'environnement du script et de Lidarr : protège ces environnements.
 - Compromission = rotation : remplace la variable côté serveur et côté script, puis redémarre les deux.
@@ -60,4 +60,4 @@ Le corps est optionnel : `{ "full": true }` pour forcer un scan complet.
 
 ## Pourquoi pas un plugin ?
 
-L'API plugin v1 ne permet pas de déclarer une route HTTP : un plugin expose des hooks (`play.recorded`, `playlist.resolved`) et des actions nommées appelées par `POST /api/v1/plugins/{id}/actions/{nom}`. Ces actions exigent une session et le header `X-Sonar-CSRF`, donc un webhook entrant de Lidarr ne peut pas les appeler : il n'a ni cookie de session ni jeton CSRF. Le bearer sur la route de scan est la seule porte entrante prévue pour l'automatisation.
+L'API plugin v1 ne permet pas de déclarer une route HTTP : un plugin expose des hooks (`play.recorded`, `playlist.resolved`) et des actions nommées appelées par `POST /api/v1/plugins/{id}/actions/{nom}`. Un script peut appeler ces actions avec un jeton `full`, mais lancer un scan ne demande aucune extension : la route existe déjà.

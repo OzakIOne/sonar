@@ -26,7 +26,7 @@ Permettre au propriétaire d'un serveur Sonar de créer des comptes `member` pou
 | `DELETE /api/v1/users/{userId}` | propriétaire, CSRF | `204` |
 
 - Un membre reçoit `403 forbidden` sur ces quatre opérations, une requête sans session `401 unauthenticated`, une mutation sans en-tête CSRF `403 csrf_missing`.
-- Ni le jeton du serveur ni un jeton personnel n'ouvrent ces opérations : seule une session cookie du propriétaire le peut.
+- Un jeton `full` du propriétaire et le jeton du serveur ouvrent aussi ces opérations, sans CSRF ([S32](S32-jetons-api.md)). Un jeton `read` ou `write` reçoit `403 insufficient_scope`.
 
 ### Création
 

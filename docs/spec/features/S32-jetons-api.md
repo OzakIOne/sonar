@@ -14,18 +14,22 @@ Dans **Réglages → Compte → Jetons d'API**, je crée « Sauvegarde du NAS »
 | `POST /api/v1/settings/api-tokens` | `201 {apiToken, token}`, `Cache-Control: no-store` |
 | `DELETE /api/v1/settings/api-tokens/{tokenId}` | `204` |
 
-- Session obligatoire, CSRF pour les écritures. Un jeton ne gère pas les jetons.
-- Corps : `name` de 1 à 80 caractères, `scope` `read` ou `write`, `expiresInDays` de 1 à 365 ou `null` (sans fin). Sinon `422 invalid_body`.
+- Session, avec CSRF pour les écritures, ou jeton `full`.
+- Corps : `name` de 1 à 80 caractères, `scope` `read`, `write` ou `full`, `expiresInDays` de 1 à 365 ou `null` (sans fin). Sinon `422 invalid_body`.
 - 50 jetons au plus par compte : `409 api_token_limit`.
 - Le jeton d'un autre compte répond `404 api_token_not_found`.
 
 ## Usage
 
-- Une route ouverte accepte `Authorization: Bearer sonar_pat_…`. Le contrat dit laquelle et avec quelle portée.
+- Chaque route accepte `Authorization: Bearer sonar_pat_…`, sauf les routes publiques, celles des serveurs reliés et `POST /auth/logout`. Le contrat dit quelle portée elle demande.
+- `full` comprend `write`, qui comprend `read`.
+- `SONAR_API_TOKEN` ouvre les mêmes routes au nom du propriétaire. Avant la création du compte : `401`, sauf pour le scan, les dossiers et les réglages de fédération.
+- Avec un jeton, `GET /auth/me` répond `csrfToken: null`.
 - Jeton inconnu, expiré ou révoqué : `401 invalid_api_token`, même si un cookie valide l'accompagne.
-- Jeton `read` sur une écriture : `403 insufficient_scope`.
+- Portée trop faible : `403 insufficient_scope`.
 - Action réservée au propriétaire avec le jeton d'un membre : `403 forbidden`.
-- Route réservée à la session : `401`, comme sans identification.
+- Changer le mot de passe avec un jeton demande le mot de passe actuel et révoque ce jeton aussi.
+- Un jeton révoqué ou expiré coupe les lecteurs qu'il a enregistrés ; un flux d'événements ouvert se ferme en 25 secondes au plus après une expiration.
 - La dernière utilisation est notée à la minute.
 
 ## Page de documentation

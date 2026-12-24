@@ -131,6 +131,23 @@ describe("auth rate limiter (TestClock)", () => {
       }),
     ));
 
+  test("changing address inside one IPv6 /64 does not reset the account limit", () =>
+    run(
+      Effect.gen(function* () {
+        const limiter = yield* LoginLimiter;
+        const fail = (host: number) =>
+          Effect.result(
+            limiter.guard({
+              attempt: { surface: "web", address: `2001:db8:1:2::${host}`, username: "owner" },
+              verify: Effect.succeed(Option.none<true>()),
+            }),
+          );
+        const allowed = yield* Effect.forEach([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], fail);
+        expect(allowed.every(Result.isSuccess)).toBe(true);
+        expect(Result.isFailure(yield* fail(11))).toBe(true);
+      }),
+    ));
+
   test("Subsonic shares the address bucket with the web login", () =>
     run(
       Effect.gen(function* () {

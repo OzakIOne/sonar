@@ -677,7 +677,7 @@ describe("security log and alerts", () => {
     ).toBeNull();
   });
 
-  test("security events older than 365 days are dropped on write", async () => {
+  test("security events older than 365 days are hidden, then dropped on write", async () => {
     const now = Date.now();
     await seedEvent({
       id: OLD_EVENT_ID,
@@ -693,6 +693,8 @@ describe("security log and alerts", () => {
       subject: null,
       createdAt: iso(now - 364 * DAY_MS),
     });
+    const before = await eventsOf({ session: owner });
+    expect(before.items.map((item) => String(item["id"]))).not.toContain(OLD_EVENT_ID);
     expect((await call({ method: "PUT", path: SUBSONIC, session: owner })).status).toBe(200);
     const log = await eventsOf({ session: owner });
     const ids = log.items.map((item) => String(item["id"]));

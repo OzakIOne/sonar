@@ -1,4 +1,5 @@
 import { Clock, Context, Data, Deferred, Effect, Exit, Layer, Option, Ref, Schema } from "effect";
+import { addressKey } from "./address-key.ts";
 
 const WINDOW_MS = 15 * 60 * 1000;
 const ACCOUNT_LIMIT = 10;
@@ -42,7 +43,7 @@ interface BucketKeys {
 }
 
 const keysOf = (attempt: LoginAttempt): BucketKeys => {
-  const address = attempt.address ?? "unknown";
+  const address = addressKey(attempt.address);
   return {
     account: `${attempt.surface}:${address}:${attempt.username.toLowerCase()}`,
     address,

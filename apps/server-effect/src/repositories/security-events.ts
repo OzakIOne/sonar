@@ -42,6 +42,9 @@ const toSecurityEvent = (row: typeof SecurityEventRow.Type) => ({
   seenAt: row.seenAt,
 });
 
+const oldestKept = (now: string): string =>
+  new Date(Date.parse(now) - RETENTION_MS).toISOString().replace(".000Z", "Z");
+
 /** `userId` is the account whose log shows the event. Run it in the transaction of the action. */
 export const insertSecurityEvent = Effect.fn("SecurityEvents.insert")(function* (input: {
   readonly userId: string;
@@ -51,9 +54,9 @@ export const insertSecurityEvent = Effect.fn("SecurityEvents.insert")(function* 
 }) {
   const sql = yield* SqlClient.SqlClient;
   const now = nowIso();
-  const oldest = new Date(Date.parse(now) - RETENTION_MS).toISOString().replace(".000Z", "Z");
   yield* sql`
-    DELETE FROM security_events WHERE user_id = ${input.userId} AND created_at < ${oldest}`;
+    DELETE FROM security_events
+    WHERE user_id = ${input.userId} AND created_at < ${oldestKept(now)}`;
   yield* sql`
     INSERT INTO security_events
       (id, user_id, kind, actor_kind, actor_token_id, actor_name, address, subject, created_at)
@@ -70,14 +73,17 @@ export const listSecurityEvents = Effect.fn("SecurityEvents.list")(function* (in
   readonly offset: number;
 }) {
   const sql = yield* SqlClient.SqlClient;
+  const oldest = oldestKept(nowIso());
   const rows = yield* decodeRows(
     SecurityEventRow,
     yield* sql`
-      SELECT ${sql.literal(selectColumns)} FROM security_events WHERE user_id = ${input.userId}
+      SELECT ${sql.literal(selectColumns)} FROM security_events
+      WHERE user_id = ${input.userId} AND created_at >= ${oldest}
       ORDER BY id DESC LIMIT ${input.limit} OFFSET ${input.offset}`,
   );
   const totals = yield* sql<{ total: number }>`
-    SELECT COUNT(*) AS total FROM security_events WHERE user_id = ${input.userId}`;
+    SELECT COUNT(*) AS total FROM security_events
+    WHERE user_id = ${input.userId} AND created_at >= ${oldest}`;
   return {
     items: rows.map(toSecurityEvent),
     total: totals[0]?.total ?? 0,
@@ -90,11 +96,13 @@ export const listUnseenSecurityAlerts = Effect.fn("SecurityEvents.listUnseen")(f
   userId: string,
 ) {
   const sql = yield* SqlClient.SqlClient;
+  const oldest = oldestKept(nowIso());
   const rows = yield* decodeRows(
     SecurityEventRow,
     yield* sql`
       SELECT ${sql.literal(selectColumns)} FROM security_events
-      WHERE user_id = ${userId} AND seen_at IS NULL AND ${sql.in("kind", SECURITY_ALERT_KINDS)}
+      WHERE user_id = ${userId} AND created_at >= ${oldest} AND seen_at IS NULL
+        AND ${sql.in("kind", SECURITY_ALERT_KINDS)}
       ORDER BY id DESC LIMIT ${ALERT_LIMIT}`,
   );
   return rows.map(toSecurityEvent);

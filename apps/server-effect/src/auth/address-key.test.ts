@@ -12,3 +12,8 @@ test("an unknown address has a key of its own", () => {
   expect(addressKey(null)).toBe("unknown");
   expect(addressKey("not an address")).toBe("not an address");
 });
+
+test("an IPv4 address mapped into IPv6 is the same client as the plain one", () => {
+  expect(addressKey("::ffff:192.0.2.7")).toBe("192.0.2.7");
+  expect(addressKey("::ffff:192.0.2.8")).not.toBe(addressKey("::ffff:192.0.2.7"));
+});

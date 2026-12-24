@@ -4,7 +4,7 @@ Statut : spécifié le 24 décembre 2026. Décision : [ADR-0037](../../adr/0037-
 
 ## Création
 
-- **Avec une session**, `full` demande `currentPassword`. Absent : `422 invalid_body`. Faux : `401 invalid_credentials`. Les essais comptent dans la limite des mots de passe : `429`. `read` et `write` ne le demandent pas.
+- **Avec une session**, `full` demande `currentPassword`. Absent : `422 invalid_body`. Faux : `401 invalid_credentials`. Les essais comptent dans la limite des mots de passe, par adresse (IPv6 : `/64`) : `429`. `read` et `write` ne le demandent pas.
 - **Avec un jeton**, le nouveau est son enfant. Son échéance est ramenée à celle du parent si elle la dépasse, ou si elle est sans fin et que le parent en a une.
 - **Réseaux** : `allowedNetworks`, 20 au plus, adresses ou CIDR, IPv4 ou IPv6, normalisés et sans doublon. Vide : toute adresse. Un enfant sans réseaux hérite de ceux du parent ; sinon chacun des siens doit tenir dans un de ceux du parent, ou `422 invalid_body`.
 - **Avec `SONAR_API_TOKEN`**, pas de parent ; le jeton est lié à la clé.
@@ -51,6 +51,7 @@ Statut : spécifié le 24 décembre 2026. Décision : [ADR-0037](../../adr/0037-
 - `GET /api/v1/settings/security-events`, paginé, le plus récent d'abord. Aucune route ne l'efface.
 - Un descendant révoqué avec son parent a sa propre ligne.
 - Jamais de valeur de jeton ni de mot de passe.
+- Créer le premier compte (installation) n'écrit rien.
 - Une action refusée n'écrit rien, sauf `token_refused_address`.
 
 ## Alertes

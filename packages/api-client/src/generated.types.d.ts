@@ -4981,6 +4981,7 @@ export type get_ListApiTokens = {
       parameters: never,
       responses: {200: Schemas.ApiTokenList,
 401: Schemas.Problem,
+403: Schemas.Problem,
 429: Schemas.Problem,
 500: Schemas.Problem,
 },

@@ -4,5 +4,5 @@
     "./tools/oxlint/effect-antislop.json",
     "./tools/oxlint/effect-tsgo.json"
   ],
-  "ignorePatterns": ["**/dist/**", "**/generated.ts", "vendor/sigil/**", "vendor/slayers/**"]
+  "ignorePatterns": ["**/dist/**", "**/generated.ts", "**/generated.types.d.ts", "vendor/sigil/**", "vendor/slayers/**"]
 }

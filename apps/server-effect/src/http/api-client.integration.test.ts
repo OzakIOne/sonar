@@ -125,6 +125,7 @@ describe("api client against the real handler", () => {
 
   test("surfaces problem codes as typed errors", async () => {
     await client.auth.setup({ username: "owner", password: "correct horse" });
+    // @ts-expect-error The contract lists the accepted sorts; this one checks the 422 answer.
     const error = await client.library.tracks({ sort: "bogus" }).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(SonarApiError);
     if (error instanceof SonarApiError) {

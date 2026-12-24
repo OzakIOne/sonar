@@ -1,8 +1,6 @@
 import { describe, expect, test } from "vitest";
-import type { components } from "../../api-client/src/generated.ts";
+import type { Schemas } from "../../api-client/src/generated.types.js";
 import { validateResponse } from "./contract.ts";
-
-type Schemas = components["schemas"];
 
 const offerId = "018bcfe5-8f4a-7c3e-9b2a-4d5e6f7a8b9c";
 const sourcePlayerId = "018bcfe5-8f4a-7c3e-9b2a-4d5e6f7a8b9d";
@@ -18,7 +16,7 @@ const offered = {
   sourceName: "Source",
   controlVersion: 1,
   expiresAt,
-} satisfies Schemas["PlaybackOffered"];
+} satisfies Schemas.PlaybackOffered;
 
 const pending = {
   state: "pending",
@@ -29,7 +27,7 @@ const pending = {
   requestId,
   controlVersion: 1,
   expiresAt,
-} satisfies Schemas["PlaybackPending"];
+} satisfies Schemas.PlaybackPending;
 
 const granted = {
   state: "granted",
@@ -40,16 +38,16 @@ const granted = {
   requestId,
   controlVersion: 2,
   snapshot: { trackIds: [trackId, trackId], currentIndex: 1, positionMs: 1250, wasPlaying: true },
-} satisfies Schemas["PlaybackGranted"];
+} satisfies Schemas.PlaybackGranted;
 
 const expired = {
   state: "expired",
   offerId,
   controlVersion: 1,
   expiresAt,
-} satisfies Schemas["PlaybackExpired"];
+} satisfies Schemas.PlaybackExpired;
 
-const candidates: ReadonlyArray<Schemas["PlaybackHandoff"]> = [offered, pending, granted, expired];
+const candidates: ReadonlyArray<Schemas.PlaybackHandoff> = [offered, pending, granted, expired];
 
 describe("P4 handoff response contract", () => {
   test.each(candidates)("accepts $state as a handoff read result", (expected) => {

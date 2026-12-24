@@ -1,16 +1,21 @@
 # @sonar/api-client
 
-Client HTTP typé pour le contrat sonar. Aucun framework, aucune dépendance d'UI : il sert le futur client TanStack Start/Solid et les tests.
+Client HTTP typé pour le contrat sonar. Aucun framework, aucune dépendance d'UI : il sert `apps/web`, `apps/mcp` et les tests.
 
 ## Types générés depuis le contrat
 
-`src/generated.ts` est produit depuis `docs/spec/contract/openapi.yaml` :
+`docs/spec/contract/openapi.yaml` produit deux fichiers, à ne jamais modifier à la main :
+
+- `src/generated.ts` : un schéma Effect par schéma du contrat, qui décode les réponses ;
+- `src/generated.types.d.ts` : les paramètres et le corps de chaque opération, sans code à l'exécution.
 
 ```bash
 pnpm --filter @sonar/api-client generate
 ```
 
-Le fichier est **commité** : un changement de contrat apparaît comme un diff de types, pas comme une surprise à l'exécution. La génération passe par `pnpm dlx` avec **TypeScript 5** parce que `openapi-typescript@7` utilise l'API `ts.factory`, absente du TypeScript 7 natif. C'est une contrainte de l'outil de génération, pas du code livré.
+Les fichiers sont **commités** : un changement de contrat apparaît comme un diff de types, pas comme une surprise à l'exécution. `scripts/api-client-generated.test.ts` échoue quand ils ne correspondent plus au contrat.
+
+`src/index.ts` garde les noms d'appel, le CSRF et les erreurs. Il lit ses paramètres dans `EndpointByMethod` : un filtre inconnu ou une valeur de tri hors contrat ne compile pas. `src/schemas.ts` réexporte les schémas générés et ajoute les rares formes que le contrat ne nomme pas.
 
 ## Usage
 
@@ -22,15 +27,15 @@ await client.auth.login({ username: "owner", password: "…" });
 const { items } = await client.library.tracks({ limit: 50, sort: "-addedAt" });
 ```
 
-- Cookies : `credentials: "same-origin"` par défaut (surchargeable).
+- Cookies : `credentials: "include"` par défaut (surchargeable).
 - CSRF : le token est capturé depuis `setup`/`login`/`me` et envoyé sur les mutations.
 - Erreurs : `SonarApiError` expose `status`, `code`, `detail` et le `problem` brut ; le `code` est stable et testé côté serveur.
 - URLs média : `client.urls.stream/download/cover/remoteStream` construisent l'URL sans requête.
 
 ## Validation
 
-- Le client valide ce dont il **dépend pour décider** : enveloppes de liste, `problem+json`, tokens CSRF.
-- La validation complète des payloads contre le schéma OpenAPI est le travail de la **conformance serveur** (ajv), pas du bundle client. Choix documenté pour ne pas embarquer 100 Ko de validateur dans la PWA.
+- Chaque réponse JSON est décodée avec le schéma généré avant d'arriver à l'appelant. Une réponse hors contrat est une erreur, pas une donnée.
+- La conformance (`pnpm conformance`) vérifie le serveur contre le même contrat.
 
 ## Tests
 

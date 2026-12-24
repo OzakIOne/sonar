@@ -59,8 +59,6 @@ export {
   LibraryExport,
   LibraryPaths,
   LibraryStats,
-  ListOf,
-  ListeningSummary,
   LyricLine,
   LyricsSource,
   Me,

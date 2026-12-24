@@ -96,6 +96,7 @@ test("maps problem+json to a typed error", async () => {
     ),
   );
   const client = createClient({ baseUrl: "http://server", fetch: fake.fetch });
+  // @ts-expect-error The contract lists the accepted sorts; this one checks the 422 answer.
   const error = await client.library.tracks({ sort: "bogus" }).catch((caught: unknown) => caught);
   expect(error).toBeInstanceOf(SonarApiError);
   if (error instanceof SonarApiError) {
@@ -257,4 +258,15 @@ test("omits the plugin action input when there is nothing to send", async () => 
 
   await client.plugins.action({ pluginId: "echo", action: "echo", input: { hello: "world" } });
   expect(fake.calls[2]?.body).toBe(JSON.stringify({ input: { hello: "world" } }));
+});
+
+test("accepts only the query parameters of the contract", async () => {
+  const fake = fakeFetch(() => json({ items: [], total: 0, limit: 50, offset: 0 }));
+  const client = createClient({ baseUrl: "http://server", fetch: fake.fetch });
+
+  await client.library.tracks({ q: "nuit", tagId: undefined });
+  expect(fake.calls[0]?.url).toBe("http://server/api/v1/tracks?q=nuit");
+
+  // @ts-expect-error An unknown filter must not compile.
+  await client.library.tracks({ favorite: true });
 });

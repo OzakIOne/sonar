@@ -2,10 +2,10 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { SonarClient } from "@sonar/api-client";
 import {
-  ACQUISITION_PROVIDERS,
-  FACET_NAMES,
-  PLAYLIST_ITEM_ORIGINS,
-  PLAYLIST_MODES,
+  AcquisitionProvider,
+  FacetName,
+  PlaylistItemOrigin,
+  PlaylistMode,
 } from "@sonar/api-client/schemas";
 
 export interface SonarMcpOptions {
@@ -13,10 +13,10 @@ export interface SonarMcpOptions {
   readonly readOnly?: boolean;
 }
 
-const facets = FACET_NAMES;
-const playModes = PLAYLIST_MODES;
-const origins = PLAYLIST_ITEM_ORIGINS;
-const providers = ACQUISITION_PROVIDERS;
+const facets = FacetName.literals;
+const playModes = PlaylistMode.literals;
+const origins = PlaylistItemOrigin.literals;
+const providers = AcquisitionProvider.literals;
 
 const ErrorShape = z.object({
   code: z.string(),

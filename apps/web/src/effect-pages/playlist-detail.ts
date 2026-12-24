@@ -327,10 +327,9 @@ const movePosition = (input: {
 }) =>
   Effect.gen(function* () {
     const { move, playlistId } = input;
-    if (move.tailOffset === null) return positionBetween(move);
-    const edge = yield* fetchFailure(() =>
-      api.playlists.items(playlistId, { offset: move.tailOffset, limit: 2 }),
-    );
+    const offset = move.tailOffset;
+    if (offset === null) return positionBetween(move);
+    const edge = yield* fetchFailure(() => api.playlists.items(playlistId, { offset, limit: 2 }));
     const [neighbor, following] = edge.items;
     if (
       neighbor?.trackId !== move.neighborId ||

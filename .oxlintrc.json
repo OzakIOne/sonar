@@ -2,7 +2,7 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "unicorn", "oxc"],
   "jsPlugins": ["./tools/oxlint/anti-slop/index.mjs"],
-  "ignorePatterns": ["**/dist/**", "**/generated.ts", "vendor/sigil/**", "vendor/slayers/**"],
+  "ignorePatterns": ["**/dist/**", "**/generated.ts", "**/generated.types.d.ts", "vendor/sigil/**", "vendor/slayers/**"],
   "rules": {
     "no-console": "error",
     "no-var": "error",

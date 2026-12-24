@@ -88,7 +88,11 @@ const GetArtistOverviewQuery = Query.make({
 
 const ListArtistTracksQuery = Query.make({
   name: "catalogue/ListArtistTracks",
-  arg: Schema.Struct({ artistId: Schema.String, limit: Schema.Number, sort: Schema.String }),
+  arg: Schema.Struct({
+    artistId: Schema.String,
+    limit: Schema.Number,
+    sort: Schema.Literal("-playCount"),
+  }),
   lookup: ({ artistId, limit, sort }) =>
     fetchFailure(() => api.library.tracks({ artistId, limit, sort })).pipe(
       Effect.flatMap((page) => decodeInto(Schema.Array(Track))(page.items)),

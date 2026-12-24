@@ -1,9 +1,7 @@
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { expect, expectTypeOf, test } from "vitest";
-import type { components, operations } from "../../api-client/src/generated.ts";
+import type { Endpoints, Schemas } from "../../api-client/src/generated.types.js";
 import { loadContract, validateResponse } from "./contract.ts";
-
-type Schemas = components["schemas"];
 
 const id = (suffix: number): string =>
   `018bcfe5-8f4a-7c3e-9b2a-${suffix.toString(16).padStart(12, "0")}`;
@@ -14,19 +12,19 @@ const room = {
   guest: null,
   queueVersion: 1,
   queue: [{ entryId: id(3), trackId: id(4) }],
-} satisfies Schemas["Room"];
+} satisfies Schemas.Room;
 
 const ready = {
   state: "ready",
   basis: "favorites",
   scorePercent: 45,
   trackIds: Array.from({ length: 5 }, (_, index) => id(index)),
-} satisfies Schemas["TasteBlendReady"];
+} satisfies Schemas.TasteBlendReady;
 
 const insufficient = {
   state: "insufficient_signal",
   basis: "favorites",
-} satisfies Schemas["TasteBlendInsufficientSignal"];
+} satisfies Schemas.TasteBlendInsufficientSignal;
 
 const ajv = new Ajv2020({ strict: false, validateFormats: false });
 ajv.addSchema(loadContract(), "contract");
@@ -35,11 +33,11 @@ const validateQueueBody = ajv.compile({
 });
 
 test("queue request selects one edit by entry ID and requires a version", () => {
-  expectTypeOf<operations["mutateRoomQueue"]["parameters"]["header"]>().toEqualTypeOf<{
+  expectTypeOf<Endpoints.patch_MutateRoomQueue["parameters"]["header"]>().toEqualTypeOf<{
     "X-Sonar-CSRF": string;
     "Idempotency-Key": string;
   }>();
-  const edits: ReadonlyArray<Schemas["RoomQueueMutation"]["edit"]> = [
+  const edits: ReadonlyArray<Schemas.RoomQueueMutation["edit"]> = [
     { kind: "append", trackId: id(4) },
     { kind: "move", entryId: id(3), beforeEntryId: null },
     { kind: "move", entryId: id(3), beforeEntryId: id(5) },

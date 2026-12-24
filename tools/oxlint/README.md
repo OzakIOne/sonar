@@ -92,8 +92,8 @@ has a narrow allowance, and nothing else is excluded:
   Two forms stay allowed because they are the boundary: a direct type argument of a `Schema.*`
   type (`<S extends Schema.Decoder<unknown, never>>`), and a parameter typed `unknown` that the
   same function passes to a `Schema.*` call. JSON that code walks loosely is typed `Schema.Json`,
-  decoded by the `Schema.Json` codec. `packages/api-client/src/generated.ts` is generated and
-  stays under `ignorePatterns`.
+  decoded by the `Schema.Json` codec. `packages/api-client/src/generated.ts` and
+  `generated.types.d.ts` are generated and stay under `ignorePatterns`.
 - `no-object-parameters` bans a function, function type or method signature that declares three
   or more parameters. A callback passed straight to a call is allowed, because the callee owns its
   shape (`items.reduce((sum, item, index) => ...)`). Take one object instead.

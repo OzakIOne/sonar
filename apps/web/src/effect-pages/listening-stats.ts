@@ -11,8 +11,13 @@ import { showToast } from "../lib/toast.ts";
 import { LinkButton, LoadError, PageHead, SkeletonRows, ui } from "./page-kit.ts";
 import { pluginActionClient, runPluginAction } from "./plugin-action.ts";
 import { sonarKeys } from "./queries.ts";
-import { ListeningSummary } from "./schemas.ts";
 import { intlLocale, t } from "../lib/locale.ts";
+
+const ListeningSummary = Schema.Struct({
+  plays: Schema.Number,
+  lastTitle: Schema.NullOr(Schema.String),
+  updatedAt: Schema.NullOr(Schema.String),
+});
 
 const ListeningSummaryQuery = Query.make({
   name: "sonar/ListeningSummary",

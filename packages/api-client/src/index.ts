@@ -1,68 +1,67 @@
 import { Option, Schema } from "effect";
-import type { components } from "./generated.ts";
+import type { EndpointByMethod } from "./generated.types.js";
 import * as ApiSchemas from "./schemas.ts";
 
-type Schemas = components["schemas"];
-export type User = Schemas["User"];
-export type Track = Schemas["Track"];
-export type Video = Schemas["Video"];
-export type VideoList = Schemas["VideoList"];
-export type Album = Schemas["Album"];
-export type AlbumDetail = Schemas["AlbumDetail"];
-export type Artist = Schemas["Artist"];
-export type Tag = Schemas["Tag"];
-export type Facet = Schemas["Facet"];
-export type AssertionView = Schemas["AssertionView"];
-export type Playlist = Schemas["Playlist"];
-export type PlaylistItemDetail = Schemas["PlaylistItemDetail"];
-export type Problem = Schemas["Problem"];
-export type QueryResult = Schemas["QueryResult"];
-export type SearchResponse = Schemas["SearchResponse"];
-export type Play = Schemas["Play"];
-export type ScrobblingStatus = Schemas["ScrobblingStatus"];
-export type AppearanceSettings = Schemas["AppearanceSettings"];
-export type SubsonicSettings = Schemas["SubsonicSettings"];
-export type IntegrationsStatus = Schemas["IntegrationsStatus"];
-export type LibraryPaths = Schemas["LibraryPaths"];
-export type Federation = Schemas["Federation"];
-export type FederationPeer = Schemas["FederationPeer"];
-export type FederationGrantCreated = Schemas["FederationGrantCreated"];
-export type SubsonicPassword = Schemas["SubsonicPassword"];
-export type DiscoverResult = Schemas["DiscoverResult"];
-export type AcquisitionRequest = Schemas["AcquisitionRequest"];
+export type User = typeof ApiSchemas.User.Type;
+export type Track = typeof ApiSchemas.Track.Type;
+export type Video = typeof ApiSchemas.Video.Type;
+export type VideoList = typeof ApiSchemas.VideoList.Type;
+export type Album = typeof ApiSchemas.Album.Type;
+export type AlbumDetail = typeof ApiSchemas.AlbumDetail.Type;
+export type Artist = typeof ApiSchemas.Artist.Type;
+export type Tag = typeof ApiSchemas.Tag.Type;
+export type Facet = typeof ApiSchemas.Facet.Type;
+export type AssertionView = typeof ApiSchemas.AssertionView.Type;
+export type Playlist = typeof ApiSchemas.Playlist.Type;
+export type PlaylistItemDetail = typeof ApiSchemas.PlaylistItemDetail.Type;
+export type Problem = typeof ApiSchemas.Problem.Type;
+export type QueryResult = typeof ApiSchemas.QueryResult.Type;
+export type SearchResponse = typeof ApiSchemas.SearchResponse.Type;
+export type Play = typeof ApiSchemas.Play.Type;
+export type ScrobblingStatus = typeof ApiSchemas.ScrobblingStatus.Type;
+export type AppearanceSettings = typeof ApiSchemas.AppearanceSettings.Type;
+export type SubsonicSettings = typeof ApiSchemas.SubsonicSettings.Type;
+export type IntegrationsStatus = typeof ApiSchemas.IntegrationsStatus.Type;
+export type LibraryPaths = typeof ApiSchemas.LibraryPaths.Type;
+export type Federation = typeof ApiSchemas.Federation.Type;
+export type FederationPeer = typeof ApiSchemas.FederationPeer.Type;
+export type FederationGrantCreated = typeof ApiSchemas.FederationGrantCreated.Type;
+export type SubsonicPassword = typeof ApiSchemas.SubsonicPassword.Type;
+export type DiscoverResult = typeof ApiSchemas.DiscoverResult.Type;
+export type AcquisitionRequest = typeof ApiSchemas.AcquisitionRequest.Type;
 export type AcquisitionCreateResult = typeof ApiSchemas.AcquisitionCreateResponse.Type;
-export type ImportReport = Schemas["ImportReport"];
-export type Job = Schemas["Job"];
-export type TrackList = Schemas["TrackList"];
-export type AlbumList = Schemas["AlbumList"];
-export type ArtistList = Schemas["ArtistList"];
-export type ArtistOverview = Schemas["ArtistOverview"];
-export type Annotation = Schemas["Annotation"];
-export type AnnotationTargetType = Schemas["AnnotationTargetType"];
-export type AnnotationChange = Schemas["AnnotationChange"];
-export type ArtistFollow = Schemas["ArtistFollow"];
-export type FollowedReleases = Schemas["FollowedReleases"];
-export type PlaylistList = Schemas["PlaylistList"];
-export type PlaylistFolder = Schemas["PlaylistFolder"];
-export type PlaylistFolderList = Schemas["PlaylistFolderList"];
-export type TagList = Schemas["TagList"];
-export type Me = Schemas["Me"];
-export type SavedView = Schemas["SavedView"];
-export type PluginInfo = Schemas["PluginInfo"];
-export type PluginTheme = Schemas["PluginTheme"];
-export type PluginUi = Schemas["PluginUi"];
-export type PluginUiSlot = Schemas["PluginUiSlot"];
-export type PluginActionResult = Schemas["PluginActionResult"];
-export type PlaylistResolveResult = Schemas["PlaylistResolveResult"];
-export type FacetName = Schemas["FacetName"];
-export type AcquisitionProvider = Schemas["AcquisitionProvider"];
-export type CoverKind = Schemas["CoverKind"];
+export type ImportReport = typeof ApiSchemas.ImportReport.Type;
+export type Job = typeof ApiSchemas.Job.Type;
+export type TrackList = typeof ApiSchemas.TrackList.Type;
+export type AlbumList = typeof ApiSchemas.AlbumList.Type;
+export type ArtistList = typeof ApiSchemas.ArtistList.Type;
+export type ArtistOverview = typeof ApiSchemas.ArtistOverview.Type;
+export type Annotation = typeof ApiSchemas.Annotation.Type;
+export type AnnotationTargetType = typeof ApiSchemas.AnnotationTargetType.Type;
+export type AnnotationChange = typeof ApiSchemas.AnnotationChange.Type;
+export type ArtistFollow = typeof ApiSchemas.ArtistFollow.Type;
+export type FollowedReleases = typeof ApiSchemas.FollowedReleases.Type;
+export type PlaylistList = typeof ApiSchemas.PlaylistList.Type;
+export type PlaylistFolder = typeof ApiSchemas.PlaylistFolder.Type;
+export type PlaylistFolderList = typeof ApiSchemas.PlaylistFolderList.Type;
+export type TagList = typeof ApiSchemas.TagList.Type;
+export type Me = typeof ApiSchemas.Me.Type;
+export type SavedView = typeof ApiSchemas.SavedView.Type;
+export type PluginInfo = typeof ApiSchemas.PluginInfo.Type;
+export type PluginTheme = typeof ApiSchemas.PluginTheme.Type;
+export type PluginUi = typeof ApiSchemas.PluginUi.Type;
+export type PluginUiSlot = typeof ApiSchemas.PluginUiSlot.Type;
+export type PluginActionResult = typeof ApiSchemas.PluginActionResult.Type;
+export type PlaylistResolveResult = typeof ApiSchemas.PlaylistResolveResult.Type;
+export type FacetName = typeof ApiSchemas.FacetName.Type;
+export type AcquisitionProvider = typeof ApiSchemas.AcquisitionProvider.Type;
+export type CoverKind = typeof ApiSchemas.CoverKind.Type;
 export type LibraryExport = typeof ApiSchemas.LibraryExport.Type;
 
-export type TagListDto = Schemas["TagList"];
-export type PluginListDto = Schemas["PluginList"];
-export type PlaylistItemsList = Schemas["PlaylistItemList"];
-export type AssertionList = Schemas["AssertionViewList"];
+export type TagListDto = typeof ApiSchemas.TagList.Type;
+export type PluginListDto = typeof ApiSchemas.PluginList.Type;
+export type PlaylistItemsList = typeof ApiSchemas.PlaylistItemList.Type;
+export type AssertionList = typeof ApiSchemas.AssertionViewList.Type;
 
 export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
@@ -88,6 +87,26 @@ export interface ClientOptions {
   readonly credentials?: "omit" | "same-origin" | "include";
   readonly csrfCookieName?: string;
 }
+
+type DeepReadonly<Value> =
+  Value extends ReadonlyArray<infer Item>
+    ? ReadonlyArray<DeepReadonly<Item>>
+    : Value extends object
+      ? { readonly [Key in keyof Value]: DeepReadonly<Value[Key]> }
+      : Value;
+
+type QueryOf<Path extends keyof EndpointByMethod["get"]> = EndpointByMethod["get"][Path] extends {
+  parameters: { query?: infer Parameters };
+}
+  ? { readonly [Key in keyof Parameters]: DeepReadonly<Parameters[Key]> | undefined }
+  : never;
+
+type BodyOf<
+  Method extends "post" | "put" | "patch",
+  Path extends keyof EndpointByMethod[Method],
+> = EndpointByMethod[Method][Path] extends { parameters: { body: infer Body } }
+  ? DeepReadonly<Body>
+  : never;
 
 type Query = Readonly<
   Record<string, string | number | boolean | ReadonlyArray<string> | undefined | null>
@@ -253,16 +272,16 @@ export const createClient = (options: ClientOptions) => {
   const auth = {
     status: () =>
       requestJson(ApiSchemas.AuthStatus, { method: "GET", path: "/api/v1/auth/status" }),
-    setup: (body: { username: string; password: string; displayName?: string }) =>
+    setup: (body: BodyOf<"post", "/api/v1/auth/setup">) =>
       requestJson(ApiSchemas.Me, { method: "POST", path: "/api/v1/auth/setup", body }),
-    login: (body: { username: string; password: string }) =>
+    login: (body: BodyOf<"post", "/api/v1/auth/login">) =>
       requestJson(ApiSchemas.Me, { method: "POST", path: "/api/v1/auth/login", body }),
     logout: async () => {
       await requestVoid({ method: "POST", path: "/api/v1/auth/logout" });
       csrfToken = undefined;
     },
     me: () => requestJson(ApiSchemas.Me, { method: "GET", path: "/api/v1/auth/me" }),
-    updateMe: (body: { displayName?: string; currentPassword?: string; newPassword?: string }) =>
+    updateMe: (body: BodyOf<"patch", "/api/v1/auth/me">) =>
       requestJson(ApiSchemas.Me, { method: "PATCH", path: "/api/v1/auth/me", body }),
     get csrf() {
       return csrfToken;
@@ -273,11 +292,11 @@ export const createClient = (options: ClientOptions) => {
   };
 
   const users = {
-    list: (query?: Query) =>
+    list: (query?: QueryOf<"/api/v1/users">) =>
       requestJson(ApiSchemas.UserList, { method: "GET", path: "/api/v1/users", query }),
-    create: (body: { username: string; password: string; displayName?: string }) =>
+    create: (body: BodyOf<"post", "/api/v1/users">) =>
       requestJson(ApiSchemas.User, { method: "POST", path: "/api/v1/users", body }),
-    update: (userId: string, body: { displayName?: string; password?: string }) =>
+    update: (userId: string, body: BodyOf<"patch", "/api/v1/users/{userId}">) =>
       requestJson(ApiSchemas.User, {
         method: "PATCH",
         path: `/api/v1/users/${segment(userId)}`,
@@ -288,9 +307,9 @@ export const createClient = (options: ClientOptions) => {
   };
 
   const library = {
-    tracks: (query?: Query) =>
+    tracks: (query?: QueryOf<"/api/v1/tracks">) =>
       requestJson(ApiSchemas.TrackList, { method: "GET", path: "/api/v1/tracks", query }),
-    videos: (query?: Query) =>
+    videos: (query?: QueryOf<"/api/v1/videos">) =>
       requestJson(ApiSchemas.VideoList, { method: "GET", path: "/api/v1/videos", query }),
     track: (trackId: string, signal?: AbortSignal) =>
       requestJson(ApiSchemas.Track, {
@@ -298,7 +317,7 @@ export const createClient = (options: ClientOptions) => {
         path: `/api/v1/tracks/${segment(trackId)}`,
         signal,
       }),
-    similarTracks: (trackId: string, query?: { readonly limit?: number }) =>
+    similarTracks: (trackId: string, query?: QueryOf<"/api/v1/tracks/{trackId}/similar">) =>
       requestJson(ApiSchemas.TrackList, {
         method: "GET",
         path: `/api/v1/tracks/${segment(trackId)}/similar`,
@@ -311,11 +330,8 @@ export const createClient = (options: ClientOptions) => {
       }),
     shares: {
       list: () => requestJson(ApiSchemas.ShareLinkList, { method: "GET", path: "/api/v1/shares" }),
-      create: (body: {
-        readonly targetType: "track" | "album" | "playlist";
-        readonly targetId: string;
-        readonly expiresInDays?: number | null;
-      }) => requestJson(ApiSchemas.ShareLink, { method: "POST", path: "/api/v1/shares", body }),
+      create: (body: BodyOf<"post", "/api/v1/shares">) =>
+        requestJson(ApiSchemas.ShareLink, { method: "POST", path: "/api/v1/shares", body }),
       remove: (shareId: string) =>
         requestVoid({ method: "DELETE", path: `/api/v1/shares/${segment(shareId)}` }),
       resolvePublic: (token: string) =>
@@ -325,7 +341,7 @@ export const createClient = (options: ClientOptions) => {
         }),
     },
     playback: {
-      registerPlayer: (body: { readonly name: string }) =>
+      registerPlayer: (body: BodyOf<"post", "/api/v1/playback/players">) =>
         requestJson(ApiSchemas.PlaybackPlayerRegistration, {
           method: "POST",
           path: "/api/v1/playback/players",
@@ -339,7 +355,7 @@ export const createClient = (options: ClientOptions) => {
         }),
       updatePresence: (input: {
         readonly proof: string;
-        readonly body: { readonly trackId: string | null; readonly playing: boolean };
+        readonly body: BodyOf<"put", "/api/v1/playback/presence">;
       }) =>
         requestVoid({
           method: "PUT",
@@ -349,7 +365,7 @@ export const createClient = (options: ClientOptions) => {
         }),
       startTransfer: (input: {
         readonly proof: string;
-        readonly body: { readonly sourcePlayerId: string; readonly destinationPlayerId: string };
+        readonly body: BodyOf<"post", "/api/v1/playback/transfers">;
       }) =>
         requestJson(ApiSchemas.PlaybackTransfer, {
           method: "POST",
@@ -357,7 +373,7 @@ export const createClient = (options: ClientOptions) => {
           body: input.body,
           headers: { "x-sonar-playback-player": input.proof },
         }),
-      listOffers: (proof: string, query?: Query) =>
+      listOffers: (proof: string, query?: QueryOf<"/api/v1/playback/offers">) =>
         requestJson(ApiSchemas.PlaybackOfferList, {
           method: "GET",
           path: "/api/v1/playback/offers",
@@ -379,7 +395,7 @@ export const createClient = (options: ClientOptions) => {
       requestHandoff: (input: {
         readonly proof: string;
         readonly offerId: string;
-        readonly body: { readonly controlVersion: number };
+        readonly body: BodyOf<"post", "/api/v1/playback/offers/{offerId}/request">;
       }) =>
         requestJson(ApiSchemas.RequestedPlaybackHandoff, {
           method: "POST",
@@ -390,16 +406,7 @@ export const createClient = (options: ClientOptions) => {
       confirmHandoff: (input: {
         readonly proof: string;
         readonly offerId: string;
-        readonly body: {
-          readonly requestId: string;
-          readonly controlVersion: number;
-          readonly snapshot: {
-            readonly trackIds: ReadonlyArray<string>;
-            readonly currentIndex: number;
-            readonly positionMs: number;
-            readonly wasPlaying: boolean;
-          };
-        };
+        readonly body: BodyOf<"put", "/api/v1/playback/offers/{offerId}/confirmation">;
       }) =>
         requestJson(ApiSchemas.PlaybackGranted, {
           method: "PUT",
@@ -410,10 +417,7 @@ export const createClient = (options: ClientOptions) => {
       sendCommand: (input: {
         readonly proof: string;
         readonly offerId: string;
-        readonly body: {
-          readonly action: "play" | "pause" | "next" | "previous" | "seek";
-          readonly positionMs?: number | null;
-        };
+        readonly body: BodyOf<"post", "/api/v1/playback/offers/{offerId}/command">;
       }) =>
         requestJson(ApiSchemas.PlaybackRemoteCommandAck, {
           method: "POST",
@@ -448,21 +452,21 @@ export const createClient = (options: ClientOptions) => {
     annotate: (input: {
       readonly targetType: AnnotationTargetType;
       readonly targetId: string;
-      readonly change: AnnotationChange;
+      readonly change: BodyOf<"patch", "/api/v1/annotations/{targetType}/{targetId}">;
     }) =>
       requestJson(ApiSchemas.Annotation, {
         method: "PATCH",
         path: `/api/v1/annotations/${input.targetType}/${segment(input.targetId)}`,
         body: input.change,
       }),
-    albums: (query?: Query) =>
+    albums: (query?: QueryOf<"/api/v1/albums">) =>
       requestJson(ApiSchemas.AlbumList, { method: "GET", path: "/api/v1/albums", query }),
     album: (albumId: string) =>
       requestJson(ApiSchemas.AlbumDetail, {
         method: "GET",
         path: `/api/v1/albums/${segment(albumId)}`,
       }),
-    artists: (query?: Query) =>
+    artists: (query?: QueryOf<"/api/v1/artists">) =>
       requestJson(ApiSchemas.ArtistList, { method: "GET", path: "/api/v1/artists", query }),
     artist: (artistId: string) =>
       requestJson(ApiSchemas.Artist, {
@@ -481,30 +485,21 @@ export const createClient = (options: ClientOptions) => {
       }),
     unfollow: (artistId: string) =>
       requestVoid({ method: "DELETE", path: `/api/v1/artists/${segment(artistId)}/follow` }),
-    follows: (query?: { readonly limit?: number; readonly offset?: number }) =>
+    follows: (query?: QueryOf<"/api/v1/artist-follows">) =>
       requestJson(ApiSchemas.ArtistFollowList, {
         method: "GET",
         path: "/api/v1/artist-follows",
         query,
       }),
-    followedReleases: (query?: { readonly pastDays?: number; readonly futureDays?: number }) =>
+    followedReleases: (query?: QueryOf<"/api/v1/artist-follows/releases">) =>
       requestJson(ApiSchemas.FollowedReleases, {
         method: "GET",
         path: "/api/v1/artist-follows/releases",
         query,
       }),
-    search: (query: {
-      q: string;
-      types?: ReadonlyArray<string>;
-      limit?: number;
-      offset?: number;
-    }) => requestJson(ApiSchemas.SearchResponse, { method: "GET", path: "/api/v1/search", query }),
-    searchRemote: (query: {
-      q: string;
-      provider: typeof ApiSchemas.SearchProviderName.Type;
-      types?: ReadonlyArray<string>;
-      limit?: number;
-    }) =>
+    search: (query: QueryOf<"/api/v1/search">) =>
+      requestJson(ApiSchemas.SearchResponse, { method: "GET", path: "/api/v1/search", query }),
+    searchRemote: (query: QueryOf<"/api/v1/search/remote">) =>
       requestJson(ApiSchemas.RemoteSearchResponse, {
         method: "GET",
         path: "/api/v1/search/remote",
@@ -516,13 +511,9 @@ export const createClient = (options: ClientOptions) => {
       requestJson(ApiSchemas.LibraryExport, { method: "GET", path: "/api/v1/library/export" }),
     paths: () =>
       requestJson(ApiSchemas.LibraryPaths, { method: "GET", path: "/api/v1/library/paths" }),
-    scan: (body: { full?: boolean } = {}) =>
+    scan: (body: BodyOf<"post", "/api/v1/library/scan"> = {}) =>
       requestJson(ApiSchemas.Job, { method: "POST", path: "/api/v1/library/scan", body }),
-    updatePaths: (body: {
-      inboxDir?: string;
-      libraryDir?: string;
-      folders?: ReadonlyArray<string>;
-    }) =>
+    updatePaths: (body: BodyOf<"put", "/api/v1/library/paths">) =>
       requestJson(ApiSchemas.LibraryPaths, {
         method: "PUT",
         path: "/api/v1/library/paths",
@@ -532,20 +523,13 @@ export const createClient = (options: ClientOptions) => {
 
   const tags = {
     facets: () => requestJson(ApiSchemas.FacetList, { method: "GET", path: "/api/v1/facets" }),
-    list: (query?: Query) =>
+    list: (query?: QueryOf<"/api/v1/tags">) =>
       requestJson(ApiSchemas.TagList, { method: "GET", path: "/api/v1/tags", query }),
     tag: (tagId: string) =>
       requestJson(ApiSchemas.Tag, { method: "GET", path: `/api/v1/tags/${segment(tagId)}` }),
-    create: (body: {
-      facet: FacetName;
-      slug: string;
-      name: string;
-      color?: string | null;
-      hidden?: boolean;
-      parents?: ReadonlyArray<string>;
-      aliases?: ReadonlyArray<string>;
-    }) => requestJson(ApiSchemas.Tag, { method: "POST", path: "/api/v1/tags", body }),
-    update: (tagId: string, body: { name?: string; color?: string | null; hidden?: boolean }) =>
+    create: (body: BodyOf<"post", "/api/v1/tags">) =>
+      requestJson(ApiSchemas.Tag, { method: "POST", path: "/api/v1/tags", body }),
+    update: (tagId: string, body: BodyOf<"patch", "/api/v1/tags/{tagId}">) =>
       requestJson(ApiSchemas.Tag, {
         method: "PATCH",
         path: `/api/v1/tags/${segment(tagId)}`,
@@ -570,7 +554,7 @@ export const createClient = (options: ClientOptions) => {
         path: `/api/v1/tags/${segment(tagId)}/parents`,
         body: { parents },
       }),
-    tracks: (tagId: string, query?: Query) =>
+    tracks: (tagId: string, query?: QueryOf<"/api/v1/tags/{tagId}/tracks">) =>
       requestJson(ApiSchemas.TrackList, {
         method: "GET",
         path: `/api/v1/tags/${segment(tagId)}/tracks`,
@@ -621,32 +605,21 @@ export const createClient = (options: ClientOptions) => {
         path: `/api/v1/artists/${segment(artistId)}/tags`,
         query: { includeInherited },
       }),
-    bulk: (body: {
-      targets: ReadonlyArray<{ type: "track" | "album" | "artist"; id: string }>;
-      add: ReadonlyArray<string>;
-      remove: ReadonlyArray<string>;
-    }) =>
+    bulk: (body: BodyOf<"post", "/api/v1/tags/bulk">) =>
       requestJson(ApiSchemas.BulkTagResult, { method: "POST", path: "/api/v1/tags/bulk", body }),
   };
 
   const playlists = {
-    list: (query?: Query) =>
+    list: (query?: QueryOf<"/api/v1/playlists">) =>
       requestJson(ApiSchemas.PlaylistList, { method: "GET", path: "/api/v1/playlists", query }),
     get: (playlistId: string) =>
       requestJson(ApiSchemas.Playlist, {
         method: "GET",
         path: `/api/v1/playlists/${segment(playlistId)}`,
       }),
-    create: (body: {
-      name: string;
-      description?: string | null;
-      mode?: "manual" | "auto" | "hybrid";
-      rule?: string | null;
-      sortHint?: string;
-      folderId?: string | null;
-      items?: ReadonlyArray<{ trackId: string; position?: number; origin?: string }>;
-    }) => requestJson(ApiSchemas.Playlist, { method: "POST", path: "/api/v1/playlists", body }),
-    update: (playlistId: string, body: Schemas["UpdatePlaylistRequest"]) =>
+    create: (body: BodyOf<"post", "/api/v1/playlists">) =>
+      requestJson(ApiSchemas.Playlist, { method: "POST", path: "/api/v1/playlists", body }),
+    update: (playlistId: string, body: BodyOf<"patch", "/api/v1/playlists/{playlistId}">) =>
       requestJson(ApiSchemas.Playlist, {
         method: "PATCH",
         path: `/api/v1/playlists/${segment(playlistId)}`,
@@ -654,7 +627,7 @@ export const createClient = (options: ClientOptions) => {
       }),
     remove: (playlistId: string) =>
       requestVoid({ method: "DELETE", path: `/api/v1/playlists/${segment(playlistId)}` }),
-    items: (playlistId: string, query?: Query) =>
+    items: (playlistId: string, query?: QueryOf<"/api/v1/playlists/{playlistId}/items">) =>
       requestJson(ApiSchemas.PlaylistItemList, {
         method: "GET",
         path: `/api/v1/playlists/${segment(playlistId)}/items`,
@@ -663,7 +636,7 @@ export const createClient = (options: ClientOptions) => {
     updateItem: (input: {
       playlistId: string;
       trackId: string;
-      body: Schemas["UpdatePlaylistItemRequest"];
+      body: BodyOf<"patch", "/api/v1/playlists/{playlistId}/items/{trackId}">;
     }) =>
       requestJson(ApiSchemas.PlaylistItemDetail, {
         method: "PATCH",
@@ -675,10 +648,7 @@ export const createClient = (options: ClientOptions) => {
         method: "DELETE",
         path: `/api/v1/playlists/${segment(playlistId)}/items/${segment(trackId)}`,
       }),
-    addItem: (
-      playlistId: string,
-      body: { trackId: string; position?: number; origin?: "manual" | "pin" | "exclusion" },
-    ) =>
+    addItem: (playlistId: string, body: BodyOf<"post", "/api/v1/playlists/{playlistId}/items">) =>
       requestJson(ApiSchemas.PlaylistItemDetail, {
         method: "POST",
         path: `/api/v1/playlists/${segment(playlistId)}/items`,
@@ -697,7 +667,7 @@ export const createClient = (options: ClientOptions) => {
   };
 
   const playlistFolders = {
-    list: (query?: Query) =>
+    list: (query?: QueryOf<"/api/v1/playlist-folders">) =>
       requestJson(ApiSchemas.PlaylistFolderList, {
         method: "GET",
         path: "/api/v1/playlist-folders",
@@ -708,13 +678,13 @@ export const createClient = (options: ClientOptions) => {
         method: "GET",
         path: `/api/v1/playlist-folders/${segment(folderId)}`,
       }),
-    create: (body: Schemas["CreatePlaylistFolderRequest"]) =>
+    create: (body: BodyOf<"post", "/api/v1/playlist-folders">) =>
       requestJson(ApiSchemas.PlaylistFolder, {
         method: "POST",
         path: "/api/v1/playlist-folders",
         body,
       }),
-    update: (folderId: string, body: Schemas["UpdatePlaylistFolderRequest"]) =>
+    update: (folderId: string, body: BodyOf<"patch", "/api/v1/playlist-folders/{folderId}">) =>
       requestJson(ApiSchemas.PlaylistFolder, {
         method: "PATCH",
         path: `/api/v1/playlist-folders/${segment(folderId)}`,
@@ -726,29 +696,25 @@ export const createClient = (options: ClientOptions) => {
 
   const views = {
     list: () => requestJson(ApiSchemas.SavedViewList, { method: "GET", path: "/api/v1/views" }),
-    create: (body: { name: string; query: string; sort?: string | null }) =>
+    create: (body: BodyOf<"post", "/api/v1/views">) =>
       requestJson(ApiSchemas.SavedView, { method: "POST", path: "/api/v1/views", body }),
     remove: (viewId: string) =>
       requestVoid({ method: "DELETE", path: `/api/v1/views/${segment(viewId)}` }),
-    run: (body: { query: string; limit?: number; offset?: number }) =>
+    run: (body: BodyOf<"post", "/api/v1/query">) =>
       requestJson(ApiSchemas.QueryResult, { method: "POST", path: "/api/v1/query", body }),
   };
 
   const scrobbles = {
-    create: (body: {
-      trackId: string;
-      playedAt: string;
-      durationPlayedMs: number;
-      source: "web" | "pwa" | "api";
-    }) => requestJson(ApiSchemas.Play, { method: "POST", path: "/api/v1/scrobbles", body }),
-    list: (query?: Query) =>
+    create: (body: BodyOf<"post", "/api/v1/scrobbles">) =>
+      requestJson(ApiSchemas.Play, { method: "POST", path: "/api/v1/scrobbles", body }),
+    list: (query?: QueryOf<"/api/v1/scrobbles">) =>
       requestJson(ApiSchemas.PlayList, { method: "GET", path: "/api/v1/scrobbles", query }),
     settings: () =>
       requestJson(ApiSchemas.ScrobblingStatus, {
         method: "GET",
         path: "/api/v1/settings/scrobbling",
       }),
-    updateSettings: (body: { enabled?: boolean; listenbrainzToken?: string | null }) =>
+    updateSettings: (body: BodyOf<"patch", "/api/v1/settings/scrobbling">) =>
       requestJson(ApiSchemas.ScrobblingStatus, {
         method: "PATCH",
         path: "/api/v1/settings/scrobbling",
@@ -775,7 +741,7 @@ export const createClient = (options: ClientOptions) => {
     connectService: (input: {
       readonly pluginId: string;
       readonly scrobblerId: string;
-      readonly body: Schemas["ScrobblerConnect"];
+      readonly body: BodyOf<"put", "/api/v1/settings/scrobblers/{pluginId}/{scrobblerId}">;
     }) =>
       requestJson(ApiSchemas.Scrobbler, {
         method: "PUT",
@@ -796,7 +762,7 @@ export const createClient = (options: ClientOptions) => {
         method: "GET",
         path: "/api/v1/settings/appearance",
       }),
-    update: (body: { readonly theme?: string | null; readonly locale?: "fr" | "en" | null }) =>
+    update: (body: BodyOf<"put", "/api/v1/settings/appearance">) =>
       requestJson(ApiSchemas.AppearanceSettings, {
         method: "PUT",
         path: "/api/v1/settings/appearance",
@@ -824,13 +790,7 @@ export const createClient = (options: ClientOptions) => {
         method: "GET",
         path: "/api/v1/settings/integrations",
       }),
-    updateLidarr: (body: {
-      url: string;
-      apiKey?: string;
-      rootFolder?: string;
-      qualityProfileId?: number;
-      metadataProfileId?: number;
-    }) =>
+    updateLidarr: (body: BodyOf<"put", "/api/v1/settings/integrations/lidarr">) =>
       requestJson(ApiSchemas.IntegrationsStatus, {
         method: "PUT",
         path: "/api/v1/settings/integrations/lidarr",
@@ -841,7 +801,7 @@ export const createClient = (options: ClientOptions) => {
         method: "DELETE",
         path: "/api/v1/settings/integrations/lidarr",
       }),
-    updateLastfm: (body: { apiKey: string; sharedSecret: string }) =>
+    updateLastfm: (body: BodyOf<"put", "/api/v1/settings/integrations/lastfm">) =>
       requestJson(ApiSchemas.IntegrationsStatus, {
         method: "PUT",
         path: "/api/v1/settings/integrations/lastfm",
@@ -852,7 +812,7 @@ export const createClient = (options: ClientOptions) => {
         method: "DELETE",
         path: "/api/v1/settings/integrations/lastfm",
       }),
-    updateDiscogs: (body: { token: string }) =>
+    updateDiscogs: (body: BodyOf<"put", "/api/v1/settings/integrations/discogs">) =>
       requestJson(ApiSchemas.IntegrationsStatus, {
         method: "PUT",
         path: "/api/v1/settings/integrations/discogs",
@@ -863,10 +823,7 @@ export const createClient = (options: ClientOptions) => {
         method: "DELETE",
         path: "/api/v1/settings/integrations/discogs",
       }),
-    updateSearch: (body: {
-      providers: ReadonlyArray<typeof ApiSchemas.SearchProviderName.Type>;
-      musicbrainzContact?: string;
-    }) =>
+    updateSearch: (body: BodyOf<"put", "/api/v1/settings/integrations/search">) =>
       requestJson(ApiSchemas.IntegrationsStatus, {
         method: "PUT",
         path: "/api/v1/settings/integrations/search",
@@ -877,11 +834,7 @@ export const createClient = (options: ClientOptions) => {
         method: "DELETE",
         path: "/api/v1/settings/integrations/search",
       }),
-    updateListenbrainz: (body: {
-      apiUrl: string;
-      labsUrl: string;
-      recommendationsEnabled: boolean;
-    }) =>
+    updateListenbrainz: (body: BodyOf<"put", "/api/v1/settings/integrations/listenbrainz">) =>
       requestJson(ApiSchemas.IntegrationsStatus, {
         method: "PUT",
         path: "/api/v1/settings/integrations/listenbrainz",
@@ -892,7 +845,7 @@ export const createClient = (options: ClientOptions) => {
         method: "DELETE",
         path: "/api/v1/settings/integrations/listenbrainz",
       }),
-    updateLyrics: (body: { online: boolean }) =>
+    updateLyrics: (body: BodyOf<"put", "/api/v1/settings/integrations/lyrics">) =>
       requestJson(ApiSchemas.IntegrationsStatus, {
         method: "PUT",
         path: "/api/v1/settings/integrations/lyrics",
@@ -906,21 +859,13 @@ export const createClient = (options: ClientOptions) => {
   };
 
   const discovery = {
-    search: (query: { q: string; providers?: ReadonlyArray<string>; limit?: number }) =>
+    search: (query: QueryOf<"/api/v1/discover/search">) =>
       requestJson(ApiSchemas.DiscoverResultList, {
         method: "GET",
         path: "/api/v1/discover/search",
         query,
       }),
-    discogs: (query: {
-      q?: string;
-      genre?: string;
-      style?: string;
-      year?: string;
-      label?: string;
-      type?: "master" | "release" | "artist";
-      limit?: number;
-    }) =>
+    discogs: (query: QueryOf<"/api/v1/discover/discogs">) =>
       requestJson(ApiSchemas.DiscogsDiscoverResponse, {
         method: "GET",
         path: "/api/v1/discover/discogs",
@@ -934,7 +879,7 @@ export const createClient = (options: ClientOptions) => {
   };
 
   const recommendations = {
-    list: (query?: Query, signal?: AbortSignal) =>
+    list: (query?: QueryOf<"/api/v1/recommendations">, signal?: AbortSignal) =>
       requestJson(ApiSchemas.Recommendations, {
         method: "GET",
         path: "/api/v1/recommendations",
@@ -944,13 +889,13 @@ export const createClient = (options: ClientOptions) => {
   };
 
   const acquisition = {
-    create: (body: { provider: AcquisitionProvider; providerId: string; query?: string | null }) =>
+    create: (body: BodyOf<"post", "/api/v1/acquisition/requests">) =>
       requestJson(ApiSchemas.AcquisitionCreateResponse, {
         method: "POST",
         path: "/api/v1/acquisition/requests",
         body,
       }),
-    list: (query?: Query) =>
+    list: (query?: QueryOf<"/api/v1/acquisition/requests">) =>
       requestJson(ApiSchemas.AcquisitionRequestList, {
         method: "GET",
         path: "/api/v1/acquisition/requests",
@@ -969,13 +914,13 @@ export const createClient = (options: ClientOptions) => {
   };
 
   const importApi = {
-    ytmusic: (body: { headers?: Record<string, string>; takeoutPath?: string }) =>
+    ytmusic: (body: BodyOf<"post", "/api/v1/imports/ytmusic">) =>
       requestJson(ApiSchemas.ImportAccepted, {
         method: "POST",
         path: "/api/v1/imports/ytmusic",
         body,
       }),
-    list: (query?: Query) =>
+    list: (query?: QueryOf<"/api/v1/imports">) =>
       requestJson(ApiSchemas.ImportList, { method: "GET", path: "/api/v1/imports", query }),
     get: (importId: string) =>
       requestJson(ApiSchemas.ImportReport, {
@@ -999,7 +944,7 @@ export const createClient = (options: ClientOptions) => {
   };
 
   const jobs = {
-    list: (query?: Query) =>
+    list: (query?: QueryOf<"/api/v1/jobs">) =>
       requestJson(ApiSchemas.JobList, { method: "GET", path: "/api/v1/jobs", query }),
     get: (jobId: string) =>
       requestJson(ApiSchemas.Job, { method: "GET", path: `/api/v1/jobs/${segment(jobId)}` }),
@@ -1018,16 +963,16 @@ export const createClient = (options: ClientOptions) => {
 
   const social = {
     rooms: {
-      list: (query?: { readonly limit?: number; readonly offset?: number }) =>
+      list: (query?: QueryOf<"/api/v1/rooms">) =>
         requestJson(ApiSchemas.MyRooms, { method: "GET", path: "/api/v1/rooms", query }),
-      create: (body: { readonly recipientUsername: string }) =>
+      create: (body: BodyOf<"post", "/api/v1/rooms">) =>
         requestJson(ApiSchemas.RoomCreated, { method: "POST", path: "/api/v1/rooms", body }),
       get: (roomId: string) =>
         requestJson(ApiSchemas.Room, { method: "GET", path: `/api/v1/rooms/${segment(roomId)}` }),
       mutateQueue: (input: {
         readonly roomId: string;
         readonly idempotencyKey: string;
-        readonly body: typeof ApiSchemas.RoomQueueMutation.Type;
+        readonly body: BodyOf<"patch", "/api/v1/rooms/{roomId}">;
       }) =>
         requestVoid({
           method: "PATCH",
@@ -1054,13 +999,13 @@ export const createClient = (options: ClientOptions) => {
         }),
     },
     tasteBlends: {
-      list: (query?: { readonly limit?: number; readonly offset?: number }) =>
+      list: (query?: QueryOf<"/api/v1/taste-blends">) =>
         requestJson(ApiSchemas.MyTasteBlends, {
           method: "GET",
           path: "/api/v1/taste-blends",
           query,
         }),
-      invite: (body: { readonly recipientUsername: string }) =>
+      invite: (body: BodyOf<"post", "/api/v1/taste-blends">) =>
         requestJson(ApiSchemas.TasteBlendCreated, {
           method: "POST",
           path: "/api/v1/taste-blends",
@@ -1088,7 +1033,7 @@ export const createClient = (options: ClientOptions) => {
 
   const federation = {
     get: () => requestJson(ApiSchemas.Federation, { method: "GET", path: "/api/v1/federation" }),
-    createGrant: (body: { readonly name: string }) =>
+    createGrant: (body: BodyOf<"post", "/api/v1/federation/grants">) =>
       requestJson(ApiSchemas.FederationGrantCreated, {
         method: "POST",
         path: "/api/v1/federation/grants",
@@ -1096,7 +1041,7 @@ export const createClient = (options: ClientOptions) => {
       }),
     revokeGrant: (grantId: string) =>
       requestVoid({ method: "DELETE", path: `/api/v1/federation/grants/${segment(grantId)}` }),
-    addPeer: (body: { readonly name: string; readonly url: string; readonly token: string }) =>
+    addPeer: (body: BodyOf<"post", "/api/v1/federation/peers">) =>
       requestJson(ApiSchemas.FederationPeer, {
         method: "POST",
         path: "/api/v1/federation/peers",

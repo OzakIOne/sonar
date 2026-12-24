@@ -27,7 +27,6 @@ import {
 } from "./schemas.ts";
 import { t } from "../lib/locale.ts";
 
-type PlaylistMode = typeof PlaylistMode.Type;
 type PlaylistRecord = typeof PlaylistSchema.Type;
 type PinnedRecord = typeof PinnedItem.Type;
 

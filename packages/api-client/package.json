@@ -9,9 +9,12 @@
   },
   "scripts": {
     "typecheck": "effect-tsgo tsrs --noEmit -p tsconfig.json",
-    "generate": "pnpm dlx --package=typescript@5.9.3 --package=openapi-typescript@7.13.0 openapi-typescript ../../docs/spec/contract/openapi.yaml -o src/generated.ts"
+    "generate": "typed-openapi"
   },
   "dependencies": {
     "effect": "4.2.1"
+  },
+  "devDependencies": {
+    "typed-openapi": "4.1.0"
   }
 }

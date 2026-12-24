@@ -7,6 +7,7 @@
     "plugins/streamrip/src/__fixtures__/**",
     "**/*.rb",
     "**/generated.ts",
+    "**/generated.types.d.ts",
     "**/routeTree.gen.ts",
     "test-results/**",
     "playwright-report/**",

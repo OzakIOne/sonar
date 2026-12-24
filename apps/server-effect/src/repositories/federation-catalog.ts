@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 import { decodeRowOption, decodeRows } from "../db/decode.ts";
 
@@ -194,16 +194,48 @@ const toFederationTrack = (input: {
   loudnessPeakDb: input.row.loudness_peak_db,
 });
 
+const ChangeCounterRow = Schema.Struct({
+  data_version: Schema.Number,
+  changes: Schema.Number,
+});
+
+const revisionCache = new WeakMap<
+  SqlClient.SqlClient,
+  { readonly databaseState: string; readonly revision: string }
+>();
+
+const readDatabaseState = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql`
+    SELECT data_version, total_changes() AS changes FROM pragma_data_version`;
+  const counters = yield* decodeRowOption(ChangeCounterRow, rows[0]);
+  return Option.match(counters, {
+    onNone: () => null,
+    onSome: (row) => `${row.data_version}:${row.changes}`,
+  });
+});
+
+const catalogRevision = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const databaseState = yield* readDatabaseState;
+  const cached = revisionCache.get(sql);
+  if (databaseState !== null && cached?.databaseState === databaseState) return cached.revision;
+  const rows = yield* exportedTrackRows({ after: null, limit: -1 });
+  const artists = yield* allExportedArtists;
+  const hash = createHash("sha256");
+  for (const row of rows) {
+    hash.update(JSON.stringify(toFederationTrack({ row, artists: artists.get(row.id) ?? [] })));
+  }
+  const revision = hash.digest("hex");
+  if (databaseState !== null) revisionCache.set(sql, { databaseState, revision });
+  return revision;
+});
+
 export const readFederationCatalog = Effect.fn("FederationCatalog.read")(function* (input: {
   readonly cursor: string | undefined;
   readonly limit: number;
 }) {
-  const allRows = yield* exportedTrackRows({ after: null, limit: -1 });
-  const allArtists = yield* allExportedArtists;
-  const allTracks = allRows.map((row) =>
-    toFederationTrack({ row, artists: allArtists.get(row.id) ?? [] }),
-  );
-  const revision = createHash("sha256").update(JSON.stringify(allTracks)).digest("hex");
+  const revision = yield* catalogRevision;
   if (input.limit === 0) {
     return { revision, items: [], nextCursor: null } satisfies FederationCatalogPage;
   }

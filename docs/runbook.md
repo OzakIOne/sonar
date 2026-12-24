@@ -11,6 +11,7 @@
 | Variable | Rôle | Défaut |
 | --- | --- | --- |
 | `SONAR_SECRET` | clé des sessions, du CSRF et du chiffrement des tokens | **à définir** |
+| `SONAR_HOST` | adresse d'écoute du serveur ; `0.0.0.0` pour le réseau local | `127.0.0.1` (image Docker : `0.0.0.0`) |
 | `SONAR_DB_PATH` | base SQLite | `./data/sonar.db` |
 | `SONAR_INBOX_DIR` / `SONAR_LIBRARY_DIR` | import / arbre géré (même volume) ; définie, elle fige le champ de **Réglages → Bibliothèque** | `$SONAR_DATA_DIR/inbox`, `$SONAR_DATA_DIR/library` |
 | `SONAR_LIBRARY_FOLDERS` | dossiers de bibliothèque indexés sur place, séparés par `:` (`;` sous Windows) ; définie, elle fige la liste | vide (réglable dans l'interface) |
@@ -63,6 +64,17 @@ Le transfert d'écoute, la liste des appareils et la télécommande passent par 
 - transmettre `GET /api/v1/playback/events` sans tampon ni compression, et tolérer plus de 25 secondes de silence : le serveur envoie un battement à ce rythme.
 
 Si un appareil n'apparaît pas dans le panneau **Appareils**, vérifiez que cette requête reste ouverte et reçoit `: ping` toutes les 25 secondes.
+
+## Relier deux serveurs
+
+Un serveur peut lire la musique d'un autre tant que celui-ci est allumé ([S27](spec/features/S27-federation.md)).
+
+1. Sur la machine qui possède la musique, rendez Sonar joignable. Il n'écoute que sur `127.0.0.1` par défaut. Le plus simple est `tailscale serve`, déjà en HTTPS. Sur le réseau local, définissez `SONAR_HOST=0.0.0.0` en mode natif, ou changez l'adresse publiée de Caddy avec Compose et suivez la remarque sur `trusted_proxies` ci-dessus ; ouvrez aussi le port dans le pare-feu.
+2. Depuis l'autre machine, vérifiez : `curl -fsS http://<adresse>:8080/health`.
+3. Sur la première, **Réglages → Serveurs reliés → Créer un accès**, puis copiez le jeton. Sur la seconde, **Ajouter un serveur** avec l'adresse sans `/api` et ce jeton.
+4. Pour voir la musique dans les deux sens, recommencez en inversant les machines.
+
+`http` n'est accepté que sur un réseau privé ou un tailnet : ailleurs, utilisez HTTPS. Un serveur éteint est masqué en une minute environ et revient en 30 secondes après son redémarrage. Changer `SONAR_SECRET` rend le jeton enregistré illisible : le serveur relié passe « Jeton refusé », retirez-le puis ajoutez-le de nouveau, ses tags et sa place dans les playlists sont conservés.
 
 ## Clients Subsonic (Symfonium, Feishin, DSub…)
 

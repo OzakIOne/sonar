@@ -3,6 +3,7 @@ import { SqlClient } from "effect/sql";
 import { isFollowing } from "../repositories/artist-follows.ts";
 import { albumsByIds, tracksByIds, type AlbumDto } from "./read.ts";
 import { getArtist } from "./read-artists.ts";
+import { albumShown, trackShown } from "../repositories/track-visibility.ts";
 
 const TOP_TRACK_LIMIT = 10;
 const RELATED_ARTIST_LIMIT = 8;
@@ -44,7 +45,8 @@ const artistStats = Effect.fn("ArtistOverview.stats")(function* (input: {
       WHERE ta.artist_id = ${input.artistId} AND t.missing = 0
     )
     SELECT
-      (SELECT COUNT(DISTINCT album_id) FROM album_artists WHERE artist_id = ${input.artistId}) AS album_count,
+      (SELECT COUNT(DISTINCT aa.album_id) FROM album_artists aa JOIN albums al ON al.id = aa.album_id
+        WHERE aa.artist_id = ${input.artistId} AND ${sql.unsafe(albumShown("al"))}) AS album_count,
       (SELECT COUNT(*) FROM artist_tracks) AS track_count,
       (SELECT COALESCE(SUM(t.duration_ms), 0) FROM tracks t JOIN artist_tracks x ON x.track_id = t.id) AS duration_ms,
       (SELECT COUNT(*) FROM plays p JOIN artist_tracks x ON x.track_id = p.track_id
@@ -85,12 +87,14 @@ const discography = Effect.fn("ArtistOverview.discography")(function* (artistId:
   const credited = yield* sql<{ id: string }>`
     SELECT al.id FROM albums al
     WHERE EXISTS (SELECT 1 FROM album_artists aa WHERE aa.album_id = al.id AND aa.artist_id = ${artistId})
+      AND ${sql.unsafe(albumShown("al"))}
     ORDER BY ${sql.unsafe(ALBUM_ORDER)}`;
   const appearing = yield* sql<{ id: string }>`
     SELECT al.id FROM albums al
     WHERE EXISTS (
         SELECT 1 FROM tracks t JOIN track_artists ta ON ta.track_id = t.id
         WHERE t.album_id = al.id AND ta.artist_id = ${artistId}
+          AND ${sql.unsafe(trackShown("t"))}
       )
       AND NOT EXISTS (SELECT 1 FROM album_artists aa WHERE aa.album_id = al.id AND aa.artist_id = ${artistId})
     ORDER BY ${sql.unsafe(ALBUM_ORDER)}`;

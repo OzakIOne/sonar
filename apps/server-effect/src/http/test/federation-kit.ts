@@ -376,7 +376,14 @@ export const waitForPeer = async (
   return found;
 };
 
-export const makeAudioFile = (path: string, title: string) =>
+export const makeAudioFile = (
+  path: string,
+  title: string,
+  credits: { readonly artist: string; readonly album: string } = {
+    artist: "Local Artist",
+    album: "Local Album",
+  },
+) =>
   new Promise<void>((resolve, reject) => {
     execFile(
       "ffmpeg",
@@ -390,11 +397,11 @@ export const makeAudioFile = (path: string, title: string) =>
         "-metadata",
         `title=${title}`,
         "-metadata",
-        "artist=Local Artist",
+        `artist=${credits.artist}`,
         "-metadata",
-        "album=Local Album",
+        `album=${credits.album}`,
         "-metadata",
-        "album_artist=Local Artist",
+        `album_artist=${credits.artist}`,
         "-y",
         path,
       ],

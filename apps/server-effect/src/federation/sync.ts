@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Effect, Option, Result, Semaphore } from "effect";
 import { SqlClient } from "effect/sql";
 import { ServerConfig } from "../auth/server-config.ts";
@@ -12,9 +13,9 @@ import {
   insertFederationTrack,
   insertImportedTrack,
   insertPeer,
+  markListedPeerTracks,
   markPeerOnline,
   markPeerStatus,
-  markPeerTracksUnlisted,
   recomputeFederationAvailability,
   removePeer,
   revivePeer,
@@ -40,6 +41,8 @@ import {
 const MAX_CATALOG_TRACKS = 200_000;
 const MAX_CATALOG_PAGES = 10_000;
 const PAGE_LIMIT = 500;
+const UNKNOWN_ARTIST = "Unknown Artist";
+const UNKNOWN_ALBUM = "Unknown Album";
 
 const peerLocks = new Map<string, Semaphore.Semaphore>();
 const failureCounts = new Map<string, number>();
@@ -211,12 +214,24 @@ const uniqueNames = (names: ReadonlyArray<string>): ReadonlyArray<string> => {
   const result: Array<string> = [];
   for (const name of names) {
     const key = name.toLowerCase();
-    if (seen.has(key)) continue;
+    if (name.trim().length === 0 || seen.has(key)) continue;
     seen.add(key);
     result.push(name);
   }
   return result;
 };
+
+const fingerprintOf = (track: FederationTrack): string =>
+  createHash("sha256").update(JSON.stringify(track)).digest("hex");
+
+const creditsOf = (track: FederationTrack) => {
+  const names = uniqueNames(track.artists);
+  const albumArtist = uniqueNames([track.album?.artist ?? "", ...names])[0] ?? UNKNOWN_ARTIST;
+  return { albumArtist, artists: names.length > 0 ? names : [albumArtist] };
+};
+
+const albumKey = (input: { readonly title: string; readonly artistId: string }): string =>
+  `${input.title.toLowerCase()}\u0000${input.artistId}`;
 
 const applyCatalogImport = (input: {
   readonly peer: FederationPeerRecord;
@@ -234,11 +249,18 @@ const applyCatalogImport = (input: {
           lastSeenAt: seenAt,
           updatedAt: seenAt,
         });
-        yield* markPeerTracksUnlisted(input.peer.id);
         const mappings = yield* getPeerTrackMappings(input.peer.id);
         const mappingByRemote = new Map(mappings.map((mapping) => [mapping.remoteId, mapping]));
-        const artistCache = new Map<string, string>();
-        const albumCache = new Map<string, string>();
+        const known = yield* library.listExistingArtistsAndAlbums;
+        const artistCache = new Map(
+          known.artists.map((artist) => [artist.name.toLowerCase(), artist.id]),
+        );
+        const albumCache = new Map(
+          known.albums.map((album) => [
+            albumKey({ title: album.title, artistId: album.artist_id }),
+            album.id,
+          ]),
+        );
         const artistRowsByTrack = new Map<
           string,
           Array<{ readonly trackId: string; readonly artistId: string; readonly position: number }>
@@ -261,7 +283,7 @@ const applyCatalogImport = (input: {
           readonly releaseDate: string | null;
         }) =>
           Effect.gen(function* () {
-            const key = `${inputAlbum.title.toLowerCase()}\u0000${inputAlbum.artistId}`;
+            const key = albumKey(inputAlbum);
             const cached = albumCache.get(key);
             if (cached !== undefined) return cached;
             const id = yield* library.findOrCreateAlbum({
@@ -278,30 +300,34 @@ const applyCatalogImport = (input: {
           input.tracks,
           (remote) =>
             Effect.gen(function* () {
-              const albumArtistName =
+              const fingerprint = fingerprintOf(remote);
+              const existing = mappingByRemote.get(remote.id);
+              if (existing !== undefined && existing.fingerprint === fingerprint) {
+                if (
+                  existing.albumId !== null &&
+                  remote.album !== null &&
+                  remote.album.coverId !== null
+                ) {
+                  coverById.set(existing.albumId, remote.album.coverId);
+                }
+                return;
+              }
+              const credits = creditsOf(remote);
+              const albumId =
                 remote.album === null
                   ? null
-                  : remote.album.artist.length > 0
-                    ? remote.album.artist
-                    : (remote.artists[0] ?? "");
-              const albumArtistId =
-                albumArtistName === null ? null : yield* resolveArtist(albumArtistName);
-              const albumId =
-                remote.album === null || albumArtistId === null
-                  ? null
                   : yield* resolveAlbum({
-                      title: remote.album.title,
-                      artistId: albumArtistId,
+                      title:
+                        remote.album.title.trim().length > 0 ? remote.album.title : UNKNOWN_ALBUM,
+                      artistId: yield* resolveArtist(credits.albumArtist),
                       releaseDate: remote.releaseDate,
                     });
               if (albumId !== null && remote.album !== null && remote.album.coverId !== null) {
                 coverById.set(albumId, remote.album.coverId);
               }
-              const names = uniqueNames(remote.artists);
-              const artistIds = yield* Effect.forEach(names, resolveArtist, {
+              const artistIds = yield* Effect.forEach(credits.artists, resolveArtist, {
                 concurrency: 1,
               });
-              const existing = mappingByRemote.get(remote.id);
               const trackId = existing?.trackId ?? uuidv7();
               const write: ImportedTrackWrite = {
                 id: trackId,
@@ -329,17 +355,22 @@ const applyCatalogImport = (input: {
                   peerId: input.peer.id,
                   remoteId: remote.id,
                   contentHash: remote.contentHash,
+                  fingerprint,
                 });
               } else {
                 yield* updateImportedTrack(write);
-                yield* updateFederationTrack({ trackId, contentHash: remote.contentHash });
+                yield* updateFederationTrack({
+                  trackId,
+                  contentHash: remote.contentHash,
+                  fingerprint,
+                });
                 yield* deleteTrackArtists(trackId);
               }
               mappingByRemote.set(remote.id, {
                 trackId,
                 remoteId: remote.id,
-                contentHash: remote.contentHash,
-                listed: 1,
+                fingerprint,
+                albumId,
               });
               artistRowsByTrack.set(
                 trackId,
@@ -351,6 +382,10 @@ const applyCatalogImport = (input: {
         for (const rows of artistRowsByTrack.values()) {
           yield* library.insertTrackArtistsBatch(rows);
         }
+        yield* markListedPeerTracks({
+          peerId: input.peer.id,
+          remoteIds: input.tracks.map((track) => track.id),
+        });
         yield* recomputeFederationAvailability();
         return [...coverById.entries()].map(([albumId, coverId]): CoverRequest => ({
           albumId,

@@ -5,6 +5,13 @@ import { uuidv7, nowIso } from "../ids.ts";
 
 const SERVER_ID_KEY = "federation_server_id";
 
+const LAST_USED_PRECISION_MS = 60_000;
+
+const UsedGrantRow = Schema.Struct({
+  id: Schema.String,
+  lastUsedAt: Schema.NullOr(Schema.String),
+});
+
 const ValueRow = Schema.Struct({ value: Schema.String });
 
 const GrantRow = Schema.Struct({
@@ -61,7 +68,13 @@ export const deleteFederationGrant = Effect.fn("FederationGrants.delete")(functi
 export const useFederationGrant = Effect.fn("FederationGrants.use")(function* (tokenHash: string) {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql`
-    UPDATE federation_grants SET last_used_at = ${nowIso()}
-    WHERE token_hash = ${tokenHash} RETURNING id`;
-  return rows.length > 0;
+    SELECT id, last_used_at AS "lastUsedAt" FROM federation_grants WHERE token_hash = ${tokenHash}`;
+  const grant = yield* decodeRowOption(UsedGrantRow, rows[0]);
+  if (Option.isNone(grant)) return false;
+  const now = nowIso();
+  const lastUsedAt = grant.value.lastUsedAt;
+  if (lastUsedAt === null || Date.parse(now) - Date.parse(lastUsedAt) >= LAST_USED_PRECISION_MS) {
+    yield* sql`UPDATE federation_grants SET last_used_at = ${now} WHERE id = ${grant.value.id}`;
+  }
+  return true;
 });

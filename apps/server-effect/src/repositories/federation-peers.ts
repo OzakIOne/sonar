@@ -31,8 +31,8 @@ export interface FederationPeerRecord {
 export interface FederationTrackMapping {
   readonly trackId: string;
   readonly remoteId: string;
-  readonly contentHash: string | null;
-  readonly listed: number;
+  readonly fingerprint: string;
+  readonly albumId: string | null;
 }
 
 export interface ImportedTrackWrite {
@@ -222,37 +222,46 @@ export const getPeerTrackMappings = Effect.fn("FederationPeers.trackMappings")(f
 ) {
   const sql = yield* SqlClient.SqlClient;
   return yield* sql<FederationTrackMapping>`
-    SELECT track_id AS "trackId", remote_id AS "remoteId",
-      content_hash AS "contentHash", listed
-    FROM federation_tracks WHERE peer_id = ${peerId}`;
+    SELECT ft.track_id AS "trackId", ft.remote_id AS "remoteId", ft.fingerprint,
+      t.album_id AS "albumId"
+    FROM federation_tracks ft JOIN tracks t ON t.id = ft.track_id
+    WHERE ft.peer_id = ${peerId}`;
 });
 
-export const markPeerTracksUnlisted = Effect.fn("FederationPeers.markTracksUnlisted")(function* (
-  peerId: string,
-) {
-  const sql = yield* SqlClient.SqlClient;
-  yield* sql`UPDATE federation_tracks SET listed = 0 WHERE peer_id = ${peerId}`;
-});
+export const markListedPeerTracks = Effect.fn("FederationPeers.markListedTracks")(
+  function* (input: { readonly peerId: string; readonly remoteIds: ReadonlyArray<string> }) {
+    const sql = yield* SqlClient.SqlClient;
+    const remoteIds = JSON.stringify(input.remoteIds);
+    yield* sql`
+    UPDATE federation_tracks SET listed = 1 - listed
+    WHERE peer_id = ${input.peerId}
+      AND listed <> (remote_id IN (SELECT value FROM json_each(${remoteIds})))`;
+  },
+);
 
 export const insertFederationTrack = Effect.fn("FederationPeers.insertTrack")(function* (input: {
   readonly trackId: string;
   readonly peerId: string;
   readonly remoteId: string;
   readonly contentHash: string | null;
+  readonly fingerprint: string;
 }) {
   const sql = yield* SqlClient.SqlClient;
   yield* sql`
-    INSERT INTO federation_tracks (track_id, peer_id, remote_id, content_hash, listed)
-    VALUES (${input.trackId}, ${input.peerId}, ${input.remoteId}, ${input.contentHash}, 1)`;
+    INSERT INTO federation_tracks (track_id, peer_id, remote_id, content_hash, fingerprint, listed)
+    VALUES (${input.trackId}, ${input.peerId}, ${input.remoteId}, ${input.contentHash},
+      ${input.fingerprint}, 1)`;
 });
 
 export const updateFederationTrack = Effect.fn("FederationPeers.updateTrack")(function* (input: {
   readonly trackId: string;
   readonly contentHash: string | null;
+  readonly fingerprint: string;
 }) {
   const sql = yield* SqlClient.SqlClient;
   yield* sql`
-    UPDATE federation_tracks SET content_hash = ${input.contentHash}, listed = 1
+    UPDATE federation_tracks SET content_hash = ${input.contentHash},
+      fingerprint = ${input.fingerprint}
     WHERE track_id = ${input.trackId}`;
 });
 
@@ -306,40 +315,33 @@ export const recomputeFederationAvailability = Effect.fn("FederationPeers.recomp
   function* () {
     const sql = yield* SqlClient.SqlClient;
     yield* sql`
-    UPDATE tracks SET missing = CASE
-      WHEN EXISTS (
-        SELECT 1
-        FROM federation_tracks ft
-        JOIN federation_peers p ON p.id = ft.peer_id
-        WHERE ft.track_id = tracks.id
-          AND ft.listed = 1
+    UPDATE tracks SET missing = wanted.missing
+    FROM (
+      SELECT ft.track_id, CASE
+        WHEN ft.listed = 1
           AND p.status = 'online'
           AND p.removed_at IS NULL
-          AND (
-            ft.content_hash IS NULL
-            OR (
-              NOT EXISTS (
-                SELECT 1 FROM tracks local
-                WHERE local.content_hash = ft.content_hash
-                  AND local.missing = 0
-                  AND NOT EXISTS (
-                    SELECT 1 FROM federation_tracks lft WHERE lft.track_id = local.id
-                  )
-              )
-              AND NOT EXISTS (
-                SELECT 1 FROM federation_tracks other
-                JOIN federation_peers op ON op.id = other.peer_id
-                WHERE other.peer_id <> ft.peer_id
-                  AND other.listed = 1
-                  AND other.content_hash = ft.content_hash
-                  AND op.status = 'online'
-                  AND op.removed_at IS NULL
-                  AND (op.created_at < p.created_at
-                    OR (op.created_at = p.created_at AND op.rowid < p.rowid))
-              )
-            )
+          AND NOT EXISTS (
+            SELECT 1 FROM tracks local
+            WHERE local.content_hash = ft.content_hash
+              AND local.missing = 0
+              AND NOT EXISTS (SELECT 1 FROM federation_tracks lft WHERE lft.track_id = local.id)
           )
-      ) THEN 0 ELSE 1 END
-    WHERE id IN (SELECT track_id FROM federation_tracks)`;
+          AND NOT EXISTS (
+            SELECT 1 FROM federation_tracks other
+            JOIN federation_peers op ON op.id = other.peer_id
+            WHERE other.peer_id <> ft.peer_id
+              AND other.listed = 1
+              AND other.content_hash = ft.content_hash
+              AND op.status = 'online'
+              AND op.removed_at IS NULL
+              AND (op.created_at < p.created_at
+                OR (op.created_at = p.created_at AND op.rowid < p.rowid))
+          )
+        THEN 0 ELSE 1 END AS missing
+      FROM federation_tracks ft
+      JOIN federation_peers p ON p.id = ft.peer_id
+    ) AS wanted
+    WHERE tracks.id = wanted.track_id AND tracks.missing <> wanted.missing`;
   },
 );

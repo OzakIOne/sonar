@@ -19,6 +19,7 @@ La page d'accueil rassemble la bibliothèque en rayons horizontaux : « Réécou
 - Le scan importe les fichiers par **hardlink** dans l'arbre géré : aucun octet audio dupliqué, la source peut rester où elle est.
 - Chaque piste importée connaît son format, sa durée, son album, ses artistes, son ISRC/MBID quand ils existent, et son emplacement.
 - Le scan est incrémental : les fichiers disparus passent `missing`, les nouveaux apparaissent. Un scan interrompu est marqué `failed/interrupted` au redémarrage.
+- Un propriétaire peut [relier un autre serveur Sonar](spec/features/S27-federation.md) : sa musique apparaît et se lit ici tant qu'il est allumé, puis se masque en gardant ses tags et sa place dans les playlists. Un fichier présent des deux côtés n'apparaît qu'une fois. Tags, playlists et favoris ne sont pas partagés entre serveurs.
 - 10 000 pistes : scan froid ~8,5 s, chaud ~0,5 s (machine de développement, disque local).
 
 ## Lecture

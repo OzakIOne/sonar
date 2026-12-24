@@ -3,6 +3,7 @@ import { SqlClient } from "effect/sql";
 import { httpError } from "../http/problem.ts";
 import { firstNonEmpty, textFilters, type TextFilter } from "./fts.ts";
 import { sortClause, type ListResult } from "./sort-sql.ts";
+import { albumShown, artistShown, trackShown } from "../repositories/track-visibility.ts";
 
 export interface ArtistDto {
   readonly id: string;
@@ -56,13 +57,13 @@ const artistCountsFor = (artistIds: ReadonlyArray<string>) =>
     const json = JSON.stringify(artistIds);
     const trackRows = yield* sql<{ artist_id: string; total: number }>`
       SELECT artist_id, COUNT(DISTINCT track_id) AS total
-      FROM track_artists
-      WHERE artist_id IN (SELECT value FROM json_each(${json}))
+      FROM track_artists ta JOIN tracks t ON t.id = ta.track_id
+      WHERE ${sql.unsafe(trackShown("t"))} AND artist_id IN (SELECT value FROM json_each(${json}))
       GROUP BY artist_id`;
     const albumRows = yield* sql<{ artist_id: string; total: number }>`
       SELECT artist_id, COUNT(DISTINCT album_id) AS total
-      FROM album_artists
-      WHERE artist_id IN (SELECT value FROM json_each(${json}))
+      FROM album_artists aa JOIN albums al ON al.id = aa.album_id
+      WHERE ${sql.unsafe(albumShown("al"))} AND artist_id IN (SELECT value FROM json_each(${json}))
       GROUP BY artist_id`;
     for (const id of artistIds) counts.set(id, { trackCount: 0, albumCount: 0 });
     for (const row of trackRows) {
@@ -135,7 +136,10 @@ const artistPage = (input: {
     const sql = yield* SqlClient.SqlClient;
     const key = input.key;
     const join = input.filter.join;
-    const whereSql = input.filter.condition === null ? "" : `WHERE ${input.filter.condition}`;
+    const whereSql =
+      input.filter.condition === null
+        ? `WHERE ${artistShown("a")}`
+        : `WHERE ${artistShown("a")} AND ${input.filter.condition}`;
     const matchParams = input.filter.params;
     const order =
       input.rank === true && input.filter.ranked && input.sort === undefined
@@ -159,9 +163,17 @@ const artistPage = (input: {
           COALESCE(ac.total, 0) AS album_count
         FROM artists a
         ${join}
-        LEFT JOIN (SELECT artist_id, COUNT(DISTINCT track_id) AS total FROM track_artists GROUP BY artist_id) tc
+        LEFT JOIN (
+          SELECT artist_id, COUNT(DISTINCT track_id) AS total
+          FROM track_artists ta JOIN tracks t ON t.id = ta.track_id
+          WHERE ${trackShown("t")} GROUP BY artist_id
+        ) tc
           ON tc.artist_id = a.id
-        LEFT JOIN (SELECT artist_id, COUNT(DISTINCT album_id) AS total FROM album_artists GROUP BY artist_id) ac
+        LEFT JOIN (
+          SELECT artist_id, COUNT(DISTINCT album_id) AS total
+          FROM album_artists aa JOIN albums al ON al.id = aa.album_id
+          WHERE ${albumShown("al")} GROUP BY artist_id
+        ) ac
           ON ac.artist_id = a.id
         ${whereSql}
         ORDER BY ${order}
@@ -206,8 +218,10 @@ export const getArtist = (artistId: string) =>
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<ArtistRow>`
       SELECT a.id, a.name, a.sort_name, a.mbid, a.image_id, a.added_at,
-        (SELECT COUNT(DISTINCT ta.track_id) FROM track_artists ta WHERE ta.artist_id = a.id) AS track_count,
-        (SELECT COUNT(DISTINCT aa.album_id) FROM album_artists aa WHERE aa.artist_id = a.id) AS album_count
+        (SELECT COUNT(DISTINCT ta.track_id) FROM track_artists ta JOIN tracks t ON t.id = ta.track_id
+          WHERE ta.artist_id = a.id AND ${sql.unsafe(trackShown("t"))}) AS track_count,
+        (SELECT COUNT(DISTINCT aa.album_id) FROM album_artists aa JOIN albums al ON al.id = aa.album_id
+          WHERE aa.artist_id = a.id AND ${sql.unsafe(albumShown("al"))}) AS album_count
       FROM artists a WHERE a.id = ${artistId}`;
     const row = rows[0];
     if (row === undefined) {

@@ -9,6 +9,7 @@ import {
 import { firstNonEmpty, textFilters, type TextFilter } from "./fts.ts";
 import { primaryArtistName, sortClause, withTieBreak, type ListResult } from "./sort-sql.ts";
 import type { SqlParameter } from "../db/sql-parameter.ts";
+import { albumShown, artistShown, trackShown } from "../repositories/track-visibility.ts";
 
 export interface ArtistRefDto {
   readonly id: string;
@@ -224,8 +225,9 @@ const albumStatsFor = (albumIds: ReadonlyArray<string>) =>
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<{ album_id: string; track_count: number; duration_ms: number }>`
       SELECT album_id, COUNT(*) AS track_count, COALESCE(SUM(duration_ms), 0) AS duration_ms
-      FROM tracks
+      FROM tracks t
       WHERE album_id IN (SELECT value FROM json_each(${JSON.stringify(albumIds)}))
+        AND ${sql.unsafe(trackShown("t"))}
       GROUP BY album_id`;
     for (const row of rows) {
       stats.set(row.album_id, { trackCount: row.track_count, durationMs: row.duration_ms });
@@ -301,7 +303,9 @@ const albumPage = (input: {
     const key = input.key;
     const join = input.filter.join;
     const conditions: Array<string> =
-      input.filter.condition === null ? [] : [input.filter.condition];
+      input.filter.condition === null
+        ? [albumShown("al")]
+        : [albumShown("al"), input.filter.condition];
     const params: Array<SqlParameter> = [...input.filter.params];
     if (input.artistId !== undefined) {
       conditions.push(
@@ -339,7 +343,7 @@ const albumPage = (input: {
          ${join}
          LEFT JOIN (
            SELECT album_id, COUNT(*) AS track_count, COALESCE(SUM(duration_ms), 0) AS duration_ms
-           FROM tracks GROUP BY album_id
+           FROM tracks t WHERE ${trackShown("t")} GROUP BY album_id
          ) ts ON ts.album_id = al.id
          ${whereSql}
          ORDER BY ${order}
@@ -388,8 +392,9 @@ const loadAlbum = (albumId: string) =>
     const rows = yield* sql<AlbumRow>`
       SELECT al.id, al.title, al.sort_title, al.year, al.release_date, al.release_type,
         al.mbid, al.cover_id, al.added_at,
-        (SELECT COUNT(*) FROM tracks t WHERE t.album_id = al.id) AS track_count,
-        (SELECT COALESCE(SUM(t.duration_ms), 0) FROM tracks t WHERE t.album_id = al.id) AS duration_ms
+        (SELECT COUNT(*) FROM tracks t WHERE t.album_id = al.id AND ${sql.unsafe(trackShown("t"))}) AS track_count,
+        (SELECT COALESCE(SUM(t.duration_ms), 0) FROM tracks t
+          WHERE t.album_id = al.id AND ${sql.unsafe(trackShown("t"))}) AS duration_ms
       FROM albums al WHERE al.id = ${albumId}`;
     return rows[0];
   });
@@ -608,8 +613,8 @@ export const libraryStats = Effect.fn("Library.stats")(function* (userId: string
       (SELECT COUNT(*) FROM tracks WHERE missing = 1 AND path NOT LIKE 'sonar-peer://%') AS missing_tracks,
       (SELECT COALESCE(SUM(size_bytes), 0) FROM tracks WHERE missing = 0) AS bytes,
       (SELECT COALESCE(SUM(duration_ms), 0) FROM tracks WHERE missing = 0) AS duration,
-      (SELECT COUNT(*) FROM albums) AS albums,
-      (SELECT COUNT(*) FROM artists) AS artists,
+      (SELECT COUNT(*) FROM albums al WHERE ${sql.unsafe(albumShown("al"))}) AS albums,
+      (SELECT COUNT(*) FROM artists a WHERE ${sql.unsafe(artistShown("a"))}) AS artists,
       (SELECT COUNT(*) FROM tags) AS tags,
       (SELECT COUNT(*) FROM playlists WHERE owner_id = ${userId}) AS playlists,
       (SELECT finished_at FROM jobs WHERE kind = 'scan' AND state = 'succeeded'

@@ -187,7 +187,6 @@ export const fetchFederationCatalogPage = (input: {
     const text = Buffer.from(read.bytes).toString("utf8");
     const decoded = yield* Schema.decodeUnknownEffect(
       Schema.fromJsonString(FederationCatalogSchema),
-      { onExcessProperty: "error" },
     )(text).pipe(Effect.mapError(invalid));
     if (decoded.items.length > MAX_PAGE_ITEMS) return yield* Effect.fail(invalid());
     return decoded;

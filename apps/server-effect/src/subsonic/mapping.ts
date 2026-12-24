@@ -1,4 +1,5 @@
 import { basename } from "node:path";
+import { isPeerTrackPath, sanitizeSegment } from "../library/paths.ts";
 import type { TrackDto } from "../library/read.ts";
 import type { ArtistDto } from "../library/read-artists.ts";
 import { originalContentType } from "../media/service.ts";
@@ -26,6 +27,11 @@ const yearOf = (input: {
   const parsed = Number.parseInt(input.releaseDate?.slice(0, 4) ?? "", 10);
   return Number.isInteger(parsed) ? parsed : undefined;
 };
+
+const fileNameOf = (track: TrackDto): string =>
+  isPeerTrackPath(track.path)
+    ? `${sanitizeSegment(track.title)}.${track.format}`
+    : basename(track.path);
 
 const bpmOf = (track: TrackDto, extra: SubsonicTrackExtra | undefined): number | undefined => {
   const tagBpm = track.tags.find(
@@ -112,7 +118,7 @@ export const toChild = (track: TrackDto, extra: SubsonicTrackExtra | undefined):
     bitRate: track.bitRate === null ? undefined : Math.round(track.bitRate / 1000),
     samplingRate: optional(track.sampleRate),
     channelCount: optional(track.channels),
-    path: `${track.artists[0]?.name ?? "Unknown"}/${track.albumTitle}/${basename(track.path)}`,
+    path: `${track.artists[0]?.name ?? "Unknown"}/${track.albumTitle}/${fileNameOf(track)}`,
     created: track.addedAt,
     albumId: track.albumId,
     artistId: track.artists[0]?.id,

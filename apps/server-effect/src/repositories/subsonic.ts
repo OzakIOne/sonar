@@ -3,6 +3,7 @@ import { SqlClient } from "effect/sql";
 import { decodeRowOption, decodeRows } from "../db/decode.ts";
 import { nowIso } from "../ids.ts";
 import type { SqlParameter } from "../db/sql-parameter.ts";
+import { albumShown, trackShown } from "./track-visibility.ts";
 
 export type AlbumListOrder =
   | "newest"
@@ -42,7 +43,7 @@ export const albumIdsForList = Effect.fn("SubsonicRepository.albumIdsForList")(f
           WHERE id IN (${genreTracksFor(sql, input.genreTagId)})`).map((row) => row.album_id);
   if (genreAlbumIds !== null && genreAlbumIds.length === 0) return [];
 
-  const conditions: Array<string> = [];
+  const conditions: Array<string> = [albumShown("al")];
   const params: Array<SqlParameter> = [];
   if (input.years !== null) {
     const low = Math.min(input.years.from, input.years.to);
@@ -202,8 +203,10 @@ export const albumsByIds = Effect.fn("SubsonicRepository.albumsByIds")(function*
     yield* sql`
       SELECT al.id, al.title, al.sort_title, al.year, al.release_date, al.release_type,
         al.mbid, al.cover_id, al.added_at,
-        (SELECT COUNT(*) FROM tracks t WHERE t.album_id = al.id) AS track_count,
-        (SELECT COALESCE(SUM(t.duration_ms), 0) FROM tracks t WHERE t.album_id = al.id) AS duration_ms,
+        (SELECT COUNT(*) FROM tracks t
+          WHERE t.album_id = al.id AND ${sql.unsafe(trackShown("t"))}) AS track_count,
+        (SELECT COALESCE(SUM(t.duration_ms), 0) FROM tracks t
+          WHERE t.album_id = al.id AND ${sql.unsafe(trackShown("t"))}) AS duration_ms,
         (SELECT COUNT(*) FROM plays p JOIN tracks t ON t.id = p.track_id
           WHERE t.album_id = al.id AND p.user_id = ${input.userId}) AS play_count,
         (SELECT MAX(p.played_at) FROM plays p JOIN tracks t ON t.id = p.track_id
@@ -270,9 +273,10 @@ export const albumIdsForArtist = Effect.fn("SubsonicRepository.albumIdsForArtist
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql`
     SELECT al.id FROM albums al
-    WHERE EXISTS (SELECT 1 FROM album_artists aa WHERE aa.album_id = al.id AND aa.artist_id = ${artistId})
+    WHERE (EXISTS (SELECT 1 FROM album_artists aa WHERE aa.album_id = al.id AND aa.artist_id = ${artistId})
        OR EXISTS (SELECT 1 FROM tracks t JOIN track_artists ta ON ta.track_id = t.id
-                  WHERE t.album_id = al.id AND ta.artist_id = ${artistId})
+                  WHERE t.album_id = al.id AND ta.artist_id = ${artistId}))
+      AND ${sql.unsafe(albumShown("al"))}
     ORDER BY al.year ASC, al.sort_title COLLATE NOCASE ASC`;
   return (yield* decodeRows(IdRow, rows)).map((row) => row.id);
 });
@@ -282,7 +286,7 @@ export const trackIdsForAlbum = Effect.fn("SubsonicRepository.trackIdsForAlbum")
 ) {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql`
-    SELECT id FROM tracks WHERE album_id = ${albumId}
+    SELECT id FROM tracks WHERE album_id = ${albumId} AND ${sql.unsafe(trackShown("tracks"))}
     ORDER BY disc_no ASC, track_no ASC, title COLLATE NOCASE ASC`;
   return (yield* decodeRows(IdRow, rows)).map((row) => row.id);
 });
@@ -299,6 +303,7 @@ export const randomTrackIds = Effect.fn("SubsonicRepository.randomTrackIds")(fun
     SELECT t.id FROM tracks t LEFT JOIN albums al ON al.id = t.album_id
     WHERE (${low} IS NULL
         OR COALESCE(al.year, CAST(substr(t.release_date, 1, 4) AS INTEGER)) BETWEEN ${low} AND ${high})
+      AND ${sql.unsafe(trackShown("t"))}
       AND (${input.genreTagId} IS NULL OR t.id IN (${genreTracksFor(sql, input.genreTagId)}))
     ORDER BY RANDOM() LIMIT ${input.size}`;
   return (yield* decodeRows(IdRow, rows)).map((row) => row.id);
@@ -312,7 +317,7 @@ export const genreTrackIds = Effect.fn("SubsonicRepository.genreTrackIds")(funct
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql`
     SELECT t.id FROM tracks t LEFT JOIN albums al ON al.id = t.album_id
-    WHERE t.id IN (${genreTracksFor(sql, input.tagId)})
+    WHERE t.id IN (${genreTracksFor(sql, input.tagId)}) AND ${sql.unsafe(trackShown("t"))}
     ORDER BY al.sort_title COLLATE NOCASE ASC, t.disc_no ASC, t.track_no ASC, t.id ASC
     LIMIT ${input.count} OFFSET ${input.offset}`;
   return (yield* decodeRows(IdRow, rows)).map((row) => row.id);
@@ -352,7 +357,7 @@ export const listGenres = Effect.fn("SubsonicRepository.listGenres")(function* (
         COUNT(DISTINCT tr.album_id) AS album_count
       FROM genre_tags gt
       LEFT JOIN genre_track_pairs gtp ON gtp.tag_id = gt.id
-      LEFT JOIN tracks tr ON tr.id = gtp.track_id
+      LEFT JOIN tracks tr ON tr.id = gtp.track_id AND ${sql.unsafe(trackShown("tr"))}
       GROUP BY gt.id, gt.name
       ORDER BY gt.name COLLATE NOCASE ASC`,
   );

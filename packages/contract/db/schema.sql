@@ -159,6 +159,7 @@ CREATE TABLE federation_tracks (
   peer_id TEXT NOT NULL REFERENCES federation_peers (id) ON DELETE RESTRICT,
   remote_id TEXT NOT NULL,
   content_hash TEXT,
+  fingerprint TEXT NOT NULL DEFAULT '',
   listed INTEGER NOT NULL DEFAULT 1,
   UNIQUE (peer_id, remote_id)
 );

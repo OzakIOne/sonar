@@ -13,6 +13,23 @@ import { createWebHandler } from "../http/app.ts";
 const base = join(tmpdir(), `sonar-lidarr-${randomUUID()}`);
 const foreignAlbumId = "dcb4a9a5-5a1c-4a49-a1b6-2c9b51b0b4d7";
 const foreignArtistId = "b2a1c7c9-3f0e-4f8f-9a22-3d6b3a5f9c11";
+const lidarrMonitorTypes = new Set([
+  "all",
+  "future",
+  "missing",
+  "existing",
+  "latest",
+  "first",
+  "none",
+  "unknown",
+]);
+
+const monitorTypeOf = (body: unknown): unknown => {
+  if (typeof body !== "object" || body === null) return undefined;
+  const addOptions: unknown = Reflect.get(body, "addOptions");
+  if (typeof addOptions !== "object" || addOptions === null) return undefined;
+  return Reflect.get(addOptions, "monitor");
+};
 
 interface LidarrCall {
   readonly method: string;
@@ -82,6 +99,10 @@ const startLidarr = async () => {
         return;
       }
       if (parsed.pathname === "/api/v1/artist" && request.method === "POST") {
+        if (!lidarrMonitorTypes.has(String(monitorTypeOf(body)))) {
+          send(response, 400, { message: "invalid addOptions.monitor" });
+          return;
+        }
         state.artistAdded = true;
         send(response, 201, { id: 1 });
         return;
@@ -96,6 +117,18 @@ const startLidarr = async () => {
       }
       if (parsed.pathname === "/api/v1/rootfolder") {
         send(response, 200, [{ id: 1, path: "/data/inbox" }]);
+        return;
+      }
+      if (parsed.pathname === "/api/v1/album" && request.method === "POST") {
+        const artist: unknown =
+          typeof body === "object" && body !== null ? Reflect.get(body, "artist") : undefined;
+        if (!lidarrMonitorTypes.has(String(monitorTypeOf(artist)))) {
+          send(response, 400, { message: "invalid artist.addOptions.monitor" });
+          return;
+        }
+        state.artistAdded = true;
+        state.albumMonitored = true;
+        send(response, 201, album());
         return;
       }
       if (parsed.pathname === "/api/v1/album" && request.method === "GET") {
@@ -261,7 +294,7 @@ describe("lidarr acquisition provider", () => {
     expect(body.items[0]?.title).toBe("Nuit Blanche");
   });
 
-  test("request adds the artist, monitors the album, searches, and imports", async () => {
+  test("request adds the album with its artist, searches, and imports", async () => {
     if (app === null) throw new Error("app missing");
     if (lidarr === null) throw new Error("lidarr missing");
     await makeAudio(join(base, "inbox", "01 Nuit Blanche.flac"));
@@ -287,17 +320,25 @@ describe("lidarr acquisition provider", () => {
     }
     expect(status).toBe("done");
     expect(trackId).not.toBeNull();
-    const artistAdd = lidarr.calls.find(
-      (call) => call.method === "POST" && call.path === "/api/v1/artist",
+    const albumAdd = lidarr.calls.find(
+      (call) => call.method === "POST" && call.path === "/api/v1/album",
     );
-    expect(artistAdd).toBeDefined();
-    const artistBody = artistAdd?.body as {
-      addOptions?: { monitor?: string; albumsToMonitor?: ReadonlyArray<string> };
-      foreignArtistId?: string;
+    expect(albumAdd).toBeDefined();
+    const albumBody = albumAdd?.body as {
+      foreignAlbumId?: string;
+      monitored?: boolean;
+      artist?: {
+        foreignArtistId?: string;
+        rootFolderPath?: string;
+        addOptions?: { monitor?: string; albumsToMonitor?: ReadonlyArray<string> };
+      };
     };
-    expect(artistBody.foreignArtistId).toBe(foreignArtistId);
-    expect(artistBody.addOptions?.monitor).toBe("specificAlbum");
-    expect(artistBody.addOptions?.albumsToMonitor).toEqual([foreignAlbumId]);
+    expect(albumBody.foreignAlbumId).toBe(foreignAlbumId);
+    expect(albumBody.monitored).toBe(true);
+    expect(albumBody.artist?.foreignArtistId).toBe(foreignArtistId);
+    expect(albumBody.artist?.rootFolderPath).toBe("/data/inbox");
+    expect(albumBody.artist?.addOptions?.monitor).toBe("existing");
+    expect(albumBody.artist?.addOptions?.albumsToMonitor).toEqual([foreignAlbumId]);
     const search = lidarr.calls.find(
       (call) => call.method === "POST" && call.path === "/api/v1/command",
     );

@@ -6,20 +6,20 @@ import {
   recomputeFederationAvailability,
   resetPeersAtStartup,
 } from "../repositories/federation-peers.ts";
-import { resetPeerFailureCounts, syncFederationPeer } from "./sync.ts";
+import { resetPeerFailureCounts, syncFederationPeerIfIdle } from "./sync.ts";
 
 const POLL_INTERVAL = Duration.seconds(30);
 
-const pollOnce = Effect.gen(function* () {
+export const startPollRound = Effect.gen(function* () {
   const peerIds = yield* listActivePeerIds();
   yield* Effect.forEach(
     peerIds,
     (peerId) =>
-      syncFederationPeer(peerId).pipe(
+      syncFederationPeerIfIdle(peerId).pipe(
         Effect.catchCause((cause) => Effect.logError("federation.peer_check_failed", cause)),
-        Effect.asVoid,
+        Effect.forkChild,
       ),
-    { concurrency: "unbounded", discard: true },
+    { discard: true },
   );
 });
 
@@ -34,7 +34,7 @@ export const federationPollingLoop = Effect.gen(function* () {
     Effect.catchCause((cause) => Effect.logError("federation.startup_failed", cause)),
   );
   return yield* Effect.forever(
-    pollOnce.pipe(
+    startPollRound.pipe(
       Effect.catchCause((cause) => Effect.logError("federation.poll_failed", cause)),
       Effect.andThen(Effect.sleep(POLL_INTERVAL)),
     ),

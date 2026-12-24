@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Effect, Option, Result, Semaphore } from "effect";
+import { Deferred, Effect, Option, Result, Semaphore } from "effect";
 import { SqlClient } from "effect/sql";
 import { ServerConfig } from "../auth/server-config.ts";
 import { nowIso, uuidv7 } from "../ids.ts";
@@ -46,23 +46,21 @@ const IMPORT_BATCH_SIZE = 250;
 const UNKNOWN_ARTIST = "Unknown Artist";
 const UNKNOWN_ALBUM = "Unknown Album";
 
-const peerLocks = new Map<string, Semaphore.Semaphore>();
+interface PeerSlot {
+  readonly lock: Semaphore.Semaphore;
+  removal: Deferred.Deferred<void>;
+}
+
+const peerSlots = new Map<string, PeerSlot>();
 const failureCounts = new Map<string, number>();
 
-const lockFor = (peerId: string) =>
-  Effect.gen(function* () {
-    const existing = peerLocks.get(peerId);
-    if (existing !== undefined) return existing;
-    const created = yield* Semaphore.make(1);
-    peerLocks.set(peerId, created);
-    return created;
-  });
-
-export const withFederationPeerLock = <A, E, R>(peerId: string, effect: Effect.Effect<A, E, R>) =>
-  Effect.gen(function* () {
-    const lock = yield* lockFor(peerId);
-    return yield* Semaphore.withPermit(lock)(effect);
-  });
+const slotFor = (peerId: string): PeerSlot => {
+  const existing = peerSlots.get(peerId);
+  if (existing !== undefined) return existing;
+  const created = { lock: Semaphore.makeUnsafe(1), removal: Deferred.makeUnsafe<void>() };
+  peerSlots.set(peerId, created);
+  return created;
+};
 
 export const addFederationPeerRecord = (input: {
   readonly name: string;
@@ -432,88 +430,112 @@ const applyOnlineCheck = (input: {
 const viewOrNone = (peerId: string) =>
   getActivePeerView(peerId).pipe(Effect.map((view): Option.Option<FederationPeerView> => view));
 
-export const syncFederationPeer = (peerId: string) =>
-  withFederationPeerLock(
-    peerId,
-    Effect.gen(function* () {
-      const peerOption = yield* findActivePeerById(peerId);
-      if (Option.isNone(peerOption)) return Option.none<FederationPeerView>();
-      const peer = peerOption.value;
-      const config = yield* ServerConfig;
-      const token = peer.tokenEnc === null ? null : decryptSecret(config.secret, peer.tokenEnc);
-      if (token === null) {
-        yield* recordUnauthorized(peerId);
-        return yield* viewOrNone(peerId);
-      }
+const syncUnlocked = (peerId: string) =>
+  Effect.gen(function* () {
+    const peerOption = yield* findActivePeerById(peerId);
+    if (Option.isNone(peerOption)) return Option.none<FederationPeerView>();
+    const peer = peerOption.value;
+    const config = yield* ServerConfig;
+    const token = peer.tokenEnc === null ? null : decryptSecret(config.secret, peer.tokenEnc);
+    if (token === null) {
+      yield* recordUnauthorized(peerId);
+      return yield* viewOrNone(peerId);
+    }
 
-      const check = yield* Effect.result(
-        fetchFederationCatalogPage({
-          baseUrl: peer.url,
-          token,
-          cursor: null,
-          limit: 0,
-          timeoutMs: PEER_CHECK_TIMEOUT_MS,
-        }),
-      );
-      if (Result.isFailure(check)) {
-        yield* failPeerCheck(peerId, check.failure);
-        return yield* viewOrNone(peerId);
-      }
-      const checked = check.success;
-      if (checked.serverId !== peer.serverId) {
-        yield* recordFailure(peerId);
-        return yield* viewOrNone(peerId);
-      }
-      failureCounts.delete(peerId);
-
-      const needsImport =
-        peer.status !== "online" || peer.revision === null || peer.revision !== checked.revision;
-      let coverRequests: ReadonlyArray<CoverRequest> = [];
-      if (needsImport) {
-        const read = yield* Effect.result(
-          readAllCatalogPages({
-            baseUrl: peer.url,
-            token,
-            expectedServerId: peer.serverId,
-            expectedRevision: checked.revision,
-            cursor: null,
-            collected: [],
-            seenCursors: new Set<string>(),
-            pageCount: 0,
-            byteCount: 0,
-          }),
-        );
-        if (Result.isFailure(read)) {
-          yield* failPeerCheck(peerId, read.failure);
-          return yield* viewOrNone(peerId);
-        }
-        coverRequests = yield* applyCatalogImport({
-          peer,
-          revision: checked.revision,
-          tracks: read.success,
-        });
-      } else {
-        yield* applyOnlineCheck({ peer, revision: checked.revision });
-      }
-      yield* reconcilePeerCovers({
-        peerId,
+    const check = yield* Effect.result(
+      fetchFederationCatalogPage({
         baseUrl: peer.url,
         token,
-        requests: coverRequests,
-      });
+        cursor: null,
+        limit: 0,
+        timeoutMs: PEER_CHECK_TIMEOUT_MS,
+      }),
+    );
+    if (Result.isFailure(check)) {
+      yield* failPeerCheck(peerId, check.failure);
       return yield* viewOrNone(peerId);
-    }),
+    }
+    const checked = check.success;
+    if (checked.serverId !== peer.serverId) {
+      yield* recordFailure(peerId);
+      return yield* viewOrNone(peerId);
+    }
+    failureCounts.delete(peerId);
+
+    const needsImport =
+      peer.status !== "online" || peer.revision === null || peer.revision !== checked.revision;
+    let coverRequests: ReadonlyArray<CoverRequest> = [];
+    if (needsImport) {
+      const read = yield* Effect.result(
+        readAllCatalogPages({
+          baseUrl: peer.url,
+          token,
+          expectedServerId: peer.serverId,
+          expectedRevision: checked.revision,
+          cursor: null,
+          collected: [],
+          seenCursors: new Set<string>(),
+          pageCount: 0,
+          byteCount: 0,
+        }),
+      );
+      if (Result.isFailure(read)) {
+        yield* failPeerCheck(peerId, read.failure);
+        return yield* viewOrNone(peerId);
+      }
+      coverRequests = yield* applyCatalogImport({
+        peer,
+        revision: checked.revision,
+        tracks: read.success,
+      });
+    } else {
+      yield* applyOnlineCheck({ peer, revision: checked.revision });
+    }
+    yield* reconcilePeerCovers({
+      peerId,
+      baseUrl: peer.url,
+      token,
+      requests: coverRequests,
+    });
+    return yield* viewOrNone(peerId);
+  });
+
+const syncUntilRemoved = (peerId: string) =>
+  Effect.suspend(() =>
+    Effect.raceFirst(
+      syncUnlocked(peerId),
+      Effect.as(Deferred.await(slotFor(peerId).removal), Option.none<FederationPeerView>()),
+    ),
+  );
+
+export const syncFederationPeer = (peerId: string) =>
+  Effect.suspend(() => Semaphore.withPermit(slotFor(peerId).lock)(syncUntilRemoved(peerId)));
+
+export const syncFederationPeerIfIdle = (peerId: string) =>
+  Effect.suspend(() =>
+    Semaphore.withPermitsIfAvailable(slotFor(peerId).lock, 1)(syncUntilRemoved(peerId)),
   );
 
 export const removeFederationPeer = (peerId: string) =>
-  withFederationPeerLock(
-    peerId,
-    Effect.gen(function* () {
-      const peer = yield* findActivePeerById(peerId);
-      if (Option.isNone(peer)) return false;
-      return yield* removeFederationPeerRecord({ peerId, updatedAt: nowIso() });
-    }),
-  );
+  Effect.suspend(() => {
+    const slot = slotFor(peerId);
+    return Deferred.succeed(slot.removal, undefined).pipe(
+      Effect.andThen(
+        Semaphore.withPermit(slot.lock)(
+          Effect.gen(function* () {
+            const peer = yield* findActivePeerById(peerId);
+            if (Option.isNone(peer)) return false;
+            return yield* removeFederationPeerRecord({ peerId, updatedAt: nowIso() });
+          }),
+        ),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          slot.removal = Deferred.makeUnsafe<void>();
+        }),
+      ),
+    );
+  });
 
 export const probePeerCatalog = (input: {
   readonly url: string;

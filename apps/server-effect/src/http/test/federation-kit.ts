@@ -70,7 +70,7 @@ export interface PeerState {
   tracks: ReadonlyArray<PeerTrack>;
   pageSize: number | null;
   mode: "ok" | "unauthorized" | "redirect" | "invalid";
-  importFailure: "invalid" | "oversize" | null;
+  importFailure: "invalid" | "oversize" | "silent" | null;
   reviseOnCursor: string | null;
   forcedCursor: string | null;
   coverId: string | null;
@@ -228,6 +228,7 @@ export const startFakePeer = async (initial: Partial<PeerState> = {}): Promise<F
       sendJson(outgoing, 200, { invalid: true });
       return;
     }
+    if (limit !== 0 && state.importFailure === "silent") return;
     if (limit !== 0 && state.importFailure === "oversize") {
       writeOversized(outgoing);
       return;

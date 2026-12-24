@@ -11,6 +11,7 @@ import {
   runDb,
   startFakePeer,
   waitForPeer,
+  waitUntil,
   type FakePeer,
   type TestApp,
 } from "./test/federation-kit.ts";
@@ -118,6 +119,31 @@ describe("federation catalog import", () => {
     expect(complete.every((track) => track.missing === 0)).toBe(true);
     const completeIds = new Set(complete.map((track) => track.id));
     expect(partial.every((track) => completeIds.has(track.id))).toBe(true);
+  });
+
+  test("removes a peer at once while its import is stuck", async () => {
+    peer.state.tracks = [makeTrack(FIRST)];
+    peer.state.importFailure = "silent";
+    const added = await app.handle(
+      request("POST", "/api/v1/federation/peers", {
+        ...mutate(),
+        body: { name: "PC", url: peer.url(), token: PEER_TOKEN },
+      }),
+    );
+    const peerId = String((await readJson(added))["id"]);
+    await waitUntil(
+      async () => peer.requests.some((item) => item.query.includes("limit=500")),
+      "stuck import",
+    );
+    const queuedSync = app.handle(syncRequest(peerId));
+    const removed = await app.handle(
+      request("DELETE", `/api/v1/federation/peers/${peerId}`, mutate()),
+    );
+    expect(removed.status).toBe(204);
+    expect((await queuedSync).status).toBe(404);
+
+    peer.state.importFailure = null;
+    expect(await link(1)).toBe(peerId);
   });
 
   test("rewrites only the tracks that changed on the peer", async () => {

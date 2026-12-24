@@ -20,6 +20,7 @@ Le serveur n'envoyait les écoutes qu'à Last.fm et ListenBrainz. Les alternativ
 - Ajouter un service ne demande ni migration, ni route, ni écran.
 - Un plugin est du code de confiance : il voit les identifiants du service qu'il gère.
 - Les services sont livrés en parallèle : un service muet ne retient pas les autres.
+- L'adresse est copiée chez chaque membre, car son compte vit sur ce serveur-là : quand le propriétaire la change ou se déconnecte, les membres restent sur l'ancienne jusqu'à leur prochaine connexion.
 - Retirer un plugin laisse la connexion visible, pour pouvoir l'effacer.
 
 ## Alternatives écartées

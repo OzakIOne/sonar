@@ -111,6 +111,7 @@ La page d'accueil rassemble la bibliothèque en rayons horizontaux : « Réécou
 
 - Opt-in par utilisateur. Seuil : 50 % de la durée ou 4 minutes, au plus tôt.
 - Le play est toujours enregistré ; sous le seuil, la réponse est `422 below_threshold`.
+- [Libre.fm, Rocksky, Maloja, Koito et les serveurs compatibles ListenBrainz](spec/features/S28-scrobblers-par-plugin.md) se connectent dans les réglages, par un plugin fourni.
 - Last.fm et ListenBrainz : outbox persistante, livraison détachée, signature Last.fm MD5, retry, `scrobbled=true` seulement après succès.
 - Les tokens sont chiffrés AES-256-GCM côté serveur et ne sont jamais renvoyés au client.
 

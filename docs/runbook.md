@@ -199,5 +199,5 @@ Format : [docs/spec/export.md](spec/export.md). À faire avant toute opération 
 | Scan bloqué `running` | process tué en plein scan | redémarrer : le job passe `failed/interrupted`, relancer le scan |
 | Stream 404 sur une piste existante | fichier déplacé hors de l'arbre | relancer un scan ; la piste passe `missing` |
 | Transcodes qui remplissent le disque | plafond trop haut | baisser `SONAR_TRANSCODE_CACHE_BYTES`, purger `data/cache` |
-| Scrobbles `pending` qui ne partent pas | token/clés absents ou hors-ligne | vérifier `GET /settings/scrobbling`, relancer après configuration |
+| Scrobbles `pending` qui ne partent pas | token/clés absents, hors-ligne, ou plugin du service retiré | vérifier `GET /api/v1/settings/scrobbling` et `GET /api/v1/settings/scrobblers` ; la reprise se fait à une écoute suivante, au moins 5 minutes après l'essai précédent, sans limite d'essais |
 | Démarrage en échec, `SqlError: Failed to open database` | `./data` non inscriptible par l'uid du conteneur (1000 par défaut) | lancer avec `--user "$(id -u):$(id -g)"` ou `chown -R 1000:1000 data` |

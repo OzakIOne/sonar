@@ -53,7 +53,7 @@ Des modules TypeScript locaux ajoutent des actions HTTP et des hooks au serveur,
 SONAR_PLUGINS_DIR=./plugins pnpm --filter @sonar/server-effect server
 ```
 
-Guide complet : [docs/plugins.md](docs/plugins.md). Exemples fournis : [plugins/listening-stats](plugins/listening-stats/plugin.json), [plugins/midnight-synth](plugins/midnight-synth/plugin.json) et [plugins/streamrip](plugins/streamrip/plugin.json), le téléchargeur Qobuz, Tidal, Deezer et SoundCloud.
+Guide complet : [docs/plugins.md](docs/plugins.md). Exemples fournis : [plugins/listening-stats](plugins/listening-stats/plugin.json), [plugins/midnight-synth](plugins/midnight-synth/plugin.json), [plugins/scrobblers](plugins/scrobblers/plugin.json) (Libre.fm, Rocksky, Maloja, Koito et tout serveur compatible ListenBrainz) et [plugins/streamrip](plugins/streamrip/plugin.json), le téléchargeur Qobuz, Tidal, Deezer et SoundCloud.
 
 ## Observabilité
 

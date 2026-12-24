@@ -74,6 +74,48 @@ Pour un travail long, le plugin détache le processus et rend un identifiant, pu
 
 Un hook qui lève une erreur est journalisé et n'interrompt pas la requête.
 
+### Services de scrobble
+
+Un plugin peut ajouter des services où envoyer les écoutes ([S28](spec/features/S28-scrobblers-par-plugin.md)). Il les déclare dans `plugin.json` :
+
+```json
+{
+  "scrobblers": [
+    {
+      "id": "maloja",
+      "name": "Maloja",
+      "description": "github.com/krateng/maloja",
+      "fields": ["token"],
+      "selfHosted": true
+    }
+  ]
+}
+```
+
+`fields` choisit parmi `username`, `password` et `token`. `selfHosted: true` fait demander l'adresse au propriétaire. Le module fournit une entrée par `id` :
+
+```ts
+import type { PluginModule } from "../../packages/contract/src/plugin.ts";
+
+export default {
+  scrobblers: {
+    maloja: {
+      connect: async (fields, context) => ({
+        status: "connected",
+        username: null,
+        credentials: { token: fields.token ?? "" },
+      }),
+      submit: async ({ credentials, scrobble }, context) => {},
+    },
+  },
+} satisfies PluginModule;
+```
+
+- `connect` vérifie les identifiants et rend `{ status: "refused" }` si le service les refuse. Le serveur chiffre `credentials` : n'y mets jamais un mot de passe, seulement la session obtenue.
+- `submit` envoie une écoute. Se terminer sans erreur veut dire « livrée » ; lever une erreur la garde en file.
+- `context` donne `address`, `version`, `signal` (à passer à `fetch`, il coupe au délai) et `log`. Le message d'une erreur est enregistré en base : n'y mets aucun secret.
+- Les deux fonctions s'exécutent hors de la file des actions et n'ont pas accès à `storage`.
+
 ### Contexte
 
 - `userId`, `username`, `role` (actions) ;
@@ -151,6 +193,7 @@ Un plugin peut fournir **des thèmes complets** et **modifier l'interface** sans
 
 - `plugins/listening-stats/` : hook `play.recorded` + actions `summary` et `reset`. Visible dans `/plugins` dès que le serveur tourne avec `SONAR_PLUGINS_DIR=./plugins`.
 - `plugins/midnight-synth/` : exemple de plugin purement thème + UI (`plugin.json` + `theme.css` + `ui.css`, `enabled: false` par défaut).
+- `plugins/scrobblers/` : envoi des écoutes à Libre.fm, Rocksky, Maloja, Koito et aux serveurs compatibles ListenBrainz.
 - `plugins/streamrip/` : téléchargeur Qobuz, Tidal, Deezer et SoundCloud. Actions `download`, `file`, `id`, `search`, `lastfm`, `resolve`, `repair`, `sources`, `config`, `login`, `database`, `downloaded` et `failed`, plus un CLI `rip` équivalent et un panneau dédié sur `/plugins/streamrip` : voir [plugins/streamrip/README.md](../plugins/streamrip/README.md).
 - `plugins/yt-dlp/` : téléchargeur YouTube et autres sites via yt-dlp, dont le code Python vit derrière uv. Actions `doctor`, `info`, `search`, `download`, `jobs`, `cancel` et `config` : voir [plugins/yt-dlp/README.md](../plugins/yt-dlp/README.md).
 
@@ -172,6 +215,7 @@ Un plugin peut déléguer à un autre langage dès qu'il garde un adaptateur Typ
 
 - Code de confiance, pas de sandbox ; ne charge que des plugins locaux relus.
 - Le serveur réserve les actions aux propriétaires et exige un jeton CSRF. Les membres peuvent voir le catalogue des plugins mais ne peuvent pas exécuter leurs actions ni lire leur état partagé par ce biais.
+- Un service de scrobble reçoit les identifiants que chaque compte lui confie : lis le plugin avant de t'y connecter.
 - Les plugins ne peuvent pas déclarer de routes HTTP arbitraires : uniquement des actions nommées.
 - Pas de rechargement à chaud : redémarre le serveur après modification.
 - Pas d'accès direct à la base : passer par l'API ou le storage du plugin.

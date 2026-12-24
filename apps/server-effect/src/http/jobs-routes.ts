@@ -55,8 +55,6 @@ export const getJobRoute = HttpRouter.add(
   ),
 );
 
-const launchScan = (jobId: string, full: boolean) => launchLibraryScan({ jobId, full });
-
 const isTerminalJobState = (state: string): boolean =>
   state === "succeeded" || state === "failed" || state === "canceled";
 
@@ -96,8 +94,8 @@ export const scanRoute = HttpRouter.add(
         ),
       );
 
-      const running = yield* jobs.findRunningScan;
-      if (Option.isSome(running)) {
+      const launched = yield* launchLibraryScan({ full: body.full === true });
+      if (Option.isNone(launched)) {
         return yield* Effect.fail(
           httpError({
             status: 409,
@@ -107,8 +105,7 @@ export const scanRoute = HttpRouter.add(
         );
       }
 
-      const jobId = yield* jobs.createScanJob("scan");
-      yield* launchScan(jobId, body.full === true);
+      const jobId = launched.value;
 
       if (wait) {
         const finished = yield* waitForJob(jobId);

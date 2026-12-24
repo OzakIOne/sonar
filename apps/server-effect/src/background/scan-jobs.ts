@@ -2,7 +2,7 @@ import { Duration, Effect, Metric, Option } from "effect";
 import { backfillLoudness } from "../library/loudness-backfill.ts";
 import { scanLibrary } from "../library/scan.ts";
 import { scanDuration, scanRuns } from "../observability/metrics.ts";
-import { createScanJob, findRunningScan } from "../repositories/jobs.ts";
+import { claimScanJob } from "../repositories/jobs.ts";
 import { BackgroundRuntime } from "./runtime.ts";
 
 const RUNNING_SCAN_POLL = Duration.seconds(2);
@@ -22,15 +22,19 @@ const libraryScan = (input: { readonly jobId: string; readonly full: boolean }) 
   );
 
 export const scanAfterRunningScan = Effect.gen(function* () {
-  while (Option.isSome(yield* findRunningScan)) {
+  let claimed = yield* claimScanJob;
+  while (Option.isNone(claimed)) {
     yield* Effect.sleep(RUNNING_SCAN_POLL);
+    claimed = yield* claimScanJob;
   }
-  const jobId = yield* createScanJob("scan");
-  yield* libraryScan({ jobId, full: false });
+  yield* libraryScan({ jobId: claimed.value, full: false });
 }).pipe(Effect.withSpan("library.requested_scan"));
 
-export const launchLibraryScan = (input: { readonly jobId: string; readonly full: boolean }) =>
+export const launchLibraryScan = (input: { readonly full: boolean }) =>
   Effect.gen(function* () {
+    const claimed = yield* claimScanJob;
+    if (Option.isNone(claimed)) return claimed;
     const background = yield* BackgroundRuntime;
-    yield* background.spawn(libraryScan(input));
-  });
+    yield* background.spawn(libraryScan({ jobId: claimed.value, full: input.full }));
+    return claimed;
+  }).pipe(Effect.uninterruptible);

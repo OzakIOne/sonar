@@ -2,7 +2,7 @@ import { JOB_KINDS, JOB_STATES, type JobKind, type JobState } from "@sonar/contr
 import { Effect, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 import { decodeRowOption, decodeRows } from "../db/decode.ts";
-import { startJob } from "./library.ts";
+import { nowIso, uuidv7 } from "../ids.ts";
 
 export { startJob } from "./library.ts";
 
@@ -103,7 +103,18 @@ export const findRunningJob = (kind: JobKind) =>
 
 export const findRunningScan = findRunningJob("scan");
 
-export const createScanJob = startJob;
+export const claimScanJob = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const timestamp = nowIso();
+  const rows = yield* sql<{ id: string }>`
+    INSERT INTO jobs (id, kind, state, progress, created_at, started_at)
+    SELECT ${uuidv7()}, 'scan', 'running', 0, ${timestamp}, ${timestamp}
+    WHERE NOT EXISTS (
+      SELECT 1 FROM jobs WHERE kind = 'scan' AND state IN ('queued', 'running')
+    )
+    RETURNING id`;
+  return Option.map(Option.fromUndefinedOr(rows[0]), (row) => row.id);
+});
 
 export const recoverInterruptedJobs = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;

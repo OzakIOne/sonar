@@ -394,13 +394,10 @@ export const getScanStatus = Effect.fn("Subsonic.getScanStatus")(function* (cont
 
 export const startScan = Effect.fn("Subsonic.startScan")(function* (context: AdminContext) {
   yield* requireOwner(context.user);
-  const running = yield* jobs.findRunningScan;
-  if (Option.isSome(running)) {
+  const launched = yield* launchLibraryScan({ full: context.params.first("fullScan") === "true" });
+  if (Option.isNone(launched)) {
     return yield* scanStatusPayload(context.user.id);
   }
-  const full = context.params.first("fullScan") === "true";
-  const jobId = yield* jobs.createScanJob("scan");
-  yield* launchLibraryScan({ jobId, full });
   const stats = yield* libraryStats(context.user.id);
   return {
     scanStatus: {

@@ -1,10 +1,10 @@
 import { Clock, Effect, Option, Predicate } from "effect";
 import type { ServerConfigShape } from "../auth/server-config.ts";
 import { getArtist } from "../library/read-artists.ts";
+import { setFavorites } from "../repositories/annotations.ts";
 import * as playlists from "../repositories/playlists.ts";
 import * as state from "../repositories/subsonic-state.ts";
 import * as repository from "../repositories/subsonic.ts";
-import { setTrackFavorite } from "../repositories/track-favorites.ts";
 import * as users from "../repositories/users.ts";
 import { recordPlay } from "../scrobble/record-play.ts";
 import { loadAlbums, loadChildren } from "./browse.ts";
@@ -65,23 +65,15 @@ const setStars = (context: AnnotationContext, starred: boolean) =>
       return yield* notFound("Item");
     }
 
-    const trackTargets = rawIds.filter((id) => existingTracks.has(id));
-    const albumTargets = [
-      ...new Set([...albumIds, ...unresolvedAfterTracks.filter((id) => existingAlbums.has(id))]),
-    ];
-    const artistTargets = [
-      ...new Set([...artistIds, ...unresolvedAfterAlbums.filter((id) => existingArtists.has(id))]),
-    ];
-
-    yield* Effect.forEach(trackTargets, (trackId) =>
-      setTrackFavorite({ userId: context.user.id, trackId, favorite: starred }),
-    );
-    yield* Effect.forEach(albumTargets, (albumId) =>
-      state.setAlbumStar({ userId: context.user.id, albumId, starred }),
-    );
-    yield* Effect.forEach(artistTargets, (artistId) =>
-      state.setArtistStar({ userId: context.user.id, artistId, starred }),
-    );
+    yield* setFavorites({
+      userId: context.user.id,
+      favorite: starred,
+      targets: [
+        ...[...existingTracks].map((targetId) => ({ targetType: "track" as const, targetId })),
+        ...[...existingAlbums].map((targetId) => ({ targetType: "album" as const, targetId })),
+        ...[...existingArtists].map((targetId) => ({ targetType: "artist" as const, targetId })),
+      ],
+    });
     return {};
   });
 

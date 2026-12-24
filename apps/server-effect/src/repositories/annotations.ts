@@ -58,6 +58,21 @@ const setFavorite = Effect.fn("Annotations.setFavorite")(function* (
   }
 });
 
+export const setFavorites = Effect.fn("Annotations.setFavorites")(function* (input: {
+  readonly userId: string;
+  readonly targets: ReadonlyArray<Pick<AnnotatedItem, "targetType" | "targetId">>;
+  readonly favorite: boolean;
+}) {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql.withTransaction(
+    Effect.forEach(
+      input.targets,
+      (target) => setFavorite({ ...target, userId: input.userId, favorite: input.favorite }),
+      { discard: true },
+    ),
+  );
+});
+
 const setRating = (input: AnnotatedItem & { readonly rating: number }) => {
   const { userId, targetId, rating } = input;
   switch (input.targetType) {

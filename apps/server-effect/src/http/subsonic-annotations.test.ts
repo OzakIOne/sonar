@@ -1,6 +1,8 @@
 import { Effect, Schema } from "effect";
+import { SqlClient } from "effect/sql";
 import { TestClock } from "effect/testing";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { databaseLayer } from "../db/database.ts";
 import { SubsonicNowPlaying } from "../subsonic/now-playing.ts";
 import {
   createSubsonicTestApp,
@@ -154,6 +156,30 @@ describe("Subsonic annotations, now playing, play queues, and bookmarks", () => 
     expect(xml).toContain("<starred2>");
 
     await callJson(app, `unstar?id=${ids.album}&id=${ids.artist}&id=${ids.track}`, ownerKey);
+    expect((await callJson(app, "getStarred2", ownerKey)).starred2).toEqual({
+      artist: [],
+      album: [],
+      song: [],
+    });
+  });
+
+  test("stars nothing when one of the writes fails", async () => {
+    const execute = (statement: string) =>
+      Effect.runPromise(
+        Effect.provide(
+          Effect.gen(function* () {
+            const sql = yield* SqlClient.SqlClient;
+            yield* sql.unsafe(statement);
+          }),
+          databaseLayer({ filename: app.filename }),
+        ),
+      );
+    await execute(`CREATE TRIGGER refuse_artist_star BEFORE INSERT ON artist_stars
+      BEGIN SELECT RAISE(ABORT, 'refused'); END`);
+    const query = `star?id=${ids.track}&albumId=${ids.album}&artistId=${ids.artist}`;
+    const refused = await callJson(app, query, ownerKey);
+    await execute("DROP TRIGGER refuse_artist_star");
+    expect(refused.status).toBe("failed");
     expect((await callJson(app, "getStarred2", ownerKey)).starred2).toEqual({
       artist: [],
       album: [],

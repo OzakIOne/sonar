@@ -1687,7 +1687,12 @@ await check("api tokens: create, read, scope, full access and revoke", async () 
   const createdFull = await call({
     method: "POST",
     path: "/api/v1/settings/api-tokens",
-    body: { name: "Conformance full", scope: "full", expiresInDays: 1 },
+    body: {
+      name: "Conformance full",
+      scope: "full",
+      expiresInDays: 1,
+      currentPassword: "conformance-password",
+    },
     mutate: true,
   });
   assert(createdFull.status === 201, `full token creation answered ${createdFull.status}`);

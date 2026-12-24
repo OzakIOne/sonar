@@ -66,7 +66,12 @@ describe("personal API tokens against the contract", () => {
       jsonRequest("POST", "/api/v1/settings/api-tokens", {
         cookie,
         csrf: input.csrf,
-        body: { name: input.scope, scope: input.scope, expiresInDays: 1 },
+        body: {
+          name: input.scope,
+          scope: input.scope,
+          expiresInDays: 1,
+          ...(input.scope === "full" ? { currentPassword: "correct horse" } : {}),
+        },
       }),
     );
     return String(asRecordOrEmpty(await response.json())["token"]);

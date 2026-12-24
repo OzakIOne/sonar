@@ -235,7 +235,10 @@ describe("personal API tokens", () => {
   });
 
   test("a full token manages tokens and changes the password, which revokes it", async () => {
-    const { token } = await createToken(owner, { scope: "full" });
+    const { token } = await createToken(owner, {
+      scope: "full",
+      currentPassword: "correct horse",
+    });
     const second = await withToken("POST", TOKENS, token, {
       name: "second",
       scope: "read",
@@ -263,7 +266,10 @@ describe("personal API tokens", () => {
 
   test("a full member token never acts as an owner", async () => {
     await addMember();
-    const { token } = await createToken(await login("lea", "first password"), { scope: "full" });
+    const { token } = await createToken(await login("lea", "first password"), {
+      scope: "full",
+      currentPassword: "first password",
+    });
     expect((await withToken("GET", "/api/v1/auth/me", token)).status).toBe(200);
     for (const [method, path] of [
       ["GET", "/api/v1/users"],
@@ -278,7 +284,10 @@ describe("personal API tokens", () => {
   });
 
   test("revoking a full token closes its playback stream and its player", async () => {
-    const { token, apiToken } = await createToken(owner, { scope: "full" });
+    const { token, apiToken } = await createToken(owner, {
+      scope: "full",
+      currentPassword: "correct horse",
+    });
     const registered = await withToken("POST", "/api/v1/playback/players", token, {
       name: "Robot",
     });

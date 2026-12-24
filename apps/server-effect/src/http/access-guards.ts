@@ -44,9 +44,22 @@ const requireApiToken = Effect.fn("Access.requireApiToken")(function* (input: {
   readonly scope: ApiTokenScope;
   readonly address: string | null;
 }) {
-  const found = yield* useApiToken(hashToken(input.token));
+  const found = yield* useApiToken({
+    tokenHash: hashToken(input.token),
+    address: input.address,
+    scope: input.scope,
+  });
   if (Option.isNone(found)) return yield* Effect.fail(invalidApiToken());
-  const { name, scope, tokenId, user } = found.value;
+  const { name, scope, tokenId, user, addressAllowed } = found.value;
+  if (!addressAllowed) {
+    return yield* Effect.fail(
+      httpError({
+        status: 403,
+        code: "address_not_allowed",
+        detail: "API token is not allowed from this address",
+      }),
+    );
+  }
   if (SCOPE_RANK[scope] < SCOPE_RANK[input.scope]) {
     return yield* Effect.fail(
       httpError({

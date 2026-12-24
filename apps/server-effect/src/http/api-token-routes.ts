@@ -1,6 +1,7 @@
 import { API_TOKEN_SCOPES } from "@sonar/contract/domain";
-import { Effect, Layer, Option, Schema } from "effect";
+import { Effect, Layer, Option, Result, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import { normalizeAllowedNetworks } from "../auth/allowed-networks.ts";
 import { issueApiToken, revokeApiToken } from "../auth/api-tokens.ts";
 import { ServerConfig } from "../auth/server-config.ts";
 import { API_TOKENS_PER_ACCOUNT, listApiTokens } from "../repositories/api-tokens.ts";
@@ -14,6 +15,10 @@ const CreateApiTokenRequest = Schema.Struct({
   name: Schema.Trim.check(Schema.isBetweenLength(1, 80)),
   scope: Schema.Literals(API_TOKEN_SCOPES),
   expiresInDays: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 365 }))),
+  allowedNetworks: Schema.optional(
+    Schema.Array(Schema.String.check(Schema.isBetweenLength(1, 64))).check(Schema.isMaxLength(20)),
+  ),
+  currentPassword: Schema.optional(Schema.String.check(Schema.isBetweenLength(1, 256))),
 });
 
 const tokenIdPath = HttpRouter.schemaPathParams(Schema.Struct({ tokenId: Schema.String }));
@@ -49,12 +54,26 @@ const createRoute = HttpRouter.add(
           httpError({ status: 422, code: "invalid_body", detail: "Invalid API token" }),
         ),
       );
+      const normalizedNetworks: Result.Result<
+        ReadonlyArray<string>,
+        string
+      > = body.allowedNetworks === undefined
+        ? Result.succeed([])
+        : normalizeAllowedNetworks(body.allowedNetworks);
+      if (Result.isFailure(normalizedNetworks)) {
+        return yield* Effect.fail(
+          httpError({ status: 422, code: "invalid_body", detail: "Invalid allowed networks" }),
+        );
+      }
       const created = yield* issueApiToken({
         credential: session.credential,
         userId: session.user.id,
         name: body.name,
         scope: body.scope,
         expiresInDays: body.expiresInDays,
+        allowedNetworks: normalizedNetworks.success,
+        currentPassword: body.currentPassword,
+        actor: session.actor,
       });
       if (Option.isNone(created)) {
         return yield* Effect.fail(

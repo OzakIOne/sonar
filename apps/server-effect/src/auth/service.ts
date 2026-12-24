@@ -9,6 +9,7 @@ import { deleteUserApiTokens } from "../repositories/api-tokens.ts";
 import { deleteSubsonicCredential } from "../repositories/subsonic-credentials.ts";
 import * as users from "../repositories/users.ts";
 import { UNKNOWN_USER_HASH, hashPassword, verifyPassword } from "./password.ts";
+import { verifyCurrentPassword } from "./current-password.ts";
 import { LoginLimiter } from "./login-limiter.ts";
 import { requireLiveCredential, type CredentialOwner } from "./credential.ts";
 import { createSessionToken, hashToken } from "./tokens.ts";
@@ -270,34 +271,12 @@ const newPasswordHash = Effect.fn("Auth.newPasswordHash")(function* (input: {
     );
   }
   yield* validatePassword(input.newPassword);
-  const currentPassword = input.currentPassword;
-  const limiter = yield* LoginLimiter;
-  const valid = yield* limiter
-    .guard({
-      attempt: { surface: "web", address: input.ip, username: input.user.username },
-      verify: verifyPassword(currentPassword, input.user.password_hash).pipe(
-        Effect.map((matches) => (matches ? Option.some(true) : Option.none<boolean>())),
-      ),
-    })
-    .pipe(
-      Effect.catchTag("LoginRateLimited", (limited) =>
-        Effect.fail(
-          rateLimited({
-            detail: "Too many password attempts",
-            retryAfterSeconds: limited.retryAfterSeconds,
-          }),
-        ),
-      ),
-    );
-  if (Option.isNone(valid)) {
-    return yield* Effect.fail(
-      httpError({
-        status: 401,
-        code: "invalid_credentials",
-        detail: "Current password is invalid",
-      }),
-    );
-  }
+  yield* verifyCurrentPassword({
+    username: input.user.username,
+    passwordHash: input.user.password_hash,
+    password: input.currentPassword,
+    address: input.ip,
+  });
   return yield* hashPassword(input.newPassword);
 });
 

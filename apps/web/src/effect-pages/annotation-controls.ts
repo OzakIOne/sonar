@@ -4,13 +4,13 @@ import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
 import { Event, Machine, State, useMachine } from "sigil/machine";
 import { Query } from "sigil/query";
-import { component, For, Show } from "sigil/render";
-import { computed, fromStream, watch } from "sigil/signal";
+import { component, Show } from "sigil/render";
+import { computed, watch } from "sigil/signal";
 import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { t } from "../lib/locale.ts";
-import { session } from "../lib/session.ts";
 import { showToast } from "../lib/toast.ts";
+import { AccountScope } from "./account-scope.ts";
 import { FavoriteButton } from "./favorite-button.ts";
 import { ui } from "./page-kit.ts";
 import { decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
@@ -167,12 +167,5 @@ const AccountAnnotationControls = component(
     }),
 );
 
-export const AnnotationControls = component((props: AnnotationControlsProps) =>
-  Effect.gen(function* () {
-    const current = yield* fromStream(session.changes, session.state());
-    return For({
-      each: () => [current().user?.id ?? ""],
-      children: (userId) => AccountAnnotationControls({ ...props, userId }),
-    });
-  }),
-);
+export const AnnotationControls = (props: AnnotationControlsProps) =>
+  AccountScope({ children: (userId) => AccountAnnotationControls({ ...props, userId }) });

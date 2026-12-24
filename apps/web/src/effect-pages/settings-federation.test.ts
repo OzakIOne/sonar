@@ -13,7 +13,7 @@ import { api } from "../lib/client.ts";
 import { session } from "../lib/session.ts";
 import { Toasts, type ToastOptions } from "../lib/toast.ts";
 import { Federation } from "./schemas.ts";
-import { SettingsPage } from "./settings.ts";
+import { SettingsPage } from "./settings-page.ts";
 import { SettingsFederation } from "./settings-federation.ts";
 
 const t = createTranslator("fr");

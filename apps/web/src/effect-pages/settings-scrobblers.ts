@@ -66,7 +66,7 @@ const styles = {
 
 const ScrobblersQuery = Query.make({
   name: "sonar/Scrobblers",
-  arg: Schema.Struct({}),
+  arg: Schema.Struct({ userId: Schema.String }),
   lookup: () =>
     fetchFailure(() => api.scrobbles.services()).pipe(Effect.flatMap(decodeInto(ScrobblerList))),
   keys: () => [sonarKeys("scrobbles")],
@@ -128,7 +128,7 @@ const serviceRef = (service: ScrobblerValue) => ({
 
 export const SettingsScrobblers = component(() =>
   Effect.gen(function* () {
-    const services = yield* ScrobblersQuery.use(() => ({}));
+    const services = yield* ScrobblersQuery.use(() => ({ userId: session.state().user?.id ?? "" }));
     const sessionState = yield* fromStream(session.changes, session.state());
     const reactivity = yield* Reactivity.Reactivity;
     const run = yield* FiberSet.makeRuntime();

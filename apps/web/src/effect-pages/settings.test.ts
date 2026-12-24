@@ -11,7 +11,7 @@ import { loginRoute, rootRoute, settingsRoute } from "../app-route.ts";
 import { api } from "../lib/client.ts";
 import { session } from "../lib/session.ts";
 import { Toasts, type ToastOptions } from "../lib/toast.ts";
-import { SettingsPage } from "./settings.ts";
+import { SettingsPage } from "./settings-page.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();

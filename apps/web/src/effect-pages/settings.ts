@@ -111,7 +111,7 @@ const signOutMachine = valueMachine({
   },
 });
 
-export const SettingsPage = component(() =>
+export const SettingsContent = component(() =>
   Effect.gen(function* () {
     const version = yield* ServerVersionQuery.use(() => ({}));
     const sessionState = yield* fromStream(session.changes, session.state());

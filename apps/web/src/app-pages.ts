@@ -307,7 +307,7 @@ export const appPages = [
   Route.page(
     settingsRoute,
     Route.lazy(async () => {
-      const mod = await import("./effect-pages/settings.ts");
+      const mod = await import("./effect-pages/settings-page.ts");
       return { default: () => mod.SettingsPage() };
     }),
   ),

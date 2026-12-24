@@ -7,6 +7,7 @@ import { For, Show, component } from "sigil/render";
 import { computed } from "sigil/signal";
 import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
+import { session } from "../lib/session.ts";
 import { ConfirmDialog } from "./confirm-dialog.ts";
 import { LoadError, SkeletonRows, ui } from "./page-kit.ts";
 import { decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
@@ -84,7 +85,7 @@ const styles = {
 
 const ApiTokensQuery = Query.make({
   name: "sonar/ApiTokens",
-  arg: Schema.Struct({}),
+  arg: Schema.Struct({ userId: Schema.String }),
   lookup: () =>
     fetchFailure(() => api.apiTokens.list()).pipe(Effect.flatMap(decodeInto(ApiTokenList))),
   keys: () => [sonarKeys("auth")],
@@ -107,7 +108,7 @@ const expiryText = (expiresAt: string | null): string => {
 
 export const SettingsApiTokens = component(() =>
   Effect.gen(function* () {
-    const tokens = yield* ApiTokensQuery.use(() => ({}));
+    const tokens = yield* ApiTokensQuery.use(() => ({ userId: session.state().user?.id ?? "" }));
     const reactivity = yield* Reactivity.Reactivity;
     const run = yield* FiberSet.makeRuntime();
     const form = yield* useMachine(apiTokenFormMachine);

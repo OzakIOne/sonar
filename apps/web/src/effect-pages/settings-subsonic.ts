@@ -7,6 +7,7 @@ import { Show, component } from "sigil/render";
 import { computed } from "sigil/signal";
 import { css } from "../design.ts";
 import { api, apiBaseUrl } from "../lib/client.ts";
+import { session } from "../lib/session.ts";
 import { absoluteApiBaseUrl } from "../lib/servers.ts";
 import { showToast } from "../lib/toast.ts";
 import { ConfirmDialog } from "./confirm-dialog.ts";
@@ -66,7 +67,7 @@ const formatCreatedAt = (iso: string): string => {
 
 export const SubsonicSettingsQuery = Query.make({
   name: "sonar/SubsonicSettings",
-  arg: Schema.Struct({}),
+  arg: Schema.Struct({ userId: Schema.String }),
   lookup: () =>
     fetchFailure(() => api.subsonic.settings()).pipe(Effect.flatMap(decodeInto(SubsonicSettings))),
   keys: () => [sonarKeys("auth")],
@@ -193,7 +194,9 @@ const copyPasswordMachine = valueMachine({
 
 export const SettingsSubsonic = component(() =>
   Effect.gen(function* () {
-    const settings = yield* SubsonicSettingsQuery.use(() => ({}));
+    const settings = yield* SubsonicSettingsQuery.use(() => ({
+      userId: session.state().user?.id ?? "",
+    }));
     const reactivity = yield* Reactivity.Reactivity;
     const run = yield* FiberSet.makeRuntime();
     const machine = yield* useMachine(subsonicMachine);

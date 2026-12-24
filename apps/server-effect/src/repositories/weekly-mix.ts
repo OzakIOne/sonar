@@ -79,17 +79,16 @@ export const readWeeklyMix = Effect.fn("WeeklyMixRepository.read")(function* (in
         AND played_at >= ${input.earliestProfileDay} AND played_at < ${input.latestDay}
         AND instant >= ${input.profileFrom} AND instant < ${input.weekStart}
     ),
+    disliked AS MATERIALIZED (${dislikedTracks({ sql, userId: input.userId })}),
     sample AS (
       SELECT p.track_id FROM account_plays p
       CROSS JOIN tracks t ON t.id = p.track_id
       WHERE p.duration_played_ms >= min(240000, t.duration_ms / 2)
+        AND p.track_id NOT IN (SELECT track_id FROM disliked)
       ORDER BY p.instant DESC, p.id DESC
       LIMIT 1000
     ),
-    disliked AS MATERIALIZED (${dislikedTracks({ sql, userId: input.userId })}),
-    listened AS MATERIALIZED (
-      SELECT DISTINCT track_id FROM sample WHERE track_id NOT IN (SELECT track_id FROM disliked)
-    ),
+    listened AS MATERIALIZED (SELECT DISTINCT track_id FROM sample),
     loved AS MATERIALIZED (
       SELECT track_id FROM track_ratings WHERE user_id = ${input.userId} AND rating >= 4
     ),
@@ -106,7 +105,7 @@ export const readWeeklyMix = Effect.fn("WeeklyMixRepository.read")(function* (in
     safe_sample AS (
       SELECT added_at FROM tracks INDEXED BY tracks_added
       WHERE EXISTS (SELECT 1 FROM profile) AND missing = 0 AND added_at < ${input.safeCatalogueDay}
-        AND ${addedInstant} IS NOT NULL
+        AND ${addedInstant} IS NOT NULL AND id NOT IN (SELECT track_id FROM disliked)
       ORDER BY added_at DESC
       LIMIT ${candidateLimit}
     ),
@@ -120,6 +119,7 @@ export const readWeeklyMix = Effect.fn("WeeklyMixRepository.read")(function* (in
       WHERE EXISTS (SELECT 1 FROM profile) AND missing = 0
         AND added_at >= coalesce((SELECT day FROM cutoff), '0000-01-01')
         AND added_at < ${input.latestDay} AND instant < ${input.weekStart}
+        AND id NOT IN (SELECT track_id FROM disliked)
       ORDER BY instant DESC, id ASC
       LIMIT ${candidateLimit}
     ),
@@ -131,7 +131,6 @@ export const readWeeklyMix = Effect.fn("WeeklyMixRepository.read")(function* (in
       SELECT ct.track_id, sum(profile.weight) AS score FROM candidate_tags ct
       JOIN profile ON profile.tag_id = ct.tag_id
       WHERE ct.track_id NOT IN (SELECT track_id FROM recent)
-        AND ct.track_id NOT IN (SELECT track_id FROM disliked)
       GROUP BY ct.track_id
       ORDER BY score DESC, ct.track_id ASC
       LIMIT 30

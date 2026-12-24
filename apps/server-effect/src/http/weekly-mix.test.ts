@@ -300,3 +300,31 @@ test("drops disliked tracks and counts loved ones twice, for the account that ra
       }),
     ),
   ));
+
+test("disliked tracks use up neither the listening sample nor the candidate pool", () =>
+  Effect.runPromise(
+    withMix(({ readMix }) =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const dislike = (from: number) =>
+          sql`INSERT INTO track_ratings (user_id, track_id, rating, updated_at)
+            SELECT 'a', id, 2, ${added} FROM tracks WHERE id >= ${id(from)}`;
+        yield* track({ number: 1, tags: ["rock"], addedAt: "2026-08-01T00:00:00Z" });
+        yield* track({ number: 2, tags: ["rock"], addedAt: "2026-08-01T00:00:00Z" });
+        yield* track({ number: 3, tags: ["jazz"] });
+        yield* dislike(3);
+        yield* play({ number: 1, at: "2026-11-20T00:00:00Z" });
+        yield* sql`WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 1000)
+          INSERT INTO plays (id, user_id, track_id, played_at, duration_played_ms, source, scrobbled, created_at)
+          SELECT 'flood-' || n, 'a', ${id(3)}, '2026-12-01T00:00:00Z', 90001, 'web', 0, ${added} FROM seq`;
+        expect(itemIds((yield* readMix("a")).body)).toEqual([id(2)]);
+
+        yield* sql`WITH RECURSIVE seq(n) AS (SELECT 1000 UNION ALL SELECT n + 1 FROM seq WHERE n < 2999)
+          INSERT INTO tracks (id, title, duration_ms, path, source_path, missing, format, added_at, updated_at)
+          SELECT printf('00000000-0000-7000-8000-%012d', n), 'Flood', 180001, '/private/library/' || n,
+            '/private/source/' || n, 0, 'flac', ${added}, ${added} FROM seq`;
+        yield* dislike(1000);
+        expect(itemIds((yield* readMix("a")).body)).toEqual([id(2)]);
+      }),
+    ),
+  ));

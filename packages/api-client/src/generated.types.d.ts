@@ -121,6 +121,10 @@ export type TasteBlendReady = { state: "ready", basis: "favorites", scorePercent
 export type TasteBlendInsufficientSignal = { state: "insufficient_signal", basis: "favorites" }
 export type TasteBlendResult = (TasteBlendReady | TasteBlendInsufficientSignal)
 /**
+ * Release date known to the day, the month or the year only.
+ */
+export type PartialReleaseDate = string
+/**
  * Calendar release date, RFC 3339 full-date.
  */
 export type ReleaseDate = string
@@ -446,32 +450,43 @@ export type ArtistFollow = { artistId: Uuid, followedAt: Timestamp, lidarr: Lida
 export type ArtistFollowItem = { artist: Artist, followedAt: Timestamp }
 export type ArtistFollowList = { items: Array<ArtistFollowItem>, total: number, limit: number, offset: number }
 /**
- * One Lidarr album of a followed artist. `providerId` is the Lidarr foreign album id accepted by `POST /acquisition/requests`. `owned` is true when a library album has this MBID, or the same title and credits the followed artist; `albumId` then names it.
+ * One release of a followed artist. `providerId` is the MusicBrainz release group id, which is also the Lidarr foreign album id accepted by `POST /acquisition/requests`. `owned` is true when a library album has this MBID, or the same title and credits the followed artist; `albumId` then names it.
  */
 export type FollowedRelease = {
-  provider: AcquisitionProvider;
+  /**
+   * Source of this entry.
+   */
+  provider: ("lidarr" | "musicbrainz");
   providerId: string;
   title: string;
   /**
-   * Lidarr album type in lower case, such as `album`, `single` or `ep`.
+   * Release type in lower case, such as `album`, `single` or `ep`.
    */
   releaseType: string;
-  releaseDate: (ReleaseDate | null);
+  releaseDate: (PartialReleaseDate | null);
   /**
-   * True when the release date is after today (UTC).
+   * True when the release date is after today (UTC). A date known by its current month or year only is not upcoming.
    */
   upcoming: boolean;
   artist: ArtistRef;
   owned: boolean;
   albumId: (Uuid | null);
+  /**
+   * True when Lidarr is configured and the release is not owned.
+   */
+  requestable: boolean;
+  /**
+   * MusicBrainz page of the release group.
+   */
+  url: string;
 }
 export type FollowedArtistStatus = {
   artistId: Uuid;
   name: string;
   /**
-   * Whether Lidarr knows this followed artist; untracked artists have no release.
+   * Whether a source knows this followed artist. `pending`: MusicBrainz has not been read yet. `ambiguous`: several artists share the name and nothing tells them apart. Only a `tracked` artist is certain to have its releases listed.
    */
-  tracked: boolean;
+  state: ("tracked" | "pending" | "ambiguous" | "not_found");
 }
 export type FollowedReleases = { from: ReleaseDate, to: ReleaseDate, items: Array<FollowedRelease>, artists: Array<FollowedArtistStatus> }
 /**
@@ -2102,7 +2117,7 @@ export type get_ListArtistFollows = {
 },
     }
 /**
- * Reads the Lidarr calendar between `today - pastDays` and `today + futureDays` (UTC), unmonitored albums included, and keeps the albums of artists followed by the current account. Upcoming releases come first by ascending date, then past releases by descending date. `owned` marks a release already in the library. Answers 503 `provider_unavailable` when Lidarr is not configured or unreachable.
+ * Merges the MusicBrainz releases the server collected in the background with the Lidarr calendar, unmonitored albums included, between `today - pastDays` and `today + futureDays` (UTC), and keeps the releases of artists followed by the current account. A release known by both is returned once, from Lidarr. Upcoming releases come first by ascending date, then past releases by descending date. `owned` marks a release already in the library. Answers 503 `provider_unavailable` when neither source is enabled, or when MusicBrainz is disabled and Lidarr is unreachable.
  */
 export type get_ListFollowedReleases = {
       method: "GET",

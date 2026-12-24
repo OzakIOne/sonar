@@ -268,7 +268,7 @@ await check("artists: overview aggregates the local library", async () => {
   });
 });
 
-await check("artists: follow, list, unfollow and releases without Lidarr", async () => {
+await check("artists: follow, list, unfollow and releases without any source", async () => {
   const artists = await call({ method: "GET", path: "/api/v1/artists?limit=1" });
   const artistId = asString(asRecord(asArray(asRecord(artists.json)["items"])[0])["id"]);
   const noCsrf = await call({ method: "PUT", path: `/api/v1/artists/${artistId}/follow` });

@@ -468,6 +468,29 @@ const scrobbleConnections = Effect.gen(function* () {
   yield* sql`CREATE INDEX scrobble_outbox_pending ON scrobble_outbox (delivered_at, next_attempt_at)`;
 });
 
+const musicbrainzReleases = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS musicbrainz_artists (
+      artist_id TEXT PRIMARY KEY REFERENCES artists (id) ON DELETE CASCADE,
+      mbid TEXT,
+      state TEXT NOT NULL CHECK (state IN ('identified', 'ambiguous', 'not_found')),
+      checked_at TEXT NOT NULL,
+      releases_checked_at TEXT,
+      CHECK ((state = 'identified') = (mbid IS NOT NULL))
+    )`;
+  yield* sql`CREATE INDEX IF NOT EXISTS musicbrainz_artists_mbid ON musicbrainz_artists (mbid)`;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS musicbrainz_releases (
+      artist_mbid TEXT NOT NULL,
+      release_group_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      release_type TEXT NOT NULL,
+      release_date TEXT NOT NULL,
+      PRIMARY KEY (artist_mbid, release_group_id)
+    )`;
+});
+
 export const migrations = {
   "1_initial_schema": initialSchema,
   "2_lidarr_provider": lidarrProvider,
@@ -489,4 +512,5 @@ export const migrations = {
   "19_listenbrainz_username": listenbrainzUsername,
   "20_federation": federation,
   "21_scrobble_connections": scrobbleConnections,
+  "22_musicbrainz_releases": musicbrainzReleases,
 };

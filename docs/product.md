@@ -47,7 +47,7 @@ La page d'accueil rassemble la bibliothèque en rayons horizontaux : « Réécou
 ## Page artiste et nouvelles sorties
 
 - La [page d'un artiste](spec/features/P9-artist-page.md) montre ses albums, morceaux, durée totale et les écoutes du compte, ses morceaux les plus écoutés par ce compte, sa discographie par type (albums, singles et EP, compilations, « apparaît sur ») et des artistes proches tirés des tags partagés et des jours d'écoute communs. Rien ne vient d'un service externe.
-- **Suivre** un artiste est propre au compte. Avec Lidarr configuré, le suivi du propriétaire ajoute l'artiste à Lidarr sans surveiller ni chercher aucun album ; un membre ne modifie pas Lidarr ([P9](spec/features/P9-artist-follow.md)).
+- **Suivre** un artiste est propre au compte. Avec Lidarr configuré, le suivi du propriétaire ajoute l'artiste à Lidarr sans surveiller ni chercher aucun album ; un membre ne modifie pas Lidarr. Les sorties récentes et à venir viennent de MusicBrainz, sans Lidarr ([P9](spec/features/P9-artist-follow.md)).
 - La page **Nouvelles sorties** (`/releases`, raccourci `g n`) liste les sorties récentes et à venir des artistes suivis, d'après le calendrier Lidarr. Une sortie possédée mène à l'album, une autre propose **Demander** (acquisition existante, propriétaire seulement). Sans Lidarr, la page le dit et liste les artistes suivis.
 
 ## Historique

@@ -240,8 +240,9 @@ const makeApp = async (input: {
     secret,
     config:
       input.lidarrUrl === null
-        ? { lidarrUrl: "", lidarrApiKey: "" }
+        ? { lidarrUrl: "", lidarrApiKey: "", searchProviders: [] }
         : {
+            searchProviders: [],
             lidarrUrl: input.lidarrUrl,
             lidarrApiKey: "lidarr-api-key-for-tests",
             lidarrRootFolder: "/data/inbox",
@@ -334,8 +335,8 @@ describe("artist follows with Lidarr", () => {
     expect(result.status).toBe(200);
     expect(result.body["items"]).toEqual([]);
     expect(result.body["artists"]).toEqual([
-      { artistId: homonym, name: "Homonym", tracked: false },
-      { artistId: twin, name: "Twin", tracked: false },
+      { artistId: homonym, name: "Homonym", state: "not_found" },
+      { artistId: twin, name: "Twin", state: "ambiguous" },
     ]);
   });
 
@@ -407,6 +408,8 @@ describe("artist follows with Lidarr", () => {
         artist: { id: known, name: "Known" },
         owned: false,
         albumId: null,
+        requestable: true,
+        url: "https://musicbrainz.org/release-group/album-next",
       },
       {
         provider: "lidarr",
@@ -418,6 +421,8 @@ describe("artist follows with Lidarr", () => {
         artist: { id: fresh, name: "Fresh" },
         owned: false,
         albumId: null,
+        requestable: true,
+        url: "https://musicbrainz.org/release-group/album-fresh",
       },
       {
         provider: "lidarr",
@@ -429,12 +434,14 @@ describe("artist follows with Lidarr", () => {
         artist: { id: known, name: "Known" },
         owned: true,
         albumId: ownedAlbum,
+        requestable: false,
+        url: "https://musicbrainz.org/release-group/album-owned",
       },
     ]);
     expect(result.body["artists"]).toEqual([
-      { artistId: fresh, name: "Fresh", tracked: true },
-      { artistId: ghost, name: "Ghost", tracked: false },
-      { artistId: known, name: "Known", tracked: true },
+      { artistId: fresh, name: "Fresh", state: "tracked" },
+      { artistId: ghost, name: "Ghost", state: "not_found" },
+      { artistId: known, name: "Known", state: "tracked" },
     ]);
   });
 

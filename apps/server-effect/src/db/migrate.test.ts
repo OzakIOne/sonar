@@ -50,6 +50,7 @@ describe("initial migration", () => {
       [19, "listenbrainz_username"],
       [20, "federation"],
       [21, "scrobble_connections"],
+      [22, "musicbrainz_releases"],
     ]);
     expect(result.facets.map((facet) => facet.key)).toEqual([
       "bpm",
@@ -114,6 +115,7 @@ describe("initial migration", () => {
       [19, "listenbrainz_username"],
       [20, "federation"],
       [21, "scrobble_connections"],
+      [22, "musicbrainz_releases"],
     ]);
     expect(result.views).toEqual([{ query: "special:downloaded" }]);
     expect(result.playlists).toEqual([{ rule: "-special:downloaded" }]);
@@ -152,6 +154,7 @@ describe("initial migration", () => {
       [19, "listenbrainz_username"],
       [20, "federation"],
       [21, "scrobble_connections"],
+      [22, "musicbrainz_releases"],
     ]);
     expect(result.columns).toEqual(expect.arrayContaining(["loudness_lufs", "loudness_peak_db"]));
   });
@@ -210,6 +213,7 @@ describe("initial migration", () => {
       [19, "listenbrainz_username"],
       [20, "federation"],
       [21, "scrobble_connections"],
+      [22, "musicbrainz_releases"],
     ]);
     expect(result.again).toEqual([]);
     expect(result.after).toEqual(result.before);
@@ -287,6 +291,7 @@ describe("initial migration", () => {
       [19, "listenbrainz_username"],
       [20, "federation"],
       [21, "scrobble_connections"],
+      [22, "musicbrainz_releases"],
     ]);
     expect(result.tables).toEqual(stateTables);
     expect(result.shareColumns).toContain("description");
@@ -348,6 +353,7 @@ describe("initial migration", () => {
       [19, "listenbrainz_username"],
       [20, "federation"],
       [21, "scrobble_connections"],
+      [22, "musicbrainz_releases"],
     ]);
     expect(result.playlists).toEqual([
       { id: "auto", folder_id: null, updated_at: "2026-01-01T00:00:00Z" },
@@ -382,6 +388,9 @@ describe("initial migration", () => {
         const playlistColumns = sql<{
           name: string;
         }>`SELECT name FROM pragma_table_info('playlists')`;
+        const musicbrainzReleases = yield* rollbackLatestMigration();
+        const musicbrainzTables = yield* sql<{ name: string }>`
+          SELECT name FROM sqlite_master WHERE name LIKE 'musicbrainz_%'`;
         const scrobbleConnections = yield* rollbackLatestMigration();
         const federation = yield* rollbackLatestMigration();
         const federationTables = yield* sql<{ name: string }>`
@@ -412,6 +421,8 @@ describe("initial migration", () => {
         const reapplied = yield* runMigrations;
         const violations = yield* sql`PRAGMA foreign_key_check`;
         return {
+          musicbrainzReleases,
+          musicbrainzTables,
           scrobbleConnections,
           federation,
           federationTables,
@@ -438,6 +449,8 @@ describe("initial migration", () => {
         };
       }).pipe(Effect.provide(databaseLayer({ filename: ":memory:" }))),
     );
+    expect(result.musicbrainzReleases).toBe("22_musicbrainz_releases");
+    expect(result.musicbrainzTables).toEqual([]);
     expect(result.scrobbleConnections).toBe("21_scrobble_connections");
     expect(result.federation).toBe("20_federation");
     expect(result.federationTables).toEqual([]);
@@ -478,6 +491,7 @@ describe("initial migration", () => {
       [19, "listenbrainz_username"],
       [20, "federation"],
       [21, "scrobble_connections"],
+      [22, "musicbrainz_releases"],
     ]);
     expect(result.restored).toHaveLength(7);
     expect(result.violations).toEqual([]);
@@ -491,6 +505,7 @@ describe("initial migration", () => {
         const at = "2026-01-01T00:00:00Z";
         const searchObjects = sql<{ name: string }>`
           SELECT name FROM sqlite_master WHERE name IN ('albums_fts', 'artists_fts') ORDER BY name`;
+        yield* rollbackLatestMigration();
         yield* rollbackLatestMigration();
         yield* rollbackLatestMigration();
         yield* rollbackLatestMigration();
@@ -525,6 +540,7 @@ describe("initial migration", () => {
       [19, "listenbrainz_username"],
       [20, "federation"],
       [21, "scrobble_connections"],
+      [22, "musicbrainz_releases"],
     ]);
     expect(result.albums).toEqual([{ title: "Renaissance" }]);
     expect(result.renamed).toEqual([{ title: "Renaissance" }]);

@@ -83,6 +83,13 @@ const dropScrobbleConnections = Effect.gen(function* () {
   yield* sql`DROP TABLE IF EXISTS scrobble_connections`;
 });
 
+const dropMusicbrainzReleases = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`DROP TABLE IF EXISTS musicbrainz_releases`;
+  yield* sql`DROP INDEX IF EXISTS musicbrainz_artists_mbid`;
+  yield* sql`DROP TABLE IF EXISTS musicbrainz_artists`;
+});
+
 const rollbacks = new Map([
   ["12_artist_follows", dropArtistFollows],
   ["13_playlist_folders", dropPlaylistFolders],
@@ -94,6 +101,7 @@ const rollbacks = new Map([
   ["19_listenbrainz_username", dropListenbrainzUsername],
   ["20_federation", dropFederation],
   ["21_scrobble_connections", dropScrobbleConnections],
+  ["22_musicbrainz_releases", dropMusicbrainzReleases],
 ]);
 
 export const rollbackLatestMigration = Effect.fn("Migrations.rollbackLatest")(function* () {

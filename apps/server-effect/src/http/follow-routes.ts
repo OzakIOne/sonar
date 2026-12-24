@@ -3,10 +3,12 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import {
   followArtistForAccount,
   listArtistFollows,
-  listFollowedReleases,
   unfollowArtistForAccount,
 } from "../acquisition/artist-follows.ts";
 import { integrationConfig } from "../auth/integration-settings.ts";
+import { listFollowedReleases } from "../releases/feed.ts";
+import { ReleaseRefreshSignal } from "../releases/refresh.ts";
+import { MAX_WINDOW_DAYS } from "../releases/window.ts";
 import { integerParam, limitParam, offsetParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
@@ -14,7 +16,6 @@ import { requireUser, requireUserSession } from "./guards.ts";
 import { requestUrl } from "./request.ts";
 
 const DEFAULT_WINDOW_DAYS = 90;
-const MAX_WINDOW_DAYS = 365;
 
 const artistPath = HttpRouter.schemaPathParams(Schema.Struct({ artistId: Schema.String }));
 
@@ -51,6 +52,7 @@ const followRoute = HttpRouter.add(
         isOwner: session.user.role === "owner",
         artistId: path.artistId,
       });
+      yield* (yield* ReleaseRefreshSignal).request;
       return yield* HttpServerResponse.json(follow);
     }),
   ),

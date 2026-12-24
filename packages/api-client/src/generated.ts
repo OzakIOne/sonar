@@ -156,6 +156,9 @@ export const TasteBlendInsufficientSignal = Schema.Struct({ state: Schema.Litera
 export type TasteBlendResult = __TypedOpenapi.Schemas.TasteBlendResult;
 export const TasteBlendResult = Schema.Union([TasteBlendReady, TasteBlendInsufficientSignal]).check(Schema.makeFilter((data) => [Schema.is(TasteBlendReady)(data), Schema.is(TasteBlendInsufficientSignal)(data)].filter(Boolean).length === 1));
 
+export type PartialReleaseDate = __TypedOpenapi.Schemas.PartialReleaseDate;
+export const PartialReleaseDate = Schema.String;
+
 export type ReleaseDate = __TypedOpenapi.Schemas.ReleaseDate;
 export const ReleaseDate = Schema.String;
 
@@ -328,10 +331,10 @@ export type ArtistFollowList = __TypedOpenapi.Schemas.ArtistFollowList;
 export const ArtistFollowList = Schema.Struct({ items: Schema.Array(ArtistFollowItem), total: Schema.Int, limit: Schema.Int, offset: Schema.Int });
 
 export type FollowedRelease = __TypedOpenapi.Schemas.FollowedRelease;
-export const FollowedRelease = Schema.Struct({ provider: AcquisitionProvider, providerId: Schema.String, title: Schema.String, releaseType: Schema.String, releaseDate: Schema.NullOr(ReleaseDate), upcoming: Schema.Boolean, artist: ArtistRef, owned: Schema.Boolean, albumId: Schema.NullOr(Uuid) });
+export const FollowedRelease = Schema.Struct({ provider: Schema.Literals(["lidarr", "musicbrainz"]), providerId: Schema.String, title: Schema.String, releaseType: Schema.String, releaseDate: Schema.NullOr(PartialReleaseDate), upcoming: Schema.Boolean, artist: ArtistRef, owned: Schema.Boolean, albumId: Schema.NullOr(Uuid), requestable: Schema.Boolean, url: Schema.String });
 
 export type FollowedArtistStatus = __TypedOpenapi.Schemas.FollowedArtistStatus;
-export const FollowedArtistStatus = Schema.Struct({ artistId: Uuid, name: Schema.String, tracked: Schema.Boolean });
+export const FollowedArtistStatus = Schema.Struct({ artistId: Uuid, name: Schema.String, state: Schema.Literals(["tracked", "pending", "ambiguous", "not_found"]) });
 
 export type FollowedReleases = __TypedOpenapi.Schemas.FollowedReleases;
 export const FollowedReleases = Schema.Struct({ from: ReleaseDate, to: ReleaseDate, items: Schema.Array(FollowedRelease), artists: Schema.Array(FollowedArtistStatus) });

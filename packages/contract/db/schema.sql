@@ -725,6 +725,25 @@ CREATE TABLE IF NOT EXISTS artist_follows (
 CREATE INDEX IF NOT EXISTS artist_follows_artist ON artist_follows (artist_id);
 CREATE INDEX IF NOT EXISTS artist_follows_user_created ON artist_follows (user_id, created_at DESC);
 
+CREATE TABLE IF NOT EXISTS musicbrainz_artists (
+  artist_id TEXT PRIMARY KEY REFERENCES artists (id) ON DELETE CASCADE,
+  mbid TEXT,
+  state TEXT NOT NULL CHECK (state IN ('identified', 'ambiguous', 'not_found')),
+  checked_at TEXT NOT NULL,
+  releases_checked_at TEXT,
+  CHECK ((state = 'identified') = (mbid IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS musicbrainz_artists_mbid ON musicbrainz_artists (mbid);
+
+CREATE TABLE IF NOT EXISTS musicbrainz_releases (
+  artist_mbid TEXT NOT NULL,
+  release_group_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  release_type TEXT NOT NULL,
+  release_date TEXT NOT NULL,
+  PRIMARY KEY (artist_mbid, release_group_id)
+);
+
 CREATE VIRTUAL TABLE IF NOT EXISTS albums_fts USING fts5 (title, artists, tokenize = 'unicode61 remove_diacritics 2');
 CREATE VIRTUAL TABLE IF NOT EXISTS artists_fts USING fts5 (name, tokenize = 'unicode61 remove_diacritics 2');
 

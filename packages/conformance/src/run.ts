@@ -145,6 +145,7 @@ const main = async (): Promise<void> => {
         SONAR_ACQUISITION_MANIFEST: resolve(packageDir, "fixtures/acquisition/manifest.json"),
         SONAR_IMPORT_DIR: resolve(packageDir, "fixtures/import"),
         SONAR_SCROBBLE_OFFLINE: "1",
+        SONAR_SEARCH_PROVIDERS: "",
         SONAR_LIBRARY_DIR: libraryDir,
         SONAR_CACHE_DIR: cacheDir,
         SONAR_PORT: String(port),

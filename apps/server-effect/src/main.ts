@@ -28,7 +28,7 @@ const ServerLive = HttpRouter.serve(
     filename: resolve(config.databasePath),
     config,
     plugins: pluginHost,
-    federationPolling: true,
+    backgroundPolling: true,
   }),
 ).pipe(
   Layer.provide(

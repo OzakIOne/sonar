@@ -1,6 +1,7 @@
 import { readBoundedText } from "@sonar/contract/bounded-body";
 import { Effect, Option, Schema } from "effect";
 import type { ServerConfigShape } from "../auth/server-config.ts";
+import { comparableName } from "../library/comparable-name.ts";
 import { httpError } from "../http/problem.ts";
 import type { DiscoverResult } from "./providers.ts";
 
@@ -473,13 +474,6 @@ export const listLidarrArtists = (config: ServerConfigShape) =>
     const payload = yield* call({ config, path: "/api/v1/artist" });
     return yield* decodeArtists(payload);
   });
-
-const comparableName = (value: string): string =>
-  value
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .trim()
-    .toLowerCase();
 
 const matchesLidarrArtist = (
   resource: LidarrArtist,

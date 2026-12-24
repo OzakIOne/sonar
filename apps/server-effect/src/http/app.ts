@@ -46,6 +46,7 @@ import { limitRequestBody } from "./body-limit.ts";
 import { forwardedClientAddress } from "./trusted-proxies.ts";
 import { federationRoutes } from "./federation-routes.ts";
 import { federationPollingLayer } from "../federation/poll.ts";
+import { releaseRefreshLayer, ReleaseRefreshSignal } from "../releases/refresh.ts";
 
 const corsLayer = Layer.unwrap(
   Effect.map(ServerConfig, (config) =>
@@ -79,7 +80,7 @@ export interface AppOptions {
   readonly secret?: string;
   readonly config?: Partial<ServerConfigShape>;
   readonly plugins?: PluginHostShape;
-  readonly federationPolling?: boolean;
+  readonly backgroundPolling?: boolean;
 }
 
 const appLayer = (polling: boolean) =>
@@ -118,7 +119,7 @@ const appLayer = (polling: boolean) =>
     federationRoutes,
     requestPolicyLayer,
     corsLayer,
-    polling ? federationPollingLayer : Layer.empty,
+    polling ? Layer.merge(federationPollingLayer, releaseRefreshLayer) : Layer.empty,
   );
 
 export const appServicesLayer = (options: AppOptions) => {
@@ -135,6 +136,7 @@ export const appServicesLayer = (options: AppOptions) => {
     Layer.merge(SocialRooms.layer, TasteBlends.layer).pipe(Layer.provide(database)),
     config,
     musicbrainz,
+    ReleaseRefreshSignal.layer,
     RecommendationEngine.layer.pipe(Layer.provide(Layer.merge(config, musicbrainz))),
     RemoteSearch.layer.pipe(Layer.provide(Layer.merge(config, musicbrainz))),
     NodeHttpPlatform.layer,
@@ -153,7 +155,7 @@ export const appServicesLayer = (options: AppOptions) => {
 
 export const withAppServices = (options: AppOptions) => {
   const services = appServicesLayer(options);
-  return appLayer(options.federationPolling === true).pipe(
+  return appLayer(options.backgroundPolling === true).pipe(
     HttpRouter.provideRequest(services),
     Layer.provide(services),
   );

@@ -25,7 +25,7 @@ export const ToastActionLabel = Schema.Struct({ id: Schema.String, label: Schema
 export type ToastActionLabel = typeof ToastActionLabel.Type;
 
 const visibleLimit = 3;
-const timeoutMs = 4000;
+export const toastTimeoutMs = 4000;
 
 interface StoredToast {
   readonly id: string;
@@ -75,7 +75,7 @@ export class Toasts extends Context.Service<
         const kept = [entry, ...toasts].slice(0, visibleLimit);
         yield* SubscriptionRef.set(shown, kept);
         yield* Effect.forkDetach(
-          Effect.sleep(Duration.millis(timeoutMs)).pipe(Effect.andThen(forget(id))),
+          Effect.sleep(Duration.millis(toastTimeoutMs)).pipe(Effect.andThen(forget(id))),
         );
         return id;
       });

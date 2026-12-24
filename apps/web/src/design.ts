@@ -635,6 +635,7 @@ const basePreset = define.preset(
       ...sharedKeyframes,
       sonarSpin: { to: { transform: "rotate(360deg)" } },
       sonarFadeIn: { from: { opacity: 0 } },
+      sonarToastCountdown: { from: { transform: "scaleX(1)" }, to: { transform: "scaleX(0)" } },
       sonarPanelIn: { from: { opacity: 0, transform: "translateY(4px) scale(0.98)" } },
       sonarSheetIn: { from: { transform: "translateY(100%)" } },
       sonarDialogIn: {

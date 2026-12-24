@@ -3,7 +3,7 @@ import { h } from "sigil/dom";
 import { component, For } from "sigil/render";
 import { fromStream } from "sigil/signal";
 import { css } from "../design.ts";
-import { Toasts, type ToastTone } from "../lib/toast.ts";
+import { Toasts, toastTimeoutMs, type ToastTone } from "../lib/toast.ts";
 import { t } from "../lib/locale.ts";
 
 const styles = {
@@ -31,6 +31,21 @@ const styles = {
     borderRadius: "md",
     padding: "3",
     boxShadow: "pop",
+    position: "relative",
+    overflow: "hidden",
+  }),
+  countdown: css.class({
+    position: "absolute",
+    insetInline: "0",
+    bottom: "0",
+    height: "2px",
+    backgroundColor: "accent",
+    opacity: 0.6,
+    transformOrigin: "left",
+    animation: {
+      motionSafe: `sonarToastCountdown ${toastTimeoutMs}ms linear forwards`,
+    },
+    display: { reducedMotion: "none" },
   }),
   content: css.class({
     display: "flex",
@@ -164,6 +179,7 @@ export const ToastRegion = component(() =>
                   closeIcon(),
                 ),
               ),
+              h.div({ class: `toast-countdown ${styles.countdown}`, "aria-hidden": "true" }),
             ),
         }),
       ),

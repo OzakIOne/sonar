@@ -20,6 +20,7 @@ import { recapCatalog } from "./catalogs/en/recap.ts";
 import { releasesCatalog } from "./catalogs/en/releases.ts";
 import { rulesCatalog } from "./catalogs/en/rules.ts";
 import { searchCatalog } from "./catalogs/en/search.ts";
+import { securityCatalog } from "./catalogs/en/security.ts";
 import { settingsCatalog } from "./catalogs/en/settings.ts";
 import { socialCatalog } from "./catalogs/en/social.ts";
 import { streamripCatalog } from "./catalogs/en/streamrip.ts";
@@ -53,6 +54,7 @@ export const en = {
   ...releasesCatalog,
   ...rulesCatalog,
   ...searchCatalog,
+  ...securityCatalog,
   ...settingsCatalog,
   ...socialCatalog,
   ...streamripCatalog,

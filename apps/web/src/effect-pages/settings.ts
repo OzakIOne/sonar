@@ -28,6 +28,8 @@ import { SettingsNormalization } from "./settings-normalization.ts";
 import { SettingsNotifications } from "./settings-notifications.ts";
 import { SettingsPreload } from "./settings-preload.ts";
 import { SettingsScrobblingSection } from "./settings-scrobbling.ts";
+import { searchMachine } from "./settings-search-machine.ts";
+import { SettingsSecurityBanner } from "./settings-security-alerts.ts";
 import { SettingsShortcuts } from "./settings-shortcuts.ts";
 import { SettingsSleepTimer } from "./settings-sleep-timer.ts";
 import { accountAccessPanels } from "./settings-account-access.ts";
@@ -76,20 +78,6 @@ export const ServerVersionQuery = Query.make({
   staleTime: Number.POSITIVE_INFINITY,
 });
 
-const searchMachine = valueMachine({
-  name: "settings-search",
-  schema: Schema.String,
-  initial: "",
-  events: {
-    Update: { query: Schema.String },
-    Clear: {},
-  },
-  on: {
-    Update: (_state, { query }) => query,
-    Clear: () => "",
-  },
-});
-
 const signOutMachine = valueMachine({
   name: "settings-sign-out",
   schema: Schema.Null,
@@ -135,6 +123,10 @@ export const SettingsContent = component(() =>
     return h.section(
       { class: ui.page },
       PageHead({ title: t("settings.title") }),
+      Show({
+        when: () => username() !== null,
+        children: () => SettingsSecurityBanner(),
+      }),
       h.div(
         { class: `settings-search ${styles.search}` },
         h.div(
@@ -239,7 +231,7 @@ export const SettingsContent = component(() =>
                         );
                   }),
               }),
-              accountAccessPanels(visible),
+              accountAccessPanels(visible, owner),
             ),
         }),
         Show({

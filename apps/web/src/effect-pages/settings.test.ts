@@ -59,6 +59,13 @@ const stubBaseSettingsApis = () => {
   });
   vi.spyOn(api.subsonic, "settings").mockResolvedValue(subsonicSettings);
   vi.spyOn(api.apiTokens, "list").mockResolvedValue({ items: [] });
+  vi.spyOn(api.security, "events").mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 });
+  vi.spyOn(api.security, "alerts").mockResolvedValue({ events: [], expiringTokens: [] });
+  vi.spyOn(api.security, "serverKey").mockResolvedValue({
+    configured: false,
+    access: "off",
+    maxAccess: "off",
+  });
   vi.spyOn(api.users, "list").mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 });
   vi.spyOn(api.library, "paths").mockResolvedValue({
     inboxDir: "/data/inbox",

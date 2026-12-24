@@ -23,7 +23,13 @@ type ApiTokenValue = (typeof ApiTokenList.Type)["items"][number];
 
 const titleId = "api-tokens-title";
 const nameId = "api-token-name";
+const nameErrorId = "api-token-name-error";
 const scopeId = "api-token-scope";
+const passwordId = "api-token-password";
+const passwordErrorId = "api-token-password-error";
+const networksId = "api-token-networks";
+const networksHelpId = "api-token-networks-help";
+const networksErrorId = "api-token-networks-error";
 const lifetimeId = "api-token-lifetime";
 const dateFormat = new Intl.DateTimeFormat(intlLocale(), { dateStyle: "medium" });
 
@@ -92,9 +98,22 @@ const ApiTokensQuery = Query.make({
   staleTime: 0,
 });
 
-const errorText = (code: string): string => {
-  if (code === "api_token_limit") return t("settings.apiTokens.error.limit");
-  if (code === "invalid_body") return t("settings.apiTokens.error.name");
+type FormErrorValue = {
+  readonly field: string;
+  readonly code: string;
+  readonly status: number;
+};
+
+const formErrorText = (error: FormErrorValue): string => {
+  if (error.code === "missing_password") return t("settings.apiTokens.passwordRequired");
+  if (error.code === "invalid_credentials") return t("settings.apiTokens.passwordWrong");
+  if (error.code === "too_many_networks") return t("settings.apiTokens.networksTooMany");
+  if (error.status === 429) return t("settings.apiTokens.passwordTooMany");
+  if (error.code === "api_token_limit") return t("settings.apiTokens.error.limit");
+  if (error.field === "networks" && error.code === "invalid_body") {
+    return t("settings.apiTokens.networksInvalid");
+  }
+  if (error.code === "invalid_body") return t("settings.apiTokens.error.name");
   return t("settings.apiTokens.error.generic");
 };
 
@@ -112,6 +131,47 @@ const expiryText = (expiresAt: string | null): string => {
     : t("settings.apiTokens.expires", { date });
 };
 
+const lastUsedText = (token: ApiTokenValue): string => {
+  if (token.lastUsedAt === null) return t("settings.apiTokens.lastUsedNever");
+  const date = formatDate(token.lastUsedAt);
+  if (token.lastUsedAddress === null) return t("settings.apiTokens.lastUsed", { date });
+  return t("settings.apiTokens.lastUsedWithAddress", { date, address: token.lastUsedAddress });
+};
+
+const networksText = (token: ApiTokenValue): string =>
+  t("settings.apiTokens.networksLabel", {
+    networks:
+      token.allowedNetworks.length === 0
+        ? t("settings.apiTokens.networksAll")
+        : token.allowedNetworks.join(", "),
+  });
+
+const descendantCount = (tokens: ReadonlyArray<ApiTokenValue>, parentId: string): number => {
+  const children = new Map<string, ReadonlyArray<string>>();
+  for (const token of tokens) {
+    if (token.parentId === null) continue;
+    const current = children.get(token.parentId) ?? [];
+    children.set(token.parentId, [...current, token.id]);
+  }
+  const seen = new Set<string>();
+  const pending = [...(children.get(parentId) ?? [])];
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (current === undefined || seen.has(current)) continue;
+    seen.add(current);
+    pending.push(...(children.get(current) ?? []));
+  }
+  return seen.size;
+};
+
+const revokeDescription = (dependentCount: number): string => {
+  if (dependentCount <= 0) return t("settings.apiTokens.revokeDescription");
+  if (dependentCount === 1) return t("settings.apiTokens.revokeDescriptionWithChildrenOne");
+  return t("settings.apiTokens.revokeDescriptionWithChildrenMany", {
+    count: String(dependentCount),
+  });
+};
+
 export const SettingsApiTokens = component(() =>
   Effect.gen(function* () {
     const tokens = yield* ApiTokensQuery.use(() => ({ userId: session.state().user?.id ?? "" }));
@@ -124,20 +184,42 @@ export const SettingsApiTokens = component(() =>
     const name = form.select((state) => state.name);
     const scope = form.select((state) => state.scope);
     const lifetime = form.select((state) => state.lifetime);
+    const networks = form.select((state) => state.networks);
+    const password = form.select((state) => Redacted.value(state.password));
     const creating = computed(() => form.matches("Creating"));
     const revoking = computed(() => revoke.matches("Revoking"));
     const createdToken = computed(() => {
       const state = form.state();
       return state._tag === "Idle" ? state.createdToken : null;
     });
-    const formError = computed(() => {
-      const state = form.state();
-      return state._tag === "Idle" && state.errorCode !== null ? errorText(state.errorCode) : null;
-    });
+    const fieldError = (field: string) =>
+      computed(() => {
+        const state = form.state();
+        return state._tag === "Idle" && state.error !== null && state.error.field === field
+          ? formErrorText(state.error)
+          : null;
+      });
+    const nameError = fieldError("name");
+    const passwordError = fieldError("password");
+    const networksError = fieldError("networks");
+    const genericError = fieldError("generic");
     const confirming = computed(() => {
       const state = revoke.state();
       return state._tag === "Idle" ? state.confirming : null;
     });
+    const listedTokens = computed(() => {
+      const current = tokens();
+      return AsyncResult.isSuccess(current) ? current.value.items : [];
+    });
+
+    const originText = (token: ApiTokenValue): string | null => {
+      if (token.fromServerKey) return t("settings.apiTokens.originServerKey");
+      if (token.parentId === null) return null;
+      const parent = listedTokens().find((candidate) => candidate.id === token.parentId);
+      return parent === undefined
+        ? t("settings.apiTokens.originParentUnknown")
+        : t("settings.apiTokens.originParent", { name: parent.name });
+    };
 
     const tokenRow = (token: ApiTokenValue) =>
       h.li(
@@ -147,12 +229,12 @@ export const SettingsApiTokens = component(() =>
           h.span({ class: styles.name }, token.name),
           h.span({ class: styles.meta }, scopeText(token.scope)),
           h.span({ class: styles.meta }, expiryText(token.expiresAt)),
-          h.span(
-            { class: styles.meta },
-            token.lastUsedAt === null
-              ? t("settings.apiTokens.lastUsedNever")
-              : t("settings.apiTokens.lastUsed", { date: formatDate(token.lastUsedAt) }),
-          ),
+          h.span({ class: styles.meta }, lastUsedText(token)),
+          h.span({ class: styles.meta }, networksText(token)),
+          Show({
+            when: () => originText(token) !== null,
+            children: () => h.span({ class: styles.meta }, () => originText(token) ?? ""),
+          }),
         ),
         h.button(
           {
@@ -160,7 +242,12 @@ export const SettingsApiTokens = component(() =>
             class: `btn btn-danger btn-sm ${ui.btnDanger} ${ui.btnSm}`,
             "aria-label": t("settings.apiTokens.revokeNamed", { name: token.name }),
             disabled: revoking,
-            onClick: () => revoke.send.Request({ tokenId: token.id, name: token.name }),
+            onClick: () =>
+              revoke.send.Request({
+                tokenId: token.id,
+                name: token.name,
+                dependentCount: descendantCount(listedTokens(), token.id),
+              }),
           },
           t("settings.apiTokens.revoke"),
         ),
@@ -184,8 +271,18 @@ export const SettingsApiTokens = component(() =>
           autocomplete: "off",
           maxlength: 80,
           placeholder: t("settings.apiTokens.namePlaceholder"),
+          "aria-invalid": () => (nameError() === null ? undefined : "true"),
+          "aria-describedby": () => (nameError() === null ? undefined : nameErrorId),
           value: name,
           onInput: (event) => form.send.EditName({ value: event.currentTarget.value }),
+        }),
+        Show({
+          when: () => nameError() !== null,
+          children: () =>
+            h.p(
+              { id: nameErrorId, class: `field-error ${ui.error}`, role: "alert" },
+              () => nameError() ?? "",
+            ),
         }),
       ),
       h.div(
@@ -208,6 +305,58 @@ export const SettingsApiTokens = component(() =>
             h.p({ class: styles.warning, role: "note" }, t("settings.apiTokens.fullWarning")),
         }),
       ),
+      Show({
+        when: () => scope() === "full",
+        children: () =>
+          h.div(
+            { class: styles.field },
+            h.label({ for: passwordId }, t("settings.apiTokens.password")),
+            h.input({
+              class: `input ${ui.input}`,
+              type: "password",
+              id: passwordId,
+              autocomplete: "current-password",
+              required: true,
+              "aria-invalid": () => (passwordError() === null ? undefined : "true"),
+              "aria-describedby": () => (passwordError() === null ? undefined : passwordErrorId),
+              value: password,
+              onInput: (event) =>
+                form.send.EditPassword({ password: Redacted.make(event.currentTarget.value) }),
+            }),
+            Show({
+              when: () => passwordError() !== null,
+              children: () =>
+                h.p(
+                  { id: passwordErrorId, class: `field-error ${ui.error}`, role: "alert" },
+                  () => passwordError() ?? "",
+                ),
+            }),
+          ),
+      }),
+      h.div(
+        { class: styles.field },
+        h.label({ for: networksId }, t("settings.apiTokens.networks")),
+        h.textarea({
+          class: `textarea ${ui.textarea}`,
+          id: networksId,
+          rows: 3,
+          placeholder: t("settings.apiTokens.networksPlaceholder"),
+          "aria-invalid": () => (networksError() === null ? undefined : "true"),
+          "aria-describedby": () =>
+            networksError() === null ? networksHelpId : `${networksHelpId} ${networksErrorId}`,
+          value: networks,
+          onInput: (event) => form.send.EditNetworks({ value: event.currentTarget.value }),
+        }),
+        h.p({ id: networksHelpId, class: styles.meta }, t("settings.apiTokens.networksHelp")),
+        Show({
+          when: () => networksError() !== null,
+          children: () =>
+            h.p(
+              { id: networksErrorId, class: `field-error ${ui.error}`, role: "alert" },
+              () => networksError() ?? "",
+            ),
+        }),
+      ),
       h.div(
         { class: styles.field },
         h.label({ for: lifetimeId }, t("settings.apiTokens.lifetime")),
@@ -225,9 +374,9 @@ export const SettingsApiTokens = component(() =>
         ),
       ),
       Show({
-        when: () => formError() !== null,
+        when: () => genericError() !== null,
         children: () =>
-          h.p({ class: `field-error ${ui.error}`, role: "alert" }, () => formError() ?? ""),
+          h.p({ class: `field-error ${ui.error}`, role: "alert" }, () => genericError() ?? ""),
       }),
       h.div(
         { class: styles.actions },
@@ -310,7 +459,7 @@ export const SettingsApiTokens = component(() =>
           ConfirmDialog({
             open: true,
             title: t("settings.apiTokens.revokeTitle", { name: confirming()?.name ?? "" }),
-            message: t("settings.apiTokens.revokeDescription"),
+            message: revokeDescription(confirming()?.dependentCount ?? 0),
             confirmLabel: t("settings.apiTokens.confirmRevoke"),
             danger: true,
             onConfirm: () => revoke.send.Confirm(),

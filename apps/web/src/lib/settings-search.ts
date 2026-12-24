@@ -3,6 +3,8 @@ export type SettingsItemId =
   | "family.accounts"
   | "account.subsonic"
   | "account.apiTokens"
+  | "account.securityLog"
+  | "account.serverKey"
   | "appearance"
   | "playback.autoplay"
   | "playback.sleepTimer"
@@ -109,6 +111,41 @@ export const SETTINGS_SEARCH_ENTRIES: ReadonlyArray<SettingsSearchEntry> = [
       "automatisation",
       "automation",
       "revoquer",
+    ],
+  },
+  {
+    id: "account.securityLog",
+    keywords: [
+      "compte",
+      "account",
+      "journal",
+      "securite",
+      "security",
+      "log",
+      "historique",
+      "alertes",
+      "alerts",
+      "adresse",
+      "ip",
+      "activite",
+    ],
+  },
+  {
+    id: "account.serverKey",
+    ownerOnly: true,
+    keywords: [
+      "compte",
+      "account",
+      "cle",
+      "cle du serveur",
+      "server key",
+      "sonar_api_token",
+      "serveur",
+      "server",
+      "acces",
+      "access",
+      "limiter",
+      "couper",
     ],
   },
   {

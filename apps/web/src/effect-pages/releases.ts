@@ -12,11 +12,18 @@ import { showToast } from "../lib/toast.ts";
 import { albumHref, artistHref } from "./album-tile.ts";
 import { EmptyState, LoadError, PageHead, SkeletonRows, ui } from "./page-kit.ts";
 import { type ApiFailure, decodeInto, fetchFailure } from "./queries.ts";
-import { ArtistFollowList, FollowedRelease, FollowedReleases } from "./schemas.ts";
+import {
+  ArtistFollowList,
+  FollowedArtistStatus,
+  FollowedRelease,
+  FollowedReleases,
+} from "./schemas.ts";
 import { intlLocale, t } from "../lib/locale.ts";
 
-const releaseKeys = Route.keys<{ follows: void }>();
+const releaseKeys = Route.keys<{ follows: void; feed: void }>();
 export const artistFollowsKey = releaseKeys("follows");
+const releaseFeedKey = releaseKeys("feed");
+const PENDING_RELOAD = "15 seconds";
 
 const styles = {
   section: css.class({
@@ -61,7 +68,7 @@ const ListFollowedReleasesQuery = Query.make({
     fetchFailure(() => api.library.followedReleases()).pipe(
       Effect.flatMap(decodeInto(FollowedReleases)),
     ),
-  keys: () => [artistFollowsKey],
+  keys: () => [artistFollowsKey, releaseFeedKey],
   staleTime: 300_000,
 });
 
@@ -137,17 +144,41 @@ const requestMachine = Machine.make({
     }),
   );
 
-const dateFormat = new Intl.DateTimeFormat(intlLocale(), {
+const FilterState = State({ WithoutSingles: {}, WithSingles: {} });
+const FilterEvent = Event({ Toggle: {} });
+
+const filterMachine = Machine.make({
+  name: "releases-filter",
+  state: FilterState,
+  event: FilterEvent,
+  initial: FilterState.WithoutSingles,
+})
+  .on(FilterState.WithoutSingles, FilterEvent.Toggle, () => FilterState.WithSingles)
+  .on(FilterState.WithSingles, FilterEvent.Toggle, () => FilterState.WithoutSingles);
+
+const yearFormat = new Intl.DateTimeFormat(intlLocale(), { year: "numeric", timeZone: "UTC" });
+const monthFormat = new Intl.DateTimeFormat(intlLocale(), {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const dayFormat = new Intl.DateTimeFormat(intlLocale(), {
   day: "numeric",
   month: "long",
   year: "numeric",
   timeZone: "UTC",
 });
 
-const releaseDateLabel = (releaseDate: string | null): string =>
-  releaseDate === null
-    ? t("releases.noDate")
-    : dateFormat.format(new Date(`${releaseDate}T00:00:00Z`));
+const releaseDateLabel = (releaseDate: string | null): string => {
+  if (releaseDate === null) return t("releases.noDate");
+  const date = new Date(releaseDate);
+  if (releaseDate.length === 4) return yearFormat.format(date);
+  if (releaseDate.length === 7) return monthFormat.format(date);
+  return dayFormat.format(date);
+};
+
+const isSingle = (release: typeof FollowedRelease.Type): boolean =>
+  release.releaseType === "single";
 
 const failureOf = <Value>(
   result: AsyncResult.AsyncResult<Value, ApiFailure>,
@@ -173,8 +204,67 @@ export const ReleasesPage = component(() =>
 
     const failure = computed(() => failureOf(releases()));
 
+    const filter = yield* useMachine(filterMachine);
+    const withSingles = () => filter.matches("WithSingles");
+    const feed = computed(() => {
+      const current = releases();
+      return AsyncResult.isSuccess(current) ? current.value : null;
+    });
+    const singles = computed(() => (feed()?.items ?? []).filter(isSingle));
+    const visible = computed(() =>
+      (feed()?.items ?? []).filter((release) => withSingles() || !isSingle(release)),
+    );
+    const namesIn = (state: (typeof FollowedArtistStatus.Type)["state"]) =>
+      (feed()?.artists ?? [])
+        .filter((artist) => artist.state === state)
+        .map((artist) => artist.name)
+        .join(", ");
+
+    yield* Effect.suspend(() =>
+      namesIn("pending").length > 0 ? reactivity.invalidate([releaseFeedKey]) : Effect.void,
+    ).pipe(Effect.delay(PENDING_RELOAD), Effect.forever, Effect.forkScoped);
+
     const onRetry = () => {
       void run(reactivity.invalidate([artistFollowsKey]));
+    };
+
+    const RequestButton = (release: typeof FollowedRelease.Type) =>
+      h.button(
+        {
+          type: "button",
+          class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
+          "aria-label": t("releases.requestLabel", { title: release.title }),
+          disabled: () => busyProviderId().length > 0,
+          onClick: () => request.send.Request({ providerId: release.providerId }),
+        },
+        () =>
+          busyProviderId() === release.providerId
+            ? t("releases.requesting")
+            : t("releases.request"),
+      );
+
+    const MusicbrainzLink = (release: typeof FollowedRelease.Type) =>
+      h.a(
+        {
+          class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
+          href: release.url,
+          target: "_blank",
+          rel: "noreferrer",
+          "aria-label": t("releases.viewLabel", { title: release.title }),
+        },
+        t("releases.view"),
+      );
+
+    const ReleaseAction = (release: typeof FollowedRelease.Type) => {
+      if (release.albumId !== null)
+        return h.a(
+          {
+            class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
+            href: albumHref(release.albumId),
+          },
+          t("releases.owned"),
+        );
+      return release.requestable ? RequestButton(release) : MusicbrainzLink(release);
     };
 
     const ReleaseRow = (release: typeof FollowedRelease.Type) =>
@@ -190,27 +280,7 @@ export const ReleasesPage = component(() =>
           ),
         ),
         h.span({ class: `release-date ${styles.date}` }, releaseDateLabel(release.releaseDate)),
-        release.owned && release.albumId !== null
-          ? h.a(
-              {
-                class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
-                href: albumHref(release.albumId),
-              },
-              t("releases.owned"),
-            )
-          : h.button(
-              {
-                type: "button",
-                class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
-                "aria-label": t("releases.requestLabel", { title: release.title }),
-                disabled: () => busyProviderId().length > 0,
-                onClick: () => request.send.Request({ providerId: release.providerId }),
-              },
-              () =>
-                busyProviderId() === release.providerId
-                  ? t("releases.requesting")
-                  : t("releases.request"),
-            ),
+        ReleaseAction(release),
       );
 
     const ReleaseSection = (
@@ -227,7 +297,8 @@ export const ReleasesPage = component(() =>
               { class: `panel ${ui.card}` },
               For({
                 each: items,
-                key: (item) => item.providerId,
+                key: (item) =>
+                  `${item.artist.id} ${item.providerId} ${item.albumId} ${item.requestable}`,
                 children: (item) => ReleaseRow(item),
               }),
             ),
@@ -256,60 +327,75 @@ export const ReleasesPage = component(() =>
           ),
       });
 
+    const ArtistNotice = (input: {
+      readonly state: "pending" | "ambiguous" | "not_found";
+      readonly message: "releases.pending" | "releases.ambiguous" | "releases.notFound";
+    }) =>
+      Show({
+        when: () => namesIn(input.state).length > 0,
+        children: () =>
+          h.p({ class: `muted ${ui.muted}` }, () =>
+            t(input.message, { names: namesIn(input.state) }),
+          ),
+      });
+
+    const SinglesFilter = () =>
+      Show({
+        when: () => singles().length > 0,
+        children: () =>
+          h.div(
+            h.button(
+              {
+                type: "button",
+                class: [
+                  "btn",
+                  ui.btn,
+                  () =>
+                    withSingles()
+                      ? `btn-primary ${ui.btnPrimary}`
+                      : `btn-secondary ${ui.btnSecondary}`,
+                ],
+                "aria-pressed": () => (withSingles() ? "true" : "false"),
+                onClick: () => filter.send.Toggle(),
+              },
+              () => t("releases.singles", { count: singles().length }),
+            ),
+          ),
+      });
+
     return h.section(
       { class: `releases ${ui.page}` },
       PageHead({ title: t("releases.title") }),
       Show({
-        when: () => failure() !== undefined,
-        children: () =>
-          Show({
-            when: () => failure()?.code === "provider_unavailable",
-            fallback: LoadError({
-              message: t("error.loadFailed"),
-              onRetry,
-            }),
-            children: () => [EmptyState({ text: t("releases.noProvider") }), FollowedList()],
-          }),
-        fallback: Show({
-          when: () => {
-            const current = releases();
-            return AsyncResult.isSuccess(current) ? current.value : null;
-          },
-          fallback: SkeletonRows(6),
-          children: (value) => {
-            const emptyNotice = Show({
-              when: () => value().items.length === 0,
-              children: () => EmptyState({ text: t("releases.empty") }),
-            });
-            const untrackedNotice = Show({
-              when: () => value().artists.some((artist) => !artist.tracked),
-              children: () =>
-                h.p({ class: `muted ${ui.muted}` }, () =>
-                  t("releases.untracked", {
-                    names: value()
-                      .artists.filter((artist) => !artist.tracked)
-                      .map((artist) => artist.name)
-                      .join(", "),
-                  }),
-                ),
-            });
-            return Show({
-              when: () => value().artists.length === 0,
-              children: () => EmptyState({ text: t("releases.noFollows") }),
-              fallback: [
-                emptyNotice,
-                ReleaseSection(t("releases.upcoming"), () =>
-                  value().items.filter((item) => item.upcoming),
-                ),
-                ReleaseSection(t("releases.recent"), () =>
-                  value().items.filter((item) => !item.upcoming),
-                ),
-                untrackedNotice,
-              ],
-            });
-          },
-        }),
+        when: () => failure()?.code === "provider_unavailable",
+        children: [EmptyState({ text: t("releases.noProvider") }), FollowedList()],
       }),
+      Show({
+        when: () => failure() !== undefined && failure()?.code !== "provider_unavailable",
+        children: LoadError({ message: t("error.loadFailed"), onRetry }),
+      }),
+      Show({
+        when: () => failure() === undefined && feed() === null,
+        children: SkeletonRows(6),
+      }),
+      Show({
+        when: () => feed()?.artists.length === 0,
+        children: EmptyState({ text: t("releases.noFollows") }),
+      }),
+      Show({
+        when: () => feed()?.items.length === 0 && feed()?.artists.length !== 0,
+        children: EmptyState({ text: t("releases.empty") }),
+      }),
+      SinglesFilter(),
+      Show({
+        when: () => singles().length > 0 && visible().length === 0,
+        children: EmptyState({ text: t("releases.onlySingles") }),
+      }),
+      ReleaseSection(t("releases.upcoming"), () => visible().filter((item) => item.upcoming)),
+      ReleaseSection(t("releases.recent"), () => visible().filter((item) => !item.upcoming)),
+      ArtistNotice({ state: "pending", message: "releases.pending" }),
+      ArtistNotice({ state: "ambiguous", message: "releases.ambiguous" }),
+      ArtistNotice({ state: "not_found", message: "releases.notFound" }),
     );
   }),
 );

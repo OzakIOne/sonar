@@ -47,6 +47,8 @@ const release = (input: {
   artist: { id: "ar1", name: "QB9" },
   owned: input.albumId !== null,
   albumId: input.albumId,
+  requestable: input.albumId === null,
+  url: `https://musicbrainz.org/release-group/${input.providerId}`,
 });
 
 test("releases: upcoming and recent sections, owned link and request button", async () => {
@@ -59,8 +61,8 @@ test("releases: upcoming and recent sections, owned link and request button", as
       release({ providerId: "owned", title: "Hier", upcoming: false, albumId: "al1" }),
     ],
     artists: [
-      { artistId: "ar1", name: "QB9", tracked: true },
-      { artistId: "ar2", name: "Fantôme", tracked: false },
+      { artistId: "ar1", name: "QB9", state: "tracked" },
+      { artistId: "ar2", name: "Fantôme", state: "not_found" },
     ],
   });
 
@@ -77,13 +79,13 @@ test("releases: upcoming and recent sections, owned link and request button", as
           .expect(role("link", { name: "Dans la bibliothèque" }))
           .toHaveAttribute("href", "/albums/al1");
         yield* scene.expect(text("15 janvier 2027")).toBeVisible;
-        yield* scene.expect(text("Introuvables ou homonymes dans Lidarr : Fantôme")).toBeVisible;
+        yield* scene.expect(text("Introuvables : Fantôme")).toBeVisible;
       }),
     ).pipe(Effect.provide(TestClock.layer())),
   );
 });
 
-test("releases: without Lidarr the page explains and lists followed artists", async () => {
+test("releases: without any source the page explains and lists followed artists", async () => {
   vi.spyOn(api.library, "follows").mockResolvedValue(follows);
   vi.spyOn(api.library, "followedReleases").mockRejectedValue(
     new SonarApiError({ status: 503, code: "provider_unavailable", detail: "", problem: null }),
@@ -97,7 +99,7 @@ test("releases: without Lidarr the page explains and lists followed artists", as
         });
         yield* scene.expect(
           text(
-            "Lidarr n'est pas configuré ou ne répond pas : les nouvelles sorties sont indisponibles. Tes suivis restent enregistrés.",
+            "Ce serveur n'a aucune source de sorties qui répond (MusicBrainz ou Lidarr). Tes suivis restent enregistrés.",
           ),
         ).toBeVisible;
         yield* scene.expect(role("link", { name: "QB9" })).toHaveAttribute("href", "/artists/ar1");
@@ -147,7 +149,7 @@ test("releases: a member asking for a release learns only the owner can", async 
     from: "2026-09-15",
     to: "2027-03-14",
     items: [release({ providerId: "next", title: "Demain", upcoming: true, albumId: null })],
-    artists: [{ artistId: "ar1", name: "QB9", tracked: true }],
+    artists: [{ artistId: "ar1", name: "QB9", state: "tracked" }],
   });
   vi.spyOn(api.acquisition, "create").mockRejectedValue(
     new SonarApiError({ status: 403, code: "forbidden", detail: "", problem: null }),
@@ -180,6 +182,70 @@ test("releases: a member asking for a release learns only the owner can", async 
           message: "Seul le propriétaire du serveur peut demander une sortie.",
           tone: "danger",
         });
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+});
+
+test("releases: singles stay hidden until asked, and MusicBrainz entries link out", async () => {
+  vi.spyOn(api.library, "follows").mockResolvedValue(follows);
+  const base = release({ providerId: "mb", title: "Un jour", upcoming: true, albumId: null });
+  vi.spyOn(api.library, "followedReleases").mockResolvedValue({
+    from: "2026-09-15",
+    to: "2027-03-14",
+    items: [
+      { ...base, provider: "musicbrainz", releaseDate: "2027", requestable: false },
+      { ...base, providerId: "single", title: "Avant-goût", releaseType: "single" },
+    ],
+    artists: [{ artistId: "ar1", name: "QB9", state: "tracked" }],
+  });
+
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const scene = yield* Scene.make(ReleasesPage(), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        yield* scene
+          .expect(role("link", { name: "Voir Un jour sur MusicBrainz" }))
+          .toHaveAttribute("href", "https://musicbrainz.org/release-group/mb");
+        yield* scene.expect(text("2027")).toBeVisible;
+        yield* scene.expect(text("Avant-goût")).toBeAbsent;
+        yield* scene.click(role("button", { name: "Singles (1)" }));
+        yield* scene.expect(text("Avant-goût")).toBeVisible;
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+});
+
+test("releases: a pending artist reloads the page until its releases arrive", async () => {
+  vi.spyOn(api.library, "follows").mockResolvedValue(follows);
+  const window = { from: "2026-09-15", to: "2027-03-14" };
+  const load = vi
+    .spyOn(api.library, "followedReleases")
+    .mockResolvedValueOnce({
+      ...window,
+      items: [],
+      artists: [{ artistId: "ar1", name: "QB9", state: "pending" }],
+    })
+    .mockResolvedValue({
+      ...window,
+      items: [release({ providerId: "next", title: "Demain", upcoming: true, albumId: null })],
+      artists: [{ artistId: "ar1", name: "QB9", state: "tracked" }],
+    });
+
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const scene = yield* Scene.make(ReleasesPage(), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        yield* scene.expect(text("Recherche en cours sur MusicBrainz : QB9")).toBeVisible;
+        yield* TestClock.adjust("15 seconds");
+        yield* scene.expect(text("Demain")).toBeVisible;
+        yield* scene.expect(text("Recherche en cours sur MusicBrainz : QB9")).toBeAbsent;
+        yield* TestClock.adjust("60 seconds");
+        expect(load).toHaveBeenCalledTimes(2);
       }),
     ).pipe(Effect.provide(TestClock.layer())),
   );

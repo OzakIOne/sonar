@@ -8,9 +8,16 @@ export const releasesCatalog = defineFrench({
   "releases.noFollows":
     "Tu ne suis encore aucun artiste. Ouvre la page d'un artiste et clique sur Suivre.",
   "releases.noProvider":
-    "Lidarr n'est pas configuré ou ne répond pas : les nouvelles sorties sont indisponibles. Tes suivis restent enregistrés.",
+    "Ce serveur n'a aucune source de sorties qui répond (MusicBrainz ou Lidarr). Tes suivis restent enregistrés.",
   "releases.followed": "Artistes suivis",
-  "releases.untracked": "Introuvables ou homonymes dans Lidarr : {names}",
+  "releases.pending": "Recherche en cours sur MusicBrainz : {names}",
+  "releases.ambiguous":
+    "Plusieurs artistes portent ce nom, leurs sorties ne sont pas affichées : {names}",
+  "releases.notFound": "Introuvables : {names}",
+  "releases.singles": "Singles ({count})",
+  "releases.onlySingles": "Il n'y a que des singles sur cette période.",
+  "releases.view": "Voir sur MusicBrainz",
+  "releases.viewLabel": "Voir {title} sur MusicBrainz",
   "releases.owned": "Dans la bibliothèque",
   "releases.request": "Demander",
   "releases.requesting": "Demande…",

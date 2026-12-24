@@ -110,26 +110,26 @@ const lastfmScrobble = Effect.fn("Scrobble.lastfmScrobble")(function* (input: {
   const request = HttpClientRequest.post(input.baseUrl).pipe(
     HttpClientRequest.bodyText(body.toString(), "application/x-www-form-urlencoded"),
   );
-  const response = yield* client.execute(request).pipe(
+  yield* Effect.gen(function* () {
+    const response = yield* client.execute(request);
+    const refused = () =>
+      new ScrobbleDeliveryError({ service: "lastfm", message: `lastfm ${response.status}` });
+    const parsed = yield* response.json.pipe(Effect.mapError(refused));
+    if (
+      response.status < 200 ||
+      response.status >= 300 ||
+      Option.isSome(decodeLastfmError(parsed))
+    ) {
+      return yield* Effect.fail(refused());
+    }
+  }).pipe(
     Effect.timeout("10 seconds"),
-    Effect.mapError(
-      (error) =>
-        new ScrobbleDeliveryError({
-          service: "lastfm",
-          message: error instanceof Error ? error.message : "lastfm failed",
-        }),
+    Effect.mapError((error) =>
+      error._tag === "ScrobbleDeliveryError"
+        ? error
+        : new ScrobbleDeliveryError({ service: "lastfm", message: error.message }),
     ),
   );
-  const parsed = yield* response.json.pipe(
-    Effect.mapError(
-      () => new ScrobbleDeliveryError({ service: "lastfm", message: `lastfm ${response.status}` }),
-    ),
-  );
-  if (response.status < 200 || response.status >= 300 || Option.isSome(decodeLastfmError(parsed))) {
-    return yield* Effect.fail(
-      new ScrobbleDeliveryError({ service: "lastfm", message: `lastfm ${response.status}` }),
-    );
-  }
 });
 
 export const deliverForUser = Effect.fn("Scrobble.deliverForUser")(function* (input: {

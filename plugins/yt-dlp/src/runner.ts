@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { closeSync, openSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { Effect, Option, Schema } from "effect";
 import { childEnvironment, pythonProjectDir, uvBinary } from "./config.ts";
 
@@ -149,16 +149,16 @@ export const runRequest = Effect.fn("yt-dlp.runRequest")(function* (options: {
   return events.value;
 });
 
-export const invokeDetached = (options: {
+export const invokeDetached = async (options: {
   readonly jobDir: string;
   readonly logPath: string;
-}): number => {
-  const logHandle = openSync(options.logPath, "a");
+}): Promise<number> => {
+  const log = await open(options.logPath, "a");
   try {
     const child = spawn(uvBinary(), commandArgs("download", [options.jobDir]), {
       env: childEnvironment(),
       detached: true,
-      stdio: ["ignore", logHandle, logHandle],
+      stdio: ["ignore", log.fd, log.fd],
     });
     child.on("error", () => undefined);
     if (child.pid === undefined) {
@@ -170,6 +170,6 @@ export const invokeDetached = (options: {
     child.unref();
     return child.pid;
   } finally {
-    closeSync(logHandle);
+    await log.close();
   }
 };

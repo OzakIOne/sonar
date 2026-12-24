@@ -222,7 +222,7 @@ const startJobImpl = async (input: {
     cancelledAt: null,
   };
   await writeJson(join(directory, "job.json"), record);
-  const pid = invokeDetached({ jobDir: directory, logPath: join(directory, "log.txt") });
+  const pid = await invokeDetached({ jobDir: directory, logPath: join(directory, "log.txt") });
   await writeJson(join(directory, "job.json"), { ...record, pid });
   return { jobId };
 };

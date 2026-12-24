@@ -1,7 +1,6 @@
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { Cache, Duration, Effect, Exit, FileSystem, Layer, Result, Schema } from "effect";
+import { Cache, Duration, Effect, Exit, FileSystem, Layer, Option, Result, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { parse } from "yaml";
 import { ServerConfig } from "../auth/server-config.ts";
@@ -10,18 +9,26 @@ import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
 import { requestUrl } from "./request.ts";
 
-const findContractPath = (configured: string | undefined): string => {
-  if (configured !== undefined) return configured;
-  let directory = process.cwd();
-  for (let depth = 0; depth < 8; depth += 1) {
-    const candidate = resolve(directory, "docs/spec/contract/openapi.yaml");
-    if (existsSync(candidate)) return candidate;
-    const parent = resolve(directory, "..");
-    if (parent === directory) break;
-    directory = parent;
-  }
-  return resolve(process.cwd(), "docs/spec/contract/openapi.yaml");
-};
+const ancestorDirectories = (start: string): ReadonlyArray<string> =>
+  Array.from({ length: 8 }, (_, depth) => resolve(start, "../".repeat(depth)));
+
+const findUpwards = Effect.fn("System.findUpwards")(function* (relativePath: string) {
+  const fs = yield* FileSystem.FileSystem;
+  return yield* Effect.findFirst(
+    ancestorDirectories(process.cwd()).map((directory) => resolve(directory, relativePath)),
+    (candidate) => fs.exists(candidate).pipe(Effect.orElseSucceed(() => false)),
+  );
+});
+
+const CONTRACT_PATH = "docs/spec/contract/openapi.yaml";
+
+const findContractPath = (configured: string | undefined) =>
+  configured === undefined
+    ? Effect.map(
+        findUpwards(CONTRACT_PATH),
+        Option.getOrElse(() => resolve(process.cwd(), CONTRACT_PATH)),
+      )
+    : Effect.succeed(configured);
 
 const readContractUncached = Effect.fn("System.readContract")(function* (path: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -154,7 +161,10 @@ export const openapiRoute = Layer.unwrap(
       respond(
         Effect.gen(function* () {
           const config = yield* ServerConfig;
-          const contract = yield* Cache.get(contractCache, findContractPath(config.contractPath));
+          const contract = yield* Cache.get(
+            contractCache,
+            yield* findContractPath(config.contractPath),
+          );
           return yield* HttpServerResponse.json(contract);
         }),
       ),
@@ -162,32 +172,20 @@ export const openapiRoute = Layer.unwrap(
   }),
 );
 
-const prototypeDirectory = (enabled: boolean): string | null => {
-  if (!enabled) return null;
-  let directory = process.cwd();
-  for (let depth = 0; depth < 8; depth += 1) {
-    const candidate = resolve(directory, "docs/prototypes");
-    if (existsSync(candidate)) return candidate;
-    const parent = resolve(directory, "..");
-    if (parent === directory) break;
-    directory = parent;
-  }
-  return null;
-};
-
 const prototypeRoute = HttpRouter.add(
   "GET",
   "/prototypes/*",
   Effect.gen(function* () {
     const config = yield* ServerConfig;
-    const root = prototypeDirectory(config.prototypesEnabled);
-    if (root === null) return HttpServerResponse.empty({ status: 404 });
+    if (!config.prototypesEnabled) return HttpServerResponse.empty({ status: 404 });
+    const root = yield* findUpwards("docs/prototypes");
+    if (Option.isNone(root)) return HttpServerResponse.empty({ status: 404 });
     const request = yield* HttpServerRequest.HttpServerRequest;
     const name = decodeURIComponent(requestUrl(request).pathname.replace("/prototypes/", ""));
     if (name.length === 0 || name.includes("..") || name.includes("/")) {
       return HttpServerResponse.empty({ status: 404 });
     }
-    const path = resolve(root, name);
+    const path = resolve(root.value, name);
     const fs = yield* FileSystem.FileSystem;
     const content = yield* Effect.result(fs.readFileString(path));
     if (Result.isFailure(content)) return HttpServerResponse.empty({ status: 404 });

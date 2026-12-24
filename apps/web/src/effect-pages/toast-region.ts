@@ -43,7 +43,7 @@ const styles = {
     opacity: 0.6,
     transformOrigin: "left",
     animation: {
-      motionSafe: `sonarToastCountdown ${toastTimeoutMs}ms linear forwards`,
+      motionSafe: "sonarToastCountdown var(--toast-duration) linear forwards",
     },
     display: { reducedMotion: "none" },
   }),
@@ -179,7 +179,11 @@ export const ToastRegion = component(() =>
                   closeIcon(),
                 ),
               ),
-              h.div({ class: `toast-countdown ${styles.countdown}`, "aria-hidden": "true" }),
+              h.div({
+                class: `toast-countdown ${styles.countdown}`,
+                style: { "--toast-duration": `${toastTimeoutMs}ms` },
+                "aria-hidden": "true",
+              }),
             ),
         }),
       ),

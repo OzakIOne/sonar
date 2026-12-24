@@ -44,7 +44,7 @@ const decodeBody = <S extends Schema.Decoder<unknown, never>>(input: {
   readonly detail: string;
 }) =>
   Effect.gen(function* () {
-    return yield* Schema.decodeUnknownEffect(input.schema)(
+    return yield* Schema.decodeUnknownEffect(input.schema, { onExcessProperty: "error" })(
       yield* readJsonOrNull(input.request),
     ).pipe(
       Effect.mapError(() => httpError({ status: 400, code: "invalid_body", detail: input.detail })),

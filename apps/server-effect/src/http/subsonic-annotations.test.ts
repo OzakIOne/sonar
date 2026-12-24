@@ -191,6 +191,9 @@ describe("Subsonic annotations, now playing, play queues, and bookmarks", () => 
     expect((await callJson(app, `setRating?id=${ids.track}&rating=6`, ownerKey)).error?.code).toBe(
       0,
     );
+    expect(
+      (await callJson(app, `setRating?id=${ids.track}&rating=%20`, ownerKey)).error?.code,
+    ).toBe(0);
     expect((await callJson(app, "setRating?id=unknown&rating=3", ownerKey)).error?.code).toBe(70);
 
     expect((await callJson(app, `setRating?id=${ids.track}&rating=5`, ownerKey)).status).toBe("ok");

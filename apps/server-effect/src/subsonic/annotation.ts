@@ -133,13 +133,13 @@ export const getStarred2 = Effect.fn("Subsonic.getStarred2")(function* (
 export const setRating = Effect.fn("Subsonic.setRating")(function* (context: AnnotationContext) {
   const id = yield* requiredParam(context.params, "id");
   const rawRating = yield* requiredParam(context.params, "rating");
-  const rating = Number(rawRating);
-  if (!Number.isInteger(rating) || rating < 0 || rating > 5) {
+  if (!/^[0-5]$/u.test(rawRating)) {
     return yield* subsonicError(
       SubsonicErrorCode.generic,
       "Parameter rating must be an integer between 0 and 5",
     );
   }
+  const rating = Number(rawRating);
   if ((yield* repository.existingTrackIds([id])).has(id)) {
     yield* state.setTrackRating({ userId: context.user.id, trackId: id, rating });
     return {};

@@ -359,6 +359,7 @@ export const SettingsIntegrations = component(() =>
           {
             type: "button",
             class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
+            disabled: () => status().waiting || AsyncResult.isInitial(status()),
             onClick: recheck,
           },
           t("settings.integrations.recheck"),

@@ -32,6 +32,7 @@ export const serveFile = (options: ServeFileOptions) =>
       etag: options.etag,
       "accept-ranges": "bytes",
       "cache-control": options.cacheControl ?? "private, max-age=0, must-revalidate",
+      "x-content-type-options": "nosniff",
     };
     if (options.disposition !== undefined) baseHeaders["content-disposition"] = options.disposition;
 

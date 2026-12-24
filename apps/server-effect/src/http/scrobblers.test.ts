@@ -286,6 +286,17 @@ describe("plugin scrobble services", () => {
     expect(await readJson(renewed)).toMatchObject({ address: fake.url, connected: true });
   });
 
+  test("rejects unexpected credential fields for a service", async () => {
+    const fake = await startService();
+    const response = await connect({
+      session: owner,
+      id: "koito",
+      body: { address: fake.url, token: TOKEN, password: "extra" },
+    });
+    expect(response.status).toBe(422);
+    expect(await readJson(response)).toMatchObject({ code: "invalid_body" });
+  });
+
   test("reconnecting during a send does not send the play twice", async () => {
     const silent = await startService({ hangs: true });
     const body = { address: silent.url, token: TOKEN };

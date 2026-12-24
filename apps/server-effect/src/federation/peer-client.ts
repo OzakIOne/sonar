@@ -33,14 +33,19 @@ export type PeerClientError =
   | PeerUnauthorizedError
   | PeerInvalidResponseError;
 
+const SafeRemoteIdSchema = Schema.String.check(
+  Schema.isBetweenLength(1, 128),
+  Schema.isPattern(/^(?!\.\.?$)[^/\\?#\p{Cc}]+$/u),
+);
+
 const FederationAlbumSchema = Schema.Struct({
   title: Schema.String,
   artist: Schema.String,
-  coverId: Schema.NullOr(Schema.String),
+  coverId: Schema.NullOr(SafeRemoteIdSchema),
 });
 
 const FederationTrackSchema = Schema.Struct({
-  id: Schema.String,
+  id: SafeRemoteIdSchema,
   title: Schema.String,
   artists: Schema.Array(Schema.String),
   album: Schema.NullOr(FederationAlbumSchema),
@@ -197,7 +202,9 @@ export const fetchFederationCatalogPage = (input: {
     return { ...decoded, byteLength: read.bytes.byteLength };
   });
 
-const looksLikeImage = (bytes: Uint8Array): boolean => {
+const detectImageMime = (
+  bytes: Uint8Array,
+): "image/png" | "image/jpeg" | "image/gif" | "image/webp" | null => {
   if (bytes.length >= 8) {
     const png =
       bytes[0] === 0x89 &&
@@ -208,12 +215,12 @@ const looksLikeImage = (bytes: Uint8Array): boolean => {
       bytes[5] === 0x0a &&
       bytes[6] === 0x1a &&
       bytes[7] === 0x0a;
-    if (png) return true;
+    if (png) return "image/png";
     const gif = bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38;
-    if (gif) return true;
+    if (gif) return "image/gif";
   }
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-    return true;
+    return "image/jpeg";
   }
   if (
     bytes.length >= 12 &&
@@ -226,9 +233,9 @@ const looksLikeImage = (bytes: Uint8Array): boolean => {
     bytes[10] === 0x42 &&
     bytes[11] === 0x50
   ) {
-    return true;
+    return "image/webp";
   }
-  return false;
+  return null;
 };
 
 export const fetchFederationCover = (input: {
@@ -247,8 +254,8 @@ export const fetchFederationCover = (input: {
     });
     if (!response.ok) return yield* failureForStatus(response);
     const accept = response.headers.get("content-type") ?? "";
-    const mime = (accept.split(";")[0] ?? "").trim().toLowerCase();
-    if (!mime.startsWith("image/")) {
+    const headerMime = (accept.split(";")[0] ?? "").trim().toLowerCase();
+    if (!headerMime.startsWith("image/")) {
       yield* cancelBody(response);
       return yield* Effect.fail(invalid());
     }
@@ -259,8 +266,9 @@ export const fetchFederationCover = (input: {
     if (read.kind === "too_large" || read.kind === "failed") {
       return yield* Effect.fail(invalid());
     }
-    if (!looksLikeImage(read.bytes)) return yield* Effect.fail(invalid());
-    return { mime, data: read.bytes };
+    const detectedMime = detectImageMime(read.bytes);
+    if (detectedMime === null) return yield* Effect.fail(invalid());
+    return { mime: detectedMime, data: read.bytes };
   });
 
 export const PEER_CHECK_TIMEOUT_MS = CHECK_TIMEOUT_MS;

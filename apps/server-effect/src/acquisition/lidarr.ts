@@ -4,6 +4,7 @@ import { httpError } from "../http/problem.ts";
 import type { DiscoverResult } from "./providers.ts";
 
 const TIMEOUT_MS = 15_000;
+const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 
 const Statistics = Schema.Struct({
   trackCount: Schema.optional(Schema.Number),
@@ -79,8 +80,37 @@ export const lidarrConfigured = (config: ServerConfigShape): boolean =>
 const unreachable = () =>
   httpError({ status: 503, code: "provider_unavailable", detail: "Lidarr is unreachable" });
 
-const decodeJsonPayload = (payload: unknown) =>
-  Schema.decodeUnknownEffect(Schema.Json)(payload).pipe(Effect.mapError(unreachable));
+const decodeJsonPayload = (text: string) =>
+  Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json))(text).pipe(
+    Effect.mapError(unreachable),
+  );
+
+const readBoundedText = async (response: Response): Promise<string> => {
+  const declared = response.headers.get("content-length");
+  if (declared !== null) {
+    const length = Number(declared);
+    if (Number.isFinite(length) && length > MAX_RESPONSE_BYTES) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new Error("Lidarr response exceeded size limit");
+    }
+  }
+  const body = response.body;
+  if (body === null) throw new Error("Lidarr returned an empty body");
+  const reader = body.getReader();
+  const chunks: Array<Uint8Array> = [];
+  let total = 0;
+  for (;;) {
+    const result = await reader.read();
+    if (result.done) break;
+    total += result.value.byteLength;
+    if (total > MAX_RESPONSE_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      throw new Error("Lidarr response exceeded size limit");
+    }
+    chunks.push(result.value);
+  }
+  return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString("utf8");
+};
 
 const call = (input: {
   readonly config: ServerConfigShape;
@@ -89,19 +119,23 @@ const call = (input: {
 }) =>
   Effect.gen(function* () {
     const response = yield* Effect.tryPromise({
-      try: () =>
+      try: (signal) =>
         fetch(`${input.config.lidarrUrl}${input.path}`, {
           ...input.init,
+          redirect: "error",
           headers: {
             "X-Api-Key": input.config.lidarrApiKey,
             accept: "application/json",
             "content-type": "application/json",
           },
-          signal: AbortSignal.timeout(TIMEOUT_MS),
+          signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]),
         }),
       catch: unreachable,
     });
     if (!response.ok) {
+      yield* Effect.promise(
+        () => response.body?.cancel().catch(() => undefined) ?? Promise.resolve(),
+      );
       return yield* Effect.fail(
         httpError({
           status: 503,
@@ -111,7 +145,7 @@ const call = (input: {
       );
     }
     return yield* Effect.tryPromise({
-      try: () => response.json(),
+      try: () => readBoundedText(response),
       catch: unreachable,
     }).pipe(Effect.flatMap(decodeJsonPayload));
   });
@@ -367,6 +401,8 @@ const urlWithoutCredentials = (raw: string): string | null => {
   const parsed = new URL(raw);
   parsed.username = "";
   parsed.password = "";
+  parsed.search = "";
+  parsed.hash = "";
   return parsed.toString();
 };
 

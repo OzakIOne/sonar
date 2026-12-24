@@ -1,6 +1,6 @@
 # S31-002. Régler Lidarr et Last.fm depuis l'interface
 
-Statut : fait. Vérifié par `pnpm check` ; les routes réservées au propriétaire passent une revue humaine. Règles : [S31](../spec/features/S31-etat-des-services.md) ; décision : [ADR-0037](../adr/0037-reglages-des-services-en-base.md).
+Statut : fait. Revue sécurité indépendante faite le 25 décembre 2026 (refus redirections Lidarr, validation URL via `normalizePeerUrl`, suppression du double sondage, rejet champs excédentaires ; validation humaine finale par le propriétaire). Règles : [S31](../spec/features/S31-etat-des-services.md) ; décision : [ADR-0037](../adr/0037-reglages-des-services-en-base.md).
 
 ## Objectif
 

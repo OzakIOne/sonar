@@ -1,6 +1,6 @@
 # S31-001. Page d'état des services externes
 
-Statut : fait. Vérifié par `pnpm check` ; la route réservée au propriétaire passe une revue humaine. Règles : [S31](../spec/features/S31-etat-des-services.md).
+Statut : fait. Vérifié par `pnpm check` ; revue sécurité indépendante faite le 25 décembre 2026 (avec [S31-002](S31-002-regler-les-services.md) : refus des redirections Lidarr, `normalizePeerUrl`, corps borné, signal d'annulation ; validation humaine finale par le propriétaire). Règles : [S31](../spec/features/S31-etat-des-services.md).
 
 ## Objectif
 

@@ -527,7 +527,9 @@ export const streamSourceOf = Effect.fn("SubsonicRepository.streamSourceOf")(fun
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql`
     SELECT t.id, t.path, t.format, t.content_hash, t.bit_rate,
-      fp.url AS peer_url, fp.token_enc AS peer_token_enc, ft.remote_id AS remote_id
+      fp.url AS peer_url,
+      CASE WHEN fp.removed_at IS NULL AND fp.status != 'unauthorized' THEN fp.token_enc ELSE NULL END AS peer_token_enc,
+      ft.remote_id AS remote_id
     FROM tracks t
     LEFT JOIN federation_tracks ft ON ft.track_id = t.id
     LEFT JOIN federation_peers fp ON fp.id = ft.peer_id

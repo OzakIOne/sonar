@@ -1,6 +1,6 @@
 # S27-001. Lire la musique d'un autre serveur Sonar
 
-Statut : en cours ; la revue humaine des routes de fédération reste due. Décision : [ADR-0034](../adr/0034-federation-de-serveurs.md). Règles : [S27](../spec/features/S27-federation.md).
+Statut : fait. Revue sécurité indépendante faite le 25 décembre 2026 (MIME pochette déduit des octets + `nosniff`, rejet des segments `.`/`..`, trim du nom de pair, court-circuit `unauthorized` ; validation humaine finale par le propriétaire). Décision : [ADR-0034](../adr/0034-federation-de-serveurs.md). Règles : [S27](../spec/features/S27-federation.md).
 
 ## Objectif
 

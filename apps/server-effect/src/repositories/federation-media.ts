@@ -19,7 +19,8 @@ export const findTrackPeerSource = Effect.fn("FederationMedia.findTrackPeerSourc
 ) {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql`
-    SELECT ft.remote_id, fp.url, fp.token_enc
+    SELECT ft.remote_id, fp.url,
+      CASE WHEN fp.removed_at IS NULL AND fp.status != 'unauthorized' THEN fp.token_enc ELSE NULL END AS token_enc
     FROM federation_tracks ft
     JOIN federation_peers fp ON fp.id = ft.peer_id
     WHERE ft.track_id = ${trackId}

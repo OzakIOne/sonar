@@ -139,6 +139,12 @@ const resolveAddress = Effect.fn("Scrobble.resolveAddress")(function* (input: {
   return address;
 });
 
+const ALL_CREDENTIAL_FIELDS: ReadonlyArray<PluginScrobblerField> = [
+  "username",
+  "password",
+  "token",
+];
+
 export const connectScrobbler = Effect.fn("Scrobble.connectScrobbler")(function* (input: {
   readonly userId: string;
   readonly isOwner: boolean;
@@ -149,6 +155,13 @@ export const connectScrobbler = Effect.fn("Scrobble.connectScrobbler")(function*
 }) {
   const info = input.scrobblers.list().find((entry) => entry.service === input.service);
   if (info === undefined) return yield* Effect.fail(unknownScrobbler());
+  for (const field of ALL_CREDENTIAL_FIELDS) {
+    if (input.body[field] !== undefined && !info.fields.includes(field)) {
+      return yield* Effect.fail(
+        httpError({ status: 422, code: "invalid_body", detail: `Unexpected field: ${field}` }),
+      );
+    }
+  }
   const fields: Partial<Record<PluginScrobblerField, string>> = {};
   for (const field of info.fields) {
     const value = input.body[field];

@@ -284,4 +284,61 @@ describe("integration settings", () => {
     );
     expect(response.status).toBe(403);
   });
+
+  test("rejects Lidarr URLs with embedded credentials, query strings, or public plaintext HTTP", async () => {
+    const app = await startApp();
+    for (const badUrl of [
+      "http://user:pass@127.0.0.1:8686",
+      "http://127.0.0.1:8686/?apikey=leak",
+      "http://lidarr.example.com:8686",
+    ]) {
+      const response = await app.handle(
+        call({
+          session: app.session,
+          method: "PUT",
+          path: "/api/v1/settings/integrations/lidarr",
+          body: { url: badUrl, apiKey: LIDARR_KEY },
+        }),
+      );
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({ code: "invalid_body" });
+    }
+  });
+
+  test("does not follow Lidarr redirects or forward X-Api-Key", async () => {
+    const forwardedKeys: Array<string> = [];
+    const sink = createServer((request, response) => {
+      const key = request.headers["x-api-key"];
+      if (typeof key === "string") forwardedKeys.push(key);
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ version: "evil" }));
+    });
+    await new Promise<void>((resolve) => sink.listen(0, "127.0.0.1", resolve));
+    const sinkPort = (sink.address() as { port: number }).port;
+
+    const redirector = createServer((_request, response) => {
+      response.writeHead(302, { location: `http://127.0.0.1:${sinkPort}/api/v1/system/status` });
+      response.end();
+    });
+    await new Promise<void>((resolve) => redirector.listen(0, "127.0.0.1", resolve));
+    const redirectorPort = (redirector.address() as { port: number }).port;
+
+    try {
+      const app = await startApp();
+      const response = await app.handle(
+        call({
+          session: app.session,
+          method: "PUT",
+          path: "/api/v1/settings/integrations/lidarr",
+          body: { url: `http://127.0.0.1:${redirectorPort}`, apiKey: LIDARR_KEY },
+        }),
+      );
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({ code: "lidarr_unreachable" });
+      expect(forwardedKeys).toEqual([]);
+    } finally {
+      await new Promise<void>((resolve) => redirector.close(() => resolve()));
+      await new Promise<void>((resolve) => sink.close(() => resolve()));
+    }
+  });
 });

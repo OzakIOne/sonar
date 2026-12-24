@@ -1,6 +1,6 @@
 # S29-001. Noter une piste, un album, un artiste
 
-Statut : en cours ; reste due la revue humaine des routes d'annotation. Règles : [S29](../spec/features/S29-notes-et-favoris.md).
+Statut : fait. Revue sécurité indépendante faite le 25 décembre 2026 (isolation par compte vérifiée sur API, Subsonic, DSL, mix et recommandations ; rejet `rating=%20` sur Subsonic ; validation humaine finale par le propriétaire). Règles : [S29](../spec/features/S29-notes-et-favoris.md).
 
 ## Objectif
 

@@ -1,6 +1,6 @@
 # S28-001. Envoyer les écoutes à d'autres services que Last.fm
 
-Statut : en cours ; restent dues la revue humaine des routes d'identifiants et un essai avec un vrai compte par service. Décision : [ADR-0035](../adr/0035-services-de-scrobble-par-plugin.md). Règles : [S28](../spec/features/S28-scrobblers-par-plugin.md).
+Statut : fait (hors essai avec un vrai compte par service). Revue sécurité indépendante faite le 25 décembre 2026 (rejet `422` des champs d'identifiant inattendus et plafond 1 Mio sur les réponses HTTP ; validation humaine finale par le propriétaire). Décision : [ADR-0035](../adr/0035-services-de-scrobble-par-plugin.md). Règles : [S28](../spec/features/S28-scrobblers-par-plugin.md).
 
 ## Objectif
 

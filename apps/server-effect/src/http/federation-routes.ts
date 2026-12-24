@@ -17,7 +17,7 @@ import { readJsonOrNull } from "./request.ts";
 import { respond } from "./respond.ts";
 
 const PeerCreateRequest = Schema.Struct({
-  name: Schema.String.check(Schema.isBetweenLength(1, 80)),
+  name: Schema.Trim.check(Schema.isBetweenLength(1, 80)),
   url: Schema.String,
   token: Schema.String.check(Schema.isBetweenLength(1, 256)),
 });

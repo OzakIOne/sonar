@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { lidarrStatus } from "../acquisition/lidarr.ts";
+import { normalizePeerUrl } from "../federation/peer-url.ts";
 import { httpError } from "../http/problem.ts";
 import * as settings from "../repositories/server-settings.ts";
 import { decryptSecret, encryptSecret } from "../scrobble/crypto.ts";
@@ -85,13 +86,11 @@ const rejectPinned = (pinned: boolean) =>
 const invalidField = (detail: string) => httpError({ status: 422, code: "invalid_body", detail });
 
 const normalizeLidarrUrl = (raw: string) => {
-  const trimmed = raw.trim().replace(/\/+$/, "");
-  if (!URL.canParse(trimmed)) return Effect.fail(invalidField("Lidarr URL is not a valid URL"));
-  const protocol = new URL(trimmed).protocol;
-  if (protocol !== "http:" && protocol !== "https:") {
-    return Effect.fail(invalidField("Lidarr URL must use http or https"));
+  const normalized = normalizePeerUrl(raw.trim());
+  if (normalized === null) {
+    return Effect.fail(invalidField("Lidarr URL must be a valid local http or https URL"));
   }
-  return Effect.succeed(trimmed);
+  return Effect.succeed(normalized);
 };
 
 export const saveLidarrSettings = Effect.fn("Integrations.saveLidarr")(function* (input: {
@@ -128,7 +127,13 @@ export const saveLidarrSettings = Effect.fn("Integrations.saveLidarr")(function*
       ...(rootFolder.length > 0 ? [{ key: "lidarr_root_folder", value: rootFolder }] : []),
     ],
   });
-  return yield* integrationsStatus();
+  return {
+    lidarr: { ...probe, pinned: false },
+    lastfm: {
+      configured: isSet(current.lastfmApiKey) && isSet(current.lastfmSharedSecret),
+      pinned: lastfmPinned(config),
+    },
+  };
 });
 
 export const clearLidarrSettings = Effect.fn("Integrations.clearLidarr")(function* () {

@@ -21,6 +21,10 @@ const backup: (typeof ApiTokenList.Type)["items"][number] = {
   createdAt: "2026-01-01T00:00:00Z",
   expiresAt: "2026-02-01T12:00:00Z",
   lastUsedAt: null,
+  lastUsedAddress: null,
+  allowedNetworks: [],
+  parentId: null,
+  fromServerKey: false,
 };
 
 const mountPanel = Effect.suspend(() =>

@@ -4,6 +4,35 @@ export type UserRole = (typeof USER_ROLES)[number];
 export const API_TOKEN_SCOPES = ["read", "write", "full"] as const;
 export type ApiTokenScope = (typeof API_TOKEN_SCOPES)[number];
 
+export const SERVER_KEY_ACCESS = ["off", ...API_TOKEN_SCOPES] as const;
+export type ServerKeyAccess = (typeof SERVER_KEY_ACCESS)[number];
+
+export const SECURITY_ACTOR_KINDS = ["session", "api_token", "server_key"] as const;
+export type SecurityActorKind = (typeof SECURITY_ACTOR_KINDS)[number];
+
+export const SECURITY_EVENT_KINDS = [
+  "token_created",
+  "token_revoked",
+  "token_new_address",
+  "token_refused_address",
+  "server_key_changed",
+  "password_changed",
+  "subsonic_password_set",
+  "subsonic_password_removed",
+  "account_created",
+  "account_password_reset",
+  "account_deleted",
+  "federation_grant_created",
+  "federation_grant_revoked",
+] as const;
+export type SecurityEventKind = (typeof SECURITY_EVENT_KINDS)[number];
+
+export const SECURITY_ALERT_KINDS = [
+  "token_created",
+  "token_new_address",
+  "token_refused_address",
+] as const satisfies ReadonlyArray<SecurityEventKind>;
+
 export const FACET_NAMES = [
   "genre",
   "mood",

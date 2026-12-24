@@ -884,6 +884,34 @@ export const createClient = (options: ClientOptions) => {
       }),
   };
 
+  const security = {
+    events: (query?: QueryOf<"/api/v1/settings/security-events">) =>
+      requestJson(ApiSchemas.SecurityEventList, {
+        method: "GET",
+        path: "/api/v1/settings/security-events",
+        query,
+      }),
+    alerts: () =>
+      requestJson(ApiSchemas.SecurityAlerts, {
+        method: "GET",
+        path: "/api/v1/settings/security-alerts",
+      }),
+    markSeen: (eventIds: ReadonlyArray<string>) =>
+      requestVoid({
+        method: "POST",
+        path: "/api/v1/settings/security-alerts/seen",
+        body: { eventIds },
+      }),
+    serverKey: () =>
+      requestJson(ApiSchemas.ServerKey, { method: "GET", path: "/api/v1/settings/server-key" }),
+    setServerKey: (body: BodyOf<"put", "/api/v1/settings/server-key">) =>
+      requestJson(ApiSchemas.ServerKey, {
+        method: "PUT",
+        path: "/api/v1/settings/server-key",
+        body,
+      }),
+  };
+
   const discovery = {
     search: (query: QueryOf<"/api/v1/discover/search">) =>
       requestJson(ApiSchemas.DiscoverResultList, {
@@ -1103,6 +1131,7 @@ export const createClient = (options: ClientOptions) => {
     subsonic,
     integrations,
     apiTokens,
+    security,
     discovery,
     mixes,
     recommendations,

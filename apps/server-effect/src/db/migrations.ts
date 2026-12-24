@@ -530,6 +530,37 @@ const fullApiTokens = Effect.gen(function* () {
   yield* sql`CREATE INDEX api_tokens_user ON api_tokens (user_id)`;
 });
 
+const tokenSecurity = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    ALTER TABLE api_tokens ADD COLUMN parent_id TEXT REFERENCES api_tokens (id) ON DELETE CASCADE`;
+  yield* sql`ALTER TABLE api_tokens ADD COLUMN server_key_fingerprint TEXT`;
+  yield* sql`ALTER TABLE api_tokens ADD COLUMN allowed_networks TEXT NOT NULL DEFAULT '[]'`;
+  yield* sql`ALTER TABLE api_tokens ADD COLUMN last_used_address TEXT`;
+  yield* sql`CREATE INDEX api_tokens_parent ON api_tokens (parent_id)`;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS api_token_addresses (
+      token_id TEXT NOT NULL REFERENCES api_tokens (id) ON DELETE CASCADE,
+      address TEXT NOT NULL,
+      last_seen_at TEXT NOT NULL,
+      PRIMARY KEY (token_id, address)
+    )`;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS security_events (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      actor_kind TEXT NOT NULL CHECK (actor_kind IN ('session', 'api_token', 'server_key')),
+      actor_token_id TEXT,
+      actor_name TEXT,
+      address TEXT,
+      subject TEXT,
+      created_at TEXT NOT NULL,
+      seen_at TEXT
+    )`;
+  yield* sql`CREATE INDEX IF NOT EXISTS security_events_user ON security_events (user_id, id)`;
+});
+
 export const migrations = {
   "1_initial_schema": initialSchema,
   "2_lidarr_provider": lidarrProvider,
@@ -554,4 +585,5 @@ export const migrations = {
   "22_musicbrainz_releases": musicbrainzReleases,
   "23_api_tokens": apiTokens,
   "24_full_api_tokens": fullApiTokens,
+  "25_token_security": tokenSecurity,
 };

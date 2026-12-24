@@ -120,6 +120,7 @@ const userColumns = [
   { table: "taste_blend_consents", column: "user_id" },
   { table: "subsonic_credentials", column: "user_id" },
   { table: "api_tokens", column: "user_id" },
+  { table: "security_events", column: "user_id" },
   { table: "album_stars", column: "user_id" },
   { table: "artist_stars", column: "user_id" },
   { table: "track_ratings", column: "user_id" },
@@ -175,6 +176,8 @@ const seedPrivateRows = (input: { readonly userId: string; readonly label: strin
       VALUES (${input.userId}, 'enc', ${id("api-key")}, ${at})`;
     yield* sql`INSERT INTO api_tokens (id, user_id, name, token_hash, scope, created_at)
       VALUES (${id("api-token")}, ${input.userId}, 'script', ${id("api-token-hash")}, 'read', ${at})`;
+    yield* sql`INSERT INTO security_events (id, user_id, kind, actor_kind, created_at)
+      VALUES (${id("security-event")}, ${input.userId}, 'token_created', 'session', ${at})`;
     yield* sql`INSERT INTO album_stars (user_id, album_id, created_at)
       VALUES (${input.userId}, ${albumId}, ${at})`;
     yield* sql`INSERT INTO artist_stars (user_id, artist_id, created_at)

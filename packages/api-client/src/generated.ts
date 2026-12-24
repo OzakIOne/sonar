@@ -765,16 +765,40 @@ export type ApiTokenScope = __TypedOpenapi.Schemas.ApiTokenScope;
 export const ApiTokenScope = Schema.Literals(["read", "write", "full"]);
 
 export type ApiToken = __TypedOpenapi.Schemas.ApiToken;
-export const ApiToken = Schema.Struct({ id: Uuid, name: Schema.String, scope: ApiTokenScope, createdAt: Schema.String, expiresAt: Schema.NullOr(Schema.String), lastUsedAt: Schema.NullOr(Schema.String) });
+export const ApiToken = Schema.Struct({ id: Uuid, name: Schema.String, scope: ApiTokenScope, createdAt: Schema.String, expiresAt: Schema.NullOr(Schema.String), lastUsedAt: Schema.NullOr(Schema.String), lastUsedAddress: Schema.NullOr(Schema.String), allowedNetworks: Schema.Array(Schema.String), parentId: Schema.NullOr(Uuid), fromServerKey: Schema.Boolean });
 
 export type ApiTokenList = __TypedOpenapi.Schemas.ApiTokenList;
 export const ApiTokenList = Schema.Struct({ items: Schema.Array(ApiToken) });
 
 export type ApiTokenCreate = __TypedOpenapi.Schemas.ApiTokenCreate;
-export const ApiTokenCreate = Schema.Struct({ name: Schema.String, scope: ApiTokenScope, expiresInDays: Schema.NullOr(Schema.Int) });
+export const ApiTokenCreate = Schema.Struct({ name: Schema.String, scope: ApiTokenScope, expiresInDays: Schema.NullOr(Schema.Int), allowedNetworks: Schema.optional(Schema.Array(Schema.String)), currentPassword: Schema.optional(Schema.String) });
 
 export type ApiTokenCreated = __TypedOpenapi.Schemas.ApiTokenCreated;
 export const ApiTokenCreated = Schema.Struct({ apiToken: ApiToken, token: Schema.String });
+
+export type SecurityEventKind = __TypedOpenapi.Schemas.SecurityEventKind;
+export const SecurityEventKind = Schema.Literals(["token_created", "token_revoked", "token_new_address", "token_refused_address", "server_key_changed", "password_changed", "subsonic_password_set", "subsonic_password_removed", "account_created", "account_password_reset", "account_deleted", "federation_grant_created", "federation_grant_revoked"]);
+
+export type SecurityEvent = __TypedOpenapi.Schemas.SecurityEvent;
+export const SecurityEvent = Schema.Struct({ id: Uuid, kind: SecurityEventKind, actor: Schema.Struct({ kind: Schema.Literals(["session", "api_token", "server_key"]), tokenId: Schema.NullOr(Schema.String), name: Schema.NullOr(Schema.String) }), address: Schema.NullOr(Schema.String), subject: Schema.NullOr(Schema.String), createdAt: Schema.String, seenAt: Schema.NullOr(Schema.String) });
+
+export type SecurityEventList = __TypedOpenapi.Schemas.SecurityEventList;
+export const SecurityEventList = List.mapFields(Struct.assign((Schema.Struct({ items: Schema.Array(SecurityEvent) })).fields));
+
+export type SecurityAlerts = __TypedOpenapi.Schemas.SecurityAlerts;
+export const SecurityAlerts = Schema.Struct({ events: Schema.Array(SecurityEvent), expiringTokens: Schema.Array(ApiToken) });
+
+export type SecurityAlertsSeen = __TypedOpenapi.Schemas.SecurityAlertsSeen;
+export const SecurityAlertsSeen = Schema.Struct({ eventIds: Schema.Array(Uuid) });
+
+export type ServerKeyAccess = __TypedOpenapi.Schemas.ServerKeyAccess;
+export const ServerKeyAccess = Schema.Literals(["off", "read", "write", "full"]);
+
+export type ServerKey = __TypedOpenapi.Schemas.ServerKey;
+export const ServerKey = Schema.Struct({ configured: Schema.Boolean, access: ServerKeyAccess, maxAccess: ServerKeyAccess });
+
+export type ServerKeyUpdate = __TypedOpenapi.Schemas.ServerKeyUpdate;
+export const ServerKeyUpdate = Schema.Struct({ access: ServerKeyAccess });
 
 export type SubsonicSettings = __TypedOpenapi.Schemas.SubsonicSettings;
 export const SubsonicSettings = Schema.Struct({ configured: Schema.Boolean, username: Schema.String, restPath: Schema.Literal("/rest"), createdAt: Schema.NullOr(Timestamp) });

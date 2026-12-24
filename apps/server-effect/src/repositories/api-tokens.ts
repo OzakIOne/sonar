@@ -19,6 +19,7 @@ const ApiTokenRow = Schema.Struct({
 
 const ApiTokenActorRow = Schema.Struct({
   tokenId: Schema.String,
+  name: Schema.String,
   scope: Schema.Literals(API_TOKEN_SCOPES),
   lastUsedAt: Schema.NullOr(Schema.String),
   userId: Schema.String,
@@ -83,7 +84,7 @@ export const useApiToken = Effect.fn("ApiTokens.use")(function* (tokenHash: stri
   const sql = yield* SqlClient.SqlClient;
   const now = nowIso();
   const rows = yield* sql`
-    SELECT t.id AS "tokenId", t.scope, t.last_used_at AS "lastUsedAt", u.id AS "userId",
+    SELECT t.id AS "tokenId", t.name, t.scope, t.last_used_at AS "lastUsedAt", u.id AS "userId",
       u.username, u.role
     FROM api_tokens t JOIN users u ON u.id = t.user_id
     WHERE t.token_hash = ${tokenHash} AND (t.expires_at IS NULL OR t.expires_at > ${now})`;
@@ -95,6 +96,7 @@ export const useApiToken = Effect.fn("ApiTokens.use")(function* (tokenHash: stri
   }
   return Option.some({
     tokenId,
+    name: actor.value.name,
     scope: actor.value.scope,
     user: { id: actor.value.userId, username: actor.value.username, role: actor.value.role },
   });

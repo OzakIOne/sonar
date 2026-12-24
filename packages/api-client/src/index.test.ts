@@ -322,6 +322,10 @@ test("creates, lists and revokes personal tokens", async () => {
     createdAt: "2026-01-01T00:00:00Z",
     expiresAt: null,
     lastUsedAt: null,
+    lastUsedAddress: null,
+    allowedNetworks: [],
+    parentId: null,
+    fromServerKey: false,
   };
   const fake = fakeFetch((captured) => {
     if (captured.method === "POST") return json({ apiToken, token: "sonar_pat_secret" }, 201);

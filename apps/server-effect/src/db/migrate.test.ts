@@ -53,6 +53,7 @@ describe("initial migration", () => {
       [22, "musicbrainz_releases"],
       [23, "api_tokens"],
       [24, "full_api_tokens"],
+      [25, "token_security"],
     ]);
     expect(result.facets.map((facet) => facet.key)).toEqual([
       "bpm",
@@ -120,6 +121,7 @@ describe("initial migration", () => {
       [22, "musicbrainz_releases"],
       [23, "api_tokens"],
       [24, "full_api_tokens"],
+      [25, "token_security"],
     ]);
     expect(result.views).toEqual([{ query: "special:downloaded" }]);
     expect(result.playlists).toEqual([{ rule: "-special:downloaded" }]);
@@ -161,6 +163,7 @@ describe("initial migration", () => {
       [22, "musicbrainz_releases"],
       [23, "api_tokens"],
       [24, "full_api_tokens"],
+      [25, "token_security"],
     ]);
     expect(result.columns).toEqual(expect.arrayContaining(["loudness_lufs", "loudness_peak_db"]));
   });
@@ -222,6 +225,7 @@ describe("initial migration", () => {
       [22, "musicbrainz_releases"],
       [23, "api_tokens"],
       [24, "full_api_tokens"],
+      [25, "token_security"],
     ]);
     expect(result.again).toEqual([]);
     expect(result.after).toEqual(result.before);
@@ -302,6 +306,7 @@ describe("initial migration", () => {
       [22, "musicbrainz_releases"],
       [23, "api_tokens"],
       [24, "full_api_tokens"],
+      [25, "token_security"],
     ]);
     expect(result.tables).toEqual(stateTables);
     expect(result.shareColumns).toContain("description");
@@ -366,6 +371,7 @@ describe("initial migration", () => {
       [22, "musicbrainz_releases"],
       [23, "api_tokens"],
       [24, "full_api_tokens"],
+      [25, "token_security"],
     ]);
     expect(result.playlists).toEqual([
       { id: "auto", folder_id: null, updated_at: "2026-01-01T00:00:00Z" },
@@ -408,6 +414,17 @@ describe("initial migration", () => {
           yield* sql`INSERT INTO sessions (id, user_id, token_hash, created_at, last_used_at, expires_at)
             VALUES (${id}, 'owner', ${id}, ${at}, ${at}, ${at})`;
         }
+        for (const [id, parent, networks, fingerprint] of [
+          ["child", "full", "[]", null],
+          ["restricted", null, '["10.0.0.0/8"]', null],
+          ["from-server-key", null, "[]", "fingerprint"],
+        ]) {
+          yield* sql`INSERT INTO api_tokens
+              (id, user_id, name, token_hash, scope, created_at, parent_id, allowed_networks, server_key_fingerprint)
+            VALUES (${id}, 'owner', ${id}, ${id}, 'read', ${at}, ${parent}, ${networks}, ${fingerprint})`;
+        }
+        const tokenSecurity = yield* rollbackLatestMigration();
+        const openTokens = yield* sql<{ id: string }>`SELECT id FROM api_tokens ORDER BY id`;
         const fullApiTokens = yield* rollbackLatestMigration();
         const keptTokens = yield* sql<{ id: string }>`SELECT id FROM api_tokens ORDER BY id`;
         const keptSessions = yield* sql<{ id: string }>`SELECT id FROM sessions`;
@@ -447,6 +464,8 @@ describe("initial migration", () => {
         const reapplied = yield* runMigrations;
         const violations = yield* sql`PRAGMA foreign_key_check`;
         return {
+          tokenSecurity,
+          openTokens: openTokens.map((row) => row.id),
           fullApiTokens,
           keptTokens: keptTokens.map((row) => row.id),
           keptSessions: keptSessions.map((row) => row.id),
@@ -480,6 +499,8 @@ describe("initial migration", () => {
         };
       }).pipe(Effect.provide(databaseLayer({ filename: ":memory:" }))),
     );
+    expect(result.tokenSecurity).toBe("25_token_security");
+    expect(result.openTokens).toEqual(["full", "read", "write"]);
     expect(result.fullApiTokens).toBe("24_full_api_tokens");
     expect(result.keptTokens).toEqual(["read", "write"]);
     expect(result.keptSessions).toEqual(["cookie"]);
@@ -530,6 +551,7 @@ describe("initial migration", () => {
       [22, "musicbrainz_releases"],
       [23, "api_tokens"],
       [24, "full_api_tokens"],
+      [25, "token_security"],
     ]);
     expect(result.restored).toHaveLength(7);
     expect(result.violations).toEqual([]);
@@ -543,6 +565,7 @@ describe("initial migration", () => {
         const at = "2026-01-01T00:00:00Z";
         const searchObjects = sql<{ name: string }>`
           SELECT name FROM sqlite_master WHERE name IN ('albums_fts', 'artists_fts') ORDER BY name`;
+        yield* rollbackLatestMigration();
         yield* rollbackLatestMigration();
         yield* rollbackLatestMigration();
         yield* rollbackLatestMigration();
@@ -583,6 +606,7 @@ describe("initial migration", () => {
       [22, "musicbrainz_releases"],
       [23, "api_tokens"],
       [24, "full_api_tokens"],
+      [25, "token_security"],
     ]);
     expect(result.albums).toEqual([{ title: "Renaissance" }]);
     expect(result.renamed).toEqual([{ title: "Renaissance" }]);

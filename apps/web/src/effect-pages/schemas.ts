@@ -136,4 +136,8 @@ export {
   Video,
   VideoFormat,
   VideoList,
+  SecurityAlerts,
+  SecurityEventList,
+  ServerKey,
+  ServerKeyAccess,
 } from "@sonar/api-client/schemas";

@@ -610,9 +610,35 @@ CREATE TABLE IF NOT EXISTS api_tokens (
   scope TEXT NOT NULL CHECK (scope IN ('read', 'write', 'full')),
   created_at TEXT NOT NULL,
   expires_at TEXT,
-  last_used_at TEXT
+  last_used_at TEXT,
+  parent_id TEXT REFERENCES api_tokens (id) ON DELETE CASCADE,
+  server_key_fingerprint TEXT,
+  allowed_networks TEXT NOT NULL DEFAULT '[]',
+  last_used_address TEXT
 );
 CREATE INDEX IF NOT EXISTS api_tokens_user ON api_tokens (user_id);
+CREATE INDEX IF NOT EXISTS api_tokens_parent ON api_tokens (parent_id);
+
+CREATE TABLE IF NOT EXISTS api_token_addresses (
+  token_id TEXT NOT NULL REFERENCES api_tokens (id) ON DELETE CASCADE,
+  address TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  PRIMARY KEY (token_id, address)
+);
+
+CREATE TABLE IF NOT EXISTS security_events (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  actor_kind TEXT NOT NULL CHECK (actor_kind IN ('session', 'api_token', 'server_key')),
+  actor_token_id TEXT,
+  actor_name TEXT,
+  address TEXT,
+  subject TEXT,
+  created_at TEXT NOT NULL,
+  seen_at TEXT
+);
+CREATE INDEX IF NOT EXISTS security_events_user ON security_events (user_id, id);
 
 CREATE TABLE IF NOT EXISTS album_stars (
   user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,

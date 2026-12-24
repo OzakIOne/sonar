@@ -4,6 +4,7 @@ import type { HttpServerRequest } from "effect/http";
 import { invalidApiToken, type Credential, type CredentialOwner } from "../auth/credential.ts";
 import type { ServerConfigShape } from "../auth/server-config.ts";
 import { hashToken, isApiToken } from "../auth/tokens.ts";
+import type { SecurityActor } from "../repositories/security-events.ts";
 import { useApiToken } from "../repositories/api-tokens.ts";
 import { findOwner } from "../repositories/users.ts";
 import { bearerToken } from "./bearer-token.ts";
@@ -13,6 +14,7 @@ import { httpError } from "./problem.ts";
 export interface Access {
   readonly user: { readonly id: string; readonly username: string; readonly role: UserRole };
   readonly credential: Credential;
+  readonly actor: SecurityActor;
 }
 
 export const credentialOwner = (access: Access): CredentialOwner => ({
@@ -25,10 +27,11 @@ const SCOPE_RANK: Readonly<Record<ApiTokenScope, number>> = { read: 0, write: 1,
 const requireApiToken = Effect.fn("Access.requireApiToken")(function* (input: {
   readonly token: string;
   readonly scope: ApiTokenScope;
+  readonly address: string | null;
 }) {
   const found = yield* useApiToken(hashToken(input.token));
   if (Option.isNone(found)) return yield* Effect.fail(invalidApiToken());
-  const { scope, tokenId, user } = found.value;
+  const { name, scope, tokenId, user } = found.value;
   if (SCOPE_RANK[scope] < SCOPE_RANK[input.scope]) {
     return yield* Effect.fail(
       httpError({
@@ -38,10 +41,16 @@ const requireApiToken = Effect.fn("Access.requireApiToken")(function* (input: {
       }),
     );
   }
-  return { user, credential: { kind: "api-token", tokenId } } satisfies Access;
+  return {
+    user,
+    credential: { kind: "api-token", tokenId },
+    actor: { kind: "api_token", tokenId, name, address: input.address },
+  } satisfies Access;
 });
 
-const requireServerTokenOwner = Effect.fn("Access.requireServerTokenOwner")(function* () {
+const requireServerTokenOwner = Effect.fn("Access.requireServerTokenOwner")(function* (
+  address: string | null,
+) {
   const owner = yield* findOwner();
   if (Option.isNone(owner)) {
     return yield* Effect.fail(
@@ -53,7 +62,11 @@ const requireServerTokenOwner = Effect.fn("Access.requireServerTokenOwner")(func
     );
   }
   const { id, username, role } = owner.value;
-  return { user: { id, username, role }, credential: { kind: "server-token" } } satisfies Access;
+  return {
+    user: { id, username, role },
+    credential: { kind: "server-token" },
+    actor: { kind: "server_key", tokenId: null, name: null, address },
+  } satisfies Access;
 });
 
 const makeGuard = (rule: {
@@ -64,10 +77,11 @@ const makeGuard = (rule: {
 }) => {
   const authenticate = (request: HttpServerRequest.HttpServerRequest, config: ServerConfigShape) =>
     Effect.gen(function* () {
-      if (hasServerToken(request, config)) return yield* requireServerTokenOwner();
+      const address = Option.getOrNull(request.remoteAddress);
+      if (hasServerToken(request, config)) return yield* requireServerTokenOwner(address);
       const token = bearerToken(request);
       if (token !== undefined && isApiToken(token)) {
-        return yield* requireApiToken({ token, scope: rule.scope });
+        return yield* requireApiToken({ token, scope: rule.scope, address });
       }
       const session = yield* rule.csrf
         ? requireUserSession(request, config)
@@ -80,6 +94,7 @@ const makeGuard = (rule: {
           token: session.token,
           sessionId: session.session.session_id,
         },
+        actor: { kind: "session", tokenId: null, name: null, address },
       } satisfies Access;
     });
   return Effect.fn(`Access.${rule.name}`)(function* (

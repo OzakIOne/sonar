@@ -1297,15 +1297,39 @@ export type ApiToken = {
    * Precise to the minute.
    */
   lastUsedAt: (string | null);
+  /**
+   * Client address of the last use, behind trusted proxies.
+   */
+  lastUsedAddress: (string | null);
+  /**
+   * Normalized CIDR ranges the token works from. Empty for any address.
+   */
+  allowedNetworks: Array<string>;
+  /**
+   * Token that created this one, null when created with a session or the server key.
+   */
+  parentId: (Uuid | null);
+  /**
+   * True when created with `SONAR_API_TOKEN`.
+   */
+  fromServerKey: boolean;
 }
 export type ApiTokenList = { items: Array<ApiToken> }
 export type ApiTokenCreate = {
   name: string;
   scope: ApiTokenScope;
   /**
-   * Null for a token that never expires.
+   * Null for a token that never expires. A child token expires with its parent at the latest.
    */
   expiresInDays: (number | null);
+  /**
+   * IP addresses or CIDR ranges. Omitted or empty means any address, or the networks of the parent for a child token.
+   */
+  allowedNetworks?: Array<string>;
+  /**
+   * Account password. Required with a session for the `full` scope, ignored otherwise.
+   */
+  currentPassword?: string;
 }
 export type ApiTokenCreated = {
   apiToken: ApiToken;
@@ -1314,6 +1338,42 @@ export type ApiTokenCreated = {
    */
   token: string;
 }
+export type SecurityEventKind = ("token_created" | "token_revoked" | "token_new_address" | "token_refused_address" | "server_key_changed" | "password_changed" | "subsonic_password_set" | "subsonic_password_removed" | "account_created" | "account_password_reset" | "account_deleted" | "federation_grant_created" | "federation_grant_revoked")
+export type SecurityEvent = {
+  id: Uuid;
+  kind: SecurityEventKind;
+  actor: {
+    kind: ("session" | "api_token" | "server_key");
+    tokenId: (string | null);
+    /**
+     * Name of the token at the time of the event, kept after its revocation.
+     */
+    name: (string | null);
+  };
+  /**
+   * Client address, behind trusted proxies.
+   */
+  address: (string | null);
+  /**
+   * Name of the token, account or linked server concerned, or the new access of the server key.
+   */
+  subject: (string | null);
+  createdAt: string;
+  seenAt: (string | null);
+}
+export type SecurityEventList = (List & { items: Array<SecurityEvent> })
+export type SecurityAlerts = { events: Array<SecurityEvent>, expiringTokens: Array<ApiToken> }
+export type SecurityAlertsSeen = { eventIds: Array<Uuid> }
+export type ServerKeyAccess = ("off" | "read" | "write" | "full")
+export type ServerKey = {
+  /**
+   * False when `SONAR_API_TOKEN` is empty; `access` and `maxAccess` are then `off`.
+   */
+  configured: boolean;
+  access: ServerKeyAccess;
+  maxAccess: ServerKeyAccess;
+}
+export type ServerKeyUpdate = { access: ServerKeyAccess }
 /**
  * Subsonic password status of the current account. Never contains the password.
  */
@@ -4911,7 +4971,7 @@ export type delete_ClearLyricsSettings = {
 },
     }
 /**
- * Session only. Never returns a token value.
+ * Never returns a token value.
  */
 export type get_ListApiTokens = {
       method: "GET",
@@ -4928,7 +4988,7 @@ export type get_ListApiTokens = {
 },
     }
 /**
- * Session only. Returns the token once; only its hash is stored. An account keeps at most 50 tokens (409 `api_token_limit`). Changing or resetting the account password revokes all of them.
+ * Returns the token once; only its hash is stored. An account keeps at most 50 tokens (409 `api_token_limit`). Changing or resetting the account password revokes all of them. With a session, a `full` token requires `currentPassword`: 422 `invalid_body` when missing, 401 `invalid_credentials` when wrong, 429 after too many attempts. A token created with another token is its child: it expires with it at the latest, is revoked with it, and stays inside its networks (422 `invalid_body` otherwise). A token created with `SONAR_API_TOKEN` dies when that key changes or loses the access the token has.
  */
 export type post_CreateApiToken = {
       method: "POST",
@@ -4955,7 +5015,7 @@ export type post_CreateApiToken = {
 },
     }
 /**
- * Session only. 404 `api_token_not_found` for an unknown token or one of another account.
+ * Also revokes the tokens created with it. 404 `api_token_not_found` for an unknown token or one of another account.
  */
 export type delete_RevokeApiToken = {
       method: "DELETE",
@@ -4973,6 +5033,120 @@ export type delete_RevokeApiToken = {
 401: Schemas.Problem,
 403: Schemas.Problem,
 404: Schemas.Problem,
+429: Schemas.Problem,
+500: Schemas.Problem,
+},
+      responseHeaders: {429: { "Retry-After": number },
+},
+    }
+/**
+ * Newest first. Events are kept 365 days and cannot be deleted or edited.
+ */
+export type get_ListSecurityEvents = {
+      method: "GET",
+      path: "/api/v1/settings/security-events",
+      requestFormat: "json",
+      responseFormat: "json",
+      parameters: {
+            query?:  Partial<{ limit: number, offset: number }>,
+        
+        
+        
+        
+          }
+      responses: {200: Schemas.SecurityEventList,
+401: Schemas.Problem,
+403: Schemas.Problem,
+422: Schemas.Problem,
+429: Schemas.Problem,
+500: Schemas.Problem,
+},
+      responseHeaders: {429: { "Retry-After": number },
+},
+    }
+/**
+ * `events` holds at most 50 unseen events of kind `token_created`, `token_new_address` or `token_refused_address`, newest first. `expiringTokens` holds the live tokens that expire within 7 days, soonest first.
+ */
+export type get_GetSecurityAlerts = {
+      method: "GET",
+      path: "/api/v1/settings/security-alerts",
+      requestFormat: "json",
+      responseFormat: "json",
+      parameters: never,
+      responses: {200: Schemas.SecurityAlerts,
+401: Schemas.Problem,
+403: Schemas.Problem,
+429: Schemas.Problem,
+500: Schemas.Problem,
+},
+      responseHeaders: {429: { "Retry-After": number },
+},
+    }
+/**
+ * Session only, so that a stolen token cannot hide the alert it caused. The events stay in the log. An unknown, foreign or already seen event is ignored.
+ */
+export type post_MarkSecurityAlertsSeen = {
+      method: "POST",
+      path: "/api/v1/settings/security-alerts/seen",
+      requestFormat: "json",
+      responseFormat: "json",
+      parameters: {
+            
+        
+        header:  { "X-Sonar-CSRF": string },
+        
+        body:  Schemas.SecurityAlertsSeen,
+          }
+      responses: {204: unknown,
+400: Schemas.Problem,
+401: Schemas.Problem,
+403: Schemas.Problem,
+422: Schemas.Problem,
+429: Schemas.Problem,
+500: Schemas.Problem,
+},
+      responseHeaders: {429: { "Retry-After": number },
+},
+    }
+/**
+ * Owner only. Never returns the key.
+ */
+export type get_GetServerKey = {
+      method: "GET",
+      path: "/api/v1/settings/server-key",
+      requestFormat: "json",
+      responseFormat: "json",
+      parameters: never,
+      responses: {200: Schemas.ServerKey,
+401: Schemas.Problem,
+403: Schemas.Problem,
+429: Schemas.Problem,
+500: Schemas.Problem,
+},
+      responseHeaders: {429: { "Retry-After": number },
+},
+    }
+/**
+ * Owner only. Takes effect on the next request and revokes the personal tokens created with the key whose scope exceeds the new access. 409 `server_key_not_configured` without a key, 422 `invalid_body` above `maxAccess`.
+ */
+export type put_UpdateServerKey = {
+      method: "PUT",
+      path: "/api/v1/settings/server-key",
+      requestFormat: "json",
+      responseFormat: "json",
+      parameters: {
+            
+        
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
+        
+        body:  Schemas.ServerKeyUpdate,
+          }
+      responses: {200: Schemas.ServerKey,
+400: Schemas.Problem,
+401: Schemas.Problem,
+403: Schemas.Problem,
+409: Schemas.Problem,
+422: Schemas.Problem,
 429: Schemas.Problem,
 500: Schemas.Problem,
 },
@@ -5629,6 +5803,9 @@ export type get_GetOpenapiDocument = {
 "/api/v1/settings/subsonic": Endpoints.get_GetSubsonicSettings,
 "/api/v1/settings/integrations": Endpoints.get_GetIntegrationsStatus,
 "/api/v1/settings/api-tokens": Endpoints.get_ListApiTokens,
+"/api/v1/settings/security-events": Endpoints.get_ListSecurityEvents,
+"/api/v1/settings/security-alerts": Endpoints.get_GetSecurityAlerts,
+"/api/v1/settings/server-key": Endpoints.get_GetServerKey,
 "/api/v1/plugins": Endpoints.get_ListPlugins,
 "/api/v1/imports": Endpoints.get_ListImports,
 "/api/v1/imports/{importId}": Endpoints.get_GetImport,
@@ -5676,6 +5853,7 @@ post: {
 "/api/v1/lastfm/auth/start": Endpoints.post_StartLastfmAuth,
 "/api/v1/lastfm/auth/finish": Endpoints.post_FinishLastfmAuth,
 "/api/v1/settings/api-tokens": Endpoints.post_CreateApiToken,
+"/api/v1/settings/security-alerts/seen": Endpoints.post_MarkSecurityAlertsSeen,
 "/api/v1/plugins/{pluginId}/actions/{action}": Endpoints.post_RunPluginAction,
 "/api/v1/imports/ytmusic": Endpoints.post_ImportYtmusic,
 "/api/v1/rooms": Endpoints.post_CreateRoom,
@@ -5740,6 +5918,7 @@ put: {
 "/api/v1/settings/integrations/search": Endpoints.put_UpdateSearchSettings,
 "/api/v1/settings/integrations/listenbrainz": Endpoints.put_UpdateListenbrainzSettings,
 "/api/v1/settings/integrations/lyrics": Endpoints.put_UpdateLyricsSettings,
+"/api/v1/settings/server-key": Endpoints.put_UpdateServerKey,
 "/api/v1/room-invitations/{invitationId}/acceptance": Endpoints.put_AcceptRoomInvitation,
 "/api/v1/taste-blends/{blendId}/acceptance": Endpoints.put_AcceptTasteBlend
          },

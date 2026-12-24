@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Sonar API
-  version: 1.8.0
+  version: 1.9.0
   summary: Frozen HTTP contract for the Sonar self-hosted music server.
   description: >
     Frozen contract for sonar, the self-hosted music application. Every
@@ -30,6 +30,8 @@ tags:
     description: Accounts, sessions, the current user and the user directory.
   - name: ApiTokens
     description: Personal API tokens for scripts and other applications (ADR-0036).
+  - name: Security
+    description: Security log, alerts and the server key switch (ADR-0037).
   - name: Library
     description: Artists, albums, tracks, library statistics and full-text search.
   - name: Federation
@@ -4046,7 +4048,7 @@ paths:
       tags: [ApiTokens]
       operationId: listApiTokens
       summary: List the personal API tokens of the current account.
-      description: Session only. Never returns a token value.
+      description: Never returns a token value.
       responses:
         "200":
           description: Tokens of the account, newest first, expired ones included.
@@ -4061,9 +4063,15 @@ paths:
       operationId: createApiToken
       summary: Create a personal API token.
       description: >
-        Session only. Returns the token once; only its hash is stored. An account
-        keeps at most 50 tokens (409 `api_token_limit`). Changing or resetting the
-        account password revokes all of them.
+        Returns the token once; only its hash is stored. An account keeps at most 50
+        tokens (409 `api_token_limit`). Changing or resetting the account password
+        revokes all of them. With a session, a `full` token requires
+        `currentPassword`: 422 `invalid_body` when missing, 401
+        `invalid_credentials` when wrong, 429 after too many attempts. A token created
+        with another token is its child: it expires with it at the latest, is revoked
+        with it, and stays inside its networks (422 `invalid_body` otherwise). A token
+        created with `SONAR_API_TOKEN` dies when that key changes or loses the access
+        the token has.
       parameters:
         - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
@@ -4089,7 +4097,7 @@ paths:
       tags: [ApiTokens]
       operationId: revokeApiToken
       summary: Revoke a personal API token immediately.
-      description: Session only. 404 `api_token_not_found` for an unknown token or one of another account.
+      description: Also revokes the tokens created with it. 404 `api_token_not_found` for an unknown token or one of another account.
       parameters:
         - name: tokenId
           in: path
@@ -4102,6 +4110,115 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/settings/security-events:
+    get:
+      tags: [Security]
+      operationId: listSecurityEvents
+      summary: List the security log of the current account.
+      description: Newest first. Events are kept 365 days and cannot be deleted or edited.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Security log.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SecurityEventList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/settings/security-alerts:
+    get:
+      tags: [Security]
+      operationId: getSecurityAlerts
+      summary: Read what the current account should look at.
+      description: >
+        `events` holds at most 50 unseen events of kind `token_created`,
+        `token_new_address` or `token_refused_address`, newest first.
+        `expiringTokens` holds the live tokens that expire within 7 days, soonest first.
+      responses:
+        "200":
+          description: Unseen events and tokens about to expire.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SecurityAlerts" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/settings/security-alerts/seen:
+    post:
+      tags: [Security]
+      operationId: markSecurityAlertsSeen
+      security:
+        - sonarSession: []
+      summary: Mark alerts as seen.
+      description: >
+        Session only, so that a stolen token cannot hide the alert it caused. The
+        events stay in the log. An unknown, foreign or already seen event is ignored.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SecurityAlertsSeen" }
+      responses:
+        "204":
+          description: Alerts marked as seen.
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/settings/server-key:
+    get:
+      tags: [Security]
+      operationId: getServerKey
+      summary: Read what `SONAR_API_TOKEN` may do.
+      description: Owner only. Never returns the key.
+      responses:
+        "200":
+          description: Access of the server key.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerKey" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    put:
+      tags: [Security]
+      operationId: updateServerKey
+      summary: Limit or disable `SONAR_API_TOKEN`.
+      description: >
+        Owner only. Takes effect on the next request and revokes the personal tokens
+        created with the key whose scope exceeds the new access. 409
+        `server_key_not_configured` without a key, 422 `invalid_body` above `maxAccess`.
+      parameters:
+        - $ref: "#/components/parameters/SessionCsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerKeyUpdate" }
+      responses:
+        "200":
+          description: Access after the change.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerKey" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
   /api/v1/plugins:
@@ -4668,7 +4785,9 @@ components:
         operation lists the scope it needs, except those that are public, reserved
         to linked servers, or `POST /auth/logout`. No CSRF header is needed. When
         present, it is the only credential considered: 401 `invalid_api_token` if
-        unknown, expired or revoked, 403 `insufficient_scope` if its scope is too low.
+        unknown, expired or revoked, 403 `insufficient_scope` if its scope is too low,
+        403 `address_not_allowed` outside its networks. 20 different wrong tokens
+        from one address in 15 minutes answer 429 to every bearer token from there.
     serverToken:
       type: http
       scheme: bearer
@@ -4676,7 +4795,9 @@ components:
         Operator key set by the `SONAR_API_TOKEN` server variable. It acts as the
         owner account on every operation that lists this scheme. It answers 401
         `unauthenticated` before the setup, except on the scan, the library folders
-        and the federation settings. No CSRF header is needed.
+        and the federation settings. No CSRF header is needed. The owner may limit it
+        to `read` or `write` (403 `insufficient_scope`) or disable it (401
+        `invalid_api_token`) with `PUT /settings/server-key`.
     playbackPlayerProof:
       type: apiKey
       in: header
@@ -8080,7 +8201,7 @@ components:
     ApiToken:
       type: object
       additionalProperties: false
-      required: [id, name, scope, createdAt, expiresAt, lastUsedAt]
+      required: [id, name, scope, createdAt, expiresAt, lastUsedAt, lastUsedAddress, allowedNetworks, parentId, fromServerKey]
       properties:
         id: { $ref: "#/components/schemas/Uuid" }
         name: { type: string }
@@ -8094,6 +8215,21 @@ components:
           type: [string, "null"]
           format: date-time
           description: Precise to the minute.
+        lastUsedAddress:
+          type: [string, "null"]
+          description: Client address of the last use, behind trusted proxies.
+        allowedNetworks:
+          type: array
+          items: { type: string }
+          description: Normalized CIDR ranges the token works from. Empty for any address.
+        parentId:
+          oneOf:
+            - { $ref: "#/components/schemas/Uuid" }
+            - { type: "null" }
+          description: Token that created this one, null when created with a session or the server key.
+        fromServerKey:
+          type: boolean
+          description: True when created with `SONAR_API_TOKEN`.
     ApiTokenList:
       type: object
       additionalProperties: false
@@ -8113,7 +8249,19 @@ components:
           type: [integer, "null"]
           minimum: 1
           maximum: 365
-          description: Null for a token that never expires.
+          description: Null for a token that never expires. A child token expires with its parent at the latest.
+        allowedNetworks:
+          type: array
+          maxItems: 20
+          items: { type: string, minLength: 1, maxLength: 64 }
+          description: >
+            IP addresses or CIDR ranges. Omitted or empty means any address, or the
+            networks of the parent for a child token.
+        currentPassword:
+          type: string
+          minLength: 1
+          maxLength: 256
+          description: Account password. Required with a session for the `full` scope, ignored otherwise.
     ApiTokenCreated:
       type: object
       additionalProperties: false
@@ -8123,6 +8271,90 @@ components:
         token:
           type: string
           description: Shown once.
+    SecurityEventKind:
+      type: string
+      enum: [token_created, token_revoked, token_new_address, token_refused_address, server_key_changed, password_changed, subsonic_password_set, subsonic_password_removed, account_created, account_password_reset, account_deleted, federation_grant_created, federation_grant_revoked]
+    SecurityEvent:
+      type: object
+      additionalProperties: false
+      required: [id, kind, actor, address, subject, createdAt, seenAt]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        kind: { $ref: "#/components/schemas/SecurityEventKind" }
+        actor:
+          type: object
+          additionalProperties: false
+          required: [kind, tokenId, name]
+          properties:
+            kind:
+              type: string
+              enum: [session, api_token, server_key]
+            tokenId:
+              type: [string, "null"]
+            name:
+              type: [string, "null"]
+              description: Name of the token at the time of the event, kept after its revocation.
+        address:
+          type: [string, "null"]
+          description: Client address, behind trusted proxies.
+        subject:
+          type: [string, "null"]
+          description: Name of the token, account or linked server concerned, or the new access of the server key.
+        createdAt: { type: string, format: date-time }
+        seenAt:
+          type: [string, "null"]
+          format: date-time
+    SecurityEventList:
+      allOf:
+        - { $ref: "#/components/schemas/List" }
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/SecurityEvent" }
+    SecurityAlerts:
+      type: object
+      additionalProperties: false
+      required: [events, expiringTokens]
+      properties:
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/SecurityEvent" }
+        expiringTokens:
+          type: array
+          items: { $ref: "#/components/schemas/ApiToken" }
+    SecurityAlertsSeen:
+      type: object
+      additionalProperties: false
+      required: [eventIds]
+      properties:
+        eventIds:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: { $ref: "#/components/schemas/Uuid" }
+    ServerKeyAccess:
+      type: string
+      enum: ["off", read, write, full]
+    ServerKey:
+      type: object
+      additionalProperties: false
+      required: [configured, access, maxAccess]
+      properties:
+        configured:
+          type: boolean
+          description: False when `SONAR_API_TOKEN` is empty; `access` and `maxAccess` are then `off`.
+        access: { $ref: "#/components/schemas/ServerKeyAccess" }
+        maxAccess:
+          allOf: [{ $ref: "#/components/schemas/ServerKeyAccess" }]
+          description: Ceiling set by the `SONAR_API_TOKEN_SCOPE` server variable.
+    ServerKeyUpdate:
+      type: object
+      additionalProperties: false
+      required: [access]
+      properties:
+        access: { $ref: "#/components/schemas/ServerKeyAccess" }
     SubsonicSettings:
       type: object
       description: Subsonic password status of the current account. Never contains the password.

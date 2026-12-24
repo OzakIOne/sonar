@@ -92,6 +92,19 @@ describe("auth", () => {
     expect(await readJsonObject(again)).toMatchObject({ code: "already_setup" });
   });
 
+  test("creates a single owner when two setups arrive together", async () => {
+    const setup = (username: string) =>
+      app.handle(
+        jsonRequest("POST", "/api/v1/auth/setup", {
+          body: { username, password: "correct horse" },
+        }),
+      );
+    const responses = await Promise.all([setup("first"), setup("second")]);
+    expect(
+      responses.map((response) => response.status).toSorted((left, right) => left - right),
+    ).toEqual([201, 409]);
+  });
+
   test("rejects a bad password and accepts the right one", async () => {
     await app.handle(
       jsonRequest("POST", "/api/v1/auth/setup", {

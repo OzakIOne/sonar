@@ -69,6 +69,23 @@ export const insertUser = (input: {
       VALUES (${input.id}, ${input.username}, ${input.displayName}, ${input.passwordHash}, ${input.role}, ${input.createdAt})`;
   });
 
+export const insertFirstOwner = (input: {
+  readonly id: string;
+  readonly username: string;
+  readonly displayName: string;
+  readonly passwordHash: string;
+  readonly createdAt: string;
+}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ id: string }>`
+      INSERT INTO users (id, username, display_name, password_hash, role, created_at)
+      SELECT ${input.id}, ${input.username}, ${input.displayName}, ${input.passwordHash}, 'owner', ${input.createdAt}
+      WHERE NOT EXISTS (SELECT 1 FROM users)
+      RETURNING id`;
+    return rows.length === 1;
+  });
+
 export const findUserByUsername = (username: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;

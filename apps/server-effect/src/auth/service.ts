@@ -138,6 +138,9 @@ export const requireSession = Effect.fn("Auth.requireSession")(function* (
   return { user: found.value.user, session: found.value.session, token };
 });
 
+const alreadySetup = () =>
+  httpError({ status: 409, code: "already_setup", detail: "Owner account already exists" });
+
 export const setupAccount = Effect.fn("Auth.setupAccount")(function* (input: {
   readonly username: string;
   readonly password: string;
@@ -147,22 +150,20 @@ export const setupAccount = Effect.fn("Auth.setupAccount")(function* (input: {
 }) {
   const total = yield* users.countUsers;
   if (total > 0) {
-    return yield* Effect.fail(
-      httpError({ status: 409, code: "already_setup", detail: "Owner account already exists" }),
-    );
+    return yield* Effect.fail(alreadySetup());
   }
   yield* validateCredentials(input.username, input.password);
   const passwordHash = yield* hashPassword(input.password);
   const createdAt = nowIso();
   const id = uuidv7();
-  yield* users.insertUser({
+  const created = yield* users.insertFirstOwner({
     id,
     username: input.username,
     displayName: input.displayName ?? input.username,
     passwordHash,
-    role: "owner",
     createdAt,
   });
+  if (!created) return yield* Effect.fail(alreadySetup());
   const session = yield* openSession({ userId: id, userAgent: input.userAgent, ip: input.ip });
   const record = yield* users.findUserById(id);
   if (Option.isNone(record)) {

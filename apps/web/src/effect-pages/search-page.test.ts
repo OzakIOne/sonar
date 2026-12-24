@@ -231,6 +231,18 @@ test("search page: top result, local sections and see-all links", async () => {
   );
 });
 
+test("search page: a local track opens the same action menu as the library", async () => {
+  vi.spyOn(api.library, "search").mockResolvedValue(localResults);
+  vi.spyOn(api.library, "searchRemote").mockResolvedValue(deezerResults);
+
+  await runScene((scene) =>
+    Effect.gen(function* () {
+      yield* scene.click(role("button", { name: "Plus d'actions pour One More Time" }));
+      yield* scene.expect(role("menu")).toBeVisible;
+    }),
+  );
+});
+
 test("search page: only the active tab queries, arrows switch tabs, disabled keeps the rest", async () => {
   vi.spyOn(api.library, "search").mockResolvedValue(localResults);
   const remote = vi

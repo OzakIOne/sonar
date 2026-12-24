@@ -14,9 +14,10 @@ import { formatDuration } from "../lib/format.ts";
 import { playQueue } from "../lib/player.ts";
 import { showToast, type ToastTone } from "../lib/toast.ts";
 import { AlbumTile, albumHref, ArtistTile, artistHref } from "./album-tile.ts";
-import { EmptyState, LoadError, PageHead, SkeletonRows, SvgIcon, ui } from "./page-kit.ts";
+import { EmptyState, LoadError, PageHead, SkeletonRows, ui } from "./page-kit.ts";
 import { type ApiFailure, decodeInto, fetchFailure } from "./queries.ts";
 import { isOwnerOnlyFailure } from "./releases.ts";
+import { TrackList } from "./track-list.ts";
 import { RemoteSearchResponse, SearchProviderName, SearchResponse } from "./schemas.ts";
 import { callStreamripDecoded, DownloadResponseSchema } from "./streamrip-api.ts";
 import { t } from "../lib/locale.ts";
@@ -46,8 +47,6 @@ type AcquireOutcome =
   | { readonly kind: "streamripFailed"; readonly reason: string };
 
 const providers: ReadonlyArray<Provider> = ["deezer", "musicbrainz"];
-
-const playIcon = ["M8 5v14l11-7z"];
 
 const searchKeys = Route.keys<{ local: string; remote: string }>();
 
@@ -259,9 +258,6 @@ const failureOf = <Value>(
 const successOf = <Value>(result: AsyncResult.AsyncResult<Value, ApiFailure>): Value | null =>
   AsyncResult.isSuccess(result) ? result.value : null;
 
-const artistNames = (artists: ReadonlyArray<{ readonly name: string }>): string =>
-  artists.map((artist) => artist.name).join(" · ");
-
 const joinParts = (parts: ReadonlyArray<string | number | null>): string =>
   parts
     .filter((part) => part !== null && String(part).trim().length > 0)
@@ -275,26 +271,6 @@ const SectionHead = (options: { readonly title: string; readonly href: string })
     { class: `section-head ${styles.sectionHead}` },
     h.h2({ class: ui.sectionTitle }, options.title),
     h.a({ class: ui.link, href: options.href }, t("search.seeAll")),
-  );
-
-const LocalTrackRow = (track: LocalTrack) =>
-  h.div(
-    { class: `row ${styles.row}` },
-    h.button(
-      {
-        type: "button",
-        class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
-        "aria-label": t("search.play", { title: track.title }),
-        onClick: () => playTrack(track),
-      },
-      SvgIcon(playIcon),
-    ),
-    h.div(
-      { class: `title ${styles.title}` },
-      h.span(track.title),
-      h.small({ class: ui.muted }, joinParts([artistNames(track.artists), track.albumTitle])),
-    ),
-    h.span({ class: styles.duration }, formatDuration(track.durationMs / 1000)),
   );
 
 const pickTopResult = (results: LocalResults) => {
@@ -373,7 +349,7 @@ const LocalResultsView = (options: { readonly q: string; readonly results: Local
       : h.section(
           { class: styles.section },
           SectionHead({ title: t("search.tracks"), href: libraryRoute.href({ search }) }),
-          h.div({ class: `panel ${ui.card}` }, ...tracks.map(LocalTrackRow)),
+          TrackList({ tracks, label: t("search.tracks"), showAlbum: true }),
         ),
     results.albums.items.length === 0
       ? null

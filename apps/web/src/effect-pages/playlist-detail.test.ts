@@ -179,10 +179,18 @@ test("inline rename updates playlist name via api.playlists.update and emits toa
       yield* scene.click(role("menuitem", { name: "Renommer" }));
 
       const input = role("textbox", { name: "Renommer" });
+      const initialElement = scene.root.querySelector("#playlist-rename-input");
+      expect(initialElement).not.toBeNull();
+      if (initialElement instanceof HTMLElement) initialElement.focus();
+
       yield* scene.type(input, "   ");
+      expect(scene.root.querySelector("#playlist-rename-input")).toBe(initialElement);
+      expect(document.activeElement).toBe(initialElement);
       yield* scene.expect(role("button", { name: "Enregistrer" })).toBeDisabled;
 
       yield* scene.type(input, "  Nuit calme  ");
+      expect(scene.root.querySelector("#playlist-rename-input")).toBe(initialElement);
+      expect(document.activeElement).toBe(initialElement);
       yield* scene.click(role("button", { name: "Enregistrer" }));
       expect(updateSpy).toHaveBeenCalledWith("p1", { name: "Nuit calme" });
       yield* scene.expect(text("Playlist renommée")).toBeVisible;

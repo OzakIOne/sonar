@@ -174,11 +174,23 @@ const DetailState = Schema.Struct({
   orderState: OrderState,
   orderAnnouncement: Schema.String,
   renaming: Schema.Boolean,
-  renameDraft: Schema.String,
   movingToFolder: Schema.Boolean,
-  folderDraft: Schema.String,
   folderChoices: Schema.Array(FolderChoice),
   collectionBusy: Schema.Boolean,
+});
+
+const draftMachine = valueMachine({
+  name: "playlist-detail-drafts",
+  schema: Schema.Struct({ rename: Schema.String, folder: Schema.String }),
+  initial: { rename: "", folder: "" },
+  events: {
+    SetRename: { value: Schema.String },
+    SetFolder: { value: Schema.String },
+  },
+  on: {
+    SetRename: (state, { value }) => ({ ...state, rename: value }),
+    SetFolder: (state, { value }) => ({ ...state, folder: value }),
+  },
 });
 
 const detailMachine = valueMachine({
@@ -193,21 +205,17 @@ const detailMachine = valueMachine({
     orderState: "ready",
     orderAnnouncement: "",
     renaming: false,
-    renameDraft: "",
     movingToFolder: false,
-    folderDraft: "",
     folderChoices: [],
     collectionBusy: false,
   },
   events: {
     ToggleMenu: {},
     CloseMenu: {},
-    StartRename: { draft: Schema.String },
-    UpdateRename: { draft: Schema.String },
+    StartRename: {},
     CancelRename: {},
-    StartMoveToFolder: { draft: Schema.String },
+    StartMoveToFolder: {},
     LoadedFolderChoices: { folders: Schema.Array(FolderChoice) },
-    UpdateFolderDraft: { folderId: Schema.String },
     CancelMoveToFolder: {},
     OpenConfirm: { kind: ConfirmKind },
     CloseConfirm: {},
@@ -227,24 +235,11 @@ const detailMachine = valueMachine({
   on: {
     ToggleMenu: (state) => ({ ...state, menuOpen: !state.menuOpen }),
     CloseMenu: (state) => ({ ...state, menuOpen: false }),
-    StartRename: (state, { draft }) => ({
-      ...state,
-      menuOpen: false,
-      renaming: true,
-      renameDraft: draft,
-    }),
-    UpdateRename: (state, { draft }) => ({ ...state, renameDraft: draft }),
-    CancelRename: (state) => (state.busy ? state : { ...state, renaming: false, renameDraft: "" }),
-    StartMoveToFolder: (state, { draft }) => ({
-      ...state,
-      menuOpen: false,
-      movingToFolder: true,
-      folderDraft: draft,
-    }),
+    StartRename: (state) => ({ ...state, menuOpen: false, renaming: true }),
+    CancelRename: (state) => (state.busy ? state : { ...state, renaming: false }),
+    StartMoveToFolder: (state) => ({ ...state, menuOpen: false, movingToFolder: true }),
     LoadedFolderChoices: (state, { folders }) => ({ ...state, folderChoices: folders }),
-    UpdateFolderDraft: (state, { folderId }) => ({ ...state, folderDraft: folderId }),
-    CancelMoveToFolder: (state) =>
-      state.busy ? state : { ...state, movingToFolder: false, folderDraft: "" },
+    CancelMoveToFolder: (state) => (state.busy ? state : { ...state, movingToFolder: false }),
     OpenConfirm: (state, { kind }) => ({ ...state, menuOpen: false, confirm: kind }),
     CloseConfirm: (state) => (state.busy ? state : { ...state, confirm: null }),
     SetBusy: (state, { busy }) => ({ ...state, busy }),
@@ -255,13 +250,8 @@ const detailMachine = valueMachine({
       removingTrackId: removing ? trackId : null,
     }),
     EndRowAction: (state) => ({ ...state, pendingTrackId: null, removingTrackId: null }),
-    SucceededRename: (state) => ({ ...state, busy: false, renaming: false, renameDraft: "" }),
-    SucceededMoveToFolder: (state) => ({
-      ...state,
-      busy: false,
-      movingToFolder: false,
-      folderDraft: "",
-    }),
+    SucceededRename: (state) => ({ ...state, busy: false, renaming: false }),
+    SucceededMoveToFolder: (state) => ({ ...state, busy: false, movingToFolder: false }),
     SucceededConfirm: (state) => ({ ...state, busy: false, confirm: null }),
     FailedAction: (state) => ({
       ...state,
@@ -373,6 +363,7 @@ export const PlaylistDetailPage = component((props: { readonly playlistId: strin
     const router = yield* Effect.serviceOption(Router);
     const run = yield* FiberSet.makeRuntime();
     const state = yield* useMachine(detailMachine);
+    const drafts = yield* useMachine(draftMachine);
 
     const playlistResult = yield* GetPlaylist.use(() => ({ playlistId: props.playlistId }));
     const itemsResult = yield* ListPlaylistItems.use(() => ({ playlistId: props.playlistId }));
@@ -469,7 +460,8 @@ export const PlaylistDetailPage = component((props: { readonly playlistId: strin
     };
 
     const openFolderPicker = (): void => {
-      state.send.StartMoveToFolder({ draft: currentPlaylist()?.folderId ?? "" });
+      drafts.send.SetFolder({ value: currentPlaylist()?.folderId ?? "" });
+      state.send.StartMoveToFolder();
       void run(
         fetchFailure(() => api.playlistFolders.list({ limit: 200 })).pipe(
           Effect.matchEffect({
@@ -491,7 +483,7 @@ export const PlaylistDetailPage = component((props: { readonly playlistId: strin
 
     const submitRename = (): void => {
       const current = state.value();
-      const name = current.renameDraft.trim();
+      const name = drafts.value().rename.trim();
       const existing = currentPlaylist()?.name.trim() ?? "";
       if (current.busy || name.length === 0) return;
       if (name === existing) {
@@ -521,7 +513,8 @@ export const PlaylistDetailPage = component((props: { readonly playlistId: strin
     const submitMoveToFolder = (): void => {
       const current = state.value();
       if (current.busy) return;
-      const folderId = current.folderDraft === "" ? null : current.folderDraft;
+      const folderDraft = drafts.value().folder;
+      const folderId = folderDraft === "" ? null : folderDraft;
       if ((currentPlaylist()?.folderId ?? null) === folderId) {
         state.send.CancelMoveToFolder();
         return;
@@ -822,7 +815,10 @@ export const PlaylistDetailPage = component((props: { readonly playlistId: strin
         {
           value: "rename",
           label: t("playlist.detail.rename"),
-          onPick: () => state.send.StartRename({ draft: playlist.name }),
+          onPick: () => {
+            drafts.send.SetRename({ value: playlist.name });
+            state.send.StartRename();
+          },
         },
         {
           value: "folder",
@@ -900,9 +896,8 @@ export const PlaylistDetailPage = component((props: { readonly playlistId: strin
           {
             id: folderFieldId,
             class: `select ${ui.select}`,
-            value: () => state.value().folderDraft,
-            onChange: (event) =>
-              state.send.UpdateFolderDraft({ folderId: event.currentTarget.value }),
+            value: () => drafts.value().folder,
+            onChange: (event) => drafts.send.SetFolder({ value: event.currentTarget.value }),
             onKeyDown: (event) => {
               if (event.key === "Escape") state.send.CancelMoveToFolder();
             },
@@ -946,8 +941,11 @@ export const PlaylistDetailPage = component((props: { readonly playlistId: strin
               class: `input ${ui.input}`,
               autocomplete: "off",
               "aria-label": t("playlist.detail.rename"),
-              value: () => state.value().renameDraft,
-              onInput: (event) => state.send.UpdateRename({ draft: event.currentTarget.value }),
+              ref: (el) => {
+                queueMicrotask(() => (el.focus(), el.select()));
+              },
+              value: () => drafts.value().rename,
+              onInput: (event) => drafts.send.SetRename({ value: event.currentTarget.value }),
               onKeyDown: (event) => {
                 if (event.key === "Escape") state.send.CancelRename();
               },
@@ -956,7 +954,7 @@ export const PlaylistDetailPage = component((props: { readonly playlistId: strin
               {
                 type: "submit",
                 class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
-                disabled: () => state.value().busy || state.value().renameDraft.trim().length === 0,
+                disabled: () => state.value().busy || drafts.value().rename.trim().length === 0,
               },
               t("playlist.detail.renameSave"),
             ),

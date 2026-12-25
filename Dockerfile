@@ -1,6 +1,12 @@
 # syntax=docker/dockerfile:1
 
-FROM node:24-bookworm-slim AS deps
+FROM node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS node
+
+FROM mwader/static-ffmpeg:9.1-1@sha256:52d9dd0ea1d6521e6205634f27bb187860b1c5a4bb8f7f1279aded27184ae138 AS ffmpeg
+
+FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
+
+FROM node AS deps
 
 RUN npm install -g pnpm@12.30.1
 
@@ -18,7 +24,9 @@ COPY packages/i18n/package.json packages/i18n/
 COPY packages/web-e2e/package.json packages/web-e2e/
 COPY plugins/streamrip/package.json plugins/streamrip/
 COPY plugins/yt-dlp/package.json plugins/yt-dlp/
-COPY vendor/slayers vendor/slayers
+COPY vendor/slayers/effect-debug/package.json vendor/slayers/effect-debug/
+COPY vendor/slayers/policy/package.json vendor/slayers/policy/
+COPY vendor/slayers/tail-sampling/package.json vendor/slayers/tail-sampling/
 
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
   pnpm config set store-dir /pnpm/store \
@@ -27,34 +35,41 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     --filter "@sonar/plugin-streamrip..." \
     --filter "@sonar/plugin-yt-dlp..."
 
-FROM node:24-bookworm-slim AS runtime
+FROM node AS runtime
 
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
-  && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+  --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+  rm -f /etc/apt/apt.conf.d/docker-clean \
+  && apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates \
+  && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 
-COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
+COPY --from=ffmpeg /ffmpeg /ffprobe /usr/local/bin/
+COPY --from=uv /uv /usr/local/bin/uv
 
 WORKDIR /app
 
-RUN mkdir -p /data && chown node:node /data
+RUN install -d -o node -g node /data
 
-COPY --from=deps /app/package.json /app/pnpm-workspace.yaml ./
-COPY --from=deps /app/node_modules ./node_modules
-COPY --from=deps /app/apps/server-effect/node_modules ./apps/server-effect/node_modules
-COPY --from=deps /app/plugins/streamrip/node_modules ./plugins/streamrip/node_modules
-COPY --from=deps /app/plugins/yt-dlp/node_modules ./plugins/yt-dlp/node_modules
+COPY --from=deps /app ./
 
 COPY --chmod=u=rwX,go=rX packages/contract packages/contract
 COPY --chmod=u=rwX,go=rX apps/server-effect apps/server-effect
 COPY --chmod=u=rwX,go=rX docs/spec/contract docs/spec/contract
 COPY --chmod=u=rwX,go=rX plugins plugins
 COPY --chmod=u=rwX,go=rX vendor/slayers vendor/slayers
-COPY --from=deps /app/vendor/slayers/effect-debug/node_modules ./vendor/slayers/effect-debug/node_modules
-COPY --from=deps /app/vendor/slayers/policy/node_modules ./vendor/slayers/policy/node_modules
-COPY --from=deps /app/vendor/slayers/tail-sampling/node_modules ./vendor/slayers/tail-sampling/node_modules
+
+ARG SONAR_VERSION=1.0.0
+ARG SONAR_COMMIT=dev
+
+LABEL org.opencontainers.image.title="sonar-server" \
+      org.opencontainers.image.source="https://github.com/OzakIOne/sonar" \
+      org.opencontainers.image.version="${SONAR_VERSION}" \
+      org.opencontainers.image.revision="${SONAR_COMMIT}"
 
 ENV NODE_ENV=production \
+    SONAR_VERSION=${SONAR_VERSION} \
+    SONAR_COMMIT=${SONAR_COMMIT} \
     SONAR_HOST=0.0.0.0 \
     SONAR_PORT=8080 \
     SONAR_DATA_DIR=/data \
@@ -69,6 +84,6 @@ VOLUME ["/data"]
 STOPSIGNAL SIGTERM
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s \
-  CMD node -e "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD ["node", "-e", "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
 
 CMD ["node", "apps/server-effect/src/main.ts"]

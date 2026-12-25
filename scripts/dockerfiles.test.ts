@@ -9,8 +9,6 @@ const dockerfiles = ["Dockerfile", "apps/web/Dockerfile"];
 interface WorkspaceManifest {
   readonly name: string;
   readonly workspaceDependencies: ReadonlyArray<string>;
-  readonly runtimeWorkspaceDependencies: ReadonlyArray<string>;
-  readonly hasRuntimeDependencies: boolean;
 }
 
 const workspaceProtocol = /^workspace:/u;
@@ -29,18 +27,9 @@ const parseManifest = (text: string): WorkspaceManifest => {
     "devDependencies",
     "peerDependencies",
   ]);
-  const runtimeWorkspaceDependencies = workspaceDependenciesOf([
-    "dependencies",
-    "peerDependencies",
-  ]);
-  const hasRuntimeDependencies = ["dependencies", "peerDependencies"].some(
-    (field) => Object.keys(fields.get(field) ?? {}).length > 0,
-  );
   return {
     name: String(name),
     workspaceDependencies,
-    runtimeWorkspaceDependencies,
-    hasRuntimeDependencies,
   };
 };
 
@@ -62,24 +51,19 @@ const workspace = new Map(
       {
         dir,
         workspaceDependencies: manifest.workspaceDependencies,
-        runtimeWorkspaceDependencies: manifest.runtimeWorkspaceDependencies,
-        hasRuntimeDependencies: manifest.hasRuntimeDependencies,
       },
     ];
   }),
 );
 
-const closureOf = (
-  roots: ReadonlyArray<string>,
-  edges: "workspaceDependencies" | "runtimeWorkspaceDependencies" = "workspaceDependencies",
-): ReadonlySet<string> => {
+const closureOf = (roots: ReadonlyArray<string>): ReadonlySet<string> => {
   const seen = new Set<string>();
   const pending = [...roots];
   for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
     const member = workspace.get(name);
     if (member === undefined || seen.has(name)) continue;
     seen.add(name);
-    pending.push(...member[edges]);
+    pending.push(...member.workspaceDependencies);
   }
   return seen;
 };
@@ -109,27 +93,52 @@ describe("Dockerfiles copy every workspace package their install needs", () => {
   });
 });
 
-const installFilters = (dockerfile: string): ReadonlyArray<string> =>
-  [...read(dockerfile).matchAll(/--filter "([^"]+)\.\.\."/gu)].map((match) => match[1] ?? "");
-
-describe("Runtime images copy the installed node_modules of every package that has dependencies", () => {
+describe("Runtime images take the whole installed tree from the deps stage", () => {
   const runtimeDockerfiles = dockerfiles.filter((dockerfile) =>
-    read(dockerfile).includes("COPY --from=deps /app/node_modules"),
+    read(dockerfile).includes("FROM node AS deps"),
   );
 
   test.each(runtimeDockerfiles)("%s", (dockerfile) => {
-    const text = read(dockerfile);
-    const missing = [...closureOf(installFilters(dockerfile), "runtimeWorkspaceDependencies")]
-      .flatMap((name) => {
-        const member = workspace.get(name);
-        return member === undefined || !member.hasRuntimeDependencies ? [] : [member.dir];
-      })
-      .filter((dir) => !text.includes(`COPY --from=deps /app/${dir}/node_modules `))
-      .map(
-        (dir) => `${dockerfile}: COPY --from=deps /app/${dir}/node_modules ./${dir}/node_modules`,
-      );
-    expect(runtimeDockerfiles.length).toBeGreaterThan(0);
-    expect(missing).toEqual([]);
+    expect(read(dockerfile)).toMatch(/^COPY --from=deps \/app \.\/$/mu);
+  });
+
+  test("the server image is one of them", () => {
+    expect(runtimeDockerfiles).toContain("Dockerfile");
+  });
+});
+
+const stageNames = (text: string): ReadonlySet<string> =>
+  new Set([...text.matchAll(/^FROM \S+ AS (\S+)$/gmu)].map((match) => match[1] ?? ""));
+
+const externalImages = (text: string): ReadonlyArray<string> => {
+  const stages = stageNames(text);
+  return [
+    ...[...text.matchAll(/^FROM (\S+)/gmu)].map((match) => match[1] ?? ""),
+    ...[...text.matchAll(/^COPY --from=(\S+)/gmu)].map((match) => match[1] ?? ""),
+  ].filter((image) => !stages.has(image));
+};
+
+const composeFiles = ["compose.yaml", "compose.tailscale.yaml"];
+
+const composeRegistryImages = (text: string): ReadonlyArray<string> =>
+  text
+    .split(/^ {2}(?=\S)/mu)
+    .filter((service) => !/^ {4}build:/mu.test(service))
+    .flatMap((service) =>
+      [...service.matchAll(/^ {4}image: (\S+)$/gmu)].map((match) => match[1] ?? ""),
+    );
+
+describe("Every third-party image is pinned by digest", () => {
+  test.each(dockerfiles)("%s", (dockerfile) => {
+    const images = externalImages(read(dockerfile));
+    expect(images.length).toBeGreaterThan(0);
+    expect(images.filter((image) => !/@sha256:[0-9a-f]{64}$/u.test(image))).toEqual([]);
+  });
+
+  test.each(composeFiles)("%s", (composeFile) => {
+    const images = composeRegistryImages(read(composeFile));
+    expect(images.length).toBeGreaterThan(0);
+    expect(images.filter((image) => !/@sha256:[0-9a-f]{64}$/u.test(image))).toEqual([]);
   });
 });
 

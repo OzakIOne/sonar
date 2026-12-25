@@ -1,10 +1,19 @@
 services:
   server:
-    build: .
+    build:
+      context: .
+      args:
+        SONAR_VERSION: ${SONAR_VERSION:-1.0.0}
+        SONAR_COMMIT: ${SONAR_COMMIT:-dev}
     image: sonar-server:${SONAR_VERSION:-1.0.0}
     init: true
     stop_grace_period: 15s
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
     environment:
@@ -44,18 +53,9 @@ services:
       # Disques de musique en lecture seule, à ajouter dans Réglages → Bibliothèque :
       # - /mnt/f/Musique:/music/f:ro
       # - /mnt/g/Musique:/music/g:ro
-    healthcheck:
-      test:
-        - CMD
-        - node
-        - -e
-        - fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
-      interval: 30s
-      timeout: 5s
-      start_period: 15s
 
   otlp:
-    image: grafana/otel-lgtm:0.41.2
+    image: grafana/otel-lgtm:0.41.2@sha256:79dbbe04d810bfe93fd0310610a1643ba4ed420e7432143a810e71e9cba2541e
     profiles:
       - observability
     restart: unless-stopped
@@ -75,18 +75,25 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
 
   caddy:
-    image: caddy:2-alpine
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
+    user: "65534:65534"
     read_only: true
     tmpfs:
       - /tmp
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
     environment:
+      XDG_CONFIG_HOME: /tmp/caddy-config
+      XDG_DATA_HOME: /tmp/caddy-data
       SONAR_NETWORK_GATEWAY: ${SONAR_NETWORK_GATEWAY:-172.31.240.1}
       SONAR_MAX_BODY_BYTES: ${SONAR_MAX_BODY_BYTES:-1048576}
     networks:

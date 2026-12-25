@@ -163,5 +163,34 @@ describe("library search", () => {
     const malformed = await search("q=bpm%3Anotanumber");
     expect(namesOf(malformed["tracks"], "title")).toEqual([]);
     expect(malformed["topResult"]).toBeNull();
+
+    const untagged = await search("q=is%3Auntagged");
+    expect(namesOf(untagged["tracks"], "title")).toEqual(["Cuff It"]);
+
+    await Effect.runPromise(
+      Effect.provide(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const user = (yield* sql<{ id: string }>`SELECT id FROM users LIMIT 1`)[0];
+          const userId = user?.id ?? "";
+          yield* sql`UPDATE tracks SET release_date = '2001-03-12' WHERE id = ${id("100")}`;
+          yield* sql`INSERT INTO track_favorites (user_id, track_id, created_at) VALUES (${userId}, ${id("100")}, ${at})`;
+          yield* sql`INSERT INTO track_ratings (user_id, track_id, rating, updated_at) VALUES (${userId}, ${id("100")}, 5, ${at})`;
+        }),
+        databaseLayer({ filename: app.filename }),
+      ),
+    );
+
+    const fav = await search("q=is%3Afavorite");
+    expect(namesOf(fav["tracks"], "title")).toEqual(["One More Time"]);
+
+    const rated = await search("q=rating%3A%3E%3D4");
+    expect(namesOf(rated["tracks"], "title")).toEqual(["One More Time"]);
+
+    const ratedDirect = await search("q=rating%3E%3D4");
+    expect(namesOf(ratedDirect["tracks"], "title")).toEqual(["One More Time"]);
+
+    const byYear = await search("q=year%3A2001");
+    expect(namesOf(byYear["tracks"], "title")).toEqual(["One More Time"]);
   });
 });

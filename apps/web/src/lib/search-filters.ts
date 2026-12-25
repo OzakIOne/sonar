@@ -19,12 +19,25 @@ const FILTER_FIELDS = new Set([
   "rating",
   "playcount",
   "is",
+  "special",
   "isrc",
   "mbid",
   "sort",
 ]);
 
+const COMPARATOR_FIELDS = new Set([
+  "energie",
+  "bpm",
+  "released",
+  "added",
+  "played",
+  "year",
+  "rating",
+  "playcount",
+]);
+
 const BOOLEAN_OPERATORS = new Set(["AND", "OR", "NOT"]);
+const DIRECT_COMPARISON = /^([A-Za-z]+)(>=|<=|>|<|=)(.+)$/u;
 
 export interface ParsedSearchFilter {
   readonly raw: string;
@@ -79,12 +92,20 @@ const normalizeFilterToken = (token: string): string | null => {
     if (tagValue.length === 0) return null;
     return `${negated ? "-" : ""}tag:${tagValue}`;
   }
+  const direct = DIRECT_COMPARISON.exec(body);
+  if (direct !== null) {
+    const field = (direct[1] ?? "").toLowerCase();
+    const op = direct[2] ?? "=";
+    const value = direct[3] ?? "";
+    if (!COMPARATOR_FIELDS.has(field) || value.length === 0) return null;
+    return `${negated ? "-" : ""}${field}${op}${value}`;
+  }
   const colon = body.indexOf(":");
   if (colon <= 0) return null;
   const field = body.slice(0, colon).toLowerCase();
   const rest = body.slice(colon + 1);
   if (!FILTER_FIELDS.has(field) || rest.length === 0) return null;
-  const canonicalField = field === "year" ? "released" : field;
+  const canonicalField = field === "year" ? "released" : field === "special" ? "is" : field;
   if (canonicalField === "sort" && negated) return null;
   return `${negated ? "-" : ""}${canonicalField}:${rest}`;
 };

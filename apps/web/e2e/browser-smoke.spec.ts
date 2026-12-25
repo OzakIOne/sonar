@@ -117,34 +117,3 @@ test("confirmer une composition IME Chromium ne valide pas la recherche récente
   await search.press("Enter");
   await expect(terms).toHaveText(["夜空"]);
 });
-
-test.describe("géométrie CSS mobile", () => {
-  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-
-  test("onglets sans débordement horizontal, cible tactile >= 40 px et feuille plein écran", async ({
-    page,
-  }) => {
-    await page.goto("/login");
-    await signIn(page);
-    await expect(page.locator(".tabs")).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-
-    await page.locator(".tabs").getByRole("link", { name: "Bibliothèque" }).click();
-    await expect(page.getByRole("heading", { name: "Morceaux" })).toBeVisible();
-    await page.getByRole("button", { name: /Lire / }).first().click();
-
-    const mini = page.locator(".player-mini");
-    await expect(mini).toBeVisible();
-    const play = mini.getByRole("button", { name: "Pause" });
-    const box = await play.boundingBox();
-    expect(box?.width ?? 0).toBeGreaterThanOrEqual(40);
-    expect(box?.height ?? 0).toBeGreaterThanOrEqual(40);
-
-    await mini.locator(".player-mini-open").click();
-    const sheet = page.locator(".player-sheet");
-    await expect(sheet).toBeVisible();
-    const sheetBox = await sheet.boundingBox();
-    const viewport = page.viewportSize();
-    expect(sheetBox?.width ?? 0).toBeGreaterThan((viewport?.width ?? 0) * 0.9);
-  });
-});

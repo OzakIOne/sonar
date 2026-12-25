@@ -112,7 +112,11 @@ test("mise en page mobile : la file et le lecteur plein écran restent compacts"
   await signIn(page);
   await page.goto("/library");
   await page.getByRole("button", { name: /Lire / }).first().click();
-  await page.getByRole("button", { name: "Pause" }).first().click();
+  const pause = page.getByRole("button", { name: "Pause" }).first();
+  const pauseBox = await pause.boundingBox();
+  expect(pauseBox?.width ?? 0).toBeGreaterThanOrEqual(40);
+  expect(pauseBox?.height ?? 0).toBeGreaterThanOrEqual(40);
+  await pause.click();
 
   await page.goto("/queue");
   const current = page.locator(".queue-row--current");
@@ -123,6 +127,7 @@ test("mise en page mobile : la file et le lecteur plein écran restent compacts"
   expect(removeBox?.y ?? 0).toBeLessThan((currentBox?.y ?? 0) + 30);
 
   await page.locator(".player-mini-open").click();
+  const sheet = page.locator(".player-sheet");
   const cover = page.locator(".player-sheet .cover");
   await cover.waitFor();
   const coverBox = await cover.boundingBox();
@@ -130,6 +135,10 @@ test("mise en page mobile : la file et le lecteur plein écran restent compacts"
     2,
   );
   expect(coverBox?.width ?? 0).toBeGreaterThan(280);
+  await expect(sheet).toBeVisible();
+  const sheetBox = await sheet.boundingBox();
+  const viewport = page.viewportSize();
+  expect(sheetBox?.width ?? 0).toBeGreaterThan((viewport?.width ?? 0) * 0.9);
 });
 
 const swipe = async (options: {

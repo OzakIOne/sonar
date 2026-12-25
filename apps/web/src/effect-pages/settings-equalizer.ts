@@ -337,8 +337,7 @@ export const SettingsEqualizer = component(() =>
         h.span({ class: "title" }, t("settings.equalizer.hint")),
         ToggleSwitch({
           checked: () => state().enabled,
-          label: () =>
-            state().enabled ? t("settings.equalizer.disable") : t("settings.equalizer.enable"),
+          name: t("settings.equalizer.title"),
           describedBy: "equalizer-title",
           onChange: (next) => setEqualizerEnabled(next),
         }),

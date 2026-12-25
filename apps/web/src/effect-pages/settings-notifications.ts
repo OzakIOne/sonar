@@ -66,10 +66,7 @@ export const SettingsNotifications = component(() =>
         ),
         ToggleSwitch({
           checked: () => current().enabled,
-          label: () =>
-            current().enabled
-              ? t("settings.notifications.disable")
-              : t("settings.notifications.enable"),
+          name: t("settings.notifications.title"),
           describedBy: "track-notifications-title",
           disabled: () => unavailable() || toggle.running(),
           onChange: (next) => toggle.run(next),

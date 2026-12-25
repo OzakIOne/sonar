@@ -21,8 +21,7 @@ export const SettingsVolumeBoost = component(() =>
         h.span({ class: "title" }, t("settings.volumeBoost.hint")),
         ToggleSwitch({
           checked: enabled,
-          label: () =>
-            enabled() ? t("settings.volumeBoost.disable") : t("settings.volumeBoost.enable"),
+          name: t("settings.volumeBoost.title"),
           describedBy: "volume-boost-title",
           onChange: (next) => setVolumeBoost(next),
         }),

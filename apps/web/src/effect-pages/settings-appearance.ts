@@ -199,10 +199,7 @@ export const SettingsAppearance = component(() =>
                 ),
                 ToggleSwitch({
                   checked: () => entry.enabled,
-                  label: () =>
-                    entry.enabled
-                      ? t("settings.appearance.uiPluginDisable")
-                      : t("settings.appearance.uiPluginEnable"),
+                  name: entry.pluginName,
                   onChange: (next) => setPluginUiEnabled(entry.pluginId, next),
                 }),
               );

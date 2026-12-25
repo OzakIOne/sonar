@@ -28,30 +28,32 @@ afterEach(async () => {
 test("les notifications s'activent, survivent au rechargement et notifient les changements de piste", async () => {
   const notifications = makeFakeNotifications({ initial: "default", onRequest: "granted" });
   const app = await mountSonarApp(backend, { url: "/login", notifications });
-  const enableSwitch = Locator.inside(
+  const notificationsSwitch = Locator.inside(
     notificationsPanel,
-    HtmlLocator.role("switch", { name: "Activer" }),
-  );
-  const disableSwitch = Locator.inside(
-    notificationsPanel,
-    HtmlLocator.role("switch", { name: "Désactiver" }),
+    HtmlLocator.role("switch", { name: "Notifications de changement de piste" }),
   );
   try {
     await app.signIn();
     await app.goto("/settings");
     await app.waitFor(() =>
-      Effect.runPromise(app.play().expect(enableSwitch).toHaveAttribute("aria-checked", "false")),
+      Effect.runPromise(
+        app.play().expect(notificationsSwitch).toHaveAttribute("aria-checked", "false"),
+      ),
     );
     expect(notifications.requests).toBe(0);
 
-    await Effect.runPromise(app.play().click(enableSwitch));
+    await Effect.runPromise(app.play().click(notificationsSwitch));
     await app.waitFor(() =>
-      Effect.runPromise(app.play().expect(disableSwitch).toHaveAttribute("aria-checked", "true")),
+      Effect.runPromise(
+        app.play().expect(notificationsSwitch).toHaveAttribute("aria-checked", "true"),
+      ),
     );
 
     await app.reload();
     await app.waitFor(() =>
-      Effect.runPromise(app.play().expect(disableSwitch).toHaveAttribute("aria-checked", "true")),
+      Effect.runPromise(
+        app.play().expect(notificationsSwitch).toHaveAttribute("aria-checked", "true"),
+      ),
     );
 
     await app.goto("/library");
@@ -89,14 +91,22 @@ test("les notifications s'activent, survivent au rechargement et notifient les c
     ).toBe(true);
 
     await app.goto("/settings");
-    await app.waitFor(() => Effect.runPromise(app.play().expect(disableSwitch).toExist()));
-    await Effect.runPromise(app.play().click(disableSwitch));
     await app.waitFor(() =>
-      Effect.runPromise(app.play().expect(enableSwitch).toHaveAttribute("aria-checked", "false")),
+      Effect.runPromise(
+        app.play().expect(notificationsSwitch).toHaveAttribute("aria-checked", "true"),
+      ),
+    );
+    await Effect.runPromise(app.play().click(notificationsSwitch));
+    await app.waitFor(() =>
+      Effect.runPromise(
+        app.play().expect(notificationsSwitch).toHaveAttribute("aria-checked", "false"),
+      ),
     );
     await app.reload();
     await app.waitFor(() =>
-      Effect.runPromise(app.play().expect(enableSwitch).toHaveAttribute("aria-checked", "false")),
+      Effect.runPromise(
+        app.play().expect(notificationsSwitch).toHaveAttribute("aria-checked", "false"),
+      ),
     );
   } finally {
     await app.dispose();
@@ -112,7 +122,7 @@ test("un refus navigateur garde les notifications désactivées", async () => {
     await app.waitFor(() => Effect.runPromise(app.play().expect(notificationsPanel).toExist()));
     const toggle = Locator.inside(
       notificationsPanel,
-      HtmlLocator.role("switch", { name: "Activer" }),
+      HtmlLocator.role("switch", { name: "Notifications de changement de piste" }),
     );
     await Effect.runPromise(app.play().click(toggle));
     await app.waitFor(() =>

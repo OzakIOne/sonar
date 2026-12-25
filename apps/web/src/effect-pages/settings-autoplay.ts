@@ -21,7 +21,7 @@ export const SettingsAutoplay = component(() =>
         h.span({ class: "title" }, t("settings.autoplay.hint")),
         ToggleSwitch({
           checked: enabled,
-          label: () => (enabled() ? t("settings.autoplay.disable") : t("settings.autoplay.enable")),
+          name: t("settings.autoplay.title"),
           describedBy: "autoplay-title",
           onChange: (next) => setAutoplay(next),
         }),

@@ -182,10 +182,7 @@ export const SettingsShortcuts = component(() =>
                 }),
                 ToggleSwitch({
                   checked: () => chord() !== null,
-                  label: () =>
-                    chord() !== null
-                      ? t("settings.shortcuts.disableAction", { action: label })
-                      : t("settings.shortcuts.enableAction", { action: label }),
+                  name: label,
                   onChange: (enabled) => {
                     if (enabled) {
                       restoreDefault(action);

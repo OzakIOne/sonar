@@ -21,8 +21,7 @@ export const SettingsNormalization = component(() =>
         h.span({ class: "title" }, t("settings.normalization.hint")),
         ToggleSwitch({
           checked: enabled,
-          label: () =>
-            enabled() ? t("settings.normalization.disable") : t("settings.normalization.enable"),
+          name: t("settings.normalization.title"),
           describedBy: "normalization-title",
           onChange: (next) => setNormalization(next),
         }),

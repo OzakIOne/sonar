@@ -24,6 +24,19 @@ const eqPanel = HtmlLocator.role("region", { name: "Égaliseur" });
 const normPanel = HtmlLocator.role("region", { name: "Normalisation du volume (EBU R128)" });
 const transitionsPanel = HtmlLocator.role("region", { name: "Transitions entre pistes" });
 const boostPanel = HtmlLocator.role("region", { name: "Amplification du volume" });
+const eqSwitch = Locator.inside(eqPanel, HtmlLocator.role("switch", { name: "Égaliseur" }));
+const normSwitch = Locator.inside(
+  normPanel,
+  HtmlLocator.role("switch", { name: "Normalisation du volume (EBU R128)" }),
+);
+const gaplessSwitch = Locator.inside(
+  transitionsPanel,
+  HtmlLocator.role("switch", { name: "Enchaînement sans coupure (gapless)" }),
+);
+const boostSwitch = Locator.inside(
+  boostPanel,
+  HtmlLocator.role("switch", { name: "Amplification du volume" }),
+);
 const volumeSlider = Locator.inside(Locator.className("player"), HtmlLocator.label("Volume"));
 
 test("les réglages audio survivent à un rechargement réel et mettent à jour le lecteur", async () => {
@@ -40,38 +53,22 @@ test("les réglages audio survivent à un rechargement réel et mettent à jour 
 
     await app.goto("/settings");
     await app.waitFor(() =>
-      Effect.runPromise(
-        app
-          .play()
-          .expect(Locator.inside(eqPanel, HtmlLocator.role("switch", { name: "Activer" })))
-          .toHaveAttribute("aria-checked", "false"),
-      ),
+      Effect.runPromise(app.play().expect(eqSwitch).toHaveAttribute("aria-checked", "false")),
     );
 
     const band32 = Locator.inside(eqPanel, HtmlLocator.label("Bande 32 Hz"));
     const preset = Locator.inside(eqPanel, HtmlLocator.label("Préréglage"));
     await Effect.runPromise(
       Effect.gen(function* () {
-        yield* app
-          .play()
-          .click(Locator.inside(eqPanel, HtmlLocator.role("switch", { name: "Activer" })));
+        yield* app.play().click(eqSwitch);
         yield* app.play().change(preset, "bass");
         yield* app.play().type(band32, "8");
         yield* app.play().expect(band32).toHaveAttribute("aria-valuetext", "32 Hz : +8 dB");
 
-        yield* app
-          .play()
-          .click(Locator.inside(normPanel, HtmlLocator.role("switch", { name: "Activer" })));
-        yield* app
-          .play()
-          .expect(Locator.inside(normPanel, HtmlLocator.role("switch", { name: "Désactiver" })))
-          .toHaveAttribute("aria-checked", "true");
+        yield* app.play().click(normSwitch);
+        yield* app.play().expect(normSwitch).toHaveAttribute("aria-checked", "true");
 
-        yield* app
-          .play()
-          .click(
-            Locator.inside(transitionsPanel, HtmlLocator.role("switch", { name: "Désactiver" })),
-          );
+        yield* app.play().click(gaplessSwitch);
         const crossfade = Locator.inside(
           transitionsPanel,
           HtmlLocator.label("Fondu enchaîné (crossfade)"),
@@ -79,9 +76,7 @@ test("les réglages audio survivent à un rechargement réel et mettent à jour 
         yield* app.play().type(crossfade, "5");
         yield* app.play().expect(crossfade).toHaveAttribute("aria-valuetext", "5 s");
 
-        yield* app
-          .play()
-          .click(Locator.inside(boostPanel, HtmlLocator.role("switch", { name: "Activer" })));
+        yield* app.play().click(boostSwitch);
         yield* app.play().expect(volumeSlider).toHaveAttribute("max", "2");
         yield* app.play().type(volumeSlider, "1.5");
         yield* app.play().expect(volumeSlider).toHaveAttribute("aria-valuetext", "Volume 150 %");
@@ -90,12 +85,7 @@ test("les réglages audio survivent à un rechargement réel et mettent à jour 
 
     await app.reload();
     await app.waitFor(() =>
-      Effect.runPromise(
-        app
-          .play()
-          .expect(Locator.inside(eqPanel, HtmlLocator.role("switch", { name: "Désactiver" })))
-          .toHaveAttribute("aria-checked", "true"),
-      ),
+      Effect.runPromise(app.play().expect(eqSwitch).toHaveAttribute("aria-checked", "true")),
     );
 
     const crossfade = Locator.inside(
@@ -106,25 +96,14 @@ test("les réglages audio survivent à un rechargement réel et mettent à jour 
       Effect.gen(function* () {
         yield* app.play().expect(band32).toHaveAttribute("aria-valuetext", "32 Hz : +8 dB");
         yield* app.play().expect(preset).toHaveValue("custom");
-        yield* app
-          .play()
-          .expect(Locator.inside(normPanel, HtmlLocator.role("switch", { name: "Désactiver" })))
-          .toHaveAttribute("aria-checked", "true");
-        yield* app
-          .play()
-          .expect(Locator.inside(transitionsPanel, HtmlLocator.role("switch", { name: "Activer" })))
-          .toHaveAttribute("aria-checked", "false");
+        yield* app.play().expect(normSwitch).toHaveAttribute("aria-checked", "true");
+        yield* app.play().expect(gaplessSwitch).toHaveAttribute("aria-checked", "false");
         yield* app.play().expect(crossfade).toHaveAttribute("aria-valuetext", "5 s");
-        yield* app
-          .play()
-          .expect(Locator.inside(boostPanel, HtmlLocator.role("switch", { name: "Désactiver" })))
-          .toHaveAttribute("aria-checked", "true");
+        yield* app.play().expect(boostSwitch).toHaveAttribute("aria-checked", "true");
         yield* app.play().expect(volumeSlider).toHaveAttribute("max", "2");
         yield* app.play().expect(volumeSlider).toHaveAttribute("aria-valuetext", "Volume 150 %");
 
-        yield* app
-          .play()
-          .click(Locator.inside(boostPanel, HtmlLocator.role("switch", { name: "Désactiver" })));
+        yield* app.play().click(boostSwitch);
         yield* app.play().expect(volumeSlider).toHaveAttribute("max", "1");
         yield* app.play().expect(volumeSlider).toHaveAttribute("aria-valuetext", "Volume 100 %");
       }),
@@ -141,17 +120,12 @@ test("un refus de quota localStorage laisse les réglages fonctionnels sans erre
   try {
     await app.signIn();
     await app.goto("/settings");
-    const enableNorm = Locator.inside(normPanel, HtmlLocator.role("switch", { name: "Activer" }));
-    const disableNorm = Locator.inside(
-      normPanel,
-      HtmlLocator.role("switch", { name: "Désactiver" }),
-    );
     await app.waitFor(() =>
-      Effect.runPromise(app.play().expect(enableNorm).toHaveAttribute("aria-checked", "false")),
+      Effect.runPromise(app.play().expect(normSwitch).toHaveAttribute("aria-checked", "false")),
     );
-    await Effect.runPromise(app.play().click(enableNorm));
+    await Effect.runPromise(app.play().click(normSwitch));
     await app.waitFor(() =>
-      Effect.runPromise(app.play().expect(disableNorm).toHaveAttribute("aria-checked", "true")),
+      Effect.runPromise(app.play().expect(normSwitch).toHaveAttribute("aria-checked", "true")),
     );
   } finally {
     await app.dispose();

@@ -634,10 +634,7 @@ export const SettingsPage = component(() =>
                               ),
                               ToggleSwitch({
                                 checked: () => current.enabled === true,
-                                label: () =>
-                                  current.enabled === true
-                                    ? t("settings.scrobbling.disable")
-                                    : t("settings.scrobbling.enable"),
+                                name: t("settings.scrobbling.toggle"),
                                 disabled: savingScrobbling,
                                 onChange: (next) =>
                                   scrobbling.send.ToggleEnabled({ nextEnabled: next }),

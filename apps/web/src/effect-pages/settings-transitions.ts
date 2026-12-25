@@ -44,10 +44,7 @@ export const SettingsTransitions = component(() =>
         ),
         ToggleSwitch({
           checked: () => current().gapless,
-          label: () =>
-            current().gapless
-              ? t("settings.transitions.disable")
-              : t("settings.transitions.enable"),
+          name: t("settings.transitions.gaplessTitle"),
           describedBy: "transitions-title",
           onChange: (next) => setGapless(next),
         }),

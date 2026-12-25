@@ -521,7 +521,7 @@ export const LoadMoreButton = (options: {
 
 export const ToggleSwitch = (options: {
   readonly checked: () => boolean;
-  readonly label: () => string;
+  readonly name: string;
   readonly describedBy?: string | undefined;
   readonly disabled?: (() => boolean) | undefined;
   readonly onChange: (checked: boolean) => void;
@@ -533,7 +533,7 @@ export const ToggleSwitch = (options: {
       class: `ui-switch ${ui.switch}`,
       ...(options.disabled === undefined ? {} : { disabled: options.disabled }),
       "aria-checked": () => (options.checked() ? "true" : "false"),
-      "aria-label": options.label,
+      "aria-label": options.name,
       "aria-describedby": options.describedBy,
       onClick: () => options.onChange(!options.checked()),
     },

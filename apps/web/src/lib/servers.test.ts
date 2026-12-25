@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   LOCAL_SERVER_ID,
+  absoluteApiBaseUrl,
   activeApiBaseUrl,
   activeCredentials,
   activeRemoteServer,
@@ -49,6 +50,18 @@ describe("multi-server registry (servers.ts)", () => {
     expect(normalizeServerUrl("ftp://example.com")).toBeNull();
     expect(normalizeServerUrl("https://user:pass@example.com")).toBeNull();
     expect(normalizeServerUrl("not a url")).toBeNull();
+  });
+
+  test("resolves the API base URL to an absolute address against the page", () => {
+    const pageOrigin = "http://localhost:3000";
+    expect(absoluteApiBaseUrl({ baseUrl: "", pageOrigin })).toBe("http://localhost:3000");
+    expect(absoluteApiBaseUrl({ baseUrl: "/sonar-api", pageOrigin })).toBe(
+      "http://localhost:3000/sonar-api",
+    );
+    expect(absoluteApiBaseUrl({ baseUrl: "https://nas.example.net/music/", pageOrigin })).toBe(
+      "https://nas.example.net/music",
+    );
+    expect(absoluteApiBaseUrl({ baseUrl: "/sonar-api", pageOrigin: "" })).toBe("/sonar-api");
   });
 
   test("adds, activates, renames, isolates cache prefix, and removes remote servers", () => {

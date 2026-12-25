@@ -70,6 +70,7 @@ test("settings-subsonic: unconfigured account generates password and copies it",
 
         yield* scene.expect(text(t("settings.subsonic.title"))).toBeVisible;
         yield* scene.expect(text("owner")).toBeVisible;
+        yield* scene.expect(text(`${globalThis.location.origin}/sonar-api`)).toBeVisible;
         yield* scene.expect(role("status")).toHaveText(t("settings.subsonic.notConfigured"));
         yield* scene.expect(role("button", { name: t("settings.subsonic.revoke") })).toBeAbsent;
 

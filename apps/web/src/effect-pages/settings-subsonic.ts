@@ -6,7 +6,8 @@ import { Query } from "sigil/query";
 import { Show, component } from "sigil/render";
 import { computed } from "sigil/signal";
 import { css } from "../design.ts";
-import { api } from "../lib/client.ts";
+import { api, apiBaseUrl } from "../lib/client.ts";
+import { absoluteApiBaseUrl } from "../lib/servers.ts";
 import { showToast } from "../lib/toast.ts";
 import { ConfirmDialog } from "./confirm-dialog.ts";
 import { LoadError, SkeletonRows, ui } from "./page-kit.ts";
@@ -198,7 +199,10 @@ export const SettingsSubsonic = component(() =>
     const machine = yield* useMachine(subsonicMachine);
     const copy = yield* useMachine(copyPasswordMachine);
 
-    const origin = globalThis.location?.origin ?? "";
+    const serverAddress = absoluteApiBaseUrl({
+      baseUrl: apiBaseUrl,
+      pageOrigin: globalThis.location?.origin ?? "",
+    });
     const busy = computed(() => machine.matches("Generating") || machine.matches("Revoking"));
     const password = computed(() => {
       const state = machine.state();
@@ -261,7 +265,7 @@ export const SettingsSubsonic = component(() =>
             h.dl(
               { class: `settings-subsonic-details ${styles.details}` },
               h.dt({ class: styles.dt }, t("settings.subsonic.server")),
-              h.dd({ class: `mono ${styles.dd} ${styles.mono}` }, origin),
+              h.dd({ class: `mono ${styles.dd} ${styles.mono}` }, serverAddress),
               h.dt({ class: styles.dt }, t("settings.subsonic.username")),
               h.dd({ class: `mono ${styles.dd} ${styles.mono}` }, current.username),
               h.dt({ class: styles.dt }, t("settings.subsonic.password")),

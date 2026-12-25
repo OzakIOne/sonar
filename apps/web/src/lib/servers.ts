@@ -63,6 +63,12 @@ export const activeApiBaseUrl = (defaultBaseUrl: string): string => {
   return remote === null ? defaultBaseUrl : remote.url;
 };
 
+export const absoluteApiBaseUrl = (input: { baseUrl: string; pageOrigin: string }): string => {
+  if (!URL.canParse(input.baseUrl, input.pageOrigin)) return input.baseUrl;
+  const resolved = new URL(input.baseUrl, input.pageOrigin);
+  return `${resolved.origin}${resolved.pathname.replace(/\/+$/u, "")}`;
+};
+
 export const activeCredentials = (): RequestCredentials =>
   isRemoteServer() ? "include" : "same-origin";
 

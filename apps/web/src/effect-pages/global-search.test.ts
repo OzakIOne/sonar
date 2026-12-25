@@ -22,7 +22,7 @@ const makeRouterLayer = () =>
     ],
   });
 
-const searchBox = role("searchbox", { name: "Rechercher" });
+const searchBox = role("combobox", { name: "Rechercher" });
 
 test("global search submits the query to the search page", async () => {
   await Effect.runPromise(

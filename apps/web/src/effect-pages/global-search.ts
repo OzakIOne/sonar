@@ -325,6 +325,7 @@ export const GlobalSearch = component(() =>
         name: "q",
         autocomplete: "off",
         class: `input global-search-input ${styles.input}`,
+        role: "combobox",
         "aria-label": t("search.label"),
         "aria-autocomplete": "list",
         "aria-controls": LISTBOX_ID,

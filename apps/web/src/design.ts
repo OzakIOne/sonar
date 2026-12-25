@@ -452,6 +452,9 @@ const basePreset = define.preset(
         lineHeight: 1.5,
         WebkitFontSmoothing: "antialiased",
       },
+      "h1, h2, h3, h4, h5, h6": {
+        margin: "0",
+      },
       a: {
         color: "inherit",
         textDecoration: "none",

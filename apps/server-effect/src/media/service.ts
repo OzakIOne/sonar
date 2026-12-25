@@ -7,7 +7,7 @@ import {
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { Effect, FileSystem, Option, Result, Schema } from "effect";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 import { httpError } from "../http/problem.ts";
 import { uuidv7 } from "../ids.ts";
 import * as media from "../repositories/media.ts";
@@ -45,11 +45,9 @@ export const transcodeEtag = (input: {
   `"${createHash("sha256").update(`${input.contentHash}-${input.format}-${input.bitrate}`).digest("hex").slice(0, 32)}"`;
 
 const temporaryOf = (target: string): string => {
-  const dot = target.lastIndexOf(".");
-  const stamp = uuidv7();
-  return dot === -1
-    ? `${target}.tmp-${stamp}`
-    : `${target.slice(0, dot)}.tmp-${stamp}${target.slice(dot)}`;
+  const extension = extname(target);
+  const stem = extension.length === 0 ? target : target.slice(0, -extension.length);
+  return `${stem}.tmp-${uuidv7()}${extension}`;
 };
 
 const evict = (directory: string, maxBytes: number) =>
@@ -250,6 +248,11 @@ export const coverDimensions = (
     );
   });
 
+const coverScaleFilter = (size: number): string => {
+  const fit = `min(${size}/iw,${size}/ih)`;
+  return `scale=w='max(2,trunc(iw*${fit}/2)*2)':h='max(2,trunc(ih*${fit}/2)*2)',format=yuvj420p`;
+};
+
 export const ensureResizedCover = Effect.fn("Media.ensureResizedCover")(function* (input: {
   readonly sourcePath: string;
   readonly sha256: string;
@@ -273,9 +276,15 @@ export const ensureResizedCover = Effect.fn("Media.ensureResizedCover")(function
             "-i",
             input.sourcePath,
             "-vf",
-            `scale=${input.size}:${input.size}:force_original_aspect_ratio=decrease`,
+            coverScaleFilter(input.size),
             "-frames:v",
             "1",
+            "-c:v",
+            "mjpeg",
+            "-pix_fmt",
+            "yuvj420p",
+            "-f",
+            "image2",
             temporary,
           ]),
         catch: () =>

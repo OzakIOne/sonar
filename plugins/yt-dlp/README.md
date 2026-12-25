@@ -30,6 +30,7 @@ L'action construit l'environnement Python au premier appel et répond `{ python,
 | `download` | `{ url, mediaMode?, audioFormat?, videoFormat?, playlist?, embedMetadata?, embedThumbnail? }` | `{ jobId }`, le téléchargement continue en tâche de fond |
 | `jobs` | aucune | `{ jobs, running }` |
 | `cancel` | `{ jobId }` | `{ cancelled }` |
+| `clear` | aucune | `{ cleared }`, supprime les tâches terminées, en échec ou annulées |
 | `config` | aucune, ou `{ patch }` | `{ config, defaults }` sans modification, `{ config }` après un patch |
 
 Les actions passent par `POST /api/v1/plugins/yt-dlp/actions/{action}` avec une session de propriétaire et un jeton CSRF. Un champ absent retombe sur la configuration persistée.

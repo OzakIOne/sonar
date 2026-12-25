@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { jobsRoot } from "./config.ts";
 import type { PluginContext } from "../../../packages/contract/src/plugin.ts";
 import plugin from "../plugin.ts";
-import { awaitJobEnd, cancelJob, listJobs, startJob } from "./jobs.ts";
+import { awaitJobEnd, cancelJob, clearFinishedJobs, listJobs, startJob } from "./jobs.ts";
 import type { JobRequest } from "./protocol.ts";
 
 const originalDataDir = process.env["SONAR_DATA_DIR"];
@@ -324,5 +324,30 @@ describe("yt-dlp jobs", () => {
     );
     expect(failure.code).toBe("busy");
     await Effect.runPromise(cancelJob(first.jobId));
+  });
+
+  test("clears finished, failed and cancelled jobs while keeping running jobs", async () => {
+    const pid = liveProcess();
+    await craft("done-job", recordOf("done-job"), { result: doneResult(["/inbox/Song.m4a"]) });
+    await craft("failed-job", recordOf("failed-job"), {
+      result: {
+        ok: false,
+        startedAt: "2026-01-01T00:00:00Z",
+        finishedAt: "2026-01-01T00:00:02Z",
+        code: "download_failed",
+        message: "HTTP Error 404",
+      },
+    });
+    await craft(
+      "cancelled-job",
+      recordOf("cancelled-job", { cancelledAt: "2026-01-01T00:00:03Z" }),
+    );
+    await craft("running-job", recordOf("running-job", { pid }));
+
+    const outcome = await Effect.runPromise(clearFinishedJobs());
+    expect(outcome).toEqual({ cleared: 3 });
+
+    const remaining = await Effect.runPromise(listJobs());
+    expect(remaining.map((job) => job.id)).toEqual(["running-job"]);
   });
 });

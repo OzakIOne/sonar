@@ -16,7 +16,7 @@ import {
   writeConfig,
   type YtdlpConfig,
 } from "./src/config.ts";
-import { awaitJobEnd, cancelJob, listJobs, startJob } from "./src/jobs.ts";
+import { awaitJobEnd, cancelJob, clearFinishedJobs, listJobs, startJob } from "./src/jobs.ts";
 import {
   ConfigInput,
   DoctorResponse,
@@ -180,6 +180,8 @@ const cancelAction: PluginActionHandler = (input) => {
   return runAction(cancelJob(parsed.jobId));
 };
 
+const clearAction: PluginActionHandler = () => runAction(clearFinishedJobs());
+
 const readOnlyConfig = (context: PluginContext): Promise<PluginJson> =>
   runAction(
     Effect.gen(function* () {
@@ -222,6 +224,7 @@ const plugin = {
     download: downloadAction,
     jobs: jobsAction,
     cancel: cancelAction,
+    clear: clearAction,
     config: configAction,
   },
 } satisfies PluginModule;

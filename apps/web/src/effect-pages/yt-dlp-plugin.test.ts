@@ -27,6 +27,7 @@ const ytDlpPlugin = {
     { name: "download", description: "Lance un téléchargement." },
     { name: "jobs", description: "Liste les téléchargements." },
     { name: "cancel", description: "Annule une tâche." },
+    { name: "clear", description: "Efface l'historique terminé." },
     { name: "config", description: "Lit ou modifie les réglages." },
   ],
 };
@@ -114,6 +115,7 @@ interface YtDlpOverrides {
   readonly jobs?: () => unknown;
   readonly download?: (input: unknown) => unknown;
   readonly cancel?: (input: unknown) => unknown;
+  readonly clear?: () => unknown;
   readonly doctor?: () => unknown;
 }
 
@@ -166,6 +168,11 @@ const mockYtDlp = (overrides: YtDlpOverrides = {}) => {
           ok: true,
           result:
             overrides.cancel === undefined ? { cancelled: true } : overrides.cancel(request.input),
+        };
+      case "clear":
+        return {
+          ok: true,
+          result: overrides.clear === undefined ? { cleared: 0 } : overrides.clear(),
         };
       case "doctor":
         return {
@@ -340,6 +347,75 @@ test("yt-dlp plugin UI disables saving when configuration cannot be loaded", asy
 
         yield* scene.expect(text("Impossible de charger les réglages yt-dlp.")).toBeVisible;
         yield* scene.expect(role("button", { name: "Enregistrer les réglages" })).toBeDisabled;
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+});
+
+test("yt-dlp plugin UI compacts long job lists, shows file basenames and clears finished history", async () => {
+  const makeDoneJob = (index: number, files: ReadonlyArray<string>) => ({
+    id: `done-${index}`,
+    url: `https://example.org/watch?v=${index}`,
+    state: "done" as const,
+    startedAt: `2026-12-16T10:0${index}:00Z`,
+    stalled: false,
+    progress: null,
+    files,
+    error: null,
+  });
+
+  let jobsList = [
+    makeDoneJob(1, [
+      "/Users/clement/sonar/data/inbox/Track One [1].opus",
+      "/Users/clement/sonar/data/inbox/Track One [1].mp4",
+      "/Users/clement/sonar/data/inbox/Track Two [2].opus",
+      "/Users/clement/sonar/data/inbox/Track Three [3].opus",
+    ]),
+    makeDoneJob(2, ["/Users/clement/sonar/data/inbox/Second [2].opus"]),
+    makeDoneJob(3, []),
+    makeDoneJob(4, []),
+    makeDoneJob(5, []),
+    makeDoneJob(6, []),
+    makeDoneJob(7, []),
+  ];
+
+  const { actionSpy } = mockYtDlp({
+    jobs: () => ({ jobs: jobsList, running: 0 }),
+    clear: () => {
+      const cleared = jobsList.length;
+      jobsList = [];
+      return { cleared };
+    },
+  });
+  mockPluginList();
+
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const scene = yield* Scene.make(renderPage(), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+
+        yield* scene.expect(text("Track One [1].opus")).toBeVisible;
+        yield* scene.expect(text("Track One [1].mp4")).toBeVisible;
+        yield* scene.expect(text("Track Two [2].opus")).toBeAbsent;
+        yield* scene.click(role("button", { name: "+2 autres" }));
+        yield* scene.expect(text("Track Two [2].opus")).toBeVisible;
+        yield* scene.expect(text("Track Three [3].opus")).toBeVisible;
+
+        yield* scene.expect(text("https://example.org/watch?v=6")).toBeAbsent;
+        yield* scene.click(role("button", { name: "Voir tout (7)" }));
+        yield* scene.expect(text("https://example.org/watch?v=6")).toBeVisible;
+        yield* scene.expect(text("https://example.org/watch?v=7")).toBeVisible;
+
+        yield* scene.click(role("button", { name: "Effacer l'historique" }));
+        expect(actionSpy).toHaveBeenCalledWith({
+          pluginId: "yt-dlp",
+          action: "clear",
+          input: {},
+        });
+        yield* scene.expect(text("Historique effacé.")).toBeVisible;
+        yield* scene.expect(text("Aucun téléchargement pour l'instant.")).toBeVisible;
       }),
     ).pipe(Effect.provide(TestClock.layer())),
   );

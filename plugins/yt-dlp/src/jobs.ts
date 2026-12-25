@@ -253,6 +253,21 @@ const cancelJobImpl = async (jobId: string): Promise<{ readonly cancelled: boole
   return { cancelled: true };
 };
 
+const clearFinishedJobsImpl = async (): Promise<{ readonly cleared: number }> => {
+  const directories = (await jobDirectories()).filter((entry) => entry.isDirectory());
+  let cleared = 0;
+  await Promise.all(
+    directories.map(async (entry) => {
+      const directory = join(jobsRoot(), entry.name);
+      const view = await viewOf(entry.name);
+      if (view !== null && view.state === "running") return;
+      await rm(directory, { recursive: true, force: true });
+      cleared += 1;
+    }),
+  );
+  return { cleared };
+};
+
 const waitForJobEnd = async (input: {
   readonly jobId: string;
   readonly pollMs: number;
@@ -279,6 +294,10 @@ export const listJobs = Effect.fn("yt-dlp.listJobs")(function* () {
 
 export const cancelJob = Effect.fn("yt-dlp.cancelJob")(function* (jobId: string) {
   return yield* Effect.tryPromise({ try: () => cancelJobImpl(jobId), catch: toError });
+});
+
+export const clearFinishedJobs = Effect.fn("yt-dlp.clearFinishedJobs")(function* () {
+  return yield* Effect.tryPromise({ try: () => clearFinishedJobsImpl(), catch: toError });
 });
 
 export const awaitJobEnd = Effect.fn("yt-dlp.awaitJobEnd")(function* (input: {

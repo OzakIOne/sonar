@@ -31,6 +31,10 @@
       "description": "Stop a running download job. Input: { jobId }"
     },
     {
+      "name": "clear",
+      "description": "Remove finished, failed and cancelled jobs from history while keeping running jobs. Input: none."
+    },
+    {
       "name": "config",
       "description": "Read the effective configuration, or patch it. Input: { patch? } with keys mediaMode, audioFormat, videoFormat, playlist, embedMetadata, embedThumbnail, concurrency, cookieFile, proxy, retries."
     }

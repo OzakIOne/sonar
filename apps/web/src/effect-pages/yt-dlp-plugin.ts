@@ -15,23 +15,29 @@ import {
   JobsQuery,
   MEDIA_MODES,
   VIDEO_FORMATS,
+  VISIBLE_FILES_COLLAPSED,
+  VISIBLE_JOBS_COLLAPSED,
   type JobViewSchema,
   callYtDlpDecoded,
   cancelTask,
+  clearTask,
   configFormMachine,
   doctorMachine,
   downloadFormMachine,
   downloadTask,
+  fileBasename,
   formatLabel,
   jobPercent,
   jobProgress,
   jobStateLabels,
+  jobsUiMachine,
   mediaModeLabel,
   parseAudioFormat,
   parseMediaMode,
   parseVideoFormat,
   saveConfigTask,
   videoFormatLabel,
+  visibleJobs,
 } from "./yt-dlp-forms.ts";
 import { ytDlpStyles as styles } from "./yt-dlp-styles.ts";
 
@@ -68,6 +74,8 @@ export const YtDlpPanel = component(() =>
     const download = yield* useMachine(downloadTask);
     const saveConfig = yield* useMachine(saveConfigTask);
     const cancel = yield* useMachine(cancelTask);
+    const clear = yield* useMachine(clearTask);
+    const jobsUi = yield* useMachine(jobsUiMachine);
     const doctor = yield* useMachine(doctorMachine);
 
     let configHydrated = false;
@@ -119,6 +127,16 @@ export const YtDlpPanel = component(() =>
     const configFailed = computed(() => AsyncResult.isFailure(configResult()));
     const needsAudioFormat = computed(() => downloadForm.value().mediaMode !== "video");
     const needsVideoFormat = computed(() => downloadForm.value().mediaMode !== "audio");
+    const jobsCount = computed(() => {
+      const current = jobsResult();
+      return AsyncResult.isSuccess(current) ? current.value.jobs.length : 0;
+    });
+    const hasFinishedJobs = computed(() => {
+      const current = jobsResult();
+      return (
+        AsyncResult.isSuccess(current) && current.value.jobs.some((job) => job.state !== "running")
+      );
+    });
     const refresh = () => {
       void run(reactivity.invalidate([sonarKeys("ytdlp")]));
     };
@@ -481,73 +499,118 @@ export const YtDlpPanel = component(() =>
       );
     };
 
+    const jobFilesView = (job: typeof JobViewSchema.Type) => {
+      if (job.files.length === 0) return null;
+      return () => {
+        const expanded = jobsUi.value().expandedFiles.includes(job.id);
+        const shown = expanded ? job.files : job.files.slice(0, VISIBLE_FILES_COLLAPSED);
+        const extra = job.files.length - shown.length;
+        return h.div(
+          { class: styles.jobFilesList },
+          ...shown.map((path) =>
+            h.span({ class: styles.jobFileChip, title: path }, fileBasename(path)),
+          ),
+          job.files.length > VISIBLE_FILES_COLLAPSED
+            ? h.button(
+                {
+                  type: "button",
+                  class: styles.jobInlineToggle,
+                  onClick: () => jobsUi.send.ToggledJobFiles({ jobId: job.id }),
+                },
+                expanded
+                  ? t("ytdlp.jobs.showLess")
+                  : t("ytdlp.jobs.moreFiles", { count: String(extra) }),
+              )
+            : null,
+        );
+      };
+    };
+
     const jobsView = () =>
       AsyncResult.match(jobsResult(), {
         onInitial: () => SkeletonRows(2),
         onFailure: () => LoadError({ message: t("ytdlp.jobs.loadFailed"), onRetry: refresh }),
-        onSuccess: ({ value }) =>
-          value.jobs.length === 0
-            ? h.p({ class: `muted ${ui.muted}` }, t("ytdlp.jobs.empty"))
-            : h.div(
-                { class: styles.jobs },
-                For({
-                  each: () => value.jobs,
-                  key: (job) => job.id,
-                  children: (job) => {
-                    const percent = jobPercent(job);
-                    const progressText = jobProgress(job);
-                    return h.div(
-                      { class: styles.job },
-                      h.div(
-                        { class: styles.jobText },
-                        h.div(
-                          { class: styles.jobMeta },
-                          h.span(
-                            { class: `${ui.badge} ${jobBadgeTone(job.state)}` },
-                            t(jobStateLabels[job.state]),
-                          ),
-                          job.stalled
-                            ? h.span(
-                                { class: `${ui.badge} ${styles.badgeWarning}` },
-                                t("ytdlp.jobs.stalled"),
-                              )
-                            : null,
-                          progressText.length > 0
-                            ? h.span({ class: styles.jobProgressText }, progressText)
-                            : null,
-                        ),
-                        h.p({ class: styles.jobUrl, title: job.url }, job.url),
-                        percent !== null
-                          ? h.div(
-                              { class: styles.progressTrack },
-                              h.div({
-                                class: styles.progressFill,
-                                style: { width: `${percent}%` },
-                              }),
-                            )
-                          : null,
-                        job.files.length > 0
-                          ? h.small({ class: styles.jobFiles }, job.files.join(", "))
-                          : null,
-                        job.error !== null
-                          ? h.p({ class: `error ${ui.error}`, role: "alert" }, job.error)
-                          : null,
+        onSuccess: ({ value }) => {
+          if (value.jobs.length === 0) {
+            return h.p({ class: `muted ${ui.muted}` }, t("ytdlp.jobs.empty"));
+          }
+          const uiState = jobsUi.value();
+          const shownJobs = visibleJobs(value.jobs, uiState.showAll);
+          const hasToggle = value.jobs.length > VISIBLE_JOBS_COLLAPSED;
+          return h.div(
+            { class: styles.jobs },
+            For({
+              each: () => shownJobs,
+              key: (job) => job.id,
+              children: (job) => {
+                const percent = jobPercent(job);
+                const progressText = jobProgress(job);
+                return h.div(
+                  { class: styles.job },
+                  h.div(
+                    { class: styles.jobText },
+                    h.div(
+                      { class: styles.jobMeta },
+                      h.span(
+                        { class: `${ui.badge} ${jobBadgeTone(job.state)}` },
+                        t(jobStateLabels[job.state]),
                       ),
-                      job.state === "running"
-                        ? h.button(
-                            {
-                              type: "button",
-                              class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
-                              disabled: cancel.running,
-                              onClick: () => cancel.run({ jobId: job.id }),
-                            },
-                            t("ytdlp.jobs.cancel"),
+                      job.stalled
+                        ? h.span(
+                            { class: `${ui.badge} ${styles.badgeWarning}` },
+                            t("ytdlp.jobs.stalled"),
                           )
                         : null,
-                    );
-                  },
-                }),
-              ),
+                      progressText.length > 0
+                        ? h.span({ class: styles.jobProgressText }, progressText)
+                        : null,
+                    ),
+                    h.p({ class: styles.jobUrl, title: job.url }, job.url),
+                    percent !== null
+                      ? h.div(
+                          { class: styles.progressTrack },
+                          h.div({
+                            class: styles.progressFill,
+                            style: { width: `${percent}%` },
+                          }),
+                        )
+                      : null,
+                    jobFilesView(job),
+                    job.error !== null
+                      ? h.p({ class: `error ${ui.error}`, role: "alert" }, job.error)
+                      : null,
+                  ),
+                  job.state === "running"
+                    ? h.button(
+                        {
+                          type: "button",
+                          class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
+                          disabled: cancel.running,
+                          onClick: () => cancel.run({ jobId: job.id }),
+                        },
+                        t("ytdlp.jobs.cancel"),
+                      )
+                    : null,
+                );
+              },
+            }),
+            hasToggle
+              ? h.div(
+                  { class: styles.jobsFooter },
+                  h.button(
+                    {
+                      type: "button",
+                      class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
+                      onClick: () => jobsUi.send.ToggledShowAll(),
+                    },
+                    uiState.showAll
+                      ? t("ytdlp.jobs.showLess")
+                      : t("ytdlp.jobs.showAll", { count: String(value.jobs.length) }),
+                  ),
+                )
+              : null,
+          );
+        },
       });
 
     const doctorView = () => {
@@ -623,14 +686,34 @@ export const YtDlpPanel = component(() =>
         { class: `panel ${ui.card} ${styles.card}` },
         h.div(
           { class: styles.cardHead },
-          h.h2({ class: ui.sectionTitle }, t("ytdlp.jobs.title")),
-          h.button(
-            {
-              type: "button",
-              class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
-              onClick: refresh,
-            },
-            t("ytdlp.jobs.refresh"),
+          h.div(
+            { class: styles.cardTitleGroup },
+            h.h2({ class: ui.sectionTitle }, t("ytdlp.jobs.title")),
+            () => (jobsCount() > 0 ? h.span({ class: ui.badge }, String(jobsCount())) : null),
+          ),
+          h.div(
+            { class: styles.cardHeadActions },
+            Show({
+              when: hasFinishedJobs,
+              children: () =>
+                h.button(
+                  {
+                    type: "button",
+                    class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
+                    disabled: clear.running,
+                    onClick: () => clear.run({}),
+                  },
+                  t("ytdlp.jobs.clear"),
+                ),
+            }),
+            h.button(
+              {
+                type: "button",
+                class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
+                onClick: refresh,
+              },
+              t("ytdlp.jobs.refresh"),
+            ),
           ),
         ),
         jobsView,

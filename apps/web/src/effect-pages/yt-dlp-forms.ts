@@ -73,6 +73,7 @@ export const JobsResponse = Schema.Struct({
 });
 
 const CancelResponse = Schema.Struct({ cancelled: Schema.Boolean });
+const ClearResponse = Schema.Struct({ cleared: Schema.Number });
 
 export const DoctorResponse = Schema.Struct({
   python: Schema.String,
@@ -319,6 +320,69 @@ export const cancelTask = valueMachine({
       ),
   },
 });
+
+export const clearTask = valueMachine({
+  name: "ytdlp-clear",
+  schema: Schema.Null,
+  initial: null,
+  task: {
+    input: Schema.Struct({}),
+    success: Schema.Void,
+    error: Schema.Never,
+    run: () =>
+      Effect.gen(function* () {
+        const reactivity = yield* Reactivity.Reactivity;
+        yield* callYtDlpDecoded({ schema: ClearResponse, action: "clear" });
+        yield* reactivity.invalidate([sonarKeys("ytdlp")]);
+        yield* showToast({ message: t("ytdlp.jobs.clearedToast"), tone: "success" });
+      }).pipe(
+        Effect.catch((error) =>
+          showToast({
+            message: t("ytdlp.jobs.clearFailed", { detail: failureDetail(error) }),
+            tone: "danger",
+          }).pipe(Effect.asVoid),
+        ),
+      ),
+  },
+});
+
+export const jobsUiMachine = valueMachine({
+  name: "ytdlp-jobs-ui",
+  schema: Schema.Struct({
+    showAll: Schema.Boolean,
+    expandedFiles: Schema.Array(Schema.String),
+  }),
+  initial: { showAll: false, expandedFiles: [] },
+  events: {
+    ToggledShowAll: {},
+    ToggledJobFiles: { jobId: Schema.String },
+  },
+  on: {
+    ToggledShowAll: (state) => ({ ...state, showAll: !state.showAll }),
+    ToggledJobFiles: (state, { jobId }) => ({
+      ...state,
+      expandedFiles: state.expandedFiles.includes(jobId)
+        ? state.expandedFiles.filter((id) => id !== jobId)
+        : [...state.expandedFiles, jobId],
+    }),
+  },
+});
+
+export const VISIBLE_JOBS_COLLAPSED = 5;
+export const VISIBLE_FILES_COLLAPSED = 2;
+
+export const fileBasename = (path: string): string => {
+  const parts = path.split(/[\\/]+/u).filter((segment) => segment.length > 0);
+  return parts[parts.length - 1] ?? path;
+};
+
+export const visibleJobs = (
+  jobs: ReadonlyArray<typeof JobViewSchema.Type>,
+  showAll: boolean,
+): ReadonlyArray<typeof JobViewSchema.Type> =>
+  showAll
+    ? jobs
+    : jobs.filter((job, index) => job.state === "running" || index < VISIBLE_JOBS_COLLAPSED);
 
 export const doctorMachine = valueMachine({
   name: "ytdlp-doctor",

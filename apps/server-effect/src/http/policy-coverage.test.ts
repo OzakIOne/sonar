@@ -7,11 +7,17 @@ const httpDir = resolve(dirname(fileURLToPath(import.meta.url)));
 
 const DIRECT_GUARDS = [
   "requireUser",
-  "requireOwner",
   "requireUserSession",
-  "requireOwnerSession",
-  "requireOwnerMutation",
-  "withOwnerMutationPolicy",
+  "requireReader",
+  "requirePostReader",
+  "requireWriter",
+  "requireOwnerWriter",
+  "requireFullRead",
+  "requireFullWrite",
+  "requireOwnerFullRead",
+  "requireOwnerFullWrite",
+  "requireServerOperator",
+  "withOwnerFullWritePolicy",
   "requireFederationGrant",
 ] as const;
 
@@ -26,6 +32,7 @@ const PUBLIC_ROUTES: Readonly<Record<string, string>> = {
   "system-routes.ts GET /health": "Unauthenticated health probe",
   "system-routes.ts GET /version": "Unauthenticated version metadata",
   "system-routes.ts GET /openapi.json": "Frozen OpenAPI contract",
+  "system-routes.ts GET /api/docs": "HTML rendering of the public OpenAPI contract",
   "system-routes.ts GET /prototypes/*": "Dev-only prototypes (404 unless SONAR_PROTOTYPES=1)",
 };
 

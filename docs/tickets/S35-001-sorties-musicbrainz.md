@@ -1,4 +1,4 @@
-# S31-001. Nouvelles sorties des artistes suivis, sans Lidarr
+# S35-001. Nouvelles sorties des artistes suivis, sans Lidarr
 
 Statut : fait.
 

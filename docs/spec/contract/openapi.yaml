@@ -29,9 +29,9 @@ tags:
   - name: Auth
     description: Accounts, sessions, the current user and the user directory.
   - name: ApiTokens
-    description: Personal API tokens for scripts and other applications (ADR-0036).
+    description: Personal API tokens for scripts and other applications (ADR-0040).
   - name: Security
-    description: Security log, alerts and the server key switch (ADR-0037).
+    description: Security log, alerts and the server key switch (ADR-0041).
   - name: Library
     description: Artists, albums, tracks, library statistics and full-text search.
   - name: Federation

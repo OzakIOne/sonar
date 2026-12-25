@@ -16,7 +16,7 @@ import {
   saveSearchSettings,
 } from "../auth/integration-settings.ts";
 import { ServerConfig } from "../auth/server-config.ts";
-import { requireOwner, withOwnerMutationPolicy } from "./guards.ts";
+import { requireOwnerFullRead, withOwnerFullWritePolicy } from "./access-guards.ts";
 import { httpError } from "./problem.ts";
 import { readJsonOrNull } from "./request.ts";
 import { respond } from "./respond.ts";
@@ -68,7 +68,7 @@ const runOwnerMutation = <A, E, R>(
   Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const config = yield* ServerConfig;
-    return yield* withOwnerMutationPolicy({ request, config, effect: effect(request) });
+    return yield* withOwnerFullWritePolicy({ request, config, effect: effect(request) });
   });
 
 const decodeBody = <S extends Schema.Decoder<unknown, never>>(input: {
@@ -90,7 +90,7 @@ const getIntegrationsRoute = HttpRouter.add(
   respond(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      yield* requireOwner(request, yield* ServerConfig);
+      yield* requireOwnerFullRead(request, yield* ServerConfig);
       return yield* statusResponse(integrationsStatus());
     }),
   ),

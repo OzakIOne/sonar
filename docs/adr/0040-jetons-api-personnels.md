@@ -1,6 +1,6 @@
-# ADR-0036 — Jetons d'API personnels
+# ADR-0040 — Jetons d'API personnels
 
-Statut : accepté le 24 décembre 2026, puis étendu le même jour à toute l'API (`full`, `SONAR_API_TOKEN`) à la demande du propriétaire du projet. Il a confié la revue des permissions à l'agent qui a écrit le code. Porte à double sens : annuler `24_full_api_tokens` efface les jetons `full` et garde les autres ; annuler `23_api_tokens` efface tous les jetons. Durci par [ADR-0037](0037-durcir-les-jetons.md).
+Statut : accepté le 24 décembre 2026, puis étendu le même jour à toute l'API (`full`, `SONAR_API_TOKEN`) à la demande du propriétaire du projet. Il a confié la revue des permissions à l'agent qui a écrit le code. Porte à double sens : annuler `24_full_api_tokens` efface les jetons `full` et garde les autres ; annuler `23_api_tokens` efface tous les jetons. Durci par [ADR-0041](0041-durcir-les-jetons.md).
 
 ## Contexte
 

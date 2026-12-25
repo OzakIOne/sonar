@@ -151,7 +151,7 @@ export const SettingsSecurityBanner = component(() =>
       () => {
         if (!hasAlerts()) return null;
         return h.div(
-          { class: `settings-security-banner ${styles.banner}` },
+          { class: `settings-security-notice ${styles.banner}` },
           h.h3({ class: styles.title }, t("settings.security.alertsLabel")),
           h.ul(
             { class: styles.list },

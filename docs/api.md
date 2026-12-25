@@ -24,7 +24,7 @@ Un jeton agit comme son compte, jamais plus. Un jeton `full` vaut votre compte e
 - Un jeton créé par un jeton `full` est son enfant : il n'expire pas après lui, reste dans ses réseaux et disparaît avec lui.
 - Réglages → Compte montre le journal de sécurité et prévient d'un jeton créé, vu ou refusé à une nouvelle adresse, ou qui expire sous 7 jours.
 
-Règles : [S33](spec/features/S33-securite-des-jetons.md).
+Règles : [S36](spec/features/S36-securite-des-jetons.md).
 
 Vingt jetons faux différents depuis une adresse en 15 minutes bloquent tout `Authorization: Bearer` depuis cette adresse (`429 rate_limited` avec `Retry-After`). Une session seule n'est jamais bloquée. Derrière un proxy absent de `SONAR_TRUSTED_PROXIES`, tous les clients partagent la même adresse : le blocage et les réseaux autorisés s'appliquent à tous ensemble.
 

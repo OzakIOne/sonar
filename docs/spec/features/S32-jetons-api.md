@@ -1,6 +1,6 @@
 # S32. Jetons d'API personnels et guide
 
-Statut : spécifié le 24 décembre 2026. Décision : [ADR-0036](../../adr/0036-jetons-api-personnels.md). Ticket : [S32-001](../../tickets/S32-001-jetons-api.md). Guide : [docs/api.md](../../api.md). Mot de passe, réseaux, filiation, alertes et journal : [S33](S33-securite-des-jetons.md).
+Statut : spécifié le 24 décembre 2026. Décision : [ADR-0040](../../adr/0040-jetons-api-personnels.md). Ticket : [S32-001](../../tickets/S32-001-jetons-api.md). Guide : [docs/api.md](../../api.md). Mot de passe, réseaux, filiation, alertes et journal : [S36](S36-securite-des-jetons.md).
 
 ## Parcours
 

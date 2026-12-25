@@ -1,6 +1,6 @@
-# ADR-0037 — Durcir les jetons d'API
+# ADR-0041 — Durcir les jetons d'API
 
-Statut : accepté le 24 décembre 2026, à la demande du propriétaire du projet. Complète l'[ADR-0036](0036-jetons-api-personnels.md), dont il corrige la conséquence « un jeton volé en crée d'autres, qui lui survivent ». Porte à double sens : annuler `25_token_security` efface le journal et révoque les jetons créés par un autre jeton, par la clé du serveur ou limités à des réseaux, pour qu'aucun ne gagne des droits.
+Statut : accepté le 24 décembre 2026, à la demande du propriétaire du projet. Complète l'[ADR-0040](0040-jetons-api-personnels.md), dont il corrige la conséquence « un jeton volé en crée d'autres, qui lui survivent ». Porte à double sens : annuler `25_token_security` efface le journal et révoque les jetons créés par un autre jeton, par la clé du serveur ou limités à des réseaux, pour qu'aucun ne gagne des droits.
 
 ## Contexte
 

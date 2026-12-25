@@ -17,8 +17,6 @@ export const sessionToken = (
 const unauthenticated = () =>
   httpError({ status: 401, code: "unauthenticated", detail: "Session cookie required" });
 
-const ownerOnly = () => httpError({ status: 403, code: "forbidden", detail: "Owner only" });
-
 const csrfMissing = () =>
   httpError({
     status: 403,
@@ -59,17 +57,6 @@ export const requireUser = (
     return { ...session, token };
   });
 
-export const requireOwner = (
-  request: HttpServerRequest.HttpServerRequest,
-  config: ServerConfigShape,
-) =>
-  Effect.gen(function* () {
-    const session = yield* requireUser(request, config);
-    const actor = userActor({ user: session.user, csrfVerified: false });
-    yield* SonarPolicy.ownerRead.pipe(Access.provide(actor), Access.denyAs(ownerOnly));
-    return session;
-  });
-
 const requireCsrf = (input: {
   readonly request: HttpServerRequest.HttpServerRequest;
   readonly config: ServerConfigShape;
@@ -93,20 +80,6 @@ export const requireUserSession = (
     return session;
   });
 
-export const requireOwnerSession = (
-  request: HttpServerRequest.HttpServerRequest,
-  config: ServerConfigShape,
-) =>
-  Effect.gen(function* () {
-    const session = yield* requireOwner(request, config);
-    yield* requireCsrf({ request, config, token: session.token, user: session.user });
-    return session;
-  });
-
-type MutationActor =
-  | { readonly kind: "api-token" }
-  | { readonly kind: "session"; readonly user: UserRow; readonly token: string };
-
 export const hasServerToken = (
   request: HttpServerRequest.HttpServerRequest,
   config: ServerConfigShape,
@@ -119,51 +92,3 @@ export const hasServerToken = (
   if (received.length !== expected.length) return false;
   return timingSafeEqual(received, expected);
 };
-
-const ownerMutationActor = (
-  request: HttpServerRequest.HttpServerRequest,
-  config: ServerConfigShape,
-) =>
-  Effect.gen(function* () {
-    if (hasServerToken(request, config)) {
-      const apiToken: MutationActor = { kind: "api-token" };
-      return apiToken;
-    }
-    const session = yield* requireOwnerSession(request, config);
-    const sessionActor: MutationActor = {
-      kind: "session",
-      user: session.user,
-      token: session.token,
-    };
-    return sessionActor;
-  });
-
-const policyActor = (actor: MutationActor): SonarActor =>
-  actor.kind === "api-token" ? actor : userActor({ user: actor.user, csrfVerified: true });
-
-export const requireOwnerMutation = (
-  request: HttpServerRequest.HttpServerRequest,
-  config: ServerConfigShape,
-) =>
-  Effect.gen(function* () {
-    const actor = yield* ownerMutationActor(request, config);
-    yield* SonarPolicy.ownerMutation.pipe(
-      Access.provide(policyActor(actor)),
-      Access.denyAs(ownerOnly),
-    );
-    return actor;
-  });
-
-export const withOwnerMutationPolicy = <A, E, R>(input: {
-  readonly request: HttpServerRequest.HttpServerRequest;
-  readonly config: ServerConfigShape;
-  readonly effect: Effect.Effect<A, E, R>;
-}) =>
-  Effect.gen(function* () {
-    const actor = yield* ownerMutationActor(input.request, input.config);
-    return yield* input.effect.pipe(
-      Access.withPolicy(SonarPolicy.ownerMutation),
-      Access.provide(policyActor(actor)),
-      Access.denyAs(ownerOnly),
-    );
-  });

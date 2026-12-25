@@ -1,6 +1,6 @@
 # P9. Suivre un artiste et voir ses nouvelles sorties
 
-Statut : livré par [S21-002](../../tickets/S21-002-artist-follow-server.md) et [S21-004](../../tickets/S21-004-new-releases-web.md) ; sorties sans Lidarr par [S31-001](../../tickets/S31-001-sorties-musicbrainz.md). La page artiste enrichie est décrite dans [P9-artist-page](P9-artist-page.md).
+Statut : livré par [S21-002](../../tickets/S21-002-artist-follow-server.md) et [S21-004](../../tickets/S21-004-new-releases-web.md) ; sorties sans Lidarr par [S35-001](../../tickets/S35-001-sorties-musicbrainz.md). La page artiste enrichie est décrite dans [P9-artist-page](P9-artist-page.md).
 
 ## Parcours
 

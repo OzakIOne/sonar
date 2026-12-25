@@ -1,6 +1,7 @@
 import type { ApiTokenScope, UserRole } from "@sonar/contract/domain";
 import { Effect, Option } from "effect";
 import type { HttpServerRequest } from "effect/http";
+import { Access as SonarAccess, type SonarActor, SonarPolicy } from "../auth/access.ts";
 import { invalidApiToken, type Credential, type CredentialOwner } from "../auth/credential.ts";
 import type { ServerConfigShape } from "../auth/server-config.ts";
 import { apiTokenScopeRank, requireServerKeyScope } from "../auth/server-key.ts";
@@ -225,3 +226,28 @@ export const requireServerOperator = Effect.fn("Access.requireServerOperator")(f
   const access = yield* requireOwnerFullWrite(request, config);
   return { ownerId: access.user.id, actor: access.actor } satisfies OperatorAccess;
 });
+
+const policyActorOf = (access: Access): SonarActor =>
+  access.credential.kind === "session"
+    ? {
+        kind: "user",
+        userId: access.user.id,
+        username: access.user.username,
+        role: access.user.role,
+        csrfVerified: true,
+      }
+    : { kind: "api-token" };
+
+export const withOwnerFullWritePolicy = <A, E, R>(input: {
+  readonly request: HttpServerRequest.HttpServerRequest;
+  readonly config: ServerConfigShape;
+  readonly effect: Effect.Effect<A, E, R>;
+}) =>
+  Effect.gen(function* () {
+    const access = yield* requireOwnerFullWrite(input.request, input.config);
+    return yield* input.effect.pipe(
+      SonarAccess.withPolicy(SonarPolicy.ownerMutation),
+      SonarAccess.provide(policyActorOf(access)),
+      SonarAccess.denyAs(() => httpError({ status: 403, code: "forbidden", detail: "Owner only" })),
+    );
+  });

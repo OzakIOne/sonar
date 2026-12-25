@@ -1,6 +1,6 @@
-# S33. Sécurité des jetons d'API
+# S36. Sécurité des jetons d'API
 
-Statut : spécifié le 24 décembre 2026. Décision : [ADR-0037](../../adr/0037-durcir-les-jetons.md). Ticket : [S33-001](../../tickets/S33-001-securite-des-jetons.md). Base : [S32](S32-jetons-api.md).
+Statut : spécifié le 24 décembre 2026. Décision : [ADR-0041](../../adr/0041-durcir-les-jetons.md). Ticket : [S36-001](../../tickets/S36-001-securite-des-jetons.md). Base : [S32](S32-jetons-api.md).
 
 ## Création
 

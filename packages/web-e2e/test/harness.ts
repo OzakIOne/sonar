@@ -28,6 +28,7 @@ import {
 } from "@sonar/web/testing";
 import { Deferred, Effect, Exit, Schema, Scope } from "effect";
 import { SqlClient } from "effect/sql";
+import { onTestFinished } from "vitest";
 import { TestClock } from "effect/testing";
 import { HtmlLocator } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
@@ -1111,13 +1112,20 @@ export const mountSonarApp = async (
     await settle();
   };
 
+  let disposed = false;
   const dispose = async (): Promise<void> => {
-    flushQueueSave();
-    await unmount();
-    await reloadWebRuntime();
-    restoreGlobals();
-    releaseDomGlobals();
+    if (disposed) return;
+    disposed = true;
+    try {
+      flushQueueSave();
+      await unmount();
+      await reloadWebRuntime();
+    } finally {
+      restoreGlobals();
+      releaseDomGlobals();
+    }
   };
+  onTestFinished(dispose);
 
   return {
     play: getPlay,

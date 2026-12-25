@@ -1,0 +1,31 @@
+import type { Translation } from "../../define-catalog.ts";
+import type { pluginsCatalog as French } from "../fr/plugins.ts";
+
+export const pluginsCatalog: Translation<typeof French> = {
+  "plugins.title": "Extensions",
+  "plugins.intro": "Extensions installed on your server.",
+  "plugins.empty": "No extension installed.",
+  "plugins.loadFailed": "Could not load the extensions.",
+  "plugins.enabled": "On",
+  "plugins.disabled": "Off",
+  "plugins.actions.one": "{count} action",
+  "plugins.actions.other": "{count} actions",
+  "plugins.unknown": "Extension not found or turned off.",
+  "plugins.back": "All extensions",
+  "plugins.run.title": "Run an action",
+  "plugins.run.action": "Action",
+  "plugins.run.input": "Parameters (JSON)",
+  "plugins.run.submit": "Run",
+  "plugins.run.result": "Result",
+  "plugins.run.invalidJson": "The parameters are not valid JSON.",
+  "plugins.run.failed": "The action failed.",
+  "plugins.stats.title": "Listening stats",
+  "plugins.stats.intro": "Counts your plays as they happen.",
+  "plugins.stats.plays": "Recorded plays",
+  "plugins.stats.lastTrack": "Last track",
+  "plugins.stats.updatedAt": "Updated",
+  "plugins.stats.reset": "Reset",
+  "plugins.stats.resetFailed": "Could not reset.",
+  "plugins.stats.loadFailed": "Could not load the stats.",
+  "plugins.stats.none": "—",
+};

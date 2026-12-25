@@ -1,0 +1,25 @@
+import { defineFrench } from "../../define-catalog.ts";
+
+export const recapCatalog = defineFrench({
+  "recap.title": "Mon année {year}",
+  "recap.entry": "Mon année",
+  "recap.brand": "Sonar · mon année",
+  "recap.previousYear": "Année précédente",
+  "recap.nextYear": "Année suivante",
+  "recap.minutes": "minutes",
+  "recap.tracks": "morceaux",
+  "recap.topTracks": "Top morceaux",
+  "recap.topArtists": "Top artistes",
+  "recap.peakMonth": "Mois record : {month}",
+  "recap.topGenre": "Genre : {genre}",
+  "recap.download": "Télécharger l'image",
+  "recap.share": "Partager",
+  "recap.shareTitle": "Mon année {year} sur Sonar",
+  "recap.exportFailed": "Impossible de créer l'image du récapitulatif.",
+  "recap.emptyTitle": "Aucune écoute en {year}",
+  "recap.emptyBody": "Le récapitulatif se remplit au fil de vos écoutes.",
+  "recap.emptyCta": "Parcourir la bibliothèque",
+  "recap.error": "Impossible de calculer le récapitulatif.",
+  "recap.retry": "Réessayer",
+  "recap.cardLabel": "Carte du récapitulatif {year}",
+});

@@ -1,0 +1,25 @@
+import { defineFrench } from "../../define-catalog.ts";
+
+export const paletteCatalog = defineFrench({
+  "palette.label": "Palette de commandes",
+  "palette.placeholder": "Une action, une page, un morceau…",
+  "palette.section.actions": "Actions",
+  "palette.section.goTo": "Aller à",
+  "palette.section.tracks": "Morceaux",
+  "palette.section.albums": "Albums",
+  "palette.section.artists": "Artistes",
+  "palette.action.togglePlay": "Lecture / Pause",
+  "palette.action.next": "Morceau suivant",
+  "palette.action.shuffle": "Lecture aléatoire",
+  "palette.action.newPlaylist": "Nouvelle playlist",
+  "palette.action.queue": "Aller à la file d'attente",
+  "palette.action.imports": "Imports",
+  "palette.action.plugins": "Extensions",
+  "palette.action.settings": "Réglages",
+  "palette.action.openPlayingAlbum": "Aller à l'album en cours",
+  "palette.hint.album": "Album",
+  "palette.hint.artist": "Artiste",
+  "palette.empty": "Aucun résultat pour « {query} ».",
+  "palette.searching": "Recherche…",
+  "palette.failed": "La recherche a échoué.",
+});

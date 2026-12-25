@@ -1,0 +1,33 @@
+import { defineFrench } from "../../define-catalog.ts";
+
+export const importsCatalog = defineFrench({
+  "imports.title": "Imports",
+  "imports.intro":
+    "Récupère tes playlists et tes favoris YouTube Music. Les morceaux absents de ta bibliothèque restent dans le rapport, rien n'est téléchargé.",
+  "imports.how.title": "Importer un export YouTube Music",
+  "imports.how.step1": "Télécharge ton export YouTube Music (.json) depuis Google Takeout.",
+  "imports.how.step2": "Copie le fichier dans le dossier d'import de ton serveur.",
+  "imports.how.step3": "Indique ci-dessous son chemin complet sur le serveur.",
+  "imports.path.label": "Chemin du fichier sur le serveur",
+  "imports.path.placeholder": "…/imports/ytmusic.json",
+  "imports.path.required": "Indique le chemin du fichier.",
+  "imports.submit": "Importer",
+  "imports.started": "Import lancé.",
+  "imports.finished": "Import terminé.",
+  "imports.failed": "L'import a échoué.",
+  "imports.error.outside": "Ce fichier n'est pas dans le dossier d'import du serveur.",
+  "imports.error.missing": "Fichier introuvable sur le serveur. Vérifie le chemin.",
+  "imports.error.generic": "Import impossible. Réessaie.",
+  "imports.history": "Historique",
+  "imports.empty": "Aucun import pour l'instant.",
+  "imports.loadFailed": "Impossible de charger l'historique.",
+  "imports.source.ytmusic": "YouTube Music",
+  "imports.status.queued": "En attente",
+  "imports.status.running": "En cours",
+  "imports.status.succeeded": "Terminé",
+  "imports.status.failed": "Échec",
+  "imports.resolved.one": "{count} retrouvé",
+  "imports.resolved.other": "{count} retrouvés",
+  "imports.unresolved.one": "{count} introuvable",
+  "imports.unresolved.other": "{count} introuvables",
+});

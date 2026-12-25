@@ -1,0 +1,61 @@
+import type { Translation } from "../../define-catalog.ts";
+import type { discoverCatalog as French } from "../fr/discover.ts";
+
+export const discoverCatalog: Translation<typeof French> = {
+  "discover.title": "Discover",
+  "discover.recommendations.title": "Recommended for you",
+  "discover.recommendations.description":
+    "Tracks from your library, ranked by what the ListenBrainz community listens to.",
+  "discover.recommendations.loading": "Loading recommendations…",
+  "discover.recommendations.loadFailed": "Couldn't load recommendations.",
+  "discover.recommendations.play": "Play recommendations",
+  "discover.recommendations.preparing": "Preparing playback…",
+  "discover.recommendations.playFailed": "Couldn't start playback. Try again or reload.",
+  "discover.recommendations.save": "Save as playlist",
+  "discover.recommendations.saving": "Saving…",
+  "discover.recommendations.saved": "Playlist “{name}” created.",
+  "discover.recommendations.saveFailed": "Couldn't create the playlist.",
+  "discover.recommendations.saveName": "Recommended for you — {date}",
+  "discover.recommendations.empty.noSignal":
+    "Link your ListenBrainz account and play a few tracks to get recommendations.",
+  "discover.recommendations.empty.noLocalMatch":
+    "None of these suggestions is in your library yet.",
+  "discover.recommendations.empty.disabled": "This server turned external recommendations off.",
+  "discover.recommendations.basis.collaborative": "Recommended by ListenBrainz",
+  "discover.recommendations.basis.similar": "Close to “{title}”",
+  "discover.mix.title": "My weekly mix",
+  "discover.mix.description": "A selection from your library based on your recent listening.",
+  "discover.mix.open": "View selection",
+  "discover.mix.close": "Hide selection",
+  "discover.mix.loading": "Loading your mix…",
+  "discover.mix.loadFailed": "Couldn't load your weekly mix.",
+  "discover.mix.insufficientSignal":
+    "Not enough listening with genre or mood tags yet to build your mix.",
+  "discover.mix.noCandidate": "No tracks in your library match this week's mix.",
+  "discover.mix.play": "Play mix",
+  "discover.mix.preparing": "Preparing playback…",
+  "discover.mix.playFailed":
+    "Couldn't play the mix. Try again or reopen the selection to refresh it.",
+  "discover.search.label": "Search a provider",
+  "discover.search.placeholder": "Title, artist, album…",
+  "discover.search.submit": "Search",
+  "discover.empty":
+    "Search a provider for a title or an artist. Nothing downloads until you click.",
+  "discover.noResults": "No result for “{query}”.",
+  "discover.noProvider": "No provider is configured on this server.",
+  "discover.results": "Results",
+  "discover.add": "Add",
+  "discover.addLabel": "Add {title} to your library",
+  "discover.adding": "Adding…",
+  "discover.requests": "Recent requests",
+  "discover.duplicate": "You already have this track in your library.",
+  "discover.sent": "Request sent.",
+  "discover.failed": "The download failed.",
+  "discover.status.queued": "Waiting",
+  "discover.status.resolving": "Searching",
+  "discover.status.downloading": "Downloading",
+  "discover.status.importing": "Importing",
+  "discover.status.done": "Added",
+  "discover.status.failed": "Failed",
+  "discover.status.canceled": "Canceled",
+};

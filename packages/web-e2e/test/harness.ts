@@ -34,7 +34,7 @@ import { HtmlLocator } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { makeSigilPlay, type SonarAppPlay } from "./sigil-play.ts";
 
-applyLocale("fr");
+await applyLocale("fr");
 
 export const OWNER_CREDENTIALS = {
   username: "owner",

@@ -1,6 +1,6 @@
 export type Locale = "fr" | "en";
 
-export const defineCatalog = <const French extends Record<string, string>>(catalog: {
-  readonly fr: French;
-  readonly en: { readonly [Key in keyof French]: string };
-}) => catalog;
+export const defineFrench = <const Messages extends Record<string, string>>(messages: Messages) =>
+  messages;
+
+export type Translation<French> = { readonly [Key in keyof French]: string };

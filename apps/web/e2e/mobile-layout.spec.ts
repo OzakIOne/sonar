@@ -93,7 +93,7 @@ test("mise en page mobile : pas de débordement, cibles tactiles assez grandes",
   }
 
   await page.goto("/albums");
-  await page.locator('a[href^="/albums/"]').first().click();
+  await page.locator('main a[href^="/albums/"]').first().click();
   await page.waitForURL(/\/albums\/.+/);
   const title = page.locator("h1.detail-title");
   await title.waitFor();
@@ -113,9 +113,15 @@ test("mise en page mobile : la file et le lecteur plein écran restent compacts"
   await page.goto("/library");
   await page.getByRole("button", { name: /Lire / }).first().click();
   const pause = page.getByRole("button", { name: "Pause" }).first();
-  const pauseBox = await pause.boundingBox();
-  expect(pauseBox?.width ?? 0).toBeGreaterThanOrEqual(40);
-  expect(pauseBox?.height ?? 0).toBeGreaterThanOrEqual(40);
+  await expect
+    .poll(
+      async () => {
+        const box = await pause.boundingBox();
+        return Math.min(box?.width ?? 0, box?.height ?? 0);
+      },
+      { message: "pause button stays a 40px touch target" },
+    )
+    .toBeGreaterThanOrEqual(40);
   await pause.click();
 
   await page.goto("/queue");

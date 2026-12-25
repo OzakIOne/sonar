@@ -9,6 +9,8 @@ const dockerfiles = ["Dockerfile", "apps/web/Dockerfile"];
 interface WorkspaceManifest {
   readonly name: string;
   readonly workspaceDependencies: ReadonlyArray<string>;
+  readonly runtimeWorkspaceDependencies: ReadonlyArray<string>;
+  readonly hasRuntimeDependencies: boolean;
 }
 
 const workspaceProtocol = /^workspace:/u;
@@ -17,11 +19,29 @@ const parseManifest = (text: string): WorkspaceManifest => {
   const parsed: unknown = JSON.parse(text);
   const fields = new Map(Object.entries(parsed ?? {}));
   const name = fields.get("name");
-  const workspaceDependencies = ["dependencies", "devDependencies", "peerDependencies"]
-    .flatMap((field) => Object.entries(fields.get(field) ?? {}))
-    .filter(([, version]) => workspaceProtocol.test(String(version)))
-    .map(([dependency]) => dependency);
-  return { name: String(name), workspaceDependencies };
+  const workspaceDependenciesOf = (dependencyFields: ReadonlyArray<string>) =>
+    dependencyFields
+      .flatMap((field) => Object.entries(fields.get(field) ?? {}))
+      .filter(([, version]) => workspaceProtocol.test(String(version)))
+      .map(([dependency]) => dependency);
+  const workspaceDependencies = workspaceDependenciesOf([
+    "dependencies",
+    "devDependencies",
+    "peerDependencies",
+  ]);
+  const runtimeWorkspaceDependencies = workspaceDependenciesOf([
+    "dependencies",
+    "peerDependencies",
+  ]);
+  const hasRuntimeDependencies = ["dependencies", "peerDependencies"].some(
+    (field) => Object.keys(fields.get(field) ?? {}).length > 0,
+  );
+  return {
+    name: String(name),
+    workspaceDependencies,
+    runtimeWorkspaceDependencies,
+    hasRuntimeDependencies,
+  };
 };
 
 const read = (file: string): string => readFileSync(join(repoRoot, file), "utf8");
@@ -37,18 +57,29 @@ const workspaceDirs = (): ReadonlyArray<string> =>
 const workspace = new Map(
   workspaceDirs().map((dir) => {
     const manifest = parseManifest(read(`${dir}/package.json`));
-    return [manifest.name, { dir, workspaceDependencies: manifest.workspaceDependencies }];
+    return [
+      manifest.name,
+      {
+        dir,
+        workspaceDependencies: manifest.workspaceDependencies,
+        runtimeWorkspaceDependencies: manifest.runtimeWorkspaceDependencies,
+        hasRuntimeDependencies: manifest.hasRuntimeDependencies,
+      },
+    ];
   }),
 );
 
-const closureOf = (roots: ReadonlyArray<string>): ReadonlySet<string> => {
+const closureOf = (
+  roots: ReadonlyArray<string>,
+  edges: "workspaceDependencies" | "runtimeWorkspaceDependencies" = "workspaceDependencies",
+): ReadonlySet<string> => {
   const seen = new Set<string>();
   const pending = [...roots];
   for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
     const member = workspace.get(name);
     if (member === undefined || seen.has(name)) continue;
     seen.add(name);
-    pending.push(...member.workspaceDependencies);
+    pending.push(...member[edges]);
   }
   return seen;
 };
@@ -74,6 +105,30 @@ describe("Dockerfiles copy every workspace package their install needs", () => {
       .map((name) => workspace.get(name)?.dir ?? name)
       .filter((dir) => !isCopied(sources, dir))
       .map((dir) => `${dockerfile}: COPY ${dir}/package.json before pnpm install`);
+    expect(missing).toEqual([]);
+  });
+});
+
+const installFilters = (dockerfile: string): ReadonlyArray<string> =>
+  [...read(dockerfile).matchAll(/--filter "([^"]+)\.\.\."/gu)].map((match) => match[1] ?? "");
+
+describe("Runtime images copy the installed node_modules of every package that has dependencies", () => {
+  const runtimeDockerfiles = dockerfiles.filter((dockerfile) =>
+    read(dockerfile).includes("COPY --from=deps /app/node_modules"),
+  );
+
+  test.each(runtimeDockerfiles)("%s", (dockerfile) => {
+    const text = read(dockerfile);
+    const missing = [...closureOf(installFilters(dockerfile), "runtimeWorkspaceDependencies")]
+      .flatMap((name) => {
+        const member = workspace.get(name);
+        return member === undefined || !member.hasRuntimeDependencies ? [] : [member.dir];
+      })
+      .filter((dir) => !text.includes(`COPY --from=deps /app/${dir}/node_modules `))
+      .map(
+        (dir) => `${dockerfile}: COPY --from=deps /app/${dir}/node_modules ./${dir}/node_modules`,
+      );
+    expect(runtimeDockerfiles.length).toBeGreaterThan(0);
     expect(missing).toEqual([]);
   });
 });

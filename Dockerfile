@@ -50,6 +50,9 @@ COPY --chmod=u=rwX,go=rX apps/server-effect apps/server-effect
 COPY --chmod=u=rwX,go=rX docs/spec/contract docs/spec/contract
 COPY --chmod=u=rwX,go=rX plugins plugins
 COPY --chmod=u=rwX,go=rX vendor/slayers vendor/slayers
+COPY --from=deps /app/vendor/slayers/effect-debug/node_modules ./vendor/slayers/effect-debug/node_modules
+COPY --from=deps /app/vendor/slayers/policy/node_modules ./vendor/slayers/policy/node_modules
+COPY --from=deps /app/vendor/slayers/tail-sampling/node_modules ./vendor/slayers/tail-sampling/node_modules
 
 ENV NODE_ENV=production \
     SONAR_HOST=0.0.0.0 \

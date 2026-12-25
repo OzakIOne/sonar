@@ -479,8 +479,17 @@ export const SettingsFederation = component(() =>
           onInitial: () => SkeletonRows(3),
           onFailure: (failure) =>
             isEndpointUnavailable(failure.cause)
-              ? UnavailableNotice({ message: t("settings.unavailableOnServer"), onRetry: retry })
-              : LoadError({ message: t("settings.federation.loadFailed"), onRetry: retry }),
+              ? UnavailableNotice({
+                  message: t("settings.unavailableOnServer"),
+                  waiting: () => federation().waiting,
+                  onRetry: retry,
+                })
+              : LoadError({
+                  message: t("settings.federation.loadFailed"),
+                  cause: failure.cause,
+                  waiting: () => federation().waiting,
+                  onRetry: retry,
+                }),
           onSuccess: ({ value }) => [peersPanel(value), grantsPanel(value)],
         }),
       Show({

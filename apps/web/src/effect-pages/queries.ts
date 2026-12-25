@@ -28,6 +28,9 @@ export const apiFailure = (error: unknown): ApiFailure =>
 export const fetchFailure = <Value>(task: () => Promise<Value>): Effect.Effect<Value, ApiFailure> =>
   Effect.tryPromise({ try: task, catch: apiFailure });
 
+export const failureFromCause = (cause: Cause.Cause<ApiFailure>): Option.Option<ApiFailure> =>
+  Cause.findErrorOption(cause);
+
 export const isEndpointUnavailable = (cause: Cause.Cause<ApiFailure>): boolean => {
   const failure = Cause.findErrorOption(cause);
   return Option.isSome(failure) && (failure.value.status === 404 || failure.value.status === 501);

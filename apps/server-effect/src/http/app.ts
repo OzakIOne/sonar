@@ -6,7 +6,7 @@ import { ServerConfig, serverConfigLayer, type ServerConfigShape } from "../auth
 import { databaseLayer } from "../db/database.ts";
 import { authRoutes } from "./auth-routes.ts";
 import { libraryRoutes } from "./library-routes.ts";
-import { remoteSearchRoute } from "./search-routes.ts";
+import { discoverDiscogsRoute, remoteSearchRoute } from "./search-routes.ts";
 import { RemoteSearch } from "../search/remote-search.ts";
 import { mediaRoutes } from "./media-routes.ts";
 import { videoRoutes } from "./video-routes.ts";
@@ -88,6 +88,7 @@ const appLayer = (polling: boolean) =>
     libraryRoutes,
     annotationRoutes,
     remoteSearchRoute,
+    discoverDiscogsRoute,
     followRoutes,
     mediaRoutes,
     videoRoutes,

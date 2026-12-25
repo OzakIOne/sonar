@@ -1,23 +1,26 @@
-# S31. État des services externes
+# S31. État et réglage des services externes
 
-Statut : livré par [S31-001](../../tickets/S31-001-etat-des-services.md) et [S31-002](../../tickets/S31-002-regler-les-services.md) ; les routes réservées au propriétaire attendent une revue humaine. Décision : [ADR-0037](../../adr/0037-reglages-des-services-en-base.md).
+Statut : livré par [S31-001](../../tickets/S31-001-etat-des-services.md), [S31-002](../../tickets/S31-002-regler-les-services.md) et [S31-003](../../tickets/S31-003-services-et-erreurs-ui.md) ; les routes réservées au propriétaire attendent une revue humaine. Décision : [ADR-0037](../../adr/0037-reglages-des-services-en-base.md).
 
 ## Parcours
 
-Dans **Réglages → Bibliothèque → Services externes**, le propriétaire voit si Lidarr et Last.fm sont réglés sur le serveur, et pour Lidarr s'il répond, sa version et le dossier racine où il range les albums. « Vérifier à nouveau » relance la sonde. Il saisit l'adresse, la clé et le dossier racine de Lidarr, et la clé et le secret de Last.fm ; « Retirer » efface ce qu'il a saisi.
+Dans **Réglages → Services externes** (section dédiée pour le propriétaire, juste après **Scrobble**), le propriétaire consulte et règle sans redémarrer :
+
+- **Lidarr** : état, version, adresse, clé API, dossier racine, profil de qualité et profil de métadonnées (listés depuis la sonde Lidarr).
+- **Last.fm** : clé API et secret partagé du serveur (avec raccourci direct depuis **Scrobble → Last.fm** quand le service n'est pas encore configuré).
+- **Recherche externe** : activation de Deezer et MusicBrainz, et contact MusicBrainz pour le `User-Agent`.
+- **ListenBrainz et recommandations** : adresses API / Labs ListenBrainz et interrupteur « Recommandations en ligne ».
+- **Paroles (LRCLIB)** : interrupteur « Recherche de paroles en ligne ».
+
+Dans **Réglages → Scrobble**, la file d'attente affiche la dernière erreur d'envoi (`lastError`, globalement et par service de plugin) et un bouton « Relancer l'envoi » (`POST /api/v1/settings/scrobbling/retry`). Les bandeaux d'erreur de chargement (`LoadError`) expliquent la cause (dont `401` avec bouton « Se connecter » et détails HTTP/réseau) et affichent l'état en cours lors d'une nouvelle tentative.
 
 ## Règles
 
-- Les valeurs viennent des variables d'environnement du serveur ([runbook](../../runbook.md)), sinon de ce que le propriétaire a saisi. L'environnement gagne : `SONAR_LIDARR_URL` réglée fige tout le bloc Lidarr, une variable Last.fm réglée fige le bloc Last.fm (`pinned: true`), et une écriture répond `409 integration_pinned`.
-- `PUT /api/v1/settings/integrations/lidarr` (`url`, `apiKey` facultative si une clé est déjà enregistrée, `rootFolder` facultatif) sonde Lidarr avant d'écrire : un échec répond `422 lidarr_unreachable` avec la raison, et rien n'est enregistré.
-- `PUT /api/v1/settings/integrations/lastfm` (`apiKey`, `sharedSecret`) enregistre sans sonde. `DELETE` sur ces deux chemins efface les valeurs saisies. Toutes répondent l'état complet, comme `GET`.
-- Clés et secrets sont chiffrés en base avec `SONAR_SECRET` ; un changement prend effet à la requête suivante, sans redémarrage.
-- `GET /api/v1/settings/integrations`, propriétaire seul : un membre reçoit `403 forbidden`.
-- Aucune clé ni aucun secret dans la réponse ; l'adresse Lidarr perd ses identifiants éventuels (`http://user:pass@…`).
-- Lidarr : `unconfigured` si `SONAR_LIDARR_URL` ou `SONAR_LIDARR_API_KEY` est vide ; sinon `GET /api/v1/system/status` puis le dossier racine (`SONAR_LIDARR_ROOT_FOLDER`, ou le premier dossier de Lidarr). Un échec répond `200` avec `state: unreachable` et la raison dans `detail`.
-- Last.fm : `configured` quand une clé et un secret sont tous deux connus.
-
-## Hors périmètre
-
-- Régler les profils de qualité et de métadonnées de Lidarr : ils restent des variables d'environnement.
-- D'autres services (ListenBrainz, scrobblers par plugin) : ils se règlent déjà par compte dans Scrobbling.
+- Les valeurs viennent des variables d'environnement du serveur ([runbook](../../runbook.md)), sinon de ce que le propriétaire a saisi. L'environnement gagne toujours : un bloc fixé par une variable d'environnement répond `409 integration_pinned` sur `PUT` et `DELETE`.
+- `PUT /api/v1/settings/integrations/lidarr` (`url`, `apiKey` facultative si déjà enregistrée, `rootFolder`, `qualityProfileId`, `metadataProfileId`) sonde Lidarr avant d'écrire : un échec répond `422 lidarr_unreachable` avec la raison, et rien n'est enregistré.
+- `PUT /api/v1/settings/integrations/lastfm` (`apiKey`, `sharedSecret`) chiffre les clés avec `SONAR_SECRET`.
+- `PUT /api/v1/settings/integrations/search` (`providers`, `musicbrainzContact`), `PUT /api/v1/settings/integrations/listenbrainz` (`apiUrl`, `labsUrl`, `recommendationsEnabled`) et `PUT /api/v1/settings/integrations/lyrics` (`online`) s'appliquent dès la requête suivante sans redémarrage. Les adresses ListenBrainz sont validées comme des URLs `https` ou `http` local sans identifiants ni paramètres.
+- `DELETE` sur chacun de ces chemins efface les valeurs saisies pour revenir aux valeurs par défaut du serveur. Toutes répondent l'état complet `IntegrationsStatus`, comme `GET`.
+- `GET /api/v1/settings/integrations` et ses routes d'écriture sont réservés au propriétaire (`403 forbidden` pour un membre).
+- `POST /api/v1/settings/scrobbling/retry` (session + CSRF) réinitialise le délai de nouvelle tentative des écoutes en attente du compte courant et lance immédiatement une passe d'envoi.
+- Aucune clé ni aucun secret dans les réponses ; l'adresse Lidarr perd ses identifiants éventuels (`http://user:pass@…`).

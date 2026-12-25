@@ -23,6 +23,18 @@ const startLidarr = async () => {
     if (request.headers["x-api-key"] !== LIDARR_KEY) return reply(401, { message: "Unauthorized" });
     if (path === "/api/v1/system/status") return reply(200, { version: "3.1.6.4877" });
     if (path === "/api/v1/rootfolder") return reply(200, [{ id: 1, path: "/music" }]);
+    if (path === "/api/v1/qualityprofile") {
+      return reply(200, [
+        { id: 1, name: "Lossless" },
+        { id: 2, name: "Standard" },
+      ]);
+    }
+    if (path === "/api/v1/metadataprofile") {
+      return reply(200, [
+        { id: 1, name: "Standard" },
+        { id: 2, name: "All" },
+      ]);
+    }
     if (path === "/api/v1/album/lookup") return reply(200, []);
     return reply(404, { message: "unhandled" });
   });
@@ -283,6 +295,39 @@ describe("integration settings", () => {
       }),
     );
     expect(response.status).toBe(403);
+
+    for (const req of [
+      { path: "/api/v1/settings/integrations/search", body: { providers: ["deezer"] } },
+      {
+        path: "/api/v1/settings/integrations/listenbrainz",
+        body: {
+          apiUrl: "https://api.listenbrainz.org",
+          labsUrl: "https://labs.api.listenbrainz.org",
+          recommendationsEnabled: false,
+        },
+      },
+      { path: "/api/v1/settings/integrations/lyrics", body: { online: false } },
+    ]) {
+      const denied = await app.handle(
+        call({ session: member, method: "PUT", path: req.path, body: req.body }),
+      );
+      expect(denied.status).toBe(403);
+    }
+  });
+
+  test("rejects non-ASCII or control characters in musicbrainzContact", async () => {
+    const app = await startApp();
+    for (const badContact of ["me@example.org\r\nX-Injected: 1", "moi@exemple.fr €", "a\x00b"]) {
+      const response = await app.handle(
+        call({
+          session: app.session,
+          method: "PUT",
+          path: "/api/v1/settings/integrations/search",
+          body: { providers: ["musicbrainz"], musicbrainzContact: badContact },
+        }),
+      );
+      expect(response.status).toBe(422);
+    }
   });
 
   test("rejects Lidarr URLs with embedded credentials, query strings, or public plaintext HTTP", async () => {
@@ -340,5 +385,183 @@ describe("integration settings", () => {
       await new Promise<void>((resolve) => redirector.close(() => resolve()));
       await new Promise<void>((resolve) => sink.close(() => resolve()));
     }
+  });
+
+  test("Lidarr quality and metadata profiles are probed, saved and cleared without restart", async () => {
+    if (lidarr === null) throw new Error("lidarr missing");
+    const app = await startApp();
+    const saved = await app.handle(
+      call({
+        session: app.session,
+        method: "PUT",
+        path: "/api/v1/settings/integrations/lidarr",
+        body: {
+          url: lidarr.url,
+          apiKey: LIDARR_KEY,
+          qualityProfileId: 2,
+          metadataProfileId: 2,
+        },
+      }),
+    );
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({
+      lidarr: {
+        state: "ok",
+        qualityProfileId: 2,
+        metadataProfileId: 2,
+        qualityProfiles: [
+          { id: 1, name: "Lossless" },
+          { id: 2, name: "Standard" },
+        ],
+        metadataProfiles: [
+          { id: 1, name: "Standard" },
+          { id: 2, name: "All" },
+        ],
+        profilesPinned: false,
+      },
+    });
+
+    const resetProfiles = await app.handle(
+      call({
+        session: app.session,
+        method: "PUT",
+        path: "/api/v1/settings/integrations/lidarr",
+        body: { url: lidarr.url, qualityProfileId: 0, metadataProfileId: 0 },
+      }),
+    );
+    expect(await resetProfiles.json()).toMatchObject({
+      lidarr: { qualityProfileId: 0, metadataProfileId: 0 },
+    });
+  });
+
+  test("search, ListenBrainz and lyrics settings apply live without restart and respect env pinning", async () => {
+    const app = await startApp();
+    const savedSearch = await app.handle(
+      call({
+        session: app.session,
+        method: "PUT",
+        path: "/api/v1/settings/integrations/search",
+        body: { providers: ["musicbrainz"], musicbrainzContact: "owner@example.org" },
+      }),
+    );
+    expect(savedSearch.status).toBe(200);
+    expect(await savedSearch.json()).toMatchObject({
+      search: {
+        providers: ["musicbrainz"],
+        musicbrainzContact: "owner@example.org",
+        pinned: false,
+      },
+    });
+
+    const disabledDeezer = await app.handle(
+      call({
+        session: app.session,
+        method: "GET",
+        path: "/api/v1/search/remote?provider=deezer&q=daft&types=track",
+      }),
+    );
+    expect(disabledDeezer.status).toBe(503);
+    expect(await disabledDeezer.json()).toMatchObject({ code: "provider_disabled" });
+
+    const savedLb = await app.handle(
+      call({
+        session: app.session,
+        method: "PUT",
+        path: "/api/v1/settings/integrations/listenbrainz",
+        body: {
+          apiUrl: "http://127.0.0.1:8100",
+          labsUrl: "http://127.0.0.1:8101",
+          recommendationsEnabled: false,
+        },
+      }),
+    );
+    expect(savedLb.status).toBe(200);
+    expect(await savedLb.json()).toMatchObject({
+      listenbrainz: {
+        apiUrl: "http://127.0.0.1:8100",
+        labsUrl: "http://127.0.0.1:8101",
+        recommendationsEnabled: false,
+        pinned: false,
+      },
+    });
+
+    const recs = await app.handle(
+      call({ session: app.session, method: "GET", path: "/api/v1/recommendations" }),
+    );
+    expect(recs.status).toBe(200);
+    expect(await recs.json()).toMatchObject({ state: "empty", reason: "disabled" });
+
+    const badLbUrl = await app.handle(
+      call({
+        session: app.session,
+        method: "PUT",
+        path: "/api/v1/settings/integrations/listenbrainz",
+        body: {
+          apiUrl: "http://public.example.com",
+          labsUrl: "https://labs.api.listenbrainz.org",
+          recommendationsEnabled: true,
+        },
+      }),
+    );
+    expect(badLbUrl.status).toBe(422);
+
+    const savedLyrics = await app.handle(
+      call({
+        session: app.session,
+        method: "PUT",
+        path: "/api/v1/settings/integrations/lyrics",
+        body: { online: false },
+      }),
+    );
+    expect(savedLyrics.status).toBe(200);
+    expect(await savedLyrics.json()).toMatchObject({ lyrics: { online: false, pinned: false } });
+
+    const clearedLyrics = await app.handle(
+      call({
+        session: app.session,
+        method: "DELETE",
+        path: "/api/v1/settings/integrations/lyrics",
+      }),
+    );
+    expect(await clearedLyrics.json()).toMatchObject({ lyrics: { online: true } });
+  });
+
+  test("env-pinned search, ListenBrainz and lyrics settings return 409", async () => {
+    const pinnedApp = await startApp({
+      searchProviders: ["deezer"],
+      recommendationsOffline: true,
+      lyricsOffline: true,
+    });
+    const pinnedSearch = await pinnedApp.handle(
+      call({
+        session: pinnedApp.session,
+        method: "PUT",
+        path: "/api/v1/settings/integrations/search",
+        body: { providers: ["musicbrainz"] },
+      }),
+    );
+    expect(pinnedSearch.status).toBe(409);
+    const pinnedLb = await pinnedApp.handle(
+      call({
+        session: pinnedApp.session,
+        method: "PUT",
+        path: "/api/v1/settings/integrations/listenbrainz",
+        body: {
+          apiUrl: "https://api.listenbrainz.org",
+          labsUrl: "https://labs.api.listenbrainz.org",
+          recommendationsEnabled: true,
+        },
+      }),
+    );
+    expect(pinnedLb.status).toBe(409);
+    const pinnedLyrics = await pinnedApp.handle(
+      call({
+        session: pinnedApp.session,
+        method: "PUT",
+        path: "/api/v1/settings/integrations/lyrics",
+        body: { online: true },
+      }),
+    );
+    expect(pinnedLyrics.status).toBe(409);
   });
 });

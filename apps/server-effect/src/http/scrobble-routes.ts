@@ -2,7 +2,9 @@ import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { integrationConfig } from "../auth/integration-settings.ts";
 import { ServerConfig } from "../auth/server-config.ts";
+import { PluginHost } from "../plugins/host.ts";
 import * as scrobbles from "../repositories/scrobbles.ts";
+import { deliverForUser } from "../scrobble/delivery.ts";
 import { recordPlay } from "../scrobble/record-play.ts";
 import {
   lastfmAuthorizeUrl,
@@ -131,6 +133,26 @@ export const updateScrobblingSettingsRoute = HttpRouter.add(
   ),
 );
 
+export const retryScrobblesRoute = HttpRouter.add(
+  "POST",
+  "/api/v1/settings/scrobbling/retry",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const config = yield* ServerConfig;
+      const session = yield* requireUserSession(request, config);
+      const { scrobblers } = yield* PluginHost;
+      yield* scrobbles.resetRetrySchedule(session.user.id);
+      const result = yield* deliverForUser({
+        userId: session.user.id,
+        config,
+        scrobblers,
+      });
+      return yield* HttpServerResponse.json(result);
+    }),
+  ),
+);
+
 export const lastfmStartRoute = HttpRouter.add(
   "POST",
   "/api/v1/lastfm/auth/start",
@@ -194,6 +216,7 @@ export const scrobbleRoutes = Layer.mergeAll(
   listScrobblesRoute,
   scrobblingSettingsRoute,
   updateScrobblingSettingsRoute,
+  retryScrobblesRoute,
   lastfmStartRoute,
   lastfmFinishRoute,
   lastfmDisconnectRoute,

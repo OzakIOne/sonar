@@ -192,3 +192,81 @@ test("discover: distinguishes identical providerIds from different providers", a
     ).pipe(Effect.provide(TestClock.layer())),
   );
 });
+
+test("discover: Discogs explorer filters by style/year, renders results and handles unconfigured state", async () => {
+  vi.spyOn(api.acquisition, "list").mockResolvedValue({
+    items: [],
+    total: 0,
+    limit: 20,
+    offset: 0,
+  });
+  const discogsSpy = vi
+    .spyOn(api.discovery, "discogs")
+    .mockResolvedValueOnce({
+      items: [
+        {
+          id: "26647",
+          type: "master",
+          title: "Discovery",
+          artists: ["Daft Punk"],
+          year: 2001,
+          genres: ["Electronic"],
+          styles: ["French House"],
+          label: "Virgin",
+          format: "Vinyl",
+          country: "France",
+          coverUrl: null,
+          url: "https://www.discogs.com/master/26647",
+          ownedId: null,
+        },
+      ],
+    })
+    .mockRejectedValueOnce(
+      new SonarApiError({
+        status: 503,
+        code: "provider_unavailable",
+        detail: "Discogs token is not configured",
+        problem: null,
+      }),
+    );
+
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const scene = yield* Scene.make(DiscoverPage({ scope: null }), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        yield* scene.type(label("Style"), "French House");
+        yield* scene.type(label("Année"), "99");
+        yield* scene.click(role("button", { name: "Explorer Discogs" }));
+        yield* scene
+          .expect(role("alert"))
+          .toHaveText("Indique une année sur 4 chiffres (ex. 1997).");
+        expect(discogsSpy).not.toHaveBeenCalled();
+
+        yield* scene.type(label("Année"), "2001");
+        yield* scene.click(role("button", { name: "Explorer Discogs" }));
+        expect(discogsSpy).toHaveBeenCalledWith({
+          style: "French House",
+          year: "2001",
+          type: "master",
+          limit: 20,
+        });
+        yield* scene.expect(text("Discovery")).toBeVisible;
+        yield* scene.expect(text("French House")).toBeVisible;
+        yield* scene
+          .expect(role("link", { name: "Chercher sur Deezer" }))
+          .toHaveAttribute("href", "/search?q=Daft+Punk+Discovery");
+
+        yield* scene.type(label("Style"), "Ambient");
+        yield* scene.click(role("button", { name: "Explorer Discogs" }));
+        yield* scene.expect(
+          text("Discogs nécessite un jeton personnel dans Réglages → Services externes."),
+        ).toBeVisible;
+        yield* scene
+          .expect(role("link", { name: "Configurer Discogs" }))
+          .toHaveAttribute("href", "/settings");
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+});

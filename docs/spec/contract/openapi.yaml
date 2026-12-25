@@ -1251,11 +1251,11 @@ paths:
       operationId: searchRemote
       summary: Search one third-party catalogue.
       description: >
-        Queries one metadata service (Deezer or MusicBrainz) and marks each result
+        Queries one metadata service (Deezer, MusicBrainz or Discogs) and marks each result
         already in the library (`ownedId`) and how to acquire it (`acquisition`).
         Results are cached for ten minutes per provider, query, types and limit.
         A provider left out of `SONAR_SEARCH_PROVIDERS` answers `503` with
-        `code=provider_disabled`; an unreachable, failing, slow or undecodable
+        `code=provider_disabled`; an unreachable, failing, slow, unconfigured or undecodable
         service answers `503` with `code=provider_unavailable`.
       parameters:
         - name: q
@@ -2788,6 +2788,64 @@ paths:
         "422": { $ref: "#/components/responses/UnprocessableEntity" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/discover/discogs:
+    get:
+      tags: [Discovery]
+      operationId: discoverDiscogs
+      summary: Explore the Discogs catalogue by query, genre, style, year or label.
+      description: >
+        Queries the Discogs database with structured filters and marks items already
+        present in the local library (`ownedId`). Requires a configured Discogs
+        personal access token (`SONAR_DISCOGS_TOKEN` or stored integration settings);
+        answers `503` with `code=provider_unavailable` otherwise, or `503` with
+        `code=provider_disabled` when Discogs search is disabled.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Free-text query.
+          schema: { type: string, maxLength: 200 }
+        - name: genre
+          in: query
+          required: false
+          description: Discogs genre filter (for example Electronic, Jazz, Rock).
+          schema: { type: string, maxLength: 100 }
+        - name: style
+          in: query
+          required: false
+          description: Discogs style filter (for example French House, Deep House, Ambient).
+          schema: { type: string, maxLength: 100 }
+        - name: year
+          in: query
+          required: false
+          description: Release year filter (4 digits).
+          schema: { type: string, pattern: "^[0-9]{4}$" }
+        - name: label
+          in: query
+          required: false
+          description: Record label filter.
+          schema: { type: string, maxLength: 100 }
+        - name: type
+          in: query
+          required: false
+          description: Discogs resource type. Defaults to `master`.
+          schema: { type: string, enum: ["master", "release", "artist"], default: "master" }
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of results, 1 to 50. Defaults to 20.
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        "200":
+          description: Discogs discovery results.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiscogsDiscoverResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+        "503": { $ref: "#/components/responses/ProviderUnavailable" }
   /api/v1/acquisition/requests:
     post:
       tags: [Acquisition]
@@ -3081,6 +3139,24 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/settings/scrobbling/retry:
+    post:
+      tags: [Scrobble]
+      operationId: retryPendingScrobbles
+      summary: Retry pending scrobbles for the current user right away.
+      description: Resets the retry backoff on undelivered outbox entries for the current user and triggers immediate delivery across all connected services.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: Delivery counts for this pass.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScrobbleRetryResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
   /api/v1/lastfm/auth/start:
@@ -3415,6 +3491,204 @@ paths:
       description: >
         Owner only. Answers 409 `integration_pinned` when a Last.fm variable
         is set in the server environment.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: Integration status after the change, without secrets.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegrationsStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/settings/integrations/discogs:
+    put:
+      tags: [System]
+      operationId: updateDiscogsSettings
+      summary: Store an encrypted Discogs personal access token.
+      description: >
+        Owner only. Never echoes the token in responses. Answers 409
+        `integration_pinned` when `SONAR_DISCOGS_TOKEN` is set in the server environment.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DiscogsSettingsUpdate" }
+      responses:
+        "200":
+          description: Integration status after the change, without secrets.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegrationsStatus" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    delete:
+      tags: [System]
+      operationId: clearDiscogsSettings
+      summary: Remove the Discogs token stored through the API.
+      description: >
+        Owner only. Answers 409 `integration_pinned` when `SONAR_DISCOGS_TOKEN`
+        is set in the server environment.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: Integration status after the change, without secrets.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegrationsStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/settings/integrations/search:
+    put:
+      tags: [System]
+      operationId: updateSearchSettings
+      summary: Store the enabled remote search providers and MusicBrainz contact.
+      description: >
+        Owner only. Takes effect on the next search without restarting the server.
+        Answers 409 `integration_pinned` when `SONAR_SEARCH_PROVIDERS` or
+        `SONAR_MUSICBRAINZ_CONTACT` is set in the server environment.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SearchSettingsUpdate" }
+      responses:
+        "200":
+          description: Integration status after the change, without secrets.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegrationsStatus" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    delete:
+      tags: [System]
+      operationId: clearSearchSettings
+      summary: Reset remote search settings stored through the API to server defaults.
+      description: >
+        Owner only. Answers 409 `integration_pinned` when a search variable is
+        set in the server environment.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: Integration status after the change, without secrets.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegrationsStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/settings/integrations/listenbrainz:
+    put:
+      tags: [System]
+      operationId: updateListenbrainzSettings
+      summary: Store ListenBrainz server URLs and online recommendation toggle.
+      description: >
+        Owner only. Validates both URLs as https or local http origins without
+        credentials. Answers 409 `integration_pinned` when a ListenBrainz or
+        recommendations environment variable is set.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ListenbrainzSettingsUpdate" }
+      responses:
+        "200":
+          description: Integration status after the change, without secrets.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegrationsStatus" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    delete:
+      tags: [System]
+      operationId: clearListenbrainzSettings
+      summary: Reset ListenBrainz server settings stored through the API to defaults.
+      description: >
+        Owner only. Answers 409 `integration_pinned` when a ListenBrainz or
+        recommendations environment variable is set.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: Integration status after the change, without secrets.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegrationsStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/settings/integrations/lyrics:
+    put:
+      tags: [System]
+      operationId: updateLyricsSettings
+      summary: Toggle online lyrics lookups (LRCLIB).
+      description: >
+        Owner only. Takes effect on the next lyrics lookup without restarting.
+        Answers 409 `integration_pinned` when `SONAR_LYRICS_OFFLINE` is set.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LyricsSettingsUpdate" }
+      responses:
+        "200":
+          description: Integration status after the change, without secrets.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegrationsStatus" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    delete:
+      tags: [System]
+      operationId: clearLyricsSettings
+      summary: Reset online lyrics settings stored through the API to defaults.
+      description: >
+        Owner only. Answers 409 `integration_pinned` when `SONAR_LYRICS_OFFLINE`
+        is set.
       parameters:
         - $ref: "#/components/parameters/CsrfToken"
       responses:
@@ -5210,6 +5484,17 @@ components:
           oneOf:
             - { $ref: "#/components/schemas/Timestamp" }
             - { type: "null" }
+        lastError:
+          type: [string, "null"]
+          description: Most recent delivery error among pending scrobbles, or null.
+    ScrobbleRetryResult:
+      type: object
+      description: Outcome of an immediate scrobble delivery pass.
+      required: [delivered, failed]
+      additionalProperties: false
+      properties:
+        delivered: { type: integer, minimum: 0 }
+        failed: { type: integer, minimum: 0 }
     Scrobbler:
       type: object
       description: A scrobble service added by a plugin and the current user's connection to it.
@@ -5246,6 +5531,9 @@ components:
         connected: { type: boolean }
         username: { type: [string, "null"] }
         pendingScrobbles: { type: integer, minimum: 0 }
+        lastError:
+          type: [string, "null"]
+          description: Most recent delivery error among pending scrobbles for this service, or null.
     ScrobblerList:
       type: object
       required: [items]
@@ -6525,7 +6813,7 @@ components:
     SearchProviderName:
       type: string
       description: Third-party catalogue searched by `GET /search/remote`.
-      enum: ["deezer", "musicbrainz"]
+      enum: ["deezer", "musicbrainz", "discogs"]
     RemoteAcquisition:
       type: object
       description: >
@@ -7114,19 +7402,44 @@ components:
     IntegrationsStatus:
       type: object
       description: Status of the external services, from the server environment or the stored settings. Never contains a key or a secret.
-      required: [lidarr, lastfm]
+      required: [lidarr, lastfm, discogs, search, listenbrainz, lyrics]
       additionalProperties: false
       properties:
         lidarr: { $ref: "#/components/schemas/LidarrStatus" }
         lastfm: { $ref: "#/components/schemas/LastfmStatus" }
+        discogs: { $ref: "#/components/schemas/DiscogsStatus" }
+        search: { $ref: "#/components/schemas/SearchIntegrationStatus" }
+        listenbrainz: { $ref: "#/components/schemas/ListenbrainzIntegrationStatus" }
+        lyrics: { $ref: "#/components/schemas/LyricsIntegrationStatus" }
+    LidarrProfile:
+      type: object
+      required: [id, name]
+      additionalProperties: false
+      properties:
+        id: { type: integer, minimum: 1 }
+        name: { type: string }
     LidarrStatus:
       type: object
-      required: [state, url, version, rootFolder, detail, pinned]
+      required:
+        - state
+        - url
+        - version
+        - rootFolder
+        - detail
+        - pinned
+        - qualityProfileId
+        - metadataProfileId
+        - qualityProfiles
+        - metadataProfiles
+        - profilesPinned
       additionalProperties: false
       properties:
         pinned:
           type: boolean
           description: True when `SONAR_LIDARR_URL` is set; the Lidarr settings then cannot change through the API.
+        profilesPinned:
+          type: boolean
+          description: True when `SONAR_LIDARR_QUALITY_PROFILE_ID` or `SONAR_LIDARR_METADATA_PROFILE_ID` is set in the environment.
         state:
           type: string
           enum: ["unconfigured", "ok", "unreachable"]
@@ -7143,6 +7456,22 @@ components:
         detail:
           type: [string, "null"]
           description: Why the probe failed when `state` is `unreachable`.
+        qualityProfileId:
+          type: integer
+          minimum: 0
+          description: Configured Lidarr quality profile id, or 0 to use Lidarr's first profile.
+        metadataProfileId:
+          type: integer
+          minimum: 0
+          description: Configured Lidarr metadata profile id, or 0 to use Lidarr's first profile.
+        qualityProfiles:
+          type: array
+          description: Available quality profiles returned by Lidarr when `state` is `ok`.
+          items: { $ref: "#/components/schemas/LidarrProfile" }
+        metadataProfiles:
+          type: array
+          description: Available metadata profiles returned by Lidarr when `state` is `ok`.
+          items: { $ref: "#/components/schemas/LidarrProfile" }
     LastfmStatus:
       type: object
       required: [configured, pinned]
@@ -7154,6 +7483,43 @@ components:
         pinned:
           type: boolean
           description: True when a Last.fm variable is set in the server environment.
+    DiscogsStatus:
+      type: object
+      required: [configured, pinned]
+      additionalProperties: false
+      properties:
+        configured:
+          type: boolean
+          description: True when a Discogs personal access token is configured.
+        pinned:
+          type: boolean
+          description: True when `SONAR_DISCOGS_TOKEN` is set in the server environment.
+    SearchIntegrationStatus:
+      type: object
+      required: [providers, musicbrainzContact, pinned]
+      additionalProperties: false
+      properties:
+        providers:
+          type: array
+          items: { type: string, enum: [deezer, musicbrainz, discogs] }
+        musicbrainzContact: { type: string }
+        pinned: { type: boolean }
+    ListenbrainzIntegrationStatus:
+      type: object
+      required: [apiUrl, labsUrl, recommendationsEnabled, pinned]
+      additionalProperties: false
+      properties:
+        apiUrl: { type: string }
+        labsUrl: { type: string }
+        recommendationsEnabled: { type: boolean }
+        pinned: { type: boolean }
+    LyricsIntegrationStatus:
+      type: object
+      required: [online, pinned]
+      additionalProperties: false
+      properties:
+        online: { type: boolean }
+        pinned: { type: boolean }
     LidarrSettingsUpdate:
       type: object
       required: [url]
@@ -7171,6 +7537,14 @@ components:
           type: string
           maxLength: 4096
           description: Lidarr root folder for acquired albums; empty uses the first Lidarr root folder.
+        qualityProfileId:
+          type: integer
+          minimum: 0
+          description: Lidarr quality profile id; 0 uses Lidarr's first profile.
+        metadataProfileId:
+          type: integer
+          minimum: 0
+          description: Lidarr metadata profile id; 0 uses Lidarr's first profile.
     LastfmSettingsUpdate:
       type: object
       required: [apiKey, sharedSecret]
@@ -7178,6 +7552,67 @@ components:
       properties:
         apiKey: { type: string, minLength: 1, maxLength: 256 }
         sharedSecret: { type: string, minLength: 1, maxLength: 256 }
+    DiscogsSettingsUpdate:
+      type: object
+      required: [token]
+      additionalProperties: false
+      properties:
+        token: { type: string, minLength: 1, maxLength: 256 }
+    SearchSettingsUpdate:
+      type: object
+      required: [providers]
+      additionalProperties: false
+      properties:
+        providers:
+          type: array
+          items: { type: string, enum: [deezer, musicbrainz, discogs] }
+        musicbrainzContact: { type: string, maxLength: 256 }
+    DiscogsDiscoverItem:
+      type: object
+      required: [id, type, title, artists, year, genres, styles, label, format, country, coverUrl, url, ownedId]
+      additionalProperties: false
+      properties:
+        id: { type: string }
+        type: { type: string, enum: ["master", "release", "artist"] }
+        title: { type: string }
+        artists:
+          type: array
+          items: { type: string }
+        year: { type: integer, nullable: true }
+        genres:
+          type: array
+          items: { type: string }
+        styles:
+          type: array
+          items: { type: string }
+        label: { type: string, nullable: true }
+        format: { type: string, nullable: true }
+        country: { type: string, nullable: true }
+        coverUrl: { type: string, nullable: true }
+        url: { type: string }
+        ownedId: { type: string, format: uuid, nullable: true }
+    DiscogsDiscoverResponse:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/DiscogsDiscoverItem" }
+    ListenbrainzSettingsUpdate:
+      type: object
+      required: [apiUrl, labsUrl, recommendationsEnabled]
+      additionalProperties: false
+      properties:
+        apiUrl: { type: string, minLength: 1, maxLength: 2048 }
+        labsUrl: { type: string, minLength: 1, maxLength: 2048 }
+        recommendationsEnabled: { type: boolean }
+    LyricsSettingsUpdate:
+      type: object
+      required: [online]
+      additionalProperties: false
+      properties:
+        online: { type: boolean }
     SubsonicSettings:
       type: object
       description: Subsonic password status of the current account. Never contains the password.

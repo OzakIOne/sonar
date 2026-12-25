@@ -113,6 +113,12 @@ export const ScrobblingStatus = Schema.Struct({
   listenbrainzUsername: Schema.optionalKey(Schema.NullOr(Schema.String)),
   pendingScrobbles: Schema.optionalKey(Schema.Number),
   lastDeliveredAt: Schema.optionalKey(Schema.NullOr(Timestamp)),
+  lastError: Schema.optionalKey(Schema.NullOr(Schema.String)),
+});
+
+export const ScrobbleRetryResult = Schema.Struct({
+  delivered: Schema.Number,
+  failed: Schema.Number,
 });
 
 export const Scrobbler = Schema.Struct({
@@ -127,6 +133,7 @@ export const Scrobbler = Schema.Struct({
   connected: Schema.Boolean,
   username: Schema.NullOr(Schema.String),
   pendingScrobbles: Schema.Number,
+  lastError: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 
 export const ScrobblerList = Schema.Struct({
@@ -878,7 +885,7 @@ export const SearchResponse = Schema.Struct({
   tags: TagList,
 });
 
-export const SearchProviderName = Schema.Literals(["deezer", "musicbrainz"]);
+export const SearchProviderName = Schema.Literals(["deezer", "musicbrainz", "discogs"]);
 
 export const RemoteAcquisition = Schema.Struct({
   via: Schema.Literals(["streamrip", "lidarr"]),
@@ -931,6 +938,26 @@ export const RemoteSearchResponse = Schema.Struct({
   tracks: Schema.mutable(Schema.Array(RemoteTrack)),
   albums: Schema.mutable(Schema.Array(RemoteAlbum)),
   artists: Schema.mutable(Schema.Array(RemoteArtist)),
+});
+
+export const DiscogsDiscoverItem = Schema.Struct({
+  id: Schema.String,
+  type: Schema.Literals(["master", "release", "artist"]),
+  title: Schema.String,
+  artists: Schema.mutable(Schema.Array(Schema.String)),
+  year: Schema.NullOr(Schema.Number),
+  genres: Schema.mutable(Schema.Array(Schema.String)),
+  styles: Schema.mutable(Schema.Array(Schema.String)),
+  label: Schema.NullOr(Schema.String),
+  format: Schema.NullOr(Schema.String),
+  country: Schema.NullOr(Schema.String),
+  coverUrl: Schema.NullOr(Schema.String),
+  url: Schema.String,
+  ownedId: Schema.NullOr(Uuid),
+});
+
+export const DiscogsDiscoverResponse = Schema.Struct({
+  items: Schema.mutable(Schema.Array(DiscogsDiscoverItem)),
 });
 
 export const QueryResult = Schema.Struct({
@@ -1117,6 +1144,7 @@ type _OpenApiChecks = RequireAllTrue<
   [
     AssertCompatible<typeof User.Type, OpenApiSchemas["User"]>,
     AssertCompatible<typeof ScrobblingStatus.Type, OpenApiSchemas["ScrobblingStatus"]>,
+    AssertCompatible<typeof ScrobbleRetryResult.Type, OpenApiSchemas["ScrobbleRetryResult"]>,
     AssertCompatible<typeof ScrobblerList.Type, OpenApiSchemas["ScrobblerList"]>,
     AssertCompatible<typeof AppearanceSettings.Type, OpenApiSchemas["AppearanceSettings"]>,
     AssertCompatible<typeof ArtistRef.Type, OpenApiSchemas["ArtistRef"]>,
@@ -1197,9 +1225,19 @@ type _OpenApiChecks = RequireAllTrue<
     AssertCompatible<typeof TasteBlendCreated.Type, OpenApiSchemas["TasteBlendCreated"]>,
     AssertCompatible<typeof TasteBlendResult.Type, OpenApiSchemas["TasteBlendResult"]>,
     AssertCompatible<typeof IntegrationsStatus.Type, OpenApiSchemas["IntegrationsStatus"]>,
+    AssertCompatible<typeof DiscogsDiscoverItem.Type, OpenApiSchemas["DiscogsDiscoverItem"]>,
+    AssertCompatible<
+      typeof DiscogsDiscoverResponse.Type,
+      OpenApiSchemas["DiscogsDiscoverResponse"]
+    >,
   ]
 >;
 export type OpenApiSchemaProof = _OpenApiChecks;
+
+export const LidarrProfile = Schema.Struct({
+  id: Schema.Number,
+  name: Schema.String,
+});
 
 export const IntegrationsStatus = Schema.Struct({
   lidarr: Schema.Struct({
@@ -1209,8 +1247,29 @@ export const IntegrationsStatus = Schema.Struct({
     rootFolder: Schema.NullOr(Schema.String),
     detail: Schema.NullOr(Schema.String),
     pinned: Schema.Boolean,
+    qualityProfileId: Schema.Number,
+    metadataProfileId: Schema.Number,
+    qualityProfiles: Schema.mutable(Schema.Array(LidarrProfile)),
+    metadataProfiles: Schema.mutable(Schema.Array(LidarrProfile)),
+    profilesPinned: Schema.Boolean,
   }),
   lastfm: Schema.Struct({ configured: Schema.Boolean, pinned: Schema.Boolean }),
+  discogs: Schema.Struct({ configured: Schema.Boolean, pinned: Schema.Boolean }),
+  search: Schema.Struct({
+    providers: Schema.mutable(Schema.Array(SearchProviderName)),
+    musicbrainzContact: Schema.String,
+    pinned: Schema.Boolean,
+  }),
+  listenbrainz: Schema.Struct({
+    apiUrl: Schema.String,
+    labsUrl: Schema.String,
+    recommendationsEnabled: Schema.Boolean,
+    pinned: Schema.Boolean,
+  }),
+  lyrics: Schema.Struct({
+    online: Schema.Boolean,
+    pinned: Schema.Boolean,
+  }),
 });
 
 export const SubsonicSettings = Schema.Struct({

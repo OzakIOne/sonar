@@ -26,6 +26,7 @@ export interface ScrobblerView {
   readonly connected: boolean;
   readonly username: string | null;
   readonly pendingScrobbles: number;
+  readonly lastError: string | null;
 }
 
 export interface ScrobblerCredentialsInput {
@@ -51,6 +52,7 @@ const installedView = (input: {
   connected: input.connection !== undefined,
   username: input.connection?.username ?? null,
   pendingScrobbles: input.connection?.pendingScrobbles ?? 0,
+  lastError: input.connection?.lastError ?? null,
 });
 
 const missingView = (connection: ScrobbleConnection): ScrobblerView => {
@@ -67,6 +69,7 @@ const missingView = (connection: ScrobbleConnection): ScrobblerView => {
     connected: true,
     username: connection.username,
     pendingScrobbles: connection.pendingScrobbles,
+    lastError: connection.lastError,
   };
 };
 

@@ -754,6 +754,11 @@ export const createClient = (options: ClientOptions) => {
         path: "/api/v1/settings/scrobbling",
         body,
       }),
+    retryPending: () =>
+      requestJson(ApiSchemas.ScrobbleRetryResult, {
+        method: "POST",
+        path: "/api/v1/settings/scrobbling/retry",
+      }),
     lastfmStart: () =>
       requestJson(ApiSchemas.LastfmStart, { method: "POST", path: "/api/v1/lastfm/auth/start" }),
     lastfmFinish: (token: string) =>
@@ -819,7 +824,13 @@ export const createClient = (options: ClientOptions) => {
         method: "GET",
         path: "/api/v1/settings/integrations",
       }),
-    updateLidarr: (body: { url: string; apiKey?: string; rootFolder?: string }) =>
+    updateLidarr: (body: {
+      url: string;
+      apiKey?: string;
+      rootFolder?: string;
+      qualityProfileId?: number;
+      metadataProfileId?: number;
+    }) =>
       requestJson(ApiSchemas.IntegrationsStatus, {
         method: "PUT",
         path: "/api/v1/settings/integrations/lidarr",
@@ -841,6 +852,57 @@ export const createClient = (options: ClientOptions) => {
         method: "DELETE",
         path: "/api/v1/settings/integrations/lastfm",
       }),
+    updateDiscogs: (body: { token: string }) =>
+      requestJson(ApiSchemas.IntegrationsStatus, {
+        method: "PUT",
+        path: "/api/v1/settings/integrations/discogs",
+        body,
+      }),
+    clearDiscogs: () =>
+      requestJson(ApiSchemas.IntegrationsStatus, {
+        method: "DELETE",
+        path: "/api/v1/settings/integrations/discogs",
+      }),
+    updateSearch: (body: {
+      providers: ReadonlyArray<typeof ApiSchemas.SearchProviderName.Type>;
+      musicbrainzContact?: string;
+    }) =>
+      requestJson(ApiSchemas.IntegrationsStatus, {
+        method: "PUT",
+        path: "/api/v1/settings/integrations/search",
+        body,
+      }),
+    clearSearch: () =>
+      requestJson(ApiSchemas.IntegrationsStatus, {
+        method: "DELETE",
+        path: "/api/v1/settings/integrations/search",
+      }),
+    updateListenbrainz: (body: {
+      apiUrl: string;
+      labsUrl: string;
+      recommendationsEnabled: boolean;
+    }) =>
+      requestJson(ApiSchemas.IntegrationsStatus, {
+        method: "PUT",
+        path: "/api/v1/settings/integrations/listenbrainz",
+        body,
+      }),
+    clearListenbrainz: () =>
+      requestJson(ApiSchemas.IntegrationsStatus, {
+        method: "DELETE",
+        path: "/api/v1/settings/integrations/listenbrainz",
+      }),
+    updateLyrics: (body: { online: boolean }) =>
+      requestJson(ApiSchemas.IntegrationsStatus, {
+        method: "PUT",
+        path: "/api/v1/settings/integrations/lyrics",
+        body,
+      }),
+    clearLyrics: () =>
+      requestJson(ApiSchemas.IntegrationsStatus, {
+        method: "DELETE",
+        path: "/api/v1/settings/integrations/lyrics",
+      }),
   };
 
   const discovery = {
@@ -848,6 +910,20 @@ export const createClient = (options: ClientOptions) => {
       requestJson(ApiSchemas.DiscoverResultList, {
         method: "GET",
         path: "/api/v1/discover/search",
+        query,
+      }),
+    discogs: (query: {
+      q?: string;
+      genre?: string;
+      style?: string;
+      year?: string;
+      label?: string;
+      type?: "master" | "release" | "artist";
+      limit?: number;
+    }) =>
+      requestJson(ApiSchemas.DiscogsDiscoverResponse, {
+        method: "GET",
+        path: "/api/v1/discover/discogs",
         query,
       }),
   };

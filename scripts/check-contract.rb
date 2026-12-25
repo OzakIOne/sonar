@@ -26,9 +26,9 @@ EXPECTED = %w[
   /api/v1/playlists/{playlistId}/freeze /api/v1/playlist-folders /api/v1/playlist-folders/{folderId}
   /api/v1/views /api/v1/views/{viewId} /api/v1/query
   /api/v1/stream/{trackId} /api/v1/download/{trackId} /api/v1/cover/{kind}/{coverId}
-  /api/v1/mixes/weekly /api/v1/recommendations /api/v1/discover/search /api/v1/acquisition/requests /api/v1/acquisition/requests/{requestId}
+  /api/v1/mixes/weekly /api/v1/recommendations /api/v1/discover/search /api/v1/discover/discogs /api/v1/acquisition/requests /api/v1/acquisition/requests/{requestId}
   /api/v1/acquisition/requests/{requestId}/cancel /api/v1/stream/remote/{provider}/{providerId}
-  /api/v1/cache /api/v1/scrobbles /api/v1/settings/scrobbling /api/v1/settings/scrobblers /api/v1/settings/scrobblers/{pluginId}/{scrobblerId} /api/v1/settings/appearance /api/v1/settings/integrations /api/v1/settings/integrations/lidarr /api/v1/settings/integrations/lastfm /api/v1/settings/subsonic /api/v1/lastfm/auth/start
+  /api/v1/cache /api/v1/scrobbles /api/v1/settings/scrobbling /api/v1/settings/scrobbling/retry /api/v1/settings/scrobblers /api/v1/settings/scrobblers/{pluginId}/{scrobblerId} /api/v1/settings/appearance /api/v1/settings/integrations /api/v1/settings/integrations/lidarr /api/v1/settings/integrations/lastfm /api/v1/settings/integrations/discogs /api/v1/settings/integrations/search /api/v1/settings/integrations/listenbrainz /api/v1/settings/integrations/lyrics /api/v1/settings/subsonic /api/v1/lastfm/auth/start
   /api/v1/lastfm/auth/finish /api/v1/lastfm/connection /api/v1/imports/ytmusic
   /api/v1/imports /api/v1/imports/{importId} /api/v1/jobs /api/v1/jobs/{jobId}
   /api/v1/plugins /api/v1/plugins/{pluginId}/actions/{action}

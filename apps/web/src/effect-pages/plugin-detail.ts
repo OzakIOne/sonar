@@ -4,9 +4,10 @@ import { h } from "sigil/dom";
 import { Event, Machine, State, useMachine } from "sigil/machine";
 import { Show, component } from "sigil/render";
 import { computed } from "sigil/signal";
-import { pluginsRoute } from "../app-route.ts";
+import { pluginsRoute, settingsRoute } from "../app-route.ts";
 import { css } from "../design.ts";
 import { ListeningStats } from "./listening-stats.ts";
+import { SettingsScrobblers } from "./settings-scrobblers.ts";
 import { StreamripPanel } from "./streamrip-plugin.ts";
 import { YtDlpPanel } from "./yt-dlp-plugin.ts";
 import { EmptyState, LinkButton, LoadError, PageHead, SkeletonRows, ui } from "./page-kit.ts";
@@ -172,10 +173,12 @@ export const PluginDetailPage = component((props: { readonly pluginId: string })
     return h.section({ class: ui.page }, () =>
       AsyncResult.match(plugins(), {
         onInitial: () => [PageHead({ title: t("plugins.title") }), SkeletonRows(4)],
-        onFailure: () => [
+        onFailure: (failure) => [
           PageHead({ title: t("plugins.title") }),
           LoadError({
             message: t("plugins.loadFailed"),
+            cause: failure.cause,
+            waiting: () => plugins().waiting,
             onRetry: retry,
           }),
         ],
@@ -207,6 +210,92 @@ export const PluginDetailPage = component((props: { readonly pluginId: string })
                 ),
               ),
           });
+          const hasCustomPanel =
+            props.pluginId === "yt-dlp" ||
+            props.pluginId === "streamrip" ||
+            props.pluginId === "scrobblers";
+          const hasSettingsConfig =
+            (plugin.themes !== undefined && plugin.themes.length > 0) || plugin.ui !== undefined;
+          const actionsSection =
+            plugin.actions.length > 0
+              ? [
+                  h.div(
+                    { class: `panel plugin-form ${ui.card} ${styles.form}` },
+                    h.h2({ class: ui.sectionTitle }, t("plugins.run.title")),
+                    h.label(
+                      { class: `field ${ui.label}` },
+                      t("plugins.run.action"),
+                      h.select(
+                        {
+                          class: `select ${ui.select}`,
+                          value: activeAction,
+                          onChange: (event) =>
+                            machine.send.PickedAction({ action: event.currentTarget.value }),
+                        },
+                        ...plugin.actions.map((item) =>
+                          h.option(
+                            {
+                              value: item.name,
+                              selected: () => item.name === activeAction(),
+                            },
+                            item.name,
+                          ),
+                        ),
+                      ),
+                    ),
+                    h.label(
+                      { class: `field ${ui.label}` },
+                      t("plugins.run.input"),
+                      h.textarea({
+                        class: `textarea ${ui.textarea}`,
+                        rows: 4,
+                        value: currentInput,
+                        onInput: (event) =>
+                          machine.send.UpdatedInput({ input: event.currentTarget.value }),
+                      }),
+                    ),
+                    Show({
+                      when: () => currentError().length > 0,
+                      children: () =>
+                        h.p({ class: `error ${ui.error}`, role: "alert" }, currentError),
+                    }),
+                    h.div(
+                      { class: `actions ${styles.actions}` },
+                      h.button(
+                        {
+                          type: "button",
+                          class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
+                          disabled: running,
+                          onClick: () =>
+                            machine.send.Run({
+                              pluginId: props.pluginId,
+                              action: activeAction(),
+                            }),
+                        },
+                        t("plugins.run.submit"),
+                      ),
+                    ),
+                  ),
+                  resultNotice,
+                ]
+              : hasCustomPanel
+                ? []
+                : [
+                    EmptyState({
+                      text: hasSettingsConfig
+                        ? t("plugins.noActionsSettings")
+                        : t("plugins.noActions"),
+                      ...(hasSettingsConfig
+                        ? {
+                            action: LinkButton({
+                              href: settingsRoute.href(),
+                              label: t("plugins.openSettings"),
+                              primary: false,
+                            }),
+                          }
+                        : {}),
+                    }),
+                  ];
           return [
             PageHead({
               title: plugin.name,
@@ -219,63 +308,8 @@ export const PluginDetailPage = component((props: { readonly pluginId: string })
             }),
             ...(props.pluginId === "yt-dlp" ? [YtDlpPanel()] : []),
             ...(props.pluginId === "streamrip" ? [StreamripPanel()] : []),
-            h.div(
-              { class: `panel plugin-form ${ui.card} ${styles.form}` },
-              h.h2({ class: ui.sectionTitle }, t("plugins.run.title")),
-              h.label(
-                { class: `field ${ui.label}` },
-                t("plugins.run.action"),
-                h.select(
-                  {
-                    class: `select ${ui.select}`,
-                    value: activeAction,
-                    onChange: (event) =>
-                      machine.send.PickedAction({ action: event.currentTarget.value }),
-                  },
-                  ...plugin.actions.map((item) =>
-                    h.option(
-                      {
-                        value: item.name,
-                        selected: () => item.name === activeAction(),
-                      },
-                      item.name,
-                    ),
-                  ),
-                ),
-              ),
-              h.label(
-                { class: `field ${ui.label}` },
-                t("plugins.run.input"),
-                h.textarea({
-                  class: `textarea ${ui.textarea}`,
-                  rows: 4,
-                  value: currentInput,
-                  onInput: (event) =>
-                    machine.send.UpdatedInput({ input: event.currentTarget.value }),
-                }),
-              ),
-              Show({
-                when: () => currentError().length > 0,
-                children: () => h.p({ class: `error ${ui.error}`, role: "alert" }, currentError),
-              }),
-              h.div(
-                { class: `actions ${styles.actions}` },
-                h.button(
-                  {
-                    type: "button",
-                    class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
-                    disabled: running,
-                    onClick: () =>
-                      machine.send.Run({
-                        pluginId: props.pluginId,
-                        action: activeAction(),
-                      }),
-                  },
-                  t("plugins.run.submit"),
-                ),
-              ),
-            ),
-            resultNotice,
+            ...(props.pluginId === "scrobblers" ? [SettingsScrobblers()] : []),
+            ...actionsSection,
           ];
         },
       }),

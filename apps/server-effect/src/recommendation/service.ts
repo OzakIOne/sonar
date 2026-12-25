@@ -1,7 +1,8 @@
 import { Clock, Context, Effect, Layer, Option, Ref } from "effect";
 import { SqlClient } from "effect/sql";
 import type { SqlError } from "effect/sql/SqlError";
-import { outboundUserAgent, ServerConfig } from "../auth/server-config.ts";
+import { withStoredIntegrations } from "../auth/integration-settings.ts";
+import { outboundUserAgent, ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
 import type { RowDecodeError } from "../db/decode.ts";
 import { httpError, type HttpError } from "../http/problem.ts";
 import * as library from "../repositories/recommendations.ts";
@@ -112,7 +113,6 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
     Effect.gen(function* () {
       const config = yield* ServerConfig;
       const limiter = yield* MusicBrainzLimiter;
-      const userAgent = outboundUserAgent(config);
       const identities = yield* Ref.make<ReadonlyMap<string, CachedIdentity>>(new Map());
       const rejectedTokens = yield* Ref.make<ReadonlySet<string>>(new Set());
 
@@ -132,7 +132,9 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
       const describe = Effect.fn("Recommendation.describe")(function* (input: {
         readonly mbids: ReadonlyArray<string>;
         readonly deadline: number;
+        readonly effective: ServerConfigShape;
       }) {
+        const userAgent = outboundUserAgent(input.effective);
         const cache = yield* Ref.get(identities);
         const now = yield* Clock.currentTimeMillis;
         const fresh = (mbid: string) => {
@@ -155,7 +157,7 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
               if (startedAt >= input.deadline) return Option.none();
               const result = yield* Effect.result(
                 recordingIdentity({
-                  apiUrl: config.musicbrainzApiUrl,
+                  apiUrl: input.effective.musicbrainzApiUrl,
                   userAgent,
                   throttle: limiter.throttle,
                   recordingMbid: mbid,
@@ -173,13 +175,17 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
         return described;
       });
 
-      const accountName = (input: { readonly userId: string; readonly link: ListenBrainzLink }) =>
+      const accountName = (input: {
+        readonly userId: string;
+        readonly link: ListenBrainzLink;
+        readonly effective: ServerConfigShape;
+      }) =>
         Effect.gen(function* () {
           if (input.link.storedName !== null) return Option.some(input.link.storedName);
           if ((yield* Ref.get(rejectedTokens)).has(input.link.tokenEnc)) return Option.none();
           const name = yield* listenBrainzAccount({
-            apiUrl: config.listenbrainzApiUrl,
-            userAgent,
+            apiUrl: input.effective.listenbrainzApiUrl,
+            userAgent: outboundUserAgent(input.effective),
             token: input.link.token,
           });
           if (Option.isNone(name)) {
@@ -200,16 +206,20 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
         readonly userId: string;
         readonly limit: number;
         readonly link: ListenBrainzLink | null;
+        readonly effective: ServerConfigShape;
       }) {
-        const link = input.link;
+        const { link, effective } = input;
+        const userAgent = outboundUserAgent(effective);
         const collaborativeSource = Effect.gen(function* () {
           if (link === null) return sourceSkipped();
-          const named = yield* Effect.result(accountName({ userId: input.userId, link }));
+          const named = yield* Effect.result(
+            accountName({ userId: input.userId, link, effective }),
+          );
           if (named._tag === "Failure") return sourceFailed();
           if (Option.isNone(named.success)) return sourceSkipped();
           const page = yield* Effect.result(
             collaborativeRecordings({
-              apiUrl: config.listenbrainzApiUrl,
+              apiUrl: effective.listenbrainzApiUrl,
               userAgent,
               userName: named.success.value,
               count: Math.min(input.limit * CF_COUNT_PER_TRACK, CF_COUNT_MAX),
@@ -242,7 +252,7 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
           (seed) =>
             Effect.result(
               similarRecordings({
-                labsUrl: config.listenbrainzLabsUrl,
+                labsUrl: effective.listenbrainzLabsUrl,
                 userAgent,
                 recordingMbid: seed.recordingMbid,
               }),
@@ -281,6 +291,7 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
         readonly userId: string;
         readonly candidates: ReadonlyArray<Candidate>;
         readonly startedAt: number;
+        readonly effective: ServerConfigShape;
       }) {
         const mbids = distinct(
           input.candidates.flatMap((candidate) =>
@@ -300,6 +311,7 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
             ),
           ),
           deadline: input.startedAt + IDENTITY_DEADLINE_MS,
+          effective: input.effective,
         });
 
         const described = new Map<Candidate, RecordingIdentity>();
@@ -365,11 +377,12 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
         readonly userId: string;
         readonly limit: number;
       }) {
-        if (config.recommendationsOffline) return empty("disabled");
+        const effective = yield* withStoredIntegrations(config);
+        if (effective.recommendationsOffline) return empty("disabled");
         const startedAt = yield* Clock.currentTimeMillis;
         const settings = yield* scrobbles.readSettings(input.userId);
         const tokenEnc = settings._tag === "Some" ? settings.value.listenbrainzTokenEnc : null;
-        const token = tokenEnc === null ? null : decryptSecret(config.secret, tokenEnc);
+        const token = tokenEnc === null ? null : decryptSecret(effective.secret, tokenEnc);
         const link =
           settings._tag === "Some" && tokenEnc !== null && token !== null
             ? {
@@ -379,7 +392,12 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
                 sharesListens: settings.value.listenbrainzEnabled,
               }
             : null;
-        const collected = yield* collect({ userId: input.userId, limit: input.limit, link });
+        const collected = yield* collect({
+          userId: input.userId,
+          limit: input.limit,
+          link,
+          effective,
+        });
         if (collected.attempted > 0 && collected.failed >= collected.attempted) {
           return yield* Effect.fail(
             httpError({
@@ -394,6 +412,7 @@ export class RecommendationEngine extends Context.Service<RecommendationEngine, 
           userId: input.userId,
           candidates: collected.candidates,
           startedAt,
+          effective,
         });
         if (items.length > 0) {
           return {

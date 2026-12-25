@@ -768,18 +768,18 @@ export const SettingsFamily = component(() =>
       return validatePasswordRequired(state.password, state.touchedPassword || state.submitted);
     });
 
-    const retry = () => {
-      void run(reactivity.invalidate([sonarKeys("auth")]));
-    };
+    const retry = () => void run(reactivity.invalidate([sonarKeys("auth")]));
 
     return h.div(
       { class: `settings-cards ${styles.cards}` },
       h.div({ class: `panel settings-subpanel ${ui.card}` }, () =>
         AsyncResult.match(accounts(), {
           onInitial: () => SkeletonRows(2),
-          onFailure: () =>
+          onFailure: (failure) =>
             LoadError({
               message: t("family.loadFailed"),
+              cause: failure.cause,
+              waiting: () => accounts().waiting,
               onRetry: retry,
             }),
           onSuccess: ({ value }) =>

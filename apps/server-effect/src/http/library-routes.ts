@@ -1,5 +1,6 @@
 import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import { integrationConfig } from "../auth/integration-settings.ts";
 import { ServerConfig } from "../auth/server-config.ts";
 import * as read from "../library/read.ts";
 import { getArtist, listArtists } from "../library/read-artists.ts";
@@ -260,7 +261,7 @@ const trackLyricsRoute = HttpRouter.add(
   respond(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const config = yield* ServerConfig;
+      const config = yield* integrationConfig();
       yield* requireUser(request, config);
       const { trackId } = yield* trackFavoritePath;
       const lyrics = yield* getTrackLyrics({ trackId, offline: config.lyricsOffline });

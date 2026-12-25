@@ -28,8 +28,11 @@ describe("settings-search", () => {
     expect([...visibleSettingsItems("crossfade", owner)]).toEqual(["playback.transitions"]);
     expect([...visibleSettingsItems("lastfm", owner)]).toEqual([
       "scrobbling.lastfm",
-      "library.integrations",
+      "services.integrations",
     ]);
+    expect([...visibleSettingsItems("musicbrainz", owner)]).toEqual(["services.integrations"]);
+    expect([...visibleSettingsItems("lrclib", owner)]).toEqual(["services.integrations"]);
+    expect([...visibleSettingsItems("paroles", owner)]).toEqual(["services.integrations"]);
     expect([...visibleSettingsItems("backup json", owner)]).toEqual(["library.export"]);
     expect([...visibleSettingsItems("subsonic", owner)]).toEqual(["account.subsonic"]);
     expect([...visibleSettingsItems("mot de passe feishin", owner)]).toEqual(["account.subsonic"]);
@@ -50,6 +53,7 @@ describe("settings-search", () => {
     expect(all.size).toBe(SETTINGS_SEARCH_ENTRIES.length - 7);
     for (const id of [
       "family.accounts",
+      "services.integrations",
       "library.paths",
       "library.scan",
       "library.imports",

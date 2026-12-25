@@ -430,8 +430,26 @@ describe("lidarr acquisition provider", () => {
         rootFolder: "/data/inbox",
         detail: null,
         pinned: true,
+        qualityProfileId: 0,
+        metadataProfileId: 0,
+        qualityProfiles: [{ id: 1, name: "Any" }],
+        metadataProfiles: [{ id: 1, name: "Standard" }],
+        profilesPinned: false,
       },
       lastfm: { configured: false, pinned: false },
+      discogs: { configured: false, pinned: false },
+      search: {
+        providers: ["deezer", "musicbrainz"],
+        musicbrainzContact: "",
+        pinned: false,
+      },
+      listenbrainz: {
+        apiUrl: "https://api.listenbrainz.org",
+        labsUrl: "https://labs.api.listenbrainz.org",
+        recommendationsEnabled: true,
+        pinned: false,
+      },
+      lyrics: { online: true, pinned: false },
     });
   });
 
@@ -499,8 +517,26 @@ describe("lidarr acquisition provider", () => {
         rootFolder: null,
         detail: null,
         pinned: false,
+        qualityProfileId: 0,
+        metadataProfileId: 0,
+        qualityProfiles: [],
+        metadataProfiles: [],
+        profilesPinned: false,
       },
       lastfm: { configured: false, pinned: false },
+      discogs: { configured: false, pinned: false },
+      search: {
+        providers: ["deezer", "musicbrainz"],
+        musicbrainzContact: "",
+        pinned: false,
+      },
+      listenbrainz: {
+        apiUrl: "https://api.listenbrainz.org",
+        labsUrl: "https://labs.api.listenbrainz.org",
+        recommendationsEnabled: true,
+        pinned: false,
+      },
+      lyrics: { online: true, pinned: false },
     });
     await plain.dispose();
   });

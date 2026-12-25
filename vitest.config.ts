@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
@@ -14,6 +14,14 @@ export default defineConfig({
       },
       {
         test: {
+          name: "web-e2e",
+          include: ["packages/web-e2e/**/*.test.ts"],
+          isolate: false,
+          testTimeout: 15_000,
+        },
+      },
+      {
+        test: {
           name: "shared",
           include: [
             "apps/server-effect/**/*.test.ts",
@@ -22,6 +30,7 @@ export default defineConfig({
             "scripts/**/*.test.ts",
             "plugins/**/*.test.ts",
           ],
+          exclude: [...configDefaults.exclude, "packages/web-e2e/**/*.test.ts"],
           isolate: false,
         },
       },

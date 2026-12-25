@@ -10,8 +10,8 @@ import { api } from "../lib/client.ts";
 import { t } from "../lib/locale.ts";
 import { session } from "../lib/session.ts";
 import { ConfirmDialog } from "./confirm-dialog.ts";
-import { LoadError, SkeletonRows, ui } from "./page-kit.ts";
-import { decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
+import { LoadError, SkeletonRows, UnavailableNotice, ui } from "./page-kit.ts";
+import { decodeInto, fetchFailure, isEndpointUnavailable, sonarKeys } from "./queries.ts";
 import { ScrobblerList } from "./schemas.ts";
 import {
   connectScrobblerMachine,
@@ -344,13 +344,14 @@ export const SettingsScrobblers = component(() =>
       () =>
         AsyncResult.match(services(), {
           onInitial: () => SkeletonRows(3),
-          onFailure: () =>
-            LoadError({
-              message: t("settings.scrobblers.loadFailed"),
-              onRetry: () => {
-                void run(reactivity.invalidate([sonarKeys("scrobbles")]));
-              },
-            }),
+          onFailure: (failure) => {
+            const onRetry = () => {
+              void run(reactivity.invalidate([sonarKeys("scrobbles")]));
+            };
+            return isEndpointUnavailable(failure.cause)
+              ? UnavailableNotice({ message: t("settings.unavailableOnServer"), onRetry })
+              : LoadError({ message: t("settings.scrobblers.loadFailed"), onRetry });
+          },
           onSuccess: ({ value }) =>
             value.items.length === 0
               ? h.p({ class: `muted ${ui.muted}` }, t("settings.scrobblers.empty"))

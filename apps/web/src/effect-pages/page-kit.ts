@@ -286,12 +286,35 @@ export const ui = {
     alignItems: "center",
     justifyContent: "space-between",
     gap: "3",
-    padding: "3",
+    flexWrap: "wrap",
+    paddingInline: "4",
+    paddingBlock: "3",
     borderRadius: "sm",
-    backgroundColor: "dangerSoft",
+    backgroundColor: "surface2",
     borderWidth: "1px",
     borderStyle: "solid",
-    borderColor: "danger",
+    borderColor: "border",
+    borderLeftWidth: "3px",
+    borderLeftColor: "danger",
+  }),
+  loadErrorText: css.class({
+    margin: "0",
+    color: "fg",
+    fontSize: "sm",
+  }),
+  unavailableNotice: css.class({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "3",
+    flexWrap: "wrap",
+    paddingInline: "4",
+    paddingBlock: "3",
+    borderRadius: "sm",
+    backgroundColor: "surface2",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "borderSubtle",
   }),
   skeletonList: css.class({
     display: "flex",
@@ -442,13 +465,32 @@ export const LoadError = (options: {
 }) =>
   h.div(
     { class: `load-error ${ui.loadError}`, role: "alert" },
-    h.p({ class: `error ${ui.error}` }, options.message),
+    h.p({ class: `error ${ui.loadErrorText}` }, options.message),
     options.onRetry === undefined
       ? null
       : h.button(
           {
             type: "button",
             class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
+            onClick: options.onRetry,
+          },
+          t("error.retry"),
+        ),
+  );
+
+export const UnavailableNotice = (options: {
+  readonly message: string;
+  readonly onRetry?: (() => void) | undefined;
+}) =>
+  h.div(
+    { class: `unavailable-notice ${ui.unavailableNotice}` },
+    h.p({ class: `muted ${ui.muted}` }, options.message),
+    options.onRetry === undefined
+      ? null
+      : h.button(
+          {
+            type: "button",
+            class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
             onClick: options.onRetry,
           },
           t("error.retry"),

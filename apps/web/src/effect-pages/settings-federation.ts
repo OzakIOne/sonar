@@ -8,8 +8,8 @@ import { computed, onCleanup, watch } from "sigil/signal";
 import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { ConfirmDialog } from "./confirm-dialog.ts";
-import { LoadError, SkeletonRows, ui } from "./page-kit.ts";
-import { decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
+import { LoadError, SkeletonRows, UnavailableNotice, ui } from "./page-kit.ts";
+import { decodeInto, fetchFailure, isEndpointUnavailable, sonarKeys } from "./queries.ts";
 import {
   copyTokenMachine,
   grantActionsMachine,
@@ -477,8 +477,10 @@ export const SettingsFederation = component(() =>
       () =>
         AsyncResult.match(federation(), {
           onInitial: () => SkeletonRows(3),
-          onFailure: () =>
-            LoadError({ message: t("settings.federation.loadFailed"), onRetry: retry }),
+          onFailure: (failure) =>
+            isEndpointUnavailable(failure.cause)
+              ? UnavailableNotice({ message: t("settings.unavailableOnServer"), onRetry: retry })
+              : LoadError({ message: t("settings.federation.loadFailed"), onRetry: retry }),
           onSuccess: ({ value }) => [peersPanel(value), grantsPanel(value)],
         }),
       Show({

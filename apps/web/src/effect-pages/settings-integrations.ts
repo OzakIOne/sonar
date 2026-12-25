@@ -9,8 +9,8 @@ import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { t } from "../lib/locale.ts";
 import { showToast } from "../lib/toast.ts";
-import { LoadError, SkeletonRows, ui } from "./page-kit.ts";
-import { decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
+import { LoadError, SkeletonRows, UnavailableNotice, ui } from "./page-kit.ts";
+import { decodeInto, fetchFailure, isEndpointUnavailable, sonarKeys } from "./queries.ts";
 import { IntegrationsStatus } from "./schemas.ts";
 
 const titleId = "integrations-title";
@@ -369,8 +369,10 @@ export const SettingsIntegrations = component(() =>
       () =>
         AsyncResult.match(status(), {
           onInitial: () => SkeletonRows(2),
-          onFailure: () =>
-            LoadError({ message: t("settings.integrations.loadFailed"), onRetry: recheck }),
+          onFailure: (failure) =>
+            isEndpointUnavailable(failure.cause)
+              ? UnavailableNotice({ message: t("settings.unavailableOnServer"), onRetry: recheck })
+              : LoadError({ message: t("settings.integrations.loadFailed"), onRetry: recheck }),
           onSuccess: ({ value }) => {
             const draft = () => machine.state().draft ?? draftOf(value);
             const controls: FormControls = {

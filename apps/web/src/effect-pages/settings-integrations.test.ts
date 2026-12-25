@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { SonarApiError } from "@sonar/api-client";
 import { createTranslator } from "@sonar/i18n";
 import { Effect, Layer, Stream } from "effect";
 import { TestClock } from "effect/testing";
@@ -130,5 +131,21 @@ test("settings-integrations: saves Lidarr typed in the form without echoing the 
         yield* scene.expect(label(t("settings.integrations.sharedSecret"))).toBeAbsent;
       }),
     ).pipe(Effect.provide([TestClock.layer(), toasts.layer])),
+  );
+});
+
+test("settings-integrations: shows a calm unavailable notice when the server returns 404", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        vi.spyOn(api.integrations, "status").mockRejectedValue(
+          new SonarApiError({ status: 404, code: "not_found", detail: "Not found", problem: null }),
+        );
+        const scene = yield* Scene.make(SettingsIntegrations(), { layers: [QueryClient.layer] });
+
+        yield* scene.expect(text(t("settings.unavailableOnServer"))).toBeVisible;
+        yield* scene.expect(role("alert")).toBeAbsent;
+      }),
+    ).pipe(Effect.provide([TestClock.layer(), recordingToasts().layer])),
   );
 });

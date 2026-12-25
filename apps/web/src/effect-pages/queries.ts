@@ -1,5 +1,5 @@
 import { SonarApiError } from "@sonar/api-client";
-import { Effect, Option, Schema } from "effect";
+import { Cause, Effect, Option, Schema } from "effect";
 import { Query } from "sigil/query";
 import { Route } from "sigil/router";
 import { api } from "../lib/client.ts";
@@ -27,6 +27,11 @@ export const apiFailure = (error: unknown): ApiFailure =>
 
 export const fetchFailure = <Value>(task: () => Promise<Value>): Effect.Effect<Value, ApiFailure> =>
   Effect.tryPromise({ try: task, catch: apiFailure });
+
+export const isEndpointUnavailable = (cause: Cause.Cause<ApiFailure>): boolean => {
+  const failure = Cause.findErrorOption(cause);
+  return Option.isSome(failure) && (failure.value.status === 404 || failure.value.status === 501);
+};
 
 export const trackOrMissing = (trackId: string) =>
   fetchFailure(() => api.library.track(trackId)).pipe(

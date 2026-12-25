@@ -351,6 +351,7 @@ export const settingsCatalog = defineCatalog({
     "settings.federation.revokeDescription": "L'autre serveur sera coupé immédiatement.",
     "settings.federation.confirmRevoke": "Oui, révoquer",
     "settings.federation.loadFailed": "Impossible de charger les serveurs reliés.",
+    "settings.unavailableOnServer": "Indisponible sur cette version du serveur.",
     "settings.federation.error.invalidPeerUrl":
       "Adresse invalide : utilise http sur le réseau local ou https partout.",
     "settings.federation.error.peerUnreachable":
@@ -711,6 +712,7 @@ export const settingsCatalog = defineCatalog({
     "settings.federation.revokeDescription": "The other server will be cut off at once.",
     "settings.federation.confirmRevoke": "Yes, revoke",
     "settings.federation.loadFailed": "Could not load linked servers.",
+    "settings.unavailableOnServer": "Not available on this server version.",
     "settings.federation.error.invalidPeerUrl":
       "Invalid address: use http on the local network or https everywhere.",
     "settings.federation.error.peerUnreachable":

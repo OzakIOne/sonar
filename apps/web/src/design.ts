@@ -434,7 +434,7 @@ const basePreset = define.preset(
       html: {
         WebkitTapHighlightColor: "transparent",
         WebkitTextSizeAdjust: "100%",
-        overscrollBehavior: "none",
+        overscrollBehaviorY: "none",
         height: "full",
         backgroundColor: "surface0",
         color: "fg",

@@ -184,7 +184,7 @@ const styles = {
     gridRow: "2",
     padding: "6",
     overflowY: "auto",
-    overscrollBehavior: "contain",
+    overscrollBehaviorY: "contain",
     minWidth: "0",
     minHeight: "0",
     mobile: { gridColumn: "1", gridRow: "2", padding: "4" },

@@ -516,6 +516,8 @@ export const createClient = (options: ClientOptions) => {
       requestJson(ApiSchemas.LibraryExport, { method: "GET", path: "/api/v1/library/export" }),
     paths: () =>
       requestJson(ApiSchemas.LibraryPaths, { method: "GET", path: "/api/v1/library/paths" }),
+    scan: (body: { full?: boolean } = {}) =>
+      requestJson(ApiSchemas.Job, { method: "POST", path: "/api/v1/library/scan", body }),
     updatePaths: (body: {
       inboxDir?: string;
       libraryDir?: string;

@@ -17,6 +17,7 @@ export type SettingsItemId =
   | "scrobbling.lastfm"
   | "scrobbling.others"
   | "library.paths"
+  | "library.scan"
   | "library.integrations"
   | "library.imports"
   | "library.offline"
@@ -316,6 +317,24 @@ export const SETTINGS_SEARCH_ENTRIES: ReadonlyArray<SettingsSearchEntry> = [
       "disque",
       "disk",
       "telechargement",
+    ],
+  },
+  {
+    id: "library.scan",
+    ownerOnly: true,
+    keywords: [
+      "bibliotheque",
+      "library",
+      "scanner",
+      "scan",
+      "analyser",
+      "rescan",
+      "indexer",
+      "index",
+      "nouvelles pistes",
+      "new tracks",
+      "fichiers",
+      "files",
     ],
   },
   {

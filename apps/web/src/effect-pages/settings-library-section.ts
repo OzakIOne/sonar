@@ -56,11 +56,61 @@ const exportLibraryMachine = valueMachine({
   },
 });
 
+const scanLibraryMachine = valueMachine({
+  name: "settings-scan-library",
+  schema: Schema.Null,
+  initial: null,
+  task: {
+    input: Schema.Void,
+    success: Schema.Void,
+    error: Schema.Never,
+    run: () =>
+      fetchFailure(() => api.library.scan()).pipe(
+        Effect.flatMap(() =>
+          showToast({ message: t("settings.library.scanStarted"), tone: "success" }).pipe(
+            Effect.asVoid,
+          ),
+        ),
+        Effect.catch(() =>
+          showToast({ message: t("settings.library.scanFailed"), tone: "danger" }).pipe(
+            Effect.asVoid,
+          ),
+        ),
+      ),
+  },
+});
+
+const ActionRow = (options: {
+  readonly title: string;
+  readonly hint: string;
+  readonly action: string;
+  readonly running: () => boolean;
+  readonly onRun: () => void;
+}) =>
+  h.div(
+    { class: `row ${ui.rowBetween}` },
+    h.div(
+      { class: `title ${styles.titleCol}` },
+      h.span(options.title),
+      h.small({ class: ui.muted }, options.hint),
+    ),
+    h.button(
+      {
+        class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
+        type: "button",
+        disabled: options.running,
+        onClick: options.onRun,
+      },
+      options.action,
+    ),
+  );
+
 export const SettingsLibrarySection = component(
   (props: { readonly visible: () => ReadonlySet<SettingsItemId> }) =>
     Effect.gen(function* () {
       const visible = props.visible;
       const exportTask = yield* useMachine(exportLibraryMachine);
+      const scanTask = yield* useMachine(scanLibraryMachine);
       return h.div(
         { class: `settings-section ${styles.section}` },
         h.h2({ class: ui.sectionTitle }, t("settings.library")),
@@ -69,6 +119,17 @@ export const SettingsLibrarySection = component(
           Show({
             when: () => visible().has("library.paths"),
             children: () => SettingsLibraryPaths(),
+          }),
+          Show({
+            when: () => visible().has("library.scan"),
+            children: () =>
+              ActionRow({
+                title: t("settings.library.scan"),
+                hint: t("settings.library.scanHint"),
+                action: t("settings.library.scanAction"),
+                running: scanTask.running,
+                onRun: () => scanTask.run(),
+              }),
           }),
           Show({
             when: () => visible().has("library.integrations"),
@@ -95,23 +156,13 @@ export const SettingsLibrarySection = component(
           Show({
             when: () => visible().has("library.export"),
             children: () =>
-              h.div(
-                { class: `row ${ui.rowBetween}` },
-                h.div(
-                  { class: `title ${styles.titleCol}` },
-                  h.span(t("settings.library.export")),
-                  h.small({ class: ui.muted }, t("settings.library.exportHint")),
-                ),
-                h.button(
-                  {
-                    class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
-                    type: "button",
-                    disabled: exportTask.running,
-                    onClick: () => exportTask.run(),
-                  },
-                  t("settings.library.exportAction"),
-                ),
-              ),
+              ActionRow({
+                title: t("settings.library.export"),
+                hint: t("settings.library.exportHint"),
+                action: t("settings.library.exportAction"),
+                running: exportTask.running,
+                onRun: () => exportTask.run(),
+              }),
           }),
         ),
       );

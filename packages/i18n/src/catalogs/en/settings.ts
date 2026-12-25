@@ -231,6 +231,11 @@ export const settingsCatalog: Translation<typeof French> = {
   "settings.library.importsHint": "Bring in your YouTube Music playlists.",
   "settings.library.offline": "Offline",
   "settings.library.offlineHint": "Tracks kept on this device.",
+  "settings.library.scan": "Scan the library",
+  "settings.library.scanHint": "Looks for files added, changed or removed in your folders.",
+  "settings.library.scanAction": "Scan",
+  "settings.library.scanStarted": "Scan started. New tracks will show up in the library.",
+  "settings.library.scanFailed": "Could not start the scan. Try again.",
   "settings.library.export": "Export my library",
   "settings.library.exportHint":
     "A JSON file with your tags, playlists and views. Audio files are not included.",

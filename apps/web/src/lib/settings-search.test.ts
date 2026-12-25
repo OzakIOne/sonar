@@ -47,10 +47,11 @@ describe("settings-search", () => {
     expect(visibleSettingsItems("famille", owner).has("family.accounts")).toBe(true);
     expect(visibleSettingsItems("famille", member).size).toBe(0);
     const all = visibleSettingsItems("", member);
-    expect(all.size).toBe(SETTINGS_SEARCH_ENTRIES.length - 6);
+    expect(all.size).toBe(SETTINGS_SEARCH_ENTRIES.length - 7);
     for (const id of [
       "family.accounts",
       "library.paths",
+      "library.scan",
       "library.imports",
       "library.export",
       "federation.servers",

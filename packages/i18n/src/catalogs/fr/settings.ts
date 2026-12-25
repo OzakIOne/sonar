@@ -236,6 +236,13 @@ export const settingsCatalog = defineFrench({
   "settings.library.importsHint": "Récupère tes playlists YouTube Music.",
   "settings.library.offline": "Hors-ligne",
   "settings.library.offlineHint": "Les morceaux gardés sur cet appareil.",
+  "settings.library.scan": "Scanner la bibliothèque",
+  "settings.library.scanHint":
+    "Cherche les fichiers ajoutés, modifiés ou supprimés dans tes dossiers.",
+  "settings.library.scanAction": "Scanner",
+  "settings.library.scanStarted":
+    "Scan lancé. Les nouvelles pistes apparaîtront dans la bibliothèque.",
+  "settings.library.scanFailed": "Scan impossible. Réessaie.",
   "settings.library.export": "Exporter ma bibliothèque",
   "settings.library.exportHint":
     "Un fichier JSON avec tes tags, playlists et vues. Les fichiers audio ne sont pas inclus.",

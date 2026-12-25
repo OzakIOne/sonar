@@ -31,6 +31,15 @@ const spacingDeclaration =
   /\b((?:padding|margin|scrollPadding|scrollMargin)(?:Inline|Block)?(?:Start|End|Top|Bottom|Left|Right)?|gap|rowGap|columnGap|inset(?:Inline|Block)?(?:Start|End)?)\s*:\s*"(-?\d*\.?\d+|px)"/gu;
 
 describe("conventions that no other check enforces", () => {
+  test("never points source code at one machine's home directory", () => {
+    const machinePath = /["'`](?:\/Users\/|\/home\/)[^"'`]+["'`]/u;
+    const offenders = tracked("*")
+      .filter((file) => /\.(?:[cm]?[jt]sx?)$/u.test(file))
+      .filter((file) => !/\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(file))
+      .filter((file) => machinePath.test(sourceOf(file)));
+    expect(offenders).toEqual([]);
+  });
+
   test("names every TypeScript file in kebab-case", () => {
     const offenders = [...tracked("*.ts"), ...tracked("*.tsx")].filter((file) =>
       /[A-Z]/.test(basename(file)),

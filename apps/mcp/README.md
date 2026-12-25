@@ -60,7 +60,7 @@ Exemple générique (Claude Desktop, DSH, autres clients MCP stdio) :
   "mcpServers": {
     "sonar": {
       "command": "node",
-      "args": ["/Users/clementcouriol/dev/sonar/apps/mcp/src/main.ts"],
+      "args": ["/path/to/sonar/apps/mcp/src/main.ts"],
       "env": {
         "SONAR_URL": "http://127.0.0.1:8080",
         "SONAR_USERNAME": "owner",

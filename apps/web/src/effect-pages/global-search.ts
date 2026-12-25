@@ -255,15 +255,7 @@ export const GlobalSearch = component(() =>
         state.send.SetActive({ index: nextIndex });
         return;
       }
-      if (event.key === "Tab") {
-        const picked = items[current.activeIndex >= 0 ? current.activeIndex : 0];
-        if (picked !== undefined) {
-          event.preventDefault();
-          applySuggestion(picked);
-        }
-        return;
-      }
-      if (event.key === "Enter" && current.activeIndex >= 0) {
+      if ((event.key === "Tab" || event.key === "Enter") && current.activeIndex >= 0) {
         const picked = items[current.activeIndex];
         if (picked !== undefined) {
           event.preventDefault();

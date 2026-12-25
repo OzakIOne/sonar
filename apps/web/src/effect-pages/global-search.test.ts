@@ -72,7 +72,7 @@ test("global search clears its query when leaving the search page", async () => 
   );
 });
 
-test("global search autofills filter keys and tag values on Tab, Arrow+Enter and click", async () => {
+test("global search autofills filter keys and tag values on Arrow+Tab, Arrow+Enter and click", async () => {
   vi.spyOn(api.tags, "list").mockResolvedValue({
     items: [
       {
@@ -115,6 +115,7 @@ test("global search autofills filter keys and tag values on Tab, Arrow+Enter and
 
         yield* scene.type(searchBox, "gen");
         yield* scene.expect(role("listbox", { name: "Suggestions de filtres" })).toBeVisible;
+        yield* scene.press("ArrowDown", searchBox);
         yield* scene.press("Tab", searchBox);
         yield* scene.expect(searchBox).toHaveValue("genre:");
 
@@ -128,6 +129,23 @@ test("global search autofills filter keys and tag values on Tab, Arrow+Enter and
 
         yield* scene.press("Escape", searchBox);
         yield* scene.expect(role("listbox", { name: "Suggestions de filtres" })).toBeAbsent;
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+});
+
+test("global search lets Tab leave the field when no suggestion is highlighted", async () => {
+  vi.spyOn(api.tags, "list").mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 });
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const scene = yield* Scene.make(GlobalSearch(), { url: "/", layers: [makeRouterLayer()] });
+
+        yield* scene.click(searchBox);
+        yield* scene.expect(role("listbox", { name: "Suggestions de filtres" })).toBeVisible;
+        const result = yield* scene.press("Tab", searchBox);
+        expect(result.defaultPrevented).toBe(false);
+        yield* scene.expect(searchBox).toHaveValue("");
       }),
     ).pipe(Effect.provide(TestClock.layer())),
   );

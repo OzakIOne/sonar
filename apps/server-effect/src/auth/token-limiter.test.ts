@@ -184,7 +184,7 @@ describe("token limiter over HTTP with TestClock", () => {
       ),
     ));
 
-  test("counts wrong server keys and federation tokens, not a bearer beside a valid session", () =>
+  test("counts wrong server keys, federation tokens and a bearer beside a valid session", () =>
     Effect.runPromise(
       withHttp(({ send }) =>
         Effect.gen(function* () {
@@ -200,7 +200,7 @@ describe("token limiter over HTTP with TestClock", () => {
           const wrongKeys = yield* recordDistinct({
             send,
             scheme: "wrong-server-key",
-            count: 20,
+            count: 19,
           });
           expect(wrongKeys.every((status) => status === 401)).toBe(true);
           const blocked = yield* sendBearer({ send, token: SERVER_TOKEN });

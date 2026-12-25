@@ -509,4 +509,25 @@ describe("API token hardening", () => {
       expect(items[0]?.["id"]).toBe(tokenId);
     });
   });
+  test("an unknown bearer token next to a valid session is counted by the limiter", async () => {
+    await withServer(async ({ baseUrl }) => {
+      const request = requestAt(baseUrl);
+      const owner = await setupOwner(request);
+      const guesses = Array.from({ length: 21 }, (_, index) => `guess-${index}`);
+      const statuses: number[] = [];
+      for (const guess of guesses) {
+        // oxlint-disable-next-line no-await-in-loop -- the limiter counts failures in order
+        const response = await request({
+          method: "GET",
+          path: "/api/v1/tracks",
+          cookie: owner.cookie,
+          token: guess,
+          address: "198.51.100.40",
+        });
+        statuses.push(response.status);
+      }
+      expect(statuses.slice(0, 20)).toEqual(Array.from({ length: 20 }, () => 200));
+      expect(statuses[20]).toBe(429);
+    });
+  });
 });

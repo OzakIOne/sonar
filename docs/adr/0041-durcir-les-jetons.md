@@ -14,7 +14,7 @@ Toute l'API s'ouvre à un jeton `full` et à `SONAR_API_TOKEN`. Un jeton ou une 
 4. **Des alertes** en viennent : jeton créé, utilisé depuis une nouvelle adresse, refusé depuis une adresse interdite. S'y ajoutent les jetons qui expirent sous 7 jours. Marquer une alerte comme vue demande une session, seule exception avec la déconnexion : un jeton volé ne cache pas sa trace.
 5. **`SONAR_API_TOKEN` se borne** par `SONAR_API_TOKEN_SCOPE` (plafond) et se réduit ou se coupe dans les réglages.
 6. **Un jeton peut être limité à des réseaux** (adresses ou CIDR).
-7. **Vingt jetons faux et différents** depuis une adresse en 15 minutes bloquent tout jeton venant d'elle. On compte des jetons différents, car un script qui répète un jeton révoqué n'est pas une attaque et ne doit pas couper les autres.
+7. **Vingt jetons faux et différents** depuis une adresse en 15 minutes bloquent tout jeton venant d'elle. On compte des jetons différents, car un script qui répète un jeton révoqué n'est pas une attaque et ne doit pas couper les autres. Un jeton inconnu envoyé à côté d'une session valide compte aussi : la session répond, mais un membre connecté ne peut pas deviner la clé du serveur sans limite.
 
 ## Conséquences
 

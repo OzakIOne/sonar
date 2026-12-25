@@ -1,5 +1,6 @@
 import { Array as Arr, Clock, Context, Duration, Effect, Layer, Queue, Result } from "effect";
-import { ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
+import { integrationConfig } from "../auth/integration-settings.ts";
+import { type ServerConfigShape } from "../auth/server-config.ts";
 import { BackgroundRuntime } from "../background/runtime.ts";
 import { ownedAlbumsOf } from "../repositories/artist-follows.ts";
 import {
@@ -106,13 +107,15 @@ export const refreshReleases = Effect.fn("ReleaseRefresh.round")(function* (
 
 export const releaseRefreshLayer = Layer.effectDiscard(
   Effect.gen(function* () {
-    const config = yield* ServerConfig;
-    if (!musicbrainzEnabled(config)) return;
     const background = yield* BackgroundRuntime;
     const limiter = yield* MusicBrainzLimiter;
     const signal = yield* ReleaseRefreshSignal;
-    const round = refreshReleases({ config, throttle: limiter.throttle }).pipe(
-      Effect.map(({ failures }) => (failures === 0 ? IDLE_WAIT : FAILURE_WAIT)),
+    const round = Effect.gen(function* () {
+      const config = yield* integrationConfig();
+      if (!musicbrainzEnabled(config)) return IDLE_WAIT;
+      const { failures } = yield* refreshReleases({ config, throttle: limiter.throttle });
+      return failures === 0 ? IDLE_WAIT : FAILURE_WAIT;
+    }).pipe(
       Effect.catchCause((cause) =>
         Effect.logError("releases.refresh_failed", cause).pipe(Effect.as(FAILURE_WAIT)),
       ),

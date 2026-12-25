@@ -16,6 +16,7 @@ import {
   saveSearchSettings,
 } from "../auth/integration-settings.ts";
 import { ServerConfig } from "../auth/server-config.ts";
+import { ReleaseRefreshSignal } from "../releases/refresh.ts";
 import { requireOwnerFullRead, withOwnerFullWritePolicy } from "./access-guards.ts";
 import { httpError } from "./problem.ts";
 import { readJsonOrNull } from "./request.ts";
@@ -176,7 +177,9 @@ const putSearchRoute = HttpRouter.add(
           request,
           detail: "Invalid search settings",
         });
-        return yield* statusResponse(saveSearchSettings(body));
+        const response = yield* statusResponse(saveSearchSettings(body));
+        yield* (yield* ReleaseRefreshSignal).request;
+        return response;
       }),
     ),
   ),
@@ -185,7 +188,15 @@ const putSearchRoute = HttpRouter.add(
 const deleteSearchRoute = HttpRouter.add(
   "DELETE",
   "/api/v1/settings/integrations/search",
-  respond(runOwnerMutation(() => statusResponse(clearSearchSettings()))),
+  respond(
+    runOwnerMutation(() =>
+      Effect.gen(function* () {
+        const response = yield* statusResponse(clearSearchSettings());
+        yield* (yield* ReleaseRefreshSignal).request;
+        return response;
+      }),
+    ),
+  ),
 );
 
 const putListenbrainzRoute = HttpRouter.add(

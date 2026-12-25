@@ -121,15 +121,10 @@ const makeGuard = (rule: {
           ),
         );
       }
-      const session = yield* (
-        rule.csrf ? requireUserSession(request, config) : requireUser(request, config)
-      ).pipe(
-        Effect.tapError((error) =>
-          token !== undefined && error._tag === "HttpError" && error.code === "unauthenticated"
-            ? limiter.recordFailure({ address, token })
-            : Effect.void,
-        ),
-      );
+      if (token !== undefined) yield* limiter.recordFailure({ address, token });
+      const session = yield* rule.csrf
+        ? requireUserSession(request, config)
+        : requireUser(request, config);
       const { id, username, role } = session.user;
       return {
         user: { id, username, role },

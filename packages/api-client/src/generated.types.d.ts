@@ -4366,7 +4366,7 @@ export type post_RetryPendingScrobbles = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -4663,7 +4663,7 @@ export type put_UpdateLidarrSettings = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.LidarrSettingsUpdate,
           }
@@ -4691,7 +4691,7 @@ export type delete_ClearLidarrSettings = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -4716,7 +4716,7 @@ export type put_UpdateLastfmSettings = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.LastfmSettingsUpdate,
           }
@@ -4744,7 +4744,7 @@ export type delete_ClearLastfmSettings = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -4769,7 +4769,7 @@ export type put_UpdateDiscogsSettings = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.DiscogsSettingsUpdate,
           }
@@ -4797,7 +4797,7 @@ export type delete_ClearDiscogsSettings = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -4822,7 +4822,7 @@ export type put_UpdateSearchSettings = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.SearchSettingsUpdate,
           }
@@ -4850,7 +4850,7 @@ export type delete_ClearSearchSettings = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -4875,7 +4875,7 @@ export type put_UpdateListenbrainzSettings = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.ListenbrainzSettingsUpdate,
           }
@@ -4903,7 +4903,7 @@ export type delete_ClearListenbrainzSettings = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }
@@ -4928,7 +4928,7 @@ export type put_UpdateLyricsSettings = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         body:  Schemas.LyricsSettingsUpdate,
           }
@@ -4956,7 +4956,7 @@ export type delete_ClearLyricsSettings = {
       parameters: {
             
         
-        header:  { "X-Sonar-CSRF": string },
+        header?:  Partial<{ "X-Sonar-CSRF": string }>,
         
         
           }

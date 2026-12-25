@@ -27,6 +27,8 @@ Toutes les tables qui pointent vers `users` déclarent déjà `ON DELETE CASCADE
    | `acquisition_requests`, `imports` qu'il a créés | supprimés (ces mutations sont réservées au propriétaire, ce cas reste théorique) |
    | `subsonic_credentials` | supprimé : ses clients Subsonic sont refusés |
    | `api_tokens` | supprimés : ses scripts sont refusés ([ADR-0040](0040-jetons-api-personnels.md)) |
+   | `api_token_addresses` (par `api_tokens`) | supprimées avec ses jetons ([ADR-0041](0041-durcir-les-jetons.md)) |
+   | `security_events` | supprimés : ses alertes de sécurité disparaissent avec le compte ([ADR-0041](0041-durcir-les-jetons.md)) |
    | `social_rooms` qu'il héberge, avec leur invitation, leur file et leurs clés d'idempotence | supprimés |
    | `social_room_edit_keys` qu'il a utilisées dans un autre salon | supprimées ; la file du salon ne change pas |
    | `taste_blends` qu'il a envoyées, avec leurs consentements | supprimées |

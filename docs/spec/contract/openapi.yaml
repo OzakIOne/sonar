@@ -3489,7 +3489,7 @@ paths:
       summary: Retry pending scrobbles for the current user right away.
       description: Resets the retry backoff on undelivered outbox entries for the current user and triggers immediate delivery across all connected services.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "200":
           description: Delivery counts for this pass.
@@ -3754,7 +3754,7 @@ paths:
         `SONAR_SECRET`. Answers 409 `integration_pinned` when
         `SONAR_LIDARR_URL` is set.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -3782,7 +3782,7 @@ paths:
         Owner only. Answers 409 `integration_pinned` when `SONAR_LIDARR_URL`
         is set.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "200":
           description: Integration status after the change, without secrets.
@@ -3805,7 +3805,7 @@ paths:
         `integration_pinned` when a Last.fm variable is set in the server
         environment.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -3833,7 +3833,7 @@ paths:
         Owner only. Answers 409 `integration_pinned` when a Last.fm variable
         is set in the server environment.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "200":
           description: Integration status after the change, without secrets.
@@ -3854,7 +3854,7 @@ paths:
         Owner only. Never echoes the token in responses. Answers 409
         `integration_pinned` when `SONAR_DISCOGS_TOKEN` is set in the server environment.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -3882,7 +3882,7 @@ paths:
         Owner only. Answers 409 `integration_pinned` when `SONAR_DISCOGS_TOKEN`
         is set in the server environment.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "200":
           description: Integration status after the change, without secrets.
@@ -3904,7 +3904,7 @@ paths:
         Answers 409 `integration_pinned` when `SONAR_SEARCH_PROVIDERS` or
         `SONAR_MUSICBRAINZ_CONTACT` is set in the server environment.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -3932,7 +3932,7 @@ paths:
         Owner only. Answers 409 `integration_pinned` when a search variable is
         set in the server environment.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "200":
           description: Integration status after the change, without secrets.
@@ -3954,7 +3954,7 @@ paths:
         credentials. Answers 409 `integration_pinned` when a ListenBrainz or
         recommendations environment variable is set.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -3982,7 +3982,7 @@ paths:
         Owner only. Answers 409 `integration_pinned` when a ListenBrainz or
         recommendations environment variable is set.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "200":
           description: Integration status after the change, without secrets.
@@ -4003,7 +4003,7 @@ paths:
         Owner only. Takes effect on the next lyrics lookup without restarting.
         Answers 409 `integration_pinned` when `SONAR_LYRICS_OFFLINE` is set.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       requestBody:
         required: true
         content:
@@ -4031,7 +4031,7 @@ paths:
         Owner only. Answers 409 `integration_pinned` when `SONAR_LYRICS_OFFLINE`
         is set.
       parameters:
-        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/SessionCsrfToken"
       responses:
         "200":
           description: Integration status after the change, without secrets.

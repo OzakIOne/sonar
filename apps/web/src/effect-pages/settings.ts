@@ -484,11 +484,7 @@ export const SettingsPage = component(() =>
                     return currentUser === null
                       ? h.div(
                           { class: `row ${ui.rowBetween}` },
-                          h.div(
-                            { class: `title ${styles.titleCol}` },
-                            h.span(t("settings.account")),
-                            h.small({ class: ui.muted }, t("settings.account.signedOut")),
-                          ),
+                          h.span({ class: `muted ${ui.muted}` }, t("settings.account.signedOut")),
                           h.a(
                             {
                               class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
@@ -635,11 +631,6 @@ export const SettingsPage = component(() =>
                                 { class: `title ${styles.titleCol}` },
                                 h.span(t("settings.scrobbling.toggle")),
                                 h.small({ class: ui.muted }, t("settings.scrobbling.toggleHint")),
-                                h.small({ class: ui.muted, role: "status" }, () =>
-                                  current.enabled === true
-                                    ? t("settings.scrobbling.on")
-                                    : t("settings.scrobbling.off"),
-                                ),
                               ),
                               ToggleSwitch({
                                 checked: () => current.enabled === true,

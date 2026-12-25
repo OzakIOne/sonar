@@ -50,8 +50,10 @@ test("SettingsEqualizer: renders bands, toggles state, applies presets, adjusts 
 
         const scene = yield* Scene.make(SettingsEqualizer());
         const presetSelect = label(t("settings.equalizer.preset"));
+        const eqSwitch = role("switch", { name: t("settings.equalizer.enable") });
 
-        yield* scene.expect(role("status")).toHaveText(t("settings.equalizer.off"));
+        yield* scene.expect(eqSwitch).toHaveAttribute("aria-checked", "false");
+        expect(scene.root.querySelector('[role="status"]')).toBeNull();
         yield* scene.expect(presetSelect).toHaveValue("flat");
         expect(scene.root.querySelectorAll('input[type="range"]').length).toBe(
           EQUALIZER_FREQUENCIES.length,
@@ -213,14 +215,12 @@ test("SettingsShortcuts: lists all actions, captures keys, reports issues, disab
         yield* scene.expect(disableMute).toBeVisible;
 
         yield* scene.click(disableMute);
-        yield* scene.expect(text(t("settings.shortcuts.off"))).toBeVisible;
         yield* scene.expect(disableMute).toBeAbsent;
-        yield* scene.expect(enableMute).toBeVisible;
+        yield* scene.expect(enableMute).toHaveAttribute("aria-checked", "false");
 
         yield* scene.click(enableMute);
-        yield* scene.expect(text(t("settings.shortcuts.off"))).toBeAbsent;
         yield* scene.expect(enableMute).toBeAbsent;
-        yield* scene.expect(disableMute).toBeVisible;
+        yield* scene.expect(disableMute).toHaveAttribute("aria-checked", "true");
 
         yield* scene.click(disableMute);
         yield* scene.expect(enableMute).toBeVisible;
@@ -245,12 +245,14 @@ test("SettingsTransitions: toggles gapless playback and adjusts crossfade", asyn
 
         const scene = yield* Scene.make(SettingsTransitions());
         const slider = label(t("settings.transitions.crossfadeLabel"));
+        const gaplessSwitch = role("switch", { name: t("settings.transitions.enable") });
 
-        yield* scene.expect(role("status")).toHaveText(t("settings.transitions.gaplessOff"));
+        yield* scene.expect(gaplessSwitch).toHaveAttribute("aria-checked", "false");
+        expect(scene.root.querySelector('[role="status"]')).toBeNull();
         yield* scene.expect(text(t("settings.transitions.crossfadeOff"))).toBeVisible;
         yield* scene.expect(slider).toHaveValue("0");
 
-        yield* scene.click(role("switch", { name: t("settings.transitions.enable") }));
+        yield* scene.click(gaplessSwitch);
         expect(gaplessSpy).toHaveBeenCalledWith(true);
       }),
     ).pipe(Effect.provide(TestClock.layer())),
@@ -266,7 +268,7 @@ test("SettingsAutoplay: shows the state and toggles autoplay", async () => {
         const spy = vi.spyOn(playerLib, "setAutoplay").mockImplementation(() => {});
 
         const scene = yield* Scene.make(SettingsAutoplay());
-        yield* scene.expect(role("status")).toHaveText(t("settings.autoplay.on"));
+        expect(scene.root.querySelector('[role="status"]')).toBeNull();
         yield* scene
           .expect(role("switch", { name: t("settings.autoplay.disable") }))
           .toHaveAttribute("aria-checked", "true");
@@ -287,9 +289,11 @@ test("SettingsNormalization: toggles audio normalization", async () => {
         const spy = vi.spyOn(playerLib, "setNormalization").mockImplementation(() => {});
 
         const scene = yield* Scene.make(SettingsNormalization());
-        yield* scene.expect(role("status")).toHaveText(t("settings.normalization.off"));
+        const normSwitch = role("switch", { name: t("settings.normalization.enable") });
+        yield* scene.expect(normSwitch).toHaveAttribute("aria-checked", "false");
+        expect(scene.root.querySelector('[role="status"]')).toBeNull();
 
-        yield* scene.click(role("switch", { name: t("settings.normalization.enable") }));
+        yield* scene.click(normSwitch);
         expect(spy).toHaveBeenCalledWith(true);
       }),
     ).pipe(Effect.provide(TestClock.layer())),
@@ -314,7 +318,8 @@ test("SettingsNotifications: handles default and denied permission states", asyn
         const scene = yield* Scene.make(SettingsNotifications());
         const enableBtn = role("switch", { name: t("settings.notifications.enable") });
 
-        yield* scene.expect(role("status")).toHaveText(t("settings.notifications.off"));
+        yield* scene.expect(enableBtn).toHaveAttribute("aria-checked", "false");
+        expect(scene.root.querySelector('[role="status"]')).toBeNull();
         yield* scene.expect(enableBtn).toBeEnabled;
         yield* scene.click(enableBtn);
         expect(enableSpy).toHaveBeenCalledTimes(1);
@@ -351,9 +356,11 @@ test("SettingsVolumeBoost: toggles volume boost", async () => {
         const spy = vi.spyOn(playerLib, "setVolumeBoost").mockImplementation(() => {});
 
         const scene = yield* Scene.make(SettingsVolumeBoost());
-        yield* scene.expect(role("status")).toHaveText(t("settings.volumeBoost.off"));
+        const boostSwitch = role("switch", { name: t("settings.volumeBoost.enable") });
+        yield* scene.expect(boostSwitch).toHaveAttribute("aria-checked", "false");
+        expect(scene.root.querySelector('[role="status"]')).toBeNull();
 
-        yield* scene.click(role("switch", { name: t("settings.volumeBoost.enable") }));
+        yield* scene.click(boostSwitch);
         expect(spy).toHaveBeenCalledWith(true);
       }),
     ).pipe(Effect.provide(TestClock.layer())),

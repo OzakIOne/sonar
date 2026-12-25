@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect";
 import { h } from "sigil/dom";
 import { useMachine, valueMachine } from "sigil/machine";
-import { component } from "sigil/render";
+import { Show, component } from "sigil/render";
 import { computed, fromStream } from "sigil/signal";
 import { css } from "../design.ts";
 import {
@@ -21,10 +21,10 @@ const styles = {
   }),
 };
 
-const statusText = (current: TrackNotificationsState): string => {
+const noticeText = (current: TrackNotificationsState): string | null => {
   if (current.permission === "unsupported") return t("settings.notifications.unsupported");
   if (current.permission === "denied") return t("settings.notifications.denied");
-  return current.enabled ? t("settings.notifications.on") : t("settings.notifications.off");
+  return null;
 };
 
 const toggleNotificationsMachine = valueMachine({
@@ -45,9 +45,8 @@ export const SettingsNotifications = component(() =>
     const current = yield* fromStream(trackNotifications.changes(), trackNotifications.state());
     const toggle = yield* useMachine(toggleNotificationsMachine);
 
-    const unavailable = computed(
-      () => current().permission === "unsupported" || current().permission === "denied",
-    );
+    const notice = computed(() => noticeText(current()));
+    const unavailable = computed(() => notice() !== null);
 
     return h.section(
       {
@@ -60,7 +59,10 @@ export const SettingsNotifications = component(() =>
         h.div(
           { class: `title ${styles.titleCol}` },
           h.span(t("settings.notifications.hint")),
-          h.small({ class: ui.muted, role: "status" }, () => statusText(current())),
+          Show({
+            when: notice,
+            children: (message) => h.small({ class: ui.muted, role: "status" }, message),
+          }),
         ),
         ToggleSwitch({
           checked: () => current().enabled,

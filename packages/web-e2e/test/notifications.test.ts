@@ -28,39 +28,30 @@ afterEach(async () => {
 test("les notifications s'activent, survivent au rechargement et notifient les changements de piste", async () => {
   const notifications = makeFakeNotifications({ initial: "default", onRequest: "granted" });
   const app = await mountSonarApp(backend, { url: "/login", notifications });
+  const enableSwitch = Locator.inside(
+    notificationsPanel,
+    HtmlLocator.role("switch", { name: "Activer" }),
+  );
+  const disableSwitch = Locator.inside(
+    notificationsPanel,
+    HtmlLocator.role("switch", { name: "Désactiver" }),
+  );
   try {
     await app.signIn();
     await app.goto("/settings");
     await app.waitFor(() =>
-      Effect.runPromise(app.play().expect(panelStatus).toHaveText("Désactivées.")),
+      Effect.runPromise(app.play().expect(enableSwitch).toHaveAttribute("aria-checked", "false")),
     );
     expect(notifications.requests).toBe(0);
 
-    await Effect.runPromise(
-      app
-        .play()
-        .click(Locator.inside(notificationsPanel, HtmlLocator.role("switch", { name: "Activer" }))),
-    );
+    await Effect.runPromise(app.play().click(enableSwitch));
     await app.waitFor(() =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          yield* app.play().expect(panelStatus).toHaveText("Activées.");
-          yield* app
-            .play()
-            .expect(
-              Locator.inside(
-                notificationsPanel,
-                HtmlLocator.role("switch", { name: "Désactiver" }),
-              ),
-            )
-            .toExist();
-        }),
-      ),
+      Effect.runPromise(app.play().expect(disableSwitch).toHaveAttribute("aria-checked", "true")),
     );
 
     await app.reload();
     await app.waitFor(() =>
-      Effect.runPromise(app.play().expect(panelStatus).toHaveText("Activées.")),
+      Effect.runPromise(app.play().expect(disableSwitch).toHaveAttribute("aria-checked", "true")),
     );
 
     await app.goto("/library");
@@ -98,20 +89,14 @@ test("les notifications s'activent, survivent au rechargement et notifient les c
     ).toBe(true);
 
     await app.goto("/settings");
-    await app.waitFor(() => Effect.runPromise(app.play().expect(notificationsPanel).toExist()));
-    await Effect.runPromise(
-      app
-        .play()
-        .click(
-          Locator.inside(notificationsPanel, HtmlLocator.role("switch", { name: "Désactiver" })),
-        ),
-    );
+    await app.waitFor(() => Effect.runPromise(app.play().expect(disableSwitch).toExist()));
+    await Effect.runPromise(app.play().click(disableSwitch));
     await app.waitFor(() =>
-      Effect.runPromise(app.play().expect(panelStatus).toHaveText("Désactivées.")),
+      Effect.runPromise(app.play().expect(enableSwitch).toHaveAttribute("aria-checked", "false")),
     );
     await app.reload();
     await app.waitFor(() =>
-      Effect.runPromise(app.play().expect(panelStatus).toHaveText("Désactivées.")),
+      Effect.runPromise(app.play().expect(enableSwitch).toHaveAttribute("aria-checked", "false")),
     );
   } finally {
     await app.dispose();

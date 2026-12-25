@@ -147,7 +147,7 @@ export const SettingsShortcuts = component(() =>
               h.span({ class: `settings-shortcut-current ${styles.current}` }, () => {
                 const currentChord = chord();
                 return currentChord === null
-                  ? h.span({ class: `muted ${ui.muted}` }, t("settings.shortcuts.off"))
+                  ? null
                   : shortcutCaps(currentChord).map((cap) =>
                       h.kbd({ class: `kbd ${styles.kbd}` }, cap),
                     );

@@ -2,18 +2,9 @@ import { Effect } from "effect";
 import { h } from "sigil/dom";
 import { component } from "sigil/render";
 import { fromStream } from "sigil/signal";
-import { css } from "../design.ts";
 import { player, setNormalization } from "../lib/player.ts";
 import { ToggleSwitch, ui } from "./page-kit.ts";
 import { t } from "../lib/locale.ts";
-
-const styles = {
-  titleCol: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.5",
-  }),
-};
 
 export const SettingsNormalization = component(() =>
   Effect.gen(function* () {
@@ -27,13 +18,7 @@ export const SettingsNormalization = component(() =>
       h.h3({ id: "normalization-title" }, t("settings.normalization.title")),
       h.div(
         { class: `row ${ui.rowBetween}` },
-        h.div(
-          { class: `title ${styles.titleCol}` },
-          h.span(t("settings.normalization.hint")),
-          h.small({ class: ui.muted, role: "status" }, () =>
-            enabled() ? t("settings.normalization.on") : t("settings.normalization.off"),
-          ),
-        ),
+        h.span({ class: "title" }, t("settings.normalization.hint")),
         ToggleSwitch({
           checked: enabled,
           label: () =>

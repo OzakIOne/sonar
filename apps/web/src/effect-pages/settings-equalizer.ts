@@ -39,11 +39,6 @@ const EQ_PLOT_PADDING_Y = 12;
 const EQ_SVG_WIDTH = 1000;
 
 const styles = {
-  titleCol: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.5",
-  }),
   inlineForm: css.class({
     display: "flex",
     alignItems: "center",
@@ -339,13 +334,7 @@ export const SettingsEqualizer = component(() =>
       h.h3({ id: "equalizer-title" }, t("settings.equalizer.title")),
       h.div(
         { class: `row ${ui.rowBetween}` },
-        h.div(
-          { class: `title ${styles.titleCol}` },
-          h.span(t("settings.equalizer.hint")),
-          h.small({ class: ui.muted, role: "status" }, () =>
-            state().enabled ? t("settings.equalizer.on") : t("settings.equalizer.off"),
-          ),
-        ),
+        h.span({ class: "title" }, t("settings.equalizer.hint")),
         ToggleSwitch({
           checked: () => state().enabled,
           label: () =>

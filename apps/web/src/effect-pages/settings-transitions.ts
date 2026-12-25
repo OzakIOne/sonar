@@ -41,11 +41,6 @@ export const SettingsTransitions = component(() =>
           { class: `title ${styles.titleCol}` },
           h.span(t("settings.transitions.gaplessTitle")),
           h.small({ class: ui.muted }, t("settings.transitions.gaplessHint")),
-          h.small({ class: ui.muted, role: "status" }, () =>
-            current().gapless
-              ? t("settings.transitions.gaplessOn")
-              : t("settings.transitions.gaplessOff"),
-          ),
         ),
         ToggleSwitch({
           checked: () => current().gapless,

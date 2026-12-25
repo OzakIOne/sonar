@@ -2,18 +2,9 @@ import { Effect } from "effect";
 import { h } from "sigil/dom";
 import { component } from "sigil/render";
 import { fromStream } from "sigil/signal";
-import { css } from "../design.ts";
 import { player, setVolumeBoost } from "../lib/player.ts";
 import { ToggleSwitch, ui } from "./page-kit.ts";
 import { t } from "../lib/locale.ts";
-
-const styles = {
-  titleCol: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.5",
-  }),
-};
 
 export const SettingsVolumeBoost = component(() =>
   Effect.gen(function* () {
@@ -27,13 +18,7 @@ export const SettingsVolumeBoost = component(() =>
       h.h3({ id: "volume-boost-title" }, t("settings.volumeBoost.title")),
       h.div(
         { class: `row ${ui.rowBetween}` },
-        h.div(
-          { class: `title ${styles.titleCol}` },
-          h.span(t("settings.volumeBoost.hint")),
-          h.small({ class: ui.muted, role: "status" }, () =>
-            enabled() ? t("settings.volumeBoost.on") : t("settings.volumeBoost.off"),
-          ),
-        ),
+        h.span({ class: "title" }, t("settings.volumeBoost.hint")),
         ToggleSwitch({
           checked: enabled,
           label: () =>

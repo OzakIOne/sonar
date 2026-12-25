@@ -43,8 +43,8 @@ test("les réglages audio survivent à un rechargement réel et mettent à jour 
       Effect.runPromise(
         app
           .play()
-          .expect(Locator.inside(eqPanel, HtmlLocator.role("status")))
-          .toHaveText("Désactivé."),
+          .expect(Locator.inside(eqPanel, HtmlLocator.role("switch", { name: "Activer" })))
+          .toHaveAttribute("aria-checked", "false"),
       ),
     );
 
@@ -64,8 +64,8 @@ test("les réglages audio survivent à un rechargement réel et mettent à jour 
           .click(Locator.inside(normPanel, HtmlLocator.role("switch", { name: "Activer" })));
         yield* app
           .play()
-          .expect(Locator.inside(normPanel, HtmlLocator.role("status")))
-          .toHaveText("Activée (cible -14 LUFS).");
+          .expect(Locator.inside(normPanel, HtmlLocator.role("switch", { name: "Désactiver" })))
+          .toHaveAttribute("aria-checked", "true");
 
         yield* app
           .play()
@@ -93,8 +93,8 @@ test("les réglages audio survivent à un rechargement réel et mettent à jour 
       Effect.runPromise(
         app
           .play()
-          .expect(Locator.inside(eqPanel, HtmlLocator.role("status")))
-          .toHaveText("Activé."),
+          .expect(Locator.inside(eqPanel, HtmlLocator.role("switch", { name: "Désactiver" })))
+          .toHaveAttribute("aria-checked", "true"),
       ),
     );
 
@@ -108,17 +108,17 @@ test("les réglages audio survivent à un rechargement réel et mettent à jour 
         yield* app.play().expect(preset).toHaveValue("custom");
         yield* app
           .play()
-          .expect(Locator.inside(normPanel, HtmlLocator.role("status")))
-          .toHaveText("Activée (cible -14 LUFS).");
+          .expect(Locator.inside(normPanel, HtmlLocator.role("switch", { name: "Désactiver" })))
+          .toHaveAttribute("aria-checked", "true");
         yield* app
           .play()
-          .expect(Locator.inside(transitionsPanel, HtmlLocator.role("status")))
-          .toHaveText("Enchaînement sans coupure désactivé.");
+          .expect(Locator.inside(transitionsPanel, HtmlLocator.role("switch", { name: "Activer" })))
+          .toHaveAttribute("aria-checked", "false");
         yield* app.play().expect(crossfade).toHaveAttribute("aria-valuetext", "5 s");
         yield* app
           .play()
-          .expect(Locator.inside(boostPanel, HtmlLocator.role("status")))
-          .toHaveText("Activée (plafond à 200 %).");
+          .expect(Locator.inside(boostPanel, HtmlLocator.role("switch", { name: "Désactiver" })))
+          .toHaveAttribute("aria-checked", "true");
         yield* app.play().expect(volumeSlider).toHaveAttribute("max", "2");
         yield* app.play().expect(volumeSlider).toHaveAttribute("aria-valuetext", "Volume 150 %");
 
@@ -141,13 +141,17 @@ test("un refus de quota localStorage laisse les réglages fonctionnels sans erre
   try {
     await app.signIn();
     await app.goto("/settings");
-    const status = Locator.inside(normPanel, HtmlLocator.role("status"));
-    await app.waitFor(() => Effect.runPromise(app.play().expect(status).toHaveText("Désactivée.")));
-    await Effect.runPromise(
-      app.play().click(Locator.inside(normPanel, HtmlLocator.role("switch", { name: "Activer" }))),
+    const enableNorm = Locator.inside(normPanel, HtmlLocator.role("switch", { name: "Activer" }));
+    const disableNorm = Locator.inside(
+      normPanel,
+      HtmlLocator.role("switch", { name: "Désactiver" }),
     );
     await app.waitFor(() =>
-      Effect.runPromise(app.play().expect(status).toHaveText("Activée (cible -14 LUFS).")),
+      Effect.runPromise(app.play().expect(enableNorm).toHaveAttribute("aria-checked", "false")),
+    );
+    await Effect.runPromise(app.play().click(enableNorm));
+    await app.waitFor(() =>
+      Effect.runPromise(app.play().expect(disableNorm).toHaveAttribute("aria-checked", "true")),
     );
   } finally {
     await app.dispose();

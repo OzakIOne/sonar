@@ -83,6 +83,9 @@ const styles = {
     fontSize: "xs",
   }),
   pill: css.class({
+    display: "inline-flex",
+    alignItems: "center",
+    minHeight: "controlSm",
     borderWidth: "1px",
     borderStyle: "solid",
     borderColor: "border",
@@ -97,6 +100,9 @@ const styles = {
     whiteSpace: "nowrap",
   }),
   pillActive: css.class({
+    display: "inline-flex",
+    alignItems: "center",
+    minHeight: "controlSm",
     borderWidth: "1px",
     borderStyle: "solid",
     borderColor: "accentMuted",

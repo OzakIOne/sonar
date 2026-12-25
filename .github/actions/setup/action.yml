@@ -16,7 +16,8 @@ runs:
       shell: bash
       run: |
         sudo rm -f /var/lib/man-db/auto-update
-        sudo apt-get update -o Acquire::Languages=none
-        sudo apt-get install -y --no-install-recommends ffmpeg
+        echo force-unsafe-io | sudo tee /etc/dpkg/dpkg.cfg.d/force-unsafe-io > /dev/null
+        install_ffmpeg() { sudo apt-get install -y --no-install-recommends -o DPkg::Options::=--force-unsafe-io ffmpeg; }
+        install_ffmpeg || { sudo apt-get update -o Acquire::Languages=none && install_ffmpeg; }
     - shell: bash
       run: pnpm install --frozen-lockfile

@@ -54,6 +54,27 @@ test("login: empty submit shows field errors under their inputs", async () => {
   );
 });
 
+test("login: whitespace-only username is rejected before reaching the server", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        vi.spyOn(api.auth, "status").mockResolvedValue(signedOut);
+        const signInSpy = vi.spyOn(sessionLib, "signIn");
+
+        const scene = yield* makeLoginScene();
+
+        yield* scene.type(label("Identifiant"), "   ");
+        yield* scene.type(label("Mot de passe"), "correct horse");
+        yield* scene.click(role("button", { name: "Se connecter" }));
+
+        expect(signInSpy).not.toHaveBeenCalled();
+        yield* scene.expect(text("Saisis ton identifiant.")).toBeVisible;
+        yield* scene.expect(label("Identifiant")).toHaveAttribute("aria-invalid", "true");
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+});
+
 test("login: valid submit trims username, announces server error, and clears error on edit", async () => {
   await Effect.runPromise(
     Effect.scoped(

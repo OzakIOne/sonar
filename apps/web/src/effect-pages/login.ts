@@ -73,8 +73,9 @@ const fieldIds = {
 
 const validateUsername = (username: string, show: boolean): ReadonlyArray<string> => {
   if (!show) return [];
-  if (username.length === 0) return [t("auth.username.required")];
-  if (username.length > 64) return [t("auth.username.tooLong")];
+  const trimmed = username.trim();
+  if (trimmed.length === 0) return [t("auth.username.required")];
+  if (trimmed.length > 64) return [t("auth.username.tooLong")];
   return [];
 };
 

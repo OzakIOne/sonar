@@ -27,6 +27,8 @@ export {
   ContractVersion,
   CoverKind,
   CsrfEnvelope,
+  DiscogsDiscoverItem,
+  DiscogsDiscoverResponse,
   DiscoverResult,
   DiscoverResultList,
   Facet,

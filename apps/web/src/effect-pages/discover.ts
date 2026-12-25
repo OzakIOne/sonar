@@ -19,6 +19,7 @@ import {
   AcquisitionStatus,
   DiscoverResult,
 } from "./schemas.ts";
+import { DiscogsExplorer } from "./discogs-explorer.ts";
 import { Recommendations } from "./recommendations.ts";
 import type { SelectionScope } from "./scoped-play.ts";
 import { WeeklyMix } from "./weekly-mix.ts";
@@ -221,6 +222,7 @@ export const DiscoverPage = component((props: { readonly scope: SelectionScope |
       PageHead({ title: t("discover.title") }),
       props.scope === null ? null : WeeklyMix(props.scope),
       props.scope === null ? null : Recommendations(props.scope),
+      DiscogsExplorer(),
       h.form(
         {
           class: `panel query discover-form ${ui.card} ${styles.form}`,

@@ -3,7 +3,7 @@ import { httpError, type HttpError } from "../http/problem.ts";
 
 const TIMEOUT_MS = 8_000;
 
-export const RemoteProviderName = Schema.Literals(["deezer", "musicbrainz"]);
+export const RemoteProviderName = Schema.Literals(["deezer", "musicbrainz", "discogs"]);
 export type RemoteProviderName = typeof RemoteProviderName.Type;
 
 export const RemoteSearchType = Schema.Literals(["track", "album", "artist"]);

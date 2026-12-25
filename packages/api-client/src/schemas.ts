@@ -885,7 +885,7 @@ export const SearchResponse = Schema.Struct({
   tags: TagList,
 });
 
-export const SearchProviderName = Schema.Literals(["deezer", "musicbrainz"]);
+export const SearchProviderName = Schema.Literals(["deezer", "musicbrainz", "discogs"]);
 
 export const RemoteAcquisition = Schema.Struct({
   via: Schema.Literals(["streamrip", "lidarr"]),
@@ -938,6 +938,26 @@ export const RemoteSearchResponse = Schema.Struct({
   tracks: Schema.mutable(Schema.Array(RemoteTrack)),
   albums: Schema.mutable(Schema.Array(RemoteAlbum)),
   artists: Schema.mutable(Schema.Array(RemoteArtist)),
+});
+
+export const DiscogsDiscoverItem = Schema.Struct({
+  id: Schema.String,
+  type: Schema.Literals(["master", "release", "artist"]),
+  title: Schema.String,
+  artists: Schema.mutable(Schema.Array(Schema.String)),
+  year: Schema.NullOr(Schema.Number),
+  genres: Schema.mutable(Schema.Array(Schema.String)),
+  styles: Schema.mutable(Schema.Array(Schema.String)),
+  label: Schema.NullOr(Schema.String),
+  format: Schema.NullOr(Schema.String),
+  country: Schema.NullOr(Schema.String),
+  coverUrl: Schema.NullOr(Schema.String),
+  url: Schema.String,
+  ownedId: Schema.NullOr(Uuid),
+});
+
+export const DiscogsDiscoverResponse = Schema.Struct({
+  items: Schema.mutable(Schema.Array(DiscogsDiscoverItem)),
 });
 
 export const QueryResult = Schema.Struct({
@@ -1205,6 +1225,11 @@ type _OpenApiChecks = RequireAllTrue<
     AssertCompatible<typeof TasteBlendCreated.Type, OpenApiSchemas["TasteBlendCreated"]>,
     AssertCompatible<typeof TasteBlendResult.Type, OpenApiSchemas["TasteBlendResult"]>,
     AssertCompatible<typeof IntegrationsStatus.Type, OpenApiSchemas["IntegrationsStatus"]>,
+    AssertCompatible<typeof DiscogsDiscoverItem.Type, OpenApiSchemas["DiscogsDiscoverItem"]>,
+    AssertCompatible<
+      typeof DiscogsDiscoverResponse.Type,
+      OpenApiSchemas["DiscogsDiscoverResponse"]
+    >,
   ]
 >;
 export type OpenApiSchemaProof = _OpenApiChecks;
@@ -1229,8 +1254,9 @@ export const IntegrationsStatus = Schema.Struct({
     profilesPinned: Schema.Boolean,
   }),
   lastfm: Schema.Struct({ configured: Schema.Boolean, pinned: Schema.Boolean }),
+  discogs: Schema.Struct({ configured: Schema.Boolean, pinned: Schema.Boolean }),
   search: Schema.Struct({
-    providers: Schema.mutable(Schema.Array(Schema.Literals(["deezer", "musicbrainz"]))),
+    providers: Schema.mutable(Schema.Array(SearchProviderName)),
     musicbrainzContact: Schema.String,
     pinned: Schema.Boolean,
   }),

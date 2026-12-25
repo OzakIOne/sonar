@@ -235,6 +235,9 @@ export const settingsCatalog = defineFrench({
     "Saisis l'adresse et la clé API de Lidarr, ou règle SONAR_LIDARR_URL et SONAR_LIDARR_API_KEY sur le serveur.",
   "settings.integrations.lastfmSetup":
     "Saisis la clé API et le secret partagé de Last.fm, ou règle LASTFM_API_KEY et LASTFM_SHARED_SECRET sur le serveur.",
+  "settings.integrations.discogsSetup":
+    "Colle un jeton personnel Discogs (discogs.com/settings/developers), ou règle SONAR_DISCOGS_TOKEN sur le serveur.",
+  "settings.integrations.discogsToken": "Jeton personnel Discogs",
   "settings.integrations.pinned": "Fixé par l'environnement",
   "settings.integrations.apiKey": "Clé API",
   "settings.integrations.apiKeyKept": "Laisse vide pour garder la clé enregistrée",
@@ -247,6 +250,7 @@ export const settingsCatalog = defineFrench({
   "settings.integrations.searchDisabled": "Désactivée",
   "settings.integrations.providerDeezer": "Deezer",
   "settings.integrations.providerMusicbrainz": "MusicBrainz",
+  "settings.integrations.providerDiscogs": "Discogs",
   "settings.integrations.musicbrainzContact": "Contact MusicBrainz (e-mail ou URL)",
   "settings.integrations.musicbrainzContactPlaceholder":
     "ex. moi@exemple.fr ou https://mon-serveur.fr",

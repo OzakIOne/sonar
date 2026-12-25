@@ -12,6 +12,7 @@ import { LoadError, SkeletonRows, ToggleSwitch, UnavailableNotice, ui } from "./
 import { decodeInto, fetchFailure, isEndpointUnavailable, sonarKeys } from "./queries.ts";
 import { IntegrationsStatus } from "./schemas.ts";
 import {
+  type DiscogsDraft,
   type IntegrationAction,
   type IntegrationService,
   type LastfmDraft,
@@ -20,6 +21,7 @@ import {
   type LyricsDraft,
   type SearchDraft,
   type Status,
+  discogsDraftOf,
   integrationsMachine,
   lastfmDraftOf,
   lidarrDraftOf,
@@ -145,6 +147,8 @@ interface FormControls {
   readonly editLidarr: (change: Partial<LidarrDraft>) => void;
   readonly lastfmDraft: () => LastfmDraft;
   readonly editLastfm: (change: Partial<LastfmDraft>) => void;
+  readonly discogsDraft: () => DiscogsDraft;
+  readonly editDiscogs: (change: Partial<DiscogsDraft>) => void;
   readonly searchDraft: () => SearchDraft;
   readonly editSearch: (change: Partial<SearchDraft>) => void;
   readonly listenbrainzDraft: () => ListenbrainzDraft;
@@ -354,6 +358,46 @@ const lastfmBlock = (input: {
   );
 };
 
+const discogsBlock = (input: {
+  readonly discogs: Status["discogs"];
+  readonly controls: FormControls;
+}) => {
+  const { discogs, controls } = input;
+  return h.div(
+    {
+      class: `panel settings-subpanel ${ui.card} ${styles.service}`,
+      "data-service": "discogs",
+      id: "settings-integrations-discogs",
+    },
+    header({
+      name: "Discogs",
+      state: discogs.configured ? "configured" : "unconfigured",
+      label: discogs.configured
+        ? t("settings.integrations.configured")
+        : t("settings.integrations.unconfigured"),
+    }),
+    discogs.configured
+      ? null
+      : h.small({ class: ui.muted }, t("settings.integrations.discogsSetup")),
+    discogs.pinned
+      ? pinnedNote()
+      : formFor({
+          controls,
+          service: "discogs",
+          canClear: discogs.configured,
+          children: [
+            field({
+              id: "integrations-discogs-token",
+              label: t("settings.integrations.discogsToken"),
+              secret: true,
+              value: () => controls.discogsDraft().token,
+              onInput: (token) => controls.editDiscogs({ token }),
+            }),
+          ],
+        }),
+  );
+};
+
 const searchBlock = (input: {
   readonly search: Status["search"];
   readonly controls: FormControls;
@@ -410,6 +454,12 @@ const searchBlock = (input: {
               checked: () => controls.searchDraft().musicbrainz,
               disabled: controls.saving,
               onChange: (musicbrainz) => controls.editSearch({ musicbrainz }),
+            }),
+            toggleRow({
+              title: t("settings.integrations.providerDiscogs"),
+              checked: () => controls.searchDraft().discogs,
+              disabled: controls.saving,
+              onChange: (discogs) => controls.editSearch({ discogs }),
             }),
             field({
               id: "integrations-musicbrainz-contact",
@@ -574,6 +624,7 @@ export const SettingsIntegrations = component(() =>
           onSuccess: ({ value }) => {
             const lidarrDraft = () => machine.state().drafts.lidarr ?? lidarrDraftOf(value.lidarr);
             const lastfmDraft = () => machine.state().drafts.lastfm ?? lastfmDraftOf();
+            const discogsDraft = () => machine.state().drafts.discogs ?? discogsDraftOf();
             const searchDraft = () => machine.state().drafts.search ?? searchDraftOf(value.search);
             const listenbrainzDraft = () =>
               machine.state().drafts.listenbrainz ?? listenbrainzDraftOf(value.listenbrainz);
@@ -585,6 +636,9 @@ export const SettingsIntegrations = component(() =>
               lastfmDraft,
               editLastfm: (change) =>
                 machine.send.EditLastfm({ draft: { ...lastfmDraft(), ...change } }),
+              discogsDraft,
+              editDiscogs: (change) =>
+                machine.send.EditDiscogs({ draft: { ...discogsDraft(), ...change } }),
               searchDraft,
               editSearch: (change) =>
                 machine.send.EditSearch({ draft: { ...searchDraft(), ...change } }),
@@ -601,6 +655,7 @@ export const SettingsIntegrations = component(() =>
               { class: `settings-cards ${styles.cards}` },
               lidarrBlock({ lidarr: value.lidarr, controls }),
               lastfmBlock({ lastfm: value.lastfm, controls }),
+              discogsBlock({ discogs: value.discogs, controls }),
               searchBlock({ search: value.search, controls }),
               listenbrainzBlock({ listenbrainz: value.listenbrainz, controls }),
               lyricsBlock({ lyrics: value.lyrics, controls }),

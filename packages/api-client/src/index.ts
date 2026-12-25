@@ -850,8 +850,19 @@ export const createClient = (options: ClientOptions) => {
         method: "DELETE",
         path: "/api/v1/settings/integrations/lastfm",
       }),
+    updateDiscogs: (body: { token: string }) =>
+      requestJson(ApiSchemas.IntegrationsStatus, {
+        method: "PUT",
+        path: "/api/v1/settings/integrations/discogs",
+        body,
+      }),
+    clearDiscogs: () =>
+      requestJson(ApiSchemas.IntegrationsStatus, {
+        method: "DELETE",
+        path: "/api/v1/settings/integrations/discogs",
+      }),
     updateSearch: (body: {
-      providers: ReadonlyArray<"deezer" | "musicbrainz">;
+      providers: ReadonlyArray<typeof ApiSchemas.SearchProviderName.Type>;
       musicbrainzContact?: string;
     }) =>
       requestJson(ApiSchemas.IntegrationsStatus, {
@@ -897,6 +908,20 @@ export const createClient = (options: ClientOptions) => {
       requestJson(ApiSchemas.DiscoverResultList, {
         method: "GET",
         path: "/api/v1/discover/search",
+        query,
+      }),
+    discogs: (query: {
+      q?: string;
+      genre?: string;
+      style?: string;
+      year?: string;
+      label?: string;
+      type?: "master" | "release" | "artist";
+      limit?: number;
+    }) =>
+      requestJson(ApiSchemas.DiscogsDiscoverResponse, {
+        method: "GET",
+        path: "/api/v1/discover/discogs",
         query,
       }),
   };

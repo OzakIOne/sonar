@@ -80,6 +80,7 @@ const stubBaseSettingsApis = () => {
       profilesPinned: false,
     },
     lastfm: { configured: false, pinned: false },
+    discogs: { configured: false, pinned: false },
     search: { providers: ["deezer", "musicbrainz"], musicbrainzContact: "", pinned: false },
     listenbrainz: {
       apiUrl: "https://api.listenbrainz.org",

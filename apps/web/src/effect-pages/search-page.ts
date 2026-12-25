@@ -13,6 +13,7 @@ import {
   libraryRoute,
   pluginRoute,
   queryRoute,
+  searchRoute,
   tagsRoute,
 } from "../app-route.ts";
 import { css } from "../design.ts";
@@ -55,7 +56,7 @@ type AcquireOutcome =
     }
   | { readonly kind: "streamripFailed"; readonly reason: string };
 
-const providers: ReadonlyArray<Provider> = ["deezer", "musicbrainz"];
+const providers: ReadonlyArray<Provider> = ["deezer", "musicbrainz", "discogs"];
 const scopeValues: ReadonlyArray<SearchScope> = ["all", "track", "album", "artist", "tag"];
 
 const searchKeys = Route.keys<{ local: string; remote: string }>();
@@ -63,6 +64,7 @@ const searchKeys = Route.keys<{ local: string; remote: string }>();
 const providerKeys: Readonly<Record<Provider, MessageKey>> = {
   deezer: "search.provider.deezer",
   musicbrainz: "search.provider.musicbrainz",
+  discogs: "search.provider.discogs",
 };
 
 const topKindKeys: Readonly<Record<NonNullable<LocalResults["topResult"]>["type"], MessageKey>> = {
@@ -441,6 +443,7 @@ interface RemoteRowData {
   readonly duration: string | null;
   readonly ownedHref: string | null;
   readonly acquisition: Acquisition | null;
+  readonly lookupQuery: string | null;
 }
 
 const trackRow = (track: RemoteTrack): RemoteRowData => ({
@@ -452,6 +455,7 @@ const trackRow = (track: RemoteTrack): RemoteRowData => ({
   duration: track.durationMs === null ? null : formatDuration(track.durationMs / 1000),
   ownedHref: track.ownedId === null ? null : libraryRoute.href({ search: { q: track.title } }),
   acquisition: track.acquisition,
+  lookupQuery: null,
 });
 
 const albumRow = (album: RemoteAlbum): RemoteRowData => ({
@@ -463,6 +467,10 @@ const albumRow = (album: RemoteAlbum): RemoteRowData => ({
   duration: null,
   ownedHref: album.ownedId === null ? null : albumHref(album.ownedId),
   acquisition: album.acquisition,
+  lookupQuery:
+    album.provider === "discogs"
+      ? [...album.artists.slice(0, 1), album.title].join(" ").trim()
+      : null,
 });
 
 const artistRow = (artist: RemoteArtist): RemoteRowData => ({
@@ -474,6 +482,7 @@ const artistRow = (artist: RemoteArtist): RemoteRowData => ({
   duration: null,
   ownedHref: artist.ownedId === null ? null : artistHref(artist.ownedId),
   acquisition: null,
+  lookupQuery: artist.provider === "discogs" ? artist.name : null,
 });
 
 export const SearchPage = component((props: { readonly q?: string | undefined }) =>
@@ -530,9 +539,8 @@ export const SearchPage = component((props: { readonly q?: string | undefined })
         row.duration === null ? null : h.span({ class: styles.duration }, row.duration),
         row.ownedHref !== null
           ? h.a({ class: `chip ${ui.badge}`, href: row.ownedHref }, t("search.remote.owned"))
-          : acquisition === null
-            ? null
-            : h.button(
+          : acquisition !== null
+            ? h.button(
                 {
                   type: "button",
                   class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
@@ -547,7 +555,17 @@ export const SearchPage = component((props: { readonly q?: string | undefined })
                 },
                 () =>
                   busyKey() === busyId ? t("search.remote.acquiring") : t("search.remote.acquire"),
-              ),
+              )
+            : row.lookupQuery !== null && row.lookupQuery.length > 0
+              ? h.a(
+                  {
+                    class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
+                    href: searchRoute.href({ search: { q: row.lookupQuery } }),
+                    onClick: () => tabs.send.Selected({ provider: "deezer" }),
+                  },
+                  t("search.remote.findOnDeezer"),
+                )
+              : null,
       );
     };
 

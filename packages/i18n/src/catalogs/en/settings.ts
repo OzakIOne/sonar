@@ -230,6 +230,9 @@ export const settingsCatalog: Translation<typeof French> = {
     "Enter Lidarr's address and API key, or set SONAR_LIDARR_URL and SONAR_LIDARR_API_KEY on the server.",
   "settings.integrations.lastfmSetup":
     "Enter Last.fm's API key and shared secret, or set LASTFM_API_KEY and LASTFM_SHARED_SECRET on the server.",
+  "settings.integrations.discogsSetup":
+    "Paste a Discogs personal access token (discogs.com/settings/developers), or set SONAR_DISCOGS_TOKEN on the server.",
+  "settings.integrations.discogsToken": "Discogs personal access token",
   "settings.integrations.pinned": "Set by the environment",
   "settings.integrations.apiKey": "API key",
   "settings.integrations.apiKeyKept": "Leave empty to keep the stored key",
@@ -242,6 +245,7 @@ export const settingsCatalog: Translation<typeof French> = {
   "settings.integrations.searchDisabled": "Disabled",
   "settings.integrations.providerDeezer": "Deezer",
   "settings.integrations.providerMusicbrainz": "MusicBrainz",
+  "settings.integrations.providerDiscogs": "Discogs",
   "settings.integrations.musicbrainzContact": "MusicBrainz contact (email or URL)",
   "settings.integrations.musicbrainzContactPlaceholder":
     "e.g. me@example.com or https://my-server.example",

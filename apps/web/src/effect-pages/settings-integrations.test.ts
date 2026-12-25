@@ -55,6 +55,7 @@ const connected: typeof IntegrationsStatus.Type = {
     profilesPinned: false,
   },
   lastfm: { configured: false, pinned: false },
+  discogs: { configured: false, pinned: false },
   search: {
     providers: ["deezer", "musicbrainz"],
     musicbrainzContact: "",

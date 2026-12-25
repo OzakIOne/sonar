@@ -1,12 +1,14 @@
 import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import {
+  clearDiscogsSettings,
   clearLastfmSettings,
   clearLidarrSettings,
   clearListenbrainzSettings,
   clearLyricsSettings,
   clearSearchSettings,
   integrationsStatus,
+  saveDiscogsSettings,
   saveLastfmSettings,
   saveLidarrSettings,
   saveListenbrainzSettings,
@@ -35,8 +37,12 @@ const LastfmSettingsRequest = Schema.Struct({
   sharedSecret: boundedString(256),
 });
 
+const DiscogsSettingsRequest = Schema.Struct({
+  token: boundedString(256),
+});
+
 const SearchSettingsRequest = Schema.Struct({
-  providers: Schema.Array(Schema.Literals(["deezer", "musicbrainz"])),
+  providers: Schema.Array(Schema.Literals(["deezer", "musicbrainz", "discogs"])),
   musicbrainzContact: Schema.optional(boundedString(256)),
 });
 
@@ -136,6 +142,29 @@ const deleteLastfmRoute = HttpRouter.add(
   respond(runOwnerMutation(() => statusResponse(clearLastfmSettings()))),
 );
 
+const putDiscogsRoute = HttpRouter.add(
+  "PUT",
+  "/api/v1/settings/integrations/discogs",
+  respond(
+    runOwnerMutation((request) =>
+      Effect.gen(function* () {
+        const body = yield* decodeBody({
+          schema: DiscogsSettingsRequest,
+          request,
+          detail: "Invalid Discogs settings",
+        });
+        return yield* statusResponse(saveDiscogsSettings(body));
+      }),
+    ),
+  ),
+);
+
+const deleteDiscogsRoute = HttpRouter.add(
+  "DELETE",
+  "/api/v1/settings/integrations/discogs",
+  respond(runOwnerMutation(() => statusResponse(clearDiscogsSettings()))),
+);
+
 const putSearchRoute = HttpRouter.add(
   "PUT",
   "/api/v1/settings/integrations/search",
@@ -211,6 +240,8 @@ export const integrationsRoutes = Layer.mergeAll(
   deleteLidarrRoute,
   putLastfmRoute,
   deleteLastfmRoute,
+  putDiscogsRoute,
+  deleteDiscogsRoute,
   putSearchRoute,
   deleteSearchRoute,
   putListenbrainzRoute,

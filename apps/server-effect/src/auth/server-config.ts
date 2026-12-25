@@ -48,6 +48,8 @@ export interface ServerConfigShape {
   readonly lidarrMetadataProfileId: number;
   readonly searchProviders: ReadonlyArray<string>;
   readonly deezerApiUrl: string;
+  readonly discogsApiUrl: string;
+  readonly discogsToken: string | undefined;
   readonly musicbrainzApiUrl: string;
   readonly musicbrainzContact: string;
   readonly musicbrainzIntervalMs: number;
@@ -328,6 +330,10 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
       deezerApiUrl: (yield* Config.String("SONAR_DEEZER_API_URL").pipe(
         Config.withDefault("https://api.deezer.com"),
       )).replace(/\/+$/, ""),
+      discogsApiUrl: (yield* Config.String("SONAR_DISCOGS_API_URL").pipe(
+        Config.withDefault("https://api.discogs.com"),
+      )).replace(/\/+$/, ""),
+      discogsToken: yield* optionalString("SONAR_DISCOGS_TOKEN"),
       musicbrainzApiUrl: (yield* Config.String("SONAR_MUSICBRAINZ_API_URL").pipe(
         Config.withDefault("https://musicbrainz.org/ws/2"),
       )).replace(/\/+$/, ""),

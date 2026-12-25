@@ -214,6 +214,7 @@ const RUNNING_MACHINES: ReadonlyArray<string> = [
   "command-palette",
   "context-menu-overlay",
   "discover-acquire",
+  "discover-discogs",
   "discover-search",
   "download-button",
   "family-account-row",

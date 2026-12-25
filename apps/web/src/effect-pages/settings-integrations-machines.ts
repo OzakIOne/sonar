@@ -24,9 +24,15 @@ export const LastfmDraft = Schema.Struct({
 });
 export type LastfmDraft = typeof LastfmDraft.Type;
 
+export const DiscogsDraft = Schema.Struct({
+  token: Schema.String,
+});
+export type DiscogsDraft = typeof DiscogsDraft.Type;
+
 export const SearchDraft = Schema.Struct({
   deezer: Schema.Boolean,
   musicbrainz: Schema.Boolean,
+  discogs: Schema.Boolean,
   musicbrainzContact: Schema.String,
 });
 export type SearchDraft = typeof SearchDraft.Type;
@@ -46,6 +52,7 @@ export type LyricsDraft = typeof LyricsDraft.Type;
 export const ServiceDrafts = Schema.Struct({
   lidarr: Schema.NullOr(LidarrDraft),
   lastfm: Schema.NullOr(LastfmDraft),
+  discogs: Schema.NullOr(DiscogsDraft),
   search: Schema.NullOr(SearchDraft),
   listenbrainz: Schema.NullOr(ListenbrainzDraft),
   lyrics: Schema.NullOr(LyricsDraft),
@@ -55,6 +62,7 @@ export type ServiceDrafts = typeof ServiceDrafts.Type;
 export const IntegrationService = Schema.Literals([
   "lidarr",
   "lastfm",
+  "discogs",
   "search",
   "listenbrainz",
   "lyrics",
@@ -67,6 +75,7 @@ export type IntegrationAction = typeof IntegrationAction.Type;
 const EMPTY_DRAFTS: ServiceDrafts = {
   lidarr: null,
   lastfm: null,
+  discogs: null,
   search: null,
   listenbrainz: null,
   lyrics: null,
@@ -85,6 +94,7 @@ const IntegrationsState = State({
 const IntegrationsEvent = Event({
   EditLidarr: { draft: LidarrDraft },
   EditLastfm: { draft: LastfmDraft },
+  EditDiscogs: { draft: DiscogsDraft },
   EditSearch: { draft: SearchDraft },
   EditListenbrainz: { draft: ListenbrainzDraft },
   EditLyrics: { draft: LyricsDraft },
@@ -110,9 +120,14 @@ export const lastfmDraftOf = (): LastfmDraft => ({
   sharedSecret: "",
 });
 
+export const discogsDraftOf = (): DiscogsDraft => ({
+  token: "",
+});
+
 export const searchDraftOf = (search: Status["search"]): SearchDraft => ({
   deezer: search.providers.includes("deezer"),
   musicbrainz: search.providers.includes("musicbrainz"),
+  discogs: search.providers.includes("discogs"),
   musicbrainzContact: search.musicbrainzContact,
 });
 
@@ -145,10 +160,13 @@ const lidarrUpdate = (input: {
   };
 };
 
-const searchProvidersOf = (draft: SearchDraft): ReadonlyArray<"deezer" | "musicbrainz"> => {
-  const providers: Array<"deezer" | "musicbrainz"> = [];
+const searchProvidersOf = (
+  draft: SearchDraft,
+): ReadonlyArray<"deezer" | "musicbrainz" | "discogs"> => {
+  const providers: Array<"deezer" | "musicbrainz" | "discogs"> = [];
   if (draft.deezer) providers.push("deezer");
   if (draft.musicbrainz) providers.push("musicbrainz");
+  if (draft.discogs) providers.push("discogs");
   return providers;
 };
 
@@ -173,6 +191,12 @@ const sendChange = (input: {
             sharedSecret: draft.sharedSecret.trim(),
           })
         : api.integrations.clearLastfm();
+    }
+    case "discogs": {
+      const draft = input.drafts.discogs ?? discogsDraftOf();
+      return input.action === "save"
+        ? api.integrations.updateDiscogs({ token: draft.token.trim() })
+        : api.integrations.clearDiscogs();
     }
     case "search": {
       const draft = input.drafts.search ?? searchDraftOf(input.current.search);
@@ -218,6 +242,9 @@ export const integrationsMachine = Machine.make({
   )
   .on(IntegrationsState.Idle, IntegrationsEvent.EditLastfm, ({ state, event }) =>
     IntegrationsState.Idle({ drafts: { ...state.drafts, lastfm: event.draft } }),
+  )
+  .on(IntegrationsState.Idle, IntegrationsEvent.EditDiscogs, ({ state, event }) =>
+    IntegrationsState.Idle({ drafts: { ...state.drafts, discogs: event.draft } }),
   )
   .on(IntegrationsState.Idle, IntegrationsEvent.EditSearch, ({ state, event }) =>
     IntegrationsState.Idle({ drafts: { ...state.drafts, search: event.draft } }),

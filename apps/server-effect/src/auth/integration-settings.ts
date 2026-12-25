@@ -15,6 +15,7 @@ const LIDARR_KEYS = [
   "lidarr_metadata_profile_id",
 ];
 const LASTFM_KEYS = ["lastfm_api_key_enc", "lastfm_shared_secret_enc"];
+const DISCOGS_KEYS = ["discogs_token_enc"];
 const SEARCH_KEYS = ["search_providers", "musicbrainz_contact"];
 const LISTENBRAINZ_KEYS = [
   "listenbrainz_api_url",
@@ -25,13 +26,18 @@ const LYRICS_KEYS = ["lyrics_offline"];
 const ALL_KEYS = [
   ...LIDARR_KEYS,
   ...LASTFM_KEYS,
+  ...DISCOGS_KEYS,
   ...SEARCH_KEYS,
   ...LISTENBRAINZ_KEYS,
   ...LYRICS_KEYS,
 ];
 
-type SearchProviderName = "deezer" | "musicbrainz";
-const KNOWN_SEARCH_PROVIDERS: ReadonlyArray<SearchProviderName> = ["deezer", "musicbrainz"];
+type SearchProviderName = "deezer" | "musicbrainz" | "discogs";
+const KNOWN_SEARCH_PROVIDERS: ReadonlyArray<SearchProviderName> = [
+  "deezer",
+  "musicbrainz",
+  "discogs",
+];
 
 const isSet = (value: string | undefined): value is string =>
   value !== undefined && value.length > 0;
@@ -40,6 +46,8 @@ const lidarrPinned = (config: ServerConfigShape): boolean => config.lidarrUrl.le
 
 const lastfmPinned = (config: ServerConfigShape): boolean =>
   isSet(config.lastfmApiKey) || isSet(config.lastfmSharedSecret);
+
+const discogsPinned = (config: ServerConfigShape): boolean => isSet(config.discogsToken);
 
 const parseNonNegativeInt = (raw: string | undefined, fallback: number): number => {
   if (raw === undefined) return fallback;
@@ -110,12 +118,22 @@ const mergeStored = (input: {
           value: stored.get("lastfm_shared_secret_enc"),
         }),
       };
+  const discogs = discogsPinned(config)
+    ? {}
+    : {
+        discogsToken: decryptStored({ config, value: stored.get("discogs_token_enc") }),
+      };
+  const effectiveDiscogsToken = discogs.discogsToken ?? config.discogsToken;
+  const defaultSearchProviders =
+    isSet(effectiveDiscogsToken) && !config.searchProviders.includes("discogs")
+      ? [...config.searchProviders, "discogs"]
+      : config.searchProviders;
   const search = config.pinnedIntegrations.search
     ? {}
     : {
         searchProviders: parseStoredProviders(
           stored.get("search_providers"),
-          config.searchProviders,
+          defaultSearchProviders,
         ),
         musicbrainzContact: stored.get("musicbrainz_contact") ?? config.musicbrainzContact,
       };
@@ -138,7 +156,7 @@ const mergeStored = (input: {
     : {
         lyricsOffline: parseStoredFlag(stored.get("lyrics_offline"), config.lyricsOffline),
       };
-  return { ...config, ...lidarr, ...lastfm, ...search, ...listenbrainz, ...lyrics };
+  return { ...config, ...lidarr, ...lastfm, ...discogs, ...search, ...listenbrainz, ...lyrics };
 };
 
 export const withStoredIntegrations = Effect.fn("Integrations.withStored")(function* (
@@ -175,6 +193,10 @@ const statusFrom = (input: {
   lastfm: {
     configured: isSet(input.effective.lastfmApiKey) && isSet(input.effective.lastfmSharedSecret),
     pinned: lastfmPinned(input.config),
+  },
+  discogs: {
+    configured: isSet(input.effective.discogsToken),
+    pinned: discogsPinned(input.config),
   },
   search: {
     providers: [...parseKnownProviders(input.effective.searchProviders)],
@@ -308,6 +330,33 @@ export const clearLastfmSettings = Effect.fn("Integrations.clearLastfm")(functio
   yield* PolicyRequired;
   yield* rejectPinned(lastfmPinned(yield* ServerConfig));
   yield* settings.replaceSettings({ keys: LASTFM_KEYS, entries: [] });
+  return yield* integrationsStatus();
+});
+
+export const saveDiscogsSettings = Effect.fn("Integrations.saveDiscogs")(function* (input: {
+  readonly token: string;
+}) {
+  yield* PolicyRequired;
+  const config = yield* ServerConfig;
+  yield* rejectPinned(discogsPinned(config));
+  const token = input.token.trim();
+  if (token.length === 0) {
+    return yield* invalidField("Discogs token is required");
+  }
+  if (/[^\x20-\x7e]/.test(token)) {
+    return yield* invalidField("Discogs token must use printable ASCII characters only");
+  }
+  yield* settings.replaceSettings({
+    keys: DISCOGS_KEYS,
+    entries: [{ key: "discogs_token_enc", value: encryptSecret(config.secret, token) }],
+  });
+  return yield* integrationsStatus();
+});
+
+export const clearDiscogsSettings = Effect.fn("Integrations.clearDiscogs")(function* () {
+  yield* PolicyRequired;
+  yield* rejectPinned(discogsPinned(yield* ServerConfig));
+  yield* settings.replaceSettings({ keys: DISCOGS_KEYS, entries: [] });
   return yield* integrationsStatus();
 });
 

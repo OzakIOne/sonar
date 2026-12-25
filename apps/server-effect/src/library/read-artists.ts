@@ -98,6 +98,9 @@ export const listArtists = (input: {
   readonly offset: number;
   readonly rank?: boolean | undefined;
   readonly favoritesOf?: string | undefined;
+  readonly extraWhere?:
+    | { readonly clause: string; readonly params: ReadonlyArray<SqlParameter> }
+    | undefined;
 }) =>
   Effect.gen(function* () {
     const { key, clause } = yield* sortClause({
@@ -134,6 +137,9 @@ const artistPage = (input: {
   readonly offset: number;
   readonly rank?: boolean | undefined;
   readonly favoritesOf?: string | undefined;
+  readonly extraWhere?:
+    | { readonly clause: string; readonly params: ReadonlyArray<SqlParameter> }
+    | undefined;
 }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -147,6 +153,10 @@ const artistPage = (input: {
         "EXISTS (SELECT 1 FROM artist_stars s WHERE s.artist_id = a.id AND s.user_id = ?)",
       );
       matchParams.push(input.favoritesOf);
+    }
+    if (input.extraWhere !== undefined) {
+      conditions.push(input.extraWhere.clause);
+      matchParams.push(...input.extraWhere.params);
     }
     const whereSql = `WHERE ${conditions.join(" AND ")}`;
     const order =

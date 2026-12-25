@@ -434,3 +434,76 @@ test("search page: Acquérir through Lidarr explains that only the owner may acq
     }),
   );
 });
+
+test("search page: filter bar adds tags/quick filters, shows removable chips and strips filters for remote search", async () => {
+  const localSpy = vi.spyOn(api.library, "search").mockResolvedValue(localResults);
+  const remoteSpy = vi.spyOn(api.library, "searchRemote").mockResolvedValue(deezerResults);
+  vi.spyOn(api.tags, "list").mockResolvedValue({
+    items: [tag],
+    total: 1,
+    limit: 200,
+    offset: 0,
+  });
+
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const scene = yield* Scene.make(SearchPage({ q: "daft punk genre:french-house" }), {
+          url: "/search?q=daft%20punk%20genre%3Afrench-house",
+          layers: [QueryClient.layer, toastsLayer, routerLayer()],
+        });
+
+        yield* scene.expect(role("button", { name: "Retirer genre:french-house" })).toBeVisible;
+        expect(localSpy).toHaveBeenCalledWith({
+          q: "daft punk genre:french-house",
+          limit: 12,
+        });
+        expect(remoteSpy).toHaveBeenCalledWith({
+          q: "daft punk",
+          provider: "deezer",
+          limit: 10,
+        });
+
+        yield* scene.click(role("button", { name: "Favoris" }));
+        const afterFav = yield* scene.run(
+          Effect.gen(function* () {
+            const router = yield* Router;
+            return router.location().search;
+          }),
+        );
+        expect(new URLSearchParams(afterFav).get("q")).toBe(
+          "daft punk genre:french-house is:favorite",
+        );
+
+        yield* scene.click(role("button", { name: "Retirer genre:french-house" }));
+        const afterRemove = yield* scene.run(
+          Effect.gen(function* () {
+            const router = yield* Router;
+            return router.location().search;
+          }),
+        );
+        expect(new URLSearchParams(afterRemove).get("q")).toBe("daft punk");
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+});
+
+test("search page: filter-only query skips remote search", async () => {
+  vi.spyOn(api.library, "search").mockResolvedValue(localResults);
+  const remoteSpy = vi.spyOn(api.library, "searchRemote").mockResolvedValue(deezerResults);
+
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const scene = yield* Scene.make(SearchPage({ q: "tag:french-house" }), {
+          url: "/search?q=tag%3Afrench-house",
+          layers: [QueryClient.layer, toastsLayer, routerLayer()],
+        });
+
+        yield* scene.expect(role("button", { name: "Retirer tag:french-house" })).toBeVisible;
+        yield* scene.expect(text("Ailleurs")).toBeAbsent;
+        expect(remoteSpy).not.toHaveBeenCalled();
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+});

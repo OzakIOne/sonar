@@ -7,16 +7,25 @@ import { Query } from "sigil/query";
 import { component, Show } from "sigil/render";
 import { Route, Router } from "sigil/router";
 import { computed } from "sigil/signal";
-import { albumsRoute, artistsRoute, libraryRoute, pluginRoute, tagsRoute } from "../app-route.ts";
+import {
+  albumsRoute,
+  artistsRoute,
+  libraryRoute,
+  pluginRoute,
+  queryRoute,
+  tagsRoute,
+} from "../app-route.ts";
 import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { formatDuration } from "../lib/format.ts";
 import { playQueue } from "../lib/player.ts";
+import { splitSearchQuery } from "../lib/search-filters.ts";
 import { showToast, type ToastTone } from "../lib/toast.ts";
 import { AlbumTile, albumHref, ArtistTile, artistHref } from "./album-tile.ts";
 import { EmptyState, LoadError, PageHead, SkeletonRows, ui } from "./page-kit.ts";
 import { type ApiFailure, decodeInto, fetchFailure } from "./queries.ts";
 import { isOwnerOnlyFailure } from "./releases.ts";
+import { SearchFiltersBar, type SearchScope } from "./search-filters-bar.ts";
 import { TrackList } from "./track-list.ts";
 import { RemoteSearchResponse, SearchProviderName, SearchResponse } from "./schemas.ts";
 import { callStreamripDecoded, DownloadResponseSchema } from "./streamrip-api.ts";
@@ -47,6 +56,7 @@ type AcquireOutcome =
   | { readonly kind: "streamripFailed"; readonly reason: string };
 
 const providers: ReadonlyArray<Provider> = ["deezer", "musicbrainz"];
+const scopeValues: ReadonlyArray<SearchScope> = ["all", "track", "album", "artist", "tag"];
 
 const searchKeys = Route.keys<{ local: string; remote: string }>();
 
@@ -108,19 +118,36 @@ const RemoteSearchQuery = Query.make({
   name: "search/Remote",
   arg: Schema.Struct({ q: Schema.String, provider: SearchProviderName }),
   lookup: ({ q, provider }) =>
-    fetchFailure(() => api.library.searchRemote({ q, provider, limit: REMOTE_LIMIT })).pipe(
-      Effect.flatMap(decodeInto(RemoteSearchResponse)),
-    ),
+    q.length === 0
+      ? Effect.succeed<RemoteResults>({
+          query: "",
+          provider,
+          tracks: [],
+          albums: [],
+          artists: [],
+        })
+      : fetchFailure(() => api.library.searchRemote({ q, provider, limit: REMOTE_LIMIT })).pipe(
+          Effect.flatMap(decodeInto(RemoteSearchResponse)),
+        ),
   keys: ({ q, provider }) => [searchKeys("remote", `${provider}:${q}`)],
   staleTime: 600_000,
 });
 
 const tabMachine = valueMachine({
   name: "search-tabs",
-  schema: Schema.Struct({ provider: SearchProviderName }),
-  initial: { provider: "deezer" },
-  events: { Selected: { provider: SearchProviderName } },
-  on: { Selected: (_state, { provider }) => ({ provider }) },
+  schema: Schema.Struct({
+    provider: SearchProviderName,
+    scope: Schema.Literals(["all", "track", "album", "artist", "tag"]),
+  }),
+  initial: { provider: "deezer", scope: "all" },
+  events: {
+    Selected: { provider: SearchProviderName },
+    SelectedScope: { scope: Schema.Literals(["all", "track", "album", "artist", "tag"]) },
+  },
+  on: {
+    Selected: (state, { provider }) => ({ ...state, provider }),
+    SelectedScope: (state, { scope }) => ({ ...state, scope }),
+  },
 });
 
 const AcquireState = State({
@@ -331,54 +358,67 @@ const TopResult = (results: LocalResults) => {
     ),
   );
 };
-const LocalResultsView = (options: { readonly q: string; readonly results: LocalResults }) => {
+const LocalResultsView = (options: {
+  readonly q: string;
+  readonly results: LocalResults;
+  readonly scope: SearchScope;
+}) => {
   const results = options.results;
-  const search = { q: options.q };
-  const tracks = results.tracks.items.slice(0, TRACK_LIMIT);
+  const split = splitSearchQuery(options.q);
+  const hasFilters = split.filters.length > 0;
+  const search = { q: hasFilters ? split.text : options.q };
+  const tracksHref = hasFilters
+    ? queryRoute.href({ search: { query: split.queryExpr } })
+    : libraryRoute.href({ search });
+  const showTracks = options.scope === "all" || options.scope === "track";
+  const showAlbums = options.scope === "all" || options.scope === "album";
+  const showArtists = options.scope === "all" || options.scope === "artist";
+  const showTags = options.scope === "all" || options.scope === "tag";
+  const tracks = showTracks ? results.tracks.items.slice(0, TRACK_LIMIT) : [];
+  const albums = showAlbums ? results.albums.items : [];
+  const artists = showArtists ? results.artists.items : [];
+  const tags = showTags ? results.tags.items : [];
   const empty =
-    tracks.length === 0 &&
-    results.albums.items.length === 0 &&
-    results.artists.items.length === 0 &&
-    results.tags.items.length === 0;
+    tracks.length === 0 && albums.length === 0 && artists.length === 0 && tags.length === 0;
   if (empty) return EmptyState({ text: t("search.empty", { query: options.q }) });
   return h.div(
     { class: styles.section },
-    TopResult(results),
+    options.scope === "all" ? TopResult(results) : null,
     tracks.length === 0
       ? null
       : h.section(
           { class: styles.section },
-          SectionHead({ title: t("search.tracks"), href: libraryRoute.href({ search }) }),
+          SectionHead({ title: t("search.tracks"), href: tracksHref }),
           TrackList({ tracks, label: t("search.tracks"), showAlbum: true }),
         ),
-    results.albums.items.length === 0
+    albums.length === 0
       ? null
       : h.section(
           { class: styles.section },
           SectionHead({ title: t("search.albums"), href: albumsRoute.href({ search }) }),
           h.div(
             { class: `grid album-grid ${ui.grid} ${ui.tileGrid}` },
-            ...results.albums.items.map((album) => AlbumTile({ album })),
+            ...albums.map((album) => AlbumTile({ album })),
           ),
         ),
-    results.artists.items.length === 0
+    artists.length === 0
       ? null
       : h.section(
           { class: styles.section },
           SectionHead({ title: t("search.artists"), href: artistsRoute.href({ search }) }),
           h.div(
             { class: `grid ${ui.grid} ${ui.tileGrid}` },
-            ...results.artists.items.map((artist) => ArtistTile({ artist })),
+            ...artists.map((artist) => ArtistTile({ artist })),
           ),
         ),
-    results.tags.items.length === 0
+    tags.length === 0
       ? null
       : h.section(
           { class: styles.section },
           SectionHead({ title: t("search.tags"), href: tagsRoute.href({ search }) }),
           h.div(
             { class: styles.tags },
-            ...results.tags.items.map((tag) =>
+            ...tags.map((tag) =>
               h.a(
                 {
                   class: `chip ${ui.badge}`,
@@ -439,10 +479,14 @@ const artistRow = (artist: RemoteArtist): RemoteRowData => ({
 export const SearchPage = component((props: { readonly q?: string | undefined }) =>
   Effect.gen(function* () {
     const q = (props.q ?? "").trim();
+    const split = splitSearchQuery(q);
     const tabs = yield* useMachine(tabMachine);
     const acquire = yield* useMachine(acquireMachine);
     const active = tabs.select(
       (state): Provider => providers.find((provider) => provider === state.provider) ?? "deezer",
+    );
+    const scope = tabs.select(
+      (state): SearchScope => scopeValues.find((value) => value === state.scope) ?? "all",
     );
     const busyKey = acquire.select((state) => (state._tag === "Acquiring" ? state.key : ""));
 
@@ -450,12 +494,17 @@ export const SearchPage = component((props: { readonly q?: string | undefined })
       return h.section(
         { class: ui.page },
         PageHead({ title: t("search.title") }),
+        SearchFiltersBar({ q: "" }),
         EmptyState({ text: t("search.prompt") }),
       );
     }
 
+    const remoteText = split.text;
     const localQuery = yield* LocalSearchQuery.use(() => ({ q }));
-    const remoteQuery = yield* RemoteSearchQuery.use(() => ({ q, provider: active() }));
+    const remoteQuery = yield* RemoteSearchQuery.use(() => ({
+      q: remoteText,
+      provider: active(),
+    }));
     const localError = computed(() => failureOf(localQuery()));
     const remoteError = computed(() => failureOf(remoteQuery()));
 
@@ -567,45 +616,52 @@ export const SearchPage = component((props: { readonly q?: string | undefined })
     return h.section(
       { class: ui.page },
       PageHead({ title: t("search.title"), meta: t("search.resultsFor", { query: q }) }),
+      SearchFiltersBar({
+        q,
+        scope,
+        onScope: (next) => tabs.send.SelectedScope({ scope: next }),
+      }),
       Show({
         when: () => localError() !== undefined,
         children: () => LoadError({ message: t("error.loadFailed") }),
         fallback: Show({
           when: () => successOf(localQuery()),
           fallback: SkeletonRows(6),
-          children: (results) => LocalResultsView({ q, results: results() }),
+          children: (results) => () => LocalResultsView({ q, results: results(), scope: scope() }),
         }),
       }),
-      h.section(
-        { class: `search-elsewhere ${styles.section}` },
-        h.h2({ class: ui.sectionTitle }, t("search.elsewhere")),
-        tabList,
-        h.div(
-          {
-            id: "search-remote-panel",
-            role: "tabpanel",
-            "aria-labelledby": () => `search-tab-${active()}`,
-          },
-          Show({
-            when: () => remoteError() !== undefined,
-            children: () =>
-              EmptyState({
-                text:
-                  remoteError()?.code === "provider_disabled"
-                    ? t("search.remote.disabled")
-                    : t("search.remote.unavailable"),
-              }),
-            fallback: Show({
-              when: () => {
-                const current = remoteQuery();
-                return current.waiting ? null : successOf(current);
+      remoteText.length === 0
+        ? null
+        : h.section(
+            { class: `search-elsewhere ${styles.section}` },
+            h.h2({ class: ui.sectionTitle }, t("search.elsewhere")),
+            tabList,
+            h.div(
+              {
+                id: "search-remote-panel",
+                role: "tabpanel",
+                "aria-labelledby": () => `search-tab-${active()}`,
               },
-              fallback: SkeletonRows(4),
-              children: (results) => remoteBody(results()),
-            }),
-          }),
-        ),
-      ),
+              Show({
+                when: () => remoteError() !== undefined,
+                children: () =>
+                  EmptyState({
+                    text:
+                      remoteError()?.code === "provider_disabled"
+                        ? t("search.remote.disabled")
+                        : t("search.remote.unavailable"),
+                  }),
+                fallback: Show({
+                  when: () => {
+                    const current = remoteQuery();
+                    return current.waiting ? null : successOf(current);
+                  },
+                  fallback: SkeletonRows(4),
+                  children: (results) => remoteBody(results()),
+                }),
+              }),
+            ),
+          ),
     );
   }),
 );

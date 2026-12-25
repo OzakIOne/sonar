@@ -257,6 +257,9 @@ export const listAlbums = (input: {
   readonly offset: number;
   readonly rank?: boolean | undefined;
   readonly favoritesOf?: string | undefined;
+  readonly extraWhere?:
+    | { readonly clause: string; readonly params: ReadonlyArray<SqlParameter> }
+    | undefined;
 }) =>
   Effect.gen(function* () {
     const { key, clause } = yield* sortClause({
@@ -299,6 +302,9 @@ const albumPage = (input: {
   readonly offset: number;
   readonly rank?: boolean | undefined;
   readonly favoritesOf?: string | undefined;
+  readonly extraWhere?:
+    | { readonly clause: string; readonly params: ReadonlyArray<SqlParameter> }
+    | undefined;
 }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -328,6 +334,10 @@ const albumPage = (input: {
         "EXISTS (SELECT 1 FROM album_stars s WHERE s.album_id = al.id AND s.user_id = ?)",
       );
       params.push(input.favoritesOf);
+    }
+    if (input.extraWhere !== undefined) {
+      conditions.push(input.extraWhere.clause);
+      params.push(...input.extraWhere.params);
     }
     const whereSql = conditions.length === 0 ? "" : `WHERE ${conditions.join(" AND ")}`;
     const order =
@@ -442,6 +452,9 @@ const queryTracks = (input: {
   readonly offset: number;
   readonly userId: string;
   readonly rank?: boolean | undefined;
+  readonly extraWhere?:
+    | { readonly clause: string; readonly params: ReadonlyArray<SqlParameter> }
+    | undefined;
 }) =>
   Effect.gen(function* () {
     const sorting =
@@ -487,6 +500,9 @@ const trackPage = (input: {
   readonly offset: number;
   readonly userId: string;
   readonly rank?: boolean | undefined;
+  readonly extraWhere?:
+    | { readonly clause: string; readonly params: ReadonlyArray<SqlParameter> }
+    | undefined;
 }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -521,6 +537,10 @@ const trackPage = (input: {
         UNION SELECT tr.id FROM tracks tr JOIN track_artists ta ON ta.track_id = tr.id
           JOIN artist_tags at2 ON at2.artist_id = ta.artist_id WHERE at2.tag_id = ?)`);
       whereParams.push(input.tagId, input.tagId, input.tagId);
+    }
+    if (input.extraWhere !== undefined) {
+      conditions.push(input.extraWhere.clause);
+      whereParams.push(...input.extraWhere.params);
     }
     const whereSql = conditions.length === 0 ? "" : `WHERE ${conditions.join(" AND ")}`;
 
@@ -582,6 +602,9 @@ export const listTracks = (input: {
   readonly offset: number;
   readonly userId: string;
   readonly rank?: boolean | undefined;
+  readonly extraWhere?:
+    | { readonly clause: string; readonly params: ReadonlyArray<SqlParameter> }
+    | undefined;
 }) => queryTracks(input);
 
 export const getTrack = (trackId: string, userId: string) =>

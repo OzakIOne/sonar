@@ -724,6 +724,8 @@ const compileQuery = (input: { readonly query: string; readonly userId: string }
 export const validateQuery = (input: { readonly query: string; readonly userId: string }) =>
   compileQuery(input).pipe(Effect.asVoid);
 
+export const compileTrackFilter = compileQuery;
+
 interface QuerySelection {
   readonly query: string;
   readonly limit: number;

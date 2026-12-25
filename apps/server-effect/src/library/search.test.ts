@@ -42,6 +42,7 @@ const seed = Effect.gen(function* () {
     (${id("500")}, 'fct_genre', 'french-touch', 'French touch', 0, ${at}),
     (${id("501")}, 'fct_genre', 'french-hidden', 'French hidden', 1, ${at})`;
   yield* sql`INSERT INTO tag_aliases (tag_id, alias, created_at) VALUES (${id("500")}, 'filtered house', ${at})`;
+  yield* sql`INSERT INTO track_tags (track_id, tag_id, created_at, updated_at) VALUES (${id("100")}, ${id("500")}, ${at}, ${at})`;
 });
 
 interface TestApp {
@@ -134,5 +135,28 @@ describe("library search", () => {
     const body = await search("q=%25");
     expect(asRecord(body["artists"])["total"]).toBe(0);
     expect(asRecord(body["albums"])["total"]).toBe(0);
+  });
+
+  test("filters tracks, albums and artists by tag, facet, hashtag and combined text", async () => {
+    const byTag = await search("q=tag%3Afrench-touch");
+    expect(namesOf(byTag["tracks"], "title")).toEqual(["One More Time"]);
+    expect(namesOf(byTag["albums"], "title")).toEqual(["Discovery"]);
+    expect(namesOf(byTag["artists"], "name")).toEqual(["Daft Punk"]);
+
+    const byHash = await search("q=%23french-touch");
+    expect(namesOf(byHash["tracks"], "title")).toEqual(["One More Time"]);
+
+    const byGenreAndText = await search("q=one%20genre%3Afrench-touch");
+    expect(namesOf(byGenreAndText["tracks"], "title")).toEqual(["One More Time"]);
+
+    const mismatchText = await search("q=cuff%20tag%3Afrench-touch");
+    expect(namesOf(mismatchText["tracks"], "title")).toEqual([]);
+
+    const negated = await search("q=-tag%3Afrench-touch");
+    expect(namesOf(negated["tracks"], "title")).toEqual(["Cuff It"]);
+
+    const malformed = await search("q=bpm%3Anotanumber");
+    expect(namesOf(malformed["tracks"], "title")).toEqual([]);
+    expect(malformed["topResult"]).toBeNull();
   });
 });

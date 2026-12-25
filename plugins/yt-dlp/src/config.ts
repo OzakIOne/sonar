@@ -4,11 +4,15 @@ import { Effect, Schema } from "effect";
 import type { PluginContext } from "../../../packages/contract/src/plugin.ts";
 
 export const AUDIO_FORMATS = ["best", "flac", "m4a", "mp3", "opus", "ogg", "wav"] as const;
+export const MEDIA_MODES = ["audio", "video", "both"] as const;
+export const VIDEO_FORMATS = ["mp4", "webm", "mkv"] as const;
 export const MAX_URL_LENGTH = 2048;
 export const MAX_QUERY_LENGTH = 256;
 
 export const Config = Schema.Struct({
   audioFormat: Schema.Literals(AUDIO_FORMATS),
+  mediaMode: Schema.Literals(MEDIA_MODES),
+  videoFormat: Schema.Literals(VIDEO_FORMATS),
   playlist: Schema.Boolean,
   embedMetadata: Schema.Boolean,
   embedThumbnail: Schema.Boolean,
@@ -22,6 +26,8 @@ export type YtdlpConfig = Schema.Schema.Type<typeof Config>;
 
 export const ConfigPatch = Schema.Struct({
   audioFormat: Schema.optionalKey(Schema.Literals(AUDIO_FORMATS)),
+  mediaMode: Schema.optionalKey(Schema.Literals(MEDIA_MODES)),
+  videoFormat: Schema.optionalKey(Schema.Literals(VIDEO_FORMATS)),
   playlist: Schema.optionalKey(Schema.Boolean),
   embedMetadata: Schema.optionalKey(Schema.Boolean),
   embedThumbnail: Schema.optionalKey(Schema.Boolean),
@@ -35,6 +41,8 @@ export type ConfigPatch = Schema.Schema.Type<typeof ConfigPatch>;
 
 export const DEFAULT_CONFIG: YtdlpConfig = {
   audioFormat: "best",
+  mediaMode: "audio",
+  videoFormat: "mp4",
   playlist: false,
   embedMetadata: true,
   embedThumbnail: true,
@@ -100,11 +108,30 @@ export const childEnvironment = (): NodeJS.ProcessEnv => {
   return environment;
 };
 
-const StoredState = Schema.Struct({ config: Config });
+const StoredConfig = Schema.Struct({
+  audioFormat: Schema.Literals(AUDIO_FORMATS),
+  mediaMode: Schema.optionalKey(Schema.Literals(MEDIA_MODES)),
+  videoFormat: Schema.optionalKey(Schema.Literals(VIDEO_FORMATS)),
+  playlist: Schema.Boolean,
+  embedMetadata: Schema.Boolean,
+  embedThumbnail: Schema.Boolean,
+  concurrency: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 8 })),
+  cookieFile: Schema.NullOr(Schema.String),
+  proxy: Schema.NullOr(Schema.String),
+  retries: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10 })),
+});
+
+const StoredState = Schema.Struct({ config: StoredConfig });
 
 export const decodeConfig = (raw: unknown): YtdlpConfig | null => {
   const decoded = Schema.decodeUnknownOption(StoredState)(raw);
-  return decoded._tag === "Some" ? decoded.value.config : null;
+  if (decoded._tag !== "Some") return null;
+  const stored = decoded.value.config;
+  return {
+    ...stored,
+    mediaMode: stored.mediaMode ?? DEFAULT_CONFIG.mediaMode,
+    videoFormat: stored.videoFormat ?? DEFAULT_CONFIG.videoFormat,
+  };
 };
 
 export const readConfig = Effect.fn("yt-dlp.readConfig")(function* (context: PluginContext) {

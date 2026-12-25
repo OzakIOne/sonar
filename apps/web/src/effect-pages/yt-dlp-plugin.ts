@@ -13,6 +13,8 @@ import {
   ConfigQuery,
   DoctorResponse,
   JobsQuery,
+  MEDIA_MODES,
+  VIDEO_FORMATS,
   type JobViewSchema,
   callYtDlpDecoded,
   cancelTask,
@@ -24,8 +26,12 @@ import {
   jobPercent,
   jobProgress,
   jobStateLabels,
+  mediaModeLabel,
   parseAudioFormat,
+  parseMediaMode,
+  parseVideoFormat,
   saveConfigTask,
+  videoFormatLabel,
 } from "./yt-dlp-forms.ts";
 import { ytDlpStyles as styles } from "./yt-dlp-styles.ts";
 
@@ -44,6 +50,12 @@ const jobBadgeTone = (state: (typeof JobViewSchema.Type)["state"]): string => {
 
 const formatOptions = () =>
   AUDIO_FORMATS.map((format) => h.option({ value: format }, formatLabel(format)));
+
+const mediaModeOptions = () =>
+  MEDIA_MODES.map((mode) => h.option({ value: mode }, mediaModeLabel(mode)));
+
+const videoFormatOptions = () =>
+  VIDEO_FORMATS.map((format) => h.option({ value: format }, videoFormatLabel(format)));
 
 export const YtDlpPanel = component(() =>
   Effect.gen(function* () {
@@ -105,6 +117,8 @@ export const YtDlpPanel = component(() =>
     onCleanup(stopJobPolling);
 
     const configFailed = computed(() => AsyncResult.isFailure(configResult()));
+    const needsAudioFormat = computed(() => downloadForm.value().mediaMode !== "video");
+    const needsVideoFormat = computed(() => downloadForm.value().mediaMode !== "audio");
     const refresh = () => {
       void run(reactivity.invalidate([sonarKeys("ytdlp")]));
     };
@@ -120,6 +134,8 @@ export const YtDlpPanel = component(() =>
       const value = configForm.value();
       saveConfig.run({
         audioFormat: value.audioFormat,
+        mediaMode: value.mediaMode,
+        videoFormat: value.videoFormat,
         playlist: value.playlist,
         embedMetadata: value.embedMetadata,
         embedThumbnail: value.embedThumbnail,
@@ -179,6 +195,28 @@ export const YtDlpPanel = component(() =>
       h.div(
         { class: styles.form },
         h.div(
+          { class: styles.field },
+          h.span({ class: styles.label }, t("ytdlp.mode")),
+          h.div(
+            { class: styles.modeSwitch, role: "group", "aria-label": t("ytdlp.mode") },
+            ...MEDIA_MODES.map((mode) =>
+              h.button(
+                {
+                  type: "button",
+                  class: () =>
+                    downloadForm.value().mediaMode === mode
+                      ? styles.modeButtonActive
+                      : styles.modeButton,
+                  "aria-pressed": () =>
+                    downloadForm.value().mediaMode === mode ? "true" : "false",
+                  onClick: () => downloadForm.send.UpdatedMediaMode({ value: mode }),
+                },
+                mediaModeLabel(mode),
+              ),
+            ),
+          ),
+        ),
+        h.div(
           { class: styles.heroBar },
           h.div(
             { class: styles.field },
@@ -194,22 +232,6 @@ export const YtDlpPanel = component(() =>
                 downloadForm.send.UpdatedUrl({ value: event.currentTarget.value }),
             }),
           ),
-          h.div(
-            { class: styles.field },
-            h.label({ for: "ytdlp-format", class: styles.label }, t("ytdlp.format")),
-            h.select(
-              {
-                id: "ytdlp-format",
-                class: `select ${ui.select} ${styles.control}`,
-                value: () => downloadForm.value().audioFormat,
-                onChange: (event) => {
-                  const parsed = parseAudioFormat(event.currentTarget.value);
-                  if (parsed !== null) downloadForm.send.UpdatedAudioFormat({ value: parsed });
-                },
-              },
-              ...formatOptions(),
-            ),
-          ),
           h.button(
             {
               type: "button",
@@ -219,6 +241,49 @@ export const YtDlpPanel = component(() =>
             },
             () => (download.running() ? t("ytdlp.download.running") : t("ytdlp.download.submit")),
           ),
+        ),
+        h.div(
+          { class: styles.twoCol },
+          Show({
+            when: needsAudioFormat,
+            children: () =>
+              h.div(
+                { class: styles.field },
+                h.label({ for: "ytdlp-format", class: styles.label }, t("ytdlp.format")),
+                h.select(
+                  {
+                    id: "ytdlp-format",
+                    class: `select ${ui.select} ${styles.control}`,
+                    value: () => downloadForm.value().audioFormat,
+                    onChange: (event) => {
+                      const parsed = parseAudioFormat(event.currentTarget.value);
+                      if (parsed !== null) downloadForm.send.UpdatedAudioFormat({ value: parsed });
+                    },
+                  },
+                  ...formatOptions(),
+                ),
+              ),
+          }),
+          Show({
+            when: needsVideoFormat,
+            children: () =>
+              h.div(
+                { class: styles.field },
+                h.label({ for: "ytdlp-video-format", class: styles.label }, t("ytdlp.videoFormat")),
+                h.select(
+                  {
+                    id: "ytdlp-video-format",
+                    class: `select ${ui.select} ${styles.control}`,
+                    value: () => downloadForm.value().videoFormat,
+                    onChange: (event) => {
+                      const parsed = parseVideoFormat(event.currentTarget.value);
+                      if (parsed !== null) downloadForm.send.UpdatedVideoFormat({ value: parsed });
+                    },
+                  },
+                  ...videoFormatOptions(),
+                ),
+              ),
+          }),
         ),
         h.div(
           { class: styles.toggleGrid },
@@ -252,18 +317,56 @@ export const YtDlpPanel = component(() =>
         { class: styles.form },
         h.div(
           { class: styles.field },
-          h.label({ for: "ytdlp-default-format", class: styles.label }, t("ytdlp.config.format")),
+          h.label({ for: "ytdlp-default-mode", class: styles.label }, t("ytdlp.config.mode")),
           h.select(
             {
-              id: "ytdlp-default-format",
+              id: "ytdlp-default-mode",
               class: `select ${ui.select} ${styles.control}`,
-              value: () => value().audioFormat,
+              value: () => value().mediaMode,
               onChange: (event) => {
-                const parsed = parseAudioFormat(event.currentTarget.value);
-                if (parsed !== null) configForm.send.UpdatedAudioFormat({ value: parsed });
+                const parsed = parseMediaMode(event.currentTarget.value);
+                if (parsed !== null) configForm.send.UpdatedMediaMode({ value: parsed });
               },
             },
-            ...formatOptions(),
+            ...mediaModeOptions(),
+          ),
+        ),
+        h.div(
+          { class: styles.twoCol },
+          h.div(
+            { class: styles.field },
+            h.label({ for: "ytdlp-default-format", class: styles.label }, t("ytdlp.config.format")),
+            h.select(
+              {
+                id: "ytdlp-default-format",
+                class: `select ${ui.select} ${styles.control}`,
+                value: () => value().audioFormat,
+                onChange: (event) => {
+                  const parsed = parseAudioFormat(event.currentTarget.value);
+                  if (parsed !== null) configForm.send.UpdatedAudioFormat({ value: parsed });
+                },
+              },
+              ...formatOptions(),
+            ),
+          ),
+          h.div(
+            { class: styles.field },
+            h.label(
+              { for: "ytdlp-default-video-format", class: styles.label },
+              t("ytdlp.config.videoFormat"),
+            ),
+            h.select(
+              {
+                id: "ytdlp-default-video-format",
+                class: `select ${ui.select} ${styles.control}`,
+                value: () => value().videoFormat,
+                onChange: (event) => {
+                  const parsed = parseVideoFormat(event.currentTarget.value);
+                  if (parsed !== null) configForm.send.UpdatedVideoFormat({ value: parsed });
+                },
+              },
+              ...videoFormatOptions(),
+            ),
           ),
         ),
         h.div(

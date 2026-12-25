@@ -5,7 +5,12 @@ from typing import Any, Callable, Mapping, Optional
 from .errors import PluginError
 
 AUDIO_FORMATS = ("best", "flac", "m4a", "mp3", "opus", "ogg", "wav")
+MEDIA_MODES = ("audio", "video", "both")
+VIDEO_FORMATS = ("mp4", "webm", "mkv")
+THUMBNAIL_VIDEO_FORMATS = ("mp4", "mkv")
 DEFAULT_AUDIO_FORMAT = "best"
+DEFAULT_MEDIA_MODE = "audio"
+DEFAULT_VIDEO_FORMAT = "mp4"
 DEFAULT_RETRIES = 3
 MAX_RETRIES = 10
 SOCKET_TIMEOUT_SECONDS = 60
@@ -22,6 +27,8 @@ class DownloadRequest:
     cookie_file: Optional[str]
     proxy: Optional[str]
     retries: int
+    media_mode: str = DEFAULT_MEDIA_MODE
+    video_format: str = DEFAULT_VIDEO_FORMAT
 
 
 def _text(value: Any) -> Optional[str]:
@@ -55,9 +62,23 @@ def parse_request(payload: Any) -> DownloadRequest:
             "invalid_input",
             f"audioFormat must be one of {', '.join(AUDIO_FORMATS)}",
         )
+    media_mode = _text(payload.get("mediaMode")) or DEFAULT_MEDIA_MODE
+    if media_mode not in MEDIA_MODES:
+        raise PluginError(
+            "invalid_input",
+            f"mediaMode must be one of {', '.join(MEDIA_MODES)}",
+        )
+    video_format = _text(payload.get("videoFormat")) or DEFAULT_VIDEO_FORMAT
+    if video_format not in VIDEO_FORMATS:
+        raise PluginError(
+            "invalid_input",
+            f"videoFormat must be one of {', '.join(VIDEO_FORMATS)}",
+        )
     return DownloadRequest(
         url=url,
         audio_format=audio_format,
+        media_mode=media_mode,
+        video_format=video_format,
         playlist=_flag(payload, "playlist", False),
         embed_metadata=_flag(payload, "embedMetadata", True),
         embed_thumbnail=_flag(payload, "embedThumbnail", True),
@@ -76,17 +97,48 @@ def ytdlp_codec(audio_format: str) -> str:
     return "vorbis" if audio_format == "ogg" else audio_format
 
 
-def postprocessors(request: DownloadRequest) -> list[dict]:
-    steps: list[dict] = [
-        {
-            "key": "FFmpegExtractAudio",
-            "preferredcodec": ytdlp_codec(request.audio_format),
-            "preferredquality": "0",
-        }
-    ]
+def video_format_selector(video_format: str) -> str:
+    if video_format == "mp4":
+        return "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best"
+    if video_format == "webm":
+        return "bestvideo[ext=webm]+bestaudio[ext=webm]/bestvideo+bestaudio/best"
+    return "bestvideo+bestaudio/best"
+
+
+def _resolve_target(request: DownloadRequest, target: Optional[str]) -> str:
+    if target is not None:
+        return target
+    return "video" if request.media_mode == "video" else "audio"
+
+
+def _can_embed_thumbnail(request: DownloadRequest, target: str) -> bool:
+    if not request.embed_thumbnail:
+        return False
+    if target == "video":
+        return request.video_format in THUMBNAIL_VIDEO_FORMATS
+    return True
+
+
+def postprocessors(request: DownloadRequest, target: Optional[str] = None) -> list[dict]:
+    resolved = _resolve_target(request, target)
+    if resolved == "video":
+        steps: list[dict] = [
+            {
+                "key": "FFmpegVideoRemuxer",
+                "preferedformat": request.video_format,
+            }
+        ]
+    else:
+        steps = [
+            {
+                "key": "FFmpegExtractAudio",
+                "preferredcodec": ytdlp_codec(request.audio_format),
+                "preferredquality": "0",
+            }
+        ]
     if request.embed_metadata:
         steps.append({"key": "FFmpegMetadata", "add_metadata": True})
-    if request.embed_thumbnail:
+    if _can_embed_thumbnail(request, resolved):
         steps.append({"key": "FFmpegThumbnailsConvertor", "format": "jpg"})
         steps.append({"key": "EmbedThumbnail"})
     return steps
@@ -114,9 +166,16 @@ def build_options(
     inbox: Path,
     staging: Path,
     listener: Optional[Listener] = None,
+    target: Optional[str] = None,
 ) -> dict:
+    resolved = _resolve_target(request, target)
+    embed_thumb = _can_embed_thumbnail(request, resolved)
     options: dict = {
-        "format": "bestaudio/best",
+        "format": (
+            video_format_selector(request.video_format)
+            if resolved == "video"
+            else "bestaudio/best"
+        ),
         "outtmpl": {"default": output_template()},
         "paths": {"home": str(inbox), "temp": str(staging)},
         "noplaylist": not request.playlist,
@@ -126,9 +185,11 @@ def build_options(
         "quiet": True,
         "no_warnings": True,
         "noprogress": True,
-        "writethumbnail": request.embed_thumbnail,
-        "postprocessors": postprocessors(request),
+        "writethumbnail": embed_thumb,
+        "postprocessors": postprocessors(request, resolved),
     }
+    if resolved == "video":
+        options["merge_output_format"] = request.video_format
     if request.cookie_file is not None:
         options["cookiefile"] = request.cookie_file
     if request.proxy is not None:

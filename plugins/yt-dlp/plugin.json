@@ -2,7 +2,7 @@
   "id": "yt-dlp",
   "name": "yt-dlp",
   "version": "1.0.0",
-  "description": "Download YouTube and other sites' audio into the sonar inbox through yt-dlp, with uv-managed Python and tagged files (title, artist, album, cover).",
+  "description": "Download YouTube and other sites' audio or video clips into the sonar inbox through yt-dlp, with uv-managed Python and tagged files (title, artist, album, cover).",
   "apiVersion": 1,
   "enabled": true,
   "actions": [
@@ -20,7 +20,7 @@
     },
     {
       "name": "download",
-      "description": "Start a background download into the Sonar inbox, then request a library scan once it is done. Input: { url, audioFormat?, playlist?, embedMetadata?, embedThumbnail? }. Returns { jobId }."
+      "description": "Start a background download into the Sonar inbox, then request a library scan once it is done. Input: { url, mediaMode?, audioFormat?, videoFormat?, playlist?, embedMetadata?, embedThumbnail? }. Returns { jobId }."
     },
     {
       "name": "jobs",
@@ -32,7 +32,7 @@
     },
     {
       "name": "config",
-      "description": "Read the effective configuration, or patch it. Input: { patch? } with keys audioFormat, playlist, embedMetadata, embedThumbnail, concurrency, cookieFile, proxy, retries."
+      "description": "Read the effective configuration, or patch it. Input: { patch? } with keys mediaMode, audioFormat, videoFormat, playlist, embedMetadata, embedThumbnail, concurrency, cookieFile, proxy, retries."
     }
   ]
 }

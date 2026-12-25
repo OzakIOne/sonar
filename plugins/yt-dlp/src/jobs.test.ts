@@ -42,6 +42,8 @@ afterEach(async () => {
 const request: JobRequest = {
   url: "https://example.org/watch?v=abc",
   audioFormat: "best",
+  mediaMode: "audio",
+  videoFormat: "mp4",
   playlist: false,
   embedMetadata: true,
   embedThumbnail: true,

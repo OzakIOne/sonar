@@ -114,6 +114,8 @@ describe("yt-dlp plugin as loaded by sonar", () => {
     const { host } = await loadYtDlp();
     const patch = {
       audioFormat: "mp3",
+      mediaMode: "both",
+      videoFormat: "mkv",
       playlist: false,
       embedMetadata: false,
       embedThumbnail: true,

@@ -1,6 +1,6 @@
 # Plugin yt-dlp
 
-Télécharge l'audio que [yt-dlp](https://github.com/yt-dlp/yt-dlp) sait extraire directement dans l'inbox de sonar, avec les tags écrits dans le fichier : le scan suivant les range dans la bibliothèque comme n'importe quel import.
+Télécharge l'audio ou le clip vidéo que [yt-dlp](https://github.com/yt-dlp/yt-dlp) sait extraire directement dans l'inbox de sonar, avec les tags écrits dans le fichier : le scan suivant range l'audio dans la bibliothèque et les clips vidéo dans la page « Clips ».
 
 L'adaptateur est un module TypeScript mince. Tout le travail yt-dlp vit dans un paquet Python piloté par [uv](https://docs.astral.sh/uv/) : `uv.lock` fixe yt-dlp, uv installe son propre interpréteur et l'environnement sous `SONAR_DATA_DIR`, et le dépôt ne demande aucune installation Python globale.
 
@@ -27,7 +27,7 @@ L'action construit l'environnement Python au premier appel et répond `{ python,
 | `doctor` | aucune | versions, chemins et `ready` |
 | `info` | `{ url, playlist? }` | `{ item }` : métadonnées normalisées, sans téléchargement |
 | `search` | `{ query, limit? }` | `{ query, items }`, plafond 50, défaut 10 |
-| `download` | `{ url, audioFormat?, playlist?, embedMetadata?, embedThumbnail? }` | `{ jobId }`, le téléchargement continue en tâche de fond |
+| `download` | `{ url, mediaMode?, audioFormat?, videoFormat?, playlist?, embedMetadata?, embedThumbnail? }` | `{ jobId }`, le téléchargement continue en tâche de fond |
 | `jobs` | aucune | `{ jobs, running }` |
 | `cancel` | `{ jobId }` | `{ cancelled }` |
 | `config` | aucune, ou `{ patch }` | `{ config, defaults }` sans modification, `{ config }` après un patch |
@@ -38,8 +38,8 @@ Les actions passent par `POST /api/v1/plugins/yt-dlp/actions/{action}` avec une 
 
 `/plugins/yt-dlp`, réservé au propriétaire, remplace le formulaire JSON par un panneau dédié au-dessus du lanceur d'actions brut :
 
-- **Télécharger de l'audio** : URL, format (`best`, `flac`, `m4a`, `mp3`, `opus`, `ogg`, `wav`), pochette, métadonnées et playlist entière ;
-- **Réglages par défaut** : les huit clés de configuration ci-dessous, enregistrées par `config` ; les champs proxy et cookies vides sont effacés, et le formulaire de téléchargement reprend les valeurs enregistrées ;
+- **Télécharger audio ou clip** : contenu (`Audio`, `Clip vidéo`, `Audio + clip`), URL, format audio (`best`, `flac`, `m4a`, `mp3`, `opus`, `ogg`, `wav`), format vidéo (`mp4`, `webm`, `mkv`), pochette, métadonnées et playlist entière ;
+- **Réglages par défaut** : les dix clés de configuration ci-dessous, enregistrées par `config` ; les champs proxy et cookies vides sont effacés, et le formulaire de téléchargement reprend les valeurs enregistrées ;
 - **Téléchargements** : état, avancement en pourcentage (ou message ou fichier en cours), blocage, fichiers et erreur ; rafraîchissement automatique toutes les deux secondes tant qu'une tâche tourne, annulation par `cancel` ;
 - **Diagnostic** : bouton `doctor` et affichage de `python`, `yt-dlp`, `ffmpeg` et `ready`.
 
@@ -82,7 +82,9 @@ Persistée par le storage du plugin dans le dossier de données du serveur : `$S
 
 | Clé | Défaut | Effet |
 | --- | --- | --- |
-| `audioFormat` | `best` | codec de sortie |
+| `mediaMode` | `audio` | `audio`, `video` (clip seul) ou `both` (audio + clip) |
+| `audioFormat` | `best` | codec de sortie audio |
+| `videoFormat` | `mp4` | conteneur vidéo (`mp4`, `webm`, `mkv`) |
 | `playlist` | `false` | télécharger la playlist entière |
 | `embedMetadata` | `true` | écrire les tags |
 | `embedThumbnail` | `true` | écrire la pochette |

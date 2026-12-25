@@ -111,6 +111,8 @@ const jobRequest = (
 ): Record<string, unknown> => ({
   url: input.url,
   audioFormat: input.audioFormat ?? config.audioFormat,
+  mediaMode: input.mediaMode ?? config.mediaMode,
+  videoFormat: input.videoFormat ?? config.videoFormat,
   playlist: input.playlist ?? config.playlist,
   embedMetadata: input.embedMetadata ?? config.embedMetadata,
   embedThumbnail: input.embedThumbnail ?? config.embedThumbnail,
@@ -139,7 +141,8 @@ const downloadAction: PluginActionHandler = (input, context) => {
   const parsed = parse(DownloadInput, input);
   if (parsed === null) {
     return {
-      error: "Invalid input: { url, audioFormat?, playlist?, embedMetadata?, embedThumbnail? }",
+      error:
+        "Invalid input: { url, mediaMode?, audioFormat?, videoFormat?, playlist?, embedMetadata?, embedThumbnail? }",
     };
   }
   return runAction(
@@ -194,7 +197,7 @@ const configAction: PluginActionHandler = (input, context) => {
   if (patch === null) {
     return {
       error:
-        "Invalid config patch: audioFormat, playlist, embedMetadata, embedThumbnail, concurrency (1 to 8), cookieFile, proxy, retries (0 to 10)",
+        "Invalid config patch: mediaMode, audioFormat, videoFormat, playlist, embedMetadata, embedThumbnail, concurrency (1 to 8), cookieFile, proxy, retries (0 to 10)",
     };
   }
   return runAction(

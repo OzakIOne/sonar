@@ -41,6 +41,26 @@ describe("yt-dlp config", () => {
     expect(decodeConfig(stored)).toMatchObject({ audioFormat: "opus", concurrency: 2 });
   });
 
+  test("upgrades a legacy stored configuration without mediaMode or videoFormat", () => {
+    const legacy = {
+      config: {
+        audioFormat: "flac",
+        playlist: true,
+        embedMetadata: true,
+        embedThumbnail: false,
+        concurrency: 3,
+        cookieFile: null,
+        proxy: null,
+        retries: 4,
+      },
+    };
+    expect(decodeConfig(legacy)).toEqual({
+      ...legacy.config,
+      mediaMode: "audio",
+      videoFormat: "mp4",
+    });
+  });
+
   test("refuses a configuration outside the allowed bounds", () => {
     expect(decodeConfig({ config: { ...DEFAULT_CONFIG, concurrency: 0 } })).toBeNull();
     expect(decodeConfig({ config: { ...DEFAULT_CONFIG, retries: 42 } })).toBeNull();

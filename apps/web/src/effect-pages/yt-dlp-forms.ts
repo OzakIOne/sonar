@@ -10,9 +10,15 @@ import { sonarKeys } from "./queries.ts";
 
 export const AUDIO_FORMATS = ["best", "flac", "m4a", "mp3", "opus", "ogg", "wav"] as const;
 export const AudioFormat = Schema.Literals(AUDIO_FORMATS);
+export const MEDIA_MODES = ["audio", "video", "both"] as const;
+export const MediaMode = Schema.Literals(MEDIA_MODES);
+export const VIDEO_FORMATS = ["mp4", "webm", "mkv"] as const;
+export const VideoFormat = Schema.Literals(VIDEO_FORMATS);
 
 export const YtdlpConfigSchema = Schema.Struct({
   audioFormat: AudioFormat,
+  mediaMode: Schema.optionalKey(MediaMode),
+  videoFormat: Schema.optionalKey(VideoFormat),
   playlist: Schema.Boolean,
   embedMetadata: Schema.Boolean,
   embedThumbnail: Schema.Boolean,
@@ -32,6 +38,8 @@ export const DownloadResponse = Schema.Struct({ jobId: Schema.String });
 const DownloadInputSchema = Schema.Struct({
   url: Schema.String,
   audioFormat: AudioFormat,
+  mediaMode: MediaMode,
+  videoFormat: VideoFormat,
   playlist: Schema.Boolean,
   embedMetadata: Schema.Boolean,
   embedThumbnail: Schema.Boolean,
@@ -93,6 +101,8 @@ export const JobsQuery = Query.make({
 
 const ConfigFormSchema = Schema.Struct({
   audioFormat: AudioFormat,
+  mediaMode: MediaMode,
+  videoFormat: VideoFormat,
   playlist: Schema.Boolean,
   embedMetadata: Schema.Boolean,
   embedThumbnail: Schema.Boolean,
@@ -107,6 +117,8 @@ export const configFormMachine = valueMachine({
   schema: ConfigFormSchema,
   initial: {
     audioFormat: "best" as const,
+    mediaMode: "audio" as const,
+    videoFormat: "mp4" as const,
     playlist: false,
     embedMetadata: true,
     embedThumbnail: true,
@@ -118,6 +130,8 @@ export const configFormMachine = valueMachine({
   events: {
     Hydrated: { config: YtdlpConfigSchema },
     UpdatedAudioFormat: { value: AudioFormat },
+    UpdatedMediaMode: { value: MediaMode },
+    UpdatedVideoFormat: { value: VideoFormat },
     ToggledPlaylist: { value: Schema.Boolean },
     ToggledMetadata: { value: Schema.Boolean },
     ToggledThumbnail: { value: Schema.Boolean },
@@ -129,6 +143,8 @@ export const configFormMachine = valueMachine({
   on: {
     Hydrated: (_, { config }) => ({
       audioFormat: config.audioFormat,
+      mediaMode: config.mediaMode ?? "audio",
+      videoFormat: config.videoFormat ?? "mp4",
       playlist: config.playlist,
       embedMetadata: config.embedMetadata,
       embedThumbnail: config.embedThumbnail,
@@ -138,6 +154,8 @@ export const configFormMachine = valueMachine({
       cookieFile: config.cookieFile ?? "",
     }),
     UpdatedAudioFormat: (state, { value }) => ({ ...state, audioFormat: value }),
+    UpdatedMediaMode: (state, { value }) => ({ ...state, mediaMode: value }),
+    UpdatedVideoFormat: (state, { value }) => ({ ...state, videoFormat: value }),
     ToggledPlaylist: (state, { value }) => ({ ...state, playlist: value }),
     ToggledMetadata: (state, { value }) => ({ ...state, embedMetadata: value }),
     ToggledThumbnail: (state, { value }) => ({ ...state, embedThumbnail: value }),
@@ -151,6 +169,8 @@ export const configFormMachine = valueMachine({
 const DownloadFormSchema = Schema.Struct({
   url: Schema.String,
   audioFormat: AudioFormat,
+  mediaMode: MediaMode,
+  videoFormat: VideoFormat,
   playlist: Schema.Boolean,
   embedMetadata: Schema.Boolean,
   embedThumbnail: Schema.Boolean,
@@ -162,6 +182,8 @@ export const downloadFormMachine = valueMachine({
   initial: {
     url: "",
     audioFormat: "best" as const,
+    mediaMode: "audio" as const,
+    videoFormat: "mp4" as const,
     playlist: false,
     embedMetadata: true,
     embedThumbnail: true,
@@ -170,6 +192,8 @@ export const downloadFormMachine = valueMachine({
     Hydrated: { config: YtdlpConfigSchema },
     UpdatedUrl: { value: Schema.String },
     UpdatedAudioFormat: { value: AudioFormat },
+    UpdatedMediaMode: { value: MediaMode },
+    UpdatedVideoFormat: { value: VideoFormat },
     ToggledPlaylist: { value: Schema.Boolean },
     ToggledMetadata: { value: Schema.Boolean },
     ToggledThumbnail: { value: Schema.Boolean },
@@ -178,12 +202,16 @@ export const downloadFormMachine = valueMachine({
     Hydrated: (state, { config }) => ({
       ...state,
       audioFormat: config.audioFormat,
+      mediaMode: config.mediaMode ?? "audio",
+      videoFormat: config.videoFormat ?? "mp4",
       playlist: config.playlist,
       embedMetadata: config.embedMetadata,
       embedThumbnail: config.embedThumbnail,
     }),
     UpdatedUrl: (state, { value }) => ({ ...state, url: value }),
     UpdatedAudioFormat: (state, { value }) => ({ ...state, audioFormat: value }),
+    UpdatedMediaMode: (state, { value }) => ({ ...state, mediaMode: value }),
+    UpdatedVideoFormat: (state, { value }) => ({ ...state, videoFormat: value }),
     ToggledPlaylist: (state, { value }) => ({ ...state, playlist: value }),
     ToggledMetadata: (state, { value }) => ({ ...state, embedMetadata: value }),
     ToggledThumbnail: (state, { value }) => ({ ...state, embedThumbnail: value }),
@@ -217,6 +245,8 @@ export const downloadTask = valueMachine({
 
 const ConfigPatchSchema = Schema.Struct({
   audioFormat: AudioFormat,
+  mediaMode: MediaMode,
+  videoFormat: VideoFormat,
   playlist: Schema.Boolean,
   embedMetadata: Schema.Boolean,
   embedThumbnail: Schema.Boolean,
@@ -320,11 +350,35 @@ const formatLabels: Readonly<Record<(typeof AUDIO_FORMATS)[number], MessageKey>>
   wav: "ytdlp.format.wav",
 };
 
+const mediaModeLabels: Readonly<Record<(typeof MEDIA_MODES)[number], MessageKey>> = {
+  audio: "ytdlp.mode.audio",
+  video: "ytdlp.mode.video",
+  both: "ytdlp.mode.both",
+};
+
+const videoFormatLabels: Readonly<Record<(typeof VIDEO_FORMATS)[number], MessageKey>> = {
+  mp4: "ytdlp.videoFormat.mp4",
+  webm: "ytdlp.videoFormat.webm",
+  mkv: "ytdlp.videoFormat.mkv",
+};
+
 export const formatLabel = (format: (typeof AUDIO_FORMATS)[number]): string =>
   t(formatLabels[format]);
 
+export const mediaModeLabel = (mode: (typeof MEDIA_MODES)[number]): string =>
+  t(mediaModeLabels[mode]);
+
+export const videoFormatLabel = (format: (typeof VIDEO_FORMATS)[number]): string =>
+  t(videoFormatLabels[format]);
+
 export const parseAudioFormat = (value: string): (typeof AUDIO_FORMATS)[number] | null =>
   Option.getOrNull(Schema.decodeUnknownOption(AudioFormat)(value));
+
+export const parseMediaMode = (value: string): (typeof MEDIA_MODES)[number] | null =>
+  Option.getOrNull(Schema.decodeUnknownOption(MediaMode)(value));
+
+export const parseVideoFormat = (value: string): (typeof VIDEO_FORMATS)[number] | null =>
+  Option.getOrNull(Schema.decodeUnknownOption(VideoFormat)(value));
 
 export const jobStateLabels: Readonly<Record<(typeof JobViewSchema.Type)["state"], MessageKey>> = {
   running: "ytdlp.jobs.running",

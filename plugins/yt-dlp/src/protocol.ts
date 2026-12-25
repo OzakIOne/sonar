@@ -1,7 +1,15 @@
 import { Schema } from "effect";
-import { AUDIO_FORMATS, MAX_QUERY_LENGTH, MAX_URL_LENGTH } from "./config.ts";
+import {
+  AUDIO_FORMATS,
+  MAX_QUERY_LENGTH,
+  MAX_URL_LENGTH,
+  MEDIA_MODES,
+  VIDEO_FORMATS,
+} from "./config.ts";
 
 const AudioFormat = Schema.Literals(AUDIO_FORMATS);
+const MediaMode = Schema.Literals(MEDIA_MODES);
+const VideoFormat = Schema.Literals(VIDEO_FORMATS);
 const Url = Schema.String.check(Schema.isMaxLength(MAX_URL_LENGTH));
 const Query = Schema.String.check(Schema.isMaxLength(MAX_QUERY_LENGTH));
 
@@ -90,6 +98,8 @@ export type JobRecord = typeof JobRecord.Type;
 export const DownloadInput = Schema.Struct({
   url: Url,
   audioFormat: Schema.optionalKey(AudioFormat),
+  mediaMode: Schema.optionalKey(MediaMode),
+  videoFormat: Schema.optionalKey(VideoFormat),
   playlist: Schema.optionalKey(Schema.Boolean),
   embedMetadata: Schema.optionalKey(Schema.Boolean),
   embedThumbnail: Schema.optionalKey(Schema.Boolean),
@@ -100,6 +110,8 @@ export type DownloadInput = typeof DownloadInput.Type;
 export const JobRequest = Schema.Struct({
   url: Url,
   audioFormat: AudioFormat,
+  mediaMode: MediaMode,
+  videoFormat: VideoFormat,
   playlist: Schema.Boolean,
   embedMetadata: Schema.Boolean,
   embedThumbnail: Schema.Boolean,

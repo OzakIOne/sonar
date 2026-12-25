@@ -33,6 +33,8 @@ const ytDlpPlugin = {
 
 const ConfigValueSchema = Schema.Struct({
   audioFormat: Schema.String,
+  mediaMode: Schema.String,
+  videoFormat: Schema.String,
   playlist: Schema.Boolean,
   embedMetadata: Schema.Boolean,
   embedThumbnail: Schema.Boolean,
@@ -46,6 +48,8 @@ type ConfigValue = typeof ConfigValueSchema.Type;
 
 const ConfigPatchSchema = Schema.Struct({
   audioFormat: Schema.optionalKey(Schema.String),
+  mediaMode: Schema.optionalKey(Schema.String),
+  videoFormat: Schema.optionalKey(Schema.String),
   playlist: Schema.optionalKey(Schema.Boolean),
   embedMetadata: Schema.optionalKey(Schema.Boolean),
   embedThumbnail: Schema.optionalKey(Schema.Boolean),
@@ -59,6 +63,8 @@ const ConfigInputSchema = Schema.Struct({ patch: ConfigPatchSchema });
 
 const baseConfig: ConfigValue = {
   audioFormat: "opus",
+  mediaMode: "audio",
+  videoFormat: "mp4",
   playlist: true,
   embedMetadata: false,
   embedThumbnail: true,
@@ -127,6 +133,8 @@ const mockYtDlp = (overrides: YtDlpOverrides = {}) => {
           const patch = parsed.patch;
           currentConfig = {
             audioFormat: patch.audioFormat ?? currentConfig.audioFormat,
+            mediaMode: patch.mediaMode ?? currentConfig.mediaMode,
+            videoFormat: patch.videoFormat ?? currentConfig.videoFormat,
             playlist: patch.playlist ?? currentConfig.playlist,
             embedMetadata: patch.embedMetadata ?? currentConfig.embedMetadata,
             embedThumbnail: patch.embedThumbnail ?? currentConfig.embedThumbnail,
@@ -184,10 +192,12 @@ test("yt-dlp plugin UI exposes options, saves defaults and starts a download", a
           layers: [QueryClient.layer, toastsLayer],
         });
 
-        yield* scene.expect(text("Télécharger de l'audio")).toBeVisible;
+        yield* scene.expect(text("Télécharger audio ou clip")).toBeVisible;
         yield* scene.expect(role("button", { name: "Télécharger" })).toBeDisabled;
         yield* scene.expect(label("Format audio")).toHaveValue("opus");
+        yield* scene.expect(label("Contenu par défaut")).toHaveValue("audio");
         yield* scene.expect(label("Format audio par défaut")).toHaveValue("opus");
+        yield* scene.expect(label("Format vidéo par défaut")).toHaveValue("mp4");
         yield* scene.expect(label("Téléchargements simultanés (1 à 8)")).toHaveValue("2");
         yield* scene.expect(label("Tentatives réseau (0 à 10)")).toHaveValue("5");
         yield* scene.expect(label("Proxy (optionnel)")).toHaveValue("");
@@ -197,6 +207,7 @@ test("yt-dlp plugin UI exposes options, saves defaults and starts a download", a
 
         yield* scene.click(role("checkbox", { name: "Playlist entière par défaut" }));
         yield* scene.select(label("Format audio par défaut"), "mp3");
+        yield* scene.select(label("Format vidéo par défaut"), "mkv");
         yield* scene.click(role("button", { name: "Enregistrer les réglages" }));
 
         expect(actionSpy).toHaveBeenCalledWith({
@@ -205,6 +216,8 @@ test("yt-dlp plugin UI exposes options, saves defaults and starts a download", a
           input: {
             patch: {
               audioFormat: "mp3",
+              mediaMode: "audio",
+              videoFormat: "mkv",
               playlist: false,
               embedMetadata: false,
               embedThumbnail: true,
@@ -218,6 +231,9 @@ test("yt-dlp plugin UI exposes options, saves defaults and starts a download", a
         yield* scene.expect(text("Réglages enregistrés.")).toBeVisible;
         yield* scene.expect(label("Format audio")).toHaveValue("mp3");
 
+        yield* scene.click(role("button", { name: "Audio + clip" }));
+        yield* scene.expect(label("Format vidéo")).toHaveValue("mkv");
+        yield* scene.select(label("Format vidéo"), "mp4");
         yield* scene.type(label("URL"), "https://example.org/watch?v=abc");
         yield* scene.expect(role("button", { name: "Télécharger" })).toBeEnabled;
         yield* scene.click(role("button", { name: "Télécharger" }));
@@ -228,6 +244,8 @@ test("yt-dlp plugin UI exposes options, saves defaults and starts a download", a
           input: {
             url: "https://example.org/watch?v=abc",
             audioFormat: "mp3",
+            mediaMode: "both",
+            videoFormat: "mp4",
             playlist: false,
             embedMetadata: false,
             embedThumbnail: true,

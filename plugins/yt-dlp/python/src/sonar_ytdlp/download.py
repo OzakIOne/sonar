@@ -55,6 +55,27 @@ def _failure(started_at: str, code: str, message: str) -> dict:
     }
 
 
+def _targets(media_mode: str) -> tuple[str, ...]:
+    if media_mode == "both":
+        return ("audio", "video")
+    if media_mode == "video":
+        return ("video",)
+    return ("audio",)
+
+
+def _merge_summaries(summaries: list[dict]) -> dict:
+    primary = dict(summaries[0])
+    files: list[str] = []
+    seen: set[str] = set()
+    for item in summaries:
+        for path in item.get("files", []):
+            if path not in seen:
+                seen.add(path)
+                files.append(path)
+    primary["files"] = files
+    return primary
+
+
 def run_job(job_dir: Path) -> None:
     progress_path = job_dir / "progress.json"
     result_path = job_dir / "result.json"
@@ -79,16 +100,22 @@ def run_job(job_dir: Path) -> None:
         spec = parse_request(request.get("input"))
         staging = job_dir / "staging"
         staging.mkdir(parents=True, exist_ok=True)
-        options = build_options(spec, Path(inbox), staging, listener)
-        with yt_dlp.YoutubeDL(options) as downloader:
-            info = downloader.extract_info(spec.url, download=True)
+        summaries: list[dict] = []
+        targets = _targets(spec.media_mode)
+        for target in targets:
+            target_staging = staging / target if len(targets) > 1 else staging
+            target_staging.mkdir(parents=True, exist_ok=True)
+            options = build_options(spec, Path(inbox), target_staging, listener, target=target)
+            with yt_dlp.YoutubeDL(options) as downloader:
+                info = downloader.extract_info(spec.url, download=True)
+            summaries.append(summary(info))
         write_json_atomic(
             result_path,
             {
                 "ok": True,
                 "startedAt": started_at,
                 "finishedAt": _now(),
-                "item": summary(info),
+                "item": _merge_summaries(summaries),
             },
         )
     except PluginError as error:

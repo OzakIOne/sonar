@@ -102,7 +102,7 @@ const RoomInvitationSignedIn = component(
 
       const goneView = () =>
         h.section(
-          { class: `social-page ${ui.page}` },
+          { class: `room-page ${ui.page}` },
           PageHead({ title: t("invitation.goneTitle") }),
           h.div(
             { class: `empty-state ${ui.emptyState}`, role: "alert" },
@@ -118,7 +118,7 @@ const RoomInvitationSignedIn = component(
         return AsyncResult.match(inv, {
           onInitial: () =>
             h.section(
-              { class: `social-page ${ui.page}`, "aria-busy": "true" },
+              { class: `room-page ${ui.page}`, "aria-busy": "true" },
               PageHead({ title: t("invitation.title") }),
               SkeletonRows(2),
             ),
@@ -130,7 +130,7 @@ const RoomInvitationSignedIn = component(
             return lost
               ? goneView()
               : h.section(
-                  { class: `social-page ${ui.page}` },
+                  { class: `room-page ${ui.page}` },
                   PageHead({ title: t("invitation.title") }),
                   LoadError({ message: t("social.loadFailed") }),
                   backLink(),
@@ -139,7 +139,7 @@ const RoomInvitationSignedIn = component(
           onSuccess: ({ value }) =>
             value.inviter.id === props.viewerId
               ? h.section(
-                  { class: `social-page ${ui.page}` },
+                  { class: `room-page ${ui.page}` },
                   PageHead({ title: t("invitation.ownTitle") }),
                   h.div(
                     { class: `panel ${ui.card} ${ui.stack}` },
@@ -153,10 +153,10 @@ const RoomInvitationSignedIn = component(
                   backLink(),
                 )
               : h.section(
-                  { class: `social-page ${ui.page}` },
+                  { class: `room-page ${ui.page}` },
                   PageHead({ title: t("invitation.title") }),
                   h.div(
-                    { class: `panel social-consent ${ui.card} ${ui.stack}` },
+                    { class: `panel room-consent ${ui.card} ${ui.stack}` },
                     h.p(h.strong(t("invitation.from", { name: value.inviter.displayName }))),
                     h.p(t("invitation.audio", { name: value.inviter.displayName })),
                     h.p(t("invitation.privacy")),
@@ -168,7 +168,7 @@ const RoomInvitationSignedIn = component(
                         )
                       : null,
                     h.div(
-                      { class: `social-actions ${ui.row}` },
+                      { class: `room-actions ${ui.row}` },
                       h.button(
                         {
                           type: "button",
@@ -198,7 +198,7 @@ export const RoomInvitationPage = component(
   (props: { readonly invitationId: string; readonly viewerId: string | null }) =>
     props.viewerId === null
       ? h.section(
-          { class: `social-page ${ui.page}` },
+          { class: `room-page ${ui.page}` },
           PageHead({ title: t("invitation.title") }),
           h.p({ class: `muted ${ui.muted}` }, t("social.signedOut")),
         )

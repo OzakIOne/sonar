@@ -189,7 +189,7 @@ const RoomsSignedIn = component((props: { readonly viewerId: string }) =>
 
     const createForm = h.form(
       {
-        class: `panel social-form ${ui.card} ${ui.stack}`,
+        class: `panel room-form ${ui.card} ${ui.stack}`,
         novalidate: true,
         "aria-labelledby": "rooms-create-title",
         onSubmit: (event) => {
@@ -235,7 +235,7 @@ const RoomsSignedIn = component((props: { readonly viewerId: string }) =>
         when: () => state.value().created,
         children: (created) =>
           h.div(
-            { class: `social-created ${ui.stack}`, role: "status" },
+            { class: `room-created ${ui.stack}`, role: "status" },
             h.p(t("rooms.created")),
             InvitationShare({
               invitationId: created().invitationId,
@@ -255,7 +255,7 @@ const RoomsSignedIn = component((props: { readonly viewerId: string }) =>
 
     const joinForm = h.form(
       {
-        class: `panel social-form ${ui.card} ${ui.stack}`,
+        class: `panel room-form ${ui.card} ${ui.stack}`,
         novalidate: true,
         "aria-labelledby": "rooms-join-title",
         onSubmit: (event) => {
@@ -304,16 +304,16 @@ const RoomsSignedIn = component((props: { readonly viewerId: string }) =>
           }
           const roomHref = (roomId: string) => roomRoute.href({ params: { roomId } });
           return h.div(
-            { class: `social-lists ${ui.section}` },
+            { class: `room-lists ${ui.section}` },
             pending.length > 0
               ? h.section(
                   { class: ui.section, "aria-labelledby": "rooms-pending" },
                   h.h2({ id: "rooms-pending", class: ui.sectionTitle }, t("rooms.pendingTitle")),
                   h.ul(
-                    { class: `social-list ${ui.list}` },
+                    { class: `room-list ${ui.list}` },
                     ...pending.map((item) =>
                       h.li(
-                        { class: `social-row ${styles.row}` },
+                        { class: `room-row ${styles.row}` },
                         h.div(
                           h.strong(t("rooms.pendingItem", { name: item.inviter.displayName })),
                           h.p({ class: `muted ${ui.muted}` }, expiryLabel(item.expiresAt)),
@@ -335,10 +335,10 @@ const RoomsSignedIn = component((props: { readonly viewerId: string }) =>
                   { class: ui.section, "aria-labelledby": "rooms-hosted" },
                   h.h2({ id: "rooms-hosted", class: ui.sectionTitle }, t("rooms.hostedTitle")),
                   h.ul(
-                    { class: `social-list ${ui.list}` },
+                    { class: `room-list ${ui.list}` },
                     ...hosted.map((item) =>
                       h.li(
-                        { class: `social-row ${styles.row}` },
+                        { class: `room-row ${styles.row}` },
                         h.div(
                           h.strong(t("rooms.hostedItem")),
                           h.p(
@@ -367,10 +367,10 @@ const RoomsSignedIn = component((props: { readonly viewerId: string }) =>
                   { class: ui.section, "aria-labelledby": "rooms-guest" },
                   h.h2({ id: "rooms-guest", class: ui.sectionTitle }, t("rooms.guestTitle")),
                   h.ul(
-                    { class: `social-list ${ui.list}` },
+                    { class: `room-list ${ui.list}` },
                     ...guest.map((item) =>
                       h.li(
-                        { class: `social-row ${styles.row}` },
+                        { class: `room-row ${styles.row}` },
                         h.strong(t("rooms.guestItem")),
                         h.a(
                           {
@@ -389,8 +389,8 @@ const RoomsSignedIn = component((props: { readonly viewerId: string }) =>
       });
 
     return h.div(
-      { class: `social-columns ${styles.columns}` },
-      h.div({ class: `social-forms ${styles.forms}` }, createForm, joinForm),
+      { class: `room-columns ${styles.columns}` },
+      h.div({ class: `room-forms ${styles.forms}` }, createForm, joinForm),
       listsView,
     );
   }),
@@ -398,7 +398,7 @@ const RoomsSignedIn = component((props: { readonly viewerId: string }) =>
 
 export const RoomsPage = component((props: { readonly viewerId: string | null }) =>
   h.section(
-    { class: `social-page ${ui.page}` },
+    { class: `room-page ${ui.page}` },
     PageHead({ title: t("rooms.title"), meta: t("rooms.subtitle") }),
     props.viewerId === null
       ? h.p({ class: `muted ${ui.muted}` }, t("social.signedOut"))

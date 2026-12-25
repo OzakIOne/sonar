@@ -163,10 +163,10 @@ test(
         }),
       );
 
-      const created = Locator.className("social-created");
+      const created = Locator.className("room-created");
       await hostApp.waitFor(() => Effect.runPromise(hostApp.play().expect(created).toExist()));
       invitationId = Locator.textOf(
-        hostApp.play().root.get(Locator.inside(created, Locator.className("invitation-share-id"))),
+        hostApp.play().root.get(Locator.inside(created, Locator.className("invitation-id"))),
       ).trim();
       expect(invitationId).toMatch(/^[0-9a-f-]{36}$/);
       const openLink = Locator.inside(

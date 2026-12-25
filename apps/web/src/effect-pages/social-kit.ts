@@ -45,7 +45,7 @@ export const expiryLabel = (expiresAt: string): string =>
 
 export const ConsentExplanation = (options: { readonly id: string }) =>
   h.div(
-    { class: "social-consent-text" },
+    { class: "consent-text" },
     h.h3({ id: options.id }, t("blends.consentTitle")),
     h.p(t("blends.consentBody")),
   );
@@ -73,11 +73,11 @@ export const InvitationShare = component(
       };
 
       return h.div(
-        { class: `invitation-share ${styles.share}` },
+        { class: `invitation-card ${styles.share}` },
         h.dl(
-          { class: `invitation-share-fields ${styles.fields}` },
+          { class: `invitation-fields ${styles.fields}` },
           h.dt(t("social.invitationId")),
-          h.dd(h.code({ class: `invitation-share-id ${styles.code}` }, props.invitationId)),
+          h.dd(h.code({ class: `invitation-id ${styles.code}` }, props.invitationId)),
           h.dt(t("social.shareLink")),
           h.dd(h.a({ class: `link ${ui.link}`, href: props.path }, props.path)),
         ),

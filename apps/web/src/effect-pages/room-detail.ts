@@ -218,10 +218,10 @@ const RoomSearchResults = component(
             found.length === 0
               ? h.p({ class: `muted ${ui.muted}` }, t("room.searchEmpty"))
               : h.ul(
-                  { class: `social-list ${ui.list}` },
+                  { class: `room-list ${ui.list}` },
                   ...found.map((track) =>
                     h.li(
-                      { class: `social-row ${styles.searchRow}` },
+                      { class: `room-row ${styles.searchRow}` },
                       h.div(
                         { class: `room-queue-track ${styles.trackCol}` },
                         h.strong({ class: `truncate ${ui.truncate}` }, track.title),
@@ -403,7 +403,7 @@ const RoomSignedIn = component((props: { readonly roomId: string; readonly viewe
       return AsyncResult.match(currentRoom, {
         onInitial: () =>
           h.section(
-            { class: `social-page ${ui.page}`, "aria-busy": "true" },
+            { class: `room-page ${ui.page}`, "aria-busy": "true" },
             PageHead({ title: t("rooms.title") }),
             SkeletonRows(4),
           ),
@@ -413,7 +413,7 @@ const RoomSignedIn = component((props: { readonly roomId: string; readonly viewe
             onSome: (failure) => roomFailureKind(failure) === "lostAccess",
           });
           return h.section(
-            { class: `social-page ${ui.page}` },
+            { class: `room-page ${ui.page}` },
             PageHead({ title: t(lost ? "room.lostTitle" : "rooms.title") }),
             lost
               ? h.div(
@@ -458,7 +458,7 @@ const RoomSignedIn = component((props: { readonly roomId: string; readonly viewe
             { class: `panel ${ui.card} ${ui.stack}`, "aria-labelledby": "room-members" },
             h.h2({ id: "room-members", class: ui.sectionTitle }, t("room.membersTitle")),
             h.ul(
-              { class: `social-members ${ui.list}` },
+              { class: `room-member-list ${ui.list}` },
               h.li(t("room.hostRole", { name: room.host.displayName })),
               h.li(
                 room.guest === null
@@ -468,7 +468,7 @@ const RoomSignedIn = component((props: { readonly roomId: string; readonly viewe
             ),
             isHost && invitationId !== null && room.guest === null
               ? h.div(
-                  { class: `social-invitation ${ui.stack}` },
+                  { class: `room-invitation-panel ${ui.stack}` },
                   h.h3(t("room.invitationTitle")),
                   InvitationShare({
                     invitationId,
@@ -651,7 +651,7 @@ const RoomSignedIn = component((props: { readonly roomId: string; readonly viewe
           );
 
           return h.section(
-            { class: `social-page room-page ${ui.page}` },
+            { class: `room-page ${ui.page}` },
             PageHead({
               title: t("room.title", { name: room.host.displayName }),
               meta: t(isHost ? "room.metaHost" : "room.metaGuest"),
@@ -706,7 +706,7 @@ export const RoomPage = component(
   (props: { readonly roomId: string; readonly viewerId: string | null }) =>
     props.viewerId === null
       ? h.section(
-          { class: `social-page ${ui.page}` },
+          { class: `room-page ${ui.page}` },
           PageHead({ title: t("rooms.title") }),
           h.p({ class: `muted ${ui.muted}` }, t("social.signedOut")),
         )

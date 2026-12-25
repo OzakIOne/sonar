@@ -227,7 +227,7 @@ const BlendSignedIn = component((props: { readonly blendId: string; readonly vie
 
     const goneView = () =>
       h.section(
-        { class: `social-page ${ui.page}` },
+        { class: `blend-page ${ui.page}` },
         PageHead({ title: t("blend.goneTitle") }),
         h.div(
           { class: `empty-state ${ui.emptyState}`, role: "alert" },
@@ -253,13 +253,13 @@ const BlendSignedIn = component((props: { readonly blendId: string; readonly vie
       return AsyncResult.match(currentBlends, {
         onInitial: () =>
           h.section(
-            { class: `social-page ${ui.page}`, "aria-busy": "true" },
+            { class: `blend-page ${ui.page}`, "aria-busy": "true" },
             PageHead({ title: t("blend.title") }),
             SkeletonRows(3),
           ),
         onFailure: () =>
           h.section(
-            { class: `social-page ${ui.page}` },
+            { class: `blend-page ${ui.page}` },
             PageHead({ title: t("blend.title") }),
             LoadError({ message: t("social.loadFailed") }),
             backLink(),
@@ -271,11 +271,11 @@ const BlendSignedIn = component((props: { readonly blendId: string; readonly vie
           if (record.kind === "pending_received") {
             const invalid = currentState.consentSubmitted && !currentState.consent;
             return h.section(
-              { class: `social-page ${ui.page}` },
+              { class: `blend-page ${ui.page}` },
               PageHead({ title: t("blend.title") }),
               h.form(
                 {
-                  class: `panel social-consent ${ui.card} ${ui.stack}`,
+                  class: `panel blend-consent ${ui.card} ${ui.stack}`,
                   novalidate: true,
                   "aria-labelledby": "blend-consent-title",
                   onSubmit: (event) => {
@@ -287,7 +287,7 @@ const BlendSignedIn = component((props: { readonly blendId: string; readonly vie
                 ConsentExplanation({ id: "blend-consent-title" }),
                 h.p({ class: `muted ${ui.muted}` }, expiryLabel(record.expiresAt)),
                 h.label(
-                  { class: `social-check ${styles.check}` },
+                  { class: `blend-check ${styles.check}` },
                   h.input({
                     id: consentId,
                     type: "checkbox",
@@ -307,7 +307,7 @@ const BlendSignedIn = component((props: { readonly blendId: string; readonly vie
                   ? h.p({ class: `error ${ui.error}`, role: "alert" }, t("blend.acceptFailed"))
                   : null,
                 h.div(
-                  { class: `social-actions ${ui.row}` },
+                  { class: `blend-actions ${ui.row}` },
                   h.button(
                     {
                       type: "submit",
@@ -331,7 +331,7 @@ const BlendSignedIn = component((props: { readonly blendId: string; readonly vie
 
           if (record.kind === "pending_sent") {
             return h.section(
-              { class: `social-page ${ui.page}` },
+              { class: `blend-page ${ui.page}` },
               PageHead({ title: t("blend.title"), actions: revokeButton(t("blends.cancel")) }),
               currentState.revokeFailed
                 ? h.p({ class: `error ${ui.error}`, role: "alert" }, t("blends.revokeFailed"))
@@ -361,7 +361,7 @@ const BlendSignedIn = component((props: { readonly blendId: string; readonly vie
           }
 
           return h.section(
-            { class: `social-page ${ui.page}` },
+            { class: `blend-page ${ui.page}` },
             PageHead({
               title: t("blend.title"),
               meta: t("blend.withPeer", { name: record.peer.displayName }),
@@ -394,7 +394,7 @@ export const BlendPage = component(
   (props: { readonly blendId: string; readonly viewerId: string | null }) =>
     props.viewerId === null
       ? h.section(
-          { class: `social-page ${ui.page}` },
+          { class: `blend-page ${ui.page}` },
           PageHead({ title: t("blend.title") }),
           h.p({ class: `muted ${ui.muted}` }, t("social.signedOut")),
         )

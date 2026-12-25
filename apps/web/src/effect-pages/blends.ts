@@ -193,7 +193,7 @@ const BlendsSignedIn = component((props: { readonly viewerId: string }) =>
 
     const inviteForm = h.form(
       {
-        class: `panel social-form ${ui.card} ${ui.stack}`,
+        class: `panel blend-form ${ui.card} ${ui.stack}`,
         novalidate: true,
         "aria-labelledby": "blends-invite-title",
         onSubmit: (event) => {
@@ -221,7 +221,7 @@ const BlendsSignedIn = component((props: { readonly viewerId: string }) =>
         () => usernameError() ?? "",
       ),
       h.label(
-        { class: `social-check ${styles.check}` },
+        { class: `blend-check ${styles.check}` },
         h.input({
           id: consentId,
           type: "checkbox",
@@ -252,7 +252,7 @@ const BlendsSignedIn = component((props: { readonly viewerId: string }) =>
         when: () => state.value().invited,
         children: (invited) =>
           h.div(
-            { class: `social-created ${ui.stack}`, role: "status" },
+            { class: `blend-created ${ui.stack}`, role: "status" },
             h.p(t("blends.invited")),
             InvitationShare({
               invitationId: invited().blendId,
@@ -294,7 +294,7 @@ const BlendsSignedIn = component((props: { readonly viewerId: string }) =>
               label,
             );
           return h.div(
-            { class: `social-lists ${ui.section}` },
+            { class: `blend-lists ${ui.section}` },
             received.length > 0
               ? h.section(
                   { class: ui.section, "aria-labelledby": "blends-received" },
@@ -303,10 +303,10 @@ const BlendsSignedIn = component((props: { readonly viewerId: string }) =>
                     t("blends.receivedTitle"),
                   ),
                   h.ul(
-                    { class: `social-list ${ui.list}` },
+                    { class: `blend-list ${ui.list}` },
                     ...received.map((item) =>
                       h.li(
-                        { class: `social-row ${styles.row}` },
+                        { class: `blend-row ${styles.row}` },
                         h.div(
                           h.strong(t("blends.receivedItem", { name: item.inviter.displayName })),
                           h.p({ class: `muted ${ui.muted}` }, expiryLabel(item.expiresAt)),
@@ -328,13 +328,13 @@ const BlendsSignedIn = component((props: { readonly viewerId: string }) =>
                   { class: ui.section, "aria-labelledby": "blends-active" },
                   h.h2({ id: "blends-active", class: ui.sectionTitle }, t("blends.activeTitle")),
                   h.ul(
-                    { class: `social-list ${ui.list}` },
+                    { class: `blend-list ${ui.list}` },
                     ...active.map((item) =>
                       h.li(
-                        { class: `social-row ${styles.row}` },
+                        { class: `blend-row ${styles.row}` },
                         h.strong(t("blends.activeItem", { name: item.peer.displayName })),
                         h.div(
-                          { class: `social-actions ${ui.row}` },
+                          { class: `blend-actions ${ui.row}` },
                           h.a(
                             {
                               class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
@@ -354,16 +354,16 @@ const BlendsSignedIn = component((props: { readonly viewerId: string }) =>
                   { class: ui.section, "aria-labelledby": "blends-sent" },
                   h.h2({ id: "blends-sent", class: ui.sectionTitle }, t("blends.sentTitle")),
                   h.ul(
-                    { class: `social-list ${ui.list}` },
+                    { class: `blend-list ${ui.list}` },
                     ...sent.map((item) =>
                       h.li(
-                        { class: `social-row ${styles.row}` },
+                        { class: `blend-row ${styles.row}` },
                         h.div(
                           h.strong(t("blends.sentItem")),
                           h.p({ class: `muted ${ui.muted}` }, expiryLabel(item.expiresAt)),
                         ),
                         h.div(
-                          { class: `social-actions ${ui.row}` },
+                          { class: `blend-actions ${ui.row}` },
                           h.a(
                             {
                               class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
@@ -385,8 +385,8 @@ const BlendsSignedIn = component((props: { readonly viewerId: string }) =>
     return h.div(
       { class: ui.section },
       h.div(
-        { class: `social-columns ${styles.columns}` },
-        h.div({ class: "social-forms" }, inviteForm),
+        { class: `blend-columns ${styles.columns}` },
+        h.div({ class: "blend-forms" }, inviteForm),
         h.div(
           { class: ui.section },
           Show({
@@ -414,7 +414,7 @@ const BlendsSignedIn = component((props: { readonly viewerId: string }) =>
 
 export const BlendsPage = component((props: { readonly viewerId: string | null }) =>
   h.section(
-    { class: `social-page ${ui.page}` },
+    { class: `blend-page ${ui.page}` },
     PageHead({ title: t("blends.title"), meta: t("blends.subtitle") }),
     props.viewerId === null
       ? h.p({ class: `muted ${ui.muted}` }, t("social.signedOut"))

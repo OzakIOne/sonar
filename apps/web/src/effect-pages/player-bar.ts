@@ -438,7 +438,7 @@ export const PlayerBar = component((props: PlayerBarProps) =>
           if (failover === "none") return null;
           return h.div(
             {
-              class: `player-offline-banner ${barStyles.offline}`,
+              class: `player-offline-notice ${barStyles.offline}`,
               role: "status",
               "aria-live": "polite",
             },

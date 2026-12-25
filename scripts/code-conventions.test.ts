@@ -27,6 +27,11 @@ const webStyleSources = (): ReadonlyArray<string> => webSources();
 
 const visibleTextLiteral = /\.(children|text)\(\s*"([^"]*[A-Za-z\u00C0-\u00FF]{2,}[^"]*)"\s*\)/gu;
 
+const classAttribute = /\b(?:class|className)\s*[:=]\s*\[?\s*(["'`])((?:(?!\1)[^\\]|\\.)*)\1/gu;
+
+const adBlockedClassWord =
+  /(?:^|[-_])(?:social|share|sharing|ads?|advert|adverts|advertisement|sponsor|sponsored|banner|promo|promoted|newsletter|cookies?)(?:[-_]|$)/u;
+
 const spacingDeclaration =
   /\b((?:padding|margin|scrollPadding|scrollMargin)(?:Inline|Block)?(?:Start|End|Top|Bottom|Left|Right)?|gap|rowGap|columnGap|inset(?:Inline|Block)?(?:Start|End)?)\s*:\s*"(-?\d*\.?\d+|px)"/gu;
 
@@ -65,6 +70,19 @@ describe("conventions that no other check enforces", () => {
       for (const match of sourceOf(file).matchAll(visibleTextLiteral)) {
         const value = match[2] ?? "";
         if (!allowed.has(value)) offenders.push(`${file}: ${value}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test("names no class with a word that ad-block cosmetic filters hide", () => {
+    const offenders: Array<string> = [];
+    for (const file of webSources()) {
+      for (const match of sourceOf(file).matchAll(classAttribute)) {
+        const classNames = (match[2] ?? "").replaceAll(/\$\{[^}]*\}/gu, " ").split(/\s+/u);
+        for (const className of classNames) {
+          if (adBlockedClassWord.test(className)) offenders.push(`${file}: ${className}`);
+        }
       }
     }
     expect(offenders).toEqual([]);

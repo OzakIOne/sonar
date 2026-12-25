@@ -27,7 +27,7 @@ afterEach(async () => {
 const preloadPanel = HtmlLocator.role("region", { name: "Précharger la suite" });
 const playerBar = Locator.className("player");
 const playerTitle = Locator.inside(playerBar, Locator.className("player-title"));
-const banner = Locator.className("player-offline-banner");
+const banner = Locator.className("player-offline-notice");
 
 test("hors ligne sans copie locale : bannière, boucle sur la piste courante, reprise au retour du réseau", async () => {
   await app.goto("/settings");

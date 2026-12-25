@@ -63,6 +63,8 @@ En développement, `SONAR_DEBUG=true` active `DebugLayer` et `ServiceMap.observe
 - tableau de bord local sur `http://127.0.0.1:4242` (`EFFECT_DEBUG_PORT`) ;
 - serveur MCP d'observabilité sur `http://127.0.0.1:4242/mcp`.
 
+Son logger coloré remplace celui de `SONAR_LOG_FORMAT`, ignoré tant que `SONAR_DEBUG=true` : pas de logs JSON en mode débogage.
+
 Désactivé par défaut (`false`) ; à ne pas activer en production.
 
 ## Limites

@@ -23,7 +23,7 @@
 | `SONAR_RECOMMENDATIONS_OFFLINE` | coupe les requêtes sortantes de recommandation (ListenBrainz, Labs, MusicBrainz) | `0` |
 | `SONAR_LISTENBRAINZ_URL` | base de l'API ListenBrainz (dépôt d'écoutes, recommandations) | `https://api.listenbrainz.org` |
 | `SONAR_LISTENBRAINZ_LABS_URL` | base des similarités ListenBrainz Labs | `https://labs.api.listenbrainz.org` |
-| `SONAR_LOG_FORMAT` | logs Effect `pretty` ou `json` | `pretty` |
+| `SONAR_LOG_FORMAT` | logs Effect `pretty` ou `json` (ignoré si `SONAR_DEBUG=true`) | `pretty` |
 | `SONAR_TRUSTED_PROXIES` | adresses ou plages CIDR, séparées par des virgules, dont le serveur lit `X-Forwarded-For` ; vide = jamais lu | vide (Compose : Caddy et la passerelle) |
 | `SONAR_PUBLIC_URL` | origine publique (`https://sonar.example.ts.net`) des URL absolues, comme `og:url` des pages de partage ; vide = hôte de la requête | vide, **à définir en production** |
 | `SONAR_MAX_BODY_BYTES` | plafond en octets des corps HTTP (serveur Effect et Caddy `request_body max_size`) | `1048576` (1 MiB) |

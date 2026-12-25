@@ -69,11 +69,33 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t sonar:ci .
-      - run: docker build -f apps/web/Dockerfile -t sonar-web:ci .
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          tags: sonar:ci
+          load: true
+          cache-from: type=gha,scope=server
+          cache-to: type=gha,scope=server,mode=max
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          tags: sonar-web:ci
+          load: true
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
+      - name: Scan both images for fixable HIGH and CRITICAL vulnerabilities
+        run: |
+          for image in sonar:ci sonar-web:ci; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/.trivyignore.yaml:/.trivyignore.yaml:ro" \
+              aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+              image --quiet --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+              --ignorefile /.trivyignore.yaml --exit-code 1 "$image"
+          done
       - name: Smoke test the static web image
         run: |
-          docker run -d --name sonar-web -p 127.0.0.1:3000:3000 sonar-web:ci
+          docker run -d --name sonar-web --read-only --tmpfs /tmp --cap-drop ALL -p 127.0.0.1:3000:3000 sonar-web:ci
           curl --retry 15 --retry-all-errors --retry-delay 1 --max-time 2 --retry-max-time 20 -fsS \
             -H 'Accept: text/html' http://127.0.0.1:3000/login -o /dev/null
           curl -fsS http://127.0.0.1:3000/sw.js -o /dev/null
@@ -83,7 +105,7 @@ jobs:
           mkdir -p data/inbox data/library data/cache
           test_secret=$(openssl rand -hex 32)
           SONAR_SECRET="$test_secret" docker run -d --name sonar -e SONAR_SECRET \
-            --user "$(id -u):$(id -g)" \
+            --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp --cap-drop ALL \
             -p 127.0.0.1:8080:8080 -v "$PWD/data:/data" sonar:ci
           curl --retry 15 --retry-all-errors --retry-delay 1 --max-time 2 --retry-max-time 20 -fsS \
             http://127.0.0.1:8080/health

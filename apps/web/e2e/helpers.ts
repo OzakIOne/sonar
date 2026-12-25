@@ -26,5 +26,5 @@ export const expectNoSeriousViolations = async (page: Page, label?: string): Pro
   const serious = results.violations
     .filter((violation) => violation.impact === "critical" || violation.impact === "serious")
     .map((violation) => ({ id: violation.id, nodes: violation.nodes.map((node) => node.target) }));
-  expect(serious, label).toEqual([]);
+  expect.soft(serious, label).toEqual([]);
 };

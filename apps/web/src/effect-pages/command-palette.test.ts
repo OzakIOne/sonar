@@ -246,3 +246,30 @@ test("command palette: a failed search says so and closing returns focus", async
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });
+
+test("command palette: Ctrl+K focuses the search input", async () => {
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(CommandPalette(), {
+        url: "/",
+        layers: [QueryClient.layer, makeRouterLayer()],
+      });
+
+      yield* scene.run(
+        Effect.sync(() => {
+          document.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "k",
+              ctrlKey: true,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+        }),
+      );
+
+      yield* scene.expect(label("Recherche")).toBeVisible;
+      expect(document.activeElement).toBe(document.querySelector('[role="combobox"]'));
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
+  );
+});

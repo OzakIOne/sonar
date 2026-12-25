@@ -531,9 +531,6 @@ export const CommandPalette = component(() =>
         returnFocusTo = null;
       }
       wasOpen = open;
-      if (open && inputEl !== undefined) {
-        inputEl.focus();
-      }
     });
     watch(() => {
       const selected = state.value().selected;
@@ -647,7 +644,7 @@ export const CommandPalette = component(() =>
                   value: () => state.value().query,
                   ref: (el) => {
                     inputEl = el;
-                    el.focus();
+                    queueMicrotask(() => el.focus());
                   },
                   onInput: (event) => {
                     state.send.SetQuery({ query: event.currentTarget.value });

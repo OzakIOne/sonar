@@ -69,6 +69,7 @@ const styles = {
     fontSize: "xs",
     fontWeight: "medium",
     cursor: "pointer",
+    _pressed: { backgroundColor: "accentSoft", color: "fg" },
   }),
   autocomplete: css.class({
     display: "flex",

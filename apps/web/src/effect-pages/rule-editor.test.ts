@@ -6,6 +6,7 @@ import { h } from "sigil/dom";
 import { QueryClient } from "sigil/query";
 import { Scene, role, text } from "sigil/test";
 import { afterEach, expect, test, vi } from "vitest";
+import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { focusPlaylist } from "../lib/inspector.ts";
 import { toastsLayer } from "../lib/toast.ts";
@@ -409,5 +410,26 @@ test("typing in the rule keeps the same focused field", () =>
       expect(scene.root.querySelector("#rule-editor-rule")).toBe(fieldBefore);
       yield* scene.expect(role("textbox", { name: "Règle" })).toBeFocused;
       yield* scene.expect(role("textbox", { name: "Règle" })).toHaveValue("genre:rap");
+    }),
+  ));
+
+test("the selected playlist mode carries a pressed style the other modes lack", () =>
+  run(
+    Effect.gen(function* () {
+      stubBaseApis();
+      focusPlaylist(playlist);
+
+      const scene = yield* Scene.make(RuleEditor({ playlistId: "p1" }), {
+        layers: [QueryClient.layer, toastsLayer],
+      });
+
+      yield* scene
+        .expect(role("button", { name: "Automatique" }))
+        .toHaveAttribute("aria-pressed", "true");
+      const pressedClasses = css
+        .class({ _pressed: { backgroundColor: "accentSoft", color: "fg" } })
+        .split(" ");
+      const selected = scene.root.querySelector('.segmented-option[aria-pressed="true"]');
+      expect([...(selected?.classList ?? [])]).toEqual(expect.arrayContaining(pressedClasses));
     }),
   ));

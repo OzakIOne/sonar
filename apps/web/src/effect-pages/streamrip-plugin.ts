@@ -2,12 +2,12 @@ import { Effect, FiberSet } from "effect";
 import { AsyncResult, Reactivity } from "effect/reactivity";
 import { h } from "sigil/dom";
 import { useMachine } from "sigil/machine";
-import { component, For, Show } from "sigil/render";
+import { component, Show } from "sigil/render";
 import { computed, untrack, watch } from "sigil/signal";
-import { css } from "../design.ts";
-import { LoadError, SkeletonRows, ui } from "./page-kit.ts";
-import { sonarKeys } from "./queries.ts";
+import { t } from "../lib/locale.ts";
+import { LoadError, ui } from "./page-kit.ts";
 import { clampInteger, failureDetail } from "./plugin-action.ts";
+import { sonarKeys } from "./queries.ts";
 import {
   ConfigQuery,
   DatabaseQuery,
@@ -26,7 +26,6 @@ import {
   downloadFormMachine,
   downloadTask,
   loginTask,
-  outcomeStatusLabel,
   parseCodecChoice,
   parseQualityChoice,
   parseSourceChoice,
@@ -35,148 +34,15 @@ import {
   sourceLabel,
   sourcesMachine,
 } from "./streamrip-forms.ts";
-import { t } from "../lib/locale.ts";
-
-const styles = {
-  grid: css.class({
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
-    gap: "4",
-    alignItems: "start",
-  }),
-  card: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "3",
-  }),
-  form: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "3",
-  }),
-  field: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "1.5",
-  }),
-  stackFields: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "3",
-  }),
-  checks: css.class({
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
-    gap: "2",
-  }),
-  toggle: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "1",
-  }),
-  check: css.class({
-    display: "flex",
-    alignItems: "center",
-    gap: "2",
-    fontSize: "sm",
-    cursor: "pointer",
-  }),
-  hint: css.class({
-    margin: "0",
-    color: "fgMuted",
-    fontSize: "xs",
-  }),
-  actions: css.class({
-    display: "flex",
-    alignItems: "center",
-    gap: "2",
-    flexWrap: "wrap",
-  }),
-  results: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "2",
-    paddingTop: "3",
-    borderTopWidth: "1px",
-    borderTopStyle: "solid",
-    borderTopColor: "borderSubtle",
-  }),
-  result: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "1",
-    paddingBlock: "2",
-    borderBottomWidth: "1px",
-    borderBottomStyle: "solid",
-    borderBottomColor: "borderSubtle",
-  }),
-  resultUrl: css.class({
-    margin: "0",
-    color: "fgMuted",
-    fontSize: "xs",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  }),
-  files: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.5",
-    fontSize: "2xs",
-    color: "fgMuted",
-  }),
-  sourceList: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "2",
-  }),
-  sourceRow: css.class({
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: "3",
-    paddingBlock: "1.5",
-    borderBottomWidth: "1px",
-    borderBottomStyle: "solid",
-    borderBottomColor: "borderSubtle",
-  }),
-  statusOn: css.class({
-    color: "success",
-  }),
-  dbSection: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "1.5",
-  }),
-  dbHeading: css.class({
-    margin: "0",
-    fontSize: "xs",
-    fontWeight: "semibold",
-    color: "fgMuted",
-  }),
-  dbList: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "1",
-    maxHeight: "140px",
-    overflowY: "auto",
-    margin: "0",
-    padding: "0",
-    listStyle: "none",
-    fontSize: "2xs",
-    fontFamily: "mono",
-    color: "fgMuted",
-  }),
-  dbRow: css.class({
-    overflowWrap: "anywhere",
-  }),
-  divider: css.class({
-    paddingTop: "3",
-    borderTopWidth: "1px",
-    borderTopStyle: "solid",
-    borderTopColor: "borderSubtle",
-  }),
-};
+import {
+  renderDatabase,
+  renderDownloadResults,
+  renderSourcesResult,
+  selectField,
+  textField,
+  toggleField,
+} from "./streamrip-sections.ts";
+import { streamripStyles as styles } from "./streamrip-styles.ts";
 
 export const StreamripPanel = component(() =>
   Effect.gen(function* () {
@@ -314,83 +180,23 @@ export const StreamripPanel = component(() =>
       login.run(input);
     };
 
-    const textField = (options: {
-      readonly id: string;
-      readonly label: string;
-      readonly value: () => string;
-      readonly onChange: (value: string) => void;
-      readonly type?: "text" | "password";
-      readonly placeholder?: string;
-      readonly invalid?: () => boolean;
-    }) =>
-      h.div(
-        { class: styles.field },
-        h.label({ for: options.id, class: ui.label }, options.label),
-        h.input({
-          id: options.id,
-          type: options.type ?? "text",
-          class: `input ${ui.input}`,
-          autocomplete: "off",
-          "aria-invalid":
-            options.invalid === undefined
-              ? undefined
-              : () => (options.invalid?.() === true ? "true" : "false"),
-          ...(options.placeholder === undefined ? {} : { placeholder: options.placeholder }),
-          value: options.value,
-          onInput: (event) => options.onChange(event.currentTarget.value),
-        }),
-      );
-
-    const selectField = (options: {
-      readonly id: string;
-      readonly label: string;
-      readonly value: () => string;
-      readonly choices: ReadonlyArray<{ readonly value: string; readonly label: string }>;
-      readonly onChange: (value: string) => void;
-    }) =>
-      h.div(
-        { class: styles.field },
-        h.label({ for: options.id, class: ui.label }, options.label),
-        h.select(
-          {
-            id: options.id,
-            class: `select ${ui.select}`,
-            value: options.value,
-            onChange: (event) => options.onChange(event.currentTarget.value),
-          },
-          ...options.choices.map((choice) => h.option({ value: choice.value }, choice.label)),
-        ),
-      );
-
-    const toggleField = (options: {
-      readonly checked: () => boolean;
-      readonly onChange: (checked: boolean) => void;
-      readonly label: string;
-    }) =>
-      h.label(
-        { class: styles.check },
-        h.input({
-          type: "checkbox",
-          checked: options.checked,
-          onChange: (event) => options.onChange(event.currentTarget.checked),
-        }),
-        h.span(options.label),
-      );
-
     const downloadFormView = () =>
       h.div(
         { class: styles.form },
-        h.label({ for: "streamrip-urls", class: ui.label }, t("streamrip.download.urls")),
-        h.textarea({
-          id: "streamrip-urls",
-          class: `textarea ${ui.textarea}`,
-          rows: 4,
-          placeholder: t("streamrip.download.urlsPlaceholder"),
-          value: () => downloadForm.value().urls,
-          onInput: (event) => downloadForm.send.UpdatedUrls({ value: event.currentTarget.value }),
-        }),
         h.div(
-          { class: styles.stackFields },
+          { class: styles.field },
+          h.label({ for: "streamrip-urls", class: styles.label }, t("streamrip.download.urls")),
+          h.textarea({
+            id: "streamrip-urls",
+            class: `textarea ${ui.textarea} ${styles.textarea}`,
+            rows: 3,
+            placeholder: t("streamrip.download.urlsPlaceholder"),
+            value: () => downloadForm.value().urls,
+            onInput: (event) => downloadForm.send.UpdatedUrls({ value: event.currentTarget.value }),
+          }),
+        ),
+        h.div(
+          { class: styles.fourCol },
           selectField({
             id: "streamrip-download-quality",
             label: t("streamrip.download.quality"),
@@ -435,49 +241,6 @@ export const StreamripPanel = component(() =>
         ),
       );
 
-    const downloadResultsView = () => {
-      const outcomes = downloadOutcomes();
-      if (outcomes.length === 0) return null;
-      return h.div(
-        { class: styles.results },
-        h.h3({ class: ui.sectionTitle }, t("streamrip.download.resultTitle")),
-        For({
-          each: downloadOutcomes,
-          key: (outcome) =>
-            `${outcome.url}:${outcome.status}:${outcome.id ?? ""}:${String(outcome.files.length)}`,
-          children: (outcome) => {
-            const status = outcome.status;
-            return h.div(
-              { class: styles.result },
-              h.div(
-                { class: ui.rowBetween },
-                h.span({ class: ui.badge }, outcomeStatusLabel(status)),
-                outcome.source === undefined
-                  ? null
-                  : h.span(
-                      { class: `muted ${ui.muted}` },
-                      [sourceLabel(outcome.source), outcome.mediaType, outcome.id]
-                        .filter((part): part is string => part !== undefined)
-                        .join(" · "),
-                    ),
-              ),
-              h.p({ class: styles.resultUrl, title: outcome.url }, outcome.url),
-              outcome.files.length === 0
-                ? null
-                : h.div(
-                    { class: styles.files },
-                    h.span(t("streamrip.download.files")),
-                    ...outcome.files.map((file) => h.code({ class: "mono" }, file)),
-                  ),
-              outcome.error === null
-                ? null
-                : h.p({ class: `error ${ui.error}`, role: "alert" }, outcome.error),
-            );
-          },
-        }),
-      );
-    };
-
     const configFormView = () => {
       const value = configForm.value;
       return h.div(
@@ -485,13 +248,13 @@ export const StreamripPanel = component(() =>
         h.div(
           { class: styles.field },
           h.label(
-            { for: "streamrip-downloads-folder", class: ui.label },
+            { for: "streamrip-downloads-folder", class: styles.label },
             t("streamrip.config.folder"),
           ),
           h.input({
             id: "streamrip-downloads-folder",
             type: "text",
-            class: `input ${ui.input}`,
+            class: `input ${ui.input} ${styles.monoControl}`,
             autocomplete: "off",
             "aria-invalid": () => (folderValid() ? "false" : "true"),
             value: () => value().downloadsFolder,
@@ -507,7 +270,7 @@ export const StreamripPanel = component(() =>
           }),
         ),
         h.div(
-          { class: styles.stackFields },
+          { class: styles.twoCol },
           selectField({
             id: "streamrip-default-quality",
             label: t("streamrip.config.quality"),
@@ -524,35 +287,38 @@ export const StreamripPanel = component(() =>
           }),
         ),
         h.div(
-          { class: styles.checks },
-          toggleField({
-            checked: () => value().conversionEnabled,
-            onChange: (checked) => configForm.send.UpdatedConversionEnabled({ value: checked }),
-            label: t("streamrip.config.conversion"),
-          }),
-          toggleField({
-            checked: () => value().artworkEmbed,
-            onChange: (checked) => configForm.send.UpdatedArtworkEmbed({ value: checked }),
-            label: t("streamrip.config.artwork"),
-          }),
-          toggleField({
-            checked: () => value().artworkSave,
-            onChange: (checked) => configForm.send.UpdatedArtworkSave({ value: checked }),
-            label: t("streamrip.config.saveArtwork"),
-          }),
-          toggleField({
-            checked: () => value().concurrency,
-            onChange: (checked) => configForm.send.UpdatedConcurrency({ value: checked }),
-            label: t("streamrip.config.concurrency"),
-          }),
-          toggleField({
-            checked: () => value().lowerQualityIfNotAvailable,
-            onChange: (checked) => configForm.send.UpdatedLowerQuality({ value: checked }),
-            label: t("streamrip.config.lowerQuality"),
-          }),
+          { class: styles.sectionGroup },
+          h.div(
+            { class: styles.checksTwoCol },
+            toggleField({
+              checked: () => value().conversionEnabled,
+              onChange: (checked) => configForm.send.UpdatedConversionEnabled({ value: checked }),
+              label: t("streamrip.config.conversion"),
+            }),
+            toggleField({
+              checked: () => value().artworkEmbed,
+              onChange: (checked) => configForm.send.UpdatedArtworkEmbed({ value: checked }),
+              label: t("streamrip.config.artwork"),
+            }),
+            toggleField({
+              checked: () => value().artworkSave,
+              onChange: (checked) => configForm.send.UpdatedArtworkSave({ value: checked }),
+              label: t("streamrip.config.saveArtwork"),
+            }),
+            toggleField({
+              checked: () => value().concurrency,
+              onChange: (checked) => configForm.send.UpdatedConcurrency({ value: checked }),
+              label: t("streamrip.config.concurrency"),
+            }),
+            toggleField({
+              checked: () => value().lowerQualityIfNotAvailable,
+              onChange: (checked) => configForm.send.UpdatedLowerQuality({ value: checked }),
+              label: t("streamrip.config.lowerQuality"),
+            }),
+          ),
         ),
         h.div(
-          { class: styles.stackFields },
+          { class: styles.twoCol },
           selectField({
             id: "streamrip-lastfm-source",
             label: t("streamrip.config.lastfmSource"),
@@ -569,11 +335,11 @@ export const StreamripPanel = component(() =>
           }),
         ),
         h.div(
-          { class: styles.stackFields },
+          { class: styles.twoCol },
           h.div(
             { class: styles.field },
             h.label(
-              { for: "streamrip-max-connections", class: ui.label },
+              { for: "streamrip-max-connections", class: styles.label },
               t("streamrip.config.maxConnections"),
             ),
             h.input({
@@ -581,7 +347,7 @@ export const StreamripPanel = component(() =>
               type: "number",
               min: "1",
               max: "64",
-              class: `input ${ui.input}`,
+              class: `input ${ui.input} ${styles.control}`,
               value: () => String(value().maxConnections),
               onInput: (event) =>
                 configForm.send.UpdatedMaxConnections({
@@ -597,7 +363,7 @@ export const StreamripPanel = component(() =>
           h.div(
             { class: styles.field },
             h.label(
-              { for: "streamrip-requests-per-minute", class: ui.label },
+              { for: "streamrip-requests-per-minute", class: styles.label },
               t("streamrip.config.requestsPerMinute"),
             ),
             h.input({
@@ -605,7 +371,7 @@ export const StreamripPanel = component(() =>
               type: "number",
               min: "1",
               max: "600",
-              class: `input ${ui.input}`,
+              class: `input ${ui.input} ${styles.control}`,
               value: () => String(value().requestsPerMinute),
               onInput: (event) =>
                 configForm.send.UpdatedRequestsPerMinute({
@@ -620,10 +386,10 @@ export const StreamripPanel = component(() =>
           ),
         ),
         h.div(
-          { class: styles.field },
-          h.span({ class: ui.label }, t("streamrip.config.filters")),
+          { class: styles.sectionGroup },
+          h.span({ class: styles.label }, t("streamrip.config.filters")),
           h.div(
-            { class: styles.checks },
+            { class: styles.checksThreeCol },
             toggleField({
               checked: () => value().filtersExtras,
               onChange: (checked) => configForm.send.UpdatedFiltersExtras({ value: checked }),
@@ -695,6 +461,7 @@ export const StreamripPanel = component(() =>
             label: t("streamrip.login.qobuz.appId"),
             value: () => credentialsForm.value().qobuzAppId,
             onChange: (next) => credentialsForm.send.UpdatedQobuzAppId({ value: next }),
+            mono: true,
           }),
           toggleField({
             checked: () => credentialsForm.value().qobuzUseAuthToken,
@@ -708,7 +475,7 @@ export const StreamripPanel = component(() =>
         return h.div(
           { class: styles.form },
           h.div(
-            { class: styles.stackFields },
+            { class: styles.twoCol },
             textField({
               id: "streamrip-tidal-user-id",
               label: t("streamrip.login.tidal.userId"),
@@ -768,200 +535,141 @@ export const StreamripPanel = component(() =>
       );
     };
 
-    const sourcesResultView = () => {
-      const current = sourcesState();
-      if (current.loading) return SkeletonRows(2);
-      if (current.result === null) return null;
-      return h.div(
-        { class: styles.sourceList },
-        For({
-          each: () => current.result?.sources ?? [],
-          key: (status) => status.source,
-          children: (status) =>
-            h.div(
+    return h.div(
+      { class: `streamrip-panel ${styles.layout}` },
+      h.div(
+        { class: `panel ${ui.card} ${styles.card}` },
+        h.div(
+          { class: styles.cardHeadText },
+          h.h2({ class: ui.sectionTitle }, t("streamrip.download.title")),
+          h.p({ class: `muted ${ui.muted}` }, t("streamrip.download.intro")),
+        ),
+        downloadFormView(),
+        () => renderDownloadResults(downloadOutcomes),
+      ),
+      h.div(
+        { class: `panel ${ui.card} ${styles.card}` },
+        h.div(
+          { class: styles.cardHead },
+          h.div(
+            { class: styles.cardHeadText },
+            h.h2({ class: ui.sectionTitle }, t("streamrip.database.title")),
+            h.p({ class: `muted ${ui.muted}` }, t("streamrip.database.intro")),
+          ),
+          h.div(
+            { class: styles.cardHeadActions },
+            h.button(
               {
-                class: styles.sourceRow,
-                "data-source": status.source,
-                "data-status": status.loggedIn ? "connected" : "disconnected",
+                type: "button",
+                class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
+                disabled: repair.running,
+                onClick: () => repair.run({}),
               },
-              h.span(sourceLabel(status.source)),
-              h.span(
-                { class: `badge ${ui.badge}` },
-                h.span(
-                  { class: status.loggedIn ? styles.statusOn : undefined },
-                  status.loggedIn
-                    ? t("streamrip.sources.connected")
-                    : t("streamrip.sources.disconnected"),
-                ),
-              ),
+              () =>
+                repair.running()
+                  ? t("streamrip.database.repairing")
+                  : t("streamrip.database.repair"),
             ),
-        }),
-      );
-    };
-
-    const databaseView = () =>
-      AsyncResult.match(databaseResult(), {
-        onInitial: () => SkeletonRows(2),
-        onFailure: () =>
-          LoadError({ message: t("streamrip.database.loadFailed"), onRetry: refresh }),
-        onSuccess: ({ value }) => {
-          const sections = [
-            {
-              key: "downloads",
-              title: t("streamrip.database.downloads"),
-              items: value.downloads.map(
-                (item) => `${sourceLabel(item.source)} · ${item.mediaType} · ${item.id}`,
-              ),
-            },
-            {
-              key: "failed",
-              title: t("streamrip.database.failed"),
-              items: value.failed.map(
-                (item) => `${sourceLabel(item.source)} · ${item.mediaType} · ${item.id}`,
-              ),
-            },
-            {
-              key: "quarantined",
-              title: t("streamrip.database.quarantined"),
-              items: [...value.quarantined],
-            },
-          ];
-          return h.div(
-            { class: styles.form },
-            ...sections.map((section) =>
-              h.div(
-                { class: styles.dbSection },
-                h.h3({ class: styles.dbHeading }, `${section.title} (${section.items.length})`),
-                section.items.length === 0
-                  ? h.p(
-                      { class: `muted ${ui.muted} ${styles.hint}` },
-                      t("streamrip.database.empty"),
-                    )
-                  : h.ul(
-                      { class: styles.dbList },
-                      ...section.items.map((item) => h.li({ class: styles.dbRow }, item)),
-                    ),
-              ),
+            h.button(
+              {
+                type: "button",
+                class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
+                onClick: refresh,
+              },
+              t("streamrip.database.refresh"),
             ),
+          ),
+        ),
+        () => renderDatabase({ result: databaseResult(), onRetry: refresh }),
+      ),
+      h.div(
+        { class: styles.bottomGrid },
+        h.div(
+          { class: `panel ${ui.card} ${styles.card}` },
+          h.div(
+            { class: styles.cardHeadText },
+            h.h2({ class: ui.sectionTitle }, t("streamrip.config.title")),
+            h.p({ class: `muted ${ui.muted}` }, t("streamrip.config.intro")),
+          ),
+          Show({
+            when: configFailed,
+            children: () =>
+              LoadError({ message: t("streamrip.config.loadFailed"), onRetry: refresh }),
+          }),
+          configFormView(),
+        ),
+        h.div(
+          { class: `panel ${ui.card} ${styles.card}` },
+          h.div(
+            { class: styles.cardHead },
+            h.div(
+              { class: styles.cardHeadText },
+              h.h2({ class: ui.sectionTitle }, t("streamrip.sources.title")),
+              h.p({ class: `muted ${ui.muted}` }, t("streamrip.sources.intro")),
+            ),
+            h.button(
+              {
+                type: "button",
+                class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
+                disabled: () => sourcesState().loading,
+                onClick: checkSources,
+              },
+              () =>
+                sourcesState().loading
+                  ? t("streamrip.sources.checking")
+                  : t("streamrip.sources.check"),
+            ),
+          ),
+          Show({
+            when: () => sourcesState().error.length > 0,
+            children: () =>
+              h.p(
+                { class: `error ${ui.error}`, role: "alert" },
+                t("streamrip.sources.failed", { detail: sourcesState().error }),
+              ),
+          }),
+          () => renderSourcesResult(sourcesState()),
+          h.div(
+            { class: `${styles.divider} ${styles.form}` },
+            h.div(
+              { class: styles.cardHeadText },
+              h.h3({ class: ui.sectionTitle }, t("streamrip.login.title")),
+              h.p({ class: `muted ${ui.muted}` }, t("streamrip.login.intro")),
+            ),
+            selectField({
+              id: "streamrip-login-source",
+              label: t("streamrip.login.source"),
+              value: () => credentialsForm.value().source,
+              choices: SOURCE_NAMES.map((source) => ({
+                value: source,
+                label: sourceLabel(source),
+              })),
+              onChange: (next) => {
+                const parsed = parseSourceChoice(next);
+                if (parsed !== null) credentialsForm.send.UpdatedSource({ value: parsed });
+              },
+            }),
+            credentialsFieldsView,
+            Show({
+              when: () => !credentialsValid(),
+              children: () =>
+                h.p({ class: `error ${ui.error}`, role: "alert" }, t("streamrip.login.incomplete")),
+            }),
             h.div(
               { class: styles.actions },
               h.button(
                 {
                   type: "button",
-                  class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
-                  disabled: repair.running,
-                  onClick: () => repair.run({}),
+                  class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
+                  disabled: () => login.running() || !credentialsValid(),
+                  onClick: submitLogin,
                 },
-                repair.running()
-                  ? t("streamrip.database.repairing")
-                  : t("streamrip.database.repair"),
+                () =>
+                  login.running() ? t("streamrip.login.running") : t("streamrip.login.submit"),
               ),
             ),
-          );
-        },
-      });
-
-    return h.div(
-      { class: `streamrip-panel ${styles.grid}` },
-      h.div(
-        { class: `panel ${ui.card} ${styles.card}` },
-        h.h2({ class: ui.sectionTitle }, t("streamrip.download.title")),
-        h.p({ class: `muted ${ui.muted}` }, t("streamrip.download.intro")),
-        downloadFormView(),
-        downloadResultsView,
-      ),
-      h.div(
-        { class: `panel ${ui.card} ${styles.card}` },
-        h.h2({ class: ui.sectionTitle }, t("streamrip.config.title")),
-        h.p({ class: `muted ${ui.muted}` }, t("streamrip.config.intro")),
-        Show({
-          when: configFailed,
-          children: () =>
-            LoadError({ message: t("streamrip.config.loadFailed"), onRetry: refresh }),
-        }),
-        configFormView(),
-      ),
-      h.div(
-        { class: `panel ${ui.card} ${styles.card}` },
-        h.h2({ class: ui.sectionTitle }, t("streamrip.sources.title")),
-        h.p({ class: `muted ${ui.muted}` }, t("streamrip.sources.intro")),
-        h.div(
-          { class: styles.actions },
-          h.button(
-            {
-              type: "button",
-              class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
-              disabled: () => sourcesState().loading,
-              onClick: checkSources,
-            },
-            () =>
-              sourcesState().loading
-                ? t("streamrip.sources.checking")
-                : t("streamrip.sources.check"),
           ),
         ),
-        Show({
-          when: () => sourcesState().error.length > 0,
-          children: () =>
-            h.p(
-              { class: `error ${ui.error}`, role: "alert" },
-              t("streamrip.sources.failed", { detail: sourcesState().error }),
-            ),
-        }),
-        sourcesResultView,
-        h.div(
-          { class: `${styles.divider} ${styles.form}` },
-          h.h3({ class: ui.sectionTitle }, t("streamrip.login.title")),
-          h.p({ class: `muted ${ui.muted}` }, t("streamrip.login.intro")),
-          selectField({
-            id: "streamrip-login-source",
-            label: t("streamrip.login.source"),
-            value: () => credentialsForm.value().source,
-            choices: SOURCE_NAMES.map((source) => ({
-              value: source,
-              label: sourceLabel(source),
-            })),
-            onChange: (next) => {
-              const parsed = parseSourceChoice(next);
-              if (parsed !== null) credentialsForm.send.UpdatedSource({ value: parsed });
-            },
-          }),
-          credentialsFieldsView,
-          Show({
-            when: () => !credentialsValid(),
-            children: () =>
-              h.p({ class: `error ${ui.error}`, role: "alert" }, t("streamrip.login.incomplete")),
-          }),
-          h.div(
-            { class: styles.actions },
-            h.button(
-              {
-                type: "button",
-                class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
-                disabled: () => login.running() || !credentialsValid(),
-                onClick: submitLogin,
-              },
-              () => (login.running() ? t("streamrip.login.running") : t("streamrip.login.submit")),
-            ),
-          ),
-        ),
-      ),
-      h.div(
-        { class: `panel ${ui.card} ${styles.card}` },
-        h.div(
-          { class: ui.rowBetween },
-          h.h2({ class: ui.sectionTitle }, t("streamrip.database.title")),
-          h.button(
-            {
-              type: "button",
-              class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
-              onClick: refresh,
-            },
-            t("streamrip.database.refresh"),
-          ),
-        ),
-        h.p({ class: `muted ${ui.muted}` }, t("streamrip.database.intro")),
-        databaseView,
       ),
     );
   }),

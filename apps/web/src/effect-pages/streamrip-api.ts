@@ -75,7 +75,7 @@ const DownloadKeySchema = Schema.Struct({
   id: Schema.String,
 });
 
-const DatabaseResponse = Schema.Struct({
+export const DatabaseResponse = Schema.Struct({
   downloads: Schema.Array(DownloadKeySchema),
   failed: Schema.Array(DownloadKeySchema),
   quarantined: Schema.Array(Schema.String),

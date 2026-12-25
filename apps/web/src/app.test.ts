@@ -32,7 +32,11 @@ describe("App shell (sigil)", () => {
       Effect.scoped(
         Effect.gen(function* () {
           const scene = yield* makeScene("/missing");
-          expect(document.title).toBe("Page introuvable. · sonar");
+          expect(document.title).toBe("Page introuvable · sonar");
+          yield* scene.expect(role("heading", { name: "Page introuvable" })).toBeVisible;
+          yield* scene
+            .expect(role("link", { name: "Retour à l'accueil" }))
+            .toHaveAttribute("href", "/");
           yield* scene.expect(role("navigation", { name: "Navigation principale" })).toBeVisible;
           yield* scene.expect(role("link", { name: "File d'attente" })).toBeVisible;
         }),

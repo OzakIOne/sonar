@@ -1,13 +1,19 @@
 import { Schema } from "effect";
-import { h } from "sigil/dom";
+import type { View } from "sigil/render";
 import { Route } from "sigil/router";
+import { EmptyState, LinkButton } from "./effect-pages/page-kit.ts";
 import { t } from "./lib/locale.ts";
 
 const OptionalString = Schema.optional(Schema.String);
 
 export const rootRoute = Route.root({
   meta: () => ({ title: `${t("nav.home")} · sonar` }),
-  notFoundComponent: () => h.p(t("nav.notFound")),
+  notFoundComponent: (): View =>
+    EmptyState({
+      title: t("nav.notFound"),
+      text: t("nav.notFoundHint"),
+      action: LinkButton({ href: homeRoute.href(), label: t("nav.backHome") }),
+    }),
 });
 
 export const homeRoute = Route.make(rootRoute, {

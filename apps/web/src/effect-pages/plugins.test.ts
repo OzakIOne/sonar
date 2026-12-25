@@ -189,3 +189,104 @@ test("plugin detail: picks action, edits JSON input, runs action and renders res
     ).pipe(Effect.provide(TestClock.layer())),
   );
 });
+
+test("plugin detail: scrobblers plugin renders scrobbler services panel without empty action form", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        vi.spyOn(api.plugins, "list").mockResolvedValue({
+          items: [
+            {
+              id: "scrobblers",
+              name: "Autres services de scrobble",
+              version: "1.0.0",
+              description: "Libre.fm, Maloja, Koito",
+              enabled: true,
+              actions: [],
+            },
+          ],
+          total: 1,
+          limit: 20,
+          offset: 0,
+        });
+        vi.spyOn(api.scrobbles, "services").mockResolvedValue({
+          items: [
+            {
+              pluginId: "scrobblers",
+              scrobblerId: "librefm",
+              name: "Libre.fm",
+              description: "libre.fm",
+              fields: ["username", "password"],
+              selfHosted: false,
+              available: true,
+              connected: false,
+              address: null,
+              username: null,
+              pendingScrobbles: 0,
+              lastError: null,
+            },
+          ],
+        });
+
+        const scene = yield* Scene.make(PluginDetailPage({ pluginId: "scrobblers" }), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+
+        yield* scene.expect(text("Autres services de scrobble")).toBeVisible;
+        yield* scene.expect(text("Libre.fm")).toBeVisible;
+        yield* scene.expect(role("button", { name: "Connecter Libre.fm" })).toBeVisible;
+        yield* scene.expect(text("Lancer une action")).toBeAbsent;
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+});
+
+test("plugin detail: actionless plugin hides empty action form and points theme plugins to settings", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        vi.spyOn(api.plugins, "list").mockResolvedValue({
+          items: [
+            ...samplePlugins,
+            {
+              id: "midnight-synth",
+              name: "Midnight Synth",
+              version: "1.0.0",
+              description: "Thème",
+              enabled: true,
+              actions: [],
+              themes: [
+                {
+                  id: "synth-dark",
+                  name: "Midnight Synth",
+                  colorScheme: "dark",
+                  tokens: { "--accent": "#ff6be6" },
+                },
+              ],
+            },
+          ],
+          total: 4,
+          limit: 20,
+          offset: 0,
+        });
+
+        const emptyScene = yield* Scene.make(PluginDetailPage({ pluginId: "empty-actions" }), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        yield* emptyScene.expect(text("Cette extension n'expose aucune action manuelle."))
+          .toBeVisible;
+        yield* emptyScene.expect(text("Lancer une action")).toBeAbsent;
+
+        const themeScene = yield* Scene.make(PluginDetailPage({ pluginId: "midnight-synth" }), {
+          layers: [QueryClient.layer, toastsLayer],
+        });
+        yield* themeScene.expect(text("Cette extension se configure dans les réglages."))
+          .toBeVisible;
+        yield* themeScene
+          .expect(role("link", { name: "Ouvrir les réglages" }))
+          .toHaveAttribute("href", "/settings");
+        yield* themeScene.expect(text("Lancer une action")).toBeAbsent;
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+});

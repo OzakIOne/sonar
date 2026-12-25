@@ -41,7 +41,7 @@ curl -fsS http://127.0.0.1:8080/health
 curl -fsS http://127.0.0.1:8080/version
 ```
 
-`/health` répond 503 si la base ou ffmpeg est indisponible. Premier démarrage : `GET /auth/status` → `setupRequired`, puis `POST /auth/setup`.
+`/health` répond 503 si la base ou ffmpeg est indisponible. Premier démarrage : `GET /api/v1/auth/status` → `setupRequired`, puis `POST /api/v1/auth/setup`.
 
 Le serveur tourne sans privilèges ni capacités, sur un système de fichiers en lecture seule ([ADR-0039](adr/0039-images-docker-figees-et-durcies.md)) : seuls `/data` et `/tmp` sont inscriptibles. Par défaut, le processus utilise l'uid 1000 (`node`). Sous Linux, si `./data` appartient à un autre utilisateur, lancez le conteneur avec l'uid du propriétaire : `docker run --user "$(id -u):$(id -g)" …`, ou `user: "1001:1001"` dans `compose.yaml`. OrbStack sur Mac fait cette correspondance tout seul.
 

@@ -13,8 +13,9 @@ const DIRECT_GUARDS = [
   "requireOwnerMutation",
   "withOwnerMutationPolicy",
   "requireFederationGrant",
-  "handleSubsonic",
 ] as const;
+
+const SELF_AUTHENTICATING_HANDLERS = ["handleSubsonic"] as const;
 
 const PUBLIC_ROUTES: Readonly<Record<string, string>> = {
   "auth-routes.ts GET /api/v1/auth/status": "Public bootstrap check for setupRequired and login UI",
@@ -28,7 +29,16 @@ const PUBLIC_ROUTES: Readonly<Record<string, string>> = {
   "system-routes.ts GET /prototypes/*": "Dev-only prototypes (404 unless SONAR_PROTOTYPES=1)",
 };
 
-const directGuardPattern = new RegExp(`\\b(?:${DIRECT_GUARDS.join("|")})\\b`, "u");
+const guardCallPattern = (names: ReadonlyArray<string>): RegExp =>
+  new RegExp(`\\b(?:${names.join("|")})\\s*(?:<[^>]*>)?\\(`, "u");
+
+const directGuardPattern = guardCallPattern(DIRECT_GUARDS);
+
+const guardReferencePattern = (names: ReadonlyArray<string>): RegExp =>
+  new RegExp(`\\b(?:${names.join("|")})\\b`, "u");
+
+const withoutComments = (source: string): string =>
+  source.replaceAll(/\/\*[\s\S]*?\*\//gu, "").replaceAll(/(^|\s)\/\/.*$/gmu, "$1");
 
 const localGuardHelpers = (source: string): ReadonlyArray<string> => {
   const decls = [...source.matchAll(/^(?:export )?const ([a-zA-Z0-9_]+)\s*=/gmu)];
@@ -58,9 +68,9 @@ describe("HTTP route policy coverage", () => {
     let totalRoutes = 0;
 
     for (const file of files) {
-      const source = readFileSync(join(httpDir, file), "utf8");
+      const source = withoutComments(readFileSync(join(httpDir, file), "utf8"));
       const helpers = localGuardHelpers(source);
-      const guardPattern = new RegExp(`\\b(?:${[...DIRECT_GUARDS, ...helpers].join("|")})\\b`, "u");
+      const helperReference = guardReferencePattern([...SELF_AUTHENTICATING_HANDLERS, ...helpers]);
       const routes = [
         ...source.matchAll(
           /HttpRouter\.add\(\s*(?:"([A-Z]+)"|([a-zA-Z0-9_.]+))\s*,\s*(?:"([^"]+)"|([a-zA-Z0-9_.]+))/gu,
@@ -74,7 +84,7 @@ describe("HTTP route policy coverage", () => {
         const end = i + 1 < routes.length ? (routes[i + 1]?.index ?? source.length) : source.length;
         const body = source.slice(start, end);
         const key = `${file} ${match[1] ?? match[2] ?? "?"} ${match[3] ?? match[4] ?? "?"}`;
-        if (guardPattern.test(body)) continue;
+        if (directGuardPattern.test(body) || helperReference.test(body)) continue;
         if (Object.hasOwn(PUBLIC_ROUTES, key)) {
           seenPublic.add(key);
           continue;

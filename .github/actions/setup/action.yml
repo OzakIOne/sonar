@@ -13,11 +13,21 @@ runs:
         node-version: 24
         cache: pnpm
     - if: inputs.ffmpeg == 'true'
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/apt-archives
+        key: ffmpeg-debs-${{ runner.os }}-${{ env.ImageOS }}-${{ env.ImageVersion }}
+    - if: inputs.ffmpeg == 'true'
       shell: bash
       run: |
+        archives="$RUNNER_TEMP/apt-archives"
+        mkdir -p "$archives/partial"
         sudo rm -f /var/lib/man-db/auto-update
-        echo force-unsafe-io | sudo tee /etc/dpkg/dpkg.cfg.d/force-unsafe-io > /dev/null
-        install_ffmpeg() { sudo apt-get install -y --no-install-recommends -o DPkg::Options::=--force-unsafe-io ffmpeg; }
+        install_ffmpeg() {
+          sudo apt-get install -y --no-install-recommends \
+            -o Dir::Cache::Archives="$archives" -o DPkg::Options::=--force-unsafe-io ffmpeg
+        }
         install_ffmpeg || { sudo apt-get update -o Acquire::Languages=none && install_ffmpeg; }
+        sudo chmod -R a+rX "$archives"
     - shell: bash
       run: pnpm install --frozen-lockfile

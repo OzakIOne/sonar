@@ -115,7 +115,13 @@ export const searchLibrary = Effect.fn("Library.search")(function* (input: {
   const compiled = yield* compileTrackFilter({
     query: split.queryExpr,
     userId: input.userId,
-  }).pipe(Effect.option);
+  }).pipe(
+    Effect.map(Option.some),
+    Effect.catchIf(
+      (error) => error.code === "invalid_query",
+      () => Effect.succeed(Option.none()),
+    ),
+  );
 
   if (Option.isNone(compiled)) {
     return {

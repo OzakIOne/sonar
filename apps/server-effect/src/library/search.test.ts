@@ -155,6 +155,11 @@ describe("library search", () => {
     const negated = await search("q=-tag%3Afrench-touch");
     expect(namesOf(negated["tracks"], "title")).toEqual(["Cuff It"]);
 
+    const orWithText = await search(
+      `q=${encodeURIComponent("cuff tag:french-touch OR -tag:french-touch")}`,
+    );
+    expect(namesOf(orWithText["tracks"], "title")).toEqual(["Cuff It"]);
+
     const malformed = await search("q=bpm%3Anotanumber");
     expect(namesOf(malformed["tracks"], "title")).toEqual([]);
     expect(malformed["topResult"]).toBeNull();

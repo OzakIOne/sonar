@@ -87,6 +87,43 @@ const normalizeFilterToken = (token: string): string | null => {
 const isStructuralToken = (token: string): boolean =>
   token === "(" || token === ")" || BOOLEAN_OPERATORS.has(token.toUpperCase());
 
+const BINARY_OPERATORS = new Set(["AND", "OR"]);
+
+const isBinary = (token: string | undefined): boolean =>
+  token !== undefined && BINARY_OPERATORS.has(token.toUpperCase());
+
+const isNot = (token: string | undefined): boolean =>
+  token !== undefined && token.toUpperCase() === "NOT";
+
+const isDangling = (tokens: ReadonlyArray<string>, index: number): boolean => {
+  const token = tokens[index];
+  const previous = tokens[index - 1];
+  const next = tokens[index + 1];
+  if (isBinary(token)) {
+    return (
+      previous === undefined ||
+      previous === "(" ||
+      isBinary(previous) ||
+      isNot(previous) ||
+      next === undefined ||
+      next === ")" ||
+      isBinary(next)
+    );
+  }
+  if (isNot(token)) return next === undefined || next === ")" || isBinary(next);
+  return token === "(" && next === ")";
+};
+
+const pruneDanglingOperators = (tokens: ReadonlyArray<string>): ReadonlyArray<string> => {
+  const current = [...tokens];
+  for (;;) {
+    const dangling = current.findIndex((_, index) => isDangling(current, index));
+    if (dangling === -1) return current;
+    const removeCount = current[dangling] === "(" ? 2 : 1;
+    current.splice(dangling, removeCount);
+  }
+};
+
 export const splitSearchQuery = (raw: string): SplitSearchQuery => {
   const tokens = tokenizeRaw(raw);
   const filters: Array<string> = [];
@@ -109,13 +146,9 @@ export const splitSearchQuery = (raw: string): SplitSearchQuery => {
     return { text: raw.trim(), filters: [], queryExpr: "" };
   }
 
-  if (plainTokens.length === 0) {
-    return { text: "", filters, queryExpr: exprTokens.join(" ") };
-  }
-
   return {
     text: plainTokens.join(" "),
     filters,
-    queryExpr: filters.join(" "),
+    queryExpr: pruneDanglingOperators(exprTokens).join(" "),
   };
 };

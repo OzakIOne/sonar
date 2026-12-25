@@ -50,7 +50,7 @@ Erreur (HTTP 200) :
 | 40 | Identifiants refusés, ou trop d'échecs (message `Too many failed attempts`) |
 | 43 | `apiKey` avec `u`, `t` ou `p`, ou `p` avec `t` |
 | 44 | `apiKey` inconnu ou révoqué |
-| 50 | Écriture d'une playlist `auto` ou `hybrid`, lecture d'un autre compte par un membre, méthode réservée au propriétaire, compte propriétaire visé par une gestion de compte, `jukeboxControl` |
+| 50 | Écriture d'une playlist `auto`, remplacement d'une playlist non `manual` par `createPlaylist`, lecture d'un autre compte par un membre, méthode réservée au propriétaire, compte propriétaire visé par une gestion de compte, `jukeboxControl` |
 | 70 | Piste, album, artiste, playlist, genre, pochette, partage, radio, signet, compte, vidéo, avatar ou épisode inconnus |
 
 ## Authentification
@@ -110,8 +110,8 @@ Une méthode absente de ce tableau répond 0 `Unsupported method`. Un test lit c
 | `search3` | implémentée | recherche | `searchResult3 { artist[], album[], song[] }` | `query` vide ou `""` liste toute la bibliothèque |
 | `getPlaylists` | implémentée | playlists | `playlists.playlist[]` | playlists du compte ; autre `username` → 50 |
 | `getPlaylist` | implémentée | playlists | `playlist { …, entry[] }` | règles résolues |
-| `createPlaylist` | implémentée | playlists | `playlist` | `manual` ; avec `playlistId`, remplace les pistes |
-| `updatePlaylist` | implémentée | playlists | enveloppe vide | `manual` seulement ; `public` ignoré |
+| `createPlaylist` | implémentée | playlists | `playlist` | crée une playlist `manual` ; avec `playlistId`, remplace les pistes d'une playlist `manual` (`auto` et `hybrid` → 50) |
+| `updatePlaylist` | implémentée | playlists | enveloppe vide | `manual` et `hybrid` ; `auto` → 50 ; `public` ignoré |
 | `deletePlaylist` | implémentée | playlists | enveloppe vide | tout mode, compte propriétaire |
 | `stream` | implémentée | médias | audio | voir Flux |
 | `download` | implémentée | médias | fichier original | `Content-Disposition: attachment` |
@@ -179,6 +179,16 @@ Bilan : 66 implémentées, 4 vides, 17 refusées (87 méthodes).
 - **Note** (`setRating`) : 1 à 5 dans `track_ratings`, `album_ratings` ou `artist_ratings` ; 0 efface ; hors de 0..5 → 0.
 - Ces lignes appartiennent au compte : un membre ne voit jamais les étoiles ni les notes d'un autre compte. `averageRating` n'est pas servi : dans un foyer de deux comptes, la moyenne révélerait la note de l'autre.
 
+## Playlists
+
+`createPlaylist` crée une playlist `manual`. Avec `playlistId`, il remplace les pistes d'une playlist `manual` ; une playlist `auto` ou `hybrid` répond 50. `updatePlaylist` accepte `name`, `comment` (vide efface) et les modifications de pistes :
+
+- playlist `manual` : `songIndexToRemove` retire les pistes aux indices de la liste résolue, puis `songIdToAdd` ajoute les pistes sans doublon ;
+- playlist `hybrid` : `songIdToAdd` épingle chaque piste (`pin`, dans l'ordre) ; `songIndexToRemove` désépingle une piste épinglée ou exclut une piste issue de la règle (`exclusion`) ; les indices se rapportent à la liste résolue avant modification ; ajouter une piste déjà exclue est refusé (0) ;
+- playlist `auto` : 50.
+
+`deletePlaylist` supprime une playlist de tout mode. `playlist.readonly` vaut `true` pour `auto` et `false` pour `manual` et `hybrid`.
+
 ## Lecture en cours
 
 `scrobble` avec `submission=false` inscrit la piste comme lue maintenant par le compte et le client `c`, en mémoire du serveur (perdue au redémarrage). L'entrée expire après la durée de la piste plus 60 secondes, ou au prochain `submission=false` du même client. `getNowPlaying` rend les entrées non expirées **du compte appelant seulement**, même pour le propriétaire : les écoutes d'un compte sont privées ([ADR-0017](../../adr/0017-family-accounts.md)). `NowPlayingEntry` : le `Child` de la piste, plus `username`, `minutesAgo`, `playerId` (rang du client, à partir de 1) et `playerName` (`c`).
@@ -235,7 +245,7 @@ Un membre qui appelle ces méthodes reçoit 50. Viser le compte propriétaire (y
 
 `ArtistID3` : `id`, `name`, `sortName`, `albumCount`, `coverArt` (image d'artiste si présente), `musicBrainzId`, `starred`, `userRating`. `Artist` (`getStarred`, `getArtistInfo`, `searchResult2`) : `id`, `name`, `starred`, `userRating`.
 
-`playlist` : `id`, `name`, `comment`, `owner`, `public: false`, `songCount`, `duration`, `created`, `changed`, `coverArt` (si présente), `readonly` (`true` hors `manual`).
+`playlist` : `id`, `name`, `comment`, `owner`, `public: false`, `songCount`, `duration`, `created`, `changed`, `coverArt` (si présente), `readonly` (`true` pour `auto` seulement).
 
 ## Flux
 

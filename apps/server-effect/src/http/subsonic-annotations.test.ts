@@ -4,6 +4,7 @@ import { TestClock } from "effect/testing";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { databaseLayer } from "../db/database.ts";
 import { SubsonicNowPlaying } from "../subsonic/now-playing.ts";
+import { jsonRequest, readJsonObject } from "./test-helpers.ts";
 import {
   createSubsonicTestApp,
   ids,
@@ -28,12 +29,25 @@ const NowPlayingEntry = Schema.Struct({
   playerName: Schema.String,
 });
 
+const PlaylistShape = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  comment: Schema.optionalKey(Schema.String),
+  owner: Schema.String,
+  readonly: Schema.Boolean,
+  entry: Schema.optionalKey(Schema.Array(EntityShape)),
+});
+
+const PlaylistIdShape = Schema.Struct({ id: Schema.String });
+
 const ResponseBody = Schema.Struct({
   status: Schema.Literals(["ok", "failed"]),
   error: Schema.optionalKey(ErrorShape),
   song: Schema.optionalKey(EntityShape),
   album: Schema.optionalKey(EntityShape),
   artist: Schema.optionalKey(EntityShape),
+  playlist: Schema.optionalKey(PlaylistShape),
+  playlists: Schema.optionalKey(Schema.Struct({ playlist: Schema.Array(PlaylistShape) })),
   albumList2: Schema.optionalKey(Schema.Struct({ album: Schema.Array(EntityShape) })),
   starred: Schema.optionalKey(
     Schema.Struct({
@@ -103,6 +117,26 @@ const callXml = async (app: SubsonicTestApp, path: string, apiKey: string) => {
   expect(response.status).toBe(200);
   expect(response.headers.get("content-type")).toContain("application/xml");
   return response.text();
+};
+
+const decodePlaylistId = Schema.decodeUnknownSync(PlaylistIdShape);
+
+const createRestPlaylist = async (input: {
+  readonly app: SubsonicTestApp;
+  readonly session: SubsonicTestApp["owner"];
+  readonly name: string;
+  readonly mode: "auto" | "hybrid";
+  readonly rule: string;
+}): Promise<string> => {
+  const response = await input.app.handle(
+    jsonRequest("POST", "/api/v1/playlists", {
+      cookie: input.session.cookie,
+      csrf: input.session.csrf,
+      body: { name: input.name, mode: input.mode, rule: input.rule },
+    }),
+  );
+  expect(response.status).toBe(201);
+  return decodePlaylistId(await readJsonObject(response)).id;
 };
 
 describe("Subsonic annotations, now playing, play queues, and bookmarks", () => {
@@ -340,5 +374,91 @@ describe("Subsonic annotations, now playing, play queues, and bookmarks", () => 
 
     expect((await callJson(app, `deleteBookmark?id=${ids.track}`, ownerKey)).status).toBe("ok");
     expect((await callJson(app, `deleteBookmark?id=${ids.track}`, ownerKey)).error?.code).toBe(70);
+  });
+
+  test("edits hybrid playlists while auto playlists stay read-only", async () => {
+    const hybridId = await createRestPlaylist({
+      app,
+      session: app.owner,
+      name: "Hybride",
+      mode: "hybrid",
+      rule: "genre:rap-francais",
+    });
+    const autoId = await createRestPlaylist({
+      app,
+      session: app.owner,
+      name: "Auto",
+      mode: "auto",
+      rule: "genre:rap-francais",
+    });
+
+    const hybridInitial = (await callJson(app, `getPlaylist?id=${hybridId}`, ownerKey)).playlist;
+    expect(hybridInitial?.readonly).toBe(false);
+    expect(hybridInitial?.entry?.map((entry) => entry.id)).toEqual([ids.otherTrack]);
+
+    const autoInitial = (await callJson(app, `getPlaylist?id=${autoId}`, ownerKey)).playlist;
+    expect(autoInitial?.readonly).toBe(true);
+    expect(autoInitial?.entry?.map((entry) => entry.id)).toEqual([ids.otherTrack]);
+
+    const listed = await callJson(app, "getPlaylists", ownerKey);
+    expect(listed.playlists?.playlist.find((item) => item.id === hybridId)?.readonly).toBe(false);
+    expect(listed.playlists?.playlist.find((item) => item.id === autoId)?.readonly).toBe(true);
+
+    expect(
+      (
+        await callJson(
+          app,
+          `updatePlaylist?playlistId=${hybridId}&name=${encodeURIComponent("Hybride 2")}&comment=${encodeURIComponent("Pins et exclusions")}&songIdToAdd=${ids.track}`,
+          ownerKey,
+        )
+      ).status,
+    ).toBe("ok");
+    const afterAdd = (await callJson(app, `getPlaylist?id=${hybridId}`, ownerKey)).playlist;
+    expect(afterAdd?.name).toBe("Hybride 2");
+    expect(afterAdd?.comment).toBe("Pins et exclusions");
+    expect(afterAdd?.readonly).toBe(false);
+    expect(afterAdd?.entry?.map((entry) => entry.id)).toEqual([ids.track, ids.otherTrack]);
+
+    expect(
+      (await callJson(app, `updatePlaylist?playlistId=${hybridId}&songIndexToRemove=0`, ownerKey))
+        .status,
+    ).toBe("ok");
+    const afterUnpin = (await callJson(app, `getPlaylist?id=${hybridId}`, ownerKey)).playlist;
+    expect(afterUnpin?.entry?.map((entry) => entry.id)).toEqual([ids.otherTrack]);
+
+    expect(
+      (
+        await callJson(
+          app,
+          `updatePlaylist?playlistId=${hybridId}&songIdToAdd=${ids.track}`,
+          ownerKey,
+        )
+      ).status,
+    ).toBe("ok");
+    expect(
+      (await callJson(app, `updatePlaylist?playlistId=${hybridId}&songIndexToRemove=1`, ownerKey))
+        .status,
+    ).toBe("ok");
+    const afterExclude = (await callJson(app, `getPlaylist?id=${hybridId}`, ownerKey)).playlist;
+    expect(afterExclude?.entry?.map((entry) => entry.id)).toEqual([ids.track]);
+
+    const autoUpdate = await callJson(
+      app,
+      `updatePlaylist?playlistId=${autoId}&name=Refus%C3%A9&songIdToAdd=${ids.track}`,
+      ownerKey,
+    );
+    expect(autoUpdate.status).toBe("failed");
+    expect(autoUpdate.error?.code).toBe(50);
+    const autoAfter = (await callJson(app, `getPlaylist?id=${autoId}`, ownerKey)).playlist;
+    expect(autoAfter?.name).toBe("Auto");
+    expect(autoAfter?.entry?.map((entry) => entry.id)).toEqual([ids.otherTrack]);
+
+    const replaceHybrid = await callJson(
+      app,
+      `createPlaylist?playlistId=${hybridId}&songId=${ids.secondTrack}`,
+      ownerKey,
+    );
+    expect(replaceHybrid.status).toBe("failed");
+    expect(replaceHybrid.error?.code).toBe(50);
   });
 });

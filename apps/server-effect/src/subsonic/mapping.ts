@@ -266,5 +266,5 @@ export const toSubsonicPlaylist = (playlist: Playlist, owner: string): SubsonicO
   created: playlist.createdAt,
   changed: playlist.updatedAt,
   coverArt: optional(playlist.coverId),
-  readonly: playlist.mode !== "manual",
+  readonly: playlist.mode === "auto",
 });

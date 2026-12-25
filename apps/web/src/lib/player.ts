@@ -23,6 +23,12 @@ import {
 import { normalizationLinearGain } from "./loudness.ts";
 import { startDeckSourceMachine } from "./deck-source-machine.ts";
 import { startBrowserMachine } from "./machine-runtime.ts";
+import {
+  bindMediaSessionHandlers,
+  mediaSessionOf,
+  setMediaSessionMetadata,
+  setMediaSessionPosition,
+} from "./player-media-session.ts";
 import { createPlayerDspGraph, type AudioDeck } from "./player-dsp.ts";
 import {
   lifecyclePlayingOf,
@@ -311,12 +317,6 @@ let soughtToEnd = false;
 let pausedAtDeadline = false;
 let offlinePlaybackId: string | null = null;
 
-const mediaSessionOf = (): MediaSession | undefined => {
-  if (typeof navigator === "undefined") return undefined;
-  if (!("mediaSession" in navigator)) return undefined;
-  return navigator.mediaSession;
-};
-
 const lifecycle = startBrowserMachine(startPlayerLifecycleMachine());
 
 const syncLifecycle = (): void => {
@@ -427,21 +427,8 @@ const cancelCrossfade = (): void => {
 };
 
 const updateMediaPosition = (position: number): void => {
-  const mediaSession = mediaSessionOf();
   const state = read();
-  const track = currentTrackOf(state);
-  if (mediaSession === undefined || track === null) return;
-  const duration = track.durationMs / 1000;
-  if (duration <= 0) return;
-  try {
-    mediaSession.setPositionState({
-      duration,
-      position: Math.min(Math.max(position, 0), duration),
-      playbackRate: state.rate,
-    });
-  } catch {
-    return;
-  }
+  setMediaSessionPosition({ track: currentTrackOf(state), position, rate: state.rate });
 };
 
 let scrobbledEpoch: { readonly trackId: string; readonly epoch: number } | null = null;
@@ -521,16 +508,21 @@ const setStatus = (status: PlaybackStatus): void => {
 const playElement = (): void => {
   if (expireSleepTimer()) return;
   soughtToEnd = false;
-  dsp.resume();
-  const track = currentTrackOf(read());
+  const current = read();
+  if (needsAudioGraph(current) || current.crossfadeSeconds > 0) dsp.unlock();
+  else dsp.resume();
+  const track = currentTrackOf(current);
   if (isAwaitingSource() && track !== null) {
-    load({ track, startAt: read().position });
+    load({ track, startAt: current.position });
     return;
   }
   if (isResolvingSource()) return;
   const element = activeDeck?.element;
   if (element === undefined) return;
-  void element.play().catch(() => markPlaying(false));
+  void element.play().catch(() => {
+    markPlaying(false);
+    if (read().status === "loading") setStatus("ready");
+  });
 };
 
 const restart = (): void => {
@@ -659,41 +651,19 @@ export const advance = (): AdvanceResult => {
   return "stopped";
 };
 
-const metadata = (track: CompactTrack): MediaMetadata => {
-  const artwork =
-    track.coverId === null
-      ? []
-      : [{ src: api.urls.cover("album", track.coverId), sizes: "512x512" }];
-  return new MediaMetadata({
-    title: track.title,
-    artist: track.artists.map((artist) => artist.name).join(" · "),
-    album: track.albumTitle ?? "",
-    artwork,
+const bindMediaSession = (): void =>
+  bindMediaSessionHandlers({
+    play: playElement,
+    pause: stop,
+    next: () => {
+      next();
+    },
+    previous: () => {
+      if (!previous()) seekTo(0);
+    },
+    seekTo,
+    seekBy,
   });
-};
-
-const bindMediaSession = (): void => {
-  const mediaSession = mediaSessionOf();
-  if (mediaSession === undefined) return;
-  mediaSession.setActionHandler("play", playElement);
-  mediaSession.setActionHandler("pause", stop);
-  mediaSession.setActionHandler("nexttrack", () => {
-    next();
-  });
-  mediaSession.setActionHandler("previoustrack", () => {
-    if (!previous()) seekTo(0);
-  });
-  mediaSession.setActionHandler("seekto", ({ seekTime }) => {
-    if (seekTime !== undefined) seekTo(seekTime);
-  });
-  mediaSession.setActionHandler("seekbackward", ({ seekOffset }) => {
-    seekBy(-(seekOffset ?? 10));
-  });
-  mediaSession.setActionHandler("seekforward", ({ seekOffset }) => {
-    seekBy(seekOffset ?? 10);
-  });
-  mediaSession.setActionHandler("stop", stop);
-};
 
 const isNetworkSource = (deck: AudioDeck): boolean =>
   deck.sourceUrl !== undefined && !deck.sourceUrl.startsWith("blob:");
@@ -752,7 +722,12 @@ const attemptLocalFailover = async (
   const token = generation;
   const savedPosition = Math.max(0, deck.element.currentTime || state.position);
   try {
-    const localUrl = await resolveLocalUrl(track.id);
+    let localUrl: string | null = null;
+    try {
+      localUrl = await resolveLocalUrl(track.id);
+    } catch {
+      localUrl = null;
+    }
     if (token !== generation || deck !== activeDeck) {
       if (localUrl?.startsWith("blob:")) URL.revokeObjectURL(localUrl);
       return;
@@ -826,11 +801,18 @@ const advanceOffline = async (): Promise<void> => {
 
 connectivity.subscribe((next) => {
   if (next.online) {
-    if (read().offlineFailover !== "none") {
-      setOfflineFailover("none");
-    }
+    const prev = read();
+    const wasPausedOffline = prev.offlineFailover === "paused";
+    if (prev.offlineFailover !== "none") setOfflineFailover("none");
     lastPreloadSignature = "";
     syncPreloadWindow(read());
+    if (wasPausedOffline) {
+      const track = currentTrackOf(read());
+      if (track !== null) {
+        write((current) => ({ ...current, status: "loading", playing: true }));
+        load({ track, startAt: prev.position });
+      }
+    }
     return;
   }
   const deck = activeDeck;
@@ -1034,16 +1016,16 @@ const promoteStandby = ({
     status: "ready",
   }));
   announceTrackChange(nextTrack);
-  const mediaSession = mediaSessionOf();
-  if (mediaSession !== undefined) mediaSession.metadata = metadata(nextTrack);
+  setMediaSessionMetadata(nextTrack);
   updateMediaPosition(0);
 
   const state = read();
   const outgoingGain = deckGainForTrack(previousTrack, state);
   const incomingGain = deckGainForTrack(nextTrack, state);
   if (fadeDuration > 0 && previous !== undefined) {
-    const connectedOut = connectDeckToGraph(previous);
-    const connectedIn = connectDeckToGraph(incoming);
+    const graphReady = dsp.isRunning() || previous.deckGain !== undefined;
+    const connectedOut = graphReady && connectDeckToGraph(previous);
+    const connectedIn = graphReady && connectDeckToGraph(incoming);
     incoming.element.muted = state.muted;
     incoming.element.playbackRate = state.rate;
     const audioContext = dsp.context();
@@ -1172,9 +1154,10 @@ const load = ({
   }
   const element = deck.element;
   element.pause();
+  const stateBeforeLoad = read();
+  if (needsAudioGraph(stateBeforeLoad) || stateBeforeLoad.crossfadeSeconds > 0) dsp.unlock();
   setStatus("loading");
   deckSource.send.ResolveStarted();
-  const resolved = offlineUrl === undefined ? streamUrlFor(track) : Promise.resolve(offlineUrl);
   const failed = (): void => {
     deckSource.send.Settled();
     if (offlinePlaybackId === track.id) {
@@ -1185,44 +1168,51 @@ const load = ({
     setStatus("error");
     markPlaying(false);
   };
-  void resolved
-    .then((url) => {
-      if (token !== generation || expireSleepTimer()) {
-        if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
-        return;
-      }
-      if (url === null) return failed();
-      deckSource.send.Settled();
-      releaseDeckSource(deck);
-      deck.sourceUrl = url;
-      deck.trackId = track.id;
-      element.src = url;
-      if (startAt > 0) {
-        element.addEventListener(
-          "loadedmetadata",
-          () => {
-            if (token !== generation) return;
-            if (
-              startAt >= element.duration &&
-              playerRegistry.get(sleepTimerAtom).mode === "track-end"
-            ) {
-              element.currentTime = 0;
-              return;
-            }
-            element.currentTime = startAt;
-          },
-          { once: true },
-        );
-      }
-      element.load();
-      applyOutput(read());
-      void element.play().catch(() => markPlaying(false));
-    })
-    .catch(() => {
-      if (token === generation) failed();
+  const applyUrl = (url: string | null): void => {
+    if (token !== generation || expireSleepTimer()) {
+      if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
+      return;
+    }
+    if (url === null) return failed();
+    deckSource.send.Settled();
+    releaseDeckSource(deck);
+    deck.sourceUrl = url;
+    deck.trackId = track.id;
+    element.src = url;
+    if (startAt > 0) {
+      element.addEventListener(
+        "loadedmetadata",
+        () => {
+          if (token !== generation) return;
+          if (
+            startAt >= element.duration &&
+            playerRegistry.get(sleepTimerAtom).mode === "track-end"
+          ) {
+            element.currentTime = 0;
+            return;
+          }
+          element.currentTime = startAt;
+        },
+        { once: true },
+      );
+    }
+    element.load();
+    applyOutput(read());
+    void element.play().catch(() => {
+      markPlaying(false);
+      if (token === generation && read().status === "loading") setStatus("ready");
     });
-  const mediaSession = mediaSessionOf();
-  if (mediaSession !== undefined) mediaSession.metadata = metadata(track);
+  };
+  if (offlineUrl !== undefined) {
+    applyUrl(offlineUrl);
+  } else {
+    void streamUrlFor(track)
+      .then(applyUrl)
+      .catch(() => {
+        if (token === generation) failed();
+      });
+  }
+  setMediaSessionMetadata(track);
   updateMediaPosition(startAt);
 };
 
@@ -1286,10 +1276,14 @@ const snapshots = (): Stream.Stream<PlayerState> =>
 const streamUrlFor = async (track: CompactTrack): Promise<string | null> => {
   const offlineOnly = offlinePlaybackId === track.id;
   if ("caches" in globalThis) {
-    const preloaded = await preload.url(track.id);
-    if (preloaded !== null) return preloaded;
-    const cached = await offline.streamUrl(track.id);
-    if (cached !== null) return cached;
+    try {
+      const preloaded = await preload.url(track.id);
+      if (preloaded !== null) return preloaded;
+      const cached = await offline.streamUrl(track.id);
+      if (cached !== null) return cached;
+    } catch {
+      // Cache storage may be unavailable (e.g. private browsing); fall back to HTTP when online.
+    }
   }
   return offlineOnly ? null : api.urls.stream(track.id, { format: "aac" });
 };
@@ -1441,6 +1435,7 @@ export const applyHandoffSnapshot = ({
   offlinePlaybackId = null;
   cancelCrossfade();
   clearStandby();
+  if (activeDeck !== undefined) resetDeck(activeDeck);
   const normalized = tracks.map(compactTrack);
   const clampedIndex = Math.min(Math.max(currentIndex, 0), normalized.length - 1);
   const positionSeconds = Math.max(0, positionMs / 1000);

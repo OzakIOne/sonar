@@ -1791,3 +1791,112 @@ test("a handoff resumes the track where the source left it, playing or paused", 
   pausedAudio.emit("loadedmetadata");
   expect(pausedAudio.currentTime).toBe(17.5);
 });
+
+test("a paused handoff stops an already playing local deck immediately", async () => {
+  const created: Array<FakeAudio> = [];
+  vi.stubGlobal(
+    "Audio",
+    class extends FakeAudio {
+      constructor() {
+        super();
+        created.push(this);
+      }
+    },
+  );
+  const controller = await reload(memoryStorage());
+  controller.playQueue({ tracks: [track("a", "A")], start: 0 });
+  await flushMicrotasks();
+  const active = created.at(-1);
+  expect(active?.paused).toBe(false);
+
+  controller.applyHandoffSnapshot({
+    tracks: [track("b", "B")],
+    currentIndex: 0,
+    positionMs: 5_000,
+    wasPlaying: false,
+  });
+  expect(active?.paused).toBe(true);
+  expect(controller.player.playing()).toBe(false);
+});
+
+test("NotAllowedError on play() transitions out of loading cleanly", async () => {
+  vi.stubGlobal(
+    "Audio",
+    class extends FakeAudio {
+      override play(): Promise<void> {
+        const err = new Error("user gesture required");
+        err.name = "NotAllowedError";
+        return Promise.reject(err);
+      }
+    },
+  );
+  const controller = await reload(memoryStorage());
+  controller.playQueue({ tracks: [track("a", "A")], start: 0 });
+  await flushMicrotasks();
+  expect(controller.player.playing()).toBe(false);
+  expect(controller.player.status()).toBe("ready");
+});
+
+test("DSP graph never closes AudioContext after createMediaElementSource succeeded", async () => {
+  const close = vi.fn(async () => undefined);
+  const createMediaElementSource = vi.fn(() => ({
+    connect: () => {
+      throw new Error("connect failed");
+    },
+  }));
+  class PartiallyFailingContext {
+    state: AudioContextState = "running";
+    readonly destination = {};
+    readonly close = close;
+    readonly createGain = vi.fn(() => ({
+      gain: { value: 1 },
+      connect: vi.fn(),
+    }));
+    readonly createMediaElementSource = createMediaElementSource;
+  }
+  vi.stubGlobal("AudioContext", PartiallyFailingContext);
+  vi.stubGlobal("Audio", FakeAudio);
+  const controller = await reload(memoryStorage());
+  controller.setVolumeBoost(true);
+  controller.setVolume(1.5);
+  controller.playQueue({ tracks: [track("a", "A")], start: 0 });
+  await flushMicrotasks();
+  expect(createMediaElementSource).toHaveBeenCalledTimes(1);
+  expect(close).not.toHaveBeenCalled();
+});
+
+test("connectivity recovery reloads a track that paused due to missing offline cache", async () => {
+  const fakeWindow = new EventTarget();
+  vi.stubGlobal("window", fakeWindow);
+  const created: Array<FakeAudio> = [];
+  vi.stubGlobal(
+    "Audio",
+    class extends FakeAudio {
+      constructor() {
+        super();
+        created.push(this);
+      }
+    },
+  );
+  vi.stubGlobal("caches", {
+    open: async () => {
+      throw new Error("cache storage unavailable");
+    },
+  });
+  const controller = await reload(memoryStorage());
+  controller.playQueue({ tracks: [track("a", "A")], start: 0 });
+  await vi.waitFor(() => expect(created[0]?.src).toContain("/stream/a"));
+  const deck = created[0];
+  expect(deck).toBeDefined();
+  if (deck === undefined) return;
+  deck.currentTime = 12;
+
+  deck.emit("error");
+  await vi.waitFor(() => expect(controller.player.offlineFailover()).toBe("paused"));
+  expect(controller.player.playing()).toBe(false);
+
+  const loadsBefore = deck.loadCalls;
+  fakeWindow.dispatchEvent(new Event("online"));
+  await vi.waitFor(() => expect(controller.player.offlineFailover()).toBe("none"));
+  await vi.waitFor(() => expect(deck.loadCalls).toBeGreaterThan(loadsBefore));
+});

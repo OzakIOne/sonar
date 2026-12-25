@@ -11,7 +11,9 @@ export interface AudioDeck {
 
 export interface PlayerDspGraph {
   readonly context: () => AudioContext | undefined;
+  readonly isRunning: () => boolean;
   readonly hasMasterGain: () => boolean;
+  readonly unlock: () => void;
   readonly connectDeck: (deck: AudioDeck, hasOtherConnectedDeck: boolean) => boolean;
   readonly resume: () => void;
   readonly applyEqualizer: (equalizer: EqualizerState) => void;
@@ -65,22 +67,30 @@ export const createPlayerDspGraph = (): PlayerDspGraph => {
 
   return {
     context: () => audioContext,
+    isRunning: () => audioContext?.state === "running",
     hasMasterGain: () => gainNode !== undefined,
+    unlock: () => {
+      const context = ensureAudioContext();
+      if (context?.state === "suspended") {
+        void context.resume().catch(() => undefined);
+      }
+    },
     connectDeck: (deck, hasOtherConnectedDeck) => {
       if (deck.deckGain !== undefined) return true;
       const context = ensureAudioContext();
       if (context === undefined || dspInput === undefined) return false;
       try {
-        const mediaSource = context.createMediaElementSource(deck.element);
         const deckGain = context.createGain();
         deckGain.gain.value = 1;
+        const mediaSource = deck.sourceNode ?? context.createMediaElementSource(deck.element);
+        deck.sourceNode = mediaSource;
         mediaSource.connect(deckGain);
         deckGain.connect(dspInput);
-        deck.sourceNode = mediaSource;
         deck.deckGain = deckGain;
         return true;
       } catch {
-        if (!hasOtherConnectedDeck) {
+        // Closing a context after createMediaElementSource succeeded permanently silences deck.element.
+        if (!hasOtherConnectedDeck && deck.sourceNode === undefined) {
           const failedContext = audioContext;
           audioContext = undefined;
           eqFilters = [];

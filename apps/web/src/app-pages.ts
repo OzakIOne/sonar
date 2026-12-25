@@ -34,8 +34,6 @@ import {
 } from "./app-route.ts";
 import { HomePage } from "./effect-pages/home.ts";
 import { LibraryPage } from "./effect-pages/library.ts";
-import { LoginPage } from "./effect-pages/login.ts";
-import { PlaylistsPage } from "./effect-pages/playlists.ts";
 import { recapYearOf } from "./lib/recap.ts";
 import { session } from "./lib/session.ts";
 import { RootLayout } from "./app.ts";
@@ -110,7 +108,13 @@ export const appPages = [
       };
     }),
   ),
-  Route.page(playlistsRoute, () => PlaylistsPage()),
+  Route.page(
+    playlistsRoute,
+    Route.lazy(async () => {
+      const mod = await import("./effect-pages/playlists.ts");
+      return { default: () => mod.PlaylistsPage() };
+    }),
+  ),
   Route.page(
     playlistRoute,
     Route.lazy(async () => {
@@ -307,7 +311,13 @@ export const appPages = [
       return { default: () => mod.SettingsPage() };
     }),
   ),
-  Route.page(loginRoute, () => LoginPage()),
+  Route.page(
+    loginRoute,
+    Route.lazy(async () => {
+      const mod = await import("./effect-pages/login.ts");
+      return { default: () => mod.LoginPage() };
+    }),
+  ),
 ];
 
 export const makeAppRouterLayer = () =>

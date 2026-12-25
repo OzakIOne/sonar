@@ -10,7 +10,6 @@ import type { SettingsItemId } from "../lib/settings-search.ts";
 import { showToast } from "../lib/toast.ts";
 import { ui } from "./page-kit.ts";
 import { fetchFailure } from "./queries.ts";
-import { SettingsIntegrations } from "./settings-integrations.ts";
 import { SettingsLibraryPaths } from "./settings-library-paths.ts";
 import { SettingsLinkRow } from "./settings-link-row.ts";
 
@@ -69,10 +68,6 @@ export const SettingsLibrarySection = component(
           Show({
             when: () => visible().has("library.paths"),
             children: () => SettingsLibraryPaths(),
-          }),
-          Show({
-            when: () => visible().has("library.integrations"),
-            children: () => SettingsIntegrations(),
           }),
           Show({
             when: () => visible().has("library.imports"),

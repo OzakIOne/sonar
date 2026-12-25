@@ -15,6 +15,13 @@ export interface PinnedPaths {
   readonly folders: boolean;
 }
 
+export interface PinnedIntegrations {
+  readonly lidarrProfiles: boolean;
+  readonly search: boolean;
+  readonly listenbrainz: boolean;
+  readonly lyrics: boolean;
+}
+
 export interface ServerConfigShape {
   readonly secret: string;
   readonly sessionTtlMs: number;
@@ -26,6 +33,7 @@ export interface ServerConfigShape {
   readonly inboxDir: string;
   readonly libraryFolders: ReadonlyArray<string>;
   readonly pinnedPaths: PinnedPaths;
+  readonly pinnedIntegrations: PinnedIntegrations;
   readonly databasePath: string;
   readonly acquisitionManifestPath: string;
   readonly apiToken: string;
@@ -158,10 +166,16 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
     const scrobbleOffline = yield* Config.String("SONAR_SCROBBLE_OFFLINE").pipe(
       Config.withDefault(""),
     );
-    const lyricsOffline = yield* Config.String("SONAR_LYRICS_OFFLINE").pipe(Config.withDefault(""));
-    const recommendationsOffline = yield* Config.String("SONAR_RECOMMENDATIONS_OFFLINE").pipe(
-      Config.withDefault(""),
-    );
+    const configuredLyricsOffline = yield* optionalPath("SONAR_LYRICS_OFFLINE");
+    const lyricsOffline = configuredLyricsOffline ?? "";
+    const configuredRecommendationsOffline = yield* optionalPath("SONAR_RECOMMENDATIONS_OFFLINE");
+    const recommendationsOffline = configuredRecommendationsOffline ?? "";
+    const configuredLidarrQualityProfile = yield* optionalPath("SONAR_LIDARR_QUALITY_PROFILE_ID");
+    const configuredLidarrMetadataProfile = yield* optionalPath("SONAR_LIDARR_METADATA_PROFILE_ID");
+    const configuredSearchProviders = yield* optionalString("SONAR_SEARCH_PROVIDERS");
+    const configuredMusicbrainzContact = yield* optionalPath("SONAR_MUSICBRAINZ_CONTACT");
+    const configuredListenbrainzUrl = yield* optionalPath("SONAR_LISTENBRAINZ_URL");
+    const configuredListenbrainzLabsUrl = yield* optionalPath("SONAR_LISTENBRAINZ_LABS_URL");
     const effectiveSecret = overrides?.secret ?? secret;
     if (
       nodeEnv === "production" &&
@@ -273,6 +287,26 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
         libraryDir: configuredLibraryDir !== undefined,
         folders: configuredFolders !== undefined,
       },
+      pinnedIntegrations: {
+        lidarrProfiles:
+          configuredLidarrQualityProfile !== undefined ||
+          configuredLidarrMetadataProfile !== undefined ||
+          overrides?.lidarrQualityProfileId !== undefined ||
+          overrides?.lidarrMetadataProfileId !== undefined,
+        search:
+          configuredSearchProviders !== undefined ||
+          configuredMusicbrainzContact !== undefined ||
+          overrides?.searchProviders !== undefined ||
+          overrides?.musicbrainzContact !== undefined,
+        listenbrainz:
+          configuredListenbrainzUrl !== undefined ||
+          configuredListenbrainzLabsUrl !== undefined ||
+          configuredRecommendationsOffline !== undefined ||
+          overrides?.listenbrainzApiUrl !== undefined ||
+          overrides?.listenbrainzLabsUrl !== undefined ||
+          overrides?.recommendationsOffline !== undefined,
+        lyrics: configuredLyricsOffline !== undefined || overrides?.lyricsOffline !== undefined,
+      },
       databasePath,
       acquisitionManifestPath: yield* Config.String("SONAR_ACQUISITION_MANIFEST").pipe(
         Config.withDefault(""),
@@ -309,12 +343,13 @@ const loadFromProvider = (overrides?: Partial<ServerConfigShape>) =>
         (yield* optionalString("LASTFM_SHARED_SECRET")),
       scrobbleOffline: scrobbleOffline === "1",
       lyricsOffline: lyricsOffline === "1",
-      listenbrainzApiUrl: (yield* Config.String("SONAR_LISTENBRAINZ_URL").pipe(
-        Config.withDefault("https://api.listenbrainz.org"),
-      )).replace(/\/+$/, ""),
-      listenbrainzLabsUrl: (yield* Config.String("SONAR_LISTENBRAINZ_LABS_URL").pipe(
-        Config.withDefault("https://labs.api.listenbrainz.org"),
-      )).replace(/\/+$/, ""),
+      listenbrainzApiUrl: (configuredListenbrainzUrl ?? "https://api.listenbrainz.org").replace(
+        /\/+$/,
+        "",
+      ),
+      listenbrainzLabsUrl: (
+        configuredListenbrainzLabsUrl ?? "https://labs.api.listenbrainz.org"
+      ).replace(/\/+$/, ""),
       recommendationsOffline: recommendationsOffline === "1",
       lastfmApiUrl: yield* Config.String("SONAR_LASTFM_URL").pipe(
         Config.withDefault("https://ws.audioscrobbler.com/2.0/"),

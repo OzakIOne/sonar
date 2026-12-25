@@ -14,6 +14,7 @@ export interface ScrobblingStatus {
   readonly listenbrainzUsername: string | null;
   readonly pendingScrobbles: number;
   readonly lastDeliveredAt: string | null;
+  readonly lastError: string | null;
 }
 
 class LastfmApiError extends Schema.TaggedError<
@@ -46,6 +47,7 @@ export const scrobblingStatus = (userId: string) =>
     const settings = yield* scrobbles.readSettings(userId);
     const pending = yield* scrobbles.pendingCount(userId);
     const lastDelivered = yield* scrobbles.lastDeliveredAt(userId);
+    const lastError = yield* scrobbles.lastOutboxError(userId);
     if (settings._tag === "None") {
       return {
         enabled: false,
@@ -55,6 +57,7 @@ export const scrobblingStatus = (userId: string) =>
         listenbrainzUsername: null,
         pendingScrobbles: pending,
         lastDeliveredAt: lastDelivered,
+        lastError,
       } satisfies ScrobblingStatus;
     }
     const row = settings.value;
@@ -66,6 +69,7 @@ export const scrobblingStatus = (userId: string) =>
       listenbrainzUsername: row.listenbrainzUsername,
       pendingScrobbles: pending,
       lastDeliveredAt: lastDelivered,
+      lastError,
     } satisfies ScrobblingStatus;
   });
 

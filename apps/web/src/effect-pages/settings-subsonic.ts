@@ -252,9 +252,11 @@ export const SettingsSubsonic = component(() =>
       () =>
         AsyncResult.match(settings(), {
           onInitial: () => SkeletonRows(2),
-          onFailure: () =>
+          onFailure: (failure) =>
             LoadError({
               message: t("settings.subsonic.loadFailed"),
+              cause: failure.cause,
+              waiting: () => settings().waiting,
               onRetry: retry,
             }),
           onSuccess: ({ value: current }) => [

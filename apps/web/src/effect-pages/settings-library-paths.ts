@@ -270,8 +270,13 @@ export const SettingsLibraryPaths = component(() =>
       () =>
         AsyncResult.match(paths(), {
           onInitial: () => SkeletonRows(3),
-          onFailure: () =>
-            LoadError({ message: t("settings.libraryPaths.loadFailed"), onRetry: retry }),
+          onFailure: (failure) =>
+            LoadError({
+              message: t("settings.libraryPaths.loadFailed"),
+              cause: failure.cause,
+              waiting: () => paths().waiting,
+              onRetry: retry,
+            }),
           onSuccess: ({ value }) => form(value),
         }),
     );

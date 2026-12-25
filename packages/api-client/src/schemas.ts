@@ -113,6 +113,12 @@ export const ScrobblingStatus = Schema.Struct({
   listenbrainzUsername: Schema.optionalKey(Schema.NullOr(Schema.String)),
   pendingScrobbles: Schema.optionalKey(Schema.Number),
   lastDeliveredAt: Schema.optionalKey(Schema.NullOr(Timestamp)),
+  lastError: Schema.optionalKey(Schema.NullOr(Schema.String)),
+});
+
+export const ScrobbleRetryResult = Schema.Struct({
+  delivered: Schema.Number,
+  failed: Schema.Number,
 });
 
 export const Scrobbler = Schema.Struct({
@@ -127,6 +133,7 @@ export const Scrobbler = Schema.Struct({
   connected: Schema.Boolean,
   username: Schema.NullOr(Schema.String),
   pendingScrobbles: Schema.Number,
+  lastError: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 
 export const ScrobblerList = Schema.Struct({
@@ -1117,6 +1124,7 @@ type _OpenApiChecks = RequireAllTrue<
   [
     AssertCompatible<typeof User.Type, OpenApiSchemas["User"]>,
     AssertCompatible<typeof ScrobblingStatus.Type, OpenApiSchemas["ScrobblingStatus"]>,
+    AssertCompatible<typeof ScrobbleRetryResult.Type, OpenApiSchemas["ScrobbleRetryResult"]>,
     AssertCompatible<typeof ScrobblerList.Type, OpenApiSchemas["ScrobblerList"]>,
     AssertCompatible<typeof AppearanceSettings.Type, OpenApiSchemas["AppearanceSettings"]>,
     AssertCompatible<typeof ArtistRef.Type, OpenApiSchemas["ArtistRef"]>,
@@ -1201,6 +1209,11 @@ type _OpenApiChecks = RequireAllTrue<
 >;
 export type OpenApiSchemaProof = _OpenApiChecks;
 
+export const LidarrProfile = Schema.Struct({
+  id: Schema.Number,
+  name: Schema.String,
+});
+
 export const IntegrationsStatus = Schema.Struct({
   lidarr: Schema.Struct({
     state: Schema.Literals(["unconfigured", "ok", "unreachable"]),
@@ -1209,8 +1222,28 @@ export const IntegrationsStatus = Schema.Struct({
     rootFolder: Schema.NullOr(Schema.String),
     detail: Schema.NullOr(Schema.String),
     pinned: Schema.Boolean,
+    qualityProfileId: Schema.Number,
+    metadataProfileId: Schema.Number,
+    qualityProfiles: Schema.mutable(Schema.Array(LidarrProfile)),
+    metadataProfiles: Schema.mutable(Schema.Array(LidarrProfile)),
+    profilesPinned: Schema.Boolean,
   }),
   lastfm: Schema.Struct({ configured: Schema.Boolean, pinned: Schema.Boolean }),
+  search: Schema.Struct({
+    providers: Schema.mutable(Schema.Array(Schema.Literals(["deezer", "musicbrainz"]))),
+    musicbrainzContact: Schema.String,
+    pinned: Schema.Boolean,
+  }),
+  listenbrainz: Schema.Struct({
+    apiUrl: Schema.String,
+    labsUrl: Schema.String,
+    recommendationsEnabled: Schema.Boolean,
+    pinned: Schema.Boolean,
+  }),
+  lyrics: Schema.Struct({
+    online: Schema.Boolean,
+    pinned: Schema.Boolean,
+  }),
 });
 
 export const SubsonicSettings = Schema.Struct({

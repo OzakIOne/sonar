@@ -2,6 +2,7 @@ import { Effect, FileSystem, Option } from "effect";
 import { type HttpServerRequest, HttpServerResponse } from "effect/http";
 import type { ServerConfigShape } from "../auth/server-config.ts";
 import { peerUnavailable, relayPeerStream } from "../federation/relay.ts";
+import { withStoredIntegrations } from "../auth/integration-settings.ts";
 import { getTrackLyrics } from "../library/lyrics.ts";
 import { isPeerTrackPath } from "../library/paths.ts";
 import { serveFile } from "../media/serve.ts";
@@ -197,9 +198,10 @@ export const getLyrics = Effect.fn("Subsonic.getLyrics")(function* (context: Med
     title: title !== undefined && title.length > 0 ? title : undefined,
   });
   if (Option.isNone(trackId)) return { lyrics: {} };
+  const effective = yield* withStoredIntegrations(context.config);
   const lyrics = yield* getTrackLyrics({
     trackId: trackId.value,
-    offline: context.config.lyricsOffline,
+    offline: effective.lyricsOffline,
   });
   if (lyrics === null || lyrics.lines.length === 0) return { lyrics: {} };
   return {
@@ -215,7 +217,8 @@ export const getLyricsBySongId = Effect.fn("Subsonic.getLyricsBySongId")(functio
   context: MediaContext,
 ) {
   const id = yield* requiredParam(context.params, "id");
-  const lyrics = yield* getTrackLyrics({ trackId: id, offline: context.config.lyricsOffline });
+  const effective = yield* withStoredIntegrations(context.config);
+  const lyrics = yield* getTrackLyrics({ trackId: id, offline: effective.lyricsOffline });
   if (lyrics === null) return yield* notFound("Song");
   if (lyrics.lines.length === 0) return { lyricsList: { structuredLyrics: [] } };
   return {

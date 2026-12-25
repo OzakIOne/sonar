@@ -57,6 +57,7 @@ const styles = {
   name: css.class({ fontWeight: "semibold", overflowWrap: "anywhere" }),
   mono: css.class({ fontFamily: "mono", fontSize: "xs", overflowWrap: "anywhere" }),
   meta: css.class({ color: "fgMuted", fontSize: "xs", overflowWrap: "anywhere" }),
+  lastError: css.class({ color: "danger", fontSize: "xs", overflowWrap: "anywhere" }),
   status: css.class({ alignSelf: "flex-start" }),
   actions: css.class({ display: "flex", alignItems: "center", gap: "2", flexWrap: "wrap" }),
   form: css.class({ display: "flex", flexDirection: "column", gap: "3" }),
@@ -277,6 +278,12 @@ export const SettingsScrobblers = component(() =>
                   { class: styles.meta },
                   t("settings.scrobblers.pending", { count: String(service.pendingScrobbles) }),
                 ),
+            service.lastError == null
+              ? null
+              : h.span(
+                  { class: styles.lastError, role: "alert" },
+                  t("settings.scrobblers.lastError", { detail: service.lastError }),
+                ),
             service.available
               ? null
               : h.span({ class: styles.meta }, t("settings.scrobblers.unavailable")),
@@ -349,8 +356,17 @@ export const SettingsScrobblers = component(() =>
               void run(reactivity.invalidate([sonarKeys("scrobbles")]));
             };
             return isEndpointUnavailable(failure.cause)
-              ? UnavailableNotice({ message: t("settings.unavailableOnServer"), onRetry })
-              : LoadError({ message: t("settings.scrobblers.loadFailed"), onRetry });
+              ? UnavailableNotice({
+                  message: t("settings.unavailableOnServer"),
+                  waiting: () => services().waiting,
+                  onRetry,
+                })
+              : LoadError({
+                  message: t("settings.scrobblers.loadFailed"),
+                  cause: failure.cause,
+                  waiting: () => services().waiting,
+                  onRetry,
+                });
           },
           onSuccess: ({ value }) =>
             value.items.length === 0

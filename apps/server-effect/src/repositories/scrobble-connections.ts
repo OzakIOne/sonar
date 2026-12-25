@@ -9,6 +9,7 @@ export interface ScrobbleConnection {
   readonly username: string | null;
   readonly address: string | null;
   readonly pendingScrobbles: number;
+  readonly lastError: string | null;
 }
 
 const ConnectionRow = Schema.Struct({
@@ -17,6 +18,7 @@ const ConnectionRow = Schema.Struct({
   username: Schema.NullOr(Schema.String),
   address: Schema.NullOr(Schema.String),
   pending: Schema.Number,
+  last_error: Schema.NullOr(Schema.String),
 });
 
 const AddressRow = Schema.Struct({ address: Schema.String });
@@ -30,7 +32,11 @@ export const listScrobbleConnections = Effect.fn("Scrobble.listConnections")(fun
     yield* sql`
       SELECT c.service, c.credentials_enc, c.username, c.address,
         (SELECT COUNT(*) FROM scrobble_outbox o JOIN plays p ON p.id = o.play_id
-         WHERE p.user_id = c.user_id AND o.service = c.service AND o.delivered_at IS NULL) AS pending
+         WHERE p.user_id = c.user_id AND o.service = c.service AND o.delivered_at IS NULL) AS pending,
+        (SELECT o.last_error FROM scrobble_outbox o JOIN plays p ON p.id = o.play_id
+         WHERE p.user_id = c.user_id AND o.service = c.service
+           AND o.delivered_at IS NULL AND o.last_error IS NOT NULL
+         ORDER BY p.played_at DESC, o.play_id DESC LIMIT 1) AS last_error
       FROM scrobble_connections c WHERE c.user_id = ${userId} ORDER BY c.service`,
   );
   return rows.map((row): ScrobbleConnection => ({
@@ -39,6 +45,7 @@ export const listScrobbleConnections = Effect.fn("Scrobble.listConnections")(fun
     username: row.username,
     address: row.address,
     pendingScrobbles: row.pending,
+    lastError: row.last_error,
   }));
 });
 

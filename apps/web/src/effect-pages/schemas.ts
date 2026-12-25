@@ -96,6 +96,7 @@ export {
   RoomQueueEntry,
   SavedView,
   SavedViewList,
+  ScrobbleRetryResult,
   Scrobbler,
   ScrobblerList,
   ScrobblingStatus,

@@ -19,7 +19,7 @@ Lidarr et Last.fm ne se réglaient que par variables d'environnement. Le propri�
 
 - Changer `SONAR_SECRET` rend les valeurs chiffrées illisibles : le service apparaît non réglé et le propriétaire ressaisit la clé.
 - Une sauvegarde de la base contient les clés, chiffrées ; sans `SONAR_SECRET` elles ne servent à rien.
-- Les profils de qualité et de métadonnées de Lidarr restent des variables d'environnement.
+- Les profils de qualité et de métadonnées de Lidarr, les catalogues de recherche externe (Deezer, MusicBrainz et contact), les URLs ListenBrainz / recommandations en ligne et les paroles LRCLIB suivent le même principe dans `server_settings` (ajoutés par [S31-003](../tickets/S31-003-services-et-erreurs-ui.md)), avec priorité stricte à l'environnement.
 - Les routes d'écriture touchent des secrets et sont réservées au propriétaire : elles passent une revue humaine.
 
 ## Alternatives écartées

@@ -752,6 +752,11 @@ export const createClient = (options: ClientOptions) => {
         path: "/api/v1/settings/scrobbling",
         body,
       }),
+    retryPending: () =>
+      requestJson(ApiSchemas.ScrobbleRetryResult, {
+        method: "POST",
+        path: "/api/v1/settings/scrobbling/retry",
+      }),
     lastfmStart: () =>
       requestJson(ApiSchemas.LastfmStart, { method: "POST", path: "/api/v1/lastfm/auth/start" }),
     lastfmFinish: (token: string) =>
@@ -817,7 +822,13 @@ export const createClient = (options: ClientOptions) => {
         method: "GET",
         path: "/api/v1/settings/integrations",
       }),
-    updateLidarr: (body: { url: string; apiKey?: string; rootFolder?: string }) =>
+    updateLidarr: (body: {
+      url: string;
+      apiKey?: string;
+      rootFolder?: string;
+      qualityProfileId?: number;
+      metadataProfileId?: number;
+    }) =>
       requestJson(ApiSchemas.IntegrationsStatus, {
         method: "PUT",
         path: "/api/v1/settings/integrations/lidarr",
@@ -838,6 +849,46 @@ export const createClient = (options: ClientOptions) => {
       requestJson(ApiSchemas.IntegrationsStatus, {
         method: "DELETE",
         path: "/api/v1/settings/integrations/lastfm",
+      }),
+    updateSearch: (body: {
+      providers: ReadonlyArray<"deezer" | "musicbrainz">;
+      musicbrainzContact?: string;
+    }) =>
+      requestJson(ApiSchemas.IntegrationsStatus, {
+        method: "PUT",
+        path: "/api/v1/settings/integrations/search",
+        body,
+      }),
+    clearSearch: () =>
+      requestJson(ApiSchemas.IntegrationsStatus, {
+        method: "DELETE",
+        path: "/api/v1/settings/integrations/search",
+      }),
+    updateListenbrainz: (body: {
+      apiUrl: string;
+      labsUrl: string;
+      recommendationsEnabled: boolean;
+    }) =>
+      requestJson(ApiSchemas.IntegrationsStatus, {
+        method: "PUT",
+        path: "/api/v1/settings/integrations/listenbrainz",
+        body,
+      }),
+    clearListenbrainz: () =>
+      requestJson(ApiSchemas.IntegrationsStatus, {
+        method: "DELETE",
+        path: "/api/v1/settings/integrations/listenbrainz",
+      }),
+    updateLyrics: (body: { online: boolean }) =>
+      requestJson(ApiSchemas.IntegrationsStatus, {
+        method: "PUT",
+        path: "/api/v1/settings/integrations/lyrics",
+        body,
+      }),
+    clearLyrics: () =>
+      requestJson(ApiSchemas.IntegrationsStatus, {
+        method: "DELETE",
+        path: "/api/v1/settings/integrations/lyrics",
       }),
   };
 

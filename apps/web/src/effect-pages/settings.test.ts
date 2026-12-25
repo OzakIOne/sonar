@@ -50,6 +50,7 @@ const subsonicSettings = {
 
 const stubBaseSettingsApis = () => {
   vi.spyOn(api.scrobbles, "settings").mockResolvedValue(scrobblingStatus);
+  vi.spyOn(api.scrobbles, "services").mockResolvedValue({ items: [] });
   vi.spyOn(api.system, "version").mockResolvedValue({
     version: "1.2.3",
     commit: "",
@@ -58,6 +59,36 @@ const stubBaseSettingsApis = () => {
   });
   vi.spyOn(api.subsonic, "settings").mockResolvedValue(subsonicSettings);
   vi.spyOn(api.users, "list").mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 });
+  vi.spyOn(api.library, "paths").mockResolvedValue({
+    inboxDir: "/data/inbox",
+    libraryDir: "/data/library",
+    folders: [],
+    pinned: { inboxDir: false, libraryDir: false, folders: false },
+  });
+  vi.spyOn(api.integrations, "status").mockResolvedValue({
+    lidarr: {
+      state: "unconfigured",
+      url: null,
+      version: null,
+      rootFolder: null,
+      detail: null,
+      pinned: false,
+      qualityProfileId: 0,
+      metadataProfileId: 0,
+      qualityProfiles: [],
+      metadataProfiles: [],
+      profilesPinned: false,
+    },
+    lastfm: { configured: false, pinned: false },
+    search: { providers: ["deezer", "musicbrainz"], musicbrainzContact: "", pinned: false },
+    listenbrainz: {
+      apiUrl: "https://api.listenbrainz.org",
+      labsUrl: "https://labs.api.listenbrainz.org",
+      recommendationsEnabled: true,
+      pinned: false,
+    },
+    lyrics: { online: true, pinned: false },
+  });
   vi.spyOn(api.federation, "get").mockResolvedValue({
     serverId: "01a24381-0000-7000-8000-000000000099",
     grants: [],
@@ -234,6 +265,59 @@ test("settings: owner sees Family, imports, export and signed-in state", async (
         yield* scene.click(role("button", { name: "Exporter" }));
         expect(exportSpy).toHaveBeenCalledTimes(1);
         expect(toasts.shown).toEqual([{ message: "Export téléchargé.", tone: "success" }]);
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+});
+
+test("settings: shows scrobbling last error, retries pending plays, and links owner to Last.fm config", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        stubBaseSettingsApis();
+        vi.spyOn(session, "changes", "get").mockReturnValue(
+          Stream.make({
+            user: {
+              id: "u-1",
+              username: "owner",
+              displayName: "Owner",
+              role: "owner",
+              createdAt: "2026-01-01T00:00:00Z",
+              lastSeenAt: null,
+              scrobbling: { lastfmConnected: false, listenbrainzConnected: false },
+            },
+            ready: true,
+            version: 1,
+          }),
+        );
+        vi.spyOn(api.scrobbles, "settings").mockResolvedValue({
+          ...scrobblingStatus,
+          pendingScrobbles: 2,
+          lastError: "ListenBrainz HTTP 503",
+        });
+        const retrySpy = vi
+          .spyOn(api.scrobbles, "retryPending")
+          .mockResolvedValue({ delivered: 2, failed: 0 });
+        vi.spyOn(api.scrobbles, "lastfmStart").mockRejectedValue(
+          new SonarApiError({
+            status: 503,
+            code: "lastfm_not_configured",
+            detail: "not configured",
+            problem: {},
+          }),
+        );
+        const toasts = recordingToasts();
+
+        const scene = yield* makeSettingsScene(toasts.layer);
+
+        yield* scene.expect(text("Dernière erreur : ListenBrainz HTTP 503")).toBeVisible;
+        yield* scene.click(role("button", { name: "Relancer l'envoi" }));
+        expect(retrySpy).toHaveBeenCalledTimes(1);
+        expect(toasts.shown).toEqual([{ message: "2 écoute(s) envoyée(s).", tone: "success" }]);
+
+        yield* scene.click(role("button", { name: "Connecter Last.fm" }));
+        yield* scene.expect(role("link", { name: "Configurer les clés Last.fm du serveur" }))
+          .toBeVisible;
       }),
     ).pipe(Effect.provide(TestClock.layer())),
   );

@@ -1,5 +1,6 @@
 import { Clock, Context, Effect, Layer, Ref } from "effect";
-import { outboundUserAgent, ServerConfig } from "../auth/server-config.ts";
+import { integrationConfig } from "../auth/integration-settings.ts";
+import { outboundUserAgent, ServerConfig, type ServerConfigShape } from "../auth/server-config.ts";
 import { httpError, type HttpError } from "../http/problem.ts";
 import { ownedAlbumIds, ownedArtistIds, ownedTrackIds } from "../library/ownership.ts";
 import { PluginHost } from "../plugins/host.ts";
@@ -48,25 +49,35 @@ const keepFresh = (input: {
 
 export class RemoteSearch extends Context.Service<
   RemoteSearch,
-  { readonly search: (query: RemoteQuery) => Effect.Effect<RemoteHits, HttpError> }
+  {
+    readonly search: (
+      query: RemoteQuery,
+      effectiveConfig?: ServerConfigShape,
+    ) => Effect.Effect<RemoteHits, HttpError>;
+  }
 >()("sonar/search/RemoteSearch") {
   static readonly layer = Layer.effect(
     RemoteSearch,
     Effect.gen(function* () {
       const config = yield* ServerConfig;
       const limiter = yield* MusicBrainzLimiter;
+      const defaultUserAgent = outboundUserAgent(config);
       const providers: Readonly<Record<RemoteProviderName, SearchProvider>> = {
         deezer: deezerProvider({ apiUrl: config.deezerApiUrl }),
         musicbrainz: yield* musicbrainzProvider({
           apiUrl: config.musicbrainzApiUrl,
-          userAgent: outboundUserAgent(config),
+          userAgent: defaultUserAgent,
           throttle: limiter.throttle,
         }),
       };
       const cache = yield* Ref.make<ReadonlyMap<string, CacheEntry>>(new Map());
 
-      const search = Effect.fn("RemoteSearch.search")(function* (query: RemoteQuery) {
-        if (!config.searchProviders.includes(query.provider)) {
+      const search = Effect.fn("RemoteSearch.search")(function* (
+        query: RemoteQuery,
+        effectiveConfig?: ServerConfigShape,
+      ) {
+        const activeConfig = effectiveConfig ?? config;
+        if (!activeConfig.searchProviders.includes(query.provider)) {
           return yield* Effect.fail(
             httpError({
               status: 503,
@@ -79,7 +90,16 @@ export class RemoteSearch extends Context.Service<
         const now = yield* Clock.currentTimeMillis;
         const cached = (yield* Ref.get(cache)).get(key);
         if (cached !== undefined && now - cached.storedAt < CACHE_TTL_MS) return cached.hits;
-        const hits = yield* providers[query.provider].search(query);
+        const activeUserAgent = outboundUserAgent(activeConfig);
+        const provider =
+          query.provider === "musicbrainz" && activeUserAgent !== defaultUserAgent
+            ? yield* musicbrainzProvider({
+                apiUrl: activeConfig.musicbrainzApiUrl,
+                userAgent: activeUserAgent,
+                throttle: limiter.throttle,
+              })
+            : providers[query.provider];
+        const hits = yield* provider.search(query);
         const entry = { storedAt: now, hits };
         yield* Ref.update(cache, (current) => keepFresh({ cache: current, now, key, entry }));
         return hits;
@@ -106,12 +126,16 @@ export const searchRemote = Effect.fn("Search.remote")(function* (input: {
 }) {
   const remote = yield* RemoteSearch;
   const plugins = yield* PluginHost;
-  const hits = yield* remote.search({
-    provider: input.provider,
-    query: input.query,
-    types: input.types,
-    limit: input.limit,
-  });
+  const effectiveConfig = yield* integrationConfig();
+  const hits = yield* remote.search(
+    {
+      provider: input.provider,
+      query: input.query,
+      types: input.types,
+      limit: input.limit,
+    },
+    effectiveConfig,
+  );
   const streamripReady = plugins
     .list()
     .some(

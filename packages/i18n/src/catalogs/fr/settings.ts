@@ -132,6 +132,13 @@ export const settingsCatalog = defineFrench({
   "settings.scrobbling.pending": "En attente d'envoi",
   "settings.scrobbling.lastSent": "Dernier envoi : {date}",
   "settings.scrobbling.neverSent": "Aucun envoi pour l'instant.",
+  "settings.scrobbling.lastError": "Dernière erreur : {detail}",
+  "settings.scrobbling.retry": "Relancer l'envoi",
+  "settings.scrobbling.retrying": "Envoi en cours…",
+  "settings.scrobbling.retryDelivered": "{count} écoute(s) envoyée(s).",
+  "settings.scrobbling.retryFailed": "Envoi échoué ({count} encore en attente).",
+  "settings.scrobbling.retryEmpty": "Aucune écoute en attente.",
+  "settings.scrobbling.retryError": "Impossible de relancer l'envoi.",
   "settings.listenbrainz.connected": "Jeton enregistré. En coller un nouveau le remplace.",
   "settings.listenbrainz.missing":
     "Colle ton jeton ListenBrainz (profil ListenBrainz, rubrique API).",
@@ -146,6 +153,7 @@ export const settingsCatalog = defineFrench({
   "settings.lastfm.disconnect": "Déconnecter",
   "settings.lastfm.hint": "Tu seras redirigé vers Last.fm pour autoriser Sonar.",
   "settings.lastfm.unavailable": "Last.fm n'est pas configuré sur ce serveur.",
+  "settings.lastfm.configureServer": "Configurer les clés Last.fm du serveur",
   "settings.lastfm.connectFailed": "Connexion à Last.fm impossible. Réessaie.",
   "settings.lastfm.disconnectFailed": "Déconnexion de Last.fm impossible. Réessaie.",
   "settings.scrobblers.title": "Autres services",
@@ -156,6 +164,7 @@ export const settingsCatalog = defineFrench({
   "settings.scrobblers.connected": "Connecté",
   "settings.scrobblers.connectedAs": "Connecté en tant que {name}",
   "settings.scrobblers.pending": "Écoutes en attente : {count}",
+  "settings.scrobblers.lastError": "Dernière erreur : {detail}",
   "settings.scrobblers.unavailable": "Le plugin de ce service n'est plus installé.",
   "settings.scrobblers.needsOwner":
     "Le propriétaire du serveur doit d'abord connecter ce service pour en fixer l'adresse.",
@@ -208,7 +217,7 @@ export const settingsCatalog = defineFrench({
   "settings.libraryPaths.loadFailed": "Impossible de charger les dossiers.",
   "settings.integrations.title": "Services externes",
   "settings.integrations.hint":
-    "Saisis ici les accès à Lidarr et Last.fm. Les clés sont chiffrées ; une variable d'environnement du serveur l'emporte toujours.",
+    "Configure Lidarr, Last.fm, la recherche externe, ListenBrainz et les paroles directement ici. Les clés sont chiffrées ; une variable d'environnement du serveur l'emporte toujours.",
   "settings.integrations.recheck": "Vérifier à nouveau",
   "settings.integrations.loadFailed": "Impossible de lire l'état des services.",
   "settings.integrations.unconfigured": "Non configuré",
@@ -218,6 +227,10 @@ export const settingsCatalog = defineFrench({
   "settings.integrations.url": "Adresse",
   "settings.integrations.version": "Version",
   "settings.integrations.rootFolder": "Dossier racine",
+  "settings.integrations.qualityProfile": "Profil de qualité",
+  "settings.integrations.metadataProfile": "Profil de métadonnées",
+  "settings.integrations.profileAuto": "Automatique (premier profil Lidarr)",
+  "settings.integrations.profilesPinned": "Profils fixés par l'environnement",
   "settings.integrations.lidarrSetup":
     "Saisis l'adresse et la clé API de Lidarr, ou règle SONAR_LIDARR_URL et SONAR_LIDARR_API_KEY sur le serveur.",
   "settings.integrations.lastfmSetup":
@@ -227,8 +240,33 @@ export const settingsCatalog = defineFrench({
   "settings.integrations.apiKeyKept": "Laisse vide pour garder la clé enregistrée",
   "settings.integrations.sharedSecret": "Secret partagé",
   "settings.integrations.rootFolderDefault": "Vide : premier dossier racine de Lidarr",
+  "settings.integrations.searchTitle": "Recherche externe",
+  "settings.integrations.searchHint":
+    "Choisis les catalogues interrogés dans Découvrir et indique un contact pour l'en-tête MusicBrainz.",
+  "settings.integrations.searchEnabled": "{count} actif(s)",
+  "settings.integrations.searchDisabled": "Désactivée",
+  "settings.integrations.providerDeezer": "Deezer",
+  "settings.integrations.providerMusicbrainz": "MusicBrainz",
+  "settings.integrations.musicbrainzContact": "Contact MusicBrainz (e-mail ou URL)",
+  "settings.integrations.musicbrainzContactPlaceholder":
+    "ex. moi@exemple.fr ou https://mon-serveur.fr",
+  "settings.integrations.listenbrainzTitle": "ListenBrainz et recommandations",
+  "settings.integrations.listenbrainzHint":
+    "Configure l'instance ListenBrainz utilisée par le serveur et active les recommandations en ligne.",
+  "settings.integrations.listenbrainzApiUrl": "Adresse API ListenBrainz",
+  "settings.integrations.listenbrainzLabsUrl": "Adresse API Labs ListenBrainz",
+  "settings.integrations.recommendationsOnline": "Recommandations en ligne",
+  "settings.integrations.recommendationsOnlineHint":
+    "Interroge ListenBrainz pour proposer des morceaux de ta bibliothèque.",
+  "settings.integrations.online": "En ligne",
+  "settings.integrations.offline": "Hors ligne",
+  "settings.integrations.lyricsTitle": "Paroles (LRCLIB)",
+  "settings.integrations.lyricsHint":
+    "Récupère les paroles synchronisées sur lrclib.net lorsqu'aucun fichier local n'est présent.",
+  "settings.integrations.lyricsOnline": "Recherche de paroles en ligne",
   "settings.integrations.save": "Enregistrer",
   "settings.integrations.clear": "Retirer",
+  "settings.integrations.reset": "Réinitialiser",
   "settings.integrations.saved": "Réglages enregistrés.",
   "settings.integrations.cleared": "Réglages retirés.",
   "settings.integrations.saveFailed": "Enregistrement impossible : {detail}",

@@ -1,3 +1,4 @@
+import { Cause, Option } from "effect";
 import { h } from "sigil/dom";
 import type { View } from "sigil/render";
 type StaticChild =
@@ -11,8 +12,10 @@ type StaticChild =
   | (() => StaticChild)
   | readonly StaticChild[];
 
+import { loginRoute } from "../app-route.ts";
 import { css } from "../design.ts";
 import { t } from "../lib/locale.ts";
+import { type ApiFailure, failureFromCause } from "./queries.ts";
 
 const buttonBase = {
   display: "inline-flex",
@@ -302,6 +305,19 @@ export const ui = {
     color: "fg",
     fontSize: "sm",
   }),
+  loadErrorBody: css.class({
+    display: "flex",
+    flexDirection: "column",
+    gap: "1",
+    minWidth: "0",
+    flex: "1 1 200px",
+  }),
+  loadErrorActions: css.class({
+    display: "flex",
+    alignItems: "center",
+    gap: "2",
+    flexWrap: "wrap",
+  }),
   unavailableNotice: css.class({
     display: "flex",
     alignItems: "center",
@@ -459,27 +475,70 @@ export const SkeletonTiles = (count = 8) =>
     ),
   );
 
+const failureDetail = (failure: ApiFailure): string => {
+  if (failure.status === 401) return t("error.authRequired");
+  if (failure.status === 403) return t("error.forbidden");
+  if (failure.status === 0) {
+    if (failure.code === "invalid_response" && failure.detail.length > 0) return failure.detail;
+    return failure.detail.length > 0
+      ? `${t("error.network")} (${failure.detail})`
+      : t("error.network");
+  }
+  return failure.detail.length > 0
+    ? t("error.httpDetail", { status: String(failure.status), detail: failure.detail })
+    : t("error.httpStatus", { status: String(failure.status) });
+};
+
 export const LoadError = (options: {
   readonly message: string;
+  readonly cause?: Cause.Cause<ApiFailure> | undefined;
+  readonly waiting?: (() => boolean) | undefined;
   readonly onRetry?: (() => void) | undefined;
-}) =>
-  h.div(
+}) => {
+  const failure = options.cause === undefined ? Option.none() : failureFromCause(options.cause);
+  const unauthorized = Option.isSome(failure) && failure.value.status === 401;
+  const detail = Option.isSome(failure) ? failureDetail(failure.value) : null;
+  const retryLabel = () => (options.waiting?.() === true ? t("error.retrying") : t("error.retry"));
+  return h.div(
     { class: `load-error ${ui.loadError}`, role: "alert" },
-    h.p({ class: `error ${ui.loadErrorText}` }, options.message),
-    options.onRetry === undefined
-      ? null
-      : h.button(
-          {
-            type: "button",
-            class: `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
-            onClick: options.onRetry,
-          },
-          t("error.retry"),
-        ),
+    h.div(
+      { class: ui.loadErrorBody },
+      h.p({ class: `error ${ui.loadErrorText}` }, options.message),
+      detail === null ? null : h.p({ class: `muted ${ui.muted}` }, detail),
+    ),
+    unauthorized || options.onRetry !== undefined
+      ? h.div(
+          { class: ui.loadErrorActions },
+          unauthorized
+            ? h.a(
+                {
+                  class: `btn btn-primary btn-sm ${ui.btnPrimary} ${ui.btnSm}`,
+                  href: loginRoute.href(),
+                },
+                t("error.signIn"),
+              )
+            : null,
+          options.onRetry === undefined
+            ? null
+            : h.button(
+                {
+                  type: "button",
+                  class: unauthorized
+                    ? `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`
+                    : `btn btn-secondary btn-sm ${ui.btnSecondary} ${ui.btnSm}`,
+                  ...(options.waiting === undefined ? {} : { disabled: options.waiting }),
+                  onClick: options.onRetry,
+                },
+                retryLabel,
+              ),
+        )
+      : null,
   );
+};
 
 export const UnavailableNotice = (options: {
   readonly message: string;
+  readonly waiting?: (() => boolean) | undefined;
   readonly onRetry?: (() => void) | undefined;
 }) =>
   h.div(
@@ -491,9 +550,10 @@ export const UnavailableNotice = (options: {
           {
             type: "button",
             class: `btn btn-ghost btn-sm ${ui.btnGhost} ${ui.btnSm}`,
+            ...(options.waiting === undefined ? {} : { disabled: options.waiting }),
             onClick: options.onRetry,
           },
-          t("error.retry"),
+          () => (options.waiting?.() === true ? t("error.retrying") : t("error.retry")),
         ),
   );
 

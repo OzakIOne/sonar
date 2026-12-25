@@ -378,4 +378,63 @@ describe("plugin scrobble services", () => {
     expect((await disconnect(owner, "koito")).status).toBe(204);
     expect(await services(owner)).toEqual([]);
   });
+
+  test("exposes lastError on scrobbling/scrobblers and retries pending plays on demand", async () => {
+    const fake = await startService();
+    await connect({ session: owner, id: "koito", body: { address: fake.url, token: TOKEN } });
+    await enable(owner);
+    await Effect.runPromise(
+      Effect.provide(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          yield* sql`INSERT INTO plays (id, user_id, track_id, played_at, duration_played_ms, source, created_at)
+            SELECT '00000000-0000-7000-8000-000000000201', id, ${TRACK_ID},
+              '2026-01-02T00:00:00Z', 2000, 'pwa', '2026-01-02T00:00:00Z' FROM users`;
+          yield* sql`INSERT INTO scrobble_outbox (play_id, service, attempts, next_attempt_at, last_error)
+            VALUES ('00000000-0000-7000-8000-000000000201', 'scrobblers/koito', 1,
+              '2999-01-01T00:00:00Z', 'HTTP 502 upstream')`;
+        }),
+        database(),
+      ),
+    );
+
+    const statusBefore = await app.handle(
+      request("GET", "/api/v1/settings/scrobbling", { cookie: owner.cookie }),
+    );
+    expect(await readJson(statusBefore)).toMatchObject({
+      pendingScrobbles: 1,
+      lastError: "HTTP 502 upstream",
+    });
+    expect(await service(owner, "koito")).toMatchObject({
+      pendingScrobbles: 1,
+      lastError: "HTTP 502 upstream",
+    });
+
+    const retried = await app.handle(
+      request("POST", "/api/v1/settings/scrobbling/retry", {
+        cookie: owner.cookie,
+        csrf: owner.csrf,
+      }),
+    );
+    expect(retried.status).toBe(200);
+    expect(await readJson(retried)).toEqual({ delivered: 1, failed: 0 });
+    expect(fake.submitted.length).toBe(1);
+
+    const statusAfter = await app.handle(
+      request("GET", "/api/v1/settings/scrobbling", { cookie: owner.cookie }),
+    );
+    expect(await readJson(statusAfter)).toMatchObject({
+      pendingScrobbles: 0,
+      lastError: null,
+    });
+    expect(await service(owner, "koito")).toMatchObject({
+      pendingScrobbles: 0,
+      lastError: null,
+    });
+
+    const withoutCsrf = await app.handle(
+      request("POST", "/api/v1/settings/scrobbling/retry", { cookie: owner.cookie }),
+    );
+    expect(withoutCsrf.status).toBe(403);
+  });
 });

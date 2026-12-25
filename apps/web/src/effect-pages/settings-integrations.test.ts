@@ -42,11 +42,37 @@ const connected: typeof IntegrationsStatus.Type = {
     rootFolder: "/music",
     detail: null,
     pinned: false,
+    qualityProfileId: 1,
+    metadataProfileId: 2,
+    qualityProfiles: [
+      { id: 1, name: "Lossless" },
+      { id: 2, name: "Standard" },
+    ],
+    metadataProfiles: [
+      { id: 1, name: "Standard" },
+      { id: 2, name: "All releases" },
+    ],
+    profilesPinned: false,
   },
   lastfm: { configured: false, pinned: false },
+  search: {
+    providers: ["deezer", "musicbrainz"],
+    musicbrainzContact: "",
+    pinned: false,
+  },
+  listenbrainz: {
+    apiUrl: "https://api.listenbrainz.org",
+    labsUrl: "https://labs.api.listenbrainz.org",
+    recommendationsEnabled: true,
+    pinned: false,
+  },
+  lyrics: {
+    online: true,
+    pinned: false,
+  },
 };
 
-test("settings-integrations: shows Lidarr details and how to configure Last.fm", async () => {
+test("settings-integrations: shows Lidarr details, profiles, and all external services", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -57,8 +83,13 @@ test("settings-integrations: shows Lidarr details and how to configure Last.fm",
         yield* scene.expect(text("http://lidarr.lan:8686/")).toBeVisible;
         yield* scene.expect(text("3.1.6.4877")).toBeVisible;
         yield* scene.expect(text("/music")).toBeVisible;
+        yield* scene.expect(label(t("settings.integrations.qualityProfile"))).toHaveValue("1");
+        yield* scene.expect(label(t("settings.integrations.metadataProfile"))).toHaveValue("2");
         yield* scene.expect(text(t("settings.integrations.lastfmSetup"))).toBeVisible;
         yield* scene.expect(text(t("settings.integrations.lidarrSetup"))).toBeAbsent;
+        yield* scene.expect(text(t("settings.integrations.searchTitle"))).toBeVisible;
+        yield* scene.expect(text(t("settings.integrations.listenbrainzTitle"))).toBeVisible;
+        yield* scene.expect(text(t("settings.integrations.lyricsTitle"))).toBeVisible;
       }),
     ).pipe(Effect.provide([TestClock.layer(), recordingToasts().layer])),
   );
@@ -78,6 +109,8 @@ test("settings-integrations: rechecks an unreachable Lidarr on demand", async ()
               version: null,
               rootFolder: null,
               detail: "Lidarr returned HTTP 401",
+              qualityProfiles: [],
+              metadataProfiles: [],
             },
           })
           .mockResolvedValue(connected);
@@ -99,6 +132,7 @@ test("settings-integrations: saves Lidarr typed in the form without echoing the 
     Effect.scoped(
       Effect.gen(function* () {
         vi.spyOn(api.integrations, "status").mockResolvedValue({
+          ...connected,
           lidarr: {
             state: "unconfigured",
             url: null,
@@ -106,6 +140,11 @@ test("settings-integrations: saves Lidarr typed in the form without echoing the 
             rootFolder: null,
             detail: null,
             pinned: false,
+            qualityProfileId: 0,
+            metadataProfileId: 0,
+            qualityProfiles: [],
+            metadataProfiles: [],
+            profilesPinned: false,
           },
           lastfm: { configured: true, pinned: true },
         });
@@ -116,8 +155,13 @@ test("settings-integrations: saves Lidarr typed in the form without echoing the 
 
         yield* scene.type(label(t("settings.integrations.url")), "http://lidarr.lan:8686");
         yield* scene.type(label(t("settings.integrations.apiKey")), "typed-key");
-        yield* scene.click(role("button", { name: t("settings.integrations.save") }));
-        yield* scene.expect(role("button", { name: t("settings.integrations.save") })).toBeVisible;
+        const lidarrSave = scene.root.querySelector('[data-form="lidarr"] button[type="submit"]');
+        expect(lidarrSave).toBeInstanceOf(HTMLButtonElement);
+        yield* scene.run(
+          Effect.sync(() => {
+            if (lidarrSave instanceof HTMLButtonElement) lidarrSave.click();
+          }),
+        );
 
         expect(update).toHaveBeenCalledWith({
           url: "http://lidarr.lan:8686",
@@ -134,6 +178,114 @@ test("settings-integrations: saves Lidarr typed in the form without echoing the 
   );
 });
 
+test("settings-integrations: updates search, ListenBrainz and lyrics settings", async () => {
+  const toasts = recordingToasts();
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        vi.spyOn(api.integrations, "status").mockResolvedValue(connected);
+        const updateSearch = vi.spyOn(api.integrations, "updateSearch").mockResolvedValue({
+          ...connected,
+          search: {
+            providers: ["musicbrainz"],
+            musicbrainzContact: "me@example.org",
+            pinned: false,
+          },
+        });
+        const updateListenbrainz = vi
+          .spyOn(api.integrations, "updateListenbrainz")
+          .mockResolvedValue({
+            ...connected,
+            listenbrainz: { ...connected.listenbrainz, recommendationsEnabled: false },
+          });
+        const updateLyrics = vi.spyOn(api.integrations, "updateLyrics").mockResolvedValue({
+          ...connected,
+          lyrics: { online: false, pinned: false },
+        });
+        const scene = yield* Scene.make(SettingsIntegrations(), { layers: [QueryClient.layer] });
+
+        yield* scene.click(role("switch", { name: t("settings.integrations.providerDeezer") }));
+        yield* scene.type(label(t("settings.integrations.musicbrainzContact")), "me@example.org");
+        const searchSave = scene.root.querySelector('[data-form="search"] button[type="submit"]');
+        yield* scene.run(
+          Effect.sync(() => {
+            if (searchSave instanceof HTMLButtonElement) searchSave.click();
+          }),
+        );
+        expect(updateSearch).toHaveBeenCalledWith({
+          providers: ["musicbrainz"],
+          musicbrainzContact: "me@example.org",
+        });
+
+        yield* scene.click(
+          role("switch", { name: t("settings.integrations.recommendationsOnline") }),
+        );
+        const lbSave = scene.root.querySelector('[data-form="listenbrainz"] button[type="submit"]');
+        yield* scene.run(
+          Effect.sync(() => {
+            if (lbSave instanceof HTMLButtonElement) lbSave.click();
+          }),
+        );
+        expect(updateListenbrainz).toHaveBeenCalledWith({
+          apiUrl: "https://api.listenbrainz.org",
+          labsUrl: "https://labs.api.listenbrainz.org",
+          recommendationsEnabled: false,
+        });
+
+        yield* scene.click(role("switch", { name: t("settings.integrations.lyricsOnline") }));
+        const lyricsSave = scene.root.querySelector('[data-form="lyrics"] button[type="submit"]');
+        yield* scene.run(
+          Effect.sync(() => {
+            if (lyricsSave instanceof HTMLButtonElement) lyricsSave.click();
+          }),
+        );
+        expect(updateLyrics).toHaveBeenCalledWith({ online: false });
+      }),
+    ).pipe(Effect.provide([TestClock.layer(), toasts.layer])),
+  );
+});
+
+test("settings-integrations: explains 401 with a sign-in action and shows details on 500", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        vi.spyOn(api.integrations, "status").mockRejectedValue(
+          new SonarApiError({
+            status: 401,
+            code: "unauthorized",
+            detail: "Sign in",
+            problem: null,
+          }),
+        );
+        const scene = yield* Scene.make(SettingsIntegrations(), { layers: [QueryClient.layer] });
+
+        yield* scene.expect(text(t("error.authRequired"))).toBeVisible;
+        yield* scene.expect(role("link", { name: t("error.signIn") })).toBeVisible;
+      }),
+    ).pipe(Effect.provide([TestClock.layer(), recordingToasts().layer])),
+  );
+
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        vi.spyOn(api.integrations, "status").mockRejectedValue(
+          new SonarApiError({
+            status: 500,
+            code: "internal_error",
+            detail: "Database locked",
+            problem: null,
+          }),
+        );
+        const scene = yield* Scene.make(SettingsIntegrations(), { layers: [QueryClient.layer] });
+
+        yield* scene.expect(
+          text(t("error.httpDetail", { status: "500", detail: "Database locked" })),
+        ).toBeVisible;
+      }),
+    ).pipe(Effect.provide([TestClock.layer(), recordingToasts().layer])),
+  );
+});
+
 test("settings-integrations: shows a calm unavailable notice when the server returns 404", async () => {
   await Effect.runPromise(
     Effect.scoped(
@@ -147,5 +299,35 @@ test("settings-integrations: shows a calm unavailable notice when the server ret
         yield* scene.expect(role("alert")).toBeAbsent;
       }),
     ).pipe(Effect.provide([TestClock.layer(), recordingToasts().layer])),
+  );
+});
+
+test("settings-integrations: typing keeps input focus with Lidarr profiles shown and preserves other cards' drafts on save", async () => {
+  const toasts = recordingToasts();
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        vi.spyOn(api.integrations, "status").mockResolvedValue(connected);
+        vi.spyOn(api.integrations, "updateLyrics").mockResolvedValue({
+          ...connected,
+          lyrics: { online: false, pinned: false },
+        });
+        const scene = yield* Scene.make(SettingsIntegrations(), { layers: [QueryClient.layer] });
+
+        const contactInput = label(t("settings.integrations.musicbrainzContact"));
+        yield* scene.type(contactInput, "abc");
+        yield* scene.expect(contactInput).toBeFocused;
+        yield* scene.expect(contactInput).toHaveValue("abc");
+
+        yield* scene.click(role("switch", { name: t("settings.integrations.lyricsOnline") }));
+        const lyricsSave = scene.root.querySelector('[data-form="lyrics"] button[type="submit"]');
+        yield* scene.run(
+          Effect.sync(() => {
+            if (lyricsSave instanceof HTMLButtonElement) lyricsSave.click();
+          }),
+        );
+        yield* scene.expect(contactInput).toHaveValue("abc");
+      }),
+    ).pipe(Effect.provide([TestClock.layer(), toasts.layer])),
   );
 });

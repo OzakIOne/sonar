@@ -384,6 +384,32 @@ const urlWithoutCredentials = (raw: string): string | null => {
 
 const SystemStatus = Schema.Struct({ version: Schema.optional(Schema.String) });
 
+export interface LidarrProfileOption {
+  readonly id: number;
+  readonly name: string;
+}
+
+const EMPTY_PROFILES: ReadonlyArray<LidarrProfileOption> = [];
+
+const listLidarrProfiles = (input: {
+  readonly config: ServerConfigShape;
+  readonly path: "/api/v1/qualityprofile" | "/api/v1/metadataprofile";
+}) =>
+  call({ config: input.config, path: input.path }).pipe(
+    Effect.flatMap(decodeProfiles),
+    Effect.map((profiles): ReadonlyArray<LidarrProfileOption> =>
+      profiles.flatMap((profile) =>
+        profile.id !== undefined &&
+        profile.id > 0 &&
+        profile.name !== undefined &&
+        profile.name.trim().length > 0
+          ? [{ id: profile.id, name: profile.name.trim() }]
+          : [],
+      ),
+    ),
+    Effect.catchTag("HttpError", () => Effect.succeed(EMPTY_PROFILES)),
+  );
+
 export const lidarrStatus = Effect.fn("Lidarr.status")(function* (config: ServerConfigShape) {
   if (!lidarrConfigured(config)) {
     return {
@@ -392,6 +418,10 @@ export const lidarrStatus = Effect.fn("Lidarr.status")(function* (config: Server
       version: null,
       rootFolder: null,
       detail: null,
+      qualityProfileId: config.lidarrQualityProfileId,
+      metadataProfileId: config.lidarrMetadataProfileId,
+      qualityProfiles: EMPTY_PROFILES,
+      metadataProfiles: EMPTY_PROFILES,
     } as const;
   }
   const probe = Effect.gen(function* () {
@@ -399,13 +429,24 @@ export const lidarrStatus = Effect.fn("Lidarr.status")(function* (config: Server
     const system = yield* Schema.decodeUnknownEffect(SystemStatus)(payload).pipe(
       Effect.mapError(invalidPayload),
     );
-    const rootFolder = yield* resolveRootFolder(config);
+    const [rootFolder, qualityProfiles, metadataProfiles] = yield* Effect.all(
+      [
+        resolveRootFolder(config),
+        listLidarrProfiles({ config, path: "/api/v1/qualityprofile" }),
+        listLidarrProfiles({ config, path: "/api/v1/metadataprofile" }),
+      ],
+      { concurrency: "unbounded" },
+    );
     return {
       state: "ok",
       url: urlWithoutCredentials(config.lidarrUrl),
       version: system.version ?? null,
       rootFolder,
       detail: null,
+      qualityProfileId: config.lidarrQualityProfileId,
+      metadataProfileId: config.lidarrMetadataProfileId,
+      qualityProfiles,
+      metadataProfiles,
     } as const;
   });
   return yield* probe.pipe(
@@ -416,6 +457,10 @@ export const lidarrStatus = Effect.fn("Lidarr.status")(function* (config: Server
         version: null,
         rootFolder: null,
         detail: error.detail,
+        qualityProfileId: config.lidarrQualityProfileId,
+        metadataProfileId: config.lidarrMetadataProfileId,
+        qualityProfiles: EMPTY_PROFILES,
+        metadataProfiles: EMPTY_PROFILES,
       } as const),
     ),
   );

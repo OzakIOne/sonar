@@ -1779,6 +1779,26 @@ export interface paths {
         patch: operations["updateScrobblingSettings"];
         trace?: never;
     };
+    "/api/v1/settings/scrobbling/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry pending scrobbles for the current user right away.
+         * @description Resets the retry backoff on undelivered outbox entries for the current user and triggers immediate delivery across all connected services.
+         */
+        post: operations["retryPendingScrobbles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lastfm/auth/start": {
         parameters: {
             query?: never;
@@ -1998,6 +2018,78 @@ export interface paths {
          * @description Owner only. Answers 409 `integration_pinned` when a Last.fm variable is set in the server environment.
          */
         delete: operations["clearLastfmSettings"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/integrations/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Store the enabled remote search providers and MusicBrainz contact.
+         * @description Owner only. Takes effect on the next search without restarting the server. Answers 409 `integration_pinned` when `SONAR_SEARCH_PROVIDERS` or `SONAR_MUSICBRAINZ_CONTACT` is set in the server environment.
+         */
+        put: operations["updateSearchSettings"];
+        post?: never;
+        /**
+         * Reset remote search settings stored through the API to server defaults.
+         * @description Owner only. Answers 409 `integration_pinned` when a search variable is set in the server environment.
+         */
+        delete: operations["clearSearchSettings"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/integrations/listenbrainz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Store ListenBrainz server URLs and online recommendation toggle.
+         * @description Owner only. Validates both URLs as https or local http origins without credentials. Answers 409 `integration_pinned` when a ListenBrainz or recommendations environment variable is set.
+         */
+        put: operations["updateListenbrainzSettings"];
+        post?: never;
+        /**
+         * Reset ListenBrainz server settings stored through the API to defaults.
+         * @description Owner only. Answers 409 `integration_pinned` when a ListenBrainz or recommendations environment variable is set.
+         */
+        delete: operations["clearListenbrainzSettings"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/integrations/lyrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Toggle online lyrics lookups (LRCLIB).
+         * @description Owner only. Takes effect on the next lyrics lookup without restarting. Answers 409 `integration_pinned` when `SONAR_LYRICS_OFFLINE` is set.
+         */
+        put: operations["updateLyricsSettings"];
+        post?: never;
+        /**
+         * Reset online lyrics settings stored through the API to defaults.
+         * @description Owner only. Answers 409 `integration_pinned` when `SONAR_LYRICS_OFFLINE` is set.
+         */
+        delete: operations["clearLyricsSettings"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2796,6 +2888,13 @@ export interface components {
             /** @description Plays recorded with `scrobbled=false` awaiting delivery. */
             pendingScrobbles?: number;
             lastDeliveredAt?: components["schemas"]["Timestamp"] | null;
+            /** @description Most recent delivery error among pending scrobbles, or null. */
+            lastError?: string | null;
+        };
+        /** @description Outcome of an immediate scrobble delivery pass. */
+        ScrobbleRetryResult: {
+            delivered: number;
+            failed: number;
         };
         /** @description A scrobble service added by a plugin and the current user's connection to it. */
         Scrobbler: {
@@ -2814,6 +2913,8 @@ export interface components {
             connected: boolean;
             username: string | null;
             pendingScrobbles: number;
+            /** @description Most recent delivery error among pending scrobbles for this service, or null. */
+            lastError?: string | null;
         };
         ScrobblerList: {
             items: components["schemas"]["Scrobbler"][];
@@ -3886,10 +3987,19 @@ export interface components {
         IntegrationsStatus: {
             lidarr: components["schemas"]["LidarrStatus"];
             lastfm: components["schemas"]["LastfmStatus"];
+            search: components["schemas"]["SearchIntegrationStatus"];
+            listenbrainz: components["schemas"]["ListenbrainzIntegrationStatus"];
+            lyrics: components["schemas"]["LyricsIntegrationStatus"];
+        };
+        LidarrProfile: {
+            id: number;
+            name: string;
         };
         LidarrStatus: {
             /** @description True when `SONAR_LIDARR_URL` is set; the Lidarr settings then cannot change through the API. */
             pinned: boolean;
+            /** @description True when `SONAR_LIDARR_QUALITY_PROFILE_ID` or `SONAR_LIDARR_METADATA_PROFILE_ID` is set in the environment. */
+            profilesPinned: boolean;
             /**
              * @description `unconfigured` when no Lidarr URL and API key are known.
              * @enum {string}
@@ -3903,11 +4013,34 @@ export interface components {
             rootFolder: string | null;
             /** @description Why the probe failed when `state` is `unreachable`. */
             detail: string | null;
+            /** @description Configured Lidarr quality profile id, or 0 to use Lidarr's first profile. */
+            qualityProfileId: number;
+            /** @description Configured Lidarr metadata profile id, or 0 to use Lidarr's first profile. */
+            metadataProfileId: number;
+            /** @description Available quality profiles returned by Lidarr when `state` is `ok`. */
+            qualityProfiles: components["schemas"]["LidarrProfile"][];
+            /** @description Available metadata profiles returned by Lidarr when `state` is `ok`. */
+            metadataProfiles: components["schemas"]["LidarrProfile"][];
         };
         LastfmStatus: {
             /** @description True when both an API key and a shared secret are known. */
             configured: boolean;
             /** @description True when a Last.fm variable is set in the server environment. */
+            pinned: boolean;
+        };
+        SearchIntegrationStatus: {
+            providers: ("deezer" | "musicbrainz")[];
+            musicbrainzContact: string;
+            pinned: boolean;
+        };
+        ListenbrainzIntegrationStatus: {
+            apiUrl: string;
+            labsUrl: string;
+            recommendationsEnabled: boolean;
+            pinned: boolean;
+        };
+        LyricsIntegrationStatus: {
+            online: boolean;
             pinned: boolean;
         };
         LidarrSettingsUpdate: {
@@ -3917,10 +4050,26 @@ export interface components {
             apiKey?: string;
             /** @description Lidarr root folder for acquired albums; empty uses the first Lidarr root folder. */
             rootFolder?: string;
+            /** @description Lidarr quality profile id; 0 uses Lidarr's first profile. */
+            qualityProfileId?: number;
+            /** @description Lidarr metadata profile id; 0 uses Lidarr's first profile. */
+            metadataProfileId?: number;
         };
         LastfmSettingsUpdate: {
             apiKey: string;
             sharedSecret: string;
+        };
+        SearchSettingsUpdate: {
+            providers: ("deezer" | "musicbrainz")[];
+            musicbrainzContact?: string;
+        };
+        ListenbrainzSettingsUpdate: {
+            apiUrl: string;
+            labsUrl: string;
+            recommendationsEnabled: boolean;
+        };
+        LyricsSettingsUpdate: {
+            online: boolean;
         };
         /** @description Subsonic password status of the current account. Never contains the password. */
         SubsonicSettings: {
@@ -8082,6 +8231,33 @@ export interface operations {
             500: components["responses"]["InternalServerError"];
         };
     };
+    retryPendingScrobbles: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Delivery counts for this pass. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScrobbleRetryResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
     startLastfmAuth: {
         parameters: {
             query?: never;
@@ -8514,6 +8690,195 @@ export interface operations {
         };
     };
     clearLastfmSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Integration status after the change, without secrets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationsStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    updateSearchSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Integration status after the change, without secrets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationsStatus"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    clearSearchSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Integration status after the change, without secrets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationsStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    updateListenbrainzSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListenbrainzSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Integration status after the change, without secrets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationsStatus"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    clearListenbrainzSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Integration status after the change, without secrets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationsStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    updateLyricsSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token returned by `GET /auth/me`. */
+                "X-Sonar-CSRF": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LyricsSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Integration status after the change, without secrets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationsStatus"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    clearLyricsSettings: {
         parameters: {
             query?: never;
             header: {

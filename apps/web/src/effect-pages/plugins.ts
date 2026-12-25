@@ -61,9 +61,11 @@ export const PluginsPage = component(() =>
       () =>
         AsyncResult.match(plugins(), {
           onInitial: () => SkeletonRows(4),
-          onFailure: () =>
+          onFailure: (failure) =>
             LoadError({
               message: t("plugins.loadFailed"),
+              cause: failure.cause,
+              waiting: () => plugins().waiting,
               onRetry: retry,
             }),
           onSuccess: ({ value }) =>

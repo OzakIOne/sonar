@@ -184,6 +184,26 @@ export const lastDeliveredAt = (userId: string) =>
     return rows[0]?.delivered_at ?? null;
   });
 
+export const lastOutboxError = (userId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ last_error: string | null }>`
+      SELECT o.last_error FROM scrobble_outbox o
+      JOIN plays p ON p.id = o.play_id
+      WHERE p.user_id = ${userId} AND o.delivered_at IS NULL AND o.last_error IS NOT NULL
+      ORDER BY p.played_at DESC, o.play_id DESC LIMIT 1`;
+    return rows[0]?.last_error ?? null;
+  });
+
+export const resetRetrySchedule = (userId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      UPDATE scrobble_outbox SET next_attempt_at = ${nowIso()}
+      WHERE delivered_at IS NULL AND last_error IS NOT NULL
+        AND play_id IN (SELECT id FROM plays WHERE user_id = ${userId})`;
+  });
+
 export const readSettings = (userId: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;

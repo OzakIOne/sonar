@@ -16,8 +16,8 @@ export type SettingsItemId =
   | "scrobbling.listenbrainz"
   | "scrobbling.lastfm"
   | "scrobbling.others"
+  | "services.integrations"
   | "library.paths"
-  | "library.integrations"
   | "library.imports"
   | "library.offline"
   | "library.export"
@@ -319,16 +319,28 @@ export const SETTINGS_SEARCH_ENTRIES: ReadonlyArray<SettingsSearchEntry> = [
     ],
   },
   {
-    id: "library.integrations",
+    id: "services.integrations",
     ownerOnly: true,
     keywords: [
-      "bibliotheque",
-      "library",
       "services",
+      "services externes",
+      "external services",
       "integrations",
       "lidarr",
+      "profil",
+      "profile",
       "last.fm",
       "lastfm",
+      "recherche",
+      "search",
+      "deezer",
+      "musicbrainz",
+      "listenbrainz",
+      "recommandations",
+      "recommendations",
+      "paroles",
+      "lyrics",
+      "lrclib",
       "acquisition",
       "telechargement",
       "etat",

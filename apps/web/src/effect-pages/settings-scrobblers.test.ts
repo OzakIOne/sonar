@@ -317,3 +317,38 @@ test("settings-scrobblers: disconnecting asks first", async () => {
     ).pipe(Effect.provide(TestClock.layer())),
   );
 });
+
+test("settings-scrobblers: shows last delivery error and explains 401 with sign-in link", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        signInAs("owner");
+        vi.spyOn(api.scrobbles, "services").mockResolvedValue({
+          items: [{ ...connectedMaloja, lastError: "HTTP 502 Bad Gateway" }],
+        });
+        const scene = yield* makeScene(recordingToasts().layer);
+        yield* scene.expect(
+          text(t("settings.scrobblers.lastError", { detail: "HTTP 502 Bad Gateway" })),
+        ).toBeVisible;
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        vi.spyOn(api.scrobbles, "services").mockRejectedValue(
+          new SonarApiError({
+            status: 401,
+            code: "unauthorized",
+            detail: "Session required",
+            problem: null,
+          }),
+        );
+        const scene = yield* makeScene(recordingToasts().layer);
+        yield* scene.expect(text(t("error.authRequired"))).toBeVisible;
+        yield* scene.expect(role("link", { name: t("error.signIn") })).toBeVisible;
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
+  );
+});

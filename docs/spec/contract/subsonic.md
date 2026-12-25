@@ -184,8 +184,10 @@ Bilan : 66 implémentées, 4 vides, 17 refusées (87 méthodes).
 `createPlaylist` crée une playlist `manual`. Avec `playlistId`, il remplace les pistes d'une playlist `manual` ; une playlist `auto` ou `hybrid` répond 50. `updatePlaylist` accepte `name`, `comment` (vide efface) et les modifications de pistes :
 
 - playlist `manual` : `songIndexToRemove` retire les pistes aux indices de la liste résolue, puis `songIdToAdd` ajoute les pistes sans doublon ;
-- playlist `hybrid` : `songIdToAdd` épingle chaque piste (`pin`, dans l'ordre) ; `songIndexToRemove` désépingle une piste épinglée ou exclut une piste issue de la règle (`exclusion`) ; les indices se rapportent à la liste résolue avant modification ; ajouter une piste déjà exclue est refusé (0) ;
+- playlist `hybrid` : `songIdToAdd` épingle chaque piste (`pin`, dans l'ordre), en levant son exclusion éventuelle ; `songIndexToRemove` désépingle une piste épinglée ou exclut une piste issue de la règle (`exclusion`) ; une piste désépinglée que la règle couvre encore est aussi exclue, pour qu'elle disparaisse ; les indices se rapportent à la liste résolue avant modification ;
 - playlist `auto` : 50.
+
+Une piste inconnue dans `songIdToAdd` répond 70 sans rien modifier : nom, commentaire et pistes changent ensemble ou pas du tout.
 
 `deletePlaylist` supprime une playlist de tout mode. `playlist.readonly` vaut `true` pour `auto` et `false` pour `manual` et `hybrid`.
 

@@ -308,6 +308,13 @@ const currentTrackIds = (input: { readonly userId: string; readonly playlistId: 
     return resolved.value.items.map((item) => item.trackId);
   });
 
+const resolvedTrackIds = (input: { readonly userId: string; readonly playlistId: string }) =>
+  Effect.gen(function* () {
+    const resolved = yield* playlists.getResolved(input.userId, input.playlistId);
+    if (Option.isNone(resolved)) return yield* notFound("Playlist");
+    return resolved.value.items;
+  });
+
 const updateHybridPlaylistItems = (input: {
   readonly userId: string;
   readonly playlistId: string;
@@ -315,34 +322,29 @@ const updateHybridPlaylistItems = (input: {
   readonly removed: ReadonlySet<number>;
 }) =>
   Effect.gen(function* () {
-    const resolved = yield* playlists.getResolved(input.userId, input.playlistId);
-    if (Option.isNone(resolved)) return yield* notFound("Playlist");
-    for (const [index, item] of resolved.value.items.entries()) {
+    const target = { ownerId: input.userId, playlistId: input.playlistId };
+    const exclude = (trackId: string) =>
+      playlists.addPlaylistItem({ ...target, trackId, position: null, origin: "exclusion" });
+    const items = yield* resolvedTrackIds(input);
+    const unpinned: Array<string> = [];
+    for (const [index, item] of items.entries()) {
       if (!input.removed.has(index)) continue;
-      if (item.origin === "pin") {
-        yield* playlists.removePlaylistItem({
-          ownerId: input.userId,
-          playlistId: input.playlistId,
-          trackId: item.trackId,
-        });
+      if (item.origin !== "pin") {
+        yield* exclude(item.trackId);
         continue;
       }
-      yield* playlists.addPlaylistItem({
-        ownerId: input.userId,
-        playlistId: input.playlistId,
-        trackId: item.trackId,
-        position: null,
-        origin: "exclusion",
-      });
+      yield* playlists.removePlaylistItem({ ...target, trackId: item.trackId });
+      unpinned.push(item.trackId);
+    }
+    if (unpinned.length > 0) {
+      const stillListed = new Set((yield* resolvedTrackIds(input)).map((item) => item.trackId));
+      for (const trackId of unpinned) {
+        if (stillListed.has(trackId)) yield* exclude(trackId);
+      }
     }
     for (const trackId of input.added) {
-      yield* playlists.addPlaylistItem({
-        ownerId: input.userId,
-        playlistId: input.playlistId,
-        trackId,
-        position: null,
-        origin: "pin",
-      });
+      yield* playlists.removePlaylistItem({ ...target, trackId });
+      yield* playlists.addPlaylistItem({ ...target, trackId, position: null, origin: "pin" });
     }
   });
 
@@ -383,38 +385,37 @@ export const updatePlaylist = Effect.fn("Subsonic.updatePlaylist")(function* (
   const mode = yield* requireEditablePlaylist({ userId: context.user.id, playlistId });
   const name = context.params.first("name");
   const comment = context.params.first("comment");
-  if (name !== undefined || comment !== undefined) {
-    yield* playlists.updatePlaylist({
-      ownerId: context.user.id,
-      playlistId,
-      name: name === undefined || name.length === 0 ? undefined : name,
-      description: comment === undefined ? undefined : comment.length === 0 ? null : comment,
-      mode: undefined,
-      rule: undefined,
-      coverId: undefined,
-      sortHint: undefined,
-    });
-  }
   const added = [...new Set(context.params.all("songIdToAdd"))];
   const removed = new Set(context.params.all("songIndexToRemove").map(Number));
-  if (added.length === 0 && removed.size === 0) return {};
   yield* requireTracks(added);
-  if (mode === "hybrid") {
-    yield* updateHybridPlaylistItems({
-      userId: context.user.id,
-      playlistId,
-      added,
-      removed,
-    });
-    return {};
-  }
-  const current = yield* currentTrackIds({ userId: context.user.id, playlistId });
-  const kept = current.filter((_, index) => !removed.has(index));
-  yield* repository.replaceManualPlaylistItems({
-    ownerId: context.user.id,
-    playlistId,
-    trackIds: [...new Set([...kept, ...added])],
-  });
+  yield* repository.inTransaction(
+    Effect.gen(function* () {
+      if (name !== undefined || comment !== undefined) {
+        yield* playlists.updatePlaylist({
+          ownerId: context.user.id,
+          playlistId,
+          name: name === undefined || name.length === 0 ? undefined : name,
+          description: comment === undefined ? undefined : comment.length === 0 ? null : comment,
+          mode: undefined,
+          rule: undefined,
+          coverId: undefined,
+          sortHint: undefined,
+        });
+      }
+      if (added.length === 0 && removed.size === 0) return;
+      if (mode === "hybrid") {
+        yield* updateHybridPlaylistItems({ userId: context.user.id, playlistId, added, removed });
+        return;
+      }
+      const current = yield* currentTrackIds({ userId: context.user.id, playlistId });
+      const kept = current.filter((_, index) => !removed.has(index));
+      yield* repository.replaceManualPlaylistItems({
+        ownerId: context.user.id,
+        playlistId,
+        trackIds: [...new Set([...kept, ...added])],
+      });
+    }),
+  );
   return {};
 });
 

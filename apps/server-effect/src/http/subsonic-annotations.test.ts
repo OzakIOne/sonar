@@ -376,6 +376,38 @@ describe("Subsonic annotations, now playing, play queues, and bookmarks", () => 
     expect((await callJson(app, `deleteBookmark?id=${ids.track}`, ownerKey)).error?.code).toBe(70);
   });
 
+  test("hides unpinned rule tracks, re-pins excluded tracks and rejects edits atomically", async () => {
+    const hybridId = await createRestPlaylist({
+      app,
+      session: app.owner,
+      name: "Hybride atomique",
+      mode: "hybrid",
+      rule: "genre:rap-francais",
+    });
+    const entries = async () =>
+      (await callJson(app, `getPlaylist?id=${hybridId}`, ownerKey)).playlist?.entry?.map(
+        (entry) => entry.id,
+      );
+    const update = (query: string) =>
+      callJson(app, `updatePlaylist?playlistId=${hybridId}&${query}`, ownerKey);
+
+    expect((await update(`songIdToAdd=${ids.otherTrack}`)).status).toBe("ok");
+    expect(await entries()).toEqual([ids.otherTrack]);
+
+    expect((await update("songIndexToRemove=0")).status).toBe("ok");
+    expect(await entries()).toEqual([]);
+
+    expect((await update(`songIdToAdd=${ids.otherTrack}`)).status).toBe("ok");
+    expect(await entries()).toEqual([ids.otherTrack]);
+
+    const rejected = await update("name=Renomm%C3%A9e&songIdToAdd=missing-track");
+    expect(rejected.status).toBe("failed");
+    expect(rejected.error?.code).toBe(70);
+    const after = (await callJson(app, `getPlaylist?id=${hybridId}`, ownerKey)).playlist;
+    expect(after?.name).toBe("Hybride atomique");
+    expect(after?.entry?.map((entry) => entry.id)).toEqual([ids.otherTrack]);
+  });
+
   test("edits hybrid playlists while auto playlists stay read-only", async () => {
     const hybridId = await createRestPlaylist({
       app,

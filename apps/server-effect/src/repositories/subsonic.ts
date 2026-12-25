@@ -476,6 +476,9 @@ export const existingTrackIds = Effect.fn("SubsonicRepository.existingTrackIds")
   return new Set((yield* decodeRows(IdRow, rows)).map((row) => row.id));
 });
 
+export const inTransaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.flatMap(SqlClient.SqlClient, (sql) => sql.withTransaction(effect));
+
 export const replaceManualPlaylistItems = Effect.fn("SubsonicRepository.replacePlaylistItems")(
   function* (input: {
     readonly ownerId: string;

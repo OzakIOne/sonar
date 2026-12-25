@@ -15,6 +15,8 @@ Je tape « daft punk » dans la barre de recherche et je valide. La page **Reche
 - **Pertinence** : sans `sort`, `/search` classe chaque liste par `bm25`, puis par identifiant pour la stabilité. `/tracks?q=` garde son tri par défaut.
 - **Tags** : `tags` n'est plus toujours vide. Il reprend la recherche de `GET /tags?q=` (nom, slug ou alias) sans les tags masqués.
 - **Meilleur résultat** : `topResult: { type, id } | null`. Un artiste dont le nom normalisé égale la requête, sinon un album dont le titre l'égale, sinon la première piste, sinon le premier album, artiste ou tag ; `null` si rien.
+- **Filtres dans `q`** : un mot `champ:valeur` dont le champ appartient au [DSL](../01-domain.md#4-requêtes-dsl), ou `#slug` (raccourci de `tag:slug`), devient un filtre ; `-` le nie, `year:` vaut `released:`. Les mots restants forment le texte cherché. Les filtres gardent leur structure booléenne (`AND`, `OR`, `NOT`, parenthèses) même avec du texte : `(#rock OR #jazz) beatles` cherche « beatles » parmi les pistes rock ou jazz. Un opérateur laissé sans opérande par le retrait du texte disparaît (`beatles OR #jazz` vaut `#jazz`). Les albums et artistes gardés ont au moins une piste qui passe le filtre ; les tags ne sont cherchés que s'il reste du texte.
+- **Filtre invalide** : une erreur `invalid_query` du DSL (valeur mal formée, parenthèse orpheline) rend des listes vides et `topResult: null` plutôt qu'un `422`, car la recherche se tape au fil de l'eau. Toute autre erreur remonte.
 
 ### Services tiers (`GET /api/v1/search/remote`)
 
@@ -46,7 +48,8 @@ Spotify et Tidal (même interface, avec la CLI `secret`) ; acquisition d'une pis
 
 ## Vérification
 
-- [Recherche locale](../../../apps/server-effect/src/library/search.test.ts) : accents, préfixe, classement, tags avec alias et sans tags masqués, meilleur résultat.
+- [Recherche locale](../../../apps/server-effect/src/library/search.test.ts) : accents, préfixe, classement, tags avec alias et sans tags masqués, meilleur résultat, filtres combinés au texte avec `OR` et négation, filtre invalide.
+- [Découpage de `q`](../../../apps/server-effect/src/library/search-filters.test.ts) : texte, filtres, structure booléenne et opérateurs orphelins.
 - [Migration](../../../apps/server-effect/src/db/migrate.test.ts) : `15_search_index` remplit les index depuis une base existante, puis s'annule et se rejoue.
 - [Recherche tiers](../../../apps/server-effect/src/search/remote-search.test.ts) contre de faux serveurs Deezer et MusicBrainz : correspondance des champs, `ownedId`, `acquisition` selon streamrip et Lidarr, cache, fournisseur désactivé, panne, réponse indécodable.
 - Web : [test de la page](../../../apps/web/src/effect-pages/search-page.test.ts) pour le meilleur résultat, les onglets, le message de panne et le bouton Acquérir.

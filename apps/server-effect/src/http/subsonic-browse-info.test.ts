@@ -38,6 +38,7 @@ const ResponseBody = Schema.Struct({
     Schema.Array(Schema.Struct({ name: Schema.String, versions: Schema.Array(Schema.Number) })),
   ),
   tokenInfo: Schema.optionalKey(Schema.Struct({ username: Schema.String })),
+  license: Schema.optionalKey(Schema.Struct({ valid: Schema.Boolean })),
   indexes: Schema.optionalKey(
     Schema.Struct({
       lastModified: Schema.Number,
@@ -67,12 +68,21 @@ const ResponseBody = Schema.Struct({
       song: Schema.Array(SongShape),
     }),
   ),
-  artistInfo2: Schema.optionalKey(
+  artistInfo: Schema.optionalKey(
     Schema.Struct({
+      musicBrainzId: Schema.optionalKey(Schema.String),
       similarArtist: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
     }),
   ),
-  albumInfo: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+  artistInfo2: Schema.optionalKey(
+    Schema.Struct({
+      musicBrainzId: Schema.optionalKey(Schema.String),
+      similarArtist: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+    }),
+  ),
+  albumInfo: Schema.optionalKey(
+    Schema.Struct({ musicBrainzId: Schema.optionalKey(Schema.String) }),
+  ),
   similarSongs: Schema.optionalKey(Schema.Struct({ song: Schema.Array(SongShape) })),
   similarSongs2: Schema.optionalKey(Schema.Struct({ song: Schema.Array(SongShape) })),
   topSongs: Schema.optionalKey(Schema.Struct({ song: Schema.Array(SongShape) })),
@@ -125,6 +135,10 @@ describe("Subsonic browse, info, search, lyrics, and fields", () => {
         yield* sql`UPDATE tracks
           SET loudness_lufs = -14, loudness_peak_db = -1, explicit = 1, bpm = 124
           WHERE id = ${ids.track}`;
+        yield* sql`UPDATE artists SET mbid = '11111111-1111-7111-8111-111111111111'
+          WHERE id = ${ids.artist}`;
+        yield* sql`UPDATE albums SET mbid = '22222222-2222-7222-8222-222222222222'
+          WHERE id = ${ids.album}`;
         yield* sql`INSERT INTO tags (id, facet_id, slug, name, hidden, created_at)
           VALUES ('tag-mood-night', 'fct_mood', 'nocturne', 'Nocturne', 0, '2026-01-01T00:00:00Z'),
                  ('tag-genre-electro', 'fct_genre', 'electro', 'Electro', 0, '2026-01-01T00:00:00Z')`;
@@ -218,6 +232,51 @@ describe("Subsonic browse, info, search, lyrics, and fields", () => {
     const s2 = await subsonicJson(app, "search2?query=Nuit", ownerKey);
     expect(s2.status).toBe("ok");
     expect(s2.searchResult2?.song.some((item) => item.id === ids.track)).toBe(true);
+  });
+
+  test("getLicense returns a valid license in JSON and XML", async () => {
+    const license = await subsonicJson(app, "getLicense", ownerKey);
+    expect(license.status).toBe("ok");
+    expect(license.license).toEqual({ valid: true });
+
+    const licenseXml = await subsonicXml(app, "getLicense", ownerKey);
+    expect(licenseXml).toContain('<license valid="true"/>');
+  });
+
+  test("getArtistInfo exposes musicBrainzId and similarArtist", async () => {
+    const artistInfo = await subsonicJson(app, `getArtistInfo?id=${ids.artist}`, ownerKey);
+    expect(artistInfo.status).toBe("ok");
+    expect(artistInfo.artistInfo?.musicBrainzId).toBe("11111111-1111-7111-8111-111111111111");
+    expect(
+      artistInfo.artistInfo?.similarArtist.some((artist) => artist.id === ids.otherArtist),
+    ).toBe(true);
+
+    const artistInfoXml = await subsonicXml(app, `getArtistInfo?id=${ids.artist}`, ownerKey);
+    expect(artistInfoXml).toContain('musicBrainzId="11111111-1111-7111-8111-111111111111"');
+  });
+
+  test("getAlbumInfo2 exposes musicBrainzId and rejects unknown albums with code 70", async () => {
+    const albumInfo = await subsonicJson(app, `getAlbumInfo2?id=${ids.album}`, ownerKey);
+    expect(albumInfo.status).toBe("ok");
+    expect(albumInfo.albumInfo?.musicBrainzId).toBe("22222222-2222-7222-8222-222222222222");
+
+    const unknown = await subsonicJson(app, "getAlbumInfo2?id=unknown-album", ownerKey);
+    expect(unknown.status).toBe("failed");
+    expect(unknown.error?.code).toBe(70);
+  });
+
+  test("getSimilarSongs2 returns songs for track and artist ids and rejects unknown ids", async () => {
+    const byTrack = await subsonicJson(app, `getSimilarSongs2?id=${ids.track}`, ownerKey);
+    expect(byTrack.status).toBe("ok");
+    expect(byTrack.similarSongs2?.song.some((song) => song.id === ids.otherTrack)).toBe(true);
+
+    const byArtist = await subsonicJson(app, `getSimilarSongs2?id=${ids.artist}`, ownerKey);
+    expect(byArtist.status).toBe("ok");
+    expect(byArtist.similarSongs2?.song.some((song) => song.id === ids.otherTrack)).toBe(true);
+
+    const unknown = await subsonicJson(app, "getSimilarSongs2?id=unknown-item", ownerKey);
+    expect(unknown.status).toBe("failed");
+    expect(unknown.error?.code).toBe(70);
   });
 
   test("artist/album info, similar songs, top songs, and legacy lyrics work in XML and JSON", async () => {

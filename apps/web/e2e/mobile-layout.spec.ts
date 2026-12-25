@@ -194,3 +194,26 @@ test("lecteur plein écran : un glissement vers le bas le ferme, un petit glisse
   await expect(sheet).toBeHidden();
   await expect(page.locator(".player-mini-open")).toBeVisible();
 });
+
+test("menu d'une piste : s'ouvre au-dessus quand il déborderait en bas de l'écran", async ({
+  page,
+}) => {
+  await page.goto("/login");
+  await signIn(page);
+  await page.goto("/library");
+  await page.getByRole("button", { name: /Lire / }).first().click();
+  await page.getByRole("button", { name: "Pause" }).first().click();
+  const trigger = page.locator("main .track-more").last();
+  await trigger.waitFor();
+  await trigger.evaluate((element) => element.scrollIntoView({ block: "end" }));
+  await trigger.click();
+
+  const popup = page.locator("main .track-menu-wrap .menu-popup");
+  await expect(popup).toHaveAttribute("data-placement", "above");
+  const mainBox = await page.locator("main").boundingBox();
+  const popupBox = await popup.boundingBox();
+  expect(popupBox?.y ?? -1).toBeGreaterThanOrEqual(mainBox?.y ?? 0);
+  expect((popupBox?.y ?? 0) + (popupBox?.height ?? 0)).toBeLessThanOrEqual(
+    (mainBox?.y ?? 0) + (mainBox?.height ?? 0),
+  );
+});

@@ -10,6 +10,8 @@ import { formatDuration, plural, versionLabel } from "../lib/format.ts";
 import { nowPlaying } from "../lib/now-playing.ts";
 import { offline } from "../lib/offline.ts";
 import { enqueue, enqueueNext, player, playQueue } from "../lib/player.ts";
+import { placeMenu } from "../lib/menu-placement.ts";
+import { identityOrder, shuffleIndices } from "../lib/player-storage.ts";
 import { hasInteractiveFocus, hasOpenDialog } from "../lib/shortcuts.ts";
 import { Toasts, type ToastTone } from "../lib/toast.ts";
 import { albumHref, artistHref } from "./album-tile.ts";
@@ -51,18 +53,8 @@ const isEditableTarget = (target: EventTarget | null): boolean => {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 };
 
-const shuffled = <Item>(items: ReadonlyArray<Item>): ReadonlyArray<Item> => {
-  const copy = [...items];
-  for (let index = copy.length - 1; index > 0; index -= 1) {
-    const other = Math.floor(Math.random() * (index + 1));
-    const held = copy[index];
-    const swapped = copy[other];
-    if (held === undefined || swapped === undefined) continue;
-    copy[index] = swapped;
-    copy[other] = held;
-  }
-  return copy;
-};
+const shuffled = <Item>(items: ReadonlyArray<Item>): ReadonlyArray<Item> =>
+  shuffleIndices(identityOrder(items.length)).flatMap((index) => items.slice(index, index + 1));
 
 const triggerPrefix = "track-menu-";
 const menuTriggerId = (trackId: string): string => `${triggerPrefix}${trackId}`;
@@ -520,7 +512,7 @@ export const TrackList = component((props: TrackListProps) =>
                     when: isMenuOpen,
                     children: () =>
                       h.div(
-                        { class: `menu-popup ${styles.menuPopup}`, role: "menu" },
+                        { class: `menu-popup ${styles.menuPopup}`, role: "menu", ref: placeMenu },
                         h.button(
                           {
                             type: "button",
@@ -801,7 +793,7 @@ export const CollectionActions = component((props: CollectionActionsProps) =>
           when: () => state.value().menuOpen,
           children: () =>
             h.div(
-              { class: `menu-popup ${styles.menuPopup}`, role: "menu" },
+              { class: `menu-popup ${styles.menuPopup}`, role: "menu", ref: placeMenu },
               h.button(
                 {
                   type: "button",

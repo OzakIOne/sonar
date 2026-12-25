@@ -102,6 +102,7 @@ export const trackListStyles = {
     borderColor: "border",
     boxShadow: "pop",
     zIndex: 30,
+    "&[data-placement=above]": { top: "auto", bottom: "100%", marginTop: "0", marginBottom: "1" },
   }),
   menuItem: css.class({
     display: "flex",

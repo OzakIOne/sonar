@@ -1,3 +1,4 @@
+import { readBoundedBody } from "@sonar/contract/bounded-body";
 import { Effect, Schema } from "effect";
 
 const CHECK_TIMEOUT_MS = 5_000;
@@ -85,11 +86,6 @@ const invalid = () => new PeerInvalidResponseError({ message: "Peer sent an inva
 
 const unauthorized = () => new PeerUnauthorizedError({ message: "Peer refused the token" });
 
-interface ReadBodyResult {
-  readonly kind: "ok" | "too_large" | "failed";
-  readonly bytes: Uint8Array;
-}
-
 const cancelBody = (response: Response): Effect.Effect<void> =>
   Effect.promise(async () => {
     try {
@@ -98,41 +94,6 @@ const cancelBody = (response: Response): Effect.Effect<void> =>
       return;
     }
   });
-
-const readBoundedBody = async (response: Response, maxBytes: number): Promise<ReadBodyResult> => {
-  const declared = response.headers.get("content-length");
-  if (declared !== null) {
-    const length = Number(declared);
-    if (Number.isFinite(length) && length > maxBytes) {
-      try {
-        await response.body?.cancel();
-      } catch {
-        return { kind: "too_large", bytes: new Uint8Array() };
-      }
-      return { kind: "too_large", bytes: new Uint8Array() };
-    }
-  }
-  const body = response.body;
-  if (body === null) return { kind: "ok", bytes: new Uint8Array() };
-  const reader = body.getReader();
-  const chunks: Array<Uint8Array> = [];
-  let total = 0;
-  try {
-    for (;;) {
-      const result = await reader.read();
-      if (result.done) break;
-      total += result.value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel().catch(() => undefined);
-        return { kind: "too_large", bytes: new Uint8Array() };
-      }
-      chunks.push(result.value);
-    }
-  } catch {
-    return { kind: "failed", bytes: new Uint8Array() };
-  }
-  return { kind: "ok", bytes: Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))) };
-};
 
 const request = (input: {
   readonly url: string;
@@ -189,7 +150,7 @@ export const fetchFederationCatalogPage = (input: {
       return yield* Effect.fail(invalid());
     }
     const read = yield* Effect.tryPromise({
-      try: () => readBoundedBody(response, MAX_CATALOG_PAGE_BYTES),
+      try: () => readBoundedBody({ response, maxBytes: MAX_CATALOG_PAGE_BYTES }),
       catch: unreachable,
     });
     if (read.kind === "too_large") return yield* Effect.fail(invalid());
@@ -260,7 +221,7 @@ export const fetchFederationCover = (input: {
       return yield* Effect.fail(invalid());
     }
     const read = yield* Effect.tryPromise({
-      try: () => readBoundedBody(response, MAX_COVER_BYTES),
+      try: () => readBoundedBody({ response, maxBytes: MAX_COVER_BYTES }),
       catch: unreachable,
     });
     if (read.kind === "too_large" || read.kind === "failed") {

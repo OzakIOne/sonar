@@ -1,3 +1,4 @@
+import { readBoundedText } from "@sonar/contract/bounded-body";
 import { Effect, Option, Schema } from "effect";
 import type { ServerConfigShape } from "../auth/server-config.ts";
 import { httpError } from "../http/problem.ts";
@@ -85,33 +86,6 @@ const decodeJsonPayload = (text: string) =>
     Effect.mapError(unreachable),
   );
 
-const readBoundedText = async (response: Response): Promise<string> => {
-  const declared = response.headers.get("content-length");
-  if (declared !== null) {
-    const length = Number(declared);
-    if (Number.isFinite(length) && length > MAX_RESPONSE_BYTES) {
-      await response.body?.cancel().catch(() => undefined);
-      throw new Error("Lidarr response exceeded size limit");
-    }
-  }
-  const body = response.body;
-  if (body === null) throw new Error("Lidarr returned an empty body");
-  const reader = body.getReader();
-  const chunks: Array<Uint8Array> = [];
-  let total = 0;
-  for (;;) {
-    const result = await reader.read();
-    if (result.done) break;
-    total += result.value.byteLength;
-    if (total > MAX_RESPONSE_BYTES) {
-      await reader.cancel().catch(() => undefined);
-      throw new Error("Lidarr response exceeded size limit");
-    }
-    chunks.push(result.value);
-  }
-  return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString("utf8");
-};
-
 const call = (input: {
   readonly config: ServerConfigShape;
   readonly path: string;
@@ -144,10 +118,12 @@ const call = (input: {
         }),
       );
     }
-    return yield* Effect.tryPromise({
-      try: () => readBoundedText(response),
+    const text = yield* Effect.tryPromise({
+      try: () => readBoundedText({ response, maxBytes: MAX_RESPONSE_BYTES }),
       catch: unreachable,
-    }).pipe(Effect.flatMap(decodeJsonPayload));
+    });
+    if (text === null) return yield* Effect.fail(unreachable());
+    return yield* decodeJsonPayload(text);
   });
 
 const invalidPayload = () =>

@@ -1,6 +1,6 @@
 # S32-001. Ouvrir l'API par des jetons personnels
 
-Statut : fait ; la revue des permissions a été faite par l'agent, à la demande du propriétaire du projet. Décision : [ADR-0040](../adr/0040-jetons-api-personnels.md). Règles : [S32](../spec/features/S32-jetons-api.md).
+Statut : fait ; revue des permissions validée par le propriétaire du projet le 2026-12-26. Décision : [ADR-0040](../adr/0040-jetons-api-personnels.md). Règles : [S32](../spec/features/S32-jetons-api.md).
 
 ## Objectif
 

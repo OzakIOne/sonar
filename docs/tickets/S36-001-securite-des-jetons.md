@@ -1,6 +1,6 @@
 # S36-001. Durcir les jetons d'API
 
-Statut : fait ; relu par deux agents qui n'ont pas écrit le code, leurs défauts sont corrigés. Revue des permissions faite par l'agent. Décision : [ADR-0041](../adr/0041-durcir-les-jetons.md). Règles : [S36](../spec/features/S36-securite-des-jetons.md).
+Statut : fait ; relu par deux agents qui n'ont pas écrit le code, leurs défauts sont corrigés. Revue des permissions validée par le propriétaire du projet le 2026-12-26. Décision : [ADR-0041](../adr/0041-durcir-les-jetons.md). Règles : [S36](../spec/features/S36-securite-des-jetons.md).
 
 ## Objectif
 

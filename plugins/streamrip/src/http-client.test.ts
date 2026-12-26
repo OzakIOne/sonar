@@ -442,7 +442,10 @@ describe("HttpClient retries", () => {
           const client = yield* HttpClient;
           const fiber = yield* client.getJsonValue(url).pipe(Effect.forkChild);
           yield* Effect.promise(() => waitForRequests(captured, 1));
-          yield* TestClock.adjust("1 second");
+          yield* TestClock.adjust("1 second").pipe(
+            Effect.andThen(Effect.promise(settle)),
+            Effect.repeat({ until: () => captured.length >= 2, times: 100 }),
+          );
           return yield* Fiber.join(fiber);
         });
 

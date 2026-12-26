@@ -109,9 +109,9 @@ test("AnnotationControls: saves the heart and the rating apart", async () => {
           layers: [QueryClient.layer, toastsLayer],
         });
         const heart = role("button", { name: t("player.favorite") });
-        const rating = role("combobox", { name: t("annotation.rating") });
+        const star = (n: number) => role("button", { name: t("annotation.stars", { rating: n }) });
         yield* scene.expect(heart).toHaveAttribute("aria-pressed", "false");
-        yield* scene.expect(rating).toHaveValue("");
+        yield* scene.expect(star(1)).toHaveAttribute("data-filled", "false");
 
         yield* scene.click(heart);
         expect(annotate).toHaveBeenLastCalledWith({
@@ -121,22 +121,25 @@ test("AnnotationControls: saves the heart and the rating apart", async () => {
         });
         yield* scene.expect(heart).toHaveAttribute("aria-pressed", "true");
 
-        yield* scene.select(rating, "4");
+        yield* scene.click(star(4));
         expect(annotate).toHaveBeenLastCalledWith({
           targetType: "album",
           targetId: "al-1",
           change: { rating: 4 },
         });
-        yield* scene.expect(rating).toHaveValue("4");
+        yield* scene.expect(star(4)).toHaveAttribute("aria-pressed", "true");
+        yield* scene.expect(star(4)).toHaveAttribute("data-filled", "true");
+        yield* scene.expect(star(5)).toHaveAttribute("data-filled", "false");
         yield* scene.expect(heart).toHaveAttribute("aria-pressed", "true");
 
-        yield* scene.select(rating, "");
+        yield* scene.click(star(4));
         expect(annotate).toHaveBeenLastCalledWith({
           targetType: "album",
           targetId: "al-1",
           change: { rating: null },
         });
-        yield* scene.expect(rating).toHaveValue("");
+        yield* scene.expect(star(4)).toHaveAttribute("aria-pressed", "false");
+        yield* scene.expect(star(1)).toHaveAttribute("data-filled", "false");
       }),
     ).pipe(Effect.provide(TestClock.layer())),
   );
@@ -170,13 +173,14 @@ test("AnnotationControls: another account signing in never sees the previous acc
           layers: [QueryClient.layer, toastsLayer],
         });
         const heart = role("button", { name: t("player.favorite") });
-        const rating = role("combobox", { name: t("annotation.rating") });
-        yield* scene.expect(rating).toHaveValue("5");
+        const star5 = role("button", { name: t("annotation.stars", { rating: 5 }) });
+        yield* scene.expect(star5).toHaveAttribute("aria-pressed", "true");
 
         read.mockResolvedValue(annotation);
         yield* scene.run(Effect.promise(() => signIn({ username: "bob", password: "pw" })));
         yield* scene.expect(heart).toHaveAttribute("aria-pressed", "false");
-        yield* scene.expect(rating).toHaveValue("");
+        yield* scene.expect(star5).toHaveAttribute("aria-pressed", "false");
+        yield* scene.expect(star5).toHaveAttribute("data-filled", "false");
       }),
     ).pipe(Effect.provide(TestClock.layer())),
   );
@@ -193,10 +197,12 @@ test("AnnotationControls: a failed save restores both controls and says so", asy
           layers: [QueryClient.layer, toastsLayer],
         });
         const heart = role("button", { name: t("player.favorite") });
-        const rating = role("combobox", { name: t("annotation.rating") });
+        const star2 = role("button", { name: t("annotation.stars", { rating: 2 }) });
+        const star5 = role("button", { name: t("annotation.stars", { rating: 5 }) });
 
-        yield* scene.select(rating, "5");
-        yield* scene.expect(rating).toHaveValue("2");
+        yield* scene.click(star5);
+        yield* scene.expect(star2).toHaveAttribute("aria-pressed", "true");
+        yield* scene.expect(star5).toHaveAttribute("data-filled", "false");
         yield* scene.expect(text(t("annotation.failed"))).toBeVisible;
 
         yield* scene.click(heart);

@@ -316,7 +316,10 @@ test("album detail scene: renders header meta and album tag panel", async () => 
         yield* scene
           .expect(role("button", { name: "Favori" }))
           .toHaveAttribute("aria-pressed", "true");
-        yield* scene.expect(role("combobox", { name: "Ta note" })).toHaveValue("4");
+        yield* scene.expect(role("group", { name: "Ta note" })).toBeVisible;
+        yield* scene
+          .expect(role("button", { name: "4 ★" }))
+          .toHaveAttribute("aria-pressed", "true");
       }),
     ).pipe(Effect.provide(TestClock.layer())),
   );

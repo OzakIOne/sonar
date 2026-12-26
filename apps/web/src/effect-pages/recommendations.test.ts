@@ -79,6 +79,9 @@ test("recommendations: explains an empty selection per reason", async () => {
             "Lie ton compte ListenBrainz et écoute quelques morceaux pour obtenir des recommandations.",
           ),
         ).toBeVisible;
+        yield* scene
+          .expect(role("link", { name: "Configurer ListenBrainz" }))
+          .toHaveAttribute("href", "/settings");
       }),
     ).pipe(Effect.provide(TestClock.layer())),
   );
@@ -97,6 +100,7 @@ test("recommendations: a disabled server says so", async () => {
         });
         yield* scene.expect(text("Ce serveur a désactivé les recommandations externes."))
           .toBeVisible;
+        expect(scene.root.querySelector('a[href="/settings"]')).toBeNull();
       }),
     ).pipe(Effect.provide(TestClock.layer())),
   );

@@ -18,6 +18,7 @@ export const discoverCatalog: Translation<typeof French> = {
   "discover.recommendations.saveName": "Recommended for you — {date}",
   "discover.recommendations.empty.noSignal":
     "Link your ListenBrainz account and play a few tracks to get recommendations.",
+  "discover.recommendations.configure": "Configure ListenBrainz",
   "discover.recommendations.empty.noLocalMatch":
     "None of these suggestions is in your library yet.",
   "discover.recommendations.empty.disabled": "This server turned external recommendations off.",

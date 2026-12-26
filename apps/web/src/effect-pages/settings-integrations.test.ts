@@ -81,16 +81,28 @@ test("settings-integrations: shows Lidarr details, profiles, and all external se
         const scene = yield* Scene.make(SettingsIntegrations(), { layers: [QueryClient.layer] });
 
         yield* scene.expect(text(t("settings.integrations.ok"))).toBeVisible;
+        yield* scene.expect(text("http://lidarr.lan:8686/")).toBeAbsent;
+        yield* scene.expect(text(t("settings.integrations.searchTitle"))).toBeVisible;
+        yield* scene.expect(text(t("settings.integrations.listenbrainzTitle"))).toBeVisible;
+        yield* scene.expect(text(t("settings.integrations.lyricsTitle"))).toBeVisible;
+
+        const lidarrToggle = role("button", { name: /^Lidarr/ });
+        yield* scene.expect(lidarrToggle).toHaveAttribute("aria-expanded", "false");
+        yield* scene.click(lidarrToggle);
+        yield* scene.expect(lidarrToggle).toHaveAttribute("aria-expanded", "true");
         yield* scene.expect(text("http://lidarr.lan:8686/")).toBeVisible;
         yield* scene.expect(text("3.1.6.4877")).toBeVisible;
         yield* scene.expect(text("/music")).toBeVisible;
         yield* scene.expect(label(t("settings.integrations.qualityProfile"))).toHaveValue("1");
         yield* scene.expect(label(t("settings.integrations.metadataProfile"))).toHaveValue("2");
-        yield* scene.expect(text(t("settings.integrations.lastfmSetup"))).toBeVisible;
         yield* scene.expect(text(t("settings.integrations.lidarrSetup"))).toBeAbsent;
-        yield* scene.expect(text(t("settings.integrations.searchTitle"))).toBeVisible;
-        yield* scene.expect(text(t("settings.integrations.listenbrainzTitle"))).toBeVisible;
-        yield* scene.expect(text(t("settings.integrations.lyricsTitle"))).toBeVisible;
+
+        yield* scene.click(role("button", { name: /^Last\.fm/ }));
+        yield* scene.expect(text(t("settings.integrations.lastfmSetup"))).toBeVisible;
+
+        yield* scene.click(lidarrToggle);
+        yield* scene.expect(lidarrToggle).toHaveAttribute("aria-expanded", "false");
+        yield* scene.expect(text("http://lidarr.lan:8686/")).toBeAbsent;
       }),
     ).pipe(Effect.provide([TestClock.layer(), recordingToasts().layer])),
   );
@@ -118,6 +130,7 @@ test("settings-integrations: rechecks an unreachable Lidarr on demand", async ()
         const scene = yield* Scene.make(SettingsIntegrations(), { layers: [QueryClient.layer] });
 
         yield* scene.expect(text(t("settings.integrations.unreachable"))).toBeVisible;
+        yield* scene.click(role("button", { name: /^Lidarr/ }));
         yield* scene.expect(text("Lidarr returned HTTP 401")).toBeVisible;
         yield* scene.click(role("button", { name: t("settings.integrations.recheck") }));
         yield* scene.expect(text(t("settings.integrations.ok"))).toBeVisible;
@@ -154,6 +167,8 @@ test("settings-integrations: saves Lidarr typed in the form without echoing the 
           .mockResolvedValue({ ...connected, lastfm: { configured: true, pinned: true } });
         const scene = yield* Scene.make(SettingsIntegrations(), { layers: [QueryClient.layer] });
 
+        yield* scene.click(role("button", { name: /^Lidarr/ }));
+        yield* scene.click(role("button", { name: /^Last\.fm/ }));
         yield* scene.type(label(t("settings.integrations.url")), "http://lidarr.lan:8686");
         yield* scene.type(label(t("settings.integrations.apiKey")), "typed-key");
         const lidarrSave = scene.root.querySelector('[data-form="lidarr"] button[type="submit"]');
@@ -205,6 +220,9 @@ test("settings-integrations: updates search, ListenBrainz and lyrics settings", 
         });
         const scene = yield* Scene.make(SettingsIntegrations(), { layers: [QueryClient.layer] });
 
+        yield* scene.click(
+          role("button", { name: new RegExp(`^${t("settings.integrations.searchTitle")}`) }),
+        );
         yield* scene.click(role("switch", { name: t("settings.integrations.providerDeezer") }));
         yield* scene.type(label(t("settings.integrations.musicbrainzContact")), "me@example.org");
         const searchSave = scene.root.querySelector('[data-form="search"] button[type="submit"]');
@@ -218,6 +236,9 @@ test("settings-integrations: updates search, ListenBrainz and lyrics settings", 
           musicbrainzContact: "me@example.org",
         });
 
+        yield* scene.click(
+          role("button", { name: new RegExp(`^${t("settings.integrations.listenbrainzTitle")}`) }),
+        );
         yield* scene.click(
           role("switch", { name: t("settings.integrations.recommendationsOnline") }),
         );
@@ -233,6 +254,7 @@ test("settings-integrations: updates search, ListenBrainz and lyrics settings", 
           recommendationsEnabled: false,
         });
 
+        yield* scene.click(role("button", { name: /^Paroles/ }));
         yield* scene.click(role("switch", { name: t("settings.integrations.lyricsOnline") }));
         const lyricsSave = scene.root.querySelector('[data-form="lyrics"] button[type="submit"]');
         yield* scene.run(
@@ -315,6 +337,10 @@ test("settings-integrations: typing keeps input focus with Lidarr profiles shown
         });
         const scene = yield* Scene.make(SettingsIntegrations(), { layers: [QueryClient.layer] });
 
+        yield* scene.click(
+          role("button", { name: new RegExp(`^${t("settings.integrations.searchTitle")}`) }),
+        );
+        yield* scene.click(role("button", { name: /^Paroles/ }));
         const contactInput = label(t("settings.integrations.musicbrainzContact"));
         yield* scene.type(contactInput, "abc");
         yield* scene.expect(contactInput).toBeFocused;

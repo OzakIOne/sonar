@@ -18,6 +18,7 @@ export const discoverCatalog = defineFrench({
   "discover.recommendations.saveName": "Recommandé pour toi — {date}",
   "discover.recommendations.empty.noSignal":
     "Lie ton compte ListenBrainz et écoute quelques morceaux pour obtenir des recommandations.",
+  "discover.recommendations.configure": "Configurer ListenBrainz",
   "discover.recommendations.empty.noLocalMatch":
     "Aucune de ces propositions n'est dans ta bibliothèque pour l'instant.",
   "discover.recommendations.empty.disabled": "Ce serveur a désactivé les recommandations externes.",

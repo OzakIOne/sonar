@@ -1,5 +1,5 @@
 import { Dialog } from "@sigil/kit";
-import { Effect, Schema } from "effect";
+import { Effect, Schema, Stream } from "effect";
 import { h } from "sigil/dom";
 import { useMachine, valueMachine } from "sigil/machine";
 import { component, For, Show } from "sigil/render";
@@ -15,8 +15,15 @@ import {
   ServerEntrySchema,
   switchServer,
 } from "../lib/servers.ts";
+import { makeState } from "../lib/state.ts";
 import { ui } from "./page-kit.ts";
 import { t } from "../lib/locale.ts";
+
+const switcherOpenRequests = makeState(0);
+
+export const requestOpenServerSwitcher = (): void => {
+  switcherOpenRequests.update((count) => count + 1);
+};
 
 const ServerSwitcherState = Schema.Struct({
   servers: Schema.Array(ServerEntrySchema),
@@ -28,10 +35,11 @@ const ServerSwitcherState = Schema.Struct({
 
 const styles = {
   trigger: css.class({
-    display: "inline-flex",
+    display: "flex",
     alignItems: "center",
+    justifyContent: "flex-start",
     gap: "2",
-    maxWidth: "full",
+    width: "full",
   }),
   dot: css.class({
     width: "8px",
@@ -116,9 +124,15 @@ const styles = {
   }),
 };
 
-export const ServerSwitcher = component(() =>
+const ServerSwitcherView = component((props: { readonly headless: boolean }) =>
   Effect.gen(function* () {
     const dialog = yield* Dialog.use({ modal: true });
+    yield* Effect.forkScoped(
+      switcherOpenRequests.changes().pipe(
+        Stream.drop(1),
+        Stream.runForEach(() => Effect.sync(() => dialog.setOpen(true))),
+      ),
+    );
 
     const switcherMachine = valueMachine({
       name: "server-switcher",
@@ -207,28 +221,30 @@ export const ServerSwitcher = component(() =>
 
     return h.div(
       { class: "server-switcher" },
-      h.button(
-        {
-          type: "button",
-          bind: () => ({
-            ...dialog.trigger(),
-            label: `${t("servers.button")} (${activeLabel()})`,
-          }),
-          class: `btn btn-ghost btn-sm server-switcher-trigger ${ui.btnGhost} ${ui.btnSm} ${styles.trigger}`,
-        },
-        h.span({
-          class: [
-            "server-dot",
-            styles.dot,
-            () =>
-              activeRemote() === undefined
-                ? styles.dotLocal
-                : `server-dot--remote ${styles.dotRemote}`,
-          ],
-          "aria-hidden": "true",
-        }),
-        h.span({ class: `truncate ${ui.truncate}` }, activeLabel),
-      ),
+      props.headless
+        ? null
+        : h.button(
+            {
+              type: "button",
+              bind: () => ({
+                ...dialog.trigger(),
+                label: `${t("servers.button")} (${activeLabel()})`,
+              }),
+              class: `btn btn-ghost btn-sm server-switcher-trigger ${ui.btnGhost} ${ui.btnSm} ${styles.trigger}`,
+            },
+            h.span({
+              class: [
+                "server-dot",
+                styles.dot,
+                () =>
+                  activeRemote() === undefined
+                    ? styles.dotLocal
+                    : `server-dot--remote ${styles.dotRemote}`,
+              ],
+              "aria-hidden": "true",
+            }),
+            h.span({ class: `truncate ${ui.truncate}` }, activeLabel),
+          ),
       h.div({
         bind: dialog.backdrop,
         class: `confirm-backdrop ${ui.dialogBackdrop}`,
@@ -371,3 +387,6 @@ export const ServerSwitcher = component(() =>
     );
   }),
 );
+
+export const ServerSwitcher = (props?: { readonly headless?: boolean }) =>
+  ServerSwitcherView({ headless: props?.headless === true });

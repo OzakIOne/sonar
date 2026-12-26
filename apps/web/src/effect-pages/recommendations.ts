@@ -6,12 +6,13 @@ import { Query } from "sigil/query";
 import { component, For, Show } from "sigil/render";
 import { Route } from "sigil/router";
 import { computed } from "sigil/signal";
+import { settingsRoute } from "../app-route.ts";
 import { css } from "../design.ts";
 import { api } from "../lib/client.ts";
 import { countLabel, formatDuration } from "../lib/format.ts";
 import { t } from "../lib/locale.ts";
 import { showToast } from "../lib/toast.ts";
-import { LoadError, PlayIcon, ui } from "./page-kit.ts";
+import { LinkButton, LoadError, PlayIcon, ui } from "./page-kit.ts";
 import { apiFailure } from "./queries.ts";
 import { ensureCurrent, playTrackIds, SelectionScope } from "./scoped-play.ts";
 
@@ -19,6 +20,7 @@ const scopeKeys = Route.keys<{ recommendations: string }>();
 
 const styles = {
   card: css.class({ display: "flex", flexDirection: "column", gap: "3" }),
+  body: css.class({ display: "flex", flexDirection: "column", gap: "3" }),
   actions: css.class({ display: "flex", flexWrap: "wrap", gap: "2" }),
   list: css.class({
     listStyle: "none",
@@ -160,6 +162,15 @@ export const Recommendations = component((props: SelectionScope) =>
         : null;
     };
 
+    const needsListenBrainz = () => {
+      const current = page();
+      return (
+        AsyncResult.isSuccess(current) &&
+        current.value.state === "empty" &&
+        current.value.reason === "no_signal"
+      );
+    };
+
     const failedNotice = Show({
       when: () => (action.matches("Failed") ? true : null),
       children: () => LoadError({ message: t(panelKeys.playFailed) }),
@@ -179,6 +190,18 @@ export const Recommendations = component((props: SelectionScope) =>
         children: () => LoadError({ message: t(panelKeys.loadFailed), onRetry }),
         fallback: Show({
           when: ready,
+          fallback: Show({
+            when: needsListenBrainz,
+            children: () =>
+              h.div(
+                { class: `actions ${styles.actions}` },
+                LinkButton({
+                  href: settingsRoute.href(),
+                  label: t("discover.recommendations.configure"),
+                  primary: false,
+                }),
+              ),
+          }),
           children: (selection) => {
             const items = () => selection().items;
             const trackIds = () => items().map((item) => item.id);
@@ -245,7 +268,7 @@ export const Recommendations = component((props: SelectionScope) =>
       h.h2({ class: ui.sectionTitle }, t("discover.recommendations.title")),
       h.p({ class: `muted ${ui.muted}` }, t("discover.recommendations.description")),
       h.div(
-        { class: "recommendations-body" },
+        { class: `recommendations-body ${styles.body}` },
         h.div({ role: "status", class: `muted ${ui.muted}` }, status),
         panelContent,
       ),

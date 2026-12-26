@@ -12,13 +12,43 @@ import { t } from "../lib/locale.ts";
 import { showToast } from "../lib/toast.ts";
 import { AccountScope } from "./account-scope.ts";
 import { FavoriteButton } from "./favorite-button.ts";
-import { ui } from "./page-kit.ts";
 import { decodeInto, fetchFailure, sonarKeys } from "./queries.ts";
 import { Annotation } from "./schemas.ts";
 
+const STAR_PATH =
+  "M12 2.5 14.9 8.4l6.5.9-4.7 4.6 1.1 6.5L12 17.3 6.2 20.4l1.1-6.5L2.6 9.3l6.5-.9L12 2.5Z";
+
 const styles = {
   root: css.class({ display: "inline-flex", alignItems: "center", gap: "2" }),
-  rating: css.class({ flexShrink: "0", paddingInline: "2" }),
+  stars: css.class({
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "0.5",
+    flexShrink: "0",
+    "&:hover button:not(:disabled)": { color: { hoverFine: "warning" } },
+    "&:hover button:not(:disabled) svg": { fill: { hoverFine: "currentColor" } },
+    "&:hover button:hover ~ button": { color: { hoverFine: "fgSubtle" } },
+    "&:hover button:hover ~ button svg": { fill: { hoverFine: "none" } },
+  }),
+  star: css.class({
+    display: "inline-grid",
+    placeItems: "center",
+    width: "24px",
+    height: "24px",
+    padding: "0",
+    borderWidth: "0",
+    borderRadius: "xs",
+    backgroundColor: "transparent",
+    color: "fgSubtle",
+    cursor: "pointer",
+    transition: "color var(--dur-hover) ease, transform var(--dur-press) var(--ease-out)",
+    "& svg": { width: "16px", height: "16px", fill: "none" },
+    '&[data-filled="true"]': { color: "warning" },
+    '&[data-filled="true"] svg': { fill: "currentColor" },
+    "&:active:not(:disabled)": { transform: { motionSafe: "scale(0.92)" } },
+    "&:disabled": { opacity: 0.4, cursor: "not-allowed" },
+    coarse: { width: "controlSm", height: "controlSm" },
+  }),
 };
 
 const ratings = [1, 2, 3, 4, 5] as const;
@@ -126,7 +156,7 @@ const AccountAnnotationControls = component(
         return AsyncResult.isSuccess(current) ? current.value : null;
       });
       const saving = () => handle.matches("Saving");
-      const rating = () => String(shown()?.rating ?? "");
+      const currentRating = () => shown()?.rating ?? 0;
       const change = (next: typeof Change.Type) => {
         const current = shown();
         if (current !== null) handle.send.Changed({ current, change: next });
@@ -144,22 +174,38 @@ const AccountAnnotationControls = component(
                   onToggle: (favorite) => change({ favorite }),
                 })
               : null,
-            h.select(
+            h.span(
               {
-                class: `select ${ui.select} ${styles.rating}`,
+                role: "group",
+                class: `annotation-stars ${styles.stars}`,
                 "aria-label": t("annotation.rating"),
                 "aria-busy": () => (saving() ? "true" : undefined),
-                title: t("annotation.rating"),
-                value: rating,
-                disabled: saving,
-                onChange: (event) => {
-                  const value = event.currentTarget.value;
-                  change({ rating: value === "" ? null : Number(value) });
-                },
               },
-              h.option({ value: "", "aria-label": t("annotation.unrated") }, "☆"),
               ...ratings.map((value) =>
-                h.option({ value: String(value) }, t("annotation.stars", { rating: value })),
+                h.button(
+                  {
+                    type: "button",
+                    class: styles.star,
+                    "aria-label": t("annotation.stars", { rating: value }),
+                    "aria-pressed": () => (currentRating() === value ? "true" : "false"),
+                    "data-filled": () => (currentRating() >= value ? "true" : "false"),
+                    title: t("annotation.stars", { rating: value }),
+                    disabled: saving,
+                    onClick: () => change({ rating: currentRating() === value ? null : value }),
+                  },
+                  h.el(
+                    "svg",
+                    {
+                      "aria-hidden": "true",
+                      viewBox: "0 0 24 24",
+                      stroke: "currentColor",
+                      "stroke-width": "1.8",
+                      "stroke-linecap": "round",
+                      "stroke-linejoin": "round",
+                    },
+                    h.el("path", { d: STAR_PATH }),
+                  ),
+                ),
               ),
             ),
           ),

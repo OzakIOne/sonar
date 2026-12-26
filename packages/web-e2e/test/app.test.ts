@@ -380,8 +380,9 @@ test("la déconnexion revient à la connexion sans données de session", async (
   await app.waitFor(() =>
     Effect.runPromise(app.play().expect(Locator.text("12 morceaux")).toExist()),
   );
+  await Effect.runPromise(app.play().click(HtmlLocator.role("button", { name: "Menu du compte" })));
   await Effect.runPromise(
-    app.play().click(nth(HtmlLocator.role("button", { name: "Se déconnecter" }), 0)),
+    app.play().click(HtmlLocator.role("menuitem", { name: "Se déconnecter" })),
   );
   await app.waitFor(() => {
     expect(app.router().location().url).toMatch(/\/login$/);

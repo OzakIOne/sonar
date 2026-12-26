@@ -8,7 +8,6 @@ import {
   makeGate,
   makeMemoryStorage,
   mountSonarApp,
-  nth,
   startSonarBackend,
   type AppSession,
   type SonarBackend,
@@ -40,8 +39,9 @@ const openLibrary = async (app: AppSession) => {
 };
 
 const signOut = async (app: AppSession) => {
+  await Effect.runPromise(app.play().click(HtmlLocator.role("button", { name: "Menu du compte" })));
   await Effect.runPromise(
-    app.play().click(nth(HtmlLocator.role("button", { name: "Se déconnecter" }), 0)),
+    app.play().click(HtmlLocator.role("menuitem", { name: "Se déconnecter" })),
   );
   await app.waitFor(() =>
     Effect.runPromise(

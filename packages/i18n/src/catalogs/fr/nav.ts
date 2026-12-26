@@ -32,6 +32,7 @@ export const navCatalog = defineFrench({
   "nav.primary": "Navigation principale",
   "nav.tabs": "Onglets",
   "nav.inspector": "Inspecteur de règle",
+  "nav.accountMenu": "Menu du compte",
   "nav.close": "Fermer",
   "servers.button": "Changer de serveur",
   "servers.local": "Ce serveur",

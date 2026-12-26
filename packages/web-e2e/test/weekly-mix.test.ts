@@ -7,7 +7,6 @@ import {
   OWNER_CREDENTIALS,
   makeGate,
   mountSonarApp,
-  nth,
   startSonarBackend,
   type AppSession,
   type SonarBackend,
@@ -265,7 +264,10 @@ test("changer de compte écarte la sélection et une lecture en préparation", a
   try {
     await start.wait;
     await Effect.runPromise(
-      app.play().click(nth(HtmlLocator.role("button", { name: "Se déconnecter" }), 0)),
+      app.play().click(HtmlLocator.role("button", { name: "Menu du compte" })),
+    );
+    await Effect.runPromise(
+      app.play().click(HtmlLocator.role("menuitem", { name: "Se déconnecter" })),
     );
     secondAccount = true;
     await app.signIn({ ...OWNER_CREDENTIALS, username: "member" });
@@ -273,7 +275,7 @@ test("changer de compte écarte la sélection et une lecture en préparation", a
       Effect.runPromise(
         app
           .play()
-          .expect(Locator.text("member", { exact: true }))
+          .expect(HtmlLocator.role("button", { name: "Menu du compte" }))
           .toExist(),
       ),
     );

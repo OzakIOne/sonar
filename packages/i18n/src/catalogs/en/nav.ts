@@ -33,6 +33,7 @@ export const navCatalog: Translation<typeof French> = {
   "nav.primary": "Main navigation",
   "nav.tabs": "Tabs",
   "nav.inspector": "Rule inspector",
+  "nav.accountMenu": "Account menu",
   "nav.close": "Close",
   "servers.button": "Switch server",
   "servers.local": "This server",

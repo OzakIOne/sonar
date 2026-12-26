@@ -165,16 +165,28 @@ export const ui = {
   }),
   select: css.class({
     minHeight: "controlMd",
-    paddingInline: "3",
+    paddingLeft: "3",
+    paddingRight: "8",
     paddingBlock: "1.5",
     borderRadius: "sm",
     borderWidth: "1px",
     borderStyle: "solid",
     borderColor: "border",
     backgroundColor: "surface1",
+    backgroundImage:
+      "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%238f96a1' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")",
+    backgroundRepeat: "no-repeat",
+    backgroundPosition: "right 10px center",
+    backgroundSize: "12px 12px",
+    appearance: "none",
+    cursor: "pointer",
     color: "fg",
     fontSize: "sm",
     coarse: { fontSize: "16px" },
+    _light: {
+      backgroundImage:
+        "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%234a5363' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")",
+    },
   }),
   textarea: css.class({
     width: "full",

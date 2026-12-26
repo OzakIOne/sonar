@@ -25,6 +25,7 @@ import {
 } from "./app-route.ts";
 import { css } from "./design.ts";
 import { CommandPalette, requestOpenCommandPalette } from "./effect-pages/command-palette.ts";
+import { AccountMenu } from "./effect-pages/account-menu.ts";
 import { ContextMenu } from "./effect-pages/context-menu.ts";
 import { GlobalSearch } from "./effect-pages/global-search.ts";
 import { useTitle } from "./effect-pages/head.ts";
@@ -144,16 +145,6 @@ const styles = {
       color: "accent",
       fontWeight: "medium",
     },
-  }),
-  railUser: css.class({
-    display: "flex",
-    flexDirection: "column",
-    gap: "1",
-    paddingTop: "3",
-    borderTopWidth: "1px",
-    borderTopStyle: "solid",
-    borderTopColor: "borderSubtle",
-    fontSize: "xs",
   }),
   topbar: css.class({
     gridColumn: "2 / -1",
@@ -400,27 +391,8 @@ export const RootLayout = component(() =>
           Link({ to: discoverRoute, class: styles.navLink, children: t("nav.discover") }),
           Link({ to: releasesRoute, class: styles.navLink, children: t("nav.releases") }),
           Link({ to: offlineRoute, class: styles.navLink, children: t("nav.offline") }),
-          Link({ to: settingsRoute, class: styles.navLink, children: t("nav.settings") }),
         ),
         PluginSlot({ slot: "sidebar.footer" }),
-      ),
-      ServerSwitcher(),
-      h.div(
-        { class: `rail-user ${styles.railUser}` },
-        Show({
-          when: () => sessionState().user,
-          children: (user) =>
-            h.div(
-              { class: ui.stack },
-              h.span({ class: `rail-username truncate ${ui.truncate}` }, () => user().username),
-              h.button(
-                { type: "button", class: `link ${ui.link}`, onClick: handleSignOut },
-                t("auth.signOut"),
-              ),
-            ),
-          fallback: () =>
-            Link({ to: loginRoute, class: `link ${ui.link}`, children: t("auth.signIn") }),
-        }),
       ),
     );
 
@@ -432,6 +404,7 @@ export const RootLayout = component(() =>
         children: "sonar",
       }),
       GlobalSearch(),
+      AccountMenu({ user: () => sessionState().user, onSignOut: handleSignOut }),
     );
 
     const tabs = h.nav(
@@ -513,6 +486,7 @@ export const RootLayout = component(() =>
         fallback: () =>
           h.div(
             CommandPalette(),
+            ServerSwitcher({ headless: true }),
             h.div(
               {
                 class: `console ${styles.console}`,

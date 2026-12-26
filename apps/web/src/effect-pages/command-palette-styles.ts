@@ -84,7 +84,6 @@ export const paletteStyles = {
     textAlign: "left",
     cursor: "pointer",
     coarse: { minHeight: "controlLg" },
-    _hover: { backgroundColor: "surface2" },
     _selected: { backgroundColor: "accentSoft" },
   }),
   rowIcon: css.class({

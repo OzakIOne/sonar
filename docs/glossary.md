@@ -15,9 +15,10 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Enchaînement sans coupure | `gapless` | Préchargement de la piste suivante sur une seconde platine `<audio>`, sans silence au changement. |
 | Fondu enchaîné | `crossfade` | Transition (0 à 12 s) mêlant la fin d'une piste et le début de la suivante. |
 | Normalisation EBU R128 | `loudnessLufs` / `loudnessPeakDb` | Intensité (LUFS) et pic vrai (dBTP) mesurés par `ffmpeg` en tâche `backfill` après le scan ([ADR-0027](adr/0027-loudness-hors-du-scan.md)), pour viser -14 LUFS sans écrêtage. |
+| Chaîne de pistes | `track chain` | Pistes d'un compte que le mélange garde ensemble, dans l'ordre. |
 | Favori de piste | `favorite` | Relation privée entre un compte et une piste, ni tag ni téléchargement. |
 | Salon privé | `room` | Session sur invitation où deux comptes modifient une même file à venir. Seul l'hôte joue l'audio. |
-| Invitation de salon | `room invitation` | Unique invitation d'un salon, liée au compte dont le nom correspond, sans tenir compte de la casse, à celui saisi par l'hôte. Elle expire une heure après sa création, et son identifiant ne donne aucun droit. |
+| Invitation de salon | `room invitation` | Unique invitation d'un salon, liée au compte dont le nom correspond, sans tenir compte de la casse, à celui saisi par l'hôte. Elle expire au bout d'une heure ; son identifiant ne donne aucun droit. |
 | Entrée de file partagée | `room queue entry` | Occurrence d'une piste dans la file d'un salon, avec un identifiant propre. |
 | Version de file | `queue version` | Compteur du salon, augmenté de un à chaque modification acceptée. Une modification fondée sur une autre version est refusée avec un conflit. |
 | Réservation de l'entrée suivante | `claim` | Modification versionnée réservée à l'hôte. Elle retire la première entrée de la file juste avant que l'hôte la joue sur son appareil. |
@@ -50,7 +51,7 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Changement de mot de passe | `password change` | Remplacement de son propre mot de passe avec l'actuel (`PATCH /auth/me`) ; garde la session courante, supprime les autres sessions, lecteurs de transfert, mot de passe Subsonic et jetons. |
 | Réinitialisation du mot de passe | `password reset` | Remplacement du mot de passe d'un membre par le propriétaire ; supprime toutes les sessions du membre, ses lecteurs de transfert d'écoute et son mot de passe Subsonic. |
 | Limiteur de connexion | `LoginLimiter` | Compte les échecs de connexion web et Subsonic sur 15 minutes, par compte (10) et par adresse client (30). Une tentative bloquée reçoit `429` avec `Retry-After`, ou l'erreur Subsonic 40, sans vérifier le mot de passe. |
-| Proxy de confiance | `SONAR_TRUSTED_PROXIES` | Adresse ou plage dont le serveur accepte `X-Forwarded-For`. L'adresse client est la plus à droite de l'en-tête qui n'est pas elle-même un proxy de confiance ; sans proxy de confiance, l'en-tête est ignoré. |
+| Proxy de confiance | `SONAR_TRUSTED_PROXIES` | Adresse ou plage dont le serveur accepte `X-Forwarded-For`. L'adresse client est la plus à droite de l'en-tête qui n'est pas un proxy de confiance ; sans proxy de confiance, l'en-tête est ignoré. |
 | URL publique | `SONAR_PUBLIC_URL` | Origine `http(s)` d'accès à Sonar, prioritaire pour toute URL absolue émise (`og:url` des partages) ; sans elle, l'hôte vient de la requête, `X-Forwarded-*` seulement depuis un proxy de confiance. |
 | Lecture d'administration | `admin read` | Lecture non filtrée par compte (export global, jobs, imports, demandes d'acquisition, cache), réservée au propriétaire. |
 | Mode manuel | `manual` | Contenu et ordre choisis à la main. Comportement YouTube Music. |
@@ -65,7 +66,7 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Résolution | `resolve` | Exécution d'une requête ou d'une règle, sans écriture. |
 | Acquisition | `acquisition` | Téléchargement explicite d'une piste non possédée, de la recherche à l'import. |
 | Demande d'acquisition | `acquisition request` | Objet d'état qui suit une acquisition. |
-| Fournisseur de téléchargement | `download source` | Service musical interrogé par le plugin streamrip — `qobuz`, `tidal`, `deezer`, `soundcloud` — avec sa qualité et ses identifiants. À ne pas confondre avec `source`, qui désigne la provenance d'un tag. |
+| Fournisseur de téléchargement | `download source` | Service musical du plugin streamrip (`qobuz`, `tidal`, `deezer`, `soundcloud`), avec sa qualité et ses identifiants. Distinct de `source`, provenance d'un tag. |
 | Cache éphémère | `media cache` | Fichiers temporaires permettant d'écouter du non-possédé sans l'importer. LRU, purgé. |
 | Transcodage | `transcode` | Conversion à la volée vers AAC/Opus pour le client. |
 | Job | `job` | Travail asynchrone suivi (scan, acquisition, import, transcodage, backfill). |

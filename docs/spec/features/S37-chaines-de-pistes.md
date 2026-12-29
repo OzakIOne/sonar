@@ -25,7 +25,7 @@ Statut : spécifié le 29 décembre 2026. Décision : [ADR-0042](../../adr/0042-
 Le client mélange les pistes de la file, puis parcourt l'ordre obtenu. Quand il rencontre une piste d'une chaîne qui n'a pas encore été placée, il place à sa suite les autres pistes de la chaîne, selon le réglage :
 
 - **Depuis le début** (par défaut) : toutes les pistes de la chaîne pas encore placées, de la première à la dernière.
-- **Depuis la piste tirée** : cette piste et les suivantes de la chaîne pas encore placées. Les précédentes restent dans le tirage et jouent seules.
+- **Piste seule** : seule la première piste d'une chaîne entraîne les autres. Une autre piste tirée joue seule, sans tenir compte de la chaîne.
 
 Une piste placée n'est jamais placée deux fois. La piste choisie pour démarrer un mélange suit la même règle.
 

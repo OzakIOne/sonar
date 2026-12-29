@@ -18,11 +18,12 @@ Statut : spécifié le 29 décembre 2026. Décision : [ADR-0042](../../adr/0042-
 - `PUT /api/v1/track-chains/{chainId}` `{ trackIds }` remplace toute la suite → `200 TrackChain`.
 - `DELETE /api/v1/track-chains/{chainId}` → `204`, idempotent.
 - `trackIds` contient de 2 à 50 identifiants distincts, sinon `422 invalid_body`. Une piste inconnue : `404 track_not_found`. Une piste déjà dans une autre chaîne du compte : `409 track_already_chained`. Une chaîne inconnue ou d'un autre compte : `404 track_chain_not_found`.
+- `GET /api/v1/settings/track-chains` → `200 { entry, complete }`, avec `entry` valant `start` ou `track` (défaut `start`) et `complete` un booléen (défaut `true`). `PUT` sur le même chemin : un champ omis garde sa valeur, une valeur hors liste donne `422 invalid_body`, la réponse est `200` avec les réglages stockés.
 - Session ou jeton requis (`401`). Les mutations demandent le jeton CSRF avec une session (`403`) et la portée `write` avec un jeton.
 
 ## Mélange
 
-Le client mélange les pistes de la file, puis parcourt l'ordre obtenu. Quand il rencontre une piste d'une chaîne qui n'a pas encore été placée, il place à sa suite les autres pistes de la chaîne, selon le réglage :
+Les réglages suivent le compte : tout navigateur connecté au même compte applique les mêmes. Le client mélange les pistes de la file, puis parcourt l'ordre obtenu. Quand il rencontre une piste d'une chaîne qui n'a pas encore été placée, il place à sa suite les autres pistes de la chaîne, selon le réglage :
 
 - **Depuis le début** (par défaut) : toutes les pistes de la chaîne pas encore placées, de la première à la dernière.
 - **Piste seule** : seule la première piste d'une chaîne entraîne les autres. Une autre piste tirée joue seule, sans tenir compte de la chaîne.
@@ -38,8 +39,8 @@ Désactiver le mélange rend l'ordre d'origine de la file, sans les pistes ajout
 - Le fondu enchaîné et la lecture sans coupure gardent les réglages de l'utilisateur.
 - « Suivant » passe à la piste suivante, même dans une chaîne. « Passer l'enchaînement » n'apparaît que si la piste courante est suivie, dans l'ordre de lecture, d'au moins une piste de sa chaîne. Il saute à la première piste qui n'en fait pas partie, ou arrête la lecture en fin de file selon le mode de répétition.
 - Le toast de lecture manuelle s'affiche au plus une fois par piste lancée. Son action place la chaîne entière depuis sa première piste à la position courante et lance la première piste.
-- Les chaînes sont chargées à la connexion et après chaque modification. Si le chargement échoue, le lecteur mélange sans chaînes et ne bloque pas la lecture.
+- Les chaînes et leurs réglages sont chargés à la connexion et après chaque modification. Si le chargement échoue, le lecteur mélange sans chaînes et ne bloque pas la lecture.
 
 ## Hors périmètre
 
-Pas de suggestion automatique de chaînes, de chaîne commune à plusieurs comptes, d'effet sur les salons, le mix hebdomadaire, les règles de playlist ou l'API Subsonic, ni de synchronisation des réglages entre appareils.
+Pas de suggestion automatique de chaînes, de chaîne commune à plusieurs comptes, d'effet sur les salons, le mix hebdomadaire, les règles de playlist ou l'API Subsonic, ni de réglage propre à un appareil.

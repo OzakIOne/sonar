@@ -85,7 +85,8 @@ test("PWA : la déconnexion verrouille les téléchargements sans les supprimer"
   context,
 }) => {
   await downloadTrack({ page, baseURL });
-  await page.getByRole("button", { name: "Se déconnecter" }).click();
+  await page.getByRole("button", { name: "Menu du compte" }).click();
+  await page.getByRole("menuitem", { name: "Se déconnecter" }).click();
   await expect(page).toHaveURL(/\/login$/);
   await context.setOffline(true);
   try {

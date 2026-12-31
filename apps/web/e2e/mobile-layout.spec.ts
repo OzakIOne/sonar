@@ -201,8 +201,7 @@ test("menu d'une piste : s'ouvre au-dessus quand il déborderait en bas de l'éc
   await page.goto("/login");
   await signIn(page);
   await page.goto("/library");
-  await page.getByRole("button", { name: /Lire / }).first().click();
-  await page.getByRole("button", { name: "Pause" }).first().click();
+  await expect(page.locator(".player-idle")).toBeVisible();
   const trigger = page.locator("main .track-more").last();
   await trigger.waitFor();
   await trigger.evaluate((element) => element.scrollIntoView({ block: "end" }));

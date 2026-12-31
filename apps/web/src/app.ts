@@ -179,6 +179,7 @@ const styles = {
     minWidth: "0",
     minHeight: "0",
     mobile: { gridColumn: "1", gridRow: "2", padding: "4" },
+    "&:has(~ .dock .player-idle)": { paddingBottom: "calc(44px + 32px)" },
   }),
   loginMain: css.class({
     minHeight: "100dvh",

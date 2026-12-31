@@ -562,6 +562,10 @@ export type ShareLink = { id: Uuid, token: string, targetType: ShareTargetType, 
 export type ShareLinkList = { items: Array<ShareLink> }
 export type PublicShareTrack = { title: string, artists: string, durationMs: number }
 export type PublicShare = { token: string, targetType: ShareTargetType, title: string, subtitle: string, description: string, tracks: Array<PublicShareTrack>, createdAt: Timestamp, expiresAt: (Timestamp | null) }
+export type TagGraphNode = { id: Uuid, facet: FacetName, slug: string, name: string, color: (string | null), hidden: boolean, trackCount: number }
+export type TagParentEdge = { childId: Uuid, parentId: Uuid }
+export type TagCooccurrenceEdge = { sourceId: Uuid, targetId: Uuid, weight: number }
+export type TagGraph = { nodes: Array<TagGraphNode>, parentEdges: Array<TagParentEdge>, cooccurrenceEdges: Array<TagCooccurrenceEdge> }
 export type FacetValue = { value: string, count: number, tagId?: (Uuid | null) }
 /**
  * Computed description of one typed facet column.
@@ -2666,6 +2670,27 @@ export type post_CreateTag = {
 403: Schemas.Problem,
 409: Schemas.Problem,
 413: Schemas.Problem,
+422: Schemas.Problem,
+429: Schemas.Problem,
+500: Schemas.Problem,
+},
+      responseHeaders: {429: { "Retry-After": number },
+},
+    }
+export type get_GetTagGraph = {
+      method: "GET",
+      path: "/api/v1/tags/graph",
+      requestFormat: "json",
+      responseFormat: "json",
+      parameters: {
+            query?:  Partial<{ minCooccurrence: number, includeHidden: boolean }>,
+        
+        
+        
+        
+          }
+      responses: {200: Schemas.TagGraph,
+401: Schemas.Problem,
 422: Schemas.Problem,
 429: Schemas.Problem,
 500: Schemas.Problem,
@@ -5771,6 +5796,7 @@ export type get_GetOpenapiDocument = {
 "/api/v1/search/remote": Endpoints.get_SearchRemote,
 "/api/v1/facets": Endpoints.get_ListFacets,
 "/api/v1/tags": Endpoints.get_ListTags,
+"/api/v1/tags/graph": Endpoints.get_GetTagGraph,
 "/api/v1/tags/{tagId}": Endpoints.get_GetTag,
 "/api/v1/tags/{tagId}/tracks": Endpoints.get_ListTagTracks,
 "/api/v1/tracks/{trackId}/tags": Endpoints.get_GetTrackTags,

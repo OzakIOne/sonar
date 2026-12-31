@@ -72,6 +72,8 @@ export const tagsRoute = Route.make(rootRoute, {
   path: "tags",
   search: {
     q: OptionalString,
+    view: OptionalString,
+    tag: OptionalString,
   },
   meta: () => ({ title: `${t("nav.tags")} · sonar` }),
 });

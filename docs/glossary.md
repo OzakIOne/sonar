@@ -38,6 +38,7 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Tag | `tag` | Valeur d'une facette. Nom non unique, slug unique dans la facette. |
 | Alias | `tag_alias` | Nom alternatif d'un tag, résolu à l'écriture et à la lecture, jamais stocké sur une piste. |
 | Parent de tag | `tag_parents` | Lien multi-parents : les parents substituent en recherche, sans être copiés sur la piste. |
+| Graphe des tags | `tag graph` | Vue des relations de tags (`GET /api/v1/tags/graph`) : parents, co-occurrences et focus pistes/artistes ([S38](spec/features/S38-graphe-des-tags.md)). |
 | Assertion | `assertion` | Fait « ce tag s'applique à cette cible », avec valeur optionnelle, provenance, confiance. |
 | Provenance | `source` | `manual`, `auto`, `import`. Une écriture cliente est toujours `manual`. |
 | Héritage | `inherited` | Résolution à la requête des assertions d'album et d'artiste sur une piste. Jamais matérialisé. |
@@ -45,13 +46,13 @@ Le vocabulaire est contraignant : le code, l'API, la base et les specs utilisent
 | Tag effectif | `effective tags` | Union (dédupliquée) des assertions piste, album, artiste, plus les parents substitués. |
 | Playlist | `playlist` | Ensemble ordonné de pistes, possédé par un utilisateur. |
 | Dossier de playlists | `playlist folder` | Groupe privé sans sous-dossier ; le supprimer garde ses playlists. |
-| Propriétaire | `owner` | Compte unique créé au setup. Administre le serveur et gère les membres ; il ne peut être ni supprimé ni modifié par la gestion des comptes. |
-| Membre | `member` | Compte créé par le propriétaire. Lit la bibliothèque et gère uniquement ses favoris, écoutes, playlists et vues. |
-| Compte famille | `family account` | Compte membre du même serveur, géré dans Réglages → Famille. Pas d'inscription publique. |
-| Changement de mot de passe | `password change` | Remplacement de son propre mot de passe avec l'actuel (`PATCH /auth/me`) ; garde la session courante, supprime les autres sessions, lecteurs de transfert, mot de passe Subsonic et jetons. |
-| Réinitialisation du mot de passe | `password reset` | Remplacement du mot de passe d'un membre par le propriétaire ; supprime toutes les sessions du membre, ses lecteurs de transfert d'écoute et son mot de passe Subsonic. |
-| Limiteur de connexion | `LoginLimiter` | Compte les échecs de connexion web et Subsonic sur 15 minutes, par compte (10) et par adresse client (30). Une tentative bloquée reçoit `429` avec `Retry-After`, ou l'erreur Subsonic 40, sans vérifier le mot de passe. |
-| Proxy de confiance | `SONAR_TRUSTED_PROXIES` | Adresse ou plage dont le serveur accepte `X-Forwarded-For`. L'adresse client est la plus à droite de l'en-tête qui n'est pas un proxy de confiance ; sans proxy de confiance, l'en-tête est ignoré. |
+| Propriétaire | `owner` | Compte unique créé au setup. Administre le serveur et les membres ; ni supprimable ni modifiable par la gestion des comptes. |
+| Membre | `member` | Compte créé par le propriétaire. Lit la bibliothèque et gère ses favoris, écoutes, playlists et vues. |
+| Compte famille | `family account` | Compte membre géré dans Réglages → Famille. Pas d'inscription publique. |
+| Changement de mot de passe | `password change` | Remplacement de son mot de passe (`PATCH /auth/me`) ; garde la session courante, révoque autres sessions, transfert, Subsonic et jetons. |
+| Réinitialisation du mot de passe | `password reset` | Remplacement du mot de passe d'un membre par le propriétaire ; révoque ses sessions, lecteurs de transfert et mot de passe Subsonic. |
+| Limiteur de connexion | `LoginLimiter` | Compte les échecs web et Subsonic sur 15 min, par compte (10) et adresse client (30). Blocage : `429` + `Retry-After` (ou erreur Subsonic 40), sans vérifier le mot de passe. |
+| Proxy de confiance | `SONAR_TRUSTED_PROXIES` | Adresse ou plage dont le serveur accepte `X-Forwarded-For` (adresse la plus à droite hors proxy de confiance ; ignoré sans lui). |
 | URL publique | `SONAR_PUBLIC_URL` | Origine `http(s)` d'accès à Sonar, prioritaire pour toute URL absolue émise (`og:url` des partages) ; sans elle, l'hôte vient de la requête, `X-Forwarded-*` seulement depuis un proxy de confiance. |
 | Lecture d'administration | `admin read` | Lecture non filtrée par compte (export global, jobs, imports, demandes d'acquisition, cache), réservée au propriétaire. |
 | Mode manuel | `manual` | Contenu et ordre choisis à la main. Comportement YouTube Music. |

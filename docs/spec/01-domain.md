@@ -6,18 +6,18 @@ Ce document est **normatif**. `openapi.yaml`, le schéma SQL et la suite de conf
 
 | Sujet | Règle |
 | --- | --- |
-| Base URL | `/api/v1`. Les routes hors `/api` : `/health`, `/openapi.json`. |
-| IDs | UUIDv7 en texte minuscule avec tirets, opaques pour le client. Jamais d'entier auto-incrémenté exposé. |
-| Dates | RFC 3339 UTC, suffixe `Z`, seconde près (`2026-11-27T18:00:00Z`). |
+| Base URL | `/api/v1`. Hors `/api` : `/health`, `/openapi.json`. |
+| IDs | UUIDv7 minuscule avec tirets, opaque. Aucun entier auto-incrémenté exposé. |
+| Dates | RFC 3339 UTC, suffixe `Z`, à la seconde (`2026-11-27T18:00:00Z`). |
 | Durées | Entiers **millisecondes**. |
 | Tailles | Entiers octets. |
-| Nombres | JSON `number`. Les positions de playlist sont des `number` (REAL). |
-| Enveloppe | Pas d'enveloppe générique. Les listes répondent `{items, total, limit, offset}`. |
-| Pagination | `?limit=` (défaut 50, max 200) et `?offset=` (défaut 0). `total` = total filtré. `limit > 200` → 422 `invalid_limit`. |
-| Tri | `?sort=champ` croissant, `?sort=-champ` décroissant. Allowlist par endpoint ; 422 sinon. Défaut stable et documenté. |
-| Erreurs | `application/problem+json` : `{type, title, status, detail, instance, code}`. `code` est stable et testé. |
-| Auth | Cookie `sonar_session` (httpOnly, Secure en prod, SameSite=Lax). Mutations : header `X-Sonar-CSRF` = `csrfToken` renvoyé par `GET /auth/me`. Sans ce header : 403 `csrf_missing`, sauf `POST /auth/setup` et `/auth/login`. Un jeton d'API (`Authorization: Bearer`) remplace cookie et CSRF (S32). |
-| Autorisation | Rôle `owner` (tout) et `member` (bibliothèque en lecture, ses propres favoris/playlists/vues/scrobbles). Un seul `owner`, créé au setup, gère les `member` (ADR-0017). Un jeton n'a jamais plus que son compte. Les lectures d'administration (export global, jobs, imports, acquisitions, cache) sont réservées à l'`owner`. |
+| Nombres | JSON `number`. Positions de playlist en `number` (REAL). |
+| Enveloppe | Aucune enveloppe générique. Listes : `{items, total, limit, offset}`. |
+| Pagination | `?limit=` (défaut 50, max 200), `?offset=` (défaut 0). `total` = total filtré. `limit > 200` → 422 `invalid_limit`. |
+| Tri | `?sort=champ` croissant, `?sort=-champ` décroissant. Allowlist par endpoint ; 422 sinon. Défaut stable. |
+| Erreurs | `application/problem+json` : `{type, title, status, detail, instance, code}` (`code` stable et testé). |
+| Auth | Cookie `sonar_session` (httpOnly, Secure en prod, SameSite=Lax). Mutations : `X-Sonar-CSRF` = `csrfToken` de `GET /auth/me` (sinon 403 `csrf_missing`, hors `POST /auth/setup` et `/auth/login`). Un jeton (`Authorization: Bearer`) remplace cookie et CSRF (S32). |
+| Autorisation | `owner` (tout, unique au setup, gère les `member`, ADR-0017) et `member` (lecture bibliothèque ; ses favoris, playlists, vues, scrobbles). Un jeton n'a jamais plus que son compte. Lectures d'admin réservées à l'`owner`. |
 | Idempotence | `POST /acquisition/requests` et `POST /library/scan` acceptent `Idempotency-Key` ; même clé + même corps = même réponse pendant 24 h. |
 | Concurrence | `PATCH` accepte `If-Unmodified-Since` optionnel ; conflit = 409 `stale_write`. |
 | Rate limit | 429 `rate_limited` + `Retry-After`. |
@@ -107,6 +107,7 @@ Un niveau ; le supprimer ramène ses playlists à la racine ([P9](features/P9-pl
 6. Les alias sont résolus à l'écriture **et** à la lecture des requêtes ; un alias n'est jamais stocké sur une piste.
 7. Supprimer un tag supprime ses assertions (cascade) ; supprimer une assertion ne supprime jamais le tag.
 8. Écriture cliente : `source` forcé à `manual`. `auto` et `import` sont réservés au serveur.
+9. `GET /api/v1/tags/graph` expose le graphe des tags : nœuds (`trackCount`), liens `tag_parents` et co-occurrences ([S38](features/S38-graphe-des-tags.md)).
 
 ## 4. Requêtes (DSL)
 

@@ -1490,6 +1490,42 @@ paths:
         "422": { $ref: "#/components/responses/UnprocessableEntity" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
+  /api/v1/tags/graph:
+    get:
+      tags: [Tags]
+      operationId: getTagGraph
+      security:
+        - sonarSession: []
+        - personalToken: [read]
+        - serverToken: []
+      summary: Get the tag relationship graph (parents and track co-occurrences).
+      parameters:
+        - name: minCooccurrence
+          in: query
+          required: false
+          description: Minimum number of shared tracks for a co-occurrence edge (1..1000, default 1).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 1
+        - name: includeHidden
+          in: query
+          required: false
+          description: Include hidden tags (default false).
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: Tag graph nodes, parent edges and weighted co-occurrence edges.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TagGraph" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
   /api/v1/tags/{tagId}:
     get:
       tags: [Tags]
@@ -6683,6 +6719,49 @@ components:
           type: array
           items: { type: string }
         createdAt: { $ref: "#/components/schemas/Timestamp" }
+    TagGraphNode:
+      type: object
+      required: [id, facet, slug, name, color, hidden, trackCount]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        facet: { $ref: "#/components/schemas/FacetName" }
+        slug: { type: string }
+        name: { type: string }
+        color:
+          type: [string, "null"]
+          pattern: "^#[0-9a-fA-F]{6}$"
+        hidden: { type: boolean }
+        trackCount:
+          type: integer
+          minimum: 0
+    TagParentEdge:
+      type: object
+      required: [childId, parentId]
+      properties:
+        childId: { $ref: "#/components/schemas/Uuid" }
+        parentId: { $ref: "#/components/schemas/Uuid" }
+    TagCooccurrenceEdge:
+      type: object
+      required: [sourceId, targetId, weight]
+      properties:
+        sourceId: { $ref: "#/components/schemas/Uuid" }
+        targetId: { $ref: "#/components/schemas/Uuid" }
+        weight:
+          type: integer
+          minimum: 1
+    TagGraph:
+      type: object
+      required: [nodes, parentEdges, cooccurrenceEdges]
+      properties:
+        nodes:
+          type: array
+          items: { $ref: "#/components/schemas/TagGraphNode" }
+        parentEdges:
+          type: array
+          items: { $ref: "#/components/schemas/TagParentEdge" }
+        cooccurrenceEdges:
+          type: array
+          items: { $ref: "#/components/schemas/TagCooccurrenceEdge" }
     Facet:
       type: object
       description: Computed description of one typed facet column.

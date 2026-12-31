@@ -281,4 +281,134 @@ describe("tags API", () => {
     );
     expect((await readJson(effective))["total"]).toBe(0);
   });
+
+  test("returns the tag graph with parent edges, co-occurrences and filters", async () => {
+    const unauth = await app.handle(request("GET", "/api/v1/tags/graph"));
+    expect(unauth.status).toBe(401);
+
+    const rap = await readJson(await createTag({ facet: "genre", slug: "rap", name: "Rap" }));
+    const rapFr = await readJson(
+      await createTag({
+        facet: "genre",
+        slug: "rap-fr",
+        name: "Rap FR",
+        parents: [rap["id"]],
+      }),
+    );
+    const nuit = await readJson(await createTag({ facet: "contexte", slug: "nuit", name: "Nuit" }));
+    const secret = await readJson(
+      await createTag({ facet: "custom", slug: "secret", name: "Secret", hidden: true }),
+    );
+
+    await app.handle(
+      request("PUT", "/api/v1/tracks/00000000-0000-7000-8000-000000000100/tags", {
+        ...mutate(),
+        body: {
+          assertions: [
+            { tagId: rapFr["id"], value: null },
+            { tagId: secret["id"], value: null },
+          ],
+        },
+      }),
+    );
+    await app.handle(
+      request("PUT", "/api/v1/artists/00000000-0000-7000-8000-000000000001/tags", {
+        ...mutate(),
+        body: { assertions: [{ tagId: nuit["id"], value: null }] },
+      }),
+    );
+
+    const graphRes = await app.handle(request("GET", "/api/v1/tags/graph", auth()));
+    expect(graphRes.status).toBe(200);
+    const graph = await readJson(graphRes);
+    const nodes = graph["nodes"] as ReadonlyArray<Record<string, unknown>>;
+    expect(nodes.map((node) => node["slug"])).not.toContain("secret");
+    expect(nodes.find((node) => node["slug"] === "rap-fr")?.["trackCount"]).toBe(1);
+    expect(nodes.find((node) => node["slug"] === "nuit")?.["trackCount"]).toBe(1);
+    expect(graph["parentEdges"]).toEqual([{ childId: rapFr["id"], parentId: rap["id"] }]);
+    const cooc = graph["cooccurrenceEdges"] as ReadonlyArray<Record<string, unknown>>;
+    expect(cooc).toHaveLength(1);
+    expect(cooc[0]?.["weight"]).toBe(1);
+
+    const higher = await app.handle(request("GET", "/api/v1/tags/graph?minCooccurrence=2", auth()));
+    expect(higher.status).toBe(200);
+    expect((await readJson(higher))["cooccurrenceEdges"]).toEqual([]);
+
+    const withHidden = await app.handle(
+      request("GET", "/api/v1/tags/graph?includeHidden=true", auth()),
+    );
+    expect(withHidden.status).toBe(200);
+    const hiddenNodes = (await readJson(withHidden))["nodes"] as ReadonlyArray<
+      Record<string, unknown>
+    >;
+    expect(hiddenNodes.map((node) => node["slug"])).toContain("secret");
+
+    const badMin = await app.handle(request("GET", "/api/v1/tags/graph?minCooccurrence=0", auth()));
+    expect(badMin.status).toBe(422);
+
+    const badFlag = await app.handle(
+      request("GET", "/api/v1/tags/graph?includeHidden=maybe", auth()),
+    );
+    expect(badFlag.status).toBe(422);
+  });
+
+  test("tag graph applies scalar facet precedence and skips missing tracks", async () => {
+    const french = await readJson(
+      await createTag({ facet: "langue", slug: "fr", name: "Français" }),
+    );
+    const english = await readJson(
+      await createTag({ facet: "langue", slug: "en", name: "English" }),
+    );
+    const rap = await readJson(await createTag({ facet: "genre", slug: "rap", name: "Rap" }));
+
+    await app.handle(
+      request("PUT", "/api/v1/albums/00000000-0000-7000-8000-000000000010/tags", {
+        ...mutate(),
+        body: { assertions: [{ tagId: english["id"], value: null }] },
+      }),
+    );
+    await app.handle(
+      request("PUT", "/api/v1/tracks/00000000-0000-7000-8000-000000000100/tags", {
+        ...mutate(),
+        body: {
+          assertions: [
+            { tagId: french["id"], value: null },
+            { tagId: rap["id"], value: null },
+          ],
+        },
+      }),
+    );
+
+    const res = await app.handle(request("GET", "/api/v1/tags/graph", auth()));
+    expect(res.status).toBe(200);
+    const body = await readJson(res);
+    const nodes = body["nodes"] as ReadonlyArray<Record<string, unknown>>;
+    expect(nodes.find((node) => node["slug"] === "fr")?.["trackCount"]).toBe(1);
+    expect(nodes.find((node) => node["slug"] === "en")?.["trackCount"]).toBe(0);
+    const cooc = body["cooccurrenceEdges"] as ReadonlyArray<Record<string, unknown>>;
+    expect(cooc).toHaveLength(1);
+    const pair = [String(cooc[0]?.["sourceId"]), String(cooc[0]?.["targetId"])].sort((a, b) =>
+      a.localeCompare(b),
+    );
+    expect(pair).toEqual(
+      [String(french["id"]), String(rap["id"])].sort((a, b) => a.localeCompare(b)),
+    );
+
+    await Effect.runPromise(
+      Effect.provide(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          yield* sql`UPDATE tracks SET missing = 1 WHERE id = '00000000-0000-7000-8000-000000000100'`;
+        }),
+        databaseLayer({ filename: app.filename }),
+      ),
+    );
+
+    const afterMissing = await readJson(
+      await app.handle(request("GET", "/api/v1/tags/graph", auth())),
+    );
+    const missingNodes = afterMissing["nodes"] as ReadonlyArray<Record<string, unknown>>;
+    expect(missingNodes.find((node) => node["slug"] === "fr")?.["trackCount"]).toBe(0);
+    expect(afterMissing["cooccurrenceEdges"]).toEqual([]);
+  });
 });

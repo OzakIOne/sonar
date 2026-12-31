@@ -2,8 +2,9 @@ import { Effect, Layer, Option, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig } from "../auth/server-config.ts";
 import * as tags from "../repositories/tags.ts";
+import * as tagGraph from "../repositories/tag-graph.ts";
 import * as read from "../library/read.ts";
-import { limitParam, offsetParam, textParam } from "./params.ts";
+import { flagParam, integerParam, limitParam, offsetParam, textParam } from "./params.ts";
 import { httpError } from "./problem.ts";
 import { respond } from "./respond.ts";
 import { requireOwnerWriter, requireReader } from "./access-guards.ts";
@@ -104,6 +105,32 @@ export const createTagRoute = HttpRouter.add(
         aliases: body.aliases ?? [],
       });
       return yield* HttpServerResponse.json(tag, { status: 201 });
+    }),
+  ),
+);
+
+export const getTagGraphRoute = HttpRouter.add(
+  "GET",
+  "/api/v1/tags/graph",
+  respond(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const config = yield* ServerConfig;
+      yield* requireReader(request, config);
+      const params = requestUrl(request).searchParams;
+      const minCooccurrence = (yield* integerParam(params, "minCooccurrence")) ?? 1;
+      if (minCooccurrence < 1 || minCooccurrence > 1000) {
+        return yield* Effect.fail(
+          httpError({
+            status: 422,
+            code: "invalid_limit",
+            detail: "minCooccurrence must be an integer in 1..1000",
+          }),
+        );
+      }
+      const includeHidden = yield* flagParam(params, "includeHidden");
+      const graph = yield* tagGraph.getTagGraph({ minCooccurrence, includeHidden });
+      return yield* HttpServerResponse.json(graph);
     }),
   ),
 );
@@ -413,6 +440,7 @@ export const tagRoutes = Layer.mergeAll(
   facetsRoute,
   listTagsRoute,
   createTagRoute,
+  getTagGraphRoute,
   getTagRoute,
   updateTagRoute,
   deleteTagRoute,

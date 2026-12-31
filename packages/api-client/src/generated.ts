@@ -398,6 +398,18 @@ export const PublicShareTrack = Schema.Struct({ title: Schema.String, artists: S
 export type PublicShare = __TypedOpenapi.Schemas.PublicShare;
 export const PublicShare = Schema.Struct({ token: Schema.String, targetType: ShareTargetType, title: Schema.String, subtitle: Schema.String, description: Schema.String, tracks: Schema.Array(PublicShareTrack), createdAt: Timestamp, expiresAt: Schema.NullOr(Timestamp) });
 
+export type TagGraphNode = __TypedOpenapi.Schemas.TagGraphNode;
+export const TagGraphNode = Schema.Struct({ id: Uuid, facet: FacetName, slug: Schema.String, name: Schema.String, color: Schema.NullOr(Schema.String), hidden: Schema.Boolean, trackCount: Schema.Int });
+
+export type TagParentEdge = __TypedOpenapi.Schemas.TagParentEdge;
+export const TagParentEdge = Schema.Struct({ childId: Uuid, parentId: Uuid });
+
+export type TagCooccurrenceEdge = __TypedOpenapi.Schemas.TagCooccurrenceEdge;
+export const TagCooccurrenceEdge = Schema.Struct({ sourceId: Uuid, targetId: Uuid, weight: Schema.Int });
+
+export type TagGraph = __TypedOpenapi.Schemas.TagGraph;
+export const TagGraph = Schema.Struct({ nodes: Schema.Array(TagGraphNode), parentEdges: Schema.Array(TagParentEdge), cooccurrenceEdges: Schema.Array(TagCooccurrenceEdge) });
+
 export type FacetValue = __TypedOpenapi.Schemas.FacetValue;
 export const FacetValue = Schema.Struct({ value: Schema.String, count: Schema.Int, tagId: Schema.optional(Schema.NullOr(Uuid)) });
 

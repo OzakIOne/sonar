@@ -10,6 +10,10 @@ export type Album = typeof ApiSchemas.Album.Type;
 export type AlbumDetail = typeof ApiSchemas.AlbumDetail.Type;
 export type Artist = typeof ApiSchemas.Artist.Type;
 export type Tag = typeof ApiSchemas.Tag.Type;
+export type TagGraph = typeof ApiSchemas.TagGraph.Type;
+export type TagGraphNode = typeof ApiSchemas.TagGraphNode.Type;
+export type TagParentEdge = typeof ApiSchemas.TagParentEdge.Type;
+export type TagCooccurrenceEdge = typeof ApiSchemas.TagCooccurrenceEdge.Type;
 export type Facet = typeof ApiSchemas.Facet.Type;
 export type AssertionView = typeof ApiSchemas.AssertionView.Type;
 export type Playlist = typeof ApiSchemas.Playlist.Type;
@@ -529,6 +533,8 @@ export const createClient = (options: ClientOptions) => {
     facets: () => requestJson(ApiSchemas.FacetList, { method: "GET", path: "/api/v1/facets" }),
     list: (query?: QueryOf<"/api/v1/tags">) =>
       requestJson(ApiSchemas.TagList, { method: "GET", path: "/api/v1/tags", query }),
+    graph: (query?: QueryOf<"/api/v1/tags/graph">) =>
+      requestJson(ApiSchemas.TagGraph, { method: "GET", path: "/api/v1/tags/graph", query }),
     tag: (tagId: string) =>
       requestJson(ApiSchemas.Tag, { method: "GET", path: `/api/v1/tags/${segment(tagId)}` }),
     create: (body: BodyOf<"post", "/api/v1/tags">) =>

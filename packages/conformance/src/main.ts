@@ -495,6 +495,20 @@ await check("tags: precedence between track and album assertions", async () => {
   assert(tagTracks.status === 200, `tag tracks answered ${tagTracks.status}`);
   expectSchema({ operationId: "listTagTracks", status: 200, body: tagTracks.json });
   assert(Number(asRecord(tagTracks.json)["total"]) >= 1, "tag tracks returned nothing");
+
+  const tagGraph = await call({ method: "GET", path: "/api/v1/tags/graph" });
+  assert(tagGraph.status === 200, `tag graph answered ${tagGraph.status}`);
+  expectSchema({ operationId: "getTagGraph", status: 200, body: tagGraph.json });
+  const graphBody = asRecord(tagGraph.json);
+  const parentEdges = asArray(graphBody["parentEdges"]).map(asRecord);
+  assert(
+    parentEdges.some(
+      (edge) => jsonText(edge["childId"]) === rapFrId && jsonText(edge["parentId"]) === rapId,
+    ),
+    "tag graph missing parent edge",
+  );
+  const badGraph = await call({ method: "GET", path: "/api/v1/tags/graph?minCooccurrence=0" });
+  assert(badGraph.status === 422, `invalid tag graph minCooccurrence answered ${badGraph.status}`);
 });
 
 await check("query: DSL applies precedence and parents", async () => {

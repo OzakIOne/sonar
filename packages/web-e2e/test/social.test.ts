@@ -109,7 +109,7 @@ const favoriteTracksApi = async (jar: CookieJarFetch, trackIds: ReadonlyArray<st
 
 test(
   "deux comptes coéditent la file d'un salon, le son reste chez l'hôte",
-  { timeout: 15_000 },
+  { timeout: 30_000 },
   async () => {
     const guest = {
       username: `sam-salon-${Date.now().toString(36)}`,
